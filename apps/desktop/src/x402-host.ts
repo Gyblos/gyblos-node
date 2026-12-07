@@ -38,6 +38,7 @@ import {
   DESKTOP_X402,
   PaidSellerLimitError,
 } from './x402-model';
+import { readSidecarJson } from './x402-sidecar-read';
 import { automaticBuyer, type ChannelTerms } from './x402-startup';
 import { PAYER_REBIND, type PayerRebind } from './x402/constants';
 
@@ -85,41 +86,7 @@ function managedBuyer(
       stdio: output ? ['ignore', 'pipe', 'ignore'] : 'ignore',
       env: environment,
     });
-  const read = (args: string[]) =>
-    new Promise<unknown>((resolve) => {
-      const reader = fork(args, true);
-      let text = '';
-      let status: number | null = null;
-      let ended = !reader.stdout;
-      const finish = () => {
-        if (status === null || !ended) return;
-        clearTimeout(timeout);
-        try {
-          resolve(status === 0 ? JSON.parse(text) : undefined);
-        } catch {
-          resolve(undefined);
-        }
-      };
-      const timeout = setTimeout(() => {
-        reader.kill();
-        text = '';
-        status = 1;
-        ended = true;
-        finish();
-      }, DESKTOP_X402.START_MS);
-      reader.stdout?.on('data', (chunk: Buffer) => {
-        const room = DESKTOP_X402.SETTINGS_BYTES - Buffer.byteLength(text);
-        if (room > 0) text += chunk.subarray(0, room).toString('utf8');
-      });
-      reader.stdout?.once('end', () => {
-        ended = true;
-        finish();
-      });
-      reader.once('exit', (code) => {
-        status ??= code;
-        finish();
-      });
-    });
+  const read = (args: string[]) => readSidecarJson(fork(args, true));
   const write = (
     args: string[],
     failure: string,
