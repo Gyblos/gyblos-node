@@ -26,6 +26,7 @@ export interface BuyerSessionPolicy {
   fundedChannelId?: string;
   lifetimeMs: number;
   withdrawDelaySeconds: number;
+  automaticChannels?: boolean;
 }
 export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
   try {
@@ -34,6 +35,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
     const hasTotal = Object.hasOwn(value, 'totalDepositAtomic');
     const hasBudget = Object.hasOwn(value, 'renewalBudgetAtomic');
     const hasFunded = Object.hasOwn(value, 'fundedChannelId');
+    const hasAuto = Object.hasOwn(value, 'automaticChannels');
     const row = controlObject(value, [
       'depositAtomic',
       'lifetimeMs',
@@ -41,7 +43,9 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       ...(hasBudget ? ['renewalBudgetAtomic'] : []),
       ...(optional ? ['withdrawDelaySeconds'] : []),
       ...(hasFunded ? ['fundedChannelId'] : []),
+      ...(hasAuto ? ['automaticChannels'] : []),
     ]);
+    if (hasAuto && typeof row.automaticChannels !== 'boolean') sessionFail();
     const depositAtomic = controlAtomic(row.depositAtomic);
     const renewalBudgetAtomic = hasBudget
       ? positiveTotal(row.renewalBudgetAtomic)
@@ -56,6 +60,9 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       sessionFail();
     return {
       depositAtomic,
+      automaticChannels: hasAuto
+        ? row.automaticChannels === true
+        : BATCH_SESSION_DEFAULTS.automaticChannels,
       ...(renewalBudgetAtomic && { renewalBudgetAtomic }),
       ...(hasFunded && {
         fundedChannelId: controlAddress(row.fundedChannelId),

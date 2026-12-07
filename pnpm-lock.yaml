@@ -73,9 +73,6 @@ importers:
       '@gyblos/node-app':
         specifier: workspace:*
         version: link:apps/node
-      '@gyblos/payments-paypal':
-        specifier: workspace:*
-        version: link:packages/payments-paypal
       '@gyblos/payments-upto':
         specifier: workspace:*
         version: link:packages/payments-upto
@@ -462,6 +459,9 @@ importers:
       '@gyblos/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@gyblos/discovery-http':
+        specifier: workspace:*
+        version: link:../../packages/discovery-http
       '@gyblos/node':
         specifier: workspace:*
         version: link:../../packages/node
@@ -814,9 +814,6 @@ importers:
       '@gyblos/inference':
         specifier: workspace:*
         version: link:../inference
-      '@gyblos/payments-paypal':
-        specifier: workspace:*
-        version: link:../payments-paypal
       '@gyblos/payments-upto':
         specifier: workspace:*
         version: link:../payments-upto
@@ -841,15 +838,6 @@ importers:
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
-
-  packages/payments-paypal:
-    dependencies:
-      '@gyblos/config':
-        specifier: workspace:*
-        version: link:../config
-      '@gyblos/protocol':
-        specifier: workspace:*
-        version: link:../protocol
 
   packages/payments-upto:
     dependencies:

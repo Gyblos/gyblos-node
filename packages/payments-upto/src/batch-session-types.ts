@@ -44,6 +44,7 @@ export interface BatchBuyerBackend {
     terms: PaymentSessionTerms,
     totalBudgetAtomic: string,
     switchSeller?: boolean,
+    retire?: boolean,
   ): Promise<void>;
 }
 export interface BatchSellerBackend {
@@ -101,6 +102,7 @@ interface BatchFinancialRecord {
 }
 export interface BatchGeneration extends BatchFinancialRecord {
   version: typeof PAYMENT_SESSION.version | typeof BATCH_BLOCK_STATE.version;
+  retired?: true;
 }
 export interface BatchRecord extends BatchFinancialRecord {
   version: BatchGeneration['version'] | typeof BATCH_RENEWAL_STATE.version;

@@ -3,7 +3,8 @@
 A payment session lets a buyer deposit once and pay one seller for many answers.
 The buyer approves each answer's usage with a cumulative signature, and the
 seller settles the channel once, when the session closes. Sessions use the x402
-`batch-settlement` scheme on the official payment-channels program, on devnet.
+`batch-settlement` scheme on the official payment-channels program, on devnet
+and, in the mainnet pilot, on mainnet with at most 1 USDC per channel.
 
 Guided setup uses a payment session for priced offers. This page also owns how
 the buyer chooses between free and paid execution and what it does when a seller
@@ -18,7 +19,7 @@ is busy ([Buyer routing](#buyer-routing)).
   tokenizer is not required: other eligible offers bill provider-declared usage
   within buyer-enforced bounds
   ([Get paid](https://docs.gyblos.com/en/sellers/get-paid)).
-- The buyer holds devnet USDC for the deposit.
+- The buyer holds USDC for the deposit on the payment network.
 
 ## Seller setup
 
@@ -59,31 +60,47 @@ to make room for another buyer.
 
 New desktop and guided buyer profiles include a 1 USDC channel deposit and a
 one-hour lifetime. The initial request ceiling remains zero. For an existing
-profile with a positive request ceiling, add the following `session` object to
-`buyer/selection.json`, alongside `request` and `sellers`. Keep the existing
+profile with a positive request ceiling, add the following `[channels]` table to
+`buyer/config.toml`, alongside `[request]` and `[[sellers]]`. Keep the existing
 price limits and private journals. Startup refuses paid settings until this
-field is present. When configuring a session, set `depositAtomic` to at least
-10,000 atomic units (0.01 USDC). The buyer checks this at startup. An older
-profile with a zero ceiling can still serve free requests.
+table is present. When configuring a channel, set `deposit_usdc` to at least
+0.01 USDC; the buyer checks this at startup. An older profile with a zero
+ceiling can still serve free requests.
 
-```json
-{
-  "session": {
-    "depositAtomic": "1000000",
-    "lifetimeMs": 3600000,
-    "withdrawDelaySeconds": 900
-  }
-}
+```toml
+[channels]
+deposit_usdc = "1"
+lifetime_ms = 3600000
+withdraw_delay_seconds = 900
 ```
 
-| Field                  | Meaning                                                  | Allowed values                                      |
-| ---------------------- | -------------------------------------------------------- | --------------------------------------------------- |
-| `depositAtomic`        | Deposit for each seller channel, in atomic units         | New channels: `10000` to `1000000` (0.01 to 1 USDC) |
-| `totalDepositAtomic`   | Optional authority shared by several sellers             | Positive atomic decimal string                      |
-| `lifetimeMs`           | How long the seller serves the session                   | 5 minutes to 24 hours                               |
-| `withdrawDelaySeconds` | Grace for the seller to claim after a buyer-forced close | 900 to 3600; 900 when omitted                       |
+| Key                      | Meaning                                                                                             | Allowed values                                                                                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                        |
+| `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc` or `channel_id`                            |
+| `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                                   |
+| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                           |
+| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                         |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted for neither (today's default); `"continue"` with `continue_budget_usdc`, or `"stop"` with `channel_id`                                          |
+| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc` or `channel_id` |
+| `channel_id`             | Existing-channel-only: use only this already funded channel                                         | Only with `"stop"`; when set, a channel address, and not together with `total_deposit_usdc` or `continue_budget_usdc`                                   |
 
-`request.maxAtomic` still limits each question, and a question can't exceed the
+Before any deposit, the buyer compares the wallet's token balance with the
+deposit about to be made. When the wallet is short, nothing is sent to the
+seller and no deposit transaction is built or signed; the request fails with
+HTTP 402 `INSUFFICIENT_WALLET_BALANCE`, `x-should-retry: false`,
+`gyblos_never_sent: true`, and a structured body carrying `required_atomic`,
+`balance_atomic`, `network`, `mint` and `deposit_address` (the buyer wallet's
+public address). With `automatic` on (the default) and enough balance, the same
+request opens the channel with no extra prompt. With `automatic = false`,
+nothing opens automatically: the request fails with the explicit
+`PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed" refusal and the existing
+consent path applies. In `gyblos buyer chat` the wallet-short refusal is printed
+with the deposit address (`Deposit USDC to: …`) and the chat exits with code 3;
+with `--json` the turn is one JSON line carrying the same fields, and a
+never-sent turn is never reported as possibly sent.
+
+`request.max_usdc` still limits each question, and a question can't exceed the
 session's remaining unreserved funds. The protocol fee comes from `PROTOCOL_FEE`
 and the treasury from `gyblosFeeTreasury(network)` in `@gyblos/config/chain`;
 the seller can't change them, and a network without a fee treasury is refused.
@@ -93,6 +110,12 @@ Start the chat:
 ```sh
 pnpm buyer:chat
 ```
+
+`gyblos buyer chat` also accepts `--seller <nodeId>` (pin this run to one
+configured seller; an unknown NodeId is refused before anything is sent),
+`--no-auto-channel` (same as `automatic = false`) and `--json` (errors as one
+JSON line per turn). `start` and `free` accept `--seller` and
+`--no-auto-channel` too.
 
 The header shows the session limits, similar to the following:
 
@@ -126,23 +149,29 @@ closing the old channel. It then verifies the final charge and refund. Missing
 or uncertain proof blocks renewal. Renewal never replays a failed inference or
 changes the seller or payment roles.
 
-Without an explicit renewal budget, `depositAtomic` is the total spending
+Without an explicit renewal budget, `deposit_usdc` is the total spending
 authority across renewals: earlier actual charges plus the next deposit can't
 exceed it, so a replacement deposit shrinks by those charges. There is no
 automatic top-up. A question whose ceiling exceeds the remaining authority is
 refused before any channel opens. The journal keeps at most 16 closed
 generations within its 512 KiB bound; at that limit renewal is refused.
 
-For automatic replacement with the same seller, the owner can set a
-single-channel `session.renewalBudgetAtomic`. This lifetime total includes
-earlier finalized charges plus the full deposit for the next generation. Each
-deposit stays at or below `depositAtomic`. Chat and all delegated keys share the
-total across restarts. Each key's own remaining limit, price ceilings and the
-maximum per response still apply. The signed per-token rates may change between
-turns within the approved input and output ceilings. An exhausted, open channel
-can renew between requests after verification of the seller, payment roles,
-wallet balance and settlement. An unknown balance or an uncertain payment stops
-the request before a replacement deposit.
+The founder-approved vocabulary is `"continue" | "ask" | "stop"`. This release
+stores the two explicit modes and keeps today's behavior: an omitted key means
+neither mode is set. `"ask"` and continue-by-default arrive with the channel
+settings decision (#1014), which also owns the default for an omitted key. Say
+`"continue"` explicitly until then.
+
+For automatic replacement with the same seller, the owner can set
+`when_exhausted = "continue"` with a single-channel `continue_budget_usdc`. This
+lifetime total includes earlier finalized charges plus the full deposit for the
+next generation. Each deposit stays at or below `deposit_usdc`. Chat and all
+delegated keys share the total across restarts. Each key's own remaining limit,
+price ceilings and the maximum per response still apply. The signed per-token
+rates may change between turns within the approved input and output ceilings. An
+exhausted, open channel can renew between requests after verification of the
+seller, payment roles, wallet balance and settlement. An unknown balance or an
+uncertain payment stops the request before a replacement deposit.
 
 If a streamed reply ends after a signed output block, the buyer keeps the
 partial delivery. With automatic renewal enabled, it asks the seller to close
@@ -192,14 +221,60 @@ available yet.
 pnpm gyblos buyer existing-channel on
 ```
 
+### A seller that settles a channel early
+
+A Gyblos seller settles a channel only when it closes it. A modified seller can
+settle part of an open channel on chain. The buyer detects this from finalized
+chain data and retires that channel: it never uses it again, and the request
+continues without an error, a review or another approval.
+
+- **Auto selection:** the request moves to another seller, preferring one with a
+  usable channel so no new deposit is needed. Otherwise it opens a new channel
+  with another seller. Once the buyer has moved on, it doesn't use the seller
+  that settled early again, also after a restart. Only when no other seller
+  answers does the buyer try one replacement channel with the same seller, as
+  for a pinned seller.
+- **Pinned seller:** the buyer keeps the seller and opens a new channel with it.
+  A Gyblos seller refuses a new channel while it still holds the old one open;
+  the request then fails with `BUYER_ROUTING_BUSY` and is never sent. Choose
+  another seller, or wait until the seller closes the old channel.
+- **Single-channel mode:** the retired channel blocks no other seller, and
+  switching away from it needs no replacement approval. Its signed usage counts
+  as spent, so the next deposit is the remaining spending authority, up to
+  `deposit_usdc`. The wallet must fund it, because the old deposit stays locked
+  until the seller closes that channel.
+- **Several channels:** the retired channel keeps its full deposit committed
+  until a verified refund, and its seller can't be used again by this buyer.
+- **A second early settlement:** a seller gets at most one replacement channel.
+  If that channel is also settled early, this buyer no longer uses the seller,
+  also after a restart. Auto selection skips it, and with no other seller the
+  request fails with `NO_SELLER_CANDIDATES`; a pinned request fails with
+  `PAYMENT_SESSION_CLOSED`. Neither is sent.
+
+Each seller that settles early can lock at most two deposits: the retired
+channel and its one replacement. The journal's limit of 16 generations and the
+wallet balance cap the total.
+
+Hiding a retirement is best effort when two requests to the same seller overlap
+at the moment it is detected: one of them can fail unsent with
+`BUYER_ROUTING_BUSY` or `PAYMENT_SESSION_STATUS_UNKNOWN`.
+
+The unspent part of the deposit returns to the wallet when the seller closes the
+channel or when buyer withdrawal force-closes the retired generation after the
+withdrawal grace. Until final settlement is independently verified, the retired
+generation's signed usage counts as spent; after verification, only the proven
+charge counts and the difference returns to spending authority. An uncertain
+payment on that channel still blocks every request until it is reconciled; it is
+never retired.
+
 ### Multiple sellers and shared authority
 
-Add `totalDepositAtomic` to the `session` policy to let the buyer keep channels
-with several sellers. `depositAtomic` stays the deposit for each new seller
-channel; `totalDepositAtomic` is the authority all of them share. For example, a
-deposit of `"100000"` and a total of `"200000"` can fund two sellers. Without
-`totalDepositAtomic` the buyer keeps one channel; it never infers a larger
-authority from the candidate list.
+Add `total_deposit_usdc` to the `[channels]` table to let the buyer keep
+channels with several sellers. `deposit_usdc` stays the deposit for each new
+seller channel; `total_deposit_usdc` is the authority all of them share. For
+example, a deposit of `"0.1"` and a total of `"0.2"` can fund two sellers.
+Without `total_deposit_usdc` the buyer keeps one channel; it never infers a
+larger authority from the candidate list.
 
 - The normal selector picks the seller. Going A → B → A reuses A's original
   channel and cumulative total, also after a buyer restart.
@@ -209,9 +284,10 @@ authority from the candidate list.
 - There are at most 16 channels, including retained closed ones. At most two
   requests run at once, on different sellers; each channel runs one request at a
   time.
-- Committed authority is each allocated deposit minus its verified refund. An
-  idle, expired, opening or uncertain channel still holds its full deposit.
-  Refunds are credited once and survive restarts.
+- Committed authority is each allocated deposit minus its verified refund, plus
+  the verified charges of that channel's closed earlier generations. An idle,
+  expired, opening or uncertain channel still holds its full deposit. Refunds
+  are credited once and survive restarts.
 - Lowering the total below what is committed blocks new use; recovery and
   closure under the original terms still work.
 - `/settle` tries every seller and reports an aggregate only when every proof
@@ -219,9 +295,11 @@ authority from the candidate list.
 
 An uncertain request on any channel blocks new free and paid requests across all
 sellers until recovery resolves it. A single-seller journal from before
-`totalDepositAtomic` was set is adopted in place and counted first; it is never
-moved or overwritten. A renewed single-seller journal can't join a multi-seller
-catalog; that import fails closed to protect spending authority.
+`total_deposit_usdc` was set is adopted in place and counted first; it is never
+moved or overwritten. A renewed single-seller journal joins with its closed
+generations' verified charges carried as committed authority, so the shared
+total never spends that authority twice; every read cross-checks the catalog
+against the journal and fails closed on any mismatch.
 
 ## Conversations and streaming
 
@@ -378,15 +456,16 @@ selection and the signed quote. Then the quote decides:
 
 | Signed prices   | Required quote budget | Execution                                                   |
 | --------------- | --------------------- | ----------------------------------------------------------- |
-| Both `"0"`      | `maxAtomic: "0"`      | Free channel, with the seller's free caps and replay checks |
-| Either positive | Positive `maxAtomic`  | Paid through the configured payment session                 |
+| Both `"0"`      | `max_usdc = "0"`      | Free channel, with the seller's free caps and replay checks |
+| Either positive | Positive `max_usdc`   | Paid through the configured payment session                 |
 
-The configured `request.maxAtomic` is a spending ceiling, not a paid-mode
-switch: a positive ceiling also accepts a free offer. The chosen executor
-receives the same verified winner and signed quote and never selects again.
-Routing adds no free-first preference and no reasoning downgrade.
+The configured `request.max_usdc` is a spending ceiling, not a paid-mode switch:
+a positive ceiling also accepts a free offer. The chosen executor receives the
+same verified winner and signed quote and never selects again. Routing adds no
+free-first preference and no reasoning downgrade.
 
-A paid request also needs a devnet payment RPC (`BUYER_PAYMENT_NETWORK_MISMATCH`
+A paid request also needs a quote on the network of the buyer role's mint:
+mainnet for mainnet USDC, devnet otherwise (`BUYER_PAYMENT_NETWORK_MISMATCH`
 otherwise). A declared offer (no pinned tokenizer) bills the provider's usage:
 the buyer approves it only within the request's byte bounds
 (`declared-usage.ts`) and runs it without blocks. On a channel that already
@@ -396,13 +475,15 @@ whole-response protocol on that same channel, so no new deposit is needed.
 Selection errors:
 
 - `SELLER_PRICE_ABOVE_BUDGET`: a seller offers the model at an acceptable
-  reasoning level, but every listing costs more than `request.maxAtomic` or
-  `priceCeilings`. Raise those limits in `selection.json`. A `maxAtomic` of
-  `"0"` admits only free listings. The free buyer (`pnpm buyer:free`) always
-  uses a zero budget, so it reports this case as `NO_SELLER_CANDIDATES` (no free
-  seller is available now), with `Retry-After` when a free seller is cooling
-  down.
+  reasoning level, but every listing costs more than `request.max_usdc` or
+  `price_ceilings`. Raise those limits in `config.toml`. A `max_usdc` of `"0"`
+  admits only free listings. The free buyer (`pnpm buyer:free`) always uses a
+  zero budget, so it reports this case as `NO_SELLER_CANDIDATES` (no free seller
+  is available now), with `Retry-After` when a free seller is cooling down.
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
+  The buyer confirms the pinned seller's channel first: when its journal
+  records, or this buyer process observed, that channel closed or retired, the
+  refusal is `PAYMENT_SESSION_CLOSED` instead.
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
   budget; or, for the free buyer, no free seller is available now.
 
@@ -427,27 +508,24 @@ before visible output. Routing never stores prompts or answers.
 
 ### When the selected seller is busy
 
-The optional `routing` object in `selection.json` sets what happens when the
+The optional `[routing]` table in `config.toml` sets what happens when the
 chosen or pinned seller is busy. It doesn't change the initial ranking, and the
 buyer reads it at startup:
 
-```json
-{
-  "routing": {
-    "onBusy": "reroute",
-    "allowPinnedFallback": false,
-    "allowHigherPriceFallback": false,
-    "queueWaitMs": 30000
-  }
-}
+```toml
+[routing]
+on_busy = "reroute"
+allow_pinned_fallback = false
+allow_higher_price_fallback = false
+queue_wait_ms = 30000
 ```
 
-| Field                      | Default   | Meaning                                                             |
-| -------------------------- | --------- | ------------------------------------------------------------------- |
-| `onBusy`                   | `reroute` | `reroute` to another seller, `reject` with busy, or `wait` in queue |
-| `allowPinnedFallback`      | `false`   | Let `reroute` replace a pinned seller                               |
-| `allowHigherPriceFallback` | `false`   | Let a replacement cost more than the original quote                 |
-| `queueWaitMs`              | `30000`   | Longest `wait`, from 1 to the 180,000 ms request deadline           |
+| Key                           | Default   | Meaning                                                             |
+| ----------------------------- | --------- | ------------------------------------------------------------------- |
+| `on_busy`                     | `reroute` | `reroute` to another seller, `reject` with busy, or `wait` in queue |
+| `allow_pinned_fallback`       | `false`   | Let `reroute` replace a pinned seller                               |
+| `allow_higher_price_fallback` | `false`   | Let a replacement cost more than the original quote                 |
+| `queue_wait_ms`               | `30000`   | Longest `wait`, from 1 to the 180,000 ms request deadline           |
 
 Rerouting rules:
 
@@ -483,7 +561,7 @@ busy:
 - A waiter holds no connection and no new reservation. The queue, including its
   input, lives only in memory and is never restored or replayed after a restart.
 - The wait ends on disconnect, cancellation, uncertainty, shutdown or
-  `queueWaitMs`, whichever comes first; the caller's own deadline can end it
+  `queue_wait_ms`, whichever comes first; the caller's own deadline can end it
   sooner. Waiters are served first-in, first-out.
 - After admission the buyer gets a fresh quote from the same seller and repeats
   identity, freshness, model, reasoning and budget checks. The original quote's
@@ -599,6 +677,13 @@ downgrade.
 - A renewed buyer journal uses private journal version 3. Versions 1 and 2 stay
   readable and keep their format until renewal; older binaries can't read a
   renewed journal.
+- A retired channel stays in the journal history with a `retired` marker,
+  including while buyer recovery records its close and final settlement there.
+  The journal remains version 3. Binaries without retirement refuse to read that
+  journal: don't downgrade a buyer after it retired a channel. Binaries that
+  know about retirement but predate retired-generation recovery also refuse the
+  journal once withdrawal has recorded progress in a retired entry: don't
+  downgrade after running withdrawal.
 - Block checkpoints use a private record version 2. Resolve any pending version
   1 record before upgrading, and don't downgrade while a version 2 session is
   active. The record stores hashes, usage and financial metadata only.

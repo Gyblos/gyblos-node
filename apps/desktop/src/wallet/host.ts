@@ -9,9 +9,11 @@ import {
 } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { BACKUP_FLOW } from './backup-flow-model';
 import { WALLET, WALLET_STATUS } from './constants';
+import { walletFailure } from './diagnostics';
 import { createWalletHandlers } from './handlers';
 import { fundingAllowed } from './model';
 import { walletProtection } from './protection';
@@ -76,6 +78,7 @@ export function registerDesktopWallet(
   smoke: boolean,
   signal: AbortSignal,
   buyer?: HomeEnvironment,
+  sink?: DiagnosticSink,
 ) {
   const listeners = new Set<() => Promise<unknown>>();
   const session = smoke
@@ -91,6 +94,7 @@ export function registerDesktopWallet(
           changed: () =>
             Promise.all([...listeners].map((listener) => listener())),
         },
+        walletFailure(sink),
       );
   const handlers = createWalletHandlers(
     session,
@@ -133,6 +137,9 @@ export function registerDesktopWallet(
       !!session && fundingAllowed(session.snapshot(), payer),
     onChange(listener: () => Promise<unknown>) {
       listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }

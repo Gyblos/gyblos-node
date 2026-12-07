@@ -1,0 +1,1 @@
+CREATE INDEX `collector_chain_channels_by_updated` ON `collector_chain_channels` (`updated_at`);

@@ -1,34 +1,15 @@
-import {
-  ArrowUpRight,
-  CurrencyCircleDollar,
-  PaypalLogo,
-} from '@phosphor-icons/react';
+import { ArrowUpRight, CurrencyCircleDollar } from '@phosphor-icons/react';
 
-import { DEVNET_USDC } from '@gyblos/config/network';
-
-import type { ActivityEntry } from '../activity-model';
+import { usdcMint } from '../network/model';
 import {
   X402_ACTION,
   x402Amount,
   x402Asset,
-  x402Explorer,
+  x402PolicyExplorer,
   type X402Record,
 } from '../x402-model';
-import { sessionOutcome } from './activity-presentation';
 import { DataCell } from './DataTable';
-import {
-  FINANCIAL_TONE,
-  HISTORY_KIND,
-  type HistoryMethod,
-} from './history-constants';
-import {
-  historyDate,
-  paymentAmount,
-  referenceHeading,
-  shortReference,
-} from './history-presentation';
-import { FinancialValue } from './Management';
-import { PaymentReference } from './PaymentReference';
+import { historyDate, shortReference } from './history-presentation';
 import { statusTone } from './status-tone';
 import { Tag } from './Tag';
 import { IconButton } from './UI';
@@ -62,7 +43,7 @@ export function UsdcPaymentRow({
       <DataCell label="Method">
         <span className="preview-method">
           <CurrencyCircleDollar size={16} />
-          {record.policy.mint === DEVNET_USDC ? 'USDC' : 'x402'}
+          {usdcMint(record.policy.mint) ? 'USDC' : 'x402'}
         </span>
       </DataCell>
       <DataCell label="Amount">
@@ -82,7 +63,7 @@ export function UsdcPaymentRow({
       <DataCell label="Payment ID">
         {record.transaction && !buyer.busy ? (
           <a
-            href={x402Explorer(record.transaction)}
+            href={x402PolicyExplorer(record.transaction, record.policy)}
             aria-label="View transaction in explorer"
             onClick={(event) => {
               event.preventDefault();
@@ -103,82 +84,6 @@ export function UsdcPaymentRow({
         ) : (
           '—'
         )}
-      </DataCell>
-    </tr>
-  );
-}
-export function PaymentRow({
-  entry,
-  reference,
-  method,
-  onView,
-}: {
-  entry: ActivityEntry;
-  reference: Parameters<typeof PaymentReference>[0]['reference'];
-  method: HistoryMethod;
-  onView(): void;
-}) {
-  const kind =
-    entry.capturedCents !== null
-      ? HISTORY_KIND.PAYMENT
-      : entry.recordedCents > 0
-        ? HISTORY_KIND.USAGE
-        : HISTORY_KIND.AUTHORIZATION;
-  return (
-    <tr>
-      <th scope="row">
-        <strong>{historyDate(entry.updatedAt)}</strong>
-        <span className="activity-row-meta">
-          {new Date(entry.updatedAt).getFullYear()}
-        </span>
-      </th>
-
-      <DataCell label="Source">
-        <span className="activity-row-meta">
-          {entry.chatCount && entry.agentCount
-            ? 'Chat + Agents'
-            : entry.chatCount
-              ? 'Chat'
-              : entry.agentCount
-                ? 'Agents'
-                : '—'}
-        </span>
-      </DataCell>
-      <DataCell label="Method">
-        <span className="preview-method">
-          <PaypalLogo size={16} />
-          PayPal
-        </span>
-      </DataCell>
-      <DataCell label="Amount">
-        <FinancialValue
-          tone={
-            entry.needsReview ? FINANCIAL_TONE.PENDING : FINANCIAL_TONE.NEUTRAL
-          }
-        >
-          {entry.capturedCents !== null
-            ? '− ' + paymentAmount(entry.capturedCents)
-            : paymentAmount(entry.recordedCents || entry.limitCents)}
-        </FinancialValue>
-        {kind === HISTORY_KIND.USAGE && (
-          <span className="activity-row-meta">Recorded usage</span>
-        )}
-        {kind === HISTORY_KIND.AUTHORIZATION && (
-          <span className="activity-row-meta">Session limit</span>
-        )}
-      </DataCell>
-      <DataCell label="Status">
-        <Tag dot tone={statusTone(sessionOutcome(entry))}>
-          {sessionOutcome(entry)}
-        </Tag>
-      </DataCell>
-      <DataCell label={referenceHeading(method)}>
-        <PaymentReference reference={reference} />
-      </DataCell>
-      <DataCell label="Details">
-        <IconButton label="View session details" onClick={onView}>
-          <ArrowUpRight size={14} />
-        </IconButton>
       </DataCell>
     </tr>
   );

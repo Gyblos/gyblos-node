@@ -15,7 +15,7 @@ import {
   createInviteQuery,
   setRegistrationStatusQuery,
 } from '../src/registration-queries';
-import { compileSql, wranglerD1 } from './wrangler-d1';
+import { compileSql, runForNetwork, wranglerD1 } from './wrangler-d1';
 
 // RFC 4648 base32 in lowercase: five bits per character out of eight-bit bytes.
 const BASE32 = {
@@ -136,23 +136,25 @@ export function runAdmin(argv: readonly string[], output: AdminIo) {
   return 1;
 }
 
-function wranglerExecute(sql: string) {
-  wranglerD1(sql, { target: '--remote', json: false });
-}
-
-if (isMain(import.meta.url)) {
-  const argv = process.argv.slice(2);
-  const dryRun = argv.includes('--dry-run');
-  process.exitCode = runAdmin(
-    argv.filter((arg) => arg !== '--dry-run'),
-    {
-      stdout: (text) => process.stdout.write(text),
-      stderr: (text) => process.stderr.write(text),
-      execute: dryRun
-        ? (sql) => process.stdout.write(`${sql}\n`)
-        : wranglerExecute,
-      now: Date.now,
-      random: (bytes) => randomBytes(bytes),
+if (isMain(import.meta.url))
+  process.exitCode = runForNetwork(
+    process.argv.slice(2),
+    (text) => process.stderr.write(text),
+    (argv, network) => {
+      const dryRun = argv.includes('--dry-run');
+      return runAdmin(
+        argv.filter((arg) => arg !== '--dry-run'),
+        {
+          stdout: (text) => process.stdout.write(text),
+          stderr: (text) => process.stderr.write(text),
+          execute: dryRun
+            ? (sql) => process.stdout.write(`${sql}\n`)
+            : (sql) => {
+                wranglerD1(sql, { target: '--remote', json: false, network });
+              },
+          now: Date.now,
+          random: (bytes) => randomBytes(bytes),
+        },
+      );
     },
   );
-}

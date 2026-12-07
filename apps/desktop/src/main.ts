@@ -1,10 +1,13 @@
-// Hosts the local protected wallet and an opt-in PayPal Sandbox inference service.
-// The renderer receives public metadata only; smoke never creates a wallet or PayPal service.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
+
+import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
@@ -13,21 +16,33 @@ import {
   desktopPortalEnabled,
   desktopPortalRegistration,
 } from './feature-flags';
+import { networkFailure } from './network/diagnostics';
+import { registerDesktopNetwork } from './network/host';
+import {
+  networkSelector,
+  retireDesktopNetworkServices,
+} from './network/session';
+import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
-import { createDesktopQuitCoordinator } from './paypal-close-guard';
-import { registerDesktopPaypal } from './paypal-host';
 import { registerDesktopPortal } from './portal-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
+import { registerDesktopPromo } from './promo-host';
+import { registerDesktopRecovery } from './recovery/host';
 import { cleanupDesktopSession } from './session-cleanup';
 import { armSmokeWatchdog } from './smoke-watchdog';
 import { registerStartupProgress } from './startup-progress-host';
 import { settleDesktopStartup, startupHandoff } from './startup-window';
 import { BRAND_COLORS } from './theme';
 import { registerDesktopUpdate } from './update-host';
+import { registerDesktopVersion } from './version-host';
 import { WALLET } from './wallet/constants';
 import { registerDesktopWallet } from './wallet/host';
-import { focusExistingWindow, prepareWalletProfile } from './wallet/lifecycle';
+import {
+  focusExistingWindow,
+  prepareWalletProfile,
+  waitForWalletBeforeQuit,
+} from './wallet/lifecycle';
 import { windowChrome } from './window-chrome';
 import { registerDesktopX402 } from './x402-host';
 
@@ -106,19 +121,30 @@ async function loadDesktopWindows(
 type DesktopServices = {
   wallet: ReturnType<typeof registerDesktopWallet> | undefined;
   node: ReturnType<typeof registerDesktopNode> | null;
-  paypal: ReturnType<typeof registerDesktopPaypal> | null;
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
+  recovery: (() => void) | null;
+  promo: (() => void) | null;
   portal: ReturnType<typeof registerDesktopPortal> | null;
+  diagnostics: Awaited<ReturnType<typeof openLocalDiagnostics>> | null;
 };
-function createDesktopServices(): DesktopServices {
+async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
+  const profile = app.getPath('userData');
   return {
     wallet: undefined,
     node: null,
-    paypal: null,
     chats: null,
     x402: null,
+    recovery: null,
+    promo: null,
     portal: null,
+    diagnostics: smoke
+      ? null
+      : await openLocalDiagnostics(
+          { GYBLOS_HOME: profile },
+          P2P_ROLES.BUYER,
+          profile,
+        ),
   };
 }
 function installDesktopServices(
@@ -127,31 +153,77 @@ function installDesktopServices(
   walletRoot: string,
   smoke: boolean,
   signal: AbortSignal,
+  network: SolanaNetwork,
 ) {
+  const sink = services.diagnostics?.write;
   const wallet = registerDesktopWallet(
     window,
     walletRoot,
     smoke,
     signal,
     smoke ? undefined : { GYBLOS_HOME: app.getPath('userData') },
+    sink,
   );
   services.wallet = wallet;
   if (!smoke) {
-    const resolveOffer = registerNetworkCatalog(window, signal);
+    const profile = app.getPath('userData');
+    const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
-    services.paypal = registerDesktopPaypal(window);
-    services.chats = registerChatArchive(window, app.getPath('userData'));
-    services.x402 = registerDesktopX402(
+    registerDesktopVersion(window, signal);
+    services.chats = registerChatArchive(window, profile);
+    const openBuyer = (selected: SolanaNetwork) => {
+      const home = desktopNetworkProfile(profile, selected);
+      prepareWalletProfile(home);
+      const x402 = registerDesktopX402(
+        window,
+        home,
+        __dirname,
+        resolveOffer,
+        wallet,
+        selected,
+      );
+      services.x402 = x402;
+      services.recovery = registerDesktopRecovery({
+        window,
+        profile: home,
+        environment: { GYBLOS_HOME: home },
+        network: selected,
+        sink,
+        policy: () => x402.policy(),
+        listed: () => resolveOffer.listedSellers(),
+        step: (channelId, payer) => x402.recover(channelId, payer),
+      });
+      services.promo?.();
+      services.promo = registerDesktopPromo({
+        window,
+        directory: __dirname,
+        profile: home,
+        environment: { GYBLOS_HOME: home },
+      });
+      services.portal = desktopPortalRegistration(desktopPortalEnabled(), () =>
+        registerDesktopPortal(window, __dirname, home),
+      );
+    };
+    openBuyer(network);
+    const store = desktopNetworkStore(profile);
+    registerDesktopNetwork(
       window,
-      app.getPath('userData'),
-      __dirname,
-      resolveOffer,
-      wallet,
+      networkSelector({
+        initial: network,
+        retire: () => retireDesktopNetworkServices(services),
+        persist: (selected) => store.write(selected),
+        async open(selected) {
+          resolveOffer.select(selected);
+          openBuyer(selected);
+        },
+        relaunch() {
+          app.relaunch();
+          app.quit();
+        },
+        failed: networkFailure(sink),
+      }),
     );
     services.node = registerDesktopNode(window, __dirname, signal);
-    services.portal = desktopPortalRegistration(desktopPortalEnabled(), () =>
-      registerDesktopPortal(window, __dirname, app.getPath('userData')),
-    );
   }
   return Promise.resolve();
 }
@@ -162,19 +234,29 @@ function registerDesktopQuit(
 ) {
   app.on(
     'before-quit',
-    createDesktopQuitCoordinator(
-      (event) => services().paypal?.guard(event) ?? false,
+    waitForWalletBeforeQuit(
       async () => {
         controller.abort();
-        const { wallet, node, paypal, chats, x402, portal } = services();
+        const {
+          wallet,
+          node,
+          chats,
+          x402,
+          recovery,
+          promo,
+          portal,
+          diagnostics,
+        } = services();
         await (portal?.close() ?? Promise.resolve()).catch(() => undefined);
+        recovery?.();
+        promo?.();
         await Promise.allSettled([
           wallet?.settled() ?? Promise.resolve(),
           node?.close() ?? Promise.resolve(),
-          paypal?.close() ?? Promise.resolve(),
           chats?.close() ?? Promise.resolve(),
           x402?.close() ?? Promise.resolve(),
         ]);
+        await diagnostics?.close().catch(() => {});
       },
       () => app.quit(),
     ),
@@ -183,19 +265,21 @@ function registerDesktopQuit(
 
 async function main() {
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
+  let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
   app.setName(WALLET.APP_NAME);
   const walletRoot = join(app.getPath('appData'), WALLET.ROOT);
   if (!smoke) {
     const profile = join(app.getPath('appData'), WALLET.PROFILE);
     prepareWalletProfile(profile);
     app.setPath('userData', profile);
+    network = await desktopNetworkStore(profile).read();
     if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
   }
   const controller = new AbortController();
-  const services = createDesktopServices();
+  const services = await createDesktopServices(smoke);
   const fail = () => {
     process.stdout.write(`${JSON.stringify(failedProbe())}\n`);
     app.exit(1);
@@ -224,6 +308,7 @@ async function main() {
     walletRoot,
     smoke,
     controller.signal,
+    network,
   );
   app.on('second-instance', () => {
     focusExistingWindow(loading && !loading.isDestroyed() ? loading : window);

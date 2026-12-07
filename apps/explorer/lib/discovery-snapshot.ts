@@ -1,5 +1,6 @@
 // Owns the discovery read's KV side: the scheduled run stores each run's read (refreshDiscovery), and a
 // render turns the stored read into what the page shows (loadSnapshot, snapshotOf).
+import { type ExplorerNetwork } from './config';
 import { DISCOVERY } from './constants';
 import {
   readIndex,
@@ -57,12 +58,14 @@ function parseStored(raw: string | null): StoredDiscovery | null {
 export async function refreshDiscovery(
   kv: DiscoveryKv,
   now: () => number,
+  network: ExplorerNetwork,
 ): Promise<RunProblem[]> {
   const { stored, problems } = await readIndex(
-    parseStored(await kv.get(DISCOVERY.storedKey)),
+    parseStored(await kv.get(network.storedKey)),
     now,
+    network,
   );
-  await kv.put(DISCOVERY.storedKey, JSON.stringify(stored));
+  await kv.put(network.storedKey, JSON.stringify(stored));
   return problems;
 }
 
@@ -113,28 +116,32 @@ export function snapshotOf(
 
 // A Worker instance's last read of a KV namespace, reused for DISCOVERY.reuseMs. Only the settled value is
 // kept: a Worker cannot await another request's pending read.
-let reused: {
-  kv: DiscoveryKv;
-  at: number;
-  stored: StoredDiscovery | null;
-} | null = null;
+let reused: Partial<
+  Record<
+    ExplorerNetwork['id'],
+    { kv: DiscoveryKv; at: number; stored: StoredDiscovery | null }
+  >
+> = {};
 
 // A render's read: the stored catalog, from this instance's last KV read when it is recent enough; when
 // KV fails, from that last read if there is one.
 export async function loadSnapshot(
   kv: DiscoveryKv,
   now: number,
+  network: ExplorerNetwork,
 ): Promise<DiscoverySnapshot> {
-  const last = reused?.kv === kv ? reused : null;
+  const kept = reused[network.id];
+  const last = kept?.kv === kv ? kept : null;
   if (last && now >= last.at && now - last.at < DISCOVERY.reuseMs)
     return snapshotOf(last.stored, now);
   try {
-    reused = {
+    const read = {
       kv,
       at: now,
-      stored: parseStored(await kv.get(DISCOVERY.storedKey)),
+      stored: parseStored(await kv.get(network.storedKey)),
     };
-    return snapshotOf(reused.stored, now);
+    reused = { ...reused, [network.id]: read };
+    return snapshotOf(read.stored, now);
   } catch {
     return last ? snapshotOf(last.stored, now) : unavailable('KV unavailable');
   }

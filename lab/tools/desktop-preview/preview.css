@@ -17,6 +17,26 @@ html
   .ui-native-controls-space {
   display: none;
 }
+html
+  .desktop-frame
+  .ui-window-chrome[data-platform][data-fullscreen='true']
+  .ui-window-leading {
+  gap: 0;
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+html
+  .desktop-frame
+  .ui-window-chrome[data-platform][data-fullscreen='true']
+  .ui-window-leading
+  > .ui-icon-button {
+  margin-inline: calc((var(--navigation-rail-width) - var(--control-size)) / 2);
+}
+html
+  .desktop-frame
+  .ui-window-chrome[data-platform][data-fullscreen='true']
+  .ui-window-navigation {
+  margin-inline-start: calc(1px + var(--space-3));
+}
 
 .desktop-frame .preview-environment {
   color: var(--muted);
@@ -82,9 +102,6 @@ html
 }
 .desktop-frame .preview-activity .ui-facts--compact {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
-}
-.desktop-frame .preview-activity .ui-money-summary h3 {
-  margin: 0 0 8px;
 }
 .desktop-frame .preview-activity .ui-facts dd {
   overflow-wrap: normal;
@@ -406,6 +423,36 @@ html .app.desktop-frame .preview-pin[aria-pressed='true'] {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.desktop-frame .preview-label-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.desktop-frame .preview-deposit-field {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: end;
+}
+.desktop-frame .preview-settings-rows > .preview-choice-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+.desktop-frame .preview-choice-row > fieldset {
+  width: 100%;
+}
+.desktop-frame .ui-choice-grid.preview-choice-stack {
+  grid-template-columns: 1fr;
+}
+.desktop-frame .preview-continued-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--ui-font);
 }
 html .app.desktop-frame .pk-ring {
   width: 14px;

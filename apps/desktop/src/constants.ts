@@ -17,8 +17,6 @@ export const CHAT_FAILURE = {
   NOT_SENT: 'not-sent',
   STALE_OFFER: 'stale-seller-offer',
   FREE_LIMIT: FREE_EXECUTION_CODES.LIMIT,
-  PAYPAL_PROMPT_INVALID: 'paypal-prompt-invalid',
-  PAYPAL_PROMPT_TOO_LONG: 'paypal-prompt-too-long',
   QUOTE_EXPIRED: PAID_EXECUTION_CODES.EXPIRED,
   TOKENIZER_UNAVAILABLE: BUYER_API.TOKENIZER_UNAVAILABLE,
   PEER: PAID_EXECUTION_CODES.PEER,
@@ -52,76 +50,11 @@ export const AGENT_CLIENT = {
   CLAUDE_CODE: 'Claude Code',
   OTHER: 'Other tool',
 } as const;
-export const PAYPAL_AGENT_COPY = {
-  KEY: 'api-key',
-  URL: 'api-url',
-  MODEL: 'model',
-  EXAMPLE: 'api-example',
-  PI_SETTINGS: 'pi-settings',
-  CLAUDE_POWERSHELL: 'claude-powershell',
-} as const;
-export const DESKTOP_AGENT_SERVER_NOT_RUNNING = 'ERR_SERVER_NOT_RUNNING';
-export const PAYPAL_STATUS_POLL_TIMEOUT_MS = 5000;
-export const PAYPAL_STATUS_POLL_MAX_OUTSTANDING = 2;
-export const PAYPAL_AGENT_USAGE_STATE = {
-  AVAILABLE: 'available',
-  BUSY: 'busy',
-  CHAT_PENDING: 'chat_pending',
-  NEEDS_REVIEW: 'needs_review',
-  EXPIRED: 'expired',
-  ATTEMPTS_EXHAUSTED: 'attempts_exhausted',
-  LIMIT_REACHED: 'limit_reached',
-  KEY_LIMIT_REACHED: 'key_limit_reached',
-  DISCONNECTING: 'disconnecting',
-  DISCONNECT_FAILED: 'disconnect_failed',
-} as const;
-export type PaypalAgentUsageState =
-  (typeof PAYPAL_AGENT_USAGE_STATE)[keyof typeof PAYPAL_AGENT_USAGE_STATE];
 export const PAYMENT_METHOD = {
   USDC: 'usdc',
-  PAYPAL: 'paypal-sandbox',
 } as const;
-
-export const PAYPAL_ACTION = {
-  STATUS: 'status',
-  CREATE: 'create',
-  OPEN: 'open',
-  APPROVE: 'approve',
-  COMPLETE_RETURN: 'complete-return',
-  COMPLETE_CANCEL: 'complete-cancel',
-  SEND: 'send',
-  ACKNOWLEDGE: 'acknowledge',
-  FINISH: 'finish',
-  CHECK_VOID: 'check-void',
-  REVIEW_AND_SETTLE: 'review-and-settle',
-  ABANDON: 'abandon',
-} as const;
-
-export const PAYPAL_DESKTOP_ERROR = {
-  DENIED: 'denied',
-  INVALID: 'invalid',
-  INVALID_PROMPT: 'invalid-prompt',
-  PROMPT_REJECTED: CHAT_FAILURE.PAYPAL_PROMPT_INVALID,
-  UNAVAILABLE: 'unavailable',
-  NOT_APPROVED: 'not-approved',
-  INTERRUPTED: 'interrupted',
-  FAILED: 'failed',
-} as const;
-
-export const PAYPAL_AGENT_ACTION = {
-  STATUS: 'status',
-  CONNECT: 'connect',
-  DISCONNECT: 'disconnect',
-} as const;
-
-export const PAYPAL_AGENT_ERROR = {
-  DENIED: 'denied',
-  INVALID: 'invalid',
-  UNAVAILABLE: 'unavailable',
-  FAILED: 'failed',
-  MODEL_UNAVAILABLE: 'model_unavailable',
-  NEW_SESSION_REQUIRED: 'new_session_required',
-} as const;
+export type PaymentMethod =
+  (typeof PAYMENT_METHOD)[keyof typeof PAYMENT_METHOD];
 
 export const PROBE_STATUS = {
   WAITING: 'waiting',
@@ -147,6 +80,11 @@ export const DESKTOP = {
   MAX_BYTES: 64,
   PAYLOAD: 'gyblos-desktop-loopback-probe',
   SMOKE_FLAG: '--smoke',
+} as const;
+
+export const DESKTOP_VERSION = {
+  CHANNEL: 'desktop:version',
+  MAX_CHARACTERS: 128,
 } as const;
 
 export const WINDOW_PLATFORM = {
@@ -200,16 +138,7 @@ export const LOCAL_NODE = {
 
 // Local activity is descriptive metadata, never payment authority.
 export const DESKTOP_ACTIVITY = {
-  REFERENCE_VERSION: 2,
-  REFERENCES_CHANNEL: 'desktop:activity-references',
-  COPY_REFERENCE_CHANNEL: 'desktop:activity-copy-reference',
-  CHANNEL: 'desktop:activity:summary',
-  IO_TIMEOUT_MS: 1000,
-  VERSION: 1,
-  MAX_SESSIONS: 1000,
-  MAX_BYTES: 1_048_576,
   DISPLAY_ID_CHARACTERS: 6,
-  POLL_MS: 2000,
 } as const;
 
 export const CHAT_STORAGE = {
@@ -226,6 +155,7 @@ export const CHAT_STORAGE = {
   POLL_MS: 500,
   LOAD_TIMEOUT_MS: 2000,
   ID_PATTERN: /^[A-Za-z0-9._:-]{1,128}$/,
+  PAYMENT_SESSION_ID_PATTERN: /^[a-f0-9]{64}$/,
 } as const;
 export const CHAT_STORAGE_STATE = {
   LOADING: 'loading',
@@ -237,8 +167,6 @@ export const CHAT_STORAGE_STATE = {
 
 export type ChatArchiveState =
   (typeof CHAT_STORAGE_STATE)[keyof typeof CHAT_STORAGE_STATE];
-
-export const PAYPAL_SANDBOX_AGENT_MODEL = 'gpt-oss:20b';
 
 export const DESKTOP_FEATURE = {
   PORTAL: 'GYBLOS_DESKTOP_PORTAL_SHARING',

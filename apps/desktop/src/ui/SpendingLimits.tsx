@@ -1,12 +1,12 @@
 import { ArrowUpRight, Gauge, Key } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { DEVNET_USDC } from '@gyblos/config/network';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import type { BuyerApiKeysSnapshot } from '@gyblos/protocol/buyer-api-keys';
 
 import { RESPONSE_METRICS } from '../constants';
+import { usdcMint } from '../network/model';
 import { x402BudgetInput } from '../x402-model';
 import { ActionButton } from './ActionButton';
 import { AmountField } from './AmountField';
@@ -143,7 +143,7 @@ function LimitControl({ buyer, policy, open }: LimitControlProps) {
     !buyer.state.error &&
     !buyer.state.summary.blocked &&
     !buyer.state.summary.active &&
-    policy.mint === DEVNET_USDC;
+    usdcMint(policy.mint);
   const parse = (value: string) => parseLimit(policy, value);
   const valid = amount !== '' && parse(amount) !== null;
   return (
@@ -175,7 +175,8 @@ function LimitControl({ buyer, policy, open }: LimitControlProps) {
                       !buyer.state.summary.blocked &&
                       buyer.state.summary.policy?.policyId ===
                         policy?.policyId &&
-                      policy?.mint === DEVNET_USDC
+                      !!policy &&
+                      usdcMint(policy.mint)
                     ? atomicToUsdc(BigInt(buyer.state.summary.limitAtomic))
                     : ''
               }
@@ -185,7 +186,7 @@ function LimitControl({ buyer, policy, open }: LimitControlProps) {
               parse={parse}
               format={atomicToUsdc}
               step={
-                policy?.mint === DEVNET_USDC
+                !!policy && usdcMint(policy.mint)
                   ? BigInt(x402BudgetInput('0.5', policy))
                   : 1n
               }
@@ -260,7 +261,7 @@ export function SpendingLimits({
       />
       {buyer.state.canConfigureRenewal &&
         policy?.depositAtomic &&
-        policy.mint === DEVNET_USDC && (
+        usdcMint(policy.mint) && (
           <RenewalBudget buyer={buyer} policy={policy} />
         )}
       <KeyLimits snapshot={keys} manage={manage} />
@@ -284,7 +285,7 @@ function spendingBySource(
   const { policy, summary, error } = buyerState;
   const sameChat =
     !!policy &&
-    policy.mint === DEVNET_USDC &&
+    usdcMint(policy.mint) &&
     !error &&
     summary.available &&
     !summary.blocked &&
@@ -297,7 +298,7 @@ function spendingBySource(
     state.policyId === policy.policyId &&
     snapshot &&
     !snapshot.blocked &&
-    snapshot.scope.mint === DEVNET_USDC &&
+    usdcMint(snapshot.scope.mint) &&
     snapshot.scope.mint === policy.mint &&
     snapshot.scope.payer === policy.payer &&
     snapshot.scope.network === policy.network

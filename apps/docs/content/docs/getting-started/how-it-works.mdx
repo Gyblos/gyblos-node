@@ -20,11 +20,11 @@ so coding tools can use Gyblos with an API key ([connect your coding tools](/en/
 ## Identity and discovery [#identity-and-discovery]
 
 Every node has a **NodeId**, its public network identity. A seller also has an **owner** wallet. The
-seller registers its NodeId and owner in the **8004 agent registry** on Solana devnet, so buyers can
+seller registers its NodeId and owner in the **8004 agent registry** on Solana, so buyers can
 check who they talk to.
 
-The **discovery index** at `discovery.gyblos.com` lists sellers and their offers. A seller moves through
-three states:
+The **discovery index** lists sellers and their offers. Each network has its own: `discovery.gyblos.com`
+on devnet and `discovery-mainnet.gyblos.com` on mainnet. A seller moves through three states:
 
 1. **Running**: the seller node is up. Nobody can find it yet.
 2. **Registered**: an invite code admitted this identity to the index. It may now publish.
@@ -57,19 +57,19 @@ it never authorizes more than that amount.
 3. It connects to the seller through the relays and asks for a quote.
 4. For a free quote, the seller runs the model and streams the answer back.
 5. For a priced quote, the buyer signs a maximum for this request and deposits it in a **payment
-   channel** on Solana devnet. The seller answers, measures the tokens and settles the channel. The
+   channel** on Solana. The seller answers, measures the tokens and settles the channel. The
    seller's owner receives the price, Gyblos receives its fee and the rest returns to the buyer.
 6. For a free request or a payment session, both sides sign a **receipt**: a record of the model, token
    counts and timing, without the prompt or the answer. A single priced request without a session
    produces no receipt.
 
-During the beta every payment uses **devnet USDC**, which has no market value. A reusable **payment
+On devnet, payments use **devnet USDC**, which has no market value. The [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) uses real USDC. A reusable **payment
 session**, where one deposit pays for many answers, works with sellers that publish priced offers. See
 [Get paid](/en/sellers/get-paid) for the seller side.
 
 ## Receipts and network statistics [#receipts]
 
-Release builds upload signed receipts to the Gyblos **metrics collector**, `collector.gyblos.com`. It keeps
+Release builds upload signed receipts to the Gyblos **metrics collector**, `collector.gyblos.com` (`collector-mainnet.gyblos.com` for a mainnet seller or buyer). It keeps
 raw rows private and publishes only aggregate network statistics. See
 [Data and privacy](/en/reference/data-and-privacy) for what each role sends.
 

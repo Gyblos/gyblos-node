@@ -97,10 +97,10 @@ void test('usage cards compare the elapsed part of the previous calendar period'
   assert.equal(usageChange(50, 0), null);
 });
 
-void test('Activity and both payment methods render the shared metric cards', async () => {
+void test('Activity and payments render the shared metric cards', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
-  for (const name of ['ActivitySessions', 'Payments', 'PaypalSessionPanel']) {
+  for (const name of ['ActivitySessions', 'Payments']) {
     const file = 'apps/desktop/src/ui/' + name + '.tsx';
     const source = await readFile(file, 'utf8');
     const view = transformBrand(source, file, 'apps/desktop') ?? source;
@@ -141,7 +141,7 @@ void test('unobserved sources have neither a measured amount nor a measured chan
   assert.deepEqual(measuredMetric(true, 0, 0), { value: 0, change: 0 });
 });
 
-void test('wallet and PayPal actions belong to their payment method in the preview', async () => {
+void test('wallet actions belong to their payment method in the preview', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const render = async (name: string) => {
@@ -160,7 +160,6 @@ void test('wallet and PayPal actions belong to their payment method in the previ
     payments + (await render('X402Payments')),
     /account (budget|spending limit)/i,
   );
-  assert.match(payments, /aria-label="PayPal"[\s\S]*?onClick=\{openPaypal\}/);
   assert.doesNotMatch(await render('SpendingHistory'), /action=\{actions\}/);
 });
 
@@ -176,7 +175,7 @@ void test('Wallet details opts into the large preview dialog', async () => {
   assert.match(payments ?? '', /<Modal title="Wallet details" size="lg"/);
 });
 
-void test('preview screens name the chain only when identifying the network at the faucet', async () => {
+void test('preview screens name the chain only when identifying the network to fund', async () => {
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const directory = 'apps/desktop/src/ui';
@@ -185,12 +184,19 @@ void test('preview screens name the chain only when identifying the network at t
     const path = directory + '/' + file;
     const source = await readFile(path, 'utf8');
     const view = transformBrand(source, path, 'apps/desktop') ?? source;
-    const faucetInstruction =
-      'select USDC and Solana Devnet at the Circle faucet';
-    if (file === 'BuyerFunding.tsx')
-      assert.ok(view.includes(faucetInstruction));
-    const labels =
-      file === 'BuyerFunding.tsx' ? view.replace(faucetInstruction, '') : view;
+    const instructions =
+      file === 'BuyerFunding.tsx'
+        ? [
+            'select USDC and Solana Devnet at the Circle faucet',
+            'Send real USDC on Solana',
+          ]
+        : [];
+    for (const instruction of instructions)
+      assert.ok(view.includes(instruction), instruction);
+    const labels = instructions.reduce(
+      (text, instruction) => text.replace(instruction, ''),
+      view,
+    );
     assert.equal(/(?<![@./])\bsolana\b(?![.:/])/i.test(labels), false, file);
   }
 });
@@ -209,8 +215,6 @@ void test('preview omits the free-network composer caption and retains operation
     'Generating…',
     'Authorize in Payments',
     "'x402'",
-    'PayPal Sandbox',
-    'Set up in Payments',
     'Esc to stop',
   ])
     assert.ok(preview.includes(status));

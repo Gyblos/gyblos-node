@@ -1,10 +1,15 @@
 // Owns the public, read-only sources the explorer reads. No secrets: everything here is public on purpose.
-export const DISCOVERY_URL =
-  process.env.GYBLOS_DISCOVERY_URL ?? 'https://discovery.gyblos.com/v1';
+import { COLLECTOR_URLS } from '@gyblos/config/collector';
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
+import {
+  DEVNET,
+  DEVNET_USDC,
+  MAINNET,
+  MAINNET_USDC,
+  SOLANA_NETWORKS,
+} from '@gyblos/config/network';
 
-// Public aggregates of signed receipts and observations (GET /v1/stats/*).
-export const COLLECTOR_URL =
-  process.env.GYBLOS_COLLECTOR_URL ?? 'https://collector.gyblos.com/v1';
+import { DISCOVERY } from './constants';
 
 export const TOKEN_LOGOS = {
   USDC: '/tokens/usdc.svg',
@@ -12,33 +17,50 @@ export const TOKEN_LOGOS = {
 } as const;
 export type Token = keyof typeof TOKEN_LOGOS;
 
-// Networks the explorer can show; only a live one has data. Mainnet launches 2026-12-09.
-
-export const NETWORKS = [
-  {
-    id: 'devnet',
+export const NETWORKS = {
+  [SOLANA_NETWORKS.DEVNET]: {
+    id: SOLANA_NETWORKS.DEVNET,
     label: 'Solana devnet',
-    live: true,
     icon: TOKEN_LOGOS.SOLANA,
+    caip2: DEVNET,
+    usdc: DEVNET_USDC,
+    discoveryUrl:
+      process.env.GYBLOS_DISCOVERY_URL ??
+      DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET],
+    collectorUrl:
+      process.env.GYBLOS_COLLECTOR_URL ??
+      COLLECTOR_URLS[SOLANA_NETWORKS.DEVNET],
+    clusterQuery: `?cluster=${SOLANA_NETWORKS.DEVNET}`,
+    storedKey: DISCOVERY.storedKey,
   },
-  {
-    id: 'mainnet',
+  [SOLANA_NETWORKS.MAINNET]: {
+    id: SOLANA_NETWORKS.MAINNET,
     label: 'Solana mainnet',
-    live: false,
     icon: TOKEN_LOGOS.SOLANA,
+    caip2: MAINNET,
+    usdc: MAINNET_USDC,
+    discoveryUrl:
+      process.env.GYBLOS_DISCOVERY_URL ??
+      DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.MAINNET],
+    collectorUrl:
+      process.env.GYBLOS_COLLECTOR_URL ??
+      COLLECTOR_URLS[SOLANA_NETWORKS.MAINNET],
+    clusterQuery: '',
+    storedKey: `${DISCOVERY.storedKey}/${SOLANA_NETWORKS.MAINNET}`,
   },
-] as const;
+} as const;
+export type ExplorerNetwork = (typeof NETWORKS)[keyof typeof NETWORKS];
 
 const SOLANA_EXPLORER = 'https://explorer.solana.com';
 
 export const addressHref = (address: string) =>
   `/addresses/${encodeURIComponent(address)}`;
 
-export const explorerAddressUrl = (address: string) =>
-  `${SOLANA_EXPLORER}/address/${address}?cluster=devnet`;
+export const explorerAddressUrl = (address: string, network: ExplorerNetwork) =>
+  `${SOLANA_EXPLORER}/address/${address}${network.clusterQuery}`;
 
-export const explorerTxUrl = (signature: string) =>
-  `${SOLANA_EXPLORER}/tx/${signature}?cluster=devnet`;
+export const explorerTxUrl = (signature: string, network: ExplorerNetwork) =>
+  `${SOLANA_EXPLORER}/tx/${signature}${network.clusterQuery}`;
 
 export const PAYMENT_PROGRAM_SOURCE_URL =
   'https://github.com/solana-foundation/payment-channels/tree/0c07d5751c8972abf6a219570a3f39a72f46f879';

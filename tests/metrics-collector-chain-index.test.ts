@@ -13,6 +13,7 @@ import { decodeTransaction } from '@gyblos/metrics-collector/chain/decode';
 import { runChainIndex } from '@gyblos/metrics-collector/chain/indexer';
 import { CHAIN_INDEX } from '@gyblos/metrics-collector/constants';
 
+import { DEVNET_CHAIN } from './support/metrics-collector';
 import {
   endpoints,
   fakeChainRpc,
@@ -49,14 +50,19 @@ void test('a settlement landing after the channel poll is read even when the acc
     [CHANNEL]: openAccount,
   };
   const { rpc } = fakeChainRpc(history, accounts);
-  const first = await runChainIndex(database, endpoints(rpc, 3), 1000);
+  const first = await runChainIndex(
+    database,
+    endpoints(rpc, 3),
+    1000,
+    DEVNET_CHAIN,
+  );
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
     [{ status: null, following: 1 }],
   );
   history.unshift(real(RECLAIM), real(SETTLE));
   accounts[CHANNEL] = null;
-  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(database, endpoints(rpc), 1001, DEVNET_CHAIN);
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
     [{ status: 'closed', following: 1 }],
@@ -65,6 +71,7 @@ void test('a settlement landing after the channel poll is read even when the acc
     database,
     endpoints(rpc),
     1001 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(
     rows(
@@ -83,7 +90,7 @@ void test('a close whose distribute deallocates the account ends the follow with
     [CHANNEL]: openAccount,
   };
   const { rpc } = fakeChainRpc(history, accounts);
-  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  await runChainIndex(database, endpoints(rpc, 3), 1000, DEVNET_CHAIN);
   const fastClose = structuredClone(real(SETTLE));
   const fastTx = fastClose.tx as {
     transaction: { message: { accountKeys: { pubkey: string }[] } };
@@ -95,11 +102,12 @@ void test('a close whose distribute deallocates the account ends the follow with
   fastTx.meta.postBalances[at] = 0;
   history.unshift(fastClose);
   accounts[CHANNEL] = null;
-  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(database, endpoints(rpc), 1001, DEVNET_CHAIN);
   await runChainIndex(
     database,
     endpoints(rpc),
     1001 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
@@ -122,7 +130,7 @@ void test('a settle sharing the deallocating slot is read even when the page ord
     [CHANNEL]: openAccount,
   };
   const { rpc } = fakeChainRpc(history, accounts);
-  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  await runChainIndex(database, endpoints(rpc, 3), 1000, DEVNET_CHAIN);
   const closeTx = structuredClone(SETTLE) as {
     transaction: { message: { accountKeys: { pubkey: string }[] } };
     meta: { postBalances: number[] };
@@ -135,11 +143,12 @@ void test('a settle sharing the deallocating slot is read even when the page ord
   const settle = withSignature('sig-settle', SETTLE, { slot: 517686000 });
   history.unshift(settle, close);
   accounts[CHANNEL] = null;
-  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(database, endpoints(rpc), 1001, DEVNET_CHAIN);
   await runChainIndex(
     database,
     endpoints(rpc),
     1001 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
@@ -170,7 +179,7 @@ void test('an interrupted deallocating-slot scan still terminates without re-rea
       return rpc.transaction(signature);
     },
   };
-  await runChainIndex(database, endpoints(counted, 3), 1000);
+  await runChainIndex(database, endpoints(counted, 3), 1000, DEVNET_CHAIN);
   const closeTx = structuredClone(SETTLE) as {
     transaction: { message: { accountKeys: { pubkey: string }[] } };
     meta: { postBalances: number[] };
@@ -183,11 +192,12 @@ void test('an interrupted deallocating-slot scan still terminates without re-rea
   const settle = withSignature('sig-settle', SETTLE, { slot: 517686000 });
   history.unshift(settle, close);
   accounts[CHANNEL] = null;
-  await runChainIndex(database, endpoints(counted), 1001);
+  await runChainIndex(database, endpoints(counted), 1001, DEVNET_CHAIN);
   await runChainIndex(
     database,
     endpoints(counted, 3),
     1001 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
@@ -197,6 +207,7 @@ void test('an interrupted deallocating-slot scan still terminates without re-rea
     database,
     endpoints(counted),
     1001 + CHAIN_INDEX.followIntervalMs * 2,
+    DEVNET_CHAIN,
   );
   assert.equal(closeReads, 1);
   assert.deepEqual(
@@ -220,10 +231,10 @@ void test('empty polls never stop the follow while its reclaim is not indexed', 
     [CHANNEL]: openAccount,
   };
   const { rpc } = fakeChainRpc(history, accounts);
-  await runChainIndex(database, endpoints(rpc, 3), 1000);
+  await runChainIndex(database, endpoints(rpc, 3), 1000, DEVNET_CHAIN);
   history.unshift(real(RECLAIM), real(SETTLE));
   accounts[CHANNEL] = null;
-  await runChainIndex(database, endpoints(rpc), 1001);
+  await runChainIndex(database, endpoints(rpc), 1001, DEVNET_CHAIN);
   const lying = {
     ...rpc,
     signatures(
@@ -238,6 +249,7 @@ void test('empty polls never stop the follow while its reclaim is not indexed', 
     database,
     endpoints(lying),
     1001 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
@@ -261,14 +273,15 @@ void test('a legacy drained channel with its reclaim indexed stops on the empty 
       return rpc.transaction(signature);
     },
   };
-  await runChainIndex(database, endpoints(counted, 3), 1000);
+  await runChainIndex(database, endpoints(counted, 3), 1000, DEVNET_CHAIN);
   history.unshift(real(RECLAIM), real(SETTLE));
   accounts[CHANNEL] = null;
-  await runChainIndex(database, endpoints(counted), 1001);
+  await runChainIndex(database, endpoints(counted), 1001, DEVNET_CHAIN);
   await runChainIndex(
     database,
     endpoints(counted),
     1001 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
@@ -282,6 +295,7 @@ void test('a legacy drained channel with its reclaim indexed stops on the empty 
     database,
     endpoints(counted),
     1001 + CHAIN_INDEX.followIntervalMs * 2,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(
     rows(database, 'SELECT status, following FROM collector_chain_channels'),
@@ -293,7 +307,12 @@ void test('a legacy drained channel with its reclaim indexed stops on the empty 
 void test('a Gyblos channel is read in full from its open on, and an idle run costs one call', async () => {
   const database = createCollectorD1();
   const { rpc, calls } = fakeChainRpc(lifecycle(), { [CHANNEL]: null });
-  const first = await runChainIndex(database, endpoints(rpc), 1000);
+  const first = await runChainIndex(
+    database,
+    endpoints(rpc),
+    1000,
+    DEVNET_CHAIN,
+  );
   assert.deepEqual(
     [first.listed, first.read, first.followed, first.backlog],
     [3, 3, 1, false],
@@ -321,7 +340,12 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
     [{ cumulative_atomic: '145' }],
   );
 
-  const idle = await runChainIndex(database, endpoints(rpc), 2000);
+  const idle = await runChainIndex(
+    database,
+    endpoints(rpc),
+    2000,
+    DEVNET_CHAIN,
+  );
   assert.equal(idle.usage.primary.calls, 1);
   assert.equal(readCount(database), 3);
   assert.equal(counted(database), 3);
@@ -330,6 +354,7 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
     database,
     endpoints(rpc),
     1001 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   assert.equal(drained.followed, 0);
   // Reclaimed: closed, and no longer followed.
@@ -342,7 +367,12 @@ void test('a Gyblos channel is read in full from its open on, and an idle run co
 void test("other projects' traffic is counted from the list and never read", async () => {
   const database = createCollectorD1();
   const { rpc, calls } = fakeChainRpc(plain(2500, 'other'));
-  const result = await runChainIndex(database, endpoints(rpc), 1000);
+  const result = await runChainIndex(
+    database,
+    endpoints(rpc),
+    1000,
+    DEVNET_CHAIN,
+  );
   assert.deepEqual(
     [result.listed, result.read, result.cursor.backfillDone],
     [2500, 0, true],
@@ -363,7 +393,12 @@ void test('history stops at the floor, and failed transactions are counted, neve
     withSignature('old1', undefined, { blockTimeMs: old }),
     { ...open!, listed: { ...open!.listed, blockTimeMs: old } },
   ]);
-  const result = await runChainIndex(database, endpoints(rpc), 1000);
+  const result = await runChainIndex(
+    database,
+    endpoints(rpc),
+    1000,
+    DEVNET_CHAIN,
+  );
   assert.deepEqual(
     [result.listed, result.read, result.cursor.backfillDone],
     [2, 0, true],
@@ -386,7 +421,12 @@ void test('a spent budget stops the read, which resumes and counts every signatu
   const runs: number[] = [];
   for (let run = 0; run < 6; run += 1) {
     // Three calls: the forward check, a history page, one read.
-    const result = await runChainIndex(database, endpoints(rpc, 3), run);
+    const result = await runChainIndex(
+      database,
+      endpoints(rpc, 3),
+      run,
+      DEVNET_CHAIN,
+    );
     runs.push(result.usage.primary.calls);
   }
   assert.ok(runs.every((calls) => calls <= 3));
@@ -410,6 +450,7 @@ void test('a rate-limited free endpoint hands the run to the paid one, used for 
       budget: 20,
     }),
     1000,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(result.usage.primary, {
     calls: 3,
@@ -426,6 +467,7 @@ void test('a rate-limited free endpoint hands the run to the paid one, used for 
     createCollectorD1(),
     endpoints(healthy.rpc, 1000, { rpc: unused.rpc, budget: 20 }),
     1000,
+    DEVNET_CHAIN,
   );
   assert.deepEqual(unused.calls, {
     signatures: 0,
@@ -438,13 +480,18 @@ void test('a rate limit with no paid endpoint keeps what was read, and the next 
   const database = createCollectorD1();
   const { rpc } = fakeChainRpc(lifecycle(), { [CHANNEL]: null });
   await assert.rejects(
-    runChainIndex(database, endpoints(limitedAfter(rpc, 2)), 1000),
+    runChainIndex(
+      database,
+      endpoints(limitedAfter(rpc, 2)),
+      1000,
+      DEVNET_CHAIN,
+    ),
     { name: 'ChainIndexError' },
   );
   // The program page and the open were stored before the limit.
   assert.equal(counted(database), 3);
   assert.equal(readCount(database), 1);
-  await runChainIndex(database, endpoints(rpc), 2000);
+  await runChainIndex(database, endpoints(rpc), 2000, DEVNET_CHAIN);
   assert.equal(counted(database), 3);
   assert.equal(readCount(database), 3);
 });
@@ -453,14 +500,20 @@ void test('a followed channel is polled at most once per follow interval', async
   const database = createCollectorD1();
   const opens = gyblosOpens(1);
   const { rpc } = fakeChainRpc(opens, liveAccounts(opens));
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   // Ten minutes later: only the program's new signatures are checked.
-  const soon = await runChainIndex(database, endpoints(rpc), 1000 + 600_000);
+  const soon = await runChainIndex(
+    database,
+    endpoints(rpc),
+    1000 + 600_000,
+    DEVNET_CHAIN,
+  );
   assert.deepEqual([soon.followed, soon.usage.primary.calls], [0, 1]);
   const due = await runChainIndex(
     database,
     endpoints(rpc),
     1000 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   // The channel's list, and its account (Gyblos channels' state is refreshed every interval).
   assert.deepEqual([due.followed, due.usage.primary.calls], [1, 3]);
@@ -472,7 +525,7 @@ void test('a followed channel that floods its list is dropped unread', async () 
   const channel = open!.addresses[1]!;
   const history = [open!];
   const { rpc } = fakeChainRpc(history, liveAccounts(history));
-  await runChainIndex(database, endpoints(rpc), 1000);
+  await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
   history.unshift(
     ...Array.from({ length: CHAIN_INDEX.signaturesPerPage }, (_, index) =>
       withSignature(`spam${index}`, undefined, {
@@ -486,6 +539,7 @@ void test('a followed channel that floods its list is dropped unread', async () 
     database,
     endpoints(rpc),
     1000 + CHAIN_INDEX.followIntervalMs,
+    DEVNET_CHAIN,
   );
   assert.deepEqual([result.flooded, result.read], [1, 0]);
   assert.deepEqual(
@@ -499,17 +553,20 @@ void test('a gap past a full page is closed only when the chain shows it empty',
     const database = createCollectorD1();
     const history = plain(10, 'old');
     const { rpc } = fakeChainRpc(history);
-    await runChainIndex(database, endpoints(rpc), 1000);
+    await runChainIndex(database, endpoints(rpc), 1000, DEVNET_CHAIN);
     history.unshift(...plain(pending, 'new'));
-    await runChainIndex(database, endpoints(rpc), 2000);
+    await runChainIndex(database, endpoints(rpc), 2000, DEVNET_CHAIN);
     // A lagging backend that answers every list empty never closes the gap.
     const lagging = { ...rpc, signatures: () => Promise.resolve([]) };
     if (pending > CHAIN_INDEX.signaturesPerPage)
-      await assert.rejects(runChainIndex(database, endpoints(lagging), 3000), {
-        name: 'ChainIndexError',
-      });
+      await assert.rejects(
+        runChainIndex(database, endpoints(lagging), 3000, DEVNET_CHAIN),
+        {
+          name: 'ChainIndexError',
+        },
+      );
     for (let run = 0; run < 3; run += 1)
-      await runChainIndex(database, endpoints(rpc), 4000 + run);
+      await runChainIndex(database, endpoints(rpc), 4000 + run, DEVNET_CHAIN);
     assert.equal(counted(database), 10 + pending);
   }
 });

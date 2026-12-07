@@ -4,6 +4,7 @@
 import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
+import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
@@ -15,6 +16,7 @@ import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
 import { defaultChatApi, type ChatApi } from './chat-api';
+import { chatErrorReason } from './chat-error-reason';
 import { FREE_BUYER, FREE_BUYER_CODES, FREE_CHAT_DETAILS } from './constants';
 import { sellerContextFull } from './context-full';
 import { FreeBuyerError } from './free-chat';
@@ -26,6 +28,7 @@ import {
   type ChatPayment,
   type ChatStreamFormat,
 } from './free-sse';
+import type { ChatRequestDispatch } from './model-routes';
 import { slowSellerMessage } from './slow-seller';
 
 // How an error is answered: its code and status, whether the prompt certainly never left this
@@ -39,9 +42,13 @@ export interface ChatErrorView {
   param?: string | null;
   cooldownUntil?: number;
   payment?: ChatPayment;
+  wallet?: WalletBalanceShortfall;
 }
 // Answers the errors of another executor (the paid one); undefined leaves the free answer.
-export type ChatErrorClassifier = (error: unknown) => ChatErrorView | undefined;
+export type ChatErrorClassifier = (
+  error: unknown,
+  dispatch?: ChatRequestDispatch,
+) => ChatErrorView | undefined;
 // True only when the prompt certainly never left this process; anything else may have been sent.
 function neverSent(error: unknown) {
   if (error instanceof UnsentAdmissionTimeout) return true;
@@ -107,6 +114,7 @@ export function replyError(
   classify?: ChatErrorClassifier,
   api: ChatApi = defaultChatApi,
   stream?: ChatStreamFormat,
+  dispatch?: ChatRequestDispatch,
 ) {
   if (response.destroyed || response.writableEnded) return;
   // A body cut off mid-stream leaves unread bytes, so the connection cannot be reused.
@@ -115,7 +123,7 @@ export function replyError(
     error.code === FREE_BUYER_CODES.TOO_LARGE
   )
     response.shouldKeepAlive = false;
-  const view = classify?.(error) ?? freeErrorView(error);
+  const view = classify?.(error, dispatch) ?? freeErrorView(error);
   const { code, stop } = view;
   if (response.headersSent) {
     if (stream) replyFreeSseError(response, stream, code, stop, view.payment);
@@ -143,15 +151,25 @@ export function replyError(
         code,
         status,
         neverSent: view.neverSent,
-        // A refused request and a too-slow seller explain themselves; every other error keeps its code.
         message:
           view.detail ||
           slowSellerMessage(stop) ||
-          (retry !== undefined ? FREE_CHAT_DETAILS.coolingDown(retry) : code),
+          (retry !== undefined
+            ? FREE_CHAT_DETAILS.coolingDown(retry)
+            : (chatErrorReason(code) ?? code)),
         param: view.param ?? null,
         // Delivered usage only exists mid-stream, so a JSON error carries the reason alone.
         extra: {
           [BUYER_API.NEVER_SENT_FIELD]: view.neverSent,
+          ...(view.wallet
+            ? {
+                required_atomic: view.wallet.required_atomic,
+                balance_atomic: view.wallet.balance_atomic,
+                network: view.wallet.network,
+                mint: view.wallet.mint,
+                deposit_address: view.wallet.deposit_address,
+              }
+            : {}),
           ...(stop.reason ? { reason: stop.reason } : {}),
           ...(view.cooldownUntil !== undefined
             ? { cooldownUntil: view.cooldownUntil }

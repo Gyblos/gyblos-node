@@ -7,6 +7,19 @@ import { createModalDismissal } from './modal-model';
 import { useExiting } from './Motion';
 import { IconButton } from './UI';
 
+function openDialog(
+  dialog: HTMLDialogElement | null,
+  heading: HTMLHeadingElement | null,
+  compact: boolean,
+) {
+  dialog?.showModal();
+  if (compact) dialog?.querySelector<HTMLInputElement>('input')?.focus();
+  else if (
+    document.activeElement ===
+    dialog?.querySelector(':scope > header .ui-icon-button')
+  )
+    heading?.focus();
+}
 export function Modal({
   title,
   description,
@@ -26,6 +39,7 @@ export function Modal({
 }) {
   const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const exiting = useExiting();
   const dismissal = useRef(createModalDismissal());
   useEffect(() => {
@@ -35,10 +49,7 @@ export function Modal({
         requestAnimationFrame(() => opener.focus());
     };
   }, []);
-  useEffect(() => {
-    ref.current?.showModal();
-    if (compact) ref.current?.querySelector<HTMLInputElement>('input')?.focus();
-  }, [compact]);
+  useEffect(() => openDialog(ref.current, heading.current, compact), [compact]);
   return (
     <dialog
       className={compact ? 'modal compact-picker' : 'modal'}
@@ -70,7 +81,9 @@ export function Modal({
     >
       <header>
         <div>
-          <h2 id={titleId}>{title}</h2>
+          <h2 id={titleId} ref={heading} tabIndex={-1}>
+            {title}
+          </h2>
           {description && <p>{description}</p>}
         </div>
         <IconButton label="Close dialog" onClick={close}>

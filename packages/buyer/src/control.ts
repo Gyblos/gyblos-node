@@ -26,6 +26,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
+import { verifyPromoCode } from '@gyblos/protocol/promo-code';
 import {
   catalogDigestV2,
   validatePublicV2Time,
@@ -36,11 +37,27 @@ import {
   type ControlTransport,
 } from '@gyblos/transport-iroh/control-client';
 
+import type { StaticControlSeller } from './selection-config';
+
 export interface ControlSellerTrust {
   owner: string;
   nodeId: string;
   relayAllowed: (origin: string) => boolean;
   now?: () => number;
+  promoCode?: string;
+}
+export async function scopedPromoCode(
+  code: string | undefined,
+  owner: string,
+  now: number,
+): Promise<string | undefined> {
+  if (code === undefined) return undefined;
+  try {
+    await verifyPromoCode(code, owner, now);
+    return code;
+  } catch {
+    return undefined;
+  }
 }
 // A refusal the seller itself sent, as opposed to one this buyer raised while checking its answer.
 export class SellerRefusal extends ControlError {}
@@ -145,17 +162,50 @@ class BuyerControlClient {
   ) {
     if (!this.catalog) await this.getCatalog(signal);
     const current = this.catalog!;
-    const query = parseControlQuery({
-      version: CONTROL_VERSION,
-      requestId: requestId(),
-      method: CONTROL_METHODS.OFFER,
-      params: {
-        ...params,
-        buyerNodeId: this.transport.localNodeId,
-        catalogDigest: await catalogDigestV2(current.record),
-      },
-    });
-    const result = await this.exchange(query, signal);
+    const { promoCode: _unsent, ...terms } = params;
+    const scoped = await scopedPromoCode(
+      this.trust.promoCode,
+      this.trust.owner,
+      this.now(),
+    );
+    const build = async (promoCode?: string) =>
+      parseControlQuery({
+        version: CONTROL_VERSION,
+        requestId: requestId(),
+        method: CONTROL_METHODS.OFFER,
+        params: {
+          ...terms,
+          buyerNodeId: this.transport.localNodeId,
+          catalogDigest: await catalogDigestV2(current.record),
+          ...(promoCode === undefined ? {} : { promoCode }),
+        },
+      });
+    const query = await build(scoped);
+    try {
+      return await this.accept(
+        await this.exchange(query, signal),
+        query,
+        current,
+      );
+    } catch (error) {
+      if (
+        scoped !== undefined &&
+        !signal?.aborted &&
+        error instanceof SellerRefusal &&
+        (error.code === CONTROL_CODES.POLICY ||
+          error.code === CONTROL_CODES.INVALID)
+      ) {
+        const plain = await build();
+        return this.accept(await this.exchange(plain, signal), plain, current);
+      }
+      throw error;
+    }
+  }
+  private async accept(
+    result: Awaited<ReturnType<BuyerControlClient['exchange']>>,
+    query: ControlQuery,
+    current: SignedPublicV2,
+  ) {
     if (result.method !== CONTROL_METHODS.OFFER) return controlFail();
     const offer = await acceptControlQuote(result.offer, query, {
       ...this.trust,
@@ -215,4 +265,47 @@ export async function connectBuyerControl(
     }),
     trust,
   );
+}
+export async function connectFreeControl(
+  seller: StaticControlSeller,
+  options: {
+    endpoint: Endpoint;
+    buyer?: string;
+    relayOnly: boolean;
+    promoCode?: string;
+  },
+  now: () => number,
+) {
+  const { relayAllowed, sellerAddress } = await import('./seller-address');
+  const client = await connectBuyerControl(
+    options.endpoint,
+    sellerAddress(seller, options.relayOnly),
+    {
+      owner: seller.owner,
+      nodeId: seller.nodeId,
+      now,
+      relayAllowed,
+      ...(options.promoCode === undefined
+        ? {}
+        : { promoCode: options.promoCode }),
+    },
+    options.relayOnly,
+  );
+  return {
+    getCatalog: (...args: Parameters<typeof client.getCatalog>) =>
+      client.getCatalog(...args),
+    getPresence: (...args: Parameters<typeof client.getPresence>) =>
+      client.getPresence(...args),
+    requestOffer: (...args: Parameters<typeof client.requestOffer>) =>
+      client.requestOffer(...args),
+    useCatalog: (...args: Parameters<typeof client.useCatalog>) =>
+      client.useCatalog(...args),
+    async close() {
+      try {
+        await client.close();
+      } finally {
+        await client.settled();
+      }
+    },
+  };
 }

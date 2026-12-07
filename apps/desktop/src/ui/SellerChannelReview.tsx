@@ -4,9 +4,12 @@ import { useRef, useState } from 'react';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 
-import { sellerChannelStatus, type BuyerFunding } from '../funding/model';
+import {
+  fundingAmount,
+  sellerChannelStatus,
+  type BuyerFunding,
+} from '../funding/model';
 import { X402_ACTION } from '../x402-model';
-import { fundingAmount } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { DetailSummary, type DetailItem } from './DetailSummary';
 import { FormActions } from './Form';

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { RECEIPT_UPLOADER_OUTCOMES as OUTCOMES } from '@gyblos/node/constants';
 import { createReceiptUploader } from '@gyblos/node/receipt-uploader';
 import { collectorUrl } from '@gyblos/node/receipt-uploader-startup';
@@ -175,9 +176,16 @@ void test('a configured collector URL must be https, or http on a loopback host'
     'https://collector.example/v1?x=1',
     'not a url',
   ])
-    assert.equal(collectorUrl({ GYBLOS_COLLECTOR_URL: bad }), undefined, bad);
+    assert.equal(
+      collectorUrl({ GYBLOS_COLLECTOR_URL: bad }, SOLANA_NETWORKS.DEVNET),
+      undefined,
+      bad,
+    );
   assert.equal(
-    collectorUrl({ GYBLOS_COLLECTOR_URL: 'http://127.0.0.1:8787/v1' }),
+    collectorUrl(
+      { GYBLOS_COLLECTOR_URL: 'http://127.0.0.1:8787/v1' },
+      SOLANA_NETWORKS.DEVNET,
+    ),
     'http://127.0.0.1:8787/v1',
   );
 });

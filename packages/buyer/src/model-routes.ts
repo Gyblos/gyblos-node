@@ -4,6 +4,7 @@
 // Without a `models` list, the request's single selection is the one model, as before.
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
+import type { BatchChannelRequest } from '@gyblos/protocol/batch-channel';
 import { parseModelSelection } from '@gyblos/protocol/control-requests';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import {
@@ -38,7 +39,34 @@ export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
   freeOnly?: boolean;
   explicitFree?: boolean;
   sellerChoice?: import('@gyblos/protocol/buyer-api').BuyerSellerChoice;
+  dispatch?: ChatRequestDispatch;
 };
+
+export interface ChatRequestDispatch {
+  paid: boolean;
+  dispatched: boolean;
+}
+
+export function attemptRouteStarted(
+  dispatch: ChatRequestDispatch | undefined,
+  paid: boolean,
+) {
+  if (dispatch) dispatch.paid = paid;
+}
+
+export function dispatchSent(dispatch: ChatRequestDispatch | undefined) {
+  if (dispatch) dispatch.dispatched = true;
+}
+
+export function dispatchWrite(
+  selections: ReadonlyMap<string, { dispatch?: ChatRequestDispatch }>,
+  request: BatchChannelRequest,
+) {
+  if ('quote' in request.params)
+    dispatchSent(
+      selections.get(request.params.quote.offer.requestId)?.dispatch,
+    );
+}
 
 function routeName(value: unknown): string {
   const name = controlText(value, BUYER_MODELS.nameCharacters);
@@ -68,7 +96,6 @@ function parseRoute(value: unknown, request: SellerRequest): ModelRoute {
   };
 }
 
-// selection.json `models`: 1 to BUYER_MODELS.maxModels routes, every name unique across ids and aliases.
 export function parseModelRoutes(
   value: unknown,
   request: SellerRequest,

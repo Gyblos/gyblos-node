@@ -2,8 +2,7 @@
 import { ArrowUpRight, ChatCircle, Code, Stack } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { X402_ACTION } from '../x402-model';
-import { DESKTOP_ACTIVITY } from '../constants';
-import { PAYMENT_METHOD } from '../paypal-model';
+import { PAYMENT_METHOD } from '../constants';
 import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
 import { DataCell, TableRow } from './DataTable';
@@ -13,23 +12,16 @@ import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
 import { Badge, Button, IconButton, SearchField, StatCard, StatGrid } from './UI';
-import type { ActivityView } from './useActivity';
 import type { X402View } from './useX402';
 
 import { USAGE_PERIOD, previousUsageTotals, measuredMetric, usageReport, type UsageEvent, type UsagePeriod, type UsageSource } from '../../../../lab/tools/desktop-preview/usage';
 import { previewConversationRemoved } from './PreviewKit';
 
-declare global {
-  interface Window {
-    previewUsage: { requests(): {sessionId: string; at: number; source: UsageSource; tokens: number | null}[] };
-  }
-}
 const numbers = new Intl.NumberFormat();
 const dates = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
 
-export function ActivitySessions({ conversations, activity, x402, onOpenChat, onSelect }: {
-  conversations: ChatSession[]; activity: ActivityView; x402?: X402View;
-  onOpenChat(id: string): void; onSelect(id: string): void;
+export function ActivitySessions({ conversations, x402, onOpenChat }: {
+  conversations: ChatSession[]; x402?: X402View; onOpenChat(id: string): void;
 }) {
   const [source, setSource] = useState<'All sources' | UsageSource>('All sources');
   const [period, setPeriod] = useState<UsagePeriod>(USAGE_PERIOD.MONTH);
@@ -52,19 +44,11 @@ export function ActivitySessions({ conversations, activity, x402, onOpenChat, on
       ...(match && !previewConversationRemoved(match.chat.id) && {open: () => onOpenChat(match.chat.id)}),
     });
   }
-  const sessions = new Set(activity.state?.sessions.map(session => session.id));
-  for (const request of window.previewUsage.requests()) {
-    if (sessions.has(request.sessionId)) events.push({
-      ...request, id: request.sessionId,
-      title: 'Session ' + request.sessionId.slice(0, DESKTOP_ACTIVITY.DISPLAY_ID_CHARACTERS),
-      open: () => onSelect(request.sessionId),
-    });
-  }
   const now = Date.now();
   const { rows, start, totals } = usageReport(events, period, now);
   const previous = previousUsageTotals(events, period, now);
-  const apiAvailable = activity.state?.available === true;
-  const chatAvailable = apiAvailable && x402?.state.summary.available === true;
+  const apiAvailable = true;
+  const chatAvailable = x402?.state.summary.available === true;
   const count = totals.Chat + totals.API;
   const needle = query.trim().toLowerCase();
   const filtered = rows.filter(row => (source === 'All sources' || row.source === source)
@@ -89,9 +73,8 @@ export function ActivitySessions({ conversations, activity, x402, onOpenChat, on
     <div className="ui-toolbar">
       <SearchField label="Search activity" placeholder="Search chats or sessions" value={query} onValueChange={v => {setQuery(v); setPage(1);}} />
       <ChoiceMenu label="Usage source" options={['All sources', 'Chat', 'API']} value={source} onChange={v => {setSource(v); setPage(1);}} />
-      <Button onClick={() => {void activity.refresh(); void x402?.run({action: X402_ACTION.STATUS});}}>Refresh</Button>
+      <Button onClick={() => {void x402?.run({action: X402_ACTION.STATUS});}}>Refresh</Button>
     </div>
-    {activity.state && !activity.state.available && <p role="status">Session usage is unavailable.</p>}
     <ScrollTable regionLabel="Usage history table" caption="Recorded chat replies and API requests"
       headings={['Chat or session', 'Source', 'Requests', 'Tokens', 'Last activity', 'Details']} resetKey={[query, source, period, current, size].join('|')}>
       {filtered.slice((current - 1) * size, current * size).map(row => <TableRow key={row.source + row.id}>
@@ -102,7 +85,7 @@ export function ActivitySessions({ conversations, activity, x402, onOpenChat, on
         <DataCell label="Last activity">{historyDate(row.at)}</DataCell>
         <DataCell label="Details">{row.open ? <IconButton title="View details" label={'View ' + row.title} onClick={row.open}><ArrowUpRight size={14}/></IconButton> : '—'}</DataCell>
       </TableRow>)}
-      {!filtered.length && <TableRow><td colSpan={6}>{activity.state === null ? 'Loading activity…' : 'No matching activity.'}</td></TableRow>}
+      {!filtered.length && <TableRow><td colSpan={6}>No matching activity.</td></TableRow>}
     </ScrollTable>
     {filtered.length >= HISTORY.PAGE_SIZES[0] && <Pagination label="Usage pagination" page={current} pageSize={size} total={filtered.length}
       onPage={setPage} onPageSize={v => {setSize(v); setPage(1);}} />}

@@ -3,6 +3,7 @@ import { clipboard, ipcMain, shell, type BrowserWindow } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
+  buyerSolBalance,
   buyerUsdcBalance,
   localFundingRole,
   switchingCredit,
@@ -35,7 +36,8 @@ export function registerFunding(
     policy,
     rpcUrl: async (current) =>
       (await localFundingRole(environment, current))?.rpcUrl ?? null,
-    balance: buyerUsdcBalance,
+    balance: (payer, url, mint) => buyerUsdcBalance(payer, url, mint),
+    lamports: (payer, url, mint) => buyerSolBalance(payer, url, mint),
     resolveOffer,
     fundable,
     switching: (current, seller) =>

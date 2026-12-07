@@ -19,16 +19,16 @@ import { promisify } from 'node:util';
 
 import {
   archiveName,
-  buildNative,
   hostTarget,
   lockedPackage,
   NATIVE,
   nativeLayout,
 } from '../tooling/native-build';
 import { windowsLauncherScript } from '../tooling/native-launchers';
+import { PACKAGED_VERSION, sharedNativeBuild } from './support/packaged-seller';
 
 const run = promisify(execFile);
-const VERSION = '0.0.0-test.1';
+const VERSION = PACKAGED_VERSION;
 // A devnet mint address; setup only records it.
 const MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
 
@@ -78,7 +78,7 @@ void test(
     const target = hostTarget()!;
     const root = await mkdtemp(join(tmpdir(), 'gyblos-native-test-'));
     try {
-      const built = await buildNative({
+      const built = await sharedNativeBuild({
         version: VERSION,
         target,
         out: join(root, 'out'),

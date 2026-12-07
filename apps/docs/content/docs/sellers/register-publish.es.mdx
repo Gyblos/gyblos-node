@@ -14,7 +14,8 @@ mismo o para entender qué hacen.
 - Tu código de invitación `gyb_` sin usar.
 - Unos 0,02 SOL de devnet en la dirección del dueño (`owner`) que muestra `gyblos doctor`. El registro cuesta
   unos 0,01 SOL una sola vez; consíguelos gratis en [el faucet de devnet](https://faucet.solana.com). No uses
-  fondos ni llaves de mainnet.
+  fondos ni llaves de mainnet. Un vendedor que Gyblos aprobó para el piloto de mainnet sigue en cambio el
+  [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet).
 
 ## 1. Registra [#registra-la-identidad-en-descubrimiento]
 
@@ -41,14 +42,15 @@ público.
 
 <Callout type="warn" title="Comprueba adónde va tu invitación">
   El comando envía tu invitación a `discovery.url` de `config.toml`, o a
-  `GYBLOS_DISCOVERY_URL` si `seller.env` la define. El valor predeterminado es
-  `https://discovery.gyblos.com/v1`. Si cambiaste alguno de los dos, asegúrate
-  de que confías en ese destino antes de registrarte.
+  `GYBLOS_DISCOVERY_URL` si `seller.env` la define. El valor predeterminado
+  depende de `node.network`: `https://discovery.gyblos.com/v1` en devnet y
+  `https://discovery-mainnet.gyblos.com/v1` en mainnet. Si cambiaste alguno de
+  los dos, asegúrate de que confías en ese destino antes de registrarte.
 </Callout>
 
 ### Inscripción en Solana [#completa-la-inscripción-en-solana-si-se-solicita]
 
-El índice solo acepta vendedores inscritos en el **8004 agent registry** de Solana devnet, que guarda en cadena
+El índice solo acepta vendedores inscritos en el **8004 agent registry** de la red de Solana configurada del vendedor, que guarda en cadena
 tu dueño y tu NodeId. Si el tuyo aún no está inscrito, el comando interactivo lo inscribe y vuelve a intentar
 el registro en el índice por su cuenta:
 
@@ -132,7 +134,11 @@ En un vendedor nativo, ejecuta `gyblos seller status --online`. La línea de des
 
 Durante la beta, el índice solo lista vendedores cuya identidad canjeó una invitación. Cuando el índice
 rechaza tu vendedor, `gyblos seller status` agrega `publishing refused: DISCOVERY_PUBLISH_NOT_ALLOWED` a
-la línea de descubrimiento (desde beta.12; las versiones anteriores no muestran el motivo). Si el vendedor sigue
+la línea de descubrimiento (desde beta.12; las versiones anteriores no muestran el motivo). El índice
+también rechaza un catálogo con precios de otra red con `DISCOVERY_CATALOG_NETWORK_MISMATCH`; comprueba
+que el vendedor publica en el índice de su propia red. El índice de mainnet rechaza además un catálogo con
+precios en un mint que mainnet no tiene, con `DISCOVERY_CATALOG_ASSET_MISMATCH`; el de devnet acepta
+cualquier mint. Si el vendedor sigue
 en `not found in the index` dos minutos después de arrancar, comprueba que `gyblos seller register` mostró
 `Registered` o `Already registered` para esta misma identidad, y ejecútalo de nuevo si no fue así. Si lo
 mostró y el vendedor sigue sin aparecer, pide ayuda en el [Telegram de Gyblos](https://t.me/gyblos) con tu

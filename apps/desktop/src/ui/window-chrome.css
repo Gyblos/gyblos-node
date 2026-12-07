@@ -62,15 +62,32 @@
   flex: 0 0 auto;
 }
 .ui-window-leading {
-  gap: var(--space-2);
+  gap: 0;
   z-index: 1;
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+.ui-window-leading > .ui-icon-button {
+  margin-inline: calc((var(--navigation-rail-width) - var(--control-size)) / 2);
 }
 .ui-window-navigation {
   gap: 0;
   height: var(--control-size);
   width: auto;
   margin: 0;
+  margin-inline-start: calc(1px + var(--space-3));
   padding: 0;
+}
+@media not (display-mode: fullscreen) {
+  .ui-window-chrome[data-platform='darwin'] .ui-window-leading {
+    gap: var(--space-2);
+    margin-inline-start: 0;
+  }
+  .ui-window-chrome[data-platform='darwin']
+    .ui-window-leading
+    > .ui-icon-button,
+  .ui-window-chrome[data-platform='darwin'] .ui-window-navigation {
+    margin-inline: 0;
+  }
 }
 .ui-native-controls-space {
   display: none;
@@ -106,19 +123,8 @@
     )
   );
 }
-.ui-window-chrome .payment-operation-notice,
-.ui-window-chrome .ui-window-action-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .ui-window-chrome > .top-actions > .ui-button {
   min-width: 0;
-}
-.ui-window-chrome > .top-actions > .ui-button:has(.ui-window-action-label) {
-  flex-shrink: 1;
-  max-width: 100%;
 }
 .ui-window-chrome button {
   -webkit-app-region: no-drag;

@@ -1,0 +1,363 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
+import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
+import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+import { SESSION_VERDICTS } from '@gyblos/node/constants';
+import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
+import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import { inferenceNeedsTools } from '@gyblos/protocol/inference';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+
+import {
+  executeApiKeySession,
+  recordApiKeyPayment,
+  type reserveApiKey,
+} from './api-key-execution';
+import { observeBuyerExecution } from './execution-observation';
+import { selectWinner } from './free-selection';
+import type { ChatPayment, ChatResult } from './free-sse';
+import type { BuyerExecutionFactory } from './free-startup';
+import { onBuyerSelectionFailure } from './free-telemetry';
+import {
+  attemptRouteStarted,
+  dispatchSent,
+  type ChatRequestDispatch,
+  type RoutedModel,
+} from './model-routes';
+import { pinnedPorts as pinnedPortsOf } from './pinned-selection';
+import {
+  automaticPoolRoute,
+  delegatedFreeResends,
+  openDiscoveryRequest,
+  selectAffordableAutoQuote,
+  selectConfiguredThenOpen,
+} from './quote-selection';
+import {
+  fittingSelect,
+  freeSessionExecution,
+  type FreeSessionManager,
+} from './session-free';
+import { makeManager, type SessionState } from './session-manager';
+import {
+  checkPaidSellerRequest,
+  type BuyerStartupOptions,
+} from './session-requirements';
+import * as retiring from './session-retirement';
+import { pinnedBusy, sessionRouter } from './session-routing';
+import {
+  channelSelector,
+  prepareChosenSeller,
+  verifyChosenOffer,
+} from './session-seller-choice';
+
+type Context = Parameters<BuyerExecutionFactory>[0];
+type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
+
+interface SessionPortDependencies {
+  context: Context;
+  manager: ReturnType<typeof makeManager>;
+  state: SessionState;
+  request: Context['prepared']['config']['request'];
+  input: Parameters<Execute>[0];
+  permission: Parameters<typeof reserveApiKey>[0];
+  onDelta: Parameters<Execute>[2];
+  model: RoutedModel | undefined;
+  onUnfit: () => void;
+  retries: ReturnType<typeof delegatedFreeResends>;
+  long: ReturnType<typeof retiring.refusals>;
+  select: BuyerRoutePorts<ChatResult>['select'];
+}
+
+type RouteContext = {
+  prepared: { config: Context['prepared']['config'] };
+  role: Context['role'];
+  dependencies: Context['dependencies'];
+};
+type RouteManager = PaidManager & FreeSessionManager;
+export interface RoutePortDependencies extends Omit<
+  SessionPortDependencies,
+  'context' | 'manager'
+> {
+  context: RouteContext;
+  manager: RouteManager;
+}
+
+export function sessionSelection(
+  context: Context,
+  options: BuyerStartupOptions,
+  buyer: string,
+  getRequest: () => Context['prepared']['config']['request'],
+  input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
+  permission: Parameters<typeof reserveApiKey>[0],
+  router: ReturnType<typeof sessionRouter> | undefined,
+  previousSeller: ReturnType<typeof makeManager>['previousSeller'],
+  choice?: BuyerSellerChoice,
+): BuyerRoutePorts<ChatResult>['select'] {
+  const { prepared, endpoint, relayOnly } = context;
+  return (
+    excluded: Set<string>,
+    current: AbortSignal,
+    route: Parameters<BuyerRoutePorts<ChatResult>['select']>[2],
+  ) => {
+    const request = getRequest();
+    const policy = {
+      ...request,
+      maxAtomic: permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
+      priceCeilings:
+        request.maxAtomic === '0' ? request.priceCeilings : route.priceCeilings,
+      ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
+    };
+    const select = channelSelector(
+      prepared,
+      {
+        endpoint,
+        buyer,
+        relayOnly,
+        onSellerFailure: options.onSellerFailure,
+        ...(router ? { onPinnedBusy: pinnedBusy } : {}),
+      },
+      excluded,
+      current,
+      previousSeller,
+      selectWinner,
+    );
+    if (choice) {
+      if (permission) return sessionFail(SESSION_CODES.BINDING);
+      const chosen = prepareChosenSeller(prepared, choice);
+      return selectWinner(
+        chosen.prepared,
+        { endpoint, buyer, relayOnly, promoCode: prepared.config.promoCode },
+        excluded,
+        current,
+        options.desktopChosenPrices
+          ? {
+              ...policy,
+              priceCeilings: {
+                inputAtomicPerMtok: choice.inputAtomicPerMtok,
+                outputAtomicPerMtok: choice.outputAtomicPerMtok,
+              },
+            }
+          : policy,
+        { pinnedNodeId: choice.nodeId },
+      ).then((winner) => {
+        verifyChosenOffer(choice, winner);
+        return { ...winner, seller: chosen.seller };
+      });
+    }
+    if (router || route.pinnedNodeId)
+      return select(
+        prepared.config.discovery?.paidAuto
+          ? openDiscoveryRequest(policy, true)
+          : policy,
+        automaticPoolRoute(prepared.config, route),
+      );
+    return selectConfiguredThenOpen(prepared.config, policy, current, select);
+  };
+}
+
+export function executeSingleRoute(
+  ports: BuyerRoutePorts<ChatResult>,
+  dependencies: Context['dependencies'],
+  unresolved: ReturnType<typeof makeManager>['unresolved'],
+  request: Context['prepared']['config']['request'],
+  pinnedNodeId: string | undefined,
+  signal: AbortSignal,
+) {
+  return executeBuyerQuote(
+    {
+      ...ports,
+      free: (winner, current) => ports.free(winner, current),
+      paid: (winner, current, progress) =>
+        ports.paid(winner, current, progress, progress),
+      enter: dependencies.enter ?? (() => () => {}),
+      unresolved,
+      select: (excluded, current) =>
+        ports.select(excluded, current, {
+          pinnedNodeId,
+          priceCeilings: request.priceCeilings,
+        }),
+    },
+    signal,
+  );
+}
+
+type PaidManager = Pick<
+  ReturnType<typeof makeManager>,
+  'preflight' | 'checkChannel' | 'execute'
+>;
+
+export async function executePaidSession(
+  manager: PaidManager,
+  state: SessionState,
+  winner: Parameters<BuyerRoutePorts<ChatResult>['paid']>[0],
+  input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
+  current: AbortSignal,
+  onDelta?: (text: string, requestDigest?: string) => Promise<void>,
+  sending?: () => void,
+  permission?: BuyerApiKeyOperation,
+  openingIntent?: string,
+  progress?: () => void,
+  dispatch?: ChatRequestDispatch,
+): Promise<ChatResult> {
+  const { quote } = winner;
+  current.throwIfAborted();
+  await manager.preflight(quote, input, current);
+  current.throwIfAborted();
+  await manager.checkChannel(quote, current, openingIntent, !!permission);
+  current.throwIfAborted();
+  const id = quote.offer.requestId;
+  if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
+  const scope = (state.openingIntent ??= new AsyncLocalStorage<
+    string | undefined
+  >());
+  state.selections.set(id, { ...winner, permission, progress, dispatch });
+  attemptRouteStarted(dispatch, true);
+  if (sending)
+    state.sending.set(id, () => {
+      dispatchSent(dispatch);
+      sending();
+    });
+  let result: Awaited<ReturnType<typeof manager.execute>>;
+  try {
+    result = await scope.run(openingIntent, () =>
+      executeApiKeySession(permission, winner.nodeId, () =>
+        manager.execute(
+          winner.quote,
+          input,
+          current,
+          onDelta
+            ? (text) => onDelta(text, winner.quote.offer.requestDigest)
+            : undefined,
+        ),
+      ),
+    );
+  } finally {
+    state.selections.delete(id);
+    state.sending.delete(id);
+  }
+  const payment: ChatPayment = {
+    verdict: SESSION_VERDICTS.APPROVED,
+    maxAtomic: winner.quote.offer.maxAtomic,
+    expectedAtomic: result.approval.approvedAtomic,
+    chargedAtomic: null,
+    sellerAtomic: null,
+    feeAtomic: null,
+    refundedAtomic: null,
+    recorded: true,
+    session: result.approval,
+  };
+  await recordApiKeyPayment(permission, payment, result.value.usage);
+  return { ...result.value, payment };
+}
+
+export function freeAttemptSending(
+  model: RoutedModel | undefined,
+  sending?: () => void,
+): () => void {
+  attemptRouteStarted(model?.dispatch, false);
+  return () => {
+    dispatchSent(model?.dispatch);
+    sending?.();
+  };
+}
+
+export function sessionPorts(
+  dependencies: SessionPortDependencies,
+): BuyerRoutePorts<ChatResult> {
+  const config = dependencies.context.prepared.config;
+  return pinnedPortsOf(
+    routePorts(dependencies),
+    dependencies.manager.pinned,
+    config.pinnedNodeId,
+    dependencies.request.maxAtomic,
+    (current) =>
+      onBuyerSelectionFailure(
+        current,
+        dependencies.context.dependencies,
+        Boolean(dependencies.onDelta),
+        dependencies.model?.selection,
+      ),
+  );
+}
+
+export function routePorts({
+  context,
+  manager,
+  state,
+  request,
+  input,
+  permission,
+  onDelta,
+  model,
+  onUnfit,
+  retries,
+  long,
+  select,
+}: RoutePortDependencies): BuyerRoutePorts<ChatResult> {
+  const config = context.prepared.config;
+  const paidInput = withBatchOutputLimit(input);
+  const freeExecution = freeSessionExecution(
+    context,
+    manager,
+    input,
+    permission,
+    onDelta,
+    onUnfit,
+    retries,
+    model?.explicitFree === true,
+  );
+  return long.route({
+    sellerWait: model?.sellerWait,
+    takeFreeResend: retries.takeFreeResend,
+    takeRefusal: long.takeRefusal,
+    select: fittingSelect(
+      config.discovery?.paidAuto && !model?.sellerChoice
+        ? (excluded, current, route) =>
+            selectAffordableAutoQuote(
+              excluded,
+              current,
+              (skip) => select(skip, current, route),
+              (quote) => manager.preflight(quote, paidInput, current),
+            )
+        : select,
+      input,
+      onUnfit,
+      parseBuyerRoutingPolicy(config.routing),
+    ),
+    free: (winner, current, sending) =>
+      freeExecution(winner, current, freeAttemptSending(model, sending)),
+    paid: (winner, current, sending, progress) =>
+      long.paid(winner.nodeId, async () => {
+        if (retries.failure()) throw retries.failure();
+        if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
+        return observeBuyerExecution(
+          context.dependencies,
+          winner,
+          paidInput,
+          current,
+          onDelta,
+          (emit) => {
+            checkPaidSellerRequest(request, context.role, winner.quote);
+            return executePaidSession(
+              manager,
+              state,
+              winner,
+              paidInput,
+              current,
+              emit,
+              sending,
+              permission,
+              model?.openingIntent,
+              () => {
+                progress?.();
+                model?.progress?.();
+              },
+              model?.dispatch,
+            );
+          },
+        );
+      }),
+  });
+}

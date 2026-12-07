@@ -62,6 +62,16 @@ export function batchSessionPathsIn(
     scan: join(directory, BATCH_SESSION_FILES.scan),
   };
 }
+export function batchGenerationScanPath(
+  paths: { directory: string; scan: string },
+  channelId: string,
+): string {
+  if (!paths.scan) return '';
+  return join(
+    paths.directory,
+    `${BATCH_SESSION_FILES.scan.replace(/\.json$/, '')}-${channelId}.json`,
+  );
+}
 
 export const BATCH_POOL_FILES = {
   state: 'batch-pool-v1.json',

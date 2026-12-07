@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
-import test, { after, before } from 'node:test';
+import test, { after, afterEach, before } from 'node:test';
 
 import { modelHref } from '@gyblos/explorer/offers';
 import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
-import {
-  copyExplorer,
-  removeExplorer,
-  renderPages,
-} from '../support/explorer-next';
+import { startExplorer, type Explorer } from '../support/explorer-next';
 
 type State = 'final' | 'pending';
 
@@ -136,21 +132,22 @@ function sources(state: State) {
 
 const PATHS = ['/stats?range=7', modelHref(MODEL, 7)];
 
-let dir: string;
+let explorer: Explorer;
 before(async () => {
-  dir = await copyExplorer();
+  explorer = await startExplorer();
 });
-after(() => removeExplorer(dir));
+afterEach(() => explorer.settled());
+after(() => explorer.close());
 
 void test('Usage and model changes compare fully captured windows', async () => {
-  const { pages } = await renderPages(dir, sources('final'), PATHS);
+  const { pages } = await explorer.render(sources('final'), PATHS);
   const [stats = '', model = ''] = pages;
   assert.match(stats, /\+100%/);
   assert.match(model, /\+100%/);
 });
 
 void test('Usage and model changes are dropped while a baseline bucket is pending', async () => {
-  const { pages } = await renderPages(dir, sources('pending'), PATHS);
+  const { pages } = await explorer.render(sources('pending'), PATHS);
   const [stats = '', model = ''] = pages;
   assert.doesNotMatch(stats, /\+100%/);
   assert.match(stats, /No baseline/);

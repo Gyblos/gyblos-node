@@ -1,12 +1,9 @@
 // `pnpm buyer:agent <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]`: prints
-// the configuration that connects a coding agent to this buyer's local endpoint, with every model
-// selection.json serves. With --write it updates the tool's own file (OpenCode, pi, Codex), changing only
-// the gyblos provider and keeping a copy of the previous file beside it. Never reads role keys or tokens.
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 
+import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { endpointRoutes } from '@gyblos/buyer/model-routes';
-import { loadBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { LOCALHOST, PORTS } from '@gyblos/config';
 import {
   AGENT_SETUP_CODES,
@@ -108,7 +105,7 @@ function failure(error: unknown) {
   if (error instanceof AgentSetupError)
     return error.code === AGENT_SETUP_CODES.FILE
       ? 'That file has comments (or is opencode.jsonc), is not plain JSON, already defines gyblos outside the managed block, or a gyblos*.config.toml profile was not written by this command; print the configuration without --write and paste it yourself.'
-      : 'Could not read the models from selection.json; run `gyblos buyer init` first.';
+      : 'Could not read the models from the buyer config.toml; run `gyblos buyer init` first.';
   const { code, path } = error as NodeJS.ErrnoException;
   return code
     ? `Could not write ${path ?? 'the configuration'} (${code}).`

@@ -1,4 +1,6 @@
 // Owns the free buyer process lifetime. Importing this entry creates no endpoint, timer or files.
+import { parseArgs } from 'node:util';
+
 import {
   FREE_BUYER_CODES,
   FREE_BUYER_STARTUP,
@@ -31,30 +33,32 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'the buyer role directory or role.json is invalid (owner, mode or content)',
   [FREE_BUYER_STARTUP.NOT_BUYER]:
     'the role.json in the buyer directory does not describe a buyer',
-  [FREE_BUYER_STARTUP.SELECTION_MISSING]: `create selection.json in the buyer home (.local/gyblos/buyer by default); see ${BUYER_DOCS}`,
+  [FREE_BUYER_STARTUP.SELECTION_MISSING]: `create config.toml in the buyer home (.local/gyblos/buyer by default); see ${BUYER_DOCS}`,
   [FREE_BUYER_STARTUP.DEPOSIT_MINIMUM]: BUYER_DEPOSIT_MINIMUM_HINT,
-  [FREE_BUYER_STARTUP.SESSION_REQUIRED]: `paid settings require a session in selection.json. Add depositAtomic and lifetimeMs as described in docs/payment-sessions.md#explicit-startup-policy`,
-  [FREE_BUYER_STARTUP.SELECTION_INVALID]: `selection.json is not valid; compare it with ${BUYER_DOCS}`,
+  [FREE_BUYER_STARTUP.SESSION_REQUIRED]: `paid settings require a [channels] table in the buyer config.toml. Set deposit_usdc and lifetime_ms as described in docs/payment-sessions.md#explicit-startup-policy`,
+  [FREE_BUYER_STARTUP.SELECTION_INVALID]: `the buyer config.toml is not valid; compare it with ${BUYER_DOCS}`,
   [FREE_BUYER_STARTUP.STATS_INVALID]:
     'selection-stats.json in the buyer home is unreadable or invalid',
   [FREE_BUYER_STARTUP.DISCOVERY_STATE]:
     'discovery-state-v2.json in the buyer home is unavailable; see docs/discovery.md',
   [FREE_BUYER_STARTUP.IDENTITY_STATE]:
     'the buyer identity state or its configuration is unavailable',
-  [FREE_BUYER_STARTUP.MAX_TOKENS]: `request.maxTokens in selection.json must be at most ${FREE_OUTPUT_TOKENS.max}`,
+  [FREE_BUYER_STARTUP.MAX_TOKENS]: `request.max_tokens in the buyer config.toml must be at most ${FREE_OUTPUT_TOKENS.max}`,
   [FREE_BUYER_STARTUP.REASONING]:
-    'request.reasoning must be "off" and lowestReasoning null',
+    'request.reasoning must be "off" and request.lowest_reasoning unset',
   [FREE_BUYER_STARTUP.NODE_KEY]:
     'node.key is missing, unreadable or does not match role.json',
   [FREE_BUYER_STARTUP.PORT_IN_USE]: `port ${PORTS.buyerProxy} is in use; stop the process using it first`,
   [FREE_BUYER_STARTUP.PAID_NETWORK]:
-    'paid mode is devnet only: role.json rpcUrl must serve devnet, and request.network and asset must match the role',
+    'request.network and request.asset must match the network of the role mint (mainnet for mainnet USDC, devnet otherwise), and role.json rpcUrl must serve that network',
   [FREE_BUYER_STARTUP.PAID_MODEL]:
     'a Qwen3 model is bought recounted with its pinned tokenizer, never on declared usage; other models are bought only on declared usage',
   [FREE_BUYER_STARTUP.PAID_MODELS]:
     'this explicit paid entry serves only request.selection; remove models or use the automatic buyer',
   [FREE_BUYER_STARTUP.PAID_KEY]:
     'the buyer wallet key is missing, unreadable or does not match role.json',
+  [FREE_BUYER_STARTUP.SELLER_UNKNOWN]:
+    'the --seller nodeId is not one of the configured sellers; run `gyblos buyer sellers` to list them',
   [FREE_BUYER_STARTUP.TOKENIZER]:
     'the public tokenizer is missing or altered; run `gyblos buyer setup`',
   [FREE_BUYER_STARTUP.JOURNAL]:
@@ -111,11 +115,39 @@ type BuyerStarter = (options: {
   onSellerFailure: (failure: SellerFailure) => void;
 }) => Promise<{ close(): Promise<void> }>;
 
-export async function main(start: BuyerStarter = startFreeBuyer) {
+function parseFreeArgs(argv: readonly string[] | undefined) {
+  try {
+    return parseArgs({
+      args: [...(argv ?? [])],
+      options: {
+        seller: { type: 'string' },
+        'no-auto-channel': { type: 'boolean', default: false },
+      },
+      allowPositionals: false,
+    });
+  } catch {
+    console.error(
+      'Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel]\n',
+    );
+    process.exitCode = 1;
+    return undefined;
+  }
+}
+
+export async function main(
+  start: BuyerStarter = startFreeBuyer,
+  argv?: readonly string[],
+) {
+  const parsed = parseFreeArgs(argv);
+  if (!parsed) return;
   let host: Awaited<ReturnType<BuyerStarter>>;
   try {
     host = await start({
       onSellerFailure: (failure) => console.error(sellerFailureLine(failure)),
+      ...(parsed.values.seller !== undefined
+        ? { pinnedNodeId: parsed.values.seller }
+        : {}),
+      ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
     });
   } catch (error) {
     console.error(startupMessage(error));

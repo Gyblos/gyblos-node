@@ -6,7 +6,12 @@
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 // 130 is the shell's code for a run stopped with Ctrl-C.
-export const EXIT = { ok: 0, failure: 1, interrupted: 130 } as const;
+export const EXIT = {
+  ok: 0,
+  failure: 1,
+  interrupted: 130,
+  buyerWalletShortfall: 3,
+} as const;
 
 export const SERVICE_KINDS = {
   SYSTEMD_USER: 'systemd-user',
@@ -25,6 +30,17 @@ export type ServiceCommand =
 
 // `seller rpc`'s subcommands (cli-rpc.ts); with none it shows the RPC in use.
 export const RPC_COMMANDS = { SET: 'set', RESET: 'reset' } as const;
+
+export const SELLER_PROMO = 'promo';
+export const SELLER_PROMO_COMMANDS = {
+  MINT: 'mint',
+  LIST: 'list',
+} as const;
+export const SELLER_PROMO_LIMITS = {
+  MINT_ARGUMENTS: 3,
+  BPS_PER_PERCENT: 100,
+  JSON_FLAG: '--json',
+} as const;
 
 // Owner read/write only for files the service creates (launchd's log, the daemon's state).
 const SERVICE_UMASK = 0o077;
@@ -256,7 +272,7 @@ export const REGISTER_ERRORS = {
   CONFIG_INVALID: 'REGISTER_CONFIG_INVALID',
   IDENTITY_UNAVAILABLE: 'REGISTER_IDENTITY_UNAVAILABLE',
   CANCELLED: 'REGISTER_CANCELLED',
-  MAINNET_NOT_OPEN: 'REGISTER_MAINNET_NOT_OPEN',
+  NETWORK_MISMATCH: 'REGISTER_NETWORK_MISMATCH',
 } as const;
 export type RegisterErrorCode =
   (typeof REGISTER_ERRORS)[keyof typeof REGISTER_ERRORS];

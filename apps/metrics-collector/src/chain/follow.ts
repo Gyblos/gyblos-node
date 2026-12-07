@@ -205,7 +205,13 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
           run.now,
           run.lease,
         ),
-        ...transactionWrites(run.orm, read, run.now, run.lease),
+        ...transactionWrites(
+          run.orm,
+          read,
+          run.now,
+          run.lease,
+          run.feeTreasury,
+        ),
       ],
       run.lease,
     );
@@ -252,7 +258,7 @@ export async function refreshChannels(run: ChainRun) {
       run.orm,
       batch.map((channel, index) => ({
         channel,
-        state: channelState(accounts[index] ?? null),
+        state: channelState(accounts[index] ?? null, run.channelProgram),
       })),
       run.now,
       run.lease,

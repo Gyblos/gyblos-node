@@ -22,6 +22,7 @@ export interface FreeOfferCaps {
   perBuyerCap: number;
   // The longest answer one request may ask for; the model's context bounds it too.
   maxOutputTokens: number;
+  promoRequired?: boolean;
 }
 
 export type SellerCatalogOffer = {

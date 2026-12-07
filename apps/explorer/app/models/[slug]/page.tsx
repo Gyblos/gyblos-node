@@ -67,6 +67,7 @@ import {
   windowSlots,
   type RangeDays,
 } from '../../../lib/range';
+import { requestNetwork } from '../../../lib/request-network';
 import { requestTimeZone } from '../../../lib/request-time-zone';
 import { requestWindow } from '../../../lib/request-window';
 import {
@@ -251,24 +252,26 @@ async function readModel(
   },
   days: RangeDays,
 ) {
+  const { network } = await requestNetwork();
   const [discovery, range, complete, history] = await Promise.all([
     getDiscovery(),
     requestWindow(days),
-    getCompleteDays(days),
-    getOfferPriceHistory({ model, days }),
+    getCompleteDays(days, false, network),
+    getOfferPriceHistory({ model, days }, network),
   ]);
   const elapsed = elapsedWindow(range.window, range.now);
   const before = previousWindow(elapsed);
   const compare = days !== ALL_TIME;
   const [collector, recent, earlier, current, previous] = await Promise.all([
-    getWindowModels(range.window),
-    compare ? getWindowModels(elapsed) : null,
-    compare ? getWindowModels(before) : null,
+    getWindowModels(range.window, network),
+    compare ? getWindowModels(elapsed, network) : null,
+    compare ? getWindowModels(before, network) : null,
     compare
       ? getWindowNetwork(
           elapsed,
           windowSlots(elapsed, TIME_ZONE.utc, range.now),
           false,
+          network,
         )
       : null,
     compare
@@ -276,6 +279,7 @@ async function readModel(
           before,
           windowSlots(before, TIME_ZONE.utc, range.now),
           false,
+          network,
         )
       : null,
   ]);

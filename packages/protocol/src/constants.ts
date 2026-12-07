@@ -208,6 +208,25 @@ export const CONTROL_LIMITS = {
 } as const;
 export const CONTROL_AVAILABILITY = 'ready';
 
+export const PROMO_CODE = {
+  version: 1,
+  prefix: 'gyblos-promo-v1',
+  domain: 'gyblos/promo-code/v1\n',
+  segments: 3,
+  maxTokenCharacters: 1024,
+  nonceBytes: 16,
+  signatureBytes: 64,
+  maxDiscountBps: 10000,
+} as const;
+export const PROMO_CODE_CODES = {
+  INVALID: 'INVALID_PROMO_CODE',
+  SIGNATURE: 'INVALID_PROMO_CODE_SIGNATURE',
+  OWNER: 'PROMO_CODE_OWNER_MISMATCH',
+  EXPIRED: 'EXPIRED_PROMO_CODE',
+} as const;
+export type PromoCodeCode =
+  (typeof PROMO_CODE_CODES)[keyof typeof PROMO_CODE_CODES];
+
 export const CONTROL_METERING_MODES = {
   RECOUNTED: 'recounted',
   DECLARED: 'declared',
@@ -263,14 +282,8 @@ export const FREE_CHAT_ROLES = {
 export type FreeChatRole =
   (typeof FREE_CHAT_ROLES)[keyof typeof FREE_CHAT_ROLES];
 export const AGENT_CHAT = {
-  ROLES: { ...FREE_CHAT_ROLES, DEVELOPER: 'developer', TOOL: 'tool' },
-  FUNCTION: 'function',
-  FINISH: { ...ENGINE_DONE_REASONS, TOOL_CALLS: 'tool_calls' },
-  COMPLETION: 'chat.completion',
   CHUNK: 'chat.completion.chunk',
   STREAM_DONE: '[DONE]',
-  LIST: 'list',
-  MODEL: 'model',
 } as const;
 export const FREE_EXECUTION_CODES = {
   INVALID: 'INVALID_FREE_EXECUTION',
@@ -426,7 +439,6 @@ export type ReceiptChannelCode =
 
 // Payment port catalogs live in their own module; re-exported so every caller keeps one import.
 export * from './payments/constants';
-export * from './paypal/constants';
 
 // Neutral semantic failures, mapped by each execution wire boundary.
 export const INFERENCE_CODES = {

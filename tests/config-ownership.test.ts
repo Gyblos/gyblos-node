@@ -69,10 +69,19 @@ void test('offer, payment-evidence, lock and key values keep their owners and va
   assert.equal('P2P' in config, false);
 });
 
+void test('the shared limits module remains a public package subpath', () => {
+  assert.equal(
+    import.meta.resolve('@gyblos/config/limits'),
+    new URL('../packages/config/src/limits.ts', import.meta.url).href,
+  );
+});
+
 void test('role file and key names inside a role directory are unchanged', () => {
   assert.deepEqual(ROLE_FILES, {
     roleConfig: 'role.json',
-    buyerSelection: 'selection.json',
+    buyerConfig: 'config.toml',
+    buyerSelectionLegacy: 'selection.json',
+    buyerSelectionMigrated: 'selection.json.migrated',
     buyerApiKeys: 'api-keys.json',
     buyerApiKeysLock: 'api-keys.lock',
     buyerInitLock: 'init.lock',
@@ -99,6 +108,10 @@ void test('role file and key names inside a role directory are unchanged', () =>
     publicSequence: 'public-sequence-v2.json',
     publicSequenceLock: 'public-sequence-v2.lock',
     githubVerification: 'github-verification.json',
+    sellerPromoRedemptions: 'promo-redemptions.json',
+    sellerPromoRedemptionsLock: 'promo-redemptions.lock',
+    sellerPromoBatches: 'promo-batches.json',
+    sellerPromoBatchesLock: 'promo-batches.lock',
   });
   assert.deepEqual(ROLE_KEY_FILES, {
     buyer: 'buyer.json',

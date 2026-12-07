@@ -5,7 +5,6 @@
 @import 'geometry.css';
 @import 'chat.css';
 @import 'activity.css';
-@import 'paypal-agent.css';
 @import 'signal.css';
 @import 'dropdown.css';
 @import 'appearance.css';
@@ -18,3 +17,4 @@
 @import 'buyer-controls.css';
 @import 'desktop-design.css';
 @import 'buyer-dialogs.css';
+@import 'wallet-onboarding.css';

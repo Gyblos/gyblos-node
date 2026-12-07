@@ -98,7 +98,9 @@ curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
 Replace `BASE_URL` with the Base URL shown in **Connections**, and set
-`GYBLOS_API_KEY` to the copied key.
+`GYBLOS_API_KEY` to the copied key. A client may send the same key in both
+`Authorization: Bearer` and `x-api-key`; sending two different credentials in
+one request is rejected.
 
 The key holder can read only its own usage and binding with `GET /v1/key`:
 
@@ -136,6 +138,13 @@ stops setup; no model is invented.
 What the generated configuration does:
 
 - It references `GYBLOS_API_KEY` and never contains the key itself.
+- OpenCode's automatic conversation titles are disabled in the generated
+  configuration; otherwise every new session would make an extra charged
+  request. Other OpenCode agent settings are preserved.
+- Claude Code's copied environment unsets `ANTHROPIC_API_KEY` in that shell, so
+  an Anthropic credential already present cannot conflict with the Gyblos bearer
+  token, and uses the smallest served context size so compaction starts in time
+  for every configured model.
 - Preview and copy use the same generators as `pnpm buyer:agent`. Codex uses the
   Responses interface with HTTP and stream retries off.
 - **Write configuration** uses the CLI's atomic writer. It preserves other
@@ -180,12 +189,13 @@ returns Auto to free offers only; restart the buyer afterwards.
 
 ## Errors a client sees
 
-| Code                      | HTTP                                                        | Meaning                                                               |
-| ------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `BUYER_KEY_LIMIT_REACHED` | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent |
-| `BUYER_KEY_REVOKED`       | 403                                                         | The key was revoked; nothing was sent                                 |
-| `BUYER_KEY_EXPIRED`       | 403                                                         | The key reached its fixed expiry; nothing was sent                    |
-| `BUYER_KEY_NEEDS_REVIEW`  | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.         |
+| Code                          | HTTP                                                        | Meaning                                                                                                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
+| `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
+| `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
+| `BUYER_KEY_EXPIRED`           | 403                                                         | The key reached its fixed expiry; nothing was sent                                                                                                                                                                                              |
+| `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
 
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop

@@ -7,8 +7,8 @@ import { test } from 'node:test';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
-import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/chain';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/network';
 import {
   batchSessionObserver,
   openBatchBuyerBackend,

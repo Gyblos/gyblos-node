@@ -21,7 +21,7 @@ void test('desktop wallet copy writes only its matching public address', () => {
   assert.deepEqual(writes, [address]);
 });
 
-void test('desktop wallet copy waits for a verified backup of the paying wallet', () => {
+void test('desktop wallet copy does not wait for a verified backup', () => {
   const writes: string[] = [];
   assert.equal(
     copyPublicWalletAddress(
@@ -29,9 +29,9 @@ void test('desktop wallet copy waits for a verified backup of the paying wallet'
       [address],
       (text) => writes.push(text),
     ),
-    false,
+    true,
   );
-  assert.deepEqual(writes, []);
+  assert.deepEqual(writes, [address]);
 });
 
 void test('desktop wallet copy rejects stale or arbitrary text and malformed arguments', () => {

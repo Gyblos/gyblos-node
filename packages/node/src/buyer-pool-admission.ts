@@ -11,6 +11,7 @@ import {
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
+import { checkWalletBalance } from './buyer-wallet-check';
 import type { BuyerSessionPolicy } from './session-policy';
 
 export interface PoolLease {
@@ -132,6 +133,7 @@ export async function checkPoolBudget(
   pool: BatchBuyerPool,
   existing: BatchPoolEntry | undefined,
   terms: BatchPoolEntry['terms'],
+  signal: AbortSignal,
 ) {
   const { totalDepositAtomic, depositAtomic } = policy;
   const { committedAtomic, availableAtomic } = await pool.budget();
@@ -140,4 +142,10 @@ export async function checkPoolBudget(
     (!existing && BigInt(availableAtomic) < BigInt(terms.depositAtomic))
   )
     throw new UnsentChannelLimitError(terms.sellerNodeId);
+  if (
+    !existing ||
+    !!existing.stored?.notCreated ||
+    !!existing.stored?.openingReturned
+  )
+    await checkWalletBalance(pool, terms, signal);
 }

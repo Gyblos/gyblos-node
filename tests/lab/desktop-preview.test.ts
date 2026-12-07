@@ -7,22 +7,21 @@ import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-import { parseActivityResult } from '@gyblos/desktop/activity-model';
+import { UI_VIEW } from '@gyblos/desktop/catalog-state';
 import { parseChatArchiveLoad } from '@gyblos/desktop/chat-archive-model';
 import {
   CATALOG_STATE,
   parseNetworkCatalog,
 } from '@gyblos/desktop/network-catalog';
-import { parsePaymentReferences } from '@gyblos/desktop/payment-reference-model';
 import {
-  parsePaypalAgentResult,
-  PAYPAL_AGENT_COPY,
-} from '@gyblos/desktop/paypal-agent-model';
-import { parsePaypalResult } from '@gyblos/desktop/paypal-model';
+  ONBOARDING,
+  ONBOARDING_MARKER,
+} from '@gyblos/desktop/onboarding-state';
 import {
   parseUsdcApiState,
   USDC_API_ACTION,
 } from '@gyblos/desktop/usdc-api-model';
+import { parseWalletSummary, WALLET_STATUS } from '@gyblos/desktop/wallet';
 import { parseWalletCollection } from '@gyblos/desktop/wallet-settings-model';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
 
@@ -52,15 +51,24 @@ function object(input: unknown): Record<string, unknown> {
 async function fixture(search = '?state=ready&connection-state=ready') {
   const clipboardWrites: string[] = [];
   const observations: boolean[] = [];
+  const intervals: {
+    callback: () => void;
+    delay: unknown;
+    cleared: boolean;
+  }[] = [];
   const window: Record<string, unknown> = {
     setTimeout,
     clearTimeout,
-    setInterval: () => {
-      observations.push(true);
-      return 0;
+    setInterval: (callback: () => void, delay: unknown) => {
+      intervals.push({ callback, delay, cleared: false });
+      return intervals.length;
     },
-    clearInterval: () => undefined,
+    clearInterval: (id: number) => {
+      const timer = intervals[id - 1];
+      if (timer) timer.cleared = true;
+    },
   };
+  const storage = new Map<string, string>();
   runInNewContext(await readFile(bridge, 'utf8'), {
     window,
     document: {
@@ -69,6 +77,10 @@ async function fixture(search = '?state=ready&connection-state=ready') {
       querySelectorAll: () => [],
     },
     location: { search },
+    localStorage: {
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
+    },
     crypto: webcrypto,
     navigator: {
       clipboard: {
@@ -79,6 +91,12 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     },
     structuredClone,
     performance,
+    MutationObserver: class {
+      observe() {
+        observations.push(true);
+      }
+      disconnect() {}
+    },
     URL,
     URLSearchParams,
     TextEncoder,
@@ -99,8 +117,27 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     const value: unknown = await action(input);
     return value;
   };
-  return Object.assign(call, { clipboardWrites, observations });
+  return Object.assign(call, {
+    clipboardWrites,
+    observations,
+    storage,
+    intervals,
+    windowObject: window,
+  });
 }
+void test('preview opens past the wallet gate unless an onboarding state is requested', async () => {
+  const opened = await fixture();
+  assert.equal(
+    opened.storage.get(ONBOARDING.STORAGE_KEY),
+    ONBOARDING_MARKER.VERIFIED,
+  );
+  const gated = await fixture('?onboarding=new');
+  assert.equal(gated.storage.has(ONBOARDING.STORAGE_KEY), false);
+  assert.equal(
+    parseWalletSummary(await gated('desktopWallet', 'summary')).status,
+    WALLET_STATUS.LOCKED,
+  );
+});
 void test('preview restores example conversation history with a completed response', async () => {
   const call = await fixture();
   const result = parseChatArchiveLoad(
@@ -225,49 +262,6 @@ void test('wallet backup review reflects verified and needed states in the colle
     assert.equal(wallets[0]?.backupVerified, verified);
   }
 });
-void test('preview PayPal status follows the current public contract', async () => {
-  const call = await fixture();
-  const result = parsePaypalResult(
-    await call('desktopPaypal', 'run', { action: 'status' }),
-  );
-  assert.equal(result.error, null);
-  assert.equal(result.status?.spentCents, 20);
-});
-void test('preview PayPal agent has independent key and session limits', async () => {
-  const call = await fixture();
-  const result = parsePaypalAgentResult(
-    await call('desktopPaypalAgent', 'run', { action: 'status' }),
-  );
-  assert.equal(result.error, null);
-  assert.equal(result.connection?.keyLimitCents, 100);
-  assert.equal(result.connection?.limitCents, 500);
-});
-void test('preview activity separates chat and agent usage with consistent totals', async () => {
-  const call = await fixture();
-  const result = parseActivityResult(await call('desktopActivity', 'summary'));
-  assert.equal(result.available, true);
-  assert.equal(result.sessions.length, 25);
-  assert.equal(result.sessions[0]?.chatCents, 10);
-  assert.equal(result.sessions[0]?.agentCents, 10);
-});
-void test('preview payment reference samples satisfy the desktop contract', async () => {
-  const call = await fixture();
-  const result = parsePaymentReferences(
-    await call('desktopActivity', 'references'),
-  );
-  assert.equal(result.available, true);
-  assert.ok(result.references.length > 0);
-});
-void test('preview PayPal chat and agents share one model', async () => {
-  const call = await fixture();
-  const chat = parsePaypalResult(
-    await call('desktopPaypal', 'run', { action: 'status' }),
-  );
-  const agent = parsePaypalAgentResult(
-    await call('desktopPaypalAgent', 'run', { action: 'status' }),
-  );
-  assert.equal(agent.connection?.model, chat.model);
-});
 void test('preview generates each agent configuration with its own format', async () => {
   const call = await fixture();
   const codex = parseUsdcApiState(
@@ -320,7 +314,25 @@ void test('preview modules are inert until explicitly started', async () => {
 
 void test('preview Settings URL selects the documented initial route', async () => {
   const call = await fixture('?screen=settings');
-  assert.equal(call.observations.length, 1);
+  assert.equal(call.intervals.length, 1);
+});
+void test('preview deep links poll past late shell navigation and repeat the handoff', async () => {
+  const call = await fixture('?screen=settings');
+  assert.equal(call.intervals.length, 1);
+  const poll = call.intervals[0];
+  assert.ok(poll);
+  poll.callback();
+  poll.callback();
+  const navigations: unknown[] = [];
+  call.windowObject.previewNavigate = (view: unknown) => {
+    navigations.push(view);
+  };
+  for (let index = 0; index < 5; index += 1) poll.callback();
+  assert.deepEqual(
+    navigations,
+    Array.from({ length: 5 }, () => UI_VIEW.SETTINGS),
+  );
+  assert.equal(poll.cleared, true);
 });
 void test('preview closing Chat spending permission retains the observed payment history', async () => {
   const call = await fixture();
@@ -393,35 +405,6 @@ void test('preview rejects key creation beyond the wire cap without corrupting t
   const after = await read();
   assert.equal(after.error, null);
   assert.equal(after.snapshot?.keys.length, 32);
-});
-void test('preview copies the requested PayPal URL instead of its sample key', async () => {
-  const call = await fixture();
-  assert.equal(
-    await call('desktopPaypalAgent', 'copy', { target: PAYPAL_AGENT_COPY.URL }),
-    true,
-  );
-  assert.equal(call.clipboardWrites.at(-1), 'http://127.0.0.1:8000/v1');
-  assert.equal(
-    await call('desktopPaypalAgent', 'copy', { target: 'not-a-copy-target' }),
-    false,
-  );
-});
-void test('preview copies the actual synthetic payment reference for the selected session', async () => {
-  const call = await fixture();
-  const result = parsePaymentReferences(
-    await call('desktopActivity', 'references'),
-  );
-  const reference = result.references[0];
-  assert.ok(reference);
-  assert.equal(
-    await call('desktopActivity', 'copyReference', reference.sessionId),
-    true,
-  );
-  assert.equal(call.clipboardWrites.at(-1), reference.id);
-  assert.equal(
-    await call('desktopActivity', 'copyReference', 'unknown-session'),
-    false,
-  );
 });
 
 void test('preview Vite configuration ignores synthetic local environment and configuration files', async () => {

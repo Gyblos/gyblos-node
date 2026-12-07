@@ -3,13 +3,29 @@ import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { batchError } from '@gyblos/protocol/batch-channel';
 import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 
-import type { PaidBuyerCode } from './constants';
+import { PAID_BUYER_CODES, type PaidBuyerCode } from './constants';
 import type { SessionApproval } from './session-accounting';
 
 export class PaidBuyerError extends Error {
   constructor(readonly code: PaidBuyerCode) {
     super(code);
     this.name = 'PaidBuyerError';
+  }
+}
+
+export interface WalletBalanceShortfall {
+  required_atomic: string;
+  balance_atomic: string;
+  network: string;
+  mint: string;
+  deposit_address: string;
+}
+export class InsufficientWalletBalanceError extends Error {
+  readonly code = PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE;
+  readonly neverSent = true;
+  constructor(readonly shortfall: WalletBalanceShortfall) {
+    super(PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE);
+    this.name = 'InsufficientWalletBalanceError';
   }
 }
 

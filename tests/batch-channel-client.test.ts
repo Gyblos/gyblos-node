@@ -296,3 +296,30 @@ void test('batch client refuses to release a connection while an operation is in
   await client.close();
   await client.settled();
 });
+
+void test('batch client fires beforeDispatch on an OPEN write before transmitting bytes', async () => {
+  const f = fixture();
+  const source = await batchQuote();
+  const seen: BatchChannelRequest[] = [];
+  let writesWhenSeen = -1;
+  const client = createBatchChannelClient(f.endpoint, destination, seller, {
+    now: source.now,
+    beforeDispatch: (request) => {
+      seen.push(request);
+      writesWhenSeen = f.writes();
+    },
+  });
+  const opening: BatchChannelRequest = {
+    version: BATCH_CHANNEL.version,
+    requestId: '13'.repeat(16),
+    method: BATCH_METHODS.OPEN,
+    params: { payload: 'synthetic opaque opening', quote: source.quote },
+  };
+  await assert.rejects(client.exchange(opening));
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0]?.method, BATCH_METHODS.OPEN);
+  assert.equal(writesWhenSeen, 0);
+  assert.equal(f.writes(), 1);
+  await client.close();
+  await client.settled();
+});

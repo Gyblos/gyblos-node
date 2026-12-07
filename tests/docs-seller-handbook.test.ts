@@ -26,6 +26,7 @@ const JOURNEY = [
   'buyers/desktop-app',
   'buyers/use-from-code',
   'buyers/command-line',
+  'buyers/payment-channel-settings',
   'buyers/portal',
   'reference/cli',
   'reference/configuration',
