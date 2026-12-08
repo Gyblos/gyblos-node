@@ -73,22 +73,32 @@ const inLiteral = (code: string, text: string) =>
   new RegExp(`(['"\`])[^'"\`\\n]*${escape(text)}`).test(code);
 
 const MAINNET_AUDIT_WARNING = {
-  en: 'Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned.',
-  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.',
+  en: 'Gyblos has not had an independent security audit. Anyone can sell.',
+  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender.',
+} as const;
+const CHANNEL_DEPOSIT_SENTENCE = {
+  buyer: {
+    en: 'Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned.',
+    es: 'Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.',
+  },
+  seller: {
+    en: 'Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned.',
+    es: 'Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.',
+  },
 } as const;
 const MAINNET_WALLET_WARNING = {
   en: 'Keep only what you need in a mainnet wallet.',
   es: 'Guarda en una billetera de mainnet solo lo que necesitas.',
 } as const;
 const MAINNET_AUDIT_PAGES = [
-  ['sellers/get-paid.mdx', 'en'],
-  ['sellers/get-paid.es.mdx', 'es'],
-  ['buyers/desktop-app.mdx', 'en'],
-  ['buyers/desktop-app.es.mdx', 'es'],
-  ['buyers/command-line.mdx', 'en'],
-  ['buyers/command-line.es.mdx', 'es'],
-  ['getting-started/beta.mdx', 'en'],
-  ['getting-started/beta.es.mdx', 'es'],
+  ['sellers/get-paid.mdx', 'en', 'seller'],
+  ['sellers/get-paid.es.mdx', 'es', 'seller'],
+  ['buyers/desktop-app.mdx', 'en', 'buyer'],
+  ['buyers/desktop-app.es.mdx', 'es', 'buyer'],
+  ['buyers/command-line.mdx', 'en', 'buyer'],
+  ['buyers/command-line.es.mdx', 'es', 'buyer'],
+  ['getting-started/beta.mdx', 'en', 'buyer'],
+  ['getting-started/beta.es.mdx', 'es', 'buyer'],
 ] as const;
 
 void test('docs: every page and sidebar file has an English and a Spanish version', async () => {
@@ -279,10 +289,12 @@ void test('the coding agent guide states the context fallback and paid answer bo
 });
 
 void test('docs: mainnet pages state the audit warning in both languages', async () => {
-  for (const [name, locale] of MAINNET_AUDIT_PAGES) {
+  for (const [name, locale, reader] of MAINNET_AUDIT_PAGES) {
     const text = await readFile(join(CONTENT, name), 'utf8');
     assert.ok(
-      text.includes(MAINNET_AUDIT_WARNING[locale]),
+      text.includes(
+        `${MAINNET_AUDIT_WARNING[locale]} ${CHANNEL_DEPOSIT_SENTENCE[reader][locale]}`,
+      ),
       `${name}: audit warning`,
     );
     assert.ok(

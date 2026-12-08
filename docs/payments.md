@@ -98,8 +98,7 @@ reuses that address for now (`MAINNET_GYBLOS_TREASURY`, see
   `packages/config/src/network.ts`). `install.sh` sets up the seller with that
   mint, and `pnpm buyer:init` sets up the buyer with it. Amounts are atomic
   units of a six-decimal token, so `1000000` is 1 USDC.
-- A seller with `network = "mainnet"` sells mainnet USDC only. Payment channels
-  open with 1 USDC, which is also the maximum for now; see
+- A seller with `network = "mainnet"` sells mainnet USDC only. See
   [the network facts](configuration.md#network).
 - The lab gates use their own test token instead; see
   [lab/README.md](../lab/README.md).

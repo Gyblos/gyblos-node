@@ -645,14 +645,13 @@ onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
 `sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`)
-installs the mainnet seller instead (open seller registration, 1 USDC per
-payment channel, which is also the maximum for now, and no independent security
-audit; see [Network](configuration.md#network)). Mainnet mode never reuses or
-converts a home that is not already mainnet: it refuses a devnet, foreign or
-partial home, and continues only in a home whose `config.toml` already says
-`network = "mainnet"`, so a failed install or an `update` resumes there; the
-reverse is refused too — a plain devnet run (including `update`) on a mainnet
-home stops and tells you to pass `--network mainnet` (on Windows,
+installs the mainnet seller instead (open seller registration and no independent
+security audit; see [Network](configuration.md#network)). Mainnet mode never
+reuses or converts a home that is not already mainnet: it refuses a devnet,
+foreign or partial home, and continues only in a home whose `config.toml`
+already says `network = "mainnet"`, so a failed install or an `update` resumes
+there; the reverse is refused too — a plain devnet run (including `update`) on a
+mainnet home stops and tells you to pass `--network mainnet` (on Windows,
 `-Network mainnet`). A new mainnet seller needs an empty folder (`GYBLOS_DIR`
 with Docker, `GYBLOS_HOME` with the packaged seller); with Docker the keys live
 in the `<folder>_gyblos` compose volume, so a reused folder name reuses its
