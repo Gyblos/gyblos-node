@@ -1,7 +1,7 @@
 // A node signs its receipts and uploader-reported timing/offer facts; source clocks remain distinct.
 // The envelope attests those claims only; each receipt keeps its own node signatures.
 // Freshness, replay and storage belong to the collector.
-import { CONTROL_CODES, CONTROL_LIMITS, RECEIPT } from './constants';
+import { CONTROL_CODES, CONTROL_LIMITS } from './constants';
 import {
   controlFail,
   controlHex,
@@ -9,8 +9,6 @@ import {
   controlVerify,
 } from './control-validation';
 import { bytesHex, hexBytes } from './public-validation';
-import { verifyReceipt } from './receipt';
-import type { ReceiptV1 } from './receipt-types';
 import {
   isReceiptUploadAppVersion,
   parseReceiptUpload,
@@ -20,8 +18,6 @@ import type {
   SignedReceiptUpload,
 } from './receipt-upload-types';
 import { RECEIPT_UPLOAD } from './receipt-upload/constants';
-import { verifyReceiptV2 } from './receipt-v2';
-import type { ReceiptV2 } from './receipt-v2-types';
 import { sign, type Signer } from './signing';
 
 export type * from './receipt-upload-types';
@@ -54,12 +50,6 @@ export async function signReceiptUpload(
   return { upload, signature: bytesHex(signature) };
 }
 
-function verifyNodeReceipt(value: ReceiptV1 | ReceiptV2) {
-  return value.seller.record.version === RECEIPT.version
-    ? verifyReceipt(value)
-    : verifyReceiptV2(value);
-}
-
 // Checks the envelope only: strict parse (structure, party binding) and the uploader's signature.
 // Receipt node signatures are NOT verified; the caller must verify each receipt before trusting it,
 // for example with its version's contract. This lets a collector spend admission on a signed envelope
@@ -81,14 +71,4 @@ export async function verifyReceiptUploadEnvelope(
   )
     return controlFail(CONTROL_CODES.SIGNATURE);
   return { upload, signature };
-}
-
-// Checks the envelope and every receipt's own node signatures.
-export async function verifyReceiptUpload(
-  value: unknown,
-): Promise<SignedReceiptUpload> {
-  const signed = await verifyReceiptUploadEnvelope(value);
-  // Party binding and every structural rule were checked by the parser, before any crypto.
-  for (const item of signed.upload.items) await verifyNodeReceipt(item.receipt);
-  return signed;
 }

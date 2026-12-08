@@ -4,44 +4,25 @@ import {
   CONTROL_CODES,
   CONTROL_METERING_MODES,
   OFFER_PRICING_KINDS,
-  PAYMENT_BINDING,
   RECEIPT_OUTCOMES,
 } from '@gyblos/protocol/constants';
 import {
   controlAddress,
   controlAtomic,
   controlFail,
-  controlInteger,
   controlNetwork,
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import { parseTokenPricesV2 } from '@gyblos/protocol/pricing-v2';
 import type { SellerReceiptV1 } from '@gyblos/protocol/receipt';
-import type { ReceiptPaymentChannel } from '@gyblos/protocol/receipt-v2';
+import {
+  parseReceiptPaymentChannel,
+  type ReceiptPaymentChannel,
+} from '@gyblos/protocol/receipt-v2';
 
 import { chargeV2 } from './pricing-v2';
 import type { PaidReceiptPayment } from './receipts-types';
 
-function paymentChannel(value: unknown): ReceiptPaymentChannel {
-  const input = controlObject(value, [
-    'channelId',
-    'payer',
-    'baseAtomic',
-    'cumulativeAtomic',
-    'protocolFeeBps',
-  ]);
-  return {
-    channelId: controlAddress(input.channelId),
-    payer: controlAddress(input.payer),
-    baseAtomic: controlAtomic(input.baseAtomic),
-    cumulativeAtomic: controlAtomic(input.cumulativeAtomic),
-    protocolFeeBps: controlInteger(
-      input.protocolFeeBps,
-      0,
-      PAYMENT_BINDING.maxFeeBps,
-    ),
-  };
-}
 export function receiptPayment(value: unknown): PaidReceiptPayment {
   const input = controlObject(value, [
     'pricing',
@@ -66,7 +47,7 @@ export function receiptPayment(value: unknown): PaidReceiptPayment {
     },
     amountAtomic: controlAtomic(input.amountAtomic),
     feeAtomic: controlAtomic(input.feeAtomic),
-    channel: paymentChannel(input.channel),
+    channel: parseReceiptPaymentChannel(input.channel),
   };
   if (BigInt(result.feeAtomic) > BigInt(result.amountAtomic))
     return controlFail();

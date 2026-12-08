@@ -987,7 +987,7 @@
   "packages/protocol/src/receipt-upload-v2-parser.ts": 2,
   "packages/protocol/src/receipt-upload-v2-types.ts": 2,
   "packages/protocol/src/receipt-upload-v2.ts": 3,
-  "packages/protocol/src/receipt-upload.ts": 10,
+  "packages/protocol/src/receipt-upload.ts": 8,
   "packages/protocol/src/receipt-upload/constants.ts": 6,
   "packages/protocol/src/receipt-v2-parser.ts": 3,
   "packages/protocol/src/receipt-v2-types.ts": 1,

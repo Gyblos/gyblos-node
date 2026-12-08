@@ -10,7 +10,7 @@ import {
 } from '@gyblos/protocol/constants';
 import {
   RECEIPT_UPLOAD,
-  verifyReceiptUpload,
+  verifyReceiptUploadEnvelope,
 } from '@gyblos/protocol/receipt-upload';
 import { RECEIPT_V2 } from '@gyblos/protocol/receipt-v2';
 
@@ -50,7 +50,7 @@ for (const version of [RECEIPT.version, RECEIPT_V2.version]) {
       );
       const linearWork = receiptParserWork(t, record);
       const verify = t.mock.method(crypto.subtle, 'verify');
-      await rejects(verifyReceiptUpload(signed), CONTROL_CODES.INVALID);
+      await rejects(verifyReceiptUploadEnvelope(signed), CONTROL_CODES.INVALID);
       assert.equal(verify.mock.callCount(), 0);
       linearWork();
     });

@@ -10,7 +10,7 @@ import {
 } from '@gyblos/protocol/control-validation';
 import {
   RECEIPT_UPLOAD,
-  verifyReceiptUpload,
+  verifyReceiptUploadEnvelope,
 } from '@gyblos/protocol/receipt-upload';
 import { signingBytes } from '@gyblos/protocol/signing';
 
@@ -30,7 +30,7 @@ void test('receipt upload vectors match independent canonical bytes and OpenSSL 
   for (const item of controlArray(data.cases, 2)) {
     const vector = controlObject(item, ['name', 'signed', 'signingHex']);
     names.push(vector.name);
-    const signed = await verifyReceiptUpload(vector.signed);
+    const signed = await verifyReceiptUploadEnvelope(vector.signed);
     assert.deepEqual(signed, vector.signed);
     assert.ok(typeof vector.signingHex === 'string');
     const expected = Buffer.from(vector.signingHex, 'hex');
