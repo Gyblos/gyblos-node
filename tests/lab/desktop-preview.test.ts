@@ -228,11 +228,18 @@ void test('preview connect reports each tool settings file and key file', async 
     ).setup;
   const codex = await connect('codex');
   const claude = await connect('claude');
+  const profile = '~/Library/Application Support/gyblos-desktop';
   assert.equal(codex?.path, '~/.codex/config.toml');
-  assert.equal(codex?.keyFile, '~/.gyblos/agent-keys/codex.key');
+  assert.equal(
+    codex?.keyFile,
+    `${profile}/agent-keys/codex-00000000-0000-4000-8000-000000000002.key`,
+  );
   assert.equal(codex?.command, undefined);
-  assert.equal(claude?.path, '~/.gyblos/claude-code.json');
-  assert.equal(claude?.command, 'claude --settings ~/.gyblos/claude-code.json');
+  assert.equal(claude?.path, `${profile}/claude-code.json`);
+  assert.equal(
+    claude?.command,
+    `claude --settings "${profile}/claude-code.json"`,
+  );
 });
 void test('preview build retains a desktop baseline and declares its brand proposal', async () => {
   const text = await readFile(resolve(output, 'source-manifest.json'), 'utf8');

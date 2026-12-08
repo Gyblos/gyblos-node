@@ -128,8 +128,7 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   `config.toml`); the row beside it carries the label and help.
 - `CodeBlock`: language label (Shell, JSON, TOML, TypeScript, Text), line numbers, optional file
   title, highlighted tokens and a Copy button that shows "Copied" only after a
-  confirmed copy. Chat fences map through `fenceLanguage`, tools through
-  `agentCodeLanguage`.
+  confirmed copy. Chat fences map through `fenceLanguage`.
 - Settings rows (`preview-settings-rows`): copy and help on the left, one compact
   control on the right; Save/Cancel appear only after a change.
 

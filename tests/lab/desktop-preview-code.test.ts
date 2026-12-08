@@ -104,7 +104,7 @@ void test('code block copy reports success only when the copy action confirms it
   assert.match(kit, /setCopied\(onCopy \? result === true : true\)/);
 });
 
-void test('code token kinds and coding-tool languages use canonical closed values', async () => {
+void test('code token kinds use canonical closed values', async () => {
   const highlight = await readFile(
     'apps/desktop/src/ui/code-highlight.ts',
     'utf8',
@@ -118,13 +118,6 @@ void test('code token kinds and coding-tool languages use canonical closed value
     highlight,
     /, '(comment|string|key|number|literal|keyword|flag|command|variable|section)'\]/,
   );
-  const kit = await readFile(
-    'lab/tools/desktop-preview/views/PreviewKit.tsx.preview',
-    'utf8',
-  );
-  assert.match(kit, /export function agentCodeLanguage\(tool: AgentTool\)/);
-  assert.match(kit, /tool === AGENT_TOOLS\.CODEX/);
-  assert.match(kit, /tool === AGENT_TOOLS\.CLAUDE_CODE/);
 });
 
 void test('preview tool guide hard-codes no configuration file name', async () => {

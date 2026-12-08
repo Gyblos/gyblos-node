@@ -18,7 +18,6 @@ import {
   emptyUsdcApi,
   parseUsdcApiState,
   USDC_AGENT_ERRORS,
-  USDC_AGENT_SETUP,
   USDC_API_ACTION,
   type UsdcApiState,
 } from '@gyblos/desktop/usdc-api-model';
@@ -34,6 +33,7 @@ import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 
 import { accountBudgetSnapshot, accountLimitError } from './account-budget';
+import { previewAgentSetup } from './agent-setup';
 import {
   previewChatSeed,
   previewChatTitles,
@@ -54,14 +54,6 @@ import { requestObject as read } from './input';
 import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog, previewSellerLabel } from './seller-listings';
 import { previewWallet } from './wallet-host';
-
-const PREVIEW_CLAUDE_SETTINGS = '~/.gyblos/claude-code.json';
-const previewAgentSettings = {
-  [AGENT_TOOLS.OPENCODE]: '~/.config/opencode/opencode.json',
-  [AGENT_TOOLS.CODEX]: '~/.codex/config.toml',
-  [AGENT_TOOLS.PI]: '~/.pi/agent/models.json',
-  [AGENT_TOOLS.CLAUDE_CODE]: PREVIEW_CLAUDE_SETTINGS,
-};
 
 export function createPreviewHost(search: string) {
   const query = new URLSearchParams(search);
@@ -372,16 +364,10 @@ export function createPreviewHost(search: string) {
           AGENT_TOOLS.OPENCODE;
         if (query.get('connect') === 'error')
           return { ...apiState(), error: USDC_AGENT_ERRORS.FILE };
-        setup = {
+        setup = previewAgentSetup(
           tool,
-          path: previewAgentSettings[tool],
-          keyFile: `~/.gyblos/agent-keys/${tool}.key`,
-          ...(tool === AGENT_TOOLS.CLAUDE_CODE
-            ? {
-                command: `${USDC_AGENT_SETUP.claudeCommand} ${PREVIEW_CLAUDE_SETTINGS}`,
-              }
-            : {}),
-        };
+          typeof request.id === 'string' ? request.id : example,
+        );
       }
       return apiState();
     },
