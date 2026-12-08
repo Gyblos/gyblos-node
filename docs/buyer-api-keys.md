@@ -86,10 +86,12 @@ stops setup; no model is invented.
 The main process writes the key to a private key file and points the tool at it:
 
 - Key files live in the desktop profile, `agent-keys/<tool>-<key id>.key`
-  (`desktopAgentPaths` in `packages/config/src/home-desktop.ts`). The folder is
-  created owner-only (mode `0700`; on Windows an ACL for this account, SYSTEM
-  and Administrators, verified before every read or write) and each file is
-  written atomically with mode `0600` by `@gyblos/runtime/private-file`.
+  (`desktopAgentPaths` in `packages/config/src/home-desktop.ts`). This is the
+  app's `userData` folder shared by both networks, not a per-network profile,
+  because each tool has one settings file for both. The folder is created
+  owner-only (mode `0700`; on Windows an ACL for this account, SYSTEM and
+  Administrators, verified before every read or write) and each file is written
+  atomically with mode `0600` by `@gyblos/runtime/private-file`.
 - OpenCode gets `"apiKey": "{file:<key file>}"` (forward slashes on Windows).
   Codex gets a `[model_providers.gyblos.auth]` command and no `env_key` or
   `requires_openai_auth`. pi gets `"apiKey": "!<command>"`. Claude Code gets a
@@ -100,13 +102,15 @@ The main process writes the key to a private key file and points the tool at it:
   the absolute
   `powershell.exe -NoProfile -NonInteractive -Command "Get-Content -Raw -LiteralPath '<path>'"`
   on Windows, which works from both cmd and Git Bash. Paths with quotes, `$`,
-  `%`, `!`, braces or control characters are refused rather than escaped.
+  `%`, `!`, braces, typographic single quotes or control and line-break
+  characters are refused rather than escaped.
 - Connecting a tool with another key removes that tool's previous key file.
   Every status refresh removes the key files of revoked keys. After a restart, a
   key the app no longer holds in memory can be connected again from one of its
   own key files; otherwise connecting it is refused.
-- The renderer receives only the settings path, the key file path and, for
-  Claude Code, the command text.
+- The renderer receives only file paths (settings, key file, backup and Codex
+  profiles) and, for Claude Code, the exact `claude --settings "<file>"`
+  command.
 - OpenCode's automatic conversation titles are disabled in the generated
   configuration; otherwise every new session would make an extra charged
   request. Other OpenCode agent settings are preserved.
