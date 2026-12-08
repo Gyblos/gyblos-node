@@ -1,6 +1,5 @@
 // Desktop agents use exactly the shared generator and writer for the connected buyer's real model list.
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -21,6 +20,7 @@ import {
 import { paymentPathsArePrivate } from '@gyblos/runtime/windows-acl';
 
 import { desktopAgentFixture } from './support/desktop-agent';
+import { runShellLine } from './support/shell-line';
 
 const POSIX = process.platform !== 'win32';
 const secretOf = async (f: Awaited<ReturnType<typeof desktopAgentFixture>>) => {
@@ -144,7 +144,7 @@ void test('the pi key command authenticates with the local buyer', async (t) => 
   const result = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
   const pi = JSON.parse(await readFile(result.setup!.path, 'utf8'));
   const command = String(pi.providers.gyblos.apiKey).slice(1);
-  const token = execSync(command, { encoding: 'utf8' }).trim();
+  const token = (await runShellLine(command)).trim();
   const response = await fetch(new URL('/v1/models', f.origin), {
     headers: { authorization: `Bearer ${token}` },
   });

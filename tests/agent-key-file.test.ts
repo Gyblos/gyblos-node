@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile, execSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +17,8 @@ import {
   opencodeProvider,
   piProvider,
 } from '@gyblos/node/agent-setup';
+
+import { runShellLine } from './support/shell-line';
 
 const run = promisify(execFile);
 const origin = 'http://127.0.0.1:4031';
@@ -172,8 +174,5 @@ void test('the key commands print exactly the key file on this platform', async 
   await writeFile(keyFile.path, secret, { mode: 0o600 });
   const { command, args } = agentKeyCommand(keyFile);
   assert.equal((await run(command, args)).stdout.trim(), secret);
-  assert.equal(
-    execSync(agentKeyShell(keyFile), { encoding: 'utf8' }).trim(),
-    secret,
-  );
+  assert.equal((await runShellLine(agentKeyShell(keyFile))).trim(), secret);
 });
