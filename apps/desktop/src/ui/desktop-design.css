@@ -935,12 +935,12 @@ html body .desktop-frame dialog.modal[data-origin='right'] {
   gap: 8px;
   min-width: 0;
 }
-.desktop-frame .preview-steps strong {
+.desktop-frame .preview-steps li > div > strong {
   font-size: 14px;
   font-weight: 600;
   line-height: 24px;
 }
-.desktop-frame .preview-steps small {
+.desktop-frame .preview-steps li > div > small {
   margin-top: -8px;
   color: var(--muted);
   font-size: 13px;
@@ -2801,7 +2801,7 @@ html[data-density='compact']
     .preview-tool-card strong,
     .preview-method-name h3,
     .preview-settings-rows > div > span,
-    .preview-steps strong,
+    .preview-steps li > div > strong,
     .ui-tooltip
   ) {
   font-size: var(--ui-font);
@@ -2924,13 +2924,18 @@ html[data-density='compact'] .app.desktop-frame .preview-steps li > span svg {
   width: 12px;
   height: 12px;
 }
-html[data-density='compact'] .app.desktop-frame .preview-steps strong {
+html[data-density='compact']
+  .app.desktop-frame
+  .preview-steps
+  li
+  > div
+  > strong {
   line-height: 20px;
 }
 html[data-density='compact']
   .app.desktop-frame
   :is(
-    .preview-steps small,
+    .preview-steps li > div > small,
     .preview-tool-guide > header small,
     .content .preview-settings-rows small,
     .content .preview-metric-detail,

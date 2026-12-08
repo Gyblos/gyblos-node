@@ -312,7 +312,7 @@ void test('compact cards and connection steps use the compact scale', async () =
   compact('.preview-tool-logo', 'width: 28px;');
   compact('.preview-steps li > span', 'width: 20px;');
   compact('.preview-steps li > span svg', 'width: 12px;');
-  compact('.preview-steps small', 'font-size: var(--ui-detail);');
+  compact('.preview-steps li > div > small', 'font-size: var(--ui-detail);');
   compact('.ui-help-text', 'font-size: var(--ui-detail);');
 });
 

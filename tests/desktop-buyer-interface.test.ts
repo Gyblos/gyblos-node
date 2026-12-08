@@ -220,11 +220,35 @@ void test('history search consumes Escape before the window stop shortcut', asyn
   assert.match(history, /event\.stopPropagation\(\);\s*closeSearch\(\)/);
 });
 
-void test('key setup uses the selected key and explains the Codex and shell targets', async () => {
+void test('key setup uses the selected key and connects each coding tool in one step', async () => {
   const keys = await readFile('apps/desktop/src/ui/UsdcApiKeys.tsx', 'utf8');
   assert.match(keys, /action: USDC_API_ACTION.COPY_URL,\s*id: guideKey.id/);
-  assert.match(keys, /profile file/);
-  assert.match(keys, /shell that starts Claude Code/);
+  assert.match(
+    keys,
+    /action: USDC_API_ACTION.WRITE_AGENT,\s*id: keyId,\s*tool: choice/,
+  );
+  assert.match(keys, /onClick=\{\(\) => connect\(guideKey.id, agent\)\}/);
+  assert.match(keys, /'Connect again'/);
+  assert.match(
+    keys,
+    /<Notice tone=\{TONE.DANGER\}>\{connection.error\}<\/Notice>/,
+  );
+  assert.doesNotMatch(keys, /GYBLOS_API_KEY|KeyConfiguration/);
+});
+
+void test('connection step text rules do not reach text inside a step menu', async () => {
+  const css = (
+    await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8')
+  ).replace(/\s+/g, ' ');
+  assert.doesNotMatch(css, /\.preview-steps (strong|small)[ ,{)]/);
+  assert.match(
+    css,
+    /\.desktop-frame \.preview-steps li > div > small \{ margin-top: -8px;/,
+  );
+  assert.doesNotMatch(
+    await readFile('lab/tools/desktop-preview/preview.css', 'utf8'),
+    /dropdown-copy small/,
+  );
 });
 
 void test('usage remains accessible after a send error and limits management opens USDC connections', async () => {
