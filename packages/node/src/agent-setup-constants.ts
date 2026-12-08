@@ -18,6 +18,7 @@ export const AGENT_SETUP = {
   maxModels: 32,
   namePattern: /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/,
   envPattern: /^[A-Z_][A-Z0-9_]{0,63}$/,
+  keyPathPattern: /^(?:\/|[A-Za-z]:[\\/])[^\x00-\x1f\x7f"'`$%!{}]{1,1023}$/,
   // Where each tool reads its configuration, relative to its own directory (see agentFilePath).
   files: {
     opencode: 'opencode.json',
@@ -40,6 +41,11 @@ export interface AgentEndpoint {
   models: readonly AgentModel[];
   // A paid endpoint's bearer token, by environment variable name; absent for a free endpoint.
   tokenEnv?: string;
+  keyFile?: AgentKeyFile;
+}
+export interface AgentKeyFile {
+  path: string;
+  powershell?: string;
 }
 
 export const CODEX_MARKS = {

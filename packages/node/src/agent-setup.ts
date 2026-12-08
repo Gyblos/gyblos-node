@@ -15,6 +15,7 @@ import {
   CODEX_LEGACY_MARKS,
   CODEX_MARKS,
   type AgentEndpoint,
+  type AgentKeyFile,
   type AgentModel,
 } from './agent-setup-constants';
 import {
@@ -30,6 +31,7 @@ export {
   AGENT_TOOLS,
   CODEX_MARKS,
   type AgentEndpoint,
+  type AgentKeyFile,
   type AgentModel,
   type AgentTool,
 } from './agent-setup-constants';
@@ -82,7 +84,12 @@ function checked(endpoint: AgentEndpoint): AgentEndpoint {
             model.contextTokens > AGENT_SETUP.maxContextTokens)),
     ) ||
     (endpoint.tokenEnv !== undefined &&
-      !AGENT_SETUP.envPattern.test(endpoint.tokenEnv))
+      !AGENT_SETUP.envPattern.test(endpoint.tokenEnv)) ||
+    (endpoint.keyFile !== undefined &&
+      (endpoint.tokenEnv !== undefined ||
+        !AGENT_SETUP.keyPathPattern.test(endpoint.keyFile.path) ||
+        (endpoint.keyFile.powershell !== undefined &&
+          !AGENT_SETUP.keyPathPattern.test(endpoint.keyFile.powershell))))
   )
     throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
   return { ...endpoint, models: endpoint.models.map(agentModelDefaults) };
@@ -91,15 +98,41 @@ const context = (model: AgentModel) =>
   model.contextTokens ?? AGENT_SETUP.contextTokens;
 const base = (endpoint: AgentEndpoint) => `${endpoint.origin}/v1`;
 
+export function agentKeyCommand(keyFile: AgentKeyFile) {
+  return keyFile.powershell
+    ? {
+        command: keyFile.powershell,
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `Get-Content -Raw -LiteralPath '${keyFile.path}'`,
+        ],
+      }
+    : { command: '/bin/cat', args: [keyFile.path] };
+}
+export function agentKeyShell(keyFile: AgentKeyFile) {
+  const { command, args } = agentKeyCommand(keyFile);
+  return keyFile.powershell
+    ? [`"${command}"`, ...args.slice(0, -1), `"${args.at(-1)}"`].join(' ')
+    : `${command} '${keyFile.path}'`;
+}
+const opencodeKey = (keyFile: AgentKeyFile) =>
+  `{file:${keyFile.powershell ? keyFile.path.replaceAll('\\', '/') : keyFile.path}}`;
+
 // OpenCode: an openai-compatible provider with every model and its limits.
 export function opencodeProvider(endpoint: AgentEndpoint) {
-  const { models, tokenEnv } = checked(endpoint);
+  const { models, tokenEnv, keyFile } = checked(endpoint);
   return {
     npm: '@ai-sdk/openai-compatible',
     name: AGENT_SETUP.name,
     options: {
       baseURL: base(endpoint),
-      apiKey: tokenEnv ? `{env:${tokenEnv}}` : AGENT_SETUP.freeKey,
+      apiKey: keyFile
+        ? opencodeKey(keyFile)
+        : tokenEnv
+          ? `{env:${tokenEnv}}`
+          : AGENT_SETUP.freeKey,
     },
     models: Object.fromEntries(
       models.map((model) => [
@@ -116,11 +149,15 @@ export function opencodeProvider(endpoint: AgentEndpoint) {
 
 // pi: a provider speaking Chat Completions, without the OpenAI-only options it would otherwise send.
 export function piProvider(endpoint: AgentEndpoint) {
-  const { models, tokenEnv } = checked(endpoint);
+  const { models, tokenEnv, keyFile } = checked(endpoint);
   return {
     baseUrl: base(endpoint),
     api: 'openai-completions',
-    apiKey: tokenEnv ? `$${tokenEnv}` : AGENT_SETUP.freeKey,
+    apiKey: keyFile
+      ? `!${agentKeyShell(keyFile)}`
+      : tokenEnv
+        ? `$${tokenEnv}`
+        : AGENT_SETUP.freeKey,
     models: models.map((model) => ({
       id: model.id,
       name: model.id,
@@ -145,7 +182,8 @@ export function piProvider(endpoint: AgentEndpoint) {
 // model's context size when it is known (`--context`), so Codex compacts in time; either way, when a
 // conversation outgrows what a seller serves, the buyer answers with the code Codex compacts on.
 export function codexBlock(endpoint: AgentEndpoint) {
-  const { tokenEnv } = checked(endpoint);
+  const { tokenEnv, keyFile } = checked(endpoint);
+  const auth = keyFile && agentKeyCommand(keyFile);
   return [
     CODEX_MARKS.start,
     `[model_providers.${AGENT_SETUP.provider}]`,
@@ -153,10 +191,17 @@ export function codexBlock(endpoint: AgentEndpoint) {
     `base_url = ${toml(base(endpoint))}`,
     ...(tokenEnv ? [`env_key = ${toml(tokenEnv)}`] : []),
     'wire_api = "responses"',
-    'requires_openai_auth = false',
+    ...(auth ? [] : ['requires_openai_auth = false']),
     'supports_websockets = false',
     'request_max_retries = 0',
     'stream_max_retries = 0',
+    ...(auth
+      ? [
+          `[model_providers.${AGENT_SETUP.provider}.auth]`,
+          `command = ${toml(auth.command)}`,
+          `args = [${auth.args.map(toml).join(', ')}]`,
+        ]
+      : []),
     CODEX_MARKS.end,
   ].join('\n');
 }
@@ -214,26 +259,49 @@ const CODEX_PROFILE_FIELDS: readonly string[] = [
 ];
 // Claude Code: environment for one shell. `/model <name>` then switches among the endpoint's models.
 export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
-  const { models, tokenEnv } = checked(endpoint);
-  const first = models[0]!;
+  const { tokenEnv } = checked(endpoint);
   const key = tokenEnv ? `"$${tokenEnv}"` : AGENT_SETUP.freeKey;
+  const [url, ...models] = claudeCodeVariables(endpoint);
   return [
-    `export ANTHROPIC_BASE_URL=${endpoint.origin}`,
+    `export ${url![0]}=${url![1]}`,
     'unset ANTHROPIC_API_KEY',
     `export ANTHROPIC_AUTH_TOKEN=${key}`,
-    `export ANTHROPIC_MODEL=${first.id}`,
+    ...models.map(([name, value]) => `export ${name}=${value}`),
+  ].join('\n');
+}
+export function claudeCodeSettings(endpoint: AgentEndpoint) {
+  const { keyFile } = checked(endpoint);
+  if (!keyFile) throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
+  return `${JSON.stringify(
+    {
+      apiKeyHelper: agentKeyShell(keyFile),
+      env: Object.fromEntries(claudeCodeVariables(endpoint)),
+    },
+    null,
+    2,
+  )}\n`;
+}
+function claudeCodeVariables(endpoint: AgentEndpoint): [string, string][] {
+  const { models } = checked(endpoint);
+  const first = models[0]!;
+  return [
+    ['ANTHROPIC_BASE_URL', endpoint.origin],
+    ['ANTHROPIC_MODEL', first.id],
     // Claude Code's own aliases (and the subagents that use them) would ask for Anthropic models this
     // endpoint does not serve; each points at a served one. The others are picked with /model <name>.
-    `export ANTHROPIC_DEFAULT_OPUS_MODEL=${first.id}`,
-    `export ANTHROPIC_DEFAULT_SONNET_MODEL=${first.id}`,
-    `export ANTHROPIC_DEFAULT_HAIKU_MODEL=${first.id}`,
+    ['ANTHROPIC_DEFAULT_OPUS_MODEL', first.id],
+    ['ANTHROPIC_DEFAULT_SONNET_MODEL', first.id],
+    ['ANTHROPIC_DEFAULT_HAIKU_MODEL', first.id],
     ...(models[1]
-      ? [`export ANTHROPIC_CUSTOM_MODEL_OPTION=${models[1].id}`]
+      ? [['ANTHROPIC_CUSTOM_MODEL_OPTION', models[1].id] as [string, string]]
       : []),
-    `export CLAUDE_CODE_MAX_CONTEXT_TOKENS=${Math.min(...models.map(context))}`,
-    `export CLAUDE_CODE_MAX_OUTPUT_TOKENS=${first.maxOutputTokens}`,
-    'export CLAUDE_CODE_DISABLE_THINKING=1',
-  ].join('\n');
+    [
+      'CLAUDE_CODE_MAX_CONTEXT_TOKENS',
+      String(Math.min(...models.map(context))),
+    ],
+    ['CLAUDE_CODE_MAX_OUTPUT_TOKENS', String(first.maxOutputTokens)],
+    ['CLAUDE_CODE_DISABLE_THINKING', '1'],
+  ];
 }
 
 type Json = Record<string, unknown>;
@@ -306,15 +374,17 @@ function managedBlock(text: string) {
   const managed = configToml(text);
   const provider = object(managed.model_providers);
   const profiles = object(managed.profiles);
-  const allowed = configToml(
-    codexBlock({
-      origin: 'http://127.0.0.1:4031',
-      models: [{ id: 'model', maxOutputTokens: 1 }],
-      tokenEnv: 'TOKEN',
-    }),
-  );
-  const providerKeys = Object.keys(
-    object(object(allowed.model_providers)[AGENT_SETUP.provider]),
+  const sample = {
+    origin: 'http://127.0.0.1:4031',
+    models: [{ id: 'model', maxOutputTokens: 1 }],
+  };
+  const providerKeys = [
+    codexBlock({ ...sample, tokenEnv: 'TOKEN' }),
+    codexBlock({ ...sample, keyFile: { path: '/key' } }),
+  ].flatMap((block) =>
+    Object.keys(
+      object(object(configToml(block).model_providers)[AGENT_SETUP.provider]),
+    ),
   );
   if (
     Object.keys(managed).some(

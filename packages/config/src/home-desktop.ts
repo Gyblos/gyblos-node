@@ -79,3 +79,18 @@ export function desktopOpeningPaths(environment: HomeEnvironment) {
     lock: join(directory, 'desktop-opening.lock'),
   };
 }
+
+export const DESKTOP_AGENT_FILES = {
+  directory: 'agent-keys',
+  keySuffix: '.key',
+  claudeSettings: 'claude-code.json',
+} as const;
+export function desktopAgentPaths(profile: string) {
+  const directory = join(profile, DESKTOP_AGENT_FILES.directory);
+  return {
+    directory,
+    claudeSettings: join(profile, DESKTOP_AGENT_FILES.claudeSettings),
+    key: (tool: string, id: string) =>
+      join(directory, `${tool}-${id}${DESKTOP_AGENT_FILES.keySuffix}`),
+  };
+}
