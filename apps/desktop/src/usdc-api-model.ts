@@ -19,6 +19,8 @@ import { usdcMint } from './network/model';
 import { x402ShortAmount } from './x402-model';
 
 export {
+  USDC_AGENT_ERRORS,
+  USDC_AGENT_SETUP,
   USDC_API,
   USDC_API_ACTION,
   type UsdcApiAction,

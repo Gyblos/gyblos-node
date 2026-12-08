@@ -10,7 +10,12 @@ import {
   parseBuyerApiKeyCommand,
 } from '@gyblos/protocol/buyer-api-keys';
 
-import { prepareAgentSetup, type AgentSetupFiles } from './agent-setup-host';
+import { readAgentKey, removeAgentKeys } from './agent-key-files';
+import {
+  AgentKeyError,
+  connectAgent,
+  type AgentSetupFiles,
+} from './agent-setup-host';
 import { apiExample } from './api-example';
 import {
   emptyUsdcApi,
@@ -19,6 +24,7 @@ import {
   type UsdcApiState,
 } from './usdc-api-model';
 import type { X402Client } from './x402-client';
+import { USDC_AGENT_ERRORS } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
@@ -111,6 +117,13 @@ class UsdcApiHost {
       this.secrets.set(result.created.id, result.created.secret);
     for (const key of result.snapshot.keys)
       if (key.revoked) this.secrets.delete(key.id);
+    const revoked = new Set(
+      result.snapshot.keys.filter((key) => key.revoked).map((key) => key.id),
+    );
+    if (this.files && revoked.size)
+      await removeAgentKeys(this.files.profile, (file) =>
+        revoked.has(file.id),
+      ).catch(() => undefined);
     this.state = {
       snapshot: result.snapshot,
       policyId: this.binding.policyId,
@@ -184,11 +197,7 @@ class UsdcApiHost {
         return await this.refresh();
       if (input.policyId !== policy.policyId)
         throw new Error('Buyer changed. Refresh first.');
-      if (
-        input.action === USDC_API_ACTION.PREVIEW_AGENT ||
-        input.action === USDC_API_ACTION.COPY_AGENT ||
-        input.action === USDC_API_ACTION.WRITE_AGENT
-      )
+      if (input.action === USDC_API_ACTION.WRITE_AGENT)
         return await this.agentSetup(input);
       if (input.action === USDC_API_ACTION.CHECK_PAYMENTS) {
         await this.client.reconcileReviewedPool?.(policy).catch(() => {});
@@ -202,20 +211,22 @@ class UsdcApiHost {
         return await this.refresh(parseBuyerApiKeyCommand(command));
       return await this.copyConnection(input);
     } catch (error) {
-      if (error instanceof AgentSetupError) {
+      if (error instanceof AgentSetupError || error instanceof AgentKeyError) {
         const { setup: _setup, ...state } = this.state;
         this.state = state;
       }
       return {
         ...structuredClone(this.state),
         error:
-          error instanceof AgentSetupError &&
-          error.code === AGENT_SETUP_CODES.ENDPOINT
-            ? 'Could not read the models served by the local buyer. Start the buyer and refresh; no model was substituted.'
+          error instanceof AgentKeyError
+            ? USDC_AGENT_ERRORS[error.reason]
             : error instanceof AgentSetupError &&
-                error.code === AGENT_SETUP_CODES.FILE
-              ? 'The agent configuration has conflicting or unmanaged settings. Review it before writing; no conflicting file was overwritten.'
-              : 'Could not confirm API key status. Check Payments and refresh before using the connection.',
+                error.code === AGENT_SETUP_CODES.ENDPOINT
+              ? 'Could not read the models served by the local buyer. Start the buyer and refresh; no model was substituted.'
+              : error instanceof AgentSetupError &&
+                  error.code === AGENT_SETUP_CODES.FILE
+                ? USDC_AGENT_ERRORS.FILE
+                : 'Could not confirm API key status. Check Payments and refresh before using the connection.',
       };
     } finally {
       this.busy = false;
@@ -223,14 +234,12 @@ class UsdcApiHost {
   }
   private async agentSetup(input: Record<string, unknown>) {
     const tool = Object.values(AGENT_TOOLS).find((tool) => tool === input.tool);
-    const action = Object.values(USDC_API_ACTION).find(
-      (action) => action === input.action,
-    );
     if (
       Object.keys(input).sort().join(',') !== 'action,id,policyId,tool' ||
       !tool ||
-      !action ||
-      !this.client.agentEndpoint
+      typeof input.id !== 'string' ||
+      !this.client.agentEndpoint ||
+      !this.files
     )
       throw new Error('Invalid agent setup');
     await this.refresh();
@@ -245,11 +254,14 @@ class UsdcApiHost {
       )
     )
       throw new Error('Agent key is unavailable');
-    const setup = await prepareAgentSetup(
+    const secret =
+      this.secrets.get(input.id) ??
+      (await readAgentKey(this.files.profile, input.id).catch(() => undefined));
+    if (!secret) throw new AgentKeyError('KEY_UNAVAILABLE');
+    const setup = await connectAgent(
       tool,
       endpoint,
-      action,
-      this.copy,
+      { id: input.id, secret },
       this.files,
     );
     this.state = { ...this.state, setup };

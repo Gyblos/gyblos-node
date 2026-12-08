@@ -27,6 +27,7 @@ import {
   agentFilePath,
   AgentSetupError,
   claudeCodeEnvironment,
+  claudeCodeSettings,
   codexBlock,
   codexProfiles,
   codexProfileText,
@@ -165,6 +166,16 @@ async function writeAgentFileUnlocked(
     ...(stale.removed.length ? { removed: stale.removed } : {}),
     ...(stale.backups.length ? { profileBackups: stale.backups } : {}),
   };
+}
+
+export async function writeClaudeCodeSettings(
+  endpoint: AgentEndpoint,
+  path: string,
+) {
+  const text = claudeCodeSettings(endpoint);
+  await mkdir(dirname(path), { recursive: true });
+  await replaced(path, text, await existing(path));
+  return path;
 }
 
 // Profile files an earlier run wrote for models this endpoint no longer serves: a `codex --profile` on

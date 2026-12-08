@@ -149,7 +149,7 @@ void test('each reason names who produced the code', () => {
     ],
     [
       PAID_BUYER_CODES.UNAUTHORIZED,
-      'The request was not authorized for this endpoint.',
+      'This API key was not issued by this Gyblos buyer or is for the other network. If you use the Gyblos app, press Connect again there.',
     ],
   ];
   for (const [code, reason] of expected)

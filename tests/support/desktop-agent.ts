@@ -100,12 +100,26 @@ export async function desktopAgentFixture(
     PI_CODING_AGENT_DIR: join(home, 'pi'),
     XDG_CONFIG_HOME: join(home, 'config'),
   };
-  const host = createUsdcApiHandlers(
-    client,
-    { contents, mainFrame: () => frame, destroyed: () => false },
-    (text) => copied.push(text),
-    { home, environment },
-  );
+  const files = {
+    home,
+    environment,
+    profile: join(home, 'gyblos profile'),
+    ...(process.platform === 'win32'
+      ? {
+          powershell: join(
+            process.env.SystemRoot ?? 'C:\\Windows',
+            'System32',
+            'WindowsPowerShell',
+            'v1.0',
+            'powershell.exe',
+          ),
+        }
+      : {}),
+  };
+  const owner = { contents, mainFrame: () => frame, destroyed: () => false };
+  const restart = () =>
+    createUsdcApiHandlers(client, owner, (text) => copied.push(text), files);
+  const host = restart();
   const event = { sender: contents, senderFrame: frame };
   const created = await host.run(event, [
     {
@@ -117,17 +131,24 @@ export async function desktopAgentFixture(
   ]);
   const id = created.snapshot?.keys[0]?.id;
   assert.ok(id);
-  const run = (action: string, tool?: string) =>
-    host.run(event, [
+  const run = (
+    action: string,
+    tool?: string,
+    keyId = id,
+    target: ReturnType<typeof restart> = host,
+  ) =>
+    target.run(event, [
       {
         action,
-        id,
+        id: keyId,
         policyId: client.policy()?.policyId,
         ...(tool ? { tool } : {}),
       },
     ]);
   return {
     host,
+    restart,
+    files,
     client,
     home,
     environment,

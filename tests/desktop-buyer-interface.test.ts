@@ -220,11 +220,28 @@ void test('history search consumes Escape before the window stop shortcut', asyn
   assert.match(history, /event\.stopPropagation\(\);\s*closeSearch\(\)/);
 });
 
-void test('key setup uses the selected key and explains the Codex and shell targets', async () => {
+void test('key setup uses the selected key and connects each coding tool in one step', async () => {
   const keys = await readFile('apps/desktop/src/ui/UsdcApiKeys.tsx', 'utf8');
   assert.match(keys, /action: USDC_API_ACTION.COPY_URL,\s*id: guideKey.id/);
-  assert.match(keys, /profile file/);
-  assert.match(keys, /shell that starts Claude Code/);
+  assert.match(
+    keys,
+    /action: USDC_API_ACTION.WRITE_AGENT,\s*id: keyId,\s*tool: choice/,
+  );
+  assert.match(keys, /onClick=\{\(\) => connect\(guideKey.id, agent\)\}/);
+  assert.match(keys, /'Connect again'/);
+  assert.match(
+    keys,
+    /<Notice tone=\{TONE.DANGER\}>\{connection.error\}<\/Notice>/,
+  );
+  assert.doesNotMatch(keys, /GYBLOS_API_KEY|KeyConfiguration/);
+  assert.match(
+    keys,
+    /const connectLocked =\s+busy \|\|\s+!!snapshot\?\.blocked \|\|\s+\(!!state\.error && state\.error !== connection\.error\);/,
+  );
+  assert.match(
+    keys,
+    /disabled=\{connectLocked\}\s+onClick=\{\(\) => connect\(guideKey\.id, agent\)\}/,
+  );
 });
 
 void test('usage remains accessible after a send error and limits management opens USDC connections', async () => {

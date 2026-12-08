@@ -77,9 +77,15 @@ export const USDC_API = {
   DEFAULT_LIMIT: '0.01',
 } as const;
 export const USDC_AGENT_SETUP = {
-  tokenEnv: 'GYBLOS_API_KEY',
-  maxTextCharacters: 65536,
   maxPathCharacters: 4096,
+  claudeCommand: 'claude --settings',
+} as const;
+export const USDC_AGENT_ERRORS = {
+  KEY_UNAVAILABLE:
+    'This key was not connected to a tool before Gyblos restarted, so the app no longer has it. Create a new key, then press Connect.',
+  KEY_FILE:
+    'The private key file could not be saved. Press Connect again; if it keeps failing, restart Gyblos.',
+  FILE: 'The settings file could not be updated because it is not valid. Fix or move the file, then press Connect again.',
 } as const;
 export const USDC_API_ACTION = {
   STATUS: 'status',
@@ -88,8 +94,6 @@ export const USDC_API_ACTION = {
   COPY_KEY: 'copy-key',
   COPY_URL: 'copy-url',
   COPY_EXAMPLE: 'copy-example',
-  PREVIEW_AGENT: 'preview-agent',
-  COPY_AGENT: 'copy-agent',
   WRITE_AGENT: 'write-agent',
   CHECK_PAYMENTS: 'check-payments',
 } as const;

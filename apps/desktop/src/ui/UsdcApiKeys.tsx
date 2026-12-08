@@ -12,7 +12,6 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 
 import {
-  AGENT_SETUP,
   AGENT_TOOLS,
   type AgentTool,
 } from '@gyblos/node/agent-setup-constants';
@@ -21,6 +20,7 @@ import {
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
 
+import type { AgentSetupPreview } from '../agent-setup-model';
 import { usdcMint } from '../network/model';
 import {
   usdcApiAmount as amount,
@@ -29,14 +29,16 @@ import {
 } from '../usdc-api-model';
 import { x402Asset, x402BudgetInput } from '../x402-model';
 import { AmountEditor } from './AmountEditor';
+import { CODE_LANGUAGE } from './code-highlight';
+import { CodeBlock } from './CodeBlock';
 import { BUTTON_VARIANT } from './constants';
 import { DataCell, TableRow } from './DataTable';
 import { Dropdown } from './Dropdown';
 import { CopyField, FormActions, FormField, FormInput } from './Form';
-import { KeyConfiguration } from './KeyConfiguration';
 import { StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
+import { Notice } from './Notice';
 import { ScrollTable } from './ScrollTable';
 import { ServiceLogo } from './ServiceLogo';
 import { TONE } from './status-tone';
@@ -155,11 +157,13 @@ const toolNames = {
   [AGENT_TOOLS.PI]: 'Pi',
   other: 'Other tools',
 };
-const toolFiles = {
-  [AGENT_TOOLS.OPENCODE]: AGENT_SETUP.files.opencode,
-  [AGENT_TOOLS.CODEX]: 'Codex configuration files',
-  [AGENT_TOOLS.CLAUDE_CODE]: 'Terminal environment',
-  [AGENT_TOOLS.PI]: AGENT_SETUP.files.pi,
+const connectedHint = {
+  [AGENT_TOOLS.OPENCODE]:
+    'Done. Open OpenCode and choose a Gyblos model with /models.',
+  [AGENT_TOOLS.CODEX]: 'Done. Start Codex with codex --profile gyblos.',
+  [AGENT_TOOLS.PI]: 'Done. Open pi and choose a Gyblos model with /model.',
+  [AGENT_TOOLS.CLAUDE_CODE]:
+    'Done. Start Claude Code with this command. Your usual Claude Code settings stay as they are.',
 };
 type ToolChoice = AgentTool | 'other';
 const TOOL_CHOICES = [
@@ -186,22 +190,48 @@ export function UsdcApiKeys({
   const [id, setId] = useState('');
   const [guideId, setGuideId] = useState('');
   const [tool, setTool] = useState<ToolChoice>(AGENT_TOOLS.OPENCODE);
-  const [copiedTools, setCopiedTools] = useState<ReadonlySet<ToolChoice>>(
+  const [configured, setConfigured] = useState<ReadonlySet<ToolChoice>>(
     () => new Set(),
   );
+  const [connection, setConnection] = useState<{
+    setup?: AgentSetupPreview;
+    error?: string;
+  }>({});
+  const agent = tool === 'other' ? undefined : tool;
 
   const key = snapshot?.keys.find((item) => item.id === id);
   const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const guideKey = active.find((item) => item.id === guideId) ?? active[0];
   const locked = busy || !!state.error || !!snapshot?.blocked;
   const ready = !!snapshot && !snapshot.blocked && !state.error;
-  useEffect(() => setCopiedTools(new Set()), [state.policyId, guideKey?.id]);
+  const connectLocked =
+    busy ||
+    !!snapshot?.blocked ||
+    (!!state.error && state.error !== connection.error);
+  useEffect(() => setConfigured(new Set()), [state.policyId, guideKey?.id]);
+  useEffect(() => setConnection({}), [tool, state.policyId, guideKey?.id]);
   const go = (next: KeyView, keyId: string) => {
     setId(keyId);
     setView(next);
   };
-  const markCopied = (choice: ToolChoice) =>
-    setCopiedTools((current) => new Set(current).add(choice));
+  const markConfigured = (choice: ToolChoice) =>
+    setConfigured((current) => new Set(current).add(choice));
+  const connect = (keyId: string, choice: AgentTool) =>
+    void run({
+      action: USDC_API_ACTION.WRITE_AGENT,
+      id: keyId,
+      tool: choice,
+    }).then((result) => {
+      const setup = result?.setup?.tool === choice ? result.setup : undefined;
+      if (setup && !result?.error) {
+        markConfigured(choice);
+        setConnection({ setup });
+      } else
+        setConnection({
+          error:
+            result?.error ?? toolNames[choice] + ' could not be connected.',
+        });
+    });
   const choose = (keyId: string) => {
     setGuideId(keyId);
     setView('list');
@@ -303,11 +333,11 @@ export function UsdcApiKeys({
                     <strong>{toolNames[choice]}</strong>
                     <Tag
                       tone={
-                        copiedTools.has(choice) ? TONE.SUCCESS : TONE.NEUTRAL
+                        configured.has(choice) ? TONE.SUCCESS : TONE.NEUTRAL
                       }
-                      dot={copiedTools.has(choice)}
+                      dot={configured.has(choice)}
                     >
-                      {copiedTools.has(choice) ? 'Copied' : 'Setup guide'}
+                      {configured.has(choice) ? 'Configured' : 'Setup guide'}
                     </Tag>
                   </button>
                 ))}
@@ -332,7 +362,7 @@ export function UsdcApiKeys({
                   <small>
                     {tool === 'other'
                       ? 'Any tool that speaks OpenAI Chat Completions, Responses or Anthropic Messages.'
-                      : 'Three steps. The key stays on this computer.'}
+                      : 'Two steps. The key stays on this computer.'}
                   </small>
                 </div>
               </header>
@@ -402,49 +432,90 @@ export function UsdcApiKeys({
                     )}
                   </div>
                 </li>
-                <li>
-                  {done(false, <Copy size={14} />)}
-                  <div>
-                    <strong>Copy the API key</strong>
-                    <small>
-                      {tool === 'other'
-                        ? 'Paste it where your tool asks for an API key.'
-                        : 'Set GYBLOS_API_KEY to it in the environment where ' +
-                          toolNames[tool] +
-                          ' runs.'}
-                    </small>
-                    {guideKey && (
-                      <UsdcApiKeyField
-                        key={guideKey.id}
-                        api={api}
-                        id={guideKey.id}
-                        available={
-                          ready && state.copyable.includes(guideKey.id)
-                        }
-                      />
+                {agent && (
+                  <li data-done={!!connection.setup}>
+                    {done(!!connection.setup, <PlugsConnected size={14} />)}
+                    <div>
+                      <strong>{'Connect ' + toolNames[agent]}</strong>
+                      <small>
+                        {agent === AGENT_TOOLS.CLAUDE_CODE
+                          ? 'Gyblos saves its own Claude Code settings and keeps the key in a private file that only you can read.'
+                          : 'Gyblos adds itself to ' +
+                            toolNames[agent] +
+                            ' and keeps the key in a private file that only you can read.'}
+                      </small>
+                      {connection.setup && (
+                        <>
+                          <Notice tone={TONE.SUCCESS}>
+                            {connectedHint[agent]}
+                          </Notice>
+                          {connection.setup.command && (
+                            <CodeBlock
+                              language={CODE_LANGUAGE.SHELL}
+                              title="Start Claude Code"
+                              code={connection.setup.command}
+                            />
+                          )}
+                          <p className="ui-help-text">
+                            Settings: {connection.setup.path} · Key file:{' '}
+                            {connection.setup.keyFile}
+                          </p>
+                        </>
+                      )}
+                      {connection.error && (
+                        <Notice tone={TONE.DANGER}>{connection.error}</Notice>
+                      )}
+                      {guideKey && (
+                        <FormActions align="start">
+                          <Button
+                            variant={
+                              connection.setup
+                                ? undefined
+                                : BUTTON_VARIANT.PRIMARY
+                            }
+                            disabled={connectLocked}
+                            onClick={() => connect(guideKey.id, agent)}
+                          >
+                            <PlugsConnected size={16} aria-hidden="true" />
+                            {connection.setup
+                              ? 'Connect again'
+                              : 'Connect ' + toolNames[agent]}
+                          </Button>
+                        </FormActions>
+                      )}
+                    </div>
+                  </li>
+                )}
+                {!agent && (
+                  <li>
+                    {done(false, <Copy size={14} />)}
+                    <div>
+                      <strong>Copy the API key</strong>
+                      <small>
+                        Paste it where your tool asks for an API key.
+                      </small>
+                      {guideKey && (
+                        <UsdcApiKeyField
+                          key={guideKey.id}
+                          api={api}
+                          id={guideKey.id}
+                          available={
+                            ready && state.copyable.includes(guideKey.id)
+                          }
+                        />
+                      )}
+                    </div>
+                  </li>
+                )}
+                {!agent && (
+                  <li data-done={configured.has('other')}>
+                    {done(
+                      configured.has('other'),
+                      <PlugsConnected size={14} />,
                     )}
-                  </div>
-                </li>
-                <li data-done={copiedTools.has(tool)}>
-                  {done(copiedTools.has(tool), <PlugsConnected size={14} />)}
-                  <div>
-                    <strong>
-                      {tool === 'other'
-                        ? 'Copy the Base URL'
-                        : 'Add the configuration'}
-                    </strong>
-                    <small>
-                      {tool === 'other'
-                        ? 'Use it as the OpenAI or Anthropic base URL.'
-                        : tool === AGENT_TOOLS.CLAUDE_CODE
-                          ? 'Run these exports in the shell that starts Claude Code.'
-                          : tool === AGENT_TOOLS.CODEX
-                            ? 'Write configuration saves config.toml and each separate model profile file.'
-                            : 'Paste it into the ' +
-                              toolNames[tool] +
-                              ' settings file.'}
-                    </small>
-                    {tool === 'other' ? (
+                    <div>
+                      <strong>Copy the Base URL</strong>
+                      <small>Use it as the OpenAI or Anthropic base URL.</small>
                       <CopyField
                         label="Base URL"
                         id="preview-base-url"
@@ -457,30 +528,14 @@ export function UsdcApiKeys({
                             action: USDC_API_ACTION.COPY_URL,
                             id: guideKey.id,
                           }).then((result) => {
-                            if (result && !result.error) markCopied('other');
+                            if (result && !result.error)
+                              markConfigured('other');
                           });
                         }}
                       />
-                    ) : (
-                      guideKey && (
-                        <>
-                          {ready && (
-                            <KeyConfiguration
-                              key={[state.policyId, guideKey.id, tool].join(
-                                '/',
-                              )}
-                              api={api}
-                              id={guideKey.id}
-                              tool={tool}
-                              title={toolFiles[tool]}
-                              onCopied={() => markCopied(tool)}
-                            />
-                          )}
-                        </>
-                      )
-                    )}
-                  </div>
-                </li>
+                    </div>
+                  </li>
+                )}
               </ol>
             </section>
             <section className="ui-section">
@@ -566,13 +621,17 @@ export function UsdcApiKeys({
             <MotionPresence>
               {key && view === 'detail' && (
                 <Modal title={key.name} close={close}>
-                  <UsdcApiKeyDetails api={api} id={key.id} />
+                  <UsdcApiKeyDetails
+                    api={api}
+                    id={key.id}
+                    onConnect={() => choose(key.id)}
+                  />
                 </Modal>
               )}
             </MotionPresence>
           </>
         )}
-        {state.error && <p role="alert">{state.error}</p>}
+        {state.error && !connection.error && <p role="alert">{state.error}</p>}
       </div>
     </WorkspaceLayout>
   );
