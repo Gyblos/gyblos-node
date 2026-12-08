@@ -24,6 +24,7 @@ import {
   sessionBlockRequestDigest,
   type SessionBlockBuyer,
 } from '@gyblos/protocol/session-blocks';
+import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 import type {
   BatchBlockClient,
   BatchDestination,
@@ -129,6 +130,9 @@ function blockCallbacks<Remote extends BatchDestination>(
       depositAtomic: options.terms.depositAtomic,
       maxTokens: request.input.maxTokens,
       blockTargetTokens: BATCH_SESSION_DEFAULTS.blockTargetTokens,
+      toolCalls:
+        Boolean(request.input.tools) &&
+        request.input.toolChoice !== TOOL_CHOICES.NONE,
       async verify(text, terminal) {
         if (!terminal) check();
         let usage;

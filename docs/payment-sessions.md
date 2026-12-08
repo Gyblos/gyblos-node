@@ -410,11 +410,14 @@ response:
    charge and a hash of its content, salted with a random value that the buyer
    can't guess. The buyer checks the count of its own input, the price, the
    request ceiling, the deposit and the increase over already certified output,
-   then signs. A sealed first block may claim at most the protocol's 8-token
-   unstable-tail allowance; a later sealed block may claim at most the block
-   target plus that allowance. Only after the seller durably accepts that
-   signature does it send the final text and tool calls. The buyer checks them
-   against the hash and recounts them before delivering them.
+   then signs. For a request that offers no tools, a sealed first block may
+   claim at most the protocol's 8-token unstable-tail allowance and a later
+   sealed block at most the block target plus that allowance; before sealing,
+   the seller checkpoints the final certified prefix whenever the remaining
+   output exceeds that allowance. Requests that offer tools keep the existing
+   per-request maximum. Only after the seller durably accepts that signature
+   does it send the final text and tool calls. The buyer checks them against the
+   hash and recounts them before delivering them.
 4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
 
@@ -424,7 +427,8 @@ with no spaces between words) and tool calls arrive in the final block. Because
 that block is sealed, a buyer can't read it without paying for it first.
 
 The risk of the final block is the buyer's, bounded by the certified-output
-increase, the signed quote's maximum for the request and the deposit:
+increase (for requests without tools), the signed quote's maximum for the
+request and the deposit:
 
 - If the revealed content doesn't match the hash or the claim, the request fails
   with `PAYMENT_SESSION_BINDING`. If its recount differs from the claim, or it

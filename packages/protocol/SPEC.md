@@ -1448,9 +1448,10 @@ its usage and bill, but no text or terminal result. The buyer checks the claim
 without the content: the input count equals its own count, output usage does not
 decrease and stays within the request's output and context bounds, the charge
 equals its own price for the claimed usage, and the request ceiling and deposit
-hold. The increase over already certified output is at most the block target
-plus the 8-token unstable-tail allowance; a sealed first block may claim at
-most that allowance. It then signs and sends the approval containing that
+hold. When the request offers no callable tools, the increase over already
+certified output is at most the block target plus the 8-token unstable-tail
+allowance, and a sealed first block may claim at most that allowance; a request
+that offers tools keeps only the request bounds. It then signs and sends the approval containing that
 digest. After the durable ACK, the seller sends the terminal checkpoint
 itself. The buyer requires
 its digest to equal the sealed digest, its usage and bill to equal the claim,
@@ -1639,11 +1640,12 @@ block channel uses the block ALPN for every method, so a channel opened under
 v5 can't execute, close or recover cooperatively until both peers run v6; the
 seller keeps its highest accepted voucher meanwhile. Sellers update first.
 
-The default soft target is 64 newly billable output tokens. A terminal sealed
-claim may increase certified output by at most that target plus the 8-token
-unstable-tail allowance; a sealed first block may claim at most that allowance.
-Before sealing a first response above that allowance, the seller checkpoints
-the final certified prefix when one exists. Input usage belongs to the first
+The default soft target is 64 newly billable output tokens. For a request
+without callable tools, a terminal sealed claim may increase certified output by
+at most that target plus the 8-token unstable-tail allowance, and a sealed first
+block may claim at most that allowance. Before sealing, when the remaining
+output exceeds that allowance, the seller checkpoints the final certified prefix
+when one exists, at any block index. Input usage belongs to the first
 nonzero charge too. The original per-request ceiling and capped deposit continue
 to bound the amount. No new price, fee or per-block minimum is introduced.
 

@@ -70,12 +70,14 @@ export async function blockProduct(
     perConnection?: boolean;
     meter?: ChatTokenizer;
     blockTargetTokens?: number;
+    depositAtomic?: string;
   } = {},
 ) {
   const f = await sessionRig({
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
     transaction: 'SyntheticClose',
+    depositAtomic: options.depositAtomic,
   });
   const offers = await batchOfferFixture(f.terms, f.owner, f.now);
   configureBlockEngine(offers);
