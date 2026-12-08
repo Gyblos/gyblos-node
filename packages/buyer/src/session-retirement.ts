@@ -40,6 +40,22 @@ export interface RetirementState {
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
 }
+function refuseUndelivered(state: RetirementState, nodeId: string) {
+  if (undeliveredOf(state).has(nodeId))
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
+}
+function recordUndelivered(
+  state: RetirementState,
+  nodeId: string,
+  error: unknown,
+) {
+  if (!(error instanceof PaidUndeliveredError) || error.nodeId !== nodeId)
+    return false;
+  const undelivered = undeliveredOf(state);
+  bounded(undelivered);
+  undelivered.add(nodeId);
+  return true;
+}
 function retirementOf(state: RetirementState) {
   return (state.retirement ??= { channels: new Map(), discovered: new Set() });
 }
@@ -291,11 +307,7 @@ export function refusals(
               route,
             ));
           next = undefined;
-          if (undeliveredOf(state).has(winner.nodeId))
-            throw new UnsentSellerChoiceError(
-              SESSION_CODES.UNAVAILABLE,
-              winner.nodeId,
-            );
+          refuseUndelivered(state, winner.nodeId);
           tried.add(winner.nodeId);
           return winner;
         },
@@ -303,15 +315,7 @@ export function refusals(
           try {
             return await ports.paid(winner, signal, sending, progress);
           } catch (error) {
-            if (
-              error instanceof PaidUndeliveredError &&
-              error.nodeId === winner.nodeId
-            ) {
-              const undelivered = undeliveredOf(state);
-              bounded(undelivered);
-              undelivered.add(winner.nodeId);
-              throw error;
-            }
+            if (recordUndelivered(state, winner.nodeId, error)) throw error;
             if (
               !(error instanceof RetiredSellerChannel) ||
               error.nodeId !== winner.nodeId
