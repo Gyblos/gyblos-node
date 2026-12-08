@@ -72,8 +72,6 @@ void test('every mockup code sample uses the shared code block', async () => {
   const message = await transformed('apps/desktop/src/ui/MessageText.tsx');
   assert.match(message, /<CodeBlock/);
   assert.doesNotMatch(message, /<pre key=\{index\}>/);
-  const agent = await transformed('apps/desktop/src/ui/BuyerAgentSetup.tsx');
-  assert.match(agent, /<CodeBlock/);
   const keys = await readFile(
     new URL('UsdcApiKeys.tsx.preview', views),
     'utf8',
@@ -129,7 +127,7 @@ void test('code token kinds and coding-tool languages use canonical closed value
   assert.match(kit, /tool === AGENT_TOOLS\.CLAUDE_CODE/);
 });
 
-void test('preview tool guide takes configuration file names from AGENT_SETUP', async () => {
+void test('preview tool guide hard-codes no configuration file name', async () => {
   const source = await readFile(
     new URL('UsdcApiKeys.tsx.preview', views),
     'utf8',
@@ -140,7 +138,6 @@ void test('preview tool guide takes configuration file names from AGENT_SETUP', 
       new RegExp(`'${file.replace('.', '\\.')}'`),
       file,
     );
-  assert.match(source, /AGENT_SETUP\.files\.opencode/);
 });
 
 void test('preview funding and payment method rows offer only USDC, with no planned card row', async () => {

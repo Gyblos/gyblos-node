@@ -7,7 +7,6 @@ import {
 
 import { PREVIEW, PREVIEW_DENSITY, PREVIEW_ONBOARDING } from './constants';
 import { createPreviewHost } from './host';
-import type { AgentExamples } from './input';
 
 type View = (typeof UI_VIEW)[keyof typeof UI_VIEW];
 const SCREEN_VIEW: Partial<Record<string, View>> = {
@@ -25,8 +24,8 @@ declare global {
     previewNavigate?: (view: View) => void;
   }
 }
-export function startPreview(examples: AgentExamples) {
-  Object.assign(window, createPreviewHost(location.search, examples));
+export function startPreview() {
+  Object.assign(window, createPreviewHost(location.search));
   document.title = PREVIEW.title;
   const query = new URLSearchParams(location.search);
   if (query.has(PREVIEW_ONBOARDING.QUERY))

@@ -216,24 +216,23 @@ void test('wallet backup review reflects verified and needed states in the colle
     assert.equal(wallets[0]?.backupVerified, verified);
   }
 });
-void test('preview generates each agent configuration with its own format', async () => {
+void test('preview connect reports each tool settings file and key file', async () => {
   const call = await fixture();
-  const codex = parseUsdcApiState(
-    await call('desktopUsdcApiKeys', 'run', {
-      action: USDC_API_ACTION.PREVIEW_AGENT,
-      tool: 'codex',
-      id: '00000000-0000-4000-8000-000000000002',
-    }),
-  );
-  const claude = parseUsdcApiState(
-    await call('desktopUsdcApiKeys', 'run', {
-      action: USDC_API_ACTION.PREVIEW_AGENT,
-      tool: 'claude',
-      id: '00000000-0000-4000-8000-000000000002',
-    }),
-  );
-  assert.match(codex.setup?.text ?? '', /\[model_providers\.gyblos\]/);
-  assert.match(claude.setup?.text ?? '', /export ANTHROPIC_BASE_URL=/);
+  const connect = async (tool: string) =>
+    parseUsdcApiState(
+      await call('desktopUsdcApiKeys', 'run', {
+        action: USDC_API_ACTION.WRITE_AGENT,
+        tool,
+        id: '00000000-0000-4000-8000-000000000002',
+      }),
+    ).setup;
+  const codex = await connect('codex');
+  const claude = await connect('claude');
+  assert.equal(codex?.path, '~/.codex/config.toml');
+  assert.equal(codex?.keyFile, '~/.gyblos/agent-keys/codex.key');
+  assert.equal(codex?.command, undefined);
+  assert.equal(claude?.path, '~/.gyblos/claude-code.json');
+  assert.equal(claude?.command, 'claude --settings ~/.gyblos/claude-code.json');
 });
 void test('preview build retains a desktop baseline and declares its brand proposal', async () => {
   const text = await readFile(resolve(output, 'source-manifest.json'), 'utf8');

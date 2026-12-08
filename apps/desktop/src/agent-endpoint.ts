@@ -10,7 +10,7 @@ import {
 } from '@gyblos/node/agent-setup';
 import { bounded } from '@gyblos/node/buyer-operation';
 
-import { DESKTOP_X402, USDC_AGENT_SETUP } from './x402/constants';
+import { DESKTOP_X402 } from './x402/constants';
 
 function models(value: unknown): AgentEndpoint['models'] {
   if (
@@ -89,7 +89,6 @@ export async function requestAgentEndpoint(
     const endpoint = {
       origin: connection.url.origin,
       models: models(value),
-      tokenEnv: USDC_AGENT_SETUP.tokenEnv,
     };
     opencodeProvider(endpoint); // the same public validation every generator uses
     return endpoint;

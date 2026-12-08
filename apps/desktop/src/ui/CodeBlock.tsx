@@ -2,12 +2,6 @@ import { Check, Copy } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 
 import {
-  AGENT_TOOLS,
-  type AgentTool,
-} from '@gyblos/node/agent-setup-constants';
-
-import {
-  CODE_LANGUAGE,
   codeLanguageLabel,
   highlightCode,
   type CodeLanguage,
@@ -111,9 +105,4 @@ export function CodeBlock({
       </pre>
     </figure>
   );
-}
-export function agentCodeLanguage(tool: AgentTool): CodeLanguage {
-  if (tool === AGENT_TOOLS.CODEX) return CODE_LANGUAGE.TOML;
-  if (tool === AGENT_TOOLS.CLAUDE_CODE) return CODE_LANGUAGE.SHELL;
-  return CODE_LANGUAGE.JSON;
 }

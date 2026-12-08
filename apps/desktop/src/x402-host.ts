@@ -23,6 +23,7 @@ import {
   type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
+import { desktopPowerShell } from './agent-setup-host';
 import { registerFunding } from './funding/host';
 import { payerSync } from './payer-sync';
 import { DESKTOP_RECOVERY } from './recovery/constants';
@@ -346,7 +347,12 @@ export function registerDesktopX402(
     client,
     owner,
     (text) => clipboard.writeText(text),
-    { home: homedir(), environment },
+    {
+      home: homedir(),
+      environment,
+      profile: app.getPath('userData'),
+      powershell: desktopPowerShell(process.env),
+    },
   );
   ipcMain.handle(USDC_API.CHANNEL, (event, ...args: unknown[]) =>
     apiKeys.run(event, args),

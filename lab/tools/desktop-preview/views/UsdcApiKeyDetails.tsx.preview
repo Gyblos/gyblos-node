@@ -7,7 +7,6 @@ import type {
 } from '@gyblos/protocol/buyer-api-keys';
 
 import { usdcApiAmount as amount, USDC_API_ACTION } from '../usdc-api-model';
-import { BuyerAgentSetup } from './BuyerAgentSetup';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
 import { CopyField, FormActions } from './Form';
 import { Facts, Pair } from './Management';
@@ -112,7 +111,6 @@ function KeyActions({
   const { busy, run } = api;
   return (
     <FormActions align="start">
-      <BuyerAgentSetup api={api} id={id} disabled={busy || !known || revoked} />
       <Button
         disabled={busy || !known || revoked}
         onClick={() => {
