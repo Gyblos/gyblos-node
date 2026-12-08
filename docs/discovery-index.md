@@ -10,7 +10,7 @@ index: a Cloudflare Worker built with Hono and served at
 
 This page is the contributor reference: endpoints, publish modes, security
 model, caching, uptime, seller GitHub claims and storage. Deploying the Worker,
-applying remote migrations, changing its secrets and issuing registrations are
+applying remote migrations, changing its secrets and operating registrations are
 maintainer procedures kept outside the repository, and each needs founder
 approval.
 
@@ -1086,7 +1086,7 @@ fails until the cap is raised on purpose.
 ## Operations
 
 Deploying, applying remote migrations, changing secrets, rolling back and
-issuing registrations for this service is a maintainer procedure kept outside
+operating registrations for this service is a maintainer procedure kept outside
 the repository; the first deployment of the [mainnet index](#mainnet-index) is
 listed below. The resource names and bindings are in
 `apps/discovery-index/wrangler.jsonc`. Uptime and problem-code alerting for the
