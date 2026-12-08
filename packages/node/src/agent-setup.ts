@@ -6,23 +6,26 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parse } from 'smol-toml';
 
-import { LOOPBACK_HOST_NAMES } from '@gyblos/config';
-
 import {
   AGENT_SETUP,
   AGENT_SETUP_CODES,
   AGENT_TOOLS,
   CODEX_LEGACY_MARKS,
   CODEX_MARKS,
+  CODEX_PROFILE_FIELDS,
   type AgentEndpoint,
-  type AgentKeyFile,
   type AgentModel,
 } from './agent-setup-constants';
 import {
-  agentModelDefaults,
-  AgentSetupError,
-  codexStartMarker,
-} from './agent-setup-metadata';
+  agentKeyCommand,
+  agentKeyShell,
+  base,
+  checked,
+  claudeSettingsText,
+  context,
+  opencodeKey,
+} from './agent-setup-endpoint';
+import { AgentSetupError, codexStartMarker } from './agent-setup-metadata';
 import { codexProfileText, profileNames } from './agent-setup-profiles';
 
 export {
@@ -35,6 +38,7 @@ export {
   type AgentModel,
   type AgentTool,
 } from './agent-setup-constants';
+export { agentKeyCommand, agentKeyShell } from './agent-setup-endpoint';
 export { codexProfileText, profileNames } from './agent-setup-profiles';
 export { AgentSetupError } from './agent-setup-metadata';
 
@@ -63,62 +67,6 @@ export function agentFilePath(
     )
   );
 }
-
-function checked(endpoint: AgentEndpoint): AgentEndpoint {
-  const url = new URL(endpoint.origin);
-  const loopback = LOOPBACK_HOST_NAMES.some((host) => host === url.hostname);
-  if (
-    url.protocol !== 'http:' ||
-    !loopback ||
-    url.origin !== endpoint.origin ||
-    !endpoint.models.length ||
-    endpoint.models.length > AGENT_SETUP.maxModels ||
-    endpoint.models.some(
-      (model) =>
-        !AGENT_SETUP.namePattern.test(model.id) ||
-        !Number.isSafeInteger(model.maxOutputTokens) ||
-        model.maxOutputTokens < 1 ||
-        (model.contextTokens !== undefined &&
-          (!Number.isSafeInteger(model.contextTokens) ||
-            model.contextTokens <= model.maxOutputTokens ||
-            model.contextTokens > AGENT_SETUP.maxContextTokens)),
-    ) ||
-    (endpoint.tokenEnv !== undefined &&
-      !AGENT_SETUP.envPattern.test(endpoint.tokenEnv)) ||
-    (endpoint.keyFile !== undefined &&
-      (endpoint.tokenEnv !== undefined ||
-        !AGENT_SETUP.keyPathPattern.test(endpoint.keyFile.path) ||
-        (endpoint.keyFile.powershell !== undefined &&
-          !AGENT_SETUP.keyPathPattern.test(endpoint.keyFile.powershell))))
-  )
-    throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
-  return { ...endpoint, models: endpoint.models.map(agentModelDefaults) };
-}
-const context = (model: AgentModel) =>
-  model.contextTokens ?? AGENT_SETUP.contextTokens;
-const base = (endpoint: AgentEndpoint) => `${endpoint.origin}/v1`;
-
-export function agentKeyCommand(keyFile: AgentKeyFile) {
-  return keyFile.powershell
-    ? {
-        command: keyFile.powershell,
-        args: [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `Get-Content -Raw -LiteralPath '${keyFile.path}'`,
-        ],
-      }
-    : { command: '/bin/cat', args: [keyFile.path] };
-}
-export function agentKeyShell(keyFile: AgentKeyFile) {
-  const { command, args } = agentKeyCommand(keyFile);
-  return keyFile.powershell
-    ? [`"${command}"`, ...args.slice(0, -1), `"${args.at(-1)}"`].join(' ')
-    : `${command} '${keyFile.path}'`;
-}
-const opencodeKey = (keyFile: AgentKeyFile) =>
-  `{file:${keyFile.powershell ? keyFile.path.replaceAll('\\', '/') : keyFile.path}}`;
 
 // OpenCode: an openai-compatible provider with every model and its limits.
 export function opencodeProvider(endpoint: AgentEndpoint) {
@@ -250,13 +198,6 @@ export function mergedCodexProfile(text: string, existing: string | undefined) {
     throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
   return text;
 }
-const CODEX_PROFILE_FIELDS: readonly string[] = [
-  'model_provider',
-  'model',
-  'web_search',
-  'model_context_window',
-  'model_auto_compact_token_limit',
-];
 // Claude Code: environment for one shell. `/model <name>` then switches among the endpoint's models.
 export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
   const { tokenEnv } = checked(endpoint);
@@ -269,18 +210,8 @@ export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
     ...models.map(([name, value]) => `export ${name}=${value}`),
   ].join('\n');
 }
-export function claudeCodeSettings(endpoint: AgentEndpoint) {
-  const { keyFile } = checked(endpoint);
-  if (!keyFile) throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
-  return `${JSON.stringify(
-    {
-      apiKeyHelper: agentKeyShell(keyFile),
-      env: Object.fromEntries(claudeCodeVariables(endpoint)),
-    },
-    null,
-    2,
-  )}\n`;
-}
+export const claudeCodeSettings = (endpoint: AgentEndpoint) =>
+  claudeSettingsText(checked(endpoint).keyFile, claudeCodeVariables(endpoint));
 function claudeCodeVariables(endpoint: AgentEndpoint): [string, string][] {
   const { models } = checked(endpoint);
   const first = models[0]!;

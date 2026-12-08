@@ -56,6 +56,13 @@ export const CODEX_MARKS = {
   profileDigest: '# gyblos profile sha256: ',
 } as const;
 
+export const CODEX_PROFILE_FIELDS: readonly string[] = [
+  'model_provider',
+  'model',
+  'web_search',
+  'model_context_window',
+  'model_auto_compact_token_limit',
+];
 export const CODEX_LEGACY_MARKS = {
   start: '# >>> gyblos (managed by pnpm buyer:agent codex)',
   profile: '# gyblos profile (managed by pnpm buyer:agent codex)',
