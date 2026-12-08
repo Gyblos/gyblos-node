@@ -36,6 +36,7 @@ export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
   progress?: () => void;
   sellerWait?(waiting: boolean): void;
   openingIntent?: string;
+  replacementConfirmed?: true;
   freeOnly?: boolean;
   explicitFree?: boolean;
   sellerChoice?: import('@gyblos/protocol/buyer-api').BuyerSellerChoice;

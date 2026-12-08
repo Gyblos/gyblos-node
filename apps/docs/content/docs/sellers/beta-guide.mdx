@@ -1,6 +1,6 @@
 ---
-title: Install a seller
-description: Install a free seller with the official installer, register it with your invite code and publish it.
+title: Seller quickstart
+description: Install a free seller with the official installer, register it and publish it.
 ---
 
 The installer sets up a free seller node that serves Qwen3 0.6B through Ollama, then walks you through
@@ -8,9 +8,7 @@ registering and publishing it. Most of the time goes into downloading the images
 
 ## Prerequisites
 
-- An invitation with its `gyb_` invite code. Keep the code private. You need no relay token. If you don't
-  have one, ask for it in the [Gyblos Telegram](https://t.me/gyblos).
-- A machine that meets the [beta requirements](/en/getting-started/beta), including memory headroom.
+- A machine that meets the [requirements](/en/getting-started/beta), including memory headroom.
 - One of these setups:
   - **Docker seller:** Linux, macOS or Windows with Docker and Compose v2.17 or later.
   - **Native seller:** a Mac with Apple Silicon or Linux (x64 or arm64, glibc) with your own
@@ -38,9 +36,9 @@ To make the check mandatory, run `GYBLOS_REQUIRE_SIGNATURE=1 sh install.sh`; it 
 signature verifies. To verify the image yourself or write each file by hand, see
 [Install without the script](/en/sellers/manual-install).
 
-### Mainnet pilot seller [#mainnet-install]
+### Mainnet seller [#mainnet-install]
 
-Approved sellers in the [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) can install with
+Any seller can install for [mainnet](/en/sellers/get-paid#mainnet-pilot) with
 `sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`). A new mainnet seller needs a new, empty folder — point `GYBLOS_DIR` (Docker)
 or `GYBLOS_HOME` (native) at one: the installer refuses to reuse or convert a home that is not already mainnet,
 and continues only in a home whose `config.toml` already says `network = "mainnet"`, so a failed install resumes
@@ -52,9 +50,7 @@ saved value on a rerun; the packaged seller's setup reads it from the environmen
 that already has seller keys saves it as the seller's saved RPC with `gyblos seller rpc set` (a script reads
 `GYBLOS_RPC_URL`); or run
 `gyblos seller rpc set` on the installed seller — the
-public mainnet RPC is rate-limited. Registration, funding and every signing step stay interactive and explicit, with real SOL. The
-pilot limits what is at risk: approved sellers only, at most 1 USDC per payment channel, and Gyblos has not had an
-independent security audit.
+public mainnet RPC is rate-limited. Registration, funding and every signing step stay interactive and explicit, with real SOL. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. Gyblos has not had an independent security audit.
 
 ### Your own devnet RPC, if you will charge [#own-rpc]
 
@@ -127,7 +123,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 It works like the native seller: it checks the download against the release's checksum, keeps the seller's
 files in `%USERPROFILE%\.gyblos` (readable only by your account), uses your own Ollama and runs the seller in
 the background while you are logged in. Open a new terminal afterwards to type `gyblos …`. Wherever these
-guides say `sh install.sh`, run `powershell -ExecutionPolicy Bypass -File install.ps1`; for the mainnet pilot,
+guides say `sh install.sh`, run `powershell -ExecutionPolicy Bypass -File install.ps1`; for mainnet,
 add `-Network mainnet`.
 
 ### Save the public identity
@@ -161,8 +157,8 @@ flags a low fee payer balance ([Get paid](/en/sellers/get-paid#fund-the-fee-paye
 In a terminal, the installer continues straight into registration and publishing, and asks before each
 step:
 
-1. **Register.** Paste the invite code when asked. The prompt shows what you type, so do not share your
-   screen. Registration costs the owner about 0.01 devnet SOL once. Devnet SOL is free test money.
+1. **Register.** Run the registration step when asked. Registration costs the owner about 0.01 devnet
+   SOL once. Devnet SOL is free test money.
 2. **Fund the owner if asked.** If the owner has too little SOL, the command prints its address and how much
    to send, then waits. Open [faucet.solana.com](https://faucet.solana.com), choose **devnet**, paste the
    owner address and request about 0.02 SOL. The command continues on its own when the SOL arrives.
@@ -217,8 +213,8 @@ docker compose run --rm seller gyblos doctor
 
 <Callout type="error" title="Keep your keys">
   `docker compose down -v` deletes the Docker volumes, including your seller
-  keys, and cannot be undone. A used invite code cannot register new keys. To
-  stop the seller, run `docker compose stop seller` instead.
+  keys, and cannot be undone. New keys mean a new seller identity. To stop the
+  seller, run `docker compose stop seller` instead.
 </Callout>
 
 ## What your seller sends

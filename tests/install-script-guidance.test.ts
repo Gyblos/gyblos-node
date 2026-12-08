@@ -1,5 +1,4 @@
 // install.sh after a successful install prints the steps from a running seller to a listed one (fund the
-// owner it read from doctor, register with the invite, publish), and `sh install.sh publish|unpublish`
 // flips publish in the installed config.toml, validates it and recreates the seller, restoring the file
 // when validation fails. Offline, against the fake docker of install-harness.ts.
 import assert from 'node:assert/strict';
@@ -51,10 +50,7 @@ void test('after installing it prints the steps to start selling, with the owner
       ),
       'the suggested doctor command must work even if the seller container stopped',
     );
-    assert.match(
-      steps,
-      /2\. Register with the gyb_ invite code from your invitation/,
-    );
+    assert.match(steps, /2\. Register this seller:/);
     assert.ok(
       steps.includes(
         `cd '${install.directory}' && docker compose exec seller gyblos seller register`,

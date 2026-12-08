@@ -19,8 +19,8 @@ export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
     '                          <PreviewFailedTurn\n',
   ],
   [
-    '                            onEdit={() => user && editFailedQuestion(user.text)}\n                          />',
-    '                            onEdit={() => user && editFailedQuestion(user.text)}\n                            onResendDraft={() => void submit()}\n                            onRefreshBalance={() => void refresh()}\n                          />',
+    '                            onEdit={() => user && editFailedQuestion(user.text)}\n                            onSendAgain={() => void submit()}\n                          />',
+    '                            onEdit={() => user && editFailedQuestion(user.text)}\n                            onSendAgain={() => void submit()}\n                            onResendDraft={() => void submit()}\n                            onRefreshBalance={() => void refresh()}\n                          />',
   ],
   [
     '  const canSend =\n    !limitNotice &&',

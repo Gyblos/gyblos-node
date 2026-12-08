@@ -212,7 +212,6 @@ export const registrations = sqliteTable(
     status: text('status', {
       enum: [REGISTRATION_STATUS.ACTIVE, REGISTRATION_STATUS.REVOKED],
     }).notNull(),
-    inviteHash: text('invite_hash').notNull(),
     country: text('country'),
     registeredAt: integer('registered_at').notNull(),
   },

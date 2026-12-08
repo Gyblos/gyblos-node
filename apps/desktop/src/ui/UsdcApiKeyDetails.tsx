@@ -14,6 +14,7 @@ import {
 } from '../usdc-api-model';
 import { x402Asset } from '../x402-model';
 import { BuyerAgentSetup } from './BuyerAgentSetup';
+import { BUTTON_VARIANT } from './constants';
 import { DetailSummary } from './DetailSummary';
 import { CopyField, FormActions } from './Form';
 import { Modal } from './Modal';
@@ -85,7 +86,7 @@ function RevokeConfirmation({
       <FormActions>
         <Button onClick={close}>Keep key</Button>
         <Button
-          className="preview-destructive"
+          variant={BUTTON_VARIANT.DANGER}
           onClick={() => {
             close();
             void run({ action: USDC_API_ACTION.REVOKE, id });

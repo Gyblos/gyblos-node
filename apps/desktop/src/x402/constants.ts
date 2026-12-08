@@ -20,6 +20,7 @@ export const DESKTOP_X402 = {
   MIN_TOKEN_LENGTH: 16,
   MAX_TOKEN_LENGTH: 512,
   START_MS: 60000,
+  SETTINGS_BYTES: 1024,
   STOP_MS: 15000,
   MAX_RELAY_TOKEN: 8192,
   MAX_RELAYS_LENGTH: 8192,
@@ -43,7 +44,8 @@ export const X402_ACTION = {
   STOP: 'stop',
   FINISH: 'finish',
   EXPLORER: 'explorer',
-  CONFIGURE_RENEWAL: 'configure-renewal',
+  CONFIGURE_WHEN_EXHAUSTED: 'configure-when-exhausted',
+  CONFIGURE_CHANNELS: 'configure-channels',
   CONFIGURE_PAID: 'configure-paid',
   START_BUYER: 'start-buyer',
   COPY_PAYER: 'copy-payer',
@@ -63,7 +65,8 @@ export function buyerStartupAction(action: unknown) {
     action === X402_ACTION.START_BUYER ||
     action === X402_ACTION.STATUS ||
     action === X402_ACTION.CONFIGURE_PAID ||
-    action === X402_ACTION.CONFIGURE_RENEWAL
+    action === X402_ACTION.CONFIGURE_WHEN_EXHAUSTED ||
+    action === X402_ACTION.CONFIGURE_CHANNELS
   );
 }
 

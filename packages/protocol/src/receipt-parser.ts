@@ -37,7 +37,7 @@ export function receiptMember<T extends string>(
     if (value === member) return member;
   return controlFail();
 }
-export function receiptNullable<T>(
+function receiptNullable<T>(
   value: unknown,
   parse: (value: unknown) => T,
 ): T | null {
@@ -72,7 +72,7 @@ function receiptPricing(value: unknown): SellerReceiptV1['pricing'] {
     asset: controlAddress(input.asset),
   };
 }
-export function parseReceiptUsage(value: unknown) {
+function parseReceiptUsage(value: unknown) {
   const usage = controlObject(value, [
     'inputTokens',
     'outputTokens',
@@ -84,7 +84,7 @@ export function parseReceiptUsage(value: unknown) {
     reasoningTokens: receiptNullable(usage.reasoningTokens, controlInteger),
   };
 }
-export function parseReceiptSizes(value: unknown) {
+function parseReceiptSizes(value: unknown) {
   const sizes = controlObject(value, [
     'inputBytes',
     'outputBytes',

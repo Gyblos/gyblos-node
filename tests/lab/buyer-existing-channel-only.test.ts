@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 
-import { setBuyerExistingChannelOnly } from '@gyblos/buyer/auto-settings';
+import { setBuyerWhenExhausted } from '@gyblos/buyer/auto-settings';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
@@ -10,6 +10,7 @@ import {
 import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -37,7 +38,9 @@ async function strictChannel(t: TestContext) {
   const channelId = stored?.snapshot.channelId;
   assert.ok(channelId);
   await host.stopBuyer();
-  await setBuyerExistingChannelOnly(process.env, true);
+  await setBuyerWhenExhausted(process.env, {
+    mode: CHANNEL_WHEN_EXHAUSTED.STOP,
+  });
   const saved = parseBuyerSelectionConfig(
     parseBuyerConfigToml(
       await readFile(

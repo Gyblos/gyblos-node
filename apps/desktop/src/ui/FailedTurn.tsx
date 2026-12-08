@@ -8,10 +8,13 @@ import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
 import { X402_ACTION } from '../x402-model';
 import type { ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
+import { ExhaustedTurn } from './ExhaustedTurn';
 import { Notice } from './Notice';
+import { ShortWalletTurn } from './ShortWalletTurn';
 import { Button } from './UI';
 import { keyReviewStatus } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
+import { exhaustedView } from './when-exhausted';
 
 function beforeSending(reason: ChatMessage['failureReason']) {
   switch (reason) {
@@ -79,15 +82,7 @@ function useRecoveryStatus(shared: boolean, buyer?: X402View) {
   return { observation, checking, checkStatus };
 }
 
-export function FailedTurn({
-  message,
-  buyer,
-  separateDraft,
-  onReview,
-  onConnections,
-  onSellers,
-  onEdit,
-}: {
+type FailedTurnProps = {
   message: ChatMessage;
   buyer?: X402View;
   separateDraft: boolean;
@@ -95,7 +90,42 @@ export function FailedTurn({
   onConnections: () => void;
   onSellers: () => void;
   onEdit: () => void;
-}) {
+  onSettings: () => void;
+  onConfirmedReplacement?: () => void;
+  onSendAgain?: () => void;
+};
+export function FailedTurn(props: FailedTurnProps) {
+  if (props.message.failureReason === CHAT_FAILURE.WALLET_SHORT)
+    return (
+      <ShortWalletTurn buyer={props.buyer} onSendAgain={props.onSendAgain} />
+    );
+  const view = exhaustedView(
+    props.message.failureReason,
+    props.buyer?.state.channels,
+  );
+  if (view)
+    return (
+      <ExhaustedTurn
+        view={view}
+        message={props.message}
+        buyer={props.buyer}
+        onSettings={props.onSettings}
+        onConfirmed={props.onConfirmedReplacement}
+        onSendAgain={props.onSendAgain}
+      />
+    );
+  return <RecoverableTurn {...props} />;
+}
+
+function RecoverableTurn({
+  message,
+  buyer,
+  separateDraft,
+  onReview,
+  onConnections,
+  onSellers,
+  onEdit,
+}: FailedTurnProps) {
   const reason = message.failureReason;
   const declined = reason === CHAT_FAILURE.DECLINED;
   const shared =

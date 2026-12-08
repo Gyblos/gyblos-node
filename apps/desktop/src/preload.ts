@@ -34,8 +34,13 @@ import {
   USDC_API,
 } from './usdc-api-model';
 import { parseDesktopVersion } from './version-model';
-import { BACKUP_FLOW, parseBackupResult } from './wallet/backup-flow-model';
+import {
+  BACKUP_FLOW,
+  parseBackupLocation,
+  parseBackupResult,
+} from './wallet/backup-flow-model';
 import { parseWalletSummary, WALLET } from './wallet/model';
+import { parseWalletPrivateKeyReply } from './wallet/private-key';
 import {
   parseWalletCollection,
   parseWalletSettingsResult,
@@ -200,6 +205,19 @@ contextBridge.exposeInMainWorld('desktopWallet', {
     (await ipcRenderer.invoke(WALLET.COPY_CHANNEL, address)) === true,
   backup: async (request: unknown) =>
     parseBackupResult(await ipcRenderer.invoke(BACKUP_FLOW.CHANNEL, request)),
+  backupLocation: async (action: unknown) =>
+    parseBackupLocation(
+      await ipcRenderer.invoke(BACKUP_FLOW.LOCATION_CHANNEL, action),
+    ),
+  privateKey: async () =>
+    parseWalletPrivateKeyReply(
+      await ipcRenderer.invoke(WALLET.PRIVATE_KEY_CHANNEL),
+    ),
+  copyPrivateKey: async (key: unknown) =>
+    typeof key === 'string' &&
+    (await ipcRenderer.invoke(WALLET.COPY_PRIVATE_KEY_CHANNEL, key)) === true,
+  openGuide: async () =>
+    (await ipcRenderer.invoke(WALLET.GUIDE_CHANNEL)) === true,
   summary: async () =>
     parseWalletSummary(await ipcRenderer.invoke(WALLET.CHANNEL)),
 });

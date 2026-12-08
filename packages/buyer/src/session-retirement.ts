@@ -9,6 +9,7 @@ import {
   parseBuyerRoutingPolicy,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
+import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
@@ -34,6 +35,26 @@ export class RetiredSellerChannel extends Error {
 }
 export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
+  undelivered?: Set<string>;
+}
+function undeliveredOf(state: RetirementState) {
+  return (state.undelivered ??= new Set());
+}
+function refuseUndelivered(state: RetirementState, nodeId: string) {
+  if (undeliveredOf(state).has(nodeId))
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
+}
+function recordUndelivered(
+  state: RetirementState,
+  nodeId: string,
+  error: unknown,
+) {
+  if (!(error instanceof PaidUndeliveredError) || error.nodeId !== nodeId)
+    return false;
+  const undelivered = undeliveredOf(state);
+  bounded(undelivered);
+  undelivered.add(nodeId);
+  return true;
 }
 function retirementOf(state: RetirementState) {
   return (state.retirement ??= { channels: new Map(), discovered: new Set() });
@@ -108,8 +129,9 @@ export function check<
   return async (quote: Quote, ...rest: Rest) => {
     const { discovered } = retirementOf(state);
     discovered.delete(quote.offer.nodeId);
+    let result: unknown;
     try {
-      await selected(quote, ...rest);
+      result = await selected(quote, ...rest);
     } catch (error) {
       if (discovered.delete(quote.offer.nodeId))
         throw new RetiredSellerChannel(quote.offer.nodeId);
@@ -117,6 +139,7 @@ export function check<
     }
     if (discovered.delete(quote.offer.nodeId))
       throw new RetiredSellerChannel(quote.offer.nodeId);
+    return result;
   };
 }
 function singleJournal(environment: HomeEnvironment = process.env) {
@@ -238,6 +261,8 @@ export function refusals(
   usable = () => usableChannels(state),
   excluded = () => journalExcluded(state),
 ) {
+  const omitted = async () =>
+    new Set([...(await excluded()), ...undeliveredOf(state)]);
   const long = longRefusals();
   const softPin = pinnedFallback(config);
   return {
@@ -255,7 +280,7 @@ export function refusals(
           return undefined;
         const priceCeilings = fallbackCeilings(config, winner, policy);
         if (!priceCeilings) return undefined;
-        const avoid = new Set([...tried, ...(await excluded())]);
+        const avoid = new Set([...tried, ...(await omitted())]);
         return preferred(ports.select, usable, avoid, signal, {
           ...policy,
           priceCeilings,
@@ -276,12 +301,13 @@ export function refusals(
               state,
               ports.select,
               softPin,
-              await excluded(),
+              await omitted(),
               skipped,
               signal,
               route,
             ));
           next = undefined;
+          refuseUndelivered(state, winner.nodeId);
           tried.add(winner.nodeId);
           return winner;
         },
@@ -289,6 +315,7 @@ export function refusals(
           try {
             return await ports.paid(winner, signal, sending, progress);
           } catch (error) {
+            if (recordUndelivered(state, winner.nodeId, error)) throw error;
             if (
               !(error instanceof RetiredSellerChannel) ||
               error.nodeId !== winner.nodeId

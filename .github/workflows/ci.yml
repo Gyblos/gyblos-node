@@ -165,7 +165,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm desktop:build
-      - run: node --import tsx --test lab/tools/desktop-preview/channel-exhausted.test.ts lab/tools/desktop-preview/minimum-layout.test.ts lab/tools/desktop-preview/short-wallet.test.ts lab/tools/desktop-preview/window-chrome.test.ts
+      - run: node --import tsx --test lab/tools/desktop-preview/channel-exhausted.test.ts lab/tools/desktop-preview/minimum-layout.test.ts lab/tools/desktop-preview/private-key.test.ts lab/tools/desktop-preview/short-wallet.test.ts lab/tools/desktop-preview/wallet-onboarding.test.ts lab/tools/desktop-preview/window-chrome.test.ts
       # The release's path: pinned Node and iroh downloads, then the packaged seller runs.
       - name: Build the packaged seller for linux-x64
         run: |

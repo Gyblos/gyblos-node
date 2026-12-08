@@ -33,8 +33,13 @@ import { X402Budget } from './x402-budget';
 import { X402Client } from './x402-client';
 import { createX402Handlers } from './x402-handlers';
 import { buyerEnvironment, ManagedBuyer } from './x402-managed';
-import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
-import { automaticBuyer } from './x402-startup';
+import {
+  channelTermsRefusal,
+  DESKTOP_X402,
+  PaidSellerLimitError,
+} from './x402-model';
+import { readSidecarJson } from './x402-sidecar-read';
+import { automaticBuyer, type ChannelTerms } from './x402-startup';
 import { PAYER_REBIND, type PayerRebind } from './x402/constants';
 
 interface PayingWallet {
@@ -42,6 +47,22 @@ interface PayingWallet {
   payingKey(address: string): Promise<Uint8Array | null>;
   fundable(payer: string): boolean;
   onChange(listener: () => Promise<unknown>): () => void;
+}
+function channelTermsWriter(
+  write: (
+    args: string[],
+    failure: string,
+    refusal: (code: number | null) => Error | undefined,
+  ) => Promise<void>,
+) {
+  return {
+    setChannelTerms: (terms: ChannelTerms) =>
+      write(
+        [BUYER_SIDECAR.SET_CHANNELS, JSON.stringify(terms)],
+        'Could not save the payment channel settings.',
+        channelTermsRefusal,
+      ),
+  };
 }
 function managedBuyer(
   profile: string,
@@ -59,20 +80,25 @@ function managedBuyer(
     app.isPackaged ? app.getVersion() : undefined,
     network,
   );
-  const fork = (args: string[]) =>
+  const fork = (args: string[], output = false) =>
     utilityProcess.fork(join(directory, DESKTOP_X402.SERVICE_FILE), args, {
       cwd: profile,
-      stdio: 'ignore',
+      stdio: output ? ['ignore', 'pipe', 'ignore'] : 'ignore',
       env: environment,
     });
-  const write = (args: string[], failure: string) =>
+  const read = (args: string[]) => readSidecarJson(fork(args, true));
+  const write = (
+    args: string[],
+    failure: string,
+    refusal?: (code: number | null) => Error | undefined,
+  ) =>
     new Promise<void>((resolve, reject) => {
       const writer = fork(args);
       const timeout = setTimeout(() => writer.kill(), DESKTOP_X402.START_MS);
       writer.once('exit', (code) => {
         clearTimeout(timeout);
         if (code === 0) resolve();
-        else reject(new Error(failure));
+        else reject(refusal?.(code) ?? new Error(failure));
       });
     });
   const service = new ManagedBuyer(
@@ -100,11 +126,13 @@ function managedBuyer(
         service.retireWhenIdle(() => {
           if (!client.policy()) void managed.start().catch(() => {});
         }),
-      setRenewalBudget: (amount) =>
+      setWhenExhausted: (setting) =>
         write(
-          [BUYER_SIDECAR.SET_RENEWAL, JSON.stringify(amount)],
-          'Could not save the channel renewal budget.',
+          [BUYER_SIDECAR.SET_WHEN_EXHAUSTED, JSON.stringify(setting)],
+          'Could not save the payment channel setting.',
         ),
+      readChannelSettings: () => read([BUYER_SIDECAR.CHANNEL_SETTINGS]),
+      ...channelTermsWriter(write),
       setPayer: (address) =>
         write(
           [BUYER_SIDECAR.SET_PAYER, address],

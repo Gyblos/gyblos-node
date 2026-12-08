@@ -26,7 +26,7 @@ import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
 import { sessionRig } from './batch-session';
 
-export async function blockTransportFixture(t: TestContext) {
+export async function blockTransportFixture(t: TestContext, count = 2) {
   const f = await sessionRig();
   t.after(f.dispose);
   await f.open();
@@ -56,8 +56,8 @@ export async function blockTransportFixture(t: TestContext) {
         await f.seller().reserveBlocks(pending, peer);
         let last: SessionCheckpoint | undefined;
         try {
-          for (let index = 0; index < 2; index++) {
-            const terminal = index === 1;
+          for (let index = 0; index < count; index++) {
+            const terminal = index === count - 1;
             const usage = { inputTokens: 2, outputTokens: terminal ? 3 : 1 };
             const amount = String(
               chargeV2(
@@ -72,7 +72,7 @@ export async function blockTransportFixture(t: TestContext) {
               requestDigest: pending.requestDigest,
               index,
               kind: SESSION_BLOCK_KINDS.CHECKPOINT,
-              text: terminal ? 'b' : 'a ',
+              text: terminal ? (count === 1 ? 'x' : 'b') : 'a ',
               usage,
               bill: {
                 ...pending,
@@ -80,7 +80,11 @@ export async function blockTransportFixture(t: TestContext) {
                 cumulativeAtomic: amount,
               },
               terminal: terminal
-                ? { text: 'a b', usage, finishReason: ENGINE_DONE_REASONS.STOP }
+                ? {
+                    text: count === 1 ? 'x' : 'a b',
+                    usage,
+                    finishReason: ENGINE_DONE_REASONS.STOP,
+                  }
                 : null,
               salt: terminal ? 'cd'.repeat(32) : null,
             });
@@ -130,6 +134,7 @@ export async function blockTransportFixture(t: TestContext) {
       baseAtomic: '0',
       depositAtomic: f.terms.depositAtomic,
       maxTokens: 10,
+      blockTargetTokens: 4,
       verify: async (text, terminal) => {
         events.push(`verify:${terminal ? 'final' : text}`);
         const outputTokens = terminal ? text.length : text.length - 1;

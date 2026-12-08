@@ -1,0 +1,46 @@
+---
+title: SOL y comisiones de red
+description: Quién necesita SOL en Gyblos, para qué sirve y cuánto conviene tener.
+---
+
+Los pagos en Gyblos son en USDC, pero cada transacción de Solana paga una pequeña comisión de red en SOL, y cada
+cuenta nueva en Solana guarda un pequeño depósito llamado rent. Esta página dice quién necesita SOL y cuándo. En
+mainnet es SOL real y no hay faucet; en devnet es SOL de prueba gratis del [faucet de devnet](https://faucet.solana.com).
+
+## Resumen [#at-a-glance]
+
+| Quién                               | Necesita SOL cuando                                | Cuánto                                  |
+| ----------------------------------- | -------------------------------------------------- | --------------------------------------- |
+| Dueño (`owner`) del vendedor        | Una vez, para registrarse en el registro 8004      | Unos 0,01 SOL; conviene tener unos 0,02 |
+| Pagador de comisiones (`fee payer`) | Solo cuando una oferta tiene precio                | Unos 0,05 SOL                           |
+| Comprador                           | Solo para retirar un depósito o recuperar un canal | Unas milésimas de SOL                   |
+| Cualquier wallet                    | Cuando envía USDC o SOL a otro lado                | Una comisión de red, unos 0,000005 SOL  |
+
+Un vendedor gratis solo financia al dueño. Un comprador de modelos gratis no necesita SOL ni USDC.
+
+## Vendedores [#sellers]
+
+- **Dueño (owner).** `gyblos seller register` registra al vendedor en el registro de agentes 8004 una sola vez. Cuesta
+  unos 0,01 SOL, casi todo rent, y no se puede deshacer. Muestra la estimación y pregunta antes de firmar; si el
+  dueño tiene muy poco, indica cuánto SOL falta y su dirección. Ver [Tu identidad de vendedor](/es/sellers/identity).
+- **Pagador de comisiones.** Cuando una oferta tiene precio, el pagador de comisiones crea las cuentas de pago y
+  paga las transacciones de apertura, liquidación y pago de cada canal de pago. Envíale unos 0,05 SOL.
+  `gyblos doctor --online` avisa cuando tiene menos de 0,01 SOL. Ver [Cobrar](/es/sellers/get-paid).
+- **Tus ganancias.** El USDC llega a la cuenta de pago del vendedor cuando se liquida un canal; esa transacción la
+  paga el pagador de comisiones. Mover ese USDC, por ejemplo a un exchange, le cuesta una comisión de red a la
+  wallet que lo envía.
+
+## Compradores [#buyers]
+
+- **Modelos gratis.** No necesitan SOL ni USDC.
+- **Modelos pagados.** La wallet necesita USDC para el depósito. La apertura y la liquidación de un canal las paga
+  el pagador de comisiones del vendedor, así que una respuesta pagada normal no gasta SOL del comprador.
+- **Retirar y recuperar.** Recuperar un depósito no gastado (`gyblos buyer withdraw`) o recuperar un canal en la
+  app de escritorio envía transacciones firmadas por tu wallet, así que necesita un poco de SOL. La app muestra el
+  SOL necesario y deja **Recuperar** desactivado hasta que llegue. Ver [App de escritorio](/es/buyers/desktop-app) y
+  [Línea de comandos](/es/buyers/command-line).
+
+## Planeado [#planned]
+
+Gyblos planea pagar estas comisiones por ti, para que vendedores y compradores solo necesiten USDC. Mientras
+tanto, financia el SOL tú mismo como se indica arriba.

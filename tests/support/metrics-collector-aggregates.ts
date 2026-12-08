@@ -35,6 +35,8 @@ export interface ReceiptFixture {
   amountAtomic?: string;
   feeAtomic?: string;
   requestId?: string;
+  asset?: string | null;
+  channel?: string | null;
   channelDeposit?: string;
 }
 
@@ -44,7 +46,11 @@ export function insertReceipt(
 ) {
   const key = hex(`receipt-${++sequence}`);
   const receivedAt = fixture.receivedAt ?? DAY_START + HOUR;
-  const channel = fixture.paid ? hex(`channel-${sequence}`) : null;
+  const generatedChannel = fixture.paid ? hex(`channel-${sequence}`) : null;
+  const channel =
+    fixture.channel === undefined ? generatedChannel : fixture.channel;
+  const generatedAsset = fixture.paid ? DEVNET_CHAIN.usdc : null;
+  const asset = fixture.asset === undefined ? generatedAsset : fixture.asset;
   if (fixture.channelDeposit !== undefined)
     database.raw
       .prepare(
@@ -90,7 +96,7 @@ export function insertReceipt(
       fixture.amountAtomic ?? '0',
       fixture.feeAtomic ?? '0',
       fixture.paid ? DEVNET_CHAIN.caip2 : null,
-      fixture.paid ? DEVNET_CHAIN.usdc : null,
+      asset,
       channel,
       fixture.payer ?? null,
       receivedAt,

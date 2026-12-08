@@ -92,6 +92,15 @@ shared hover/focus treatment. Never add a one-off button size, padding or radius
 All controls keep accessible names and keyboard focus; color is never the only
 state indicator.
 
+Destructive or irreversible actions, such as Delete or Revoke key, use the red
+`BUTTON_VARIANT.DANGER` button. Revealing a secret on purpose uses `HoldButton`:
+red, pressed and held for 1.5 s with the pointer, Space or Enter, with a fill
+that shows progress and a status line for screen readers. A click or an early
+release reveals nothing. `PrivateKeyReveal` keeps the warning beside it, asks
+the host, which shows the native confirmation, and drops the key on Hide or
+close. The warning text is `WALLET_PRIVATE_KEY.WARNING`, shared with that
+dialog.
+
 Copy fields place a button labeled Copy beside the input, with a specific
 accessible name. Keep API keys masked. Host-owned API clipboard operations copy
 the current connection without requiring disclosure. Model names stay visible
@@ -145,7 +154,8 @@ the release page and never installs anything.
 Payments prioritizes the USDC wallet with its public address and funding
 availability. Wallet details holds backup and restore (`WalletBackup`,
 `WalletRestore`, `WalletSelector`); their dialogs show only fixed statuses and
-never a key, path or file content. Spending filters do not alter Chat payment state.
+the host-built recovery file label (folder and file name), never a key, absolute
+path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 

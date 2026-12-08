@@ -27,7 +27,7 @@ The **discovery index** lists sellers and their offers. Each network has its own
 on devnet and `discovery-mainnet.gyblos.com` on mainnet. A seller moves through three states:
 
 1. **Running**: the seller node is up. Nobody can find it yet.
-2. **Registered**: an invite code admitted this identity to the index. It may now publish.
+2. **Registered**: the index accepted this identity after checking its 8004 registration on chain. It may now publish.
 3. **Listed**: the seller published its ready offers, and a lookup in the index finds it.
 
 `gyblos seller status --online` reports the service state, such as `RUNNING`, and whether a lookup finds
@@ -63,7 +63,7 @@ it never authorizes more than that amount.
    counts and timing, without the prompt or the answer. A single priced request without a session
    produces no receipt.
 
-On devnet, payments use **devnet USDC**, which has no market value. The [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) uses real USDC. A reusable **payment
+On devnet, payments use **devnet USDC**, which has no market value. The [mainnet](/en/sellers/get-paid#mainnet-pilot) uses real USDC. A reusable **payment
 session**, where one deposit pays for many answers, works with sellers that publish priced offers. See
 [Get paid](/en/sellers/get-paid) for the seller side.
 
@@ -83,4 +83,4 @@ raw rows private and publishes only aggregate network statistics. See
 - A seller that is running, registered or listed has not yet proved that a buyer completed a request.
 
 **Next:** check the [requirements](/en/getting-started/beta), then start with the
-[desktop app](/en/buyers/desktop-app) or the [Install a seller](/en/sellers/beta-guide) guide.
+[desktop app](/en/buyers/desktop-app) or the [Seller quickstart](/en/sellers/beta-guide) guide.

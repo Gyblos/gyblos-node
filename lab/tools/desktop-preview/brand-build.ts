@@ -11,6 +11,7 @@ import brand from './brand.json' with { type: 'json' };
 import {
   PREVIEW_CONTINUED_TURN,
   PREVIEW_NETWORK_EVENT,
+  PREVIEW_PRIVATE_KEY,
   PREVIEW_RECOVERY,
 } from './constants';
 import * as funds from './funds-build';
@@ -53,6 +54,12 @@ export function transformBrand(source: string, id: string, desktop: string) {
       )
     );
   }
+  if (target === `${base}/src/ui/PrivateKey.tsx`)
+    return replaceOnce(
+      source,
+      '  const [open, setOpen] = useState(false);\n  const ready',
+      `  const [open, setOpen] = useState(() => new URLSearchParams(location.search).has('${PREVIEW_PRIVATE_KEY.QUERY}'));\n  const ready`,
+    );
   if (target === `${base}/src/ui/Models.tsx`) return previewModels(source);
   if (target === `${base}/src/desktop-app.tsx`) {
     const footer = source.replace(
@@ -151,12 +158,8 @@ export function transformBrand(source: string, id: string, desktop: string) {
       "import { PreviewContinuedNote } from './PreviewKit';\n" +
       replaceEach(source, [
         [
-          '      <IconButton\n        label="Response details"',
-          '      {((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (\n      <IconButton\n        label="Response details"',
-        ],
-        [
-          '        <Info size={14} />\n      </IconButton>\n    </div>',
-          '        <Info size={14} />\n      </IconButton>\n      )}\n    </div>',
+          '      {responseDetailsAvailable(message) && (',
+          '      {responseDetailsAvailable(message) && ((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (',
         ],
         [
           '      {props.recovery}',

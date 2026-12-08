@@ -2,6 +2,7 @@
 // Never makes inference, tool, payment or persistence calls.
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
 
+import type { ChannelContinued } from '../channel-settings';
 import {
   CHAT_FAILURE,
   PAYMENT_METHOD,
@@ -41,6 +42,8 @@ export type ChatMessage = {
   paymentSessionId?: string;
   reasoning?: ReasoningLevel;
   metrics?: ResponseMetrics;
+  seller?: string;
+  continuedDepositAtomic?: string;
 };
 export type PaymentChatRun = {
   id: string;
@@ -203,6 +206,17 @@ export function toggleToolSelection(
     : [...enabled, id];
 }
 
+export function responseDetailsAvailable({
+  failureReason,
+}: Pick<ChatMessage, 'failureReason'>) {
+  return (
+    failureReason !== CHAT_FAILURE.WALLET_SHORT &&
+    failureReason !== CHAT_FAILURE.CHANNEL_ASK &&
+    failureReason !== CHAT_FAILURE.CHANNEL_STOP &&
+    failureReason !== CHAT_FAILURE.CONTINUE_LIMIT
+  );
+}
+
 export function restoredPaidDraft(session: ChatSession) {
   const run = session.paymentRun;
   return run && session.draftRevision === run.draftRevision
@@ -214,12 +228,47 @@ export function endActivity({ activity }: ChatMessage, now: () => number) {
   return activity ? { activity: { ...activity, ended: now() } } : {};
 }
 
+export function continuedFields(continued: ChannelContinued | undefined) {
+  return continued
+    ? {
+        seller: continued.seller,
+        continuedDepositAtomic: continued.depositAtomic,
+      }
+    : {};
+}
+export function completePaidRun(
+  session: ChatSession,
+  id: string,
+  done: Pick<
+    ChatMessage,
+    'text' | 'model' | 'seller' | 'continuedDepositAtomic'
+  >,
+  metrics: ResponseMetrics | null | undefined,
+  now: () => number,
+): ChatSession {
+  return {
+    ...session,
+    paymentRun: null,
+    messages: session.messages.map((message) =>
+      message.id === `${id}-assistant`
+        ? {
+            ...message,
+            ...done,
+            state: MESSAGE_STATE.COMPLETE,
+            ...endActivity(message, now),
+            ...(metrics ? { metrics } : {}),
+          }
+        : message,
+    ),
+  };
+}
 export function failPaidRun(
   session: ChatSession,
   id: string,
   notice: string,
   failureReason: ChatFailureReason | undefined,
   now: () => number,
+  seller?: string,
 ): ChatSession {
   if (session.paymentRun?.id !== id) {
     if (failureReason !== CHAT_FAILURE.NOT_SENT) return session;
@@ -250,6 +299,7 @@ export function failPaidRun(
             ...message,
             state: MESSAGE_STATE.FAILED,
             failureReason: failureReason ?? CHAT_FAILURE.INTERRUPTED,
+            ...(seller && { seller }),
             ...endActivity(message, now),
           }
         : message,

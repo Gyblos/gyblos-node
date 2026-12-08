@@ -1,11 +1,11 @@
 ---
 title: Get paid
-description: Set a price on your offer, fund the fee payer with test SOL, and see where your test USDC arrives.
+description: Set a price on your offer, fund the fee payer, and see where your USDC arrives.
 ---
 
-In the beta, a seller can charge for its model on Solana **devnet**, in Circle devnet USDC. Devnet USDC has no
-market value: the beta tests the payment path, not real income. A mainnet pilot opens on 2026-12-09 for approved
-sellers: see [Mainnet pilot](#mainnet-pilot).
+A seller can charge for its model on Solana **mainnet**, in real USDC. Devnet remains available as a test
+network: devnet USDC has no market value, but it uses the same payment path without real funds. See
+[Mainnet](#mainnet-pilot) for the live network.
 
 ## What you can sell [#beta-scope]
 
@@ -128,15 +128,13 @@ Gyblos if anything stays unresolved.
 
 Then replace `price = {...}` with `free = {...}` and apply the change.
 
-## Mainnet pilot [#mainnet-pilot]
+## Mainnet [#mainnet-pilot]
 
-Gyblos runs a pilot on Solana mainnet, with real USDC and real SOL. It opens on **2026-12-09**, only sellers that
-Gyblos approves can join, and each payment channel holds at most 1 USDC. Until you are approved, keep
-`network = "devnet"`.
+Gyblos runs on Solana mainnet, with real USDC and real SOL. Seller registration is open. To test without real funds, keep `network = "devnet"`.
 
-Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel. Keep only what you need in a mainnet wallet.
+Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. Keep only what you need in a mainnet wallet.
 
-When you join, the seller works like this:
+On mainnet, the seller works like this:
 
 - `config.toml` says `network = "mainnet"` under `[node]`.
 - The seller keys are set up for mainnet USDC in a new seller home, with new keys:
@@ -150,7 +148,7 @@ When you join, the seller works like this:
   with `REGISTER_NETWORK_MISMATCH` and sends or signs nothing.
 - Free offers work as on devnet. A priced offer needs a price above zero; to sell for nothing, list the offer as free.
 - The fee payer holds real SOL.
-- A payment channel holds **at most 1 USDC**. The buyer and the seller each refuse a larger deposit, or any
+- The buyer and the seller each refuse a deposit above 1 USDC, or any
   token other than mainnet USDC.
 
 The installer can run this setup for you: `sh install.sh --network mainnet` (on Windows,

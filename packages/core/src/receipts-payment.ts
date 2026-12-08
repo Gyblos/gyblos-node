@@ -15,12 +15,21 @@ import {
 } from '@gyblos/protocol/control-validation';
 import { parseTokenPricesV2 } from '@gyblos/protocol/pricing-v2';
 import type { SellerReceiptV1 } from '@gyblos/protocol/receipt';
+import {
+  parseReceiptPaymentChannel,
+  type ReceiptPaymentChannel,
+} from '@gyblos/protocol/receipt-v2';
 
 import { chargeV2 } from './pricing-v2';
 import type { PaidReceiptPayment } from './receipts-types';
 
 export function receiptPayment(value: unknown): PaidReceiptPayment {
-  const input = controlObject(value, ['pricing', 'amountAtomic', 'feeAtomic']);
+  const input = controlObject(value, [
+    'pricing',
+    'amountAtomic',
+    'feeAtomic',
+    'channel',
+  ]);
   const pricing = controlObject(input.pricing, [
     'kind',
     'prices',
@@ -38,6 +47,7 @@ export function receiptPayment(value: unknown): PaidReceiptPayment {
     },
     amountAtomic: controlAtomic(input.amountAtomic),
     feeAtomic: controlAtomic(input.feeAtomic),
+    channel: parseReceiptPaymentChannel(input.channel),
   };
   if (BigInt(result.feeAtomic) > BigInt(result.amountAtomic))
     return controlFail();
@@ -45,7 +55,9 @@ export function receiptPayment(value: unknown): PaidReceiptPayment {
 }
 
 export function matchPaidReceipt(
-  record: SellerReceiptV1,
+  record: Omit<SellerReceiptV1, 'version'> & {
+    channel: ReceiptPaymentChannel;
+  },
   payment: PaidReceiptPayment,
 ): void {
   if (
@@ -54,6 +66,7 @@ export function matchPaidReceipt(
     (record.metering !== CONTROL_METERING_MODES.RECOUNTED &&
       record.metering !== CONTROL_METERING_MODES.DECLARED) ||
     canonicalJson(record.pricing) !== canonicalJson(payment.pricing) ||
+    canonicalJson(record.channel) !== canonicalJson(payment.channel) ||
     record.amountAtomic !== payment.amountAtomic ||
     record.feeAtomic !== payment.feeAtomic
   )

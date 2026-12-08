@@ -59,7 +59,7 @@ void test(
       observe() {},
     });
     t.after(host.close);
-    host.finance.loseAcknowledgment();
+    host.finance.loseAcknowledgment(1);
     let questions = 0;
     let output = '';
     await chatSession({
@@ -71,7 +71,7 @@ void test(
     });
     assert.match(output, /No retry was made/);
     assert.equal(host.engine.attempts(), 1);
-    assert.equal(host.finance.approvals(), 1);
+    assert.equal(host.finance.approvals(), 2);
     assert.equal(loads, 1);
     await host.restartBoth();
     questions = 0;
@@ -91,7 +91,7 @@ void test(
     );
     assert.equal(
       host.finance.approvals(),
-      2,
+      4,
       'terminal ACK recovery reuses the seller acceptance instead of approving it twice',
     );
     assert.equal(loads, 2);

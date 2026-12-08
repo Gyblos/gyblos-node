@@ -12,18 +12,22 @@ In short:
 - The wallet starts locked. Every action on this page needs it unlocked first,
   through **Set up or unlock wallet** and the native explanation that follows.
   Normal startup and status reads never consult the OS secret store.
-- A new profile backs up and verifies the wallet in the
+- The user-facing names are **recovery file** (the encrypted backup) and
+  **recovery password** (the password that encrypts only that file).
+- A new profile saves and checks a recovery file in the
   [first-run wallet gate](desktop.md#first-run-wallet-gate) before the app
   opens, unless the buyer confirms skipping it.
-- You choose where the backup file goes, through a native save dialog. The file
-  is encrypted with your password before it is written.
-- **Verify saved file** proves the file and password recover the current wallet.
-  The app remembers that check for the current address.
+- The file goes to **Documents** as `gyblos-recovery-file.json` unless you
+  choose **Change…**, which opens the native save dialog. The file is encrypted
+  with your password before it is written. Saving reads the written file back in
+  the same host call and checks that it recovers the current wallet.
+- **Check a saved file** proves an earlier file and password recover the current
+  wallet. The app remembers a passed check for the current address.
 - **Restore backup** adds the backed-up wallet next to the current one; it never
   replaces it. **Use wallet** switches the active address.
-- The backup covers the key that pays sellers: the active wallet. **Add funds**
-  shows its address with or without a verified backup; until **Verify saved
-  file** succeeds for it, **Usage & payments** shows a backup reminder. Backup
+- The recovery file covers the key that pays sellers: the active wallet. **Add
+  funds** shows its address with or without a checked recovery file; until a
+  save or check passes for it, **Usage & payments** shows a reminder. Backup
   status is not a spending authorization, and the wallet summary's
   `fundingEnabled` field stays `false`.
 
@@ -31,23 +35,44 @@ In short:
 > file or the password, this recovery route is gone, and nobody can recover it
 > for you. Keep the file somewhere other than this machine.
 
-## Back up the wallet
+## Save a recovery file
 
-1. In **Payments**, open **Wallet details** and choose **Back up wallet**.
-2. Choose **Create backup**.
-3. Enter a **Backup password** of at least 12 characters and confirm it.
-4. Choose **Save encrypted file…** and approve the native confirmation.
-5. Choose a new filename in the save dialog.
+1. In **Payments**, open **Wallet details** and choose **Back up wallet**. The
+   **Recovery file** dialog opens on **Save recovery file**.
+2. **Save to** shows the destination folder. **Change…** opens the native save
+   dialog to pick another folder or file name.
+3. Enter a **Recovery password** of at least 12 characters and type it again.
+4. Choose **Save recovery file…** and approve the native confirmation.
 
-The app never replaces an existing file. If the write fails, an incomplete
-encrypted file may remain; choose another name when you retry. Saving alone does
-not mark the backup verified.
+The app never replaces an existing file: if the name is taken it writes
+`gyblos-recovery-file (2).json`, then `(3)` and so on. It then opens the file it
+just wrote with the same password; a pass marks the wallet's recovery file
+checked. If that check fails, the file stays and the app says "Saved, but it did
+not open. Delete that file and save again." If the write fails, an incomplete
+encrypted file may remain.
 
-## Verify the saved file
+### Host path rules
 
-1. In the same dialog, choose **Verify saved file**.
-2. Enter the backup password again.
-3. Choose **Choose file and verify…** and select the saved file.
+- The host keeps the chosen destination and the last saved path only in memory
+  for the session. They are never persisted (settings, onboarding marker,
+  `localStorage`) and never go into diagnostics, telemetry, receipts or error
+  messages.
+- No absolute path crosses IPC. The `desktop:wallet-backup-location` channel
+  (`read` or `change`) returns only host-built display labels: the folder name
+  (`Documents`), and after a passed save the parent folder plus file name
+  (`Documents/gyblos-recovery-file.json`). The home folder shows as
+  `Home folder` and a drive root as `Selected folder`; the preload rejects
+  anything that looks like an absolute path.
+- **Learn more** in the gate calls the action-only `desktop:wallet-guide`
+  channel. The host opens its own `WALLET.GUIDE_URL` constant with
+  `shell.openExternal`, after the sender, main-frame and arity checks; it takes
+  no argument, records nothing and ignores open failures.
+
+## Check a saved file
+
+1. In the same dialog, choose **Check a saved file**.
+2. Enter the recovery password.
+3. Choose **Open recovery file…** and select the saved file.
 
 The app reads the file with a size bound, refuses directories and symlinks, and
 checks that authenticated decryption recovers the current address. It does not
@@ -58,15 +83,15 @@ details.
 ## Restore a wallet
 
 1. In **Wallet details**, choose **Restore backup**.
-2. Enter the **Backup password**, choose **Choose file and restore…** and select
-   the encrypted file. The app adds the recovered wallet as a separate protected
-   store; the original wallet and the active selection stay unchanged.
+2. Enter the **Recovery password**, choose **Open recovery file and restore…**
+   and select the recovery file. The app adds the recovered wallet as a separate
+   protected store; the original wallet and the active selection stay unchanged.
 3. Choose **Use wallet** on the restored wallet to make it the active address.
    The local buyer moves to it while it has made no payment; see
    [Paying wallet](desktop.md#paying-wallet).
 
-Restoring does not mark the restored wallet's backup verified. Back it up and
-verify it while it is the active wallet. Backup requests carry the displayed
+Restoring does not mark the restored wallet's recovery file checked. Save a
+recovery file while it is the active wallet. Backup requests carry the displayed
 address, and a stale address is refused before any file dialog opens.
 
 ## File format (version 1)

@@ -1,8 +1,8 @@
 # Security policy
 
 Gyblos Node is experimental and has not completed an independent security
-audit. The mainnet pilot uses real USDC and real SOL, is limited to approved
-sellers, and holds at most 1 USDC per payment channel. Mainnet keys must be
+audit. The mainnet launch uses real USDC and real SOL with open seller registration.
+It holds at most 1 USDC per payment channel. Mainnet keys must be
 unique and minimally funded. Don't use production secrets or real customer
 data. See the [known limitations](docs/limitations.md).
 

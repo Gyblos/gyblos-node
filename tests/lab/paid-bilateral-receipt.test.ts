@@ -14,7 +14,7 @@ import {
   RECEIPT_VERDICTS,
 } from '@gyblos/protocol/constants';
 import { settlementShares } from '@gyblos/protocol/payment-binding';
-import { verifyReceipt } from '@gyblos/protocol/receipt';
+import { verifyReceiptV2 } from '@gyblos/protocol/receipt-v2';
 
 import { blockTestMeter } from '../support/batch-block-product';
 import { within } from '../support/native-fixture';
@@ -63,9 +63,12 @@ void test(
     assert.equal(records.length, 2);
     let amount = 0n;
     let fees = 0n;
+    let base = '0';
     for (const stored of records) {
-      const receipt = await verifyReceipt(stored.receipt);
+      const receipt = await verifyReceiptV2(stored.receipt);
       assert.ok(receipt.buyer);
+      assert.equal(receipt.seller.record.channel.baseAtomic, base);
+      base = receipt.seller.record.channel.cumulativeAtomic;
       assert.equal(receipt.buyer.record.verdict, RECEIPT_VERDICTS.AGREED);
       assert.equal(
         receipt.seller.record.pricing.kind,
@@ -76,6 +79,11 @@ void test(
       assert.equal(
         receipt.buyer.record.observed.outputTokens,
         receipt.seller.record.usage.outputTokens,
+      );
+      assert.equal(
+        BigInt(receipt.seller.record.channel.cumulativeAtomic) -
+          BigInt(receipt.seller.record.channel.baseAtomic),
+        BigInt(receipt.seller.record.amountAtomic),
       );
       amount += BigInt(receipt.seller.record.amountAtomic);
       fees += BigInt(receipt.seller.record.feeAtomic);
@@ -130,7 +138,7 @@ void test(
       observe() {},
     });
     t.after(host.close);
-    host.finance.loseAcknowledgment();
+    host.finance.loseAcknowledgment(1);
     let calls = 0;
     let output = '';
     await chatSession({
@@ -157,7 +165,7 @@ void test(
     }
     await host.restartBoth();
     assert.equal(host.engine.attempts(), 1);
-    assert.equal(host.finance.approvals(), 1);
+    assert.equal(host.finance.approvals(), 2);
     assert.deepEqual(host.finance.calls, ['deposit']);
   },
 );

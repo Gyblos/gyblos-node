@@ -21,7 +21,7 @@ void test('a release is titled for the product and its notes cover the desktop a
     '## Verify a download',
   ])
     assert.ok(notes.includes(heading), heading);
-  for (const target of ['darwin-arm64.zip', 'win32-x64.zip', 'linux-x64.deb'])
+  for (const target of ['darwin-arm64.dmg', 'win32-x64.zip', 'linux-x64.deb'])
     assert.ok(notes.includes(`gyblos-desktop-$version-${target}`), target);
   assert.match(notes, /cosign verify-blob/);
   assert.match(notes, /Get-AuthenticodeSignature/);

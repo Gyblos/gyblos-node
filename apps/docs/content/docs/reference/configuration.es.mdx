@@ -51,26 +51,26 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 ## Reglas del archivo [#formato-y-valores-predeterminados]
 
 - `version = 1` y `[node] network` son obligatorios. Usa `"devnet"`. `"mainnet"` se acepta para el
-  [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet), que abre el 2026-12-09 para vendedores aprobados, con como máximo 1 USDC por canal de pago.
+  [mainnet](/es/sellers/get-paid#piloto-de-mainnet), con registro abierto de vendedores. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.
 - Las claves desconocidas fallan. El archivo puede medir como máximo 64 KiB.
 - Las cantidades son enteros TOML, no decimales ni números entre comillas.
 
 ## Ajustes [#ajustes]
 
-| Clave                     | Tipo y valor por defecto                                                                                              |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `node.network`            | Obligatoria: `"devnet"` o `"mainnet"`                                                                                 |
-| `discovery.publish`       | Booleano; por defecto `false`. `true` lista el vendedor en el índice de descubrimiento cuando está registrado         |
-| `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto, el índice de `node.network` (abajo)                                  |
-| `relays.urls`             | De 1 a 8 orígenes HTTPS; por defecto `["https://na1.relay.gyblos.com/"]`; sin ruta, query, credenciales ni duplicados |
-| `relays.relay_token_env`  | Nombre de la variable con un token de relay; por defecto `"GYBLOS_RELAY_TOKEN"`. Solo para un relay que exija token   |
-| `transport.relay_only`    | Booleano; por defecto `false`. Llega a los compradores solo mediante un relay; no lo combines con `external_addr`     |
-| `transport.bind`          | `ip:port` literal opcional para escuchar; IPv6 entre corchetes; el puerto puede ser `0`                               |
-| `transport.external_addr` | `ip:port` opcional para anunciar; puerto de 1 a 65535                                                                 |
-| `telemetry.file`          | Booleano; por defecto `false`. Escribe archivos privados de telemetría sin contenido en este equipo; no envía nada    |
-| `diagnostics.enabled`     | Booleano; por defecto `true`. Registra diagnósticos del comprador y fallos de canal del vendedor                      |
-| `diagnostics.level`       | `debug`, `info`, `warn` o `error`; por defecto `warn`                                                                 |
-| `buyer.relay_only`        | Booleano; por defecto `false`. Un ajuste del comprador; el vendedor lo ignora                                         |
+| Clave                     | Tipo y valor por defecto                                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node.network`            | Obligatoria: `"devnet"` o `"mainnet"`                                                                                                                   |
+| `discovery.publish`       | Booleano; por defecto `false`. `true` lista el vendedor en el índice de descubrimiento cuando está registrado                                           |
+| `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto, el índice de `node.network` (abajo)                                                                    |
+| `relays.urls`             | De 1 a 8 orígenes HTTPS; por defecto `["https://na1.relay.gyblos.com/", "https://na2.relay.gyblos.tech/"]`; sin ruta, query, credenciales ni duplicados |
+| `relays.relay_token_env`  | Nombre de la variable con un token de relay; por defecto `"GYBLOS_RELAY_TOKEN"`. Solo para un relay que exija token                                     |
+| `transport.relay_only`    | Booleano; por defecto `false`. Llega a los compradores solo mediante un relay; no lo combines con `external_addr`                                       |
+| `transport.bind`          | `ip:port` literal opcional para escuchar; IPv6 entre corchetes; el puerto puede ser `0`                                                                 |
+| `transport.external_addr` | `ip:port` opcional para anunciar; puerto de 1 a 65535                                                                                                   |
+| `telemetry.file`          | Booleano; por defecto `false`. Escribe archivos privados de telemetría sin contenido en este equipo; no envía nada                                      |
+| `diagnostics.enabled`     | Booleano; por defecto `true`. Registra diagnósticos del comprador y fallos de canal del vendedor                                                        |
+| `diagnostics.level`       | `debug`, `info`, `warn` o `error`; por defecto `warn`                                                                                                   |
+| `buyer.relay_only`        | Booleano; por defecto `false`. Un ajuste del comprador; el vendedor lo ignora                                                                           |
 
 El índice de descubrimiento por defecto depende de `node.network`: `https://discovery.gyblos.com/v1` en
 devnet y `https://discovery-mainnet.gyblos.com/v1` en mainnet.
@@ -186,7 +186,6 @@ host no llega al contenedor. El servicio nativo también lee solo su `seller.env
 | `GYBLOS_OBSERVATIONS`       | `off` deja de subir observaciones de telemetría; los recibos se siguen subiendo                                                                                                    |
 | `GYBLOS_COLLECTOR_URL`      | Otro recolector de métricas (HTTPS, o HTTP en loopback); cualquier otro valor desactiva la subida                                                                                  |
 | `GYBLOS_UPDATE_CHECK`       | `0` impide que `gyblos seller status` busque una versión más nueva                                                                                                                 |
-| `GYBLOS_INVITE`             | El código de invitación para `gyblos seller register`; nunca lo pongas en TOML ni en el historial                                                                                  |
 | `GYBLOS_BUYER_RELAY_ONLY`   | Un ajuste del comprador; el vendedor lo ignora                                                                                                                                     |
 | `GYBLOS_RPC_URL`            | El vendedor en marcha lo ignora, porque su archivo de rol fija el RPC; lo leen la primera ejecución del instalador y [`gyblos seller rpc set`](/es/sellers/beta-guide#cambiar-rpc) |
 

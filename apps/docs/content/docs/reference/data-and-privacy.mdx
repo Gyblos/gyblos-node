@@ -30,7 +30,9 @@ A development build from a source checkout uploads no receipts or observations u
 
 - **Private keys.** The owner, node and payment keys of a seller, the buyer key and the desktop wallet
   stay on your machine. In the desktop app, the wallet's paying key is also held in the memory of its
-  local buyer while the app runs. Nothing sends them anywhere.
+  local buyer while the app runs. Nothing sends them anywhere. The app shows the wallet's private key
+  only after you hold **Hold to show key** and confirm **Show key** in the system dialog, and copies
+  it only when you choose **Copy**.
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
   that requires one. Neither is uploaded to Gyblos.
 - **Prompts and answers, to Gyblos.** Receipts, observations, local telemetry files and diagnostic logs
@@ -71,6 +73,8 @@ received. A receipt contains:
 - token counts, input and output sizes in bytes and characters, and timings;
 - the outcome and finish or failure code, the reasoning level and metering mode, the offer's prices,
   and the amount and fee charged for this request;
+- for a paid receipt, the payment channel: its address, the payer wallet, the cumulative
+  authorization before and after this request, and the channel's fee rate;
 - a digest (a hash) of the request, never its text.
 
 Each upload also names the uploader's role, client kind (`seller-node`, `buyer-cli` or
@@ -182,13 +186,13 @@ free offer, and its data-retention policy. While it runs it renews a presence re
 a withdrawal when it stops or you unpublish it. Anyone can read these records. They contain no IP
 address. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
 
-`gyblos seller register` sends your invite code to the index. The index stores your NodeId, owner
-address and 8004 agent registry asset, a hash of the invite code (never the code), the time, and the
-two-letter country of the request. It does not store your IP address. The invite code was issued to a
-contact you gave Gyblos (an email address or Telegram handle). The index keeps that contact with the
-invite, so Gyblos operators can link it to your NodeId, owner address and country. The contact is never
-published. Registering also writes a public
-entry in the 8004 agent registry on the seller's configured Solana network.
+`gyblos seller register` sends your public NodeId to the index. The index stores your NodeId, owner
+address and 8004 agent registry asset, the time, and the two-letter country of the request. It does not
+store your IP address and registration collects no contact. Registering also writes a public entry in
+the 8004 agent registry on the seller's configured Solana network. If you registered with an invite
+before registration opened, the index still keeps the contact you gave Gyblos (an email address or
+Telegram handle) with that invite, so Gyblos operators can link it to your NodeId, owner address and
+country. The contact is never published.
 
 The index's public network list (`/v1/network`) shows every registered NodeId, since the 8004 registry
 already makes it public, and any other seller the index saw in the last 30 days. For each one it shows
@@ -285,7 +289,7 @@ someone, and keep it from being set again until the operator allows it; the comm
 
 Registration and payments are public Solana transactions: anyone can see the addresses and amounts on
 a Solana explorer. On devnet they move tokens with no market value. On mainnet (the desktop app's
-Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a pilot seller)
+Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a mainnet seller)
 they are public mainnet transactions that move real USDC and SOL.
 
 Buyers and the desktop app also read the 8004 agent registry of their network through a Solana RPC to

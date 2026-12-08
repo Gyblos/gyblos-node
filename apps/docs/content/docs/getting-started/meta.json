@@ -1,6 +1,12 @@
 {
   "title": "Get started",
-  "pages": ["[Overview](/en)", "how-it-works", "beta", "glossary"],
+  "pages": [
+    "[Overview](/en)",
+    "how-it-works",
+    "beta",
+    "sol-and-fees",
+    "glossary"
+  ],
   "defaultOpen": true,
   "icon": "compass"
 }

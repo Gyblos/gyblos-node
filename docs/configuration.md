@@ -4,8 +4,7 @@ This page is the complete reference for `config.toml`: every section, key,
 default, environment override and issue code, as
 `packages/node/src/node-config*.ts` parses them. The public
 [configuration reference](https://docs.gyblos.com/en/reference/configuration) is
-the operator subset for the Docker seller; start there if you run an invited
-seller.
+the operator subset for the Docker seller; start there if you run a seller.
 
 The seller node reads the file at startup ([Seller startup](#seller-startup)).
 `gyblos seller init` writes a starting file with one free offer
@@ -96,24 +95,24 @@ For each setting, the first source that sets it wins:
 The resolver (`resolveNodeConfig`) also accepts programmatic flags above the
 environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 
-| Setting               | Environment                 | File key                  | Default                             |
-| --------------------- | --------------------------- | ------------------------- | ----------------------------------- |
-| network               |                             | `node.network`            | `devnet`                            |
-| home                  | `GYBLOS_HOME`               | `node.data_dir`           | `.local/gyblos`                     |
-| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC            |
-| payout wallet         |                             | `node.payout_wallet`      | unset                               |
-| relays                | `GYBLOS_RELAYS`             | `relays.urls`             | `https://na1.relay.gyblos.com/`     |
-| relay token variable  |                             | `relays.relay_token_env`  | `GYBLOS_RELAY_TOKEN`                |
-| seller relay-only     | `GYBLOS_RELAY_ONLY`         | `transport.relay_only`    | off                                 |
-| Iroh bind address     | `GYBLOS_IROH_BIND`          | `transport.bind`          | unset                               |
-| Iroh external address | `GYBLOS_IROH_EXTERNAL_ADDR` | `transport.external_addr` | unset                               |
-| buyer relay-only      | `GYBLOS_BUYER_RELAY_ONLY`   | `buyer.relay_only`        | off                                 |
-| discovery publication | `GYBLOS_DISCOVERY_PUBLISH`  | `discovery.publish`       | off                                 |
-| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | the `node.network` index (below)    |
-| file telemetry        |                             | `telemetry.file`          | off                                 |
-| diagnostics           |                             | `[diagnostics]`           | enabled, level `warn`               |
-| seller limits         |                             | `[limits]`                | see [Seller limits](#seller-limits) |
-| offers                |                             | `[[offers]]`              | none                                |
+| Setting               | Environment                 | File key                  | Default                                                              |
+| --------------------- | --------------------------- | ------------------------- | -------------------------------------------------------------------- |
+| network               |                             | `node.network`            | `devnet`                                                             |
+| home                  | `GYBLOS_HOME`               | `node.data_dir`           | `.local/gyblos`                                                      |
+| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC                                             |
+| payout wallet         |                             | `node.payout_wallet`      | unset                                                                |
+| relays                | `GYBLOS_RELAYS`             | `relays.urls`             | `https://na1.relay.gyblos.com/` and `https://na2.relay.gyblos.tech/` |
+| relay token variable  |                             | `relays.relay_token_env`  | `GYBLOS_RELAY_TOKEN`                                                 |
+| seller relay-only     | `GYBLOS_RELAY_ONLY`         | `transport.relay_only`    | off                                                                  |
+| Iroh bind address     | `GYBLOS_IROH_BIND`          | `transport.bind`          | unset                                                                |
+| Iroh external address | `GYBLOS_IROH_EXTERNAL_ADDR` | `transport.external_addr` | unset                                                                |
+| buyer relay-only      | `GYBLOS_BUYER_RELAY_ONLY`   | `buyer.relay_only`        | off                                                                  |
+| discovery publication | `GYBLOS_DISCOVERY_PUBLISH`  | `discovery.publish`       | off                                                                  |
+| discovery index URL   | `GYBLOS_DISCOVERY_URL`      | `discovery.url`           | the `node.network` index (below)                                     |
+| file telemetry        |                             | `telemetry.file`          | off                                                                  |
+| diagnostics           |                             | `[diagnostics]`           | enabled, level `warn`                                                |
+| seller limits         |                             | `[limits]`                | see [Seller limits](#seller-limits)                                  |
+| offers                |                             | `[[offers]]`              | none                                                                 |
 
 The default discovery index follows `node.network`: devnet uses
 `https://discovery.gyblos.com/v1` and mainnet uses
@@ -504,12 +503,14 @@ devnet. The payment-channel program's own treasury, which receives escrow
 surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
 `x402-upto-metered`).
 
-`network = "mainnet"` is for the mainnet pilot, which opens on 2026-12-09 for
-approved sellers. On mainnet:
+`network = "mainnet"` is for the mainnet launch, which opens on 2026-12-09 for
+open seller registration. On mainnet:
 
-- A payment channel holds at most 1 USDC (`MAINNET_PILOT_MAX_USDC_ATOMIC`), in
-  mainnet USDC only. Buyer and seller each refuse other terms when the session
-  is created.
+- Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum
+  for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is
+  planned. The maximum is `BATCH_SESSION_DEFAULTS.maxDepositAtomic`, and on
+  mainnet also `MAINNET_PILOT_MAX_USDC_ATOMIC`. Channels use mainnet USDC only.
+  Buyer and seller each refuse other terms when the session is created.
 - The seller is set up with the mainnet USDC mint in a new home, with new keys
   (`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`;
   setup never changes the mint of an existing role), and an RPC that serves

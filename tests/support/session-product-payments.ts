@@ -42,10 +42,15 @@ export async function sessionProductPayments(
   let buyerCreates = 0;
   let sellerCreates = 0;
   let lostAcknowledgment = false;
+  let acknowledgmentSkips = 0;
   let approvals = 0;
   let walletBalance: string | null = '1000000';
   const acknowledged = () => {
     approvals++;
+    if (acknowledgmentSkips) {
+      acknowledgmentSkips--;
+      return;
+    }
     if (lostAcknowledgment) {
       lostAcknowledgment = false;
       throw new Error('Synthetic acknowledgment lost');
@@ -219,8 +224,9 @@ export async function sessionProductPayments(
     calls,
     settled,
     approvals: () => approvals,
-    loseAcknowledgment: () => {
+    loseAcknowledgment: (skip = 0) => {
       lostAcknowledgment = true;
+      acknowledgmentSkips = skip;
     },
     buyerCreates: () => buyerCreates,
     sellerCreates: () => sellerCreates,

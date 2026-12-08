@@ -40,10 +40,26 @@ function checked(text: string): string {
     throw new Error('Unsupported content for the chat template.');
   return text;
 }
+function checkedJson(value: unknown): void {
+  if (typeof value === 'string') {
+    checked(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach(checkedJson);
+    return;
+  }
+  if (!value || typeof value !== 'object') return;
+  Object.entries(value).forEach(([key, item]) => {
+    checked(key);
+    checkedJson(item);
+  });
+}
 function toolLine(tool: ToolDefinition): string {
   checked(tool.name);
   checked(tool.description ?? '');
-  const parameters: unknown = JSON.parse(checked(tool.parameters));
+  const parameters: unknown = JSON.parse(tool.parameters);
+  checkedJson(parameters);
   return pythonJson({
     type: 'function',
     function: {

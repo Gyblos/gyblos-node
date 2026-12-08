@@ -4,9 +4,13 @@ import { test } from 'node:test';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { batchSessionPathsIn } from '@gyblos/config';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
 
 import { batchQuote } from './support/batch-quote';
 import {
@@ -184,4 +188,36 @@ void test('a fresh buyer never selects a seller retired in its journal, even as 
     .route(ports);
   assert.equal((await run(routed))?.result, 'B');
   assert.deepEqual(paid, ['B', 'B']);
+});
+
+void test('a seller is not selected again after a paid reveal failure', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports } = await market(['A', 'B'], { refused: [] });
+  const attempts: string[] = [];
+  const failure = (nodeId: string) =>
+    new PaidUndeliveredError(new Error(SESSION_CODES.UNVERIFIED), nodeId, {
+      approvedAtomic: '1',
+      cumulativeAtomic: '1',
+      depositAtomic: '2',
+    });
+  const routed = retiring
+    .refusals(state, SINGLE, async () => [], none)
+    .route({
+      ...ports,
+      async paid(winner, signal, sending, progress) {
+        attempts.push(winner.nodeId);
+        if (winner.nodeId === 'A') throw failure(winner.nodeId);
+        return ports.paid(winner, signal, sending, progress);
+      },
+    });
+  await assert.rejects(
+    run(routed),
+    (error) => error instanceof PaidUndeliveredError,
+  );
+  const second = await run(routed).then(
+    (result) => result,
+    () => undefined,
+  );
+  assert.equal(second?.result, 'B');
+  assert.deepEqual(attempts, ['A', 'B']);
 });

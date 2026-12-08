@@ -29,12 +29,19 @@ import { checkPreviousOpening, disconnectChannel } from './buyer-opening-state';
 import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
+import {
+  replacementPermitted,
+  unauthorizedStage,
+} from './buyer-session-consent';
 import { checkWalletBalance } from './buyer-wallet-check';
 import { getBackend } from './session-backend';
 import {
   newSessionTerms,
+  replacementConfigured,
+  replacementNeedsConsent,
+  replacementSpendingAuthority,
   replacementTerms,
-  spendingAuthority,
+  sellerSwitchPolicy,
 } from './session-policy';
 
 function retiredChannel<Remote extends BatchDestination>(
@@ -112,6 +119,11 @@ export async function prepareRenewal<Remote extends BatchDestination>(
 ) {
   const options = state.options;
   const known = retiredChannel(options, opened);
+  if (!switching && (await unauthorizedStage(options, opened, quote)))
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.REPLACEMENT_REQUIRED,
+      quote.offer.nodeId,
+    );
   if (
     !known &&
     (await checkPreviousOpening(state, opened, signal)) &&
@@ -140,9 +152,14 @@ export async function prepareRenewal<Remote extends BatchDestination>(
       SESSION_CODES.REPLACEMENT_REQUIRED,
       quote.offer.nodeId,
     );
+  if (!switching && !(await replacementPermitted(options, quote)))
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.REPLACEMENT_REQUIRED,
+      quote.offer.nodeId,
+    );
   const proposed = newSessionTerms(quote, options.policy, options.now());
   const stored = await options.inspect();
-  if (options.policy.renewalBudgetAtomic !== undefined)
+  if (!switching && replacementConfigured(options.policy))
     checkRenewalTerms(
       opened.terms,
       proposed,
@@ -160,15 +177,15 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (stored.renewalLimitReached)
     throw new UnsentChannelLimitError(quote.offer.nodeId);
   const replacement = replacementTerms(
-    options.policy,
+    sellerSwitchPolicy(options.policy, switching),
     options.now,
     quote,
     stored.priorSpentAtomic,
   );
   if (snapshot.state !== SESSION_STATES.CLOSED || stored.settledPartial) {
     const expected = replacement(snapshot.cumulativeAtomic);
-    if (options.policy.renewalBudgetAtomic !== undefined)
-      await checkWallet(state, opened, expected, signal, retired);
+    if (switching || replacementConfigured(options.policy))
+      await checkWallet(state, opened, expected, signal, retired, switching);
   }
   if (extended)
     await start(() =>
@@ -187,6 +204,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     channelId: snapshot.channelId,
     terms,
     retired,
+    spentAtomic: settlement?.chargedAtomic ?? '0',
     verify: () => verify(terms),
   };
 }
@@ -298,6 +316,7 @@ async function checkWallet<Remote extends BatchDestination>(
   next: PaymentSessionTerms,
   signal: AbortSignal,
   retired: boolean,
+  unknownAllowed = false,
 ) {
   const previous = opened.terms;
   const snapshot = opened.financial.snapshot();
@@ -307,6 +326,7 @@ async function checkWallet<Remote extends BatchDestination>(
     signal,
   ).catch(() => null);
   signal.throwIfAborted();
+  if (available === null && unknownAllowed) return;
   if (available === null)
     throw new UnsentSellerChoiceError(
       SESSION_CODES.STATUS_UNKNOWN,
@@ -336,6 +356,16 @@ export async function replaceReturned<Remote extends BatchDestination>(
     quote,
     stored.priorSpentAtomic,
   )('0');
+  if (
+    replacementNeedsConsent(options.policy) &&
+    (stored.openingReturned === true ||
+      BigInt(stored.priorSpentAtomic ?? '0') > 0n) &&
+    !(await replacementPermitted(options, quote))
+  )
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.REPLACEMENT_REQUIRED,
+      quote.offer.nodeId,
+    );
   await verifyOpeningQuote(options, quote, replacement);
   const switching =
     stored.terms.sellerNodeId !== replacement.sellerNodeId &&
@@ -352,7 +382,11 @@ export async function replaceReturned<Remote extends BatchDestination>(
     renew(
       stored.snapshot.channelId,
       replacement,
-      spendingAuthority(options.policy),
+      replacementSpendingAuthority(
+        options.policy,
+        stored.priorSpentAtomic ?? '0',
+        '0',
+      ),
       switching,
     ),
   );

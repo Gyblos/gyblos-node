@@ -30,7 +30,9 @@ definas `GYBLOS_COLLECTOR_URL`.
 
 - **Llaves privadas.** Las llaves de dueño, de nodo y de pago de un vendedor, la llave del comprador y la
   billetera de escritorio se quedan en tu equipo. En la app de escritorio, la llave que paga también está
-  en la memoria de su comprador local mientras la app está abierta. Nada las envía a ninguna parte.
+  en la memoria de su comprador local mientras la app está abierta. Nada las envía a ninguna parte. La
+  app muestra la llave privada de la billetera solo después de mantener pulsado **Hold to show key** y
+  confirmar **Show key** en el diálogo del sistema, y la copia solo cuando eliges **Copy**.
 - **Credenciales.** Una API key de motor va solo a su propio proveedor. Un token de relay va solo a un
   relay que lo exija. Ninguna se sube a Gyblos.
 - **Prompts y respuestas, hacia Gyblos.** Los recibos, las observaciones, los archivos locales de
@@ -71,6 +73,8 @@ sobre lo que recibió. Un recibo contiene:
 - el número de tokens, el tamaño de entrada y salida en bytes y caracteres, y los tiempos;
 - el resultado y el código de fin o de fallo, el nivel de razonamiento y el modo de medición, los precios
   de la oferta, y el monto y la comisión cobrados por esta solicitud;
+- en un recibo de pago, el canal de pago: su dirección, la billetera pagadora, la autorización acumulada
+  antes y después de esta solicitud, y la tasa de comisión del canal;
 - un digest (un hash) de la solicitud, nunca su texto.
 
 Cada envío indica además el rol de quien sube, el tipo de cliente (`seller-node`, `buyer-cli` o
@@ -189,13 +193,13 @@ un registro de presencia, y publica un retiro cuando se detiene o lo despublicas
 estos registros. No contienen direcciones IP. Pon `publish = false` para dejar de publicar (consulta
 [Registra y publica](/es/sellers/register-publish)).
 
-`gyblos seller register` envía tu código de invitación al índice. El índice guarda tu NodeId, la dirección
-del dueño y el asset del registro de agentes 8004, un hash del código de invitación (nunca el código), la
-hora y el país de la solicitud en dos letras. No guarda tu dirección IP. El código de invitación se emitió
-a un contacto que diste a Gyblos (un correo o un usuario de Telegram). El índice guarda ese contacto con
-la invitación, así que los operadores de Gyblos pueden vincularlo con tu NodeId, la dirección del dueño
-(owner) y el país. El contacto nunca se publica. El registro también escribe una
-entrada pública en el registro de agentes 8004 en la red de Solana configurada del vendedor.
+`gyblos seller register` envía tu NodeId público al índice. El índice guarda tu NodeId, la dirección
+del dueño y el asset del registro de agentes 8004, la hora y el país de la solicitud en dos letras. No
+guarda tu dirección IP y el registro no recoge ningún contacto. El registro también escribe una entrada
+pública en el registro de agentes 8004 en la red de Solana configurada del vendedor. Si te registraste
+con una invitación antes de que el registro se abriera, el índice todavía guarda el contacto que diste a
+Gyblos (un correo o un usuario de Telegram) con esa invitación, así que los operadores de Gyblos pueden
+vincularlo con tu NodeId, la dirección del dueño (owner) y el país. El contacto nunca se publica.
 
 La lista pública de la red del índice (`/v1/network`) muestra cada NodeId registrado, porque el registro
 8004 ya lo hace público, y cualquier otro vendedor que el índice vio en los últimos 30 días. Para cada
@@ -294,7 +298,7 @@ alguien, e impedir que se vuelva a poner hasta que el operador lo permita; enton
 El registro y los pagos son transacciones públicas de Solana: cualquiera puede ver las direcciones y los
 montos en un explorador de Solana. En devnet mueven tokens sin valor de mercado. En mainnet (la opción
 Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet)
-o un vendedor del piloto) son transacciones públicas en mainnet que mueven USDC y SOL reales.
+o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.
 
 Los compradores y la app de escritorio también leen el registro de agentes 8004 de su red mediante un RPC
 de Solana para comprobar la identidad de cada vendedor: por defecto `https://api.devnet.solana.com` en

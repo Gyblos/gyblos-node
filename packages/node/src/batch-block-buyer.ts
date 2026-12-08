@@ -1,6 +1,7 @@
 // Incremental verification uses the shared inference pipeline; approval is durable before transport sends it.
 import { createHash } from 'node:crypto';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import {
   verifyInferenceClaim,
@@ -23,6 +24,7 @@ import {
   sessionBlockRequestDigest,
   type SessionBlockBuyer,
 } from '@gyblos/protocol/session-blocks';
+import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 import type {
   BatchBlockClient,
   BatchDestination,
@@ -127,6 +129,10 @@ function blockCallbacks<Remote extends BatchDestination>(
       baseAtomic,
       depositAtomic: options.terms.depositAtomic,
       maxTokens: request.input.maxTokens,
+      blockTargetTokens: BATCH_SESSION_DEFAULTS.blockTargetTokens,
+      toolCalls:
+        Boolean(request.input.tools) &&
+        request.input.toolChoice !== TOOL_CHOICES.NONE,
       async verify(text, terminal) {
         if (!terminal) check();
         let usage;

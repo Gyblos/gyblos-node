@@ -51,26 +51,26 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 ## File rules [#file-format-and-defaults]
 
 - `version = 1` and `[node] network` are required. Use `"devnet"`. `"mainnet"` is accepted for the
-  [mainnet pilot](/en/sellers/get-paid#mainnet-pilot), which opens on 2026-12-09 for approved sellers, with at most 1 USDC per payment channel.
+  [mainnet](/en/sellers/get-paid#mainnet-pilot), with open seller registration. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned.
 - Unknown keys fail. The file can be at most 64 KiB.
 - Counts are TOML integers, not floats or quoted numbers.
 
 ## Settings [#settings]
 
-| Key                       | Type and default                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `node.network`            | Required: `"devnet"` or `"mainnet"`                                                                                |
-| `discovery.publish`       | Boolean; default `false`. `true` lists the seller in the discovery index once it is registered                     |
-| `discovery.url`           | HTTPS, or loopback HTTP, base URL; default: the index of `node.network` (below)                                    |
-| `relays.urls`             | 1 to 8 HTTPS origins; default `["https://na1.relay.gyblos.com/"]`; no path, query, credentials or duplicates       |
-| `relays.relay_token_env`  | Name of the variable holding a relay token; default `"GYBLOS_RELAY_TOKEN"`. Only for a relay that requires a token |
-| `transport.relay_only`    | Boolean; default `false`. Reach buyers only through a relay; don't combine with `external_addr`                    |
-| `transport.bind`          | Optional literal `ip:port` to bind; IPv6 in brackets; port may be `0`                                              |
-| `transport.external_addr` | Optional `ip:port` to advertise; port 1 to 65535                                                                   |
-| `telemetry.file`          | Boolean; default `false`. Writes private, content-free telemetry files on this machine; sends nothing              |
-| `diagnostics.enabled`     | Boolean; default `true`. Write local diagnostics for the buyer and for failed seller payment-channel attempts      |
-| `diagnostics.level`       | `debug`, `info`, `warn` or `error`; default `warn`                                                                 |
-| `buyer.relay_only`        | Boolean; default `false`. A buyer setting; the seller ignores it                                                   |
+| Key                       | Type and default                                                                                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node.network`            | Required: `"devnet"` or `"mainnet"`                                                                                                            |
+| `discovery.publish`       | Boolean; default `false`. `true` lists the seller in the discovery index once it is registered                                                 |
+| `discovery.url`           | HTTPS, or loopback HTTP, base URL; default: the index of `node.network` (below)                                                                |
+| `relays.urls`             | 1 to 8 HTTPS origins; default `["https://na1.relay.gyblos.com/", "https://na2.relay.gyblos.tech/"]`; no path, query, credentials or duplicates |
+| `relays.relay_token_env`  | Name of the variable holding a relay token; default `"GYBLOS_RELAY_TOKEN"`. Only for a relay that requires a token                             |
+| `transport.relay_only`    | Boolean; default `false`. Reach buyers only through a relay; don't combine with `external_addr`                                                |
+| `transport.bind`          | Optional literal `ip:port` to bind; IPv6 in brackets; port may be `0`                                                                          |
+| `transport.external_addr` | Optional `ip:port` to advertise; port 1 to 65535                                                                                               |
+| `telemetry.file`          | Boolean; default `false`. Writes private, content-free telemetry files on this machine; sends nothing                                          |
+| `diagnostics.enabled`     | Boolean; default `true`. Write local diagnostics for the buyer and for failed seller payment-channel attempts                                  |
+| `diagnostics.level`       | `debug`, `info`, `warn` or `error`; default `warn`                                                                                             |
+| `buyer.relay_only`        | Boolean; default `false`. A buyer setting; the seller ignores it                                                                               |
 
 The default discovery index follows `node.network`: `https://discovery.gyblos.com/v1` on devnet and
 `https://discovery-mainnet.gyblos.com/v1` on mainnet.
@@ -182,7 +182,6 @@ doesn't reach the container. The native service also reads only its `seller.env`
 | `GYBLOS_OBSERVATIONS`       | `off` stops uploading telemetry observations; receipts still upload                                                                                                |
 | `GYBLOS_COLLECTOR_URL`      | Another metrics collector (HTTPS, or HTTP on loopback); any other value turns uploading off                                                                        |
 | `GYBLOS_UPDATE_CHECK`       | `0` stops `gyblos seller status` from checking for a newer release                                                                                                 |
-| `GYBLOS_INVITE`             | The invite code for `gyblos seller register`; never put it in TOML or shell history                                                                                |
 | `GYBLOS_BUYER_RELAY_ONLY`   | A buyer setting; the seller ignores it                                                                                                                             |
 | `GYBLOS_RPC_URL`            | Ignored by the running seller, whose role file sets the RPC; read by the installer's first run and by [`gyblos seller rpc set`](/en/sellers/beta-guide#change-rpc) |
 

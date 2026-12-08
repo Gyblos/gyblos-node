@@ -1448,9 +1448,13 @@ its usage and bill, but no text or terminal result. The buyer checks the claim
 without the content: the input count equals its own count, output usage does not
 decrease and stays within the request's output and context bounds, the charge
 equals its own price for the claimed usage, and the request ceiling and deposit
-hold. It then signs and sends the approval containing that digest. After the
-durable ACK, the seller sends the terminal checkpoint itself. The buyer requires
-its digest to equal the sealed digest, its usage and bill to equal the claim,
+hold. When the request offers no callable tools, the increase over already
+certified output is at most the block target plus the 8-token unstable-tail
+allowance, and a sealed first block may claim at most that allowance; a request
+that offers tools keeps only the request bounds; a claim beyond the bound fails
+unpaid with `PAYMENT_SESSION_LIMIT`. It then signs and sends the approval
+containing that digest. After the durable ACK, the seller sends the terminal
+checkpoint itself. The buyer requires its digest to equal the sealed digest, its usage and bill to equal the claim,
 and its independent recount, grammar and tool allowlist to pass. Only then does
 it deliver the final text and result. A terminal checkpoint that is not the
 reveal of an acknowledged sealed claim is invalid, and so is a reveal before the
@@ -1636,12 +1640,14 @@ block channel uses the block ALPN for every method, so a channel opened under
 v5 can't execute, close or recover cooperatively until both peers run v6; the
 seller keeps its highest accepted voucher meanwhile. Sellers update first.
 
-The default soft target is 64 newly billable output tokens. It is not a hard
-64-token exposure cap: the first certified boundary may be later, or a response
-without a safe separator may be one terminal block up to the request's output
-limit. That terminal block is sealed and paid before it is revealed. Input usage belongs to the first nonzero charge too. The
-original per-request ceiling and capped deposit continue to bound the amount.
-No new price, fee or per-block minimum is introduced.
+The default soft target is 64 newly billable output tokens. For a request
+without callable tools, a terminal sealed claim may increase certified output by
+at most that target plus the 8-token unstable-tail allowance, and a sealed first
+block may claim at most that allowance. Before sealing, when the remaining
+output exceeds that allowance, the seller checkpoints the final certified prefix
+when one exists, at any block index. Input usage belongs to the first
+nonzero charge too. The original per-request ceiling and capped deposit continue
+to bound the amount. No new price, fee or per-block minimum is introduced.
 
 For the hash-pinned tokenizer, the stable frontier is immediately before an
 observed ASCII space following an ASCII letter or digit. The space is delivered
@@ -1733,12 +1739,14 @@ version uses `VERSION`, inconsistent intervals/fees or cross-binding use
 `LIMIT`. The codes never contain supplied content. A v1 signature, record or
 half cannot be reused as v2, and there is no downgrade by removing `channel`.
 
-This contract does not register a new ALPN or widen `gyblos/receipt/1`, the v1
-private store or its paired-free collector policy. Runtime emission/transport,
-storage, public collection and upload activation remain separate integrations;
-no receipt/v2 is automatically sent or persisted. Existing v1 consumers remain
-in use. No prompt, response, private key, IP, internal endpoint, raw journal,
-signed payment payload or per-token billing transaction is added to a receipt.
+This contract does not register a new ALPN. The existing `gyblos/receipt/1`
+channel and the local private stores carry a receipt of either version by its
+seller record's version: sellers sign v2 for every paid request and v1 for free
+ones, buyers verify the channel against their own payment session before
+countersigning, and the upload envelopes and collector accept both versions.
+Existing v1 consumers remain in use. No prompt, response, private key, IP,
+internal endpoint, raw journal, signed payment payload or per-token billing
+transaction is added to a receipt.
 
 ## Receipt upload envelope v1
 

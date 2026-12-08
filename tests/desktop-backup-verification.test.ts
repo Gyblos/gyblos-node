@@ -23,6 +23,7 @@ import {
   WALLET,
   WALLET_PROVIDER,
 } from '@gyblos/desktop/wallet';
+import { createBackupCodec } from '@gyblos/desktop/wallet-backup';
 
 import {
   disposableProtection,
@@ -79,9 +80,9 @@ for (const provider of Object.values(WALLET_PROVIDER)) {
         action: BACKUP_ACTION.CREATE,
         password: TEST_BACKUP_PASSWORD,
       }),
-      BACKUP_RESULT.SAVED,
+      BACKUP_RESULT.VERIFIED,
     );
-    assert.equal((await wallet.summary()).backupVerified, false);
+    assert.equal((await wallet.summary()).backupVerified, true);
     assert.equal(
       await flow.run({
         action: BACKUP_ACTION.VERIFY,
@@ -105,7 +106,12 @@ for (const provider of Object.values(WALLET_PROVIDER)) {
 
 void test('wrong password and cancelled verification do not remember a backup', async (context) => {
   const f = await fixture(context);
-  assert.equal(await f.run(BACKUP_ACTION.CREATE), BACKUP_RESULT.SAVED);
+  await writeFile(
+    f.file,
+    await f.wallet.withSecret((secret) =>
+      createBackupCodec().seal(secret, TEST_BACKUP_PASSWORD),
+    ),
+  );
   assert.equal(
     await f.run(BACKUP_ACTION.VERIFY, 'incorrect password'),
     BACKUP_RESULT.FAILED,
@@ -196,13 +202,12 @@ void test('restoring the same address into a new destination does not copy verif
 
 void test('cancellation during metadata protection does not publish a remembered check', async (context) => {
   const f = await fixture(context);
-  await f.run(BACKUP_ACTION.CREATE);
   const encrypt = f.protection.encrypt;
   f.protection.encrypt = async (text) => {
     if (text.includes('"mac":')) f.controller.abort();
     return encrypt(text);
   };
-  assert.equal(await f.run(BACKUP_ACTION.VERIFY), BACKUP_RESULT.CANCELLED);
+  assert.equal(await f.run(BACKUP_ACTION.CREATE), BACKUP_RESULT.CANCELLED);
   assert.equal(
     (await createWalletService(f.root, f.protection).summary()).backupVerified,
     false,

@@ -15,6 +15,8 @@ import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
+  fundingBlocksSend,
+  knownShortRenewal,
   type ReplacementTerms,
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
@@ -336,7 +338,10 @@ export function DesktopApp() {
       );
       if (attempt !== autoAttempt.current) return;
       const available = autoFundingAvailable(policy, funding, !!paid);
-      if (available !== true) {
+      if (
+        fundingBlocksSend(available) ||
+        (available === false && (partial || knownShortRenewal(funding)))
+      ) {
         setToast(autoFundingNotice(available, partial));
         if (partial) return;
         navigate(UI_VIEW.PAYMENTS);
@@ -465,6 +470,7 @@ export function DesktopApp() {
               onAuthorize={authorizeChatRequest}
               connectedTools={connectedTools}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
+              onSettings={() => navigate(UI_VIEW.SETTINGS)}
               onBrowseApplications={() => navigate(UI_VIEW.TOOLS)}
               models={chatModels}
               confirmedPolicy={confirmedPolicy}
@@ -528,6 +534,7 @@ export function DesktopApp() {
               }}
               x402={x402}
               onChat={() => navigate(UI_VIEW.CHAT)}
+              onSettings={() => navigate(UI_VIEW.SETTINGS)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
               onAddFunds={() => setModal(UI_DIALOG.ADD_FUNDS)}
@@ -538,6 +545,7 @@ export function DesktopApp() {
               light={light}
               onLightChange={setLight}
               version={version}
+              buyer={x402}
             />
           )}
         </PageBody>

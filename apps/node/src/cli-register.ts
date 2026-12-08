@@ -1,7 +1,3 @@
-// `gyblos seller register`: trades a beta invite for permission to publish to the discovery index. Sends
-// the index only the invite and this home's public NodeId; the index checks the NodeId's 8004 registration
-// on chain itself. The invite comes from GYBLOS_INVITE or a terminal question, never from the command line,
-// and is never printed; the index's origin is printed before anything is sent to it.
 import { HTTP_STATUS, runMode } from '@gyblos/config';
 import { SOLANA_CHAINS, solanaChain } from '@gyblos/config/chain';
 import type { SolanaNetwork } from '@gyblos/config/network';
@@ -9,7 +5,6 @@ import {
   DISCOVERY_ERROR_CODES,
   DiscoveryError,
   registerSeller,
-  REGISTRATION_FORMAT,
   REGISTRATION_RESULTS,
   type DiscoveryErrorCode,
   type DiscoveryFetch,
@@ -44,15 +39,10 @@ import {
   type SellerOutput,
 } from './seller-home';
 
-const INVITE_SHAPE = 'gyb_ followed by 26 lowercase letters and digits 2-7';
 const RETRY_LATER = 'the index could not answer; try again in a few minutes';
 const NOT_OFFERED =
   'this index does not take registrations; check discovery.url or contact Gyblos';
 const HINTS: ReadonlyMap<DiscoveryErrorCode, string> = new Map([
-  [
-    DISCOVERY_ERROR_CODES.INVITE_INVALID,
-    'the invite code is wrong, already used or expired; ask Gyblos for a new one',
-  ],
   [
     DISCOVERY_ERROR_CODES.IDENTITY_NOT_REGISTERED,
     'this seller is not registered on chain yet; run this command in a terminal to register it',
@@ -71,37 +61,6 @@ const HINTS: ReadonlyMap<DiscoveryErrorCode, string> = new Map([
   ],
   [DISCOVERY_ERROR_CODES.REGISTRATION_REJECTED, NOT_OFFERED],
 ]);
-
-async function inviteOf(output: SellerOutput, prompt: Prompt | undefined) {
-  const given = output.env[REGISTER.inviteEnv];
-  if (given !== undefined) return given.trim();
-  if (!prompt) return undefined;
-  return (await prompt('Invite code (from your Gyblos invitation): ')).trim();
-}
-
-// The invite, or why there is none: an empty answer, an empty variable or no way to ask are told apart.
-async function checkedInvite(
-  output: SellerOutput,
-  prompt: Prompt | undefined,
-): Promise<{ value: string } | { code: string; hint: string }> {
-  const value = await inviteOf(output, prompt);
-  if (!value)
-    return {
-      code: REGISTER_ERRORS.NO_INVITE,
-      hint:
-        output.env[REGISTER.inviteEnv] !== undefined
-          ? `${REGISTER.inviteEnv} is empty; set it to the gyb_ code from your invitation`
-          : prompt
-            ? 'no invite code was entered; paste the gyb_ code from your invitation, then press Enter'
-            : `set ${REGISTER.inviteEnv}, or run this on a terminal to be asked`,
-    };
-  if (!REGISTRATION_FORMAT.invite.test(value))
-    return {
-      code: REGISTER_ERRORS.INVITE_FORMAT,
-      hint: `that is not an invite code; it is ${INVITE_SHAPE}`,
-    };
-  return { value };
-}
 
 const indexBase = (url: string) => {
   const parsed = new URL(url);
@@ -325,11 +284,9 @@ export async function registerCommand(
   if (!identity) return EXIT.failure;
   const discovery = await registerSettings(output, identity.mint);
   if ('code' in discovery) return fail(discovery.code, discovery.hint);
-  const invite = await checkedInvite(output, system.prompt);
-  if ('code' in invite) return fail(invite.code, invite.hint);
   if (identity.payTo !== undefined && identity.payTo !== identity.owner)
     output.stderr(
-      'Warning: payout is different from owner; accepted temporarily for the beta. The 8004 owner remains unchanged.\n',
+      'Warning: payout is different from owner. The 8004 owner remains unchanged.\n',
     );
   output.stdout(
     `Registering seller ${identity.nodeId} with ${urlOrigin(discovery.url)}\n`,
@@ -343,7 +300,6 @@ export async function registerCommand(
   const attempt = () =>
     registerSeller({
       baseUrl: discovery.url,
-      invite: invite.value,
       nodeId: identity.nodeId,
       fetch: system.fetch,
       timeoutMs: REGISTER.timeoutMs,

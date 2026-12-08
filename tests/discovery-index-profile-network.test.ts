@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import { sellerProfileTombstone } from '@gyblos/discovery-index/profile-store';
 import { createD1SellerProfileStore } from '@gyblos/discovery-index/profile-store-d1';
-import { inviteHash } from '@gyblos/discovery-index/registrations';
 
 import { createSqliteD1, type SqliteD1 } from './support/d1-sqlite';
 import { expectError, indexNode } from './support/discovery-index-fixture';
@@ -51,15 +50,7 @@ for (const kind of KINDS) {
     const index = await profileHarness(kind);
     if (!index) return context.skip('node:sqlite unavailable');
     const node = indexNode();
-    const hash = await inviteHash('gyb_known');
-    await index.registrations.createInvite({
-      inviteHash: hash,
-      contact: 'seller@example.com',
-      createdAt: index.clock.now,
-      expiresAt: index.clock.now + HOUR,
-    });
-    await index.registrations.redeem({
-      inviteHash: hash,
+    await index.registrations.admit({
       nodeId: node.nodeId,
       owner: 'owner',
       asset: 'asset',

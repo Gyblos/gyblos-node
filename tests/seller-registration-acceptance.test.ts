@@ -25,7 +25,6 @@ import { fixedSigner } from './support/identity-fixture';
 import { startFakeRpc } from './support/identity-rpc-fake';
 import { withHome } from './support/status-fixture';
 
-const INVITE = 'gyb_abcdefghijklmnopqrstuvwxyz';
 const BALANCE = 100_000_000;
 const COST = 12_524_640;
 
@@ -109,7 +108,7 @@ void test('seller CLI registers one synthetic 8004 asset before retrying the loc
       };
       let stderr = '';
       const result = await runCli(['seller', 'register'], {
-        env: { ...environment, GYBLOS_INVITE: INVITE },
+        env: { ...environment },
         cwd: home.root,
         stdout: () => {},
         stderr: (text) => {
@@ -187,7 +186,7 @@ void test('unfunded registration shows a funding estimate and missing SOL before
       let approvals = 0;
       const waited: bigint[] = [];
       const result = await runCli(['seller', 'register'], {
-        env: { GYBLOS_HOME: home.home, GYBLOS_INVITE: INVITE },
+        env: { GYBLOS_HOME: home.home },
         cwd: home.root,
         stdout: (text) => {
           stdout += text;

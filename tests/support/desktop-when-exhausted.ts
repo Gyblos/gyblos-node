@@ -1,0 +1,31 @@
+import { DEVNET, DEVNET_USDC } from '@gyblos/config';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+
+export const CONTINUE = {
+  whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  continueBudgetAtomic: '5000000',
+};
+export const ASK = {
+  whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
+  continueBudgetAtomic: null,
+};
+export const STOP = {
+  whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+  continueBudgetAtomic: null,
+};
+export function singleChannel(): BuyerApiPolicy {
+  return {
+    version: 1,
+    policyId: '00000000-0000-4000-8000-000000000001',
+    model: 'qwen3-0.6b',
+    maxTokens: 128,
+    maxAtomic: '500',
+    depositAtomic: '1000000',
+    lifetimeMs: 3600000,
+    renewalBudgetAtomic: '5000000',
+    network: DEVNET,
+    mint: DEVNET_USDC,
+    payer: '11111111111111111111111111111111',
+  };
+}

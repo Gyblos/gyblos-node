@@ -4,7 +4,7 @@ import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import {
   CATALOG_STATE,
-  NETWORK_CATALOG,
+  sellerLabel,
   type NetworkCatalog,
 } from '../catalog/model';
 import { DESKTOP_X402 } from '../x402/constants';
@@ -69,15 +69,7 @@ export function announcedModels(
         family:
           [
             item.sellerFingerprint &&
-              'Seller ' +
-                item.sellerFingerprint.slice(
-                  0,
-                  NETWORK_CATALOG.OFFER_LABEL_DIGITS,
-                ) +
-                '…' +
-                item.sellerFingerprint.slice(
-                  -NETWORK_CATALOG.OFFER_LABEL_DIGITS,
-                ),
+              'Seller ' + sellerLabel(item.sellerFingerprint),
             item.variant,
             item.quantization,
           ]

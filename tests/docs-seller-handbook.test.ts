@@ -14,6 +14,7 @@ const JOURNEY = [
   'index',
   'getting-started/how-it-works',
   'getting-started/beta',
+  'getting-started/sol-and-fees',
   'getting-started/glossary',
   'sellers/beta-guide',
   'sellers/manual-install',

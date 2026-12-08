@@ -7,7 +7,10 @@ import {
   controlInteger,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import { sellerReceiptDigest, verifyReceipt } from '@gyblos/protocol/receipt';
+import {
+  sellerReceiptDigestByVersion,
+  verifyReceiptByVersion,
+} from '@gyblos/protocol/receipt';
 
 import { RECEIPT_STORAGE, RECEIPT_UPLOAD } from './constants';
 import { receiptUnavailable } from './receipt-file';
@@ -48,7 +51,7 @@ async function readEntry(
   nodeId: string,
 ): Promise<UploadEntry> {
   const input = controlObject(value, ['storedAt', 'uploadedAt', 'receipt']);
-  const receipt = await verifyReceipt(input.receipt);
+  const receipt = await verifyReceiptByVersion(input.receipt);
   assertReceiptRole(receipt, role, nodeId);
   const entry = {
     receipt,
@@ -65,8 +68,8 @@ async function readEntry(
 async function assertReceiptUpdate(old: UploadEntry, entry: UploadEntry) {
   if (
     old.storedAt !== entry.storedAt ||
-    (await sellerReceiptDigest(old.receipt.seller.record)) !==
-      (await sellerReceiptDigest(entry.receipt.seller.record)) ||
+    (await sellerReceiptDigestByVersion(old.receipt.seller.record)) !==
+      (await sellerReceiptDigestByVersion(entry.receipt.seller.record)) ||
     (old.receipt.buyer &&
       canonicalJson(old.receipt) !== canonicalJson(entry.receipt)) ||
     (old.uploadedAt !== null &&

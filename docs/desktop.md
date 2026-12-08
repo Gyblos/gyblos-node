@@ -22,7 +22,7 @@ until then they are unsigned.
 | Models           | Searchable model list with a network check against the discovery index                           |
 | Applications     | Web tools; unavailable services show as unavailable                                              |
 | Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
-| Settings         | Appearance, the buyer promo code, the design-system preview and version information              |
+| Settings         | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Open the notice, then choose
@@ -153,8 +153,42 @@ checks for finalized evidence and reconciles the reservation when possible.
 review, **Connect agents → Review payments** runs the same check first and opens
 **Usage & payments** only if the review remains. Before sending to a pinned paid
 seller, Chat checks the channel again and keeps the draft if spending is
-blocked. If the wallet observation fails, the last verified balance and its time
-appear when available.
+blocked. A known short wallet does not block the send: the buyer refuses it with
+`INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the failed turn
+shows the deposit, the balance and the network with **Copy wallet address**,
+**Refresh balance** and, once the balance covers the deposit, **Send again** for
+the kept draft. A locked wallet offers **Unlock wallet** and never asks for the
+backup. Choosing paid Auto with a short wallet also stays in Chat. If the wallet
+observation fails, the last verified balance and its time appear when available.
+
+**Settings → Payment channels** holds the **Open payment channels
+automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,
+disabled while the switch is off). A change waits for an idle managed buyer,
+then the buyer utility process writes `[channels] automatic` and `deposit_usdc`
+in `config.toml` and the buyer restarts with a new policy. A deposit above the
+continue limit, below the maximum per response or below the deposit of a channel
+still open is refused; the open-channel refusal comes from the buyer utility
+process with its own exit code (`BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT`) so
+Settings shows that reason, and a channel journal that cannot be read also
+refuses the change. The local buyer policy reports `automaticChannels: false`
+only when opening is off. With it off, the app has no confirmation step yet, so
+a paid request needing a channel stops until the switch is turned back on. A
+known short renewal or seller switch from an open channel still blocks before
+sending, because the buyer refuses those with a channel limit rather than a
+wallet shortfall.
+
+The same section holds **When a channel runs out**, one choice of **Continue
+with the same seller** (default, with a **Continue limit** of 5 USDC that must
+cover one deposit), **Ask me** or **Stop: only use my current channel** (needs
+an open channel). The buyer utility process writes it with `set-when-exhausted`
+and the app reads it back with `channel-settings` after each managed connect;
+**Usage & payments → Limits** shows it read-only. In Chat, an answer that
+continued on a new channel shows the deposit and the seller label. A never-sent
+refusal follows the current choice: Stop offers **Change setting**; Ask me
+offers **Open a channel**, whose dialog resends the question with a one-time
+replacement confirmation for the seller of the stored channel; the continue
+limit offers **Raise limit** or **Ask me**. These turns have no response
+details.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
@@ -173,25 +207,30 @@ prove a refund.
 
 The title bar's **Payment network** switch reads and changes the network through
 the `window.desktopNetwork` bridge (`network-model.ts`), held by one
-`DesktopNetworkProvider` store per renderer, and reloads the renderer after a
-successful switch. Both networks are always shown: neither is selected until the
-bridge answers, the switch is disabled while a change is pending, and without
-the bridge both networks are disabled with an "… is unavailable" title. Arrow
-keys move focus; Space or Enter selects. Network labels (system status, the
-composer, the chat budget) come from the selected network or the policy's
-network. **Add funds** takes its title and copy from the host's funding
-observation, not from the switch. On Mainnet it shows the balance against the
-pilot channel maximum (`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage &
-payments → Overview** lists channels whose seller is gone under **Seller
-channels** from the `window.desktopRecovery` bridge (`recovery-model.ts`). The
-renderer validates every row, keeps **Recover** disabled until the wallet holds
-the SOL the transactions need, refreshes when a recovery dialog opens, and polls
-while a recovery waits or a row is short of SOL. When Start returns a row that
-did not start, the dialog says "Recovery did not start. Try again in a moment.";
-errors belong to their channel and clear when its dialog closes. A waiting row
-that will not resume after a restart is a halted step: it reads **Recovery
-stopped** and offers **Try again** once its `readyAt` has passed. The main
-process owns signing, fees and the withdraw itself.
+`DesktopNetworkProvider` store per renderer. After a successful switch the main
+process reloads the window, because the window cancels navigation the renderer
+starts; if that reload does not finish (`DESKTOP_NETWORK.RELOAD_MS`), the app
+relaunches on the new network. A change still pending after
+`NETWORK_SWITCH.TIMEOUT_MS` fails with "Could not switch network", the switch
+works again and the renderer reads the current network back. Both networks are
+always shown: neither is selected until the bridge answers, the switch is
+disabled while a change is pending, and without the bridge both networks are
+disabled with an "… is unavailable" title. Arrow keys move focus; Space or Enter
+selects. Network labels (system status, the composer, the chat budget) come from
+the selected network or the policy's network. **Add funds** takes its title and
+copy from the host's funding observation, not from the switch. On Mainnet it
+shows the balance against the pilot channel maximum
+(`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage & payments → Overview**
+lists channels whose seller is gone under **Seller channels** from the
+`window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates
+every row, keeps **Recover** disabled until the wallet holds the SOL the
+transactions need, refreshes when a recovery dialog opens, and polls while a
+recovery waits or a row is short of SOL. When Start returns a row that did not
+start, the dialog says "Recovery did not start. Try again in a moment."; errors
+belong to their channel and clear when its dialog closes. A waiting row that
+will not resume after a restart is a halted step: it reads **Recovery stopped**
+and offers **Try again** once its `readyAt` has passed. The main process owns
+signing, fees and the withdraw itself.
 
 The paying account is the protected wallet the local buyer is bound to, normally
 the active one; see [Paying wallet](#paying-wallet). Only the known devnet and
@@ -325,6 +364,19 @@ background polling.
 - Chat and Connections receive only the public address and status. **Copy
   address** copies only the selected wallet's public address, through a narrow
   host action, with or without a verified backup.
+- **Settings → Wallet → Show private key** exports the active wallet's 64-byte
+  key pair as base58, the format Phantom and Solflare import. The renderer asks
+  only after a 1.5 s hold (a keyboard hold asks on release, so a held key cannot
+  answer the dialog). One no-argument host action answers only the current main
+  frame of an unlocked wallet, then shows a native confirmation modal to that
+  window on every request (**Show private key?**, the app's warning, **Show
+  key** and **Cancel**, Cancel by default). Only **Show key** returns the key;
+  Cancel or closing returns a cancelled result and the renderer shows nothing.
+  The host rechecks the frame after the dialog and after the read and never logs
+  or reports the key. The renderer keeps the key only while it is shown and
+  drops it on **Hide** or close. **Copy** sends the shown key back to a second
+  action-only host call, which writes it to the clipboard only if it equals the
+  wallet's key, because the renderer has no clipboard permission.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
@@ -338,28 +390,35 @@ background polling.
 
 Until the profile has an onboarding marker, the main window renders a
 full-window wallet setup instead of the app
-(`apps/desktop/src/ui/WalletOnboarding.tsx`, state in `onboarding-state.ts`).
-Its steps are **Set up or unlock wallet** (or **Restore a backup**), **Save
-encrypted file…** and **Choose file and verify…**. The renderer cannot tell a
-new profile from a locked existing wallet, so the first step covers both. The
-gate ends when:
+(`apps/desktop/src/ui/WalletOnboarding.tsx`, state in `onboarding-state.ts`). It
+has two steps, **Set up wallet** (or **I have a recovery file**) and **Save
+recovery file…**, shown as **Step 1 of 2** and **Step 2 of 2**. Saving writes
+the recovery file and opens it again in the same host call, so there is no
+second file picker or password. The renderer cannot tell a new profile from a
+locked existing wallet, so the first step covers both. The gate ends when:
 
-- the backup is verified (marker `verified`);
+- the saved recovery file is checked (marker `verified`);
 - a restore adds and selects the restored wallet (marker `restored`); or
-- the buyer confirms **Skip anyway** in the backup or verify step (marker
-  `skipped`).
+- the buyer confirms **Skip anyway** in the save step (marker `skipped`).
+
+The ready screen shows the host-built label of the saved file and the wallet
+address. **Learn more** in the footer opens the public first-open guide through
+a host-owned action. Copy stays short: each step title has a **?** tooltip with
+the details, such as the system keychain (macOS Keychain, the Windows account,
+GNOME Keyring or KWallet) that encrypts the wallet key so Gyblos can pay without
+asking for a password each time.
 
 The marker is a non-secret `localStorage` value in the renderer profile. It
 holds no address, key or password and only decides whether the gate shows, so a
 later launch never needs device approval to open the app. Funding follows
 `fundingAllowed`, which needs only an unlocked active wallet that the local
 buyer pays from. After a skip or restore, and whenever the unlocked active
-wallet has no verified backup, **Usage & payments** shows a reminder whose
-**Back up now** reopens the gate. Funding, paid sellers, paid Auto and API keys
-are not locked. A reopened gate offers **Back to Gyblos** instead of **Skip for
-now**. When the wallet later reports a verified backup, the marker becomes
-`verified`. On first run, secure storage that is unavailable or needs recovery
-keeps the gate open with **Try again**.
+wallet has no checked recovery file, **Usage & payments** shows a reminder whose
+**Save recovery file** reopens the gate. Funding, paid sellers, paid Auto and
+API keys are not locked. A reopened gate offers **Back to Gyblos** instead of
+**Skip for now**. When the wallet later reports a verified backup, the marker
+becomes `verified`. On first run, secure storage that is unavailable or needs
+recovery keeps the gate open with **Try again**.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).
@@ -507,11 +566,11 @@ addresses.
 `apps/desktop/dist/packages/`, and its release archives with `.sha256` files
 under `apps/desktop/dist/release/`:
 
-| Target         | Archive                          | Built on   |
-| -------------- | -------------------------------- | ---------- |
-| `darwin-arm64` | `.zip` of `Gyblos.app`           | macOS only |
-| `win32-x64`    | `.zip`                           | any OS     |
-| `linux-x64`    | `.tar.gz`, and `.deb` (dpkg-deb) | any OS     |
+| Target         | Archive                           | Built on   |
+| -------------- | --------------------------------- | ---------- |
+| `darwin-arm64` | `.zip` and `.dmg` of `Gyblos.app` | macOS only |
+| `win32-x64`    | `.zip`                            | any OS     |
+| `linux-x64`    | `.tar.gz`, and `.deb` (dpkg-deb)  | any OS     |
 
 Each archive is named with the version
 (`gyblos-desktop-<version>-win32-x64.zip`) and copied under a version-less name
@@ -536,6 +595,14 @@ pnpm desktop:package -- --target win32-x64
   `node --import tsx scripts/package.ts --target <target> --archive-only` writes
   the archives, version-less copies and `.sha256` files from the signed app
   without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
+- The `.dmg` holds `Gyblos.app` and an `Applications` shortcut, so a user drags
+  the app there. On macOS, `scripts/sign.ts` builds it at
+  `dist/packages/Gyblos-darwin-arm64.dmg` after the app is notarized, signs it
+  with the Developer ID, notarizes and staples it, and checks it with
+  `codesign`, `spctl --type open` and `stapler`. `--archive-only` releases that
+  signed image; without one it builds an unsigned image from the app, and a full
+  package run removes any earlier signed image. The `.zip` stays because the
+  app's update check looks for the versioned `.zip` on macOS.
 - With `GYBLOS_MACOS_SIGN_IDENTITY` and the three `GYBLOS_MACOS_NOTARY_*`
   variables, `scripts/sign.ts` signs every binary in the app with that Developer
   ID through `@electron/osx-sign`, with the hardened runtime and
@@ -571,7 +638,10 @@ change `apps/desktop/scripts/` or the workflow, and from
   signing is set up, and write the final archives with `--archive-only`.
 - `smoke-macos` and `smoke-windows` unpack the final archive on its own OS,
   check its signature when signing is on (`spctl` on macOS, Authenticode on
-  Windows) and start it with `--smoke`. They have no secrets.
+  Windows) and start it with `--smoke`. `smoke-macos` also mounts the `.dmg`,
+  checks its `Applications` shortcut, verifies the image and its app with
+  `codesign`, `spctl` and `stapler` when signing is on, and starts the app from
+  the mounted image with `--smoke`. They have no secrets.
 - For a release, `publish` downloads the three `desktop-*` artifacts by name,
   the signed ones last, checks every `.sha256` and that each versioned archive
   has a byte-identical version-less copy, then attaches both to that GitHub
@@ -603,6 +673,7 @@ secrets and variables. A release has these files:
 
 | Versioned                                   | Version-less                      |
 | ------------------------------------------- | --------------------------------- |
+| `gyblos-desktop-<version>-darwin-arm64.dmg` | `gyblos-desktop-darwin-arm64.dmg` |
 | `gyblos-desktop-<version>-darwin-arm64.zip` | `gyblos-desktop-darwin-arm64.zip` |
 | `gyblos-desktop-<version>-win32-x64.zip`    | `gyblos-desktop-win32-x64.zip`    |
 | `gyblos-desktop-<version>-linux-x64.tar.gz` | `gyblos-desktop-linux-x64.tar.gz` |

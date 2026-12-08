@@ -1,12 +1,15 @@
 // Public payment funding facts. Unknown observations are distinct from confirmed zero.
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import {
+  BATCH_SESSION_DEFAULTS,
+  channelDepositInRange,
+} from '@gyblos/config/batch-session';
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import {
-  isChannelBlocker,
-  type ChannelBlocker,
+  isPaidChannelBlocker,
+  type PaidChannelBlocker,
 } from '@gyblos/protocol/buyer-api';
 import {
   controlAddress,
@@ -16,7 +19,9 @@ import {
 } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import type { ChannelSettings } from '../channel-settings';
 import { networkLabel } from '../network-view';
+import { refusedInChat } from './exhausted';
 
 export const FUNDING = {
   balance: 'desktop:buyer-funding',
@@ -38,11 +43,72 @@ export interface BuyerFunding {
   switchingAtomic?: string;
   replacementAtomic?: string;
   poolLimited?: true;
-  channelBlocker?: ChannelBlocker;
+  channelBlocker?: PaidChannelBlocker;
   solLamports?: string | null;
+}
+function fundingBlocker(value: unknown): PaidChannelBlocker | undefined {
+  return isPaidChannelBlocker(value) ? value : undefined;
 }
 export function fundingAmount(atomic: string) {
   return atomicToUsdc(BigInt(atomic)) + ' USDC';
+}
+export function usdcDigits(atomic: string) {
+  const [whole = '0', fraction = ''] = atomicToUsdc(BigInt(atomic)).split('.');
+  return whole + '.' + fraction.padEnd(2, '0');
+}
+export function shortWalletNotice(
+  requiredAtomic: string,
+  balanceAtomic: string,
+  network: string,
+) {
+  return (
+    'Not enough USDC to open a channel: need ' +
+    usdcDigits(requiredAtomic) +
+    ', you have ' +
+    usdcDigits(balanceAtomic) +
+    ' (' +
+    networkLabel(network).toLowerCase() +
+    '). Your draft is kept.'
+  );
+}
+export function shortWalletRefreshed(balanceAtomic: string, network: string) {
+  return (
+    'Balance refreshed: ' +
+    usdcDigits(balanceAtomic) +
+    ' USDC (' +
+    networkLabel(network).toLowerCase() +
+    ') — enough to open a channel. Your draft is kept.'
+  );
+}
+export function channelDepositAtomic(value: string) {
+  try {
+    return usdcToAtomic(value.trim());
+  } catch {
+    return null;
+  }
+}
+export const CHANNEL_DEPOSIT_RANGE_ERROR =
+  'Enter an amount from ' +
+  atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)) +
+  ' to ' +
+  atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)) +
+  ' USDC.';
+export function channelDepositError(value: string) {
+  const atomic = channelDepositAtomic(value);
+  if (atomic === null) return 'Enter a valid USDC amount.';
+  return channelDepositInRange(atomic) ? '' : CHANNEL_DEPOSIT_RANGE_ERROR;
+}
+export function fundingBlocksSend(
+  available: ReturnType<typeof autoFundingAvailable>,
+): available is Exclude<ReturnType<typeof autoFundingAvailable>, boolean> {
+  return available !== true && available !== false;
+}
+export function knownShortRenewal(
+  observations: readonly (BuyerFunding | null)[],
+) {
+  return observations.some(
+    (item) => !!item?.renewalDepositAtomic || !!item?.replacementAtomic,
+  );
 }
 export function addFundsTitle(funding: BuyerFunding | null) {
   return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
@@ -122,6 +188,7 @@ type FundingPolicy = {
   payer: string;
   depositAtomic?: string;
   maxAtomic: string;
+  automaticChannels?: boolean;
 };
 export function autoFundingAvailable(
   policy: FundingPolicy,
@@ -167,7 +234,7 @@ export function autoFundingAvailable(
     );
   });
   if (capacity.includes(true)) return true;
-  const blocker = capacity.find(isChannelBlocker);
+  const blocker = capacity.find(isPaidChannelBlocker);
   if (blocker) return blocker;
   if (capacity.includes(null)) return null;
   return capacity.includes(false) ? false : FUNDING.channelLimit;
@@ -180,7 +247,13 @@ export function pinnedFundingNotice(
   funding: BuyerFunding | null,
   policy: FundingPolicy | null | undefined,
   consent?: ReplacementTerms,
+  channels?: ChannelSettings,
 ) {
+  if (
+    funding &&
+    refusedInChat(funding, channels, policy?.automaticChannels !== false)
+  )
+    return undefined;
   const blocker = funding
     ? funding.channelBlocker
     : SESSION_CODES.STATUS_UNKNOWN;
@@ -201,13 +274,18 @@ export function pinnedFundingNotice(
           : funding,
       ])
     : null;
-  return available === true ? undefined : autoFundingNotice(available);
+  if (
+    available === true ||
+    (available === false && !knownShortRenewal([funding]))
+  )
+    return undefined;
+  return autoFundingNotice(available);
 }
 export function autoFundingNotice(
   available: Exclude<ReturnType<typeof autoFundingAvailable>, true>,
   partial = false,
 ) {
-  if (isChannelBlocker(available))
+  if (isPaidChannelBlocker(available))
     return (
       channelBlockerMessage(available) +
       (partial ? ' The catalog is partial. Try again.' : '')
@@ -258,7 +336,7 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
           row.switchingAtomic !== undefined ||
           row.replacementAtomic !== undefined)) ||
       (row.channelBlocker !== undefined &&
-        !isChannelBlocker(row.channelBlocker)) ||
+        !fundingBlocker(row.channelBlocker)) ||
       (row.poolLimited !== undefined && row.poolLimited !== true) ||
       (row.network !== DEVNET && row.network !== MAINNET) ||
       row.faucetAvailable !==
@@ -277,8 +355,8 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
         lastBalanceAtomic: controlAtomic(row.lastBalanceAtomic),
         lastBalanceAt: controlInteger(row.lastBalanceAt, 1),
       }),
-      ...(isChannelBlocker(row.channelBlocker) && {
-        channelBlocker: row.channelBlocker,
+      ...(fundingBlocker(row.channelBlocker) && {
+        channelBlocker: fundingBlocker(row.channelBlocker),
       }),
       ...(row.poolLimited === true && { poolLimited: true }),
       ...(row.replacementAtomic !== undefined && {

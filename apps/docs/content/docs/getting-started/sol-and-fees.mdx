@@ -1,0 +1,45 @@
+---
+title: SOL and network fees
+description: Who needs SOL on Gyblos, what it pays for and how much to keep.
+---
+
+Payments on Gyblos are in USDC, but every Solana transaction pays a small network fee in SOL, and every new
+account on Solana holds a small deposit called rent. This page lists who needs SOL and when. On mainnet it is real
+SOL with no faucet; on devnet it is free test SOL from [the devnet faucet](https://faucet.solana.com).
+
+## At a glance [#at-a-glance]
+
+| Who                | Needs SOL when                                  | How much                            |
+| ------------------ | ----------------------------------------------- | ----------------------------------- |
+| Seller `owner`     | Once, to register in the 8004 agent registry    | About 0.01 SOL; keep about 0.02     |
+| Seller `fee payer` | Only when an offer has a price                  | About 0.05 SOL                      |
+| Buyer              | Only to withdraw a deposit or recover a channel | A few thousandths of a SOL          |
+| Any wallet         | When it sends USDC or SOL somewhere else        | One network fee, about 0.000005 SOL |
+
+A free seller funds only the owner. A buyer of free models needs no SOL and no USDC.
+
+## Sellers [#sellers]
+
+- **Owner.** `gyblos seller register` registers the seller in the 8004 agent registry once. It costs about
+  0.01 SOL, mostly rent, and can't be undone. It shows the estimate and asks before it signs; if the owner has too
+  little, it prints how much more SOL to send and the owner address. See [Your seller identity](/en/sellers/identity).
+- **Fee payer.** Once an offer has a price, the fee payer creates the payment token accounts and pays the opening,
+  settlement and payout transactions of every payment channel. Send it about 0.05 SOL. `gyblos doctor --online`
+  warns when it holds less than 0.01 SOL. See [Get paid](/en/sellers/get-paid).
+- **Your earnings.** USDC reaches the seller's payout account when a channel settles; the fee payer pays that
+  transaction. Moving the USDC on, for example to an exchange, costs the sending wallet one network fee.
+
+## Buyers [#buyers]
+
+- **Free models.** No SOL and no USDC.
+- **Paid models.** The wallet needs USDC for the deposit. Opening and settling a channel are paid by the seller's
+  fee payer, so a normal paid answer spends no SOL from the buyer.
+- **Withdraw and recover.** Getting an unspent deposit back (`gyblos buyer withdraw`) or recovering a channel in the
+  desktop app sends transactions signed by your wallet, so it needs a little SOL. The desktop app shows the SOL
+  needed and keeps **Recover** off until it arrives. See [Desktop app](/en/buyers/desktop-app) and
+  [Command line](/en/buyers/command-line).
+
+## Planned [#planned]
+
+Gyblos plans to pay these fees for you, so that sellers and buyers need only USDC. Until then, fund SOL yourself
+as described above.

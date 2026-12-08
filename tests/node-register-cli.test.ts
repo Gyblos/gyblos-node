@@ -1,6 +1,3 @@
-// Owns the `gyblos seller register` contract: it sends the index only the invite and this home's NodeId,
-// takes the invite from GYBLOS_INVITE or a terminal question (never a flag), names the index before sending, explains each refusal with a static
-// code and a hint; the index-only path writes nothing and never prints the invite or home. Fetch is faked.
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,7 +7,6 @@ import { runCli } from '../apps/node/src/cli';
 import { snapshot } from './support/doctor-fixture';
 import { withHome, type Home } from './support/status-fixture';
 
-const INVITE = 'gyb_abcdefghijklmnopqrstuvwxyz';
 const INDEX = 'https://discovery.gyblos.com/v1/registrations';
 
 interface Sent {
@@ -56,15 +52,13 @@ async function register(
   });
   const output = stdout + stderr;
   assert.equal(output.includes(home.home), false, output);
-  assert.equal(output.includes(INVITE), false, output);
   return { code, stdout, stderr, sent };
 }
 
-void test('seller register: a new registration sends only the invite and NodeId and reports success', () =>
+void test('seller register: a new registration sends only the NodeId and reports success', () =>
   withHome(async (home) => {
     const before = await snapshot(home.root);
     const result = await register(home, [], {
-      env: { GYBLOS_INVITE: INVITE },
       answer: json(201, { ok: true, status: 'active' }),
     });
     assert.equal(result.code, 0, result.stderr);
@@ -73,7 +67,6 @@ void test('seller register: a new registration sends only the invite and NodeId 
     assert.equal(request!.url, INDEX);
     assert.equal(request!.init.method, 'POST');
     assert.deepEqual(JSON.parse(String(request!.init.body)), {
-      invite: INVITE,
       nodeId: home.nodeId,
     });
     assert.match(
@@ -87,58 +80,27 @@ void test('seller register: a new registration sends only the invite and NodeId 
     assert.deepEqual(await snapshot(home.root), before);
   }));
 
-void test('seller register: a repeat with the invite that admitted this NodeId is already registered', () =>
+void test('seller register: a repeat registration is already registered without asking anything', () =>
   withHome(async (home) => {
+    const questions: string[] = [];
     const result = await register(home, [], {
-      env: { GYBLOS_INVITE: ` ${INVITE}\n` },
+      prompt: async (question) => {
+        questions.push(question);
+        return '';
+      },
       answer: json(200, { ok: true, status: 'active' }),
     });
     assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(questions, []);
     assert.match(
       result.stdout,
       /^Already registered: this seller may publish\./m,
     );
   }));
 
-void test('seller register: without GYBLOS_INVITE it asks on a terminal, and refuses without one', () =>
-  withHome(async (home) => {
-    const questions: string[] = [];
-    const asked = await register(home, [], {
-      prompt: async (question) => {
-        questions.push(question);
-        return INVITE;
-      },
-      answer: json(201, { ok: true, status: 'active' }),
-    });
-    assert.equal(asked.code, 0, asked.stderr);
-    assert.deepEqual(questions, [
-      'Invite code (from your Gyblos invitation): ',
-    ]);
-    const missing = await register(home, []);
-    assert.equal(missing.code, 1);
-    assert.match(missing.stderr, /^REGISTER_NO_INVITE: /m);
-    assert.equal(missing.sent.length, 0);
-  }));
-
-void test('seller register: a malformed invite is refused before any request', () =>
-  withHome(async (home) => {
-    const result = await register(home, [], {
-      env: { GYBLOS_INVITE: 'gyb_NOT-AN-INVITE' },
-    });
-    assert.equal(result.code, 1);
-    assert.match(result.stderr, /^REGISTER_INVITE_FORMAT: /m);
-    assert.equal(result.stderr.includes('NOT-AN-INVITE'), false);
-    assert.equal(result.sent.length, 0);
-  }));
-
 void test('seller register: each index refusal is a static code with a hint', () =>
   withHome(async (home) => {
     const cases: [number, unknown, RegExp][] = [
-      [
-        403,
-        { error: 'INVITE_INVALID' },
-        /^DISCOVERY_INVITE_INVALID: .*new one/m,
-      ],
       [
         403,
         { error: 'IDENTITY_NOT_REGISTERED' },
@@ -171,17 +133,13 @@ void test('seller register: each index refusal is a static code with a hint', ()
       [404, {}, /^DISCOVERY_HTTP_STATUS: .*does not take registrations/m],
     ];
     for (const [status, body, expected] of cases) {
-      const result = await register(home, [], {
-        env: { GYBLOS_INVITE: INVITE },
-        answer: json(status, body),
-      });
+      const result = await register(home, [], { answer: json(status, body) });
       assert.equal(result.code, 1, `${status} ${JSON.stringify(body)}`);
       assert.match(result.stderr, expected);
       assert.match(result.stdout, /^Registering seller [0-9a-f]{64} with /);
       assert.doesNotMatch(result.stdout, /Registered/);
     }
     const offline = await register(home, [], {
-      env: { GYBLOS_INVITE: INVITE },
       answer: async () => {
         throw new TypeError('fetch failed');
       },
@@ -193,9 +151,7 @@ void test('seller register: each index refusal is a static code with a hint', ()
 void test('seller register: a home without a seller role sends nothing', () =>
   withHome(
     async (home) => {
-      const result = await register(home, [], {
-        env: { GYBLOS_INVITE: INVITE },
-      });
+      const result = await register(home, []);
       assert.equal(result.code, 1);
       assert.match(result.stderr, /^SELLER_ROLE_MISSING: /m);
       assert.equal(result.sent.length, 0);
@@ -203,26 +159,18 @@ void test('seller register: a home without a seller role sends nothing', () =>
     { role: false },
   ));
 
-void test('seller register: an invalid config.toml is refused before asking for the invite', () =>
+void test('seller register: an invalid config.toml is refused before any request', () =>
   withHome(async (home) => {
-    const questions: string[] = [];
     const result = await register(home, [], {
       env: { GYBLOS_DISCOVERY_URL: 'not a url' },
-      prompt: async (question) => {
-        questions.push(question);
-        return INVITE;
-      },
     });
     assert.equal(result.code, 1);
     assert.match(result.stderr, /^REGISTER_CONFIG_INVALID: /m);
-    assert.deepEqual(questions, []);
     assert.equal(result.sent.length, 0);
   }));
 
-void test('seller register: an invite flag, any other flag or extra arguments print usage', async () => {
+void test('seller register: any flag or extra arguments print usage', async () => {
   for (const args of [
-    ['seller', 'register', '--invite', INVITE],
-    ['seller', 'status', '--invite', INVITE],
     ['seller', 'register', '--force'],
     ['seller', 'register', 'extra'],
     ['seller', 'register', '--online'],
@@ -240,7 +188,6 @@ void test('seller register: an invite flag, any other flag or extra arguments pr
     });
     assert.equal(code, 1, args.join(' '));
     assert.match(stderr, /^Usage: /, args.join(' '));
-    assert.equal(stderr.includes(INVITE), false);
   }
 });
 
@@ -249,7 +196,6 @@ void test('seller register retries the index only after the seller identity is r
     let attempts = 0;
     let registrations = 0;
     const result = await register(home, [], {
-      env: { GYBLOS_INVITE: INVITE },
       registerIdentity: async () => {
         registrations++;
         return true;
@@ -277,7 +223,6 @@ void test('seller register gives a static useful hint when the registration simu
     const { NodeError } = await import('@gyblos/node/errors');
     const { NODE_ERROR_CODES } = await import('@gyblos/node/constants');
     const result = await register(home, [], {
-      env: { GYBLOS_INVITE: INVITE },
       registerIdentity: async () => {
         throw new NodeError(
           NODE_ERROR_CODES.SELLER_REGISTRATION_SIMULATION_FAILED,
@@ -306,7 +251,6 @@ void test('seller register warns without blocking an older distinct payout', () 
     );
     const before = await snapshot(home.root);
     const result = await register(home, [], {
-      env: { GYBLOS_INVITE: INVITE },
       answer: json(201, { ok: true, status: 'active' }),
     });
     assert.equal(result.code, 0, result.stderr);
@@ -324,7 +268,6 @@ void test('seller register warns without blocking an older distinct payout', () 
       }),
     );
     const unified = await register(home, [], {
-      env: { GYBLOS_INVITE: INVITE },
       answer: json(201, { ok: true, status: 'active' }),
     });
     assert.equal(unified.code, 0, unified.stderr);
@@ -340,7 +283,6 @@ void test('seller register shows missing SOL only for the explicit funds-require
       NODE_ERROR_CODES.SELLER_REGISTRATION_SIMULATION_FAILED,
     ]) {
       const result = await register(home, [], {
-        env: { GYBLOS_INVITE: INVITE },
         answer: json(403, { error: 'IDENTITY_NOT_REGISTERED' }),
         registerIdentity: async () => {
           throw new NodeError(code, {
@@ -353,7 +295,6 @@ void test('seller register shows missing SOL only for the explicit funds-require
       assert.doesNotMatch(result.stderr, /you need .*more SOL/);
     }
     const missing = await register(home, [], {
-      env: { GYBLOS_INVITE: INVITE },
       answer: json(403, { error: 'IDENTITY_NOT_REGISTERED' }),
       registerIdentity: async () => {
         throw new NodeError(

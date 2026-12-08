@@ -26,19 +26,25 @@ import { ChoiceMenu, Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
+import { PaymentChannelSettings } from './PaymentChannelSettings';
+import { WalletKeySection } from './PrivateKey';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button, IconButton, PagePanel } from './UI';
+import type { X402View } from './useX402';
 
+type SettingsProps = {
+  light: boolean;
+  onLightChange(light: boolean): void;
+  version: string;
+  buyer: X402View;
+};
 export function Settings({
   light,
   onLightChange,
   version,
-}: {
-  light: boolean;
-  onLightChange(light: boolean): void;
-  version: string;
-}) {
+  buyer,
+}: SettingsProps) {
   const [font, setFont] = useState(() =>
     document.documentElement.dataset.font === 'inter'
       ? 'Inter'
@@ -74,7 +80,7 @@ export function Settings({
           </div>
         </div>
       </Section>
-      <PolicySettings />
+      <PolicySettings buyer={buyer} />
       <Section title="About" icon={<Info size={16} weight="bold" />}>
         <div className="preview-settings-rows">
           <div>
@@ -238,7 +244,7 @@ function PromoCodeSection() {
     </Section>
   );
 }
-function PolicySettings() {
+function PolicySettings({ buyer }: { buyer: X402View }) {
   return (
     <>
       <Section title="Sellers" icon={<Storefront size={16} weight="bold" />}>
@@ -275,6 +281,8 @@ function PolicySettings() {
           </div>
         </div>
       </Section>
+      <WalletKeySection />
+      <PaymentChannelSettings buyer={buyer} />
       <PromoCodeSection />
       <Section title="Developer" icon={<Code size={16} weight="bold" />}>
         <div className="preview-settings-rows">
@@ -316,6 +324,10 @@ function DesignDialog({ font, close }: { font: string; close(): void }) {
               <div>
                 <span>Primary action</span>
                 <Button variant={BUTTON_VARIANT.PRIMARY}>Connect a tool</Button>
+              </div>
+              <div>
+                <span>Destructive action</span>
+                <Button variant={BUTTON_VARIANT.DANGER}>Delete</Button>
               </div>
               <div>
                 <span>Integrated icon</span>

@@ -64,9 +64,17 @@ export function onboardingStage(
   if (wallet.status !== WALLET_STATUS.READY)
     return ONBOARDING_STAGE.UNAVAILABLE;
   if (wallet.backupVerified) return ONBOARDING_STAGE.OPEN;
-  return progress === ONBOARDING_PROGRESS.SAVED
-    ? ONBOARDING_STAGE.VERIFY
-    : ONBOARDING_STAGE.BACKUP;
+  return ONBOARDING_STAGE.BACKUP;
+}
+const ONBOARDING_STEPS: readonly OnboardingStage[] = [
+  ONBOARDING_STAGE.SETUP,
+  ONBOARDING_STAGE.BACKUP,
+];
+export function onboardingStep(stage: OnboardingStage) {
+  const at = ONBOARDING_STEPS.indexOf(
+    stage === ONBOARDING_STAGE.LOADING ? ONBOARDING_STAGE.SETUP : stage,
+  );
+  return at < 0 ? null : { current: at + 1, total: ONBOARDING_STEPS.length };
 }
 export function backupPending(
   wallet: WalletSummary,

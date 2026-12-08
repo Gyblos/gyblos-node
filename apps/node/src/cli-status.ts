@@ -126,7 +126,7 @@ async function indexListing(
 // Why the index refused this seller's last publication, for the codes an operator can act on.
 const PUBLISH_HINTS: Readonly<Record<string, string>> = {
   [DISCOVERY_ERROR_CODES.PUBLISH_NOT_ALLOWED]:
-    'the index does not accept this identity yet: run `gyblos seller register` with your invitation; during the beta, ask for one in the Gyblos Telegram',
+    'the index does not accept this identity yet: run `gyblos seller register`',
 };
 const publishHint = (code: string) =>
   Object.hasOwn(PUBLISH_HINTS, code) ? ` (${PUBLISH_HINTS[code]})` : '';

@@ -5,6 +5,7 @@ export const NETWORK_LABELS = {
   [SOLANA_NETWORKS.DEVNET]: 'Testnet',
   [SOLANA_NETWORKS.MAINNET]: 'Mainnet',
 } as const satisfies Record<SolanaNetwork, string>;
+export const NETWORK_SWITCH = { TIMEOUT_MS: 60000 } as const;
 export const DESKTOP_NETWORKS = [
   SOLANA_NETWORKS.DEVNET,
   SOLANA_NETWORKS.MAINNET,

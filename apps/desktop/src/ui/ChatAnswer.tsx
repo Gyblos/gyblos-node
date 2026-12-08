@@ -6,10 +6,12 @@ import type { ReactNode } from 'react';
 import {
   CHAT_PHASE,
   MESSAGE_STATE,
+  responseDetailsAvailable,
   type ChatMessage,
   type ChatRun,
 } from './chat-state';
 import { AssistantProgress } from './ChatMessageParts';
+import { ContinuedNote } from './ExhaustedTurn';
 import { MessageText } from './MessageText';
 import { SIGNAL_STATE } from './Signal';
 import { SignalFace } from './SignalFace';
@@ -63,13 +65,15 @@ function AnswerActions({
           <ArrowClockwise size={14} />
         </IconButton>
       )}
-      <IconButton
-        label="Response details"
-        title="Response details"
-        onClick={onDetails}
-      >
-        <Info size={14} />
-      </IconButton>
+      {responseDetailsAvailable(message) && (
+        <IconButton
+          label="Response details"
+          title="Response details"
+          onClick={onDetails}
+        >
+          <Info size={14} />
+        </IconButton>
+      )}
     </div>
   );
 }
@@ -119,6 +123,7 @@ export function ChatAnswer(props: Props) {
       ) : !props.recovery && message.state === MESSAGE_STATE.STOPPED ? (
         <p className="stopped-note">Stopped before a response arrived.</p>
       ) : null}
+      <ContinuedNote message={message} />
       {props.recovery}
       <AnswerActions {...props} />
     </article>

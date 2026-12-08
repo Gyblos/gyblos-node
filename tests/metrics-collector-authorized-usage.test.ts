@@ -24,6 +24,7 @@ import {
   fakeLimiter,
   signUpload,
 } from './support/metrics-collector';
+import { insertReceipt } from './support/metrics-collector-aggregates';
 import { createCollectorD1 } from './support/metrics-collector-d1';
 import { sellerUpload, T0 } from './support/receipt-upload';
 import {
@@ -183,6 +184,63 @@ void test('a paid amount counts only on an indexed Gyblos channel with the same 
       JSON.stringify(terms),
     );
   }
+});
+
+void test('an unrelated payer or mint receipt on the same channel does not suppress a genuine channel-backed receipt', async () => {
+  const database = createCollectorD1();
+  indexChannel(database, { deposit: '1000' });
+  const app = collector(database);
+  await uploadPaid(app, '400', RECEIVED);
+  insertReceipt(database, {
+    paid: true,
+    payer: receiptAddress(7),
+    channel: CHANNEL,
+    amountAtomic: '700',
+    receivedAt: RECEIVED,
+  });
+  insertReceipt(database, {
+    paid: true,
+    payer: PAYER,
+    asset: receiptAddress(8),
+    channel: CHANNEL,
+    amountAtomic: '700',
+    receivedAt: RECEIVED,
+  });
+  await runAggregation(database, T0, DEVNET_CHAIN);
+
+  assert.deepEqual(paidDays(database), [
+    {
+      day: dayOf(RECEIVED),
+      bilateral: 3,
+      amount_atomic: 400,
+      fee_atomic: Number(settlementShares('400', FEE_BPS).feeAtomic),
+    },
+  ]);
+});
+
+void test('an over-cap claim total remains over cap at large atomic values', async () => {
+  const database = createCollectorD1();
+  indexChannel(database, { deposit: '9007199254740992' });
+  insertReceipt(database, {
+    paid: true,
+    payer: PAYER,
+    channel: CHANNEL,
+    amountAtomic: '4503599627370496',
+    receivedAt: RECEIVED,
+  });
+  insertReceipt(database, {
+    paid: true,
+    payer: PAYER,
+    channel: CHANNEL,
+    amountAtomic: '4503599627370497',
+    receivedAt: RECEIVED,
+  });
+  await runAggregation(database, T0, DEVNET_CHAIN);
+
+  const row = database.rows(
+    'SELECT amount_atomic = 0 AS amount_zero, fee_atomic = 0 AS fee_zero, bilateral FROM collector_agg_network_daily WHERE paid = 1',
+  )[0]!;
+  assert.deepEqual([row.amount_zero, row.fee_zero, row.bilateral], [1, 1, 2]);
 });
 
 void test('a channel indexed after its receipt was aggregated, or claimed past its deposit on another day, recomputes the day', async () => {

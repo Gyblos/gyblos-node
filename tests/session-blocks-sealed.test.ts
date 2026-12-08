@@ -49,6 +49,7 @@ function verifier(recount = (text: string) => text.length) {
     baseAtomic: '5',
     depositAtomic: '25',
     maxTokens: 10,
+    blockTargetTokens: 4,
     verify: async (text) => ({
       inputTokens: 2,
       outputTokens: recount(text),

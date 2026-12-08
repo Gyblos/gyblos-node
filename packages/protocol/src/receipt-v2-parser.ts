@@ -35,7 +35,9 @@ function boundedRecord(value: unknown, maximum: number) {
   if (new TextEncoder().encode(canonicalJson(value)).byteLength > maximum)
     return controlFail(CONTROL_CODES.LIMIT);
 }
-function paymentChannel(value: unknown): ReceiptPaymentChannel {
+export function parseReceiptPaymentChannel(
+  value: unknown,
+): ReceiptPaymentChannel {
   const input = controlObject(value, [
     'channelId',
     'payer',
@@ -86,7 +88,7 @@ export function parseSellerReceiptV2(value: unknown): SellerReceiptV2 {
     ...base,
     version: RECEIPT_V2.version,
     pricing,
-    channel: paymentChannel(channel),
+    channel: parseReceiptPaymentChannel(channel),
   };
   channelAmounts(record);
   boundedRecord(record, RECEIPT_V2.sellerRecordBytes);

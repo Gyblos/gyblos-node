@@ -1,5 +1,4 @@
 // install.sh on a terminal finishes onboarding: after installing it runs `gyblos seller register` in the
-// container (which asks for the invite and waits for SOL), then asks before publishing and publishes. A
 // failed or declined step says how to continue; without a terminal, with GYBLOS_GUIDED=0 or with
 // publishing already on it asks nothing. Offline: the fake docker of install-harness.ts, and a file of
 // answers standing in for the terminal.
@@ -47,10 +46,7 @@ void test('on a terminal it registers, then publishes on an empty answer', async
       RECREATE,
     ]);
     assert.match(install.file('config.toml'), /^publish = true$/m);
-    assert.match(
-      result.stdout,
-      /Step 1 of 2: register, with the gyb_ invite code from your invitation/,
-    );
+    assert.match(result.stdout, /Step 1 of 2: register this seller./);
     assert.match(
       result.stdout,
       new RegExp(`The owner ${OWNER} pays about 0\\.01 devnet SOL once`),

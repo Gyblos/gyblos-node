@@ -2,9 +2,11 @@
 
 Gyblos buyers pay sellers on Solana through x402 payment channels. On devnet
 they use Circle devnet USDC, which has no market value. A seller with
-`network = "mainnet"` is accepted for the mainnet pilot, which opens on
-2026-12-09 for approved sellers, with at most 1 USDC per payment channel (see
-[the network facts](configuration.md#network)). A buyer set up with
+`network = "mainnet"` is accepted for the mainnet launch, which opens on
+2026-12-09 with open seller registration. Each payment channel opens with 1
+USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to
+0.01 USDC. Choosing a higher amount is planned. See
+[the network facts](configuration.md#network). A buyer set up with
 `gyblos buyer init --network mainnet` pays on mainnet
 ([buyer-init.md](buyer-init.md#network)); the desktop network switch selects
 mainnet. A free offer needs no payment at all.
@@ -96,13 +98,31 @@ reuses that address for now (`MAINNET_GYBLOS_TREASURY`, see
   `packages/config/src/network.ts`). `install.sh` sets up the seller with that
   mint, and `pnpm buyer:init` sets up the buyer with it. Amounts are atomic
   units of a six-decimal token, so `1000000` is 1 USDC.
-- A seller with `network = "mainnet"` sells mainnet USDC only, at most 1 USDC
-  per channel, for the mainnet pilot; see
+- A seller with `network = "mainnet"` sells mainnet USDC only. See
   [the network facts](configuration.md#network).
 - The lab gates use their own test token instead; see
   [lab/README.md](../lab/README.md).
 - The x402 SDK versions and the local `@x402/svm` patch are pinned in
   `package.json` and `pnpm-workspace.yaml`, which also explains the patch.
+
+## SOL and network fees
+
+Payments are in USDC; Solana fees and rent are paid in SOL of the network:
+
+- The seller owner pays the one-time 8004 registration, about 0.01 SOL, mostly
+  rent ([identity.md](identity.md)).
+- The seller fee payer, once an offer has a price, creates the payment token
+  accounts and pays channel opening, settlement and distribution (see
+  [Seller-sponsored channel transaction limits](#seller-sponsored-channel-transaction-limits)).
+  Fund it with about 0.05 SOL; `gyblos doctor --online` flags less than 0.01
+  SOL.
+- The buyer pays no SOL for free models or for opening and settling a channel.
+  Its wallet pays fees only for transactions it signs alone: withdrawing an
+  unspent deposit (`gyblos buyer withdraw`) and desktop recovery.
+
+The public explanation is the docs-site page
+`apps/docs/content/docs/getting-started/sol-and-fees.mdx`. Sponsoring these fees
+so users need only USDC is planned, not built.
 
 ## Where the code lives
 

@@ -7,9 +7,10 @@ import {
 } from '@gyblos/protocol/constants';
 import { controlHex } from '@gyblos/protocol/control-validation';
 import {
-  sellerReceiptDigest,
-  verifyReceipt,
-  type ReceiptV1,
+  confirmedReceipt,
+  sellerReceiptDigestByVersion,
+  verifyReceiptByVersion,
+  type AnyReceipt,
 } from '@gyblos/protocol/receipt';
 import {
   parseReceiptChannelRequest,
@@ -29,7 +30,7 @@ export interface ReceiptStore {
   load(
     key: ReceiptStoreKey,
     signal: AbortSignal,
-  ): Promise<ReceiptV1 | undefined>;
+  ): Promise<AnyReceipt | undefined>;
   // Atomic compare-and-set: true only for this exact pair (including idempotent repeats), false for conflicts.
   confirm(receipt: ConfirmedReceipt, signal: AbortSignal): Promise<boolean>;
 }
@@ -50,7 +51,7 @@ async function receiptExchange(
   request: ReceiptChannelRequest,
   peer: string,
   signal: AbortSignal,
-): Promise<ReceiptV1> {
+): Promise<AnyReceipt> {
   const confirming = request.method === RECEIPT_CHANNEL_METHODS.CONFIRM;
   const incoming = confirming ? request.params.receipt : undefined;
   if (
@@ -72,7 +73,7 @@ async function receiptExchange(
   const loaded = await options.store.load(key, signal);
   check(signal);
   if (!loaded) throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.NOT_FOUND);
-  const stored = await verifyReceipt(loaded);
+  const stored = await verifyReceiptByVersion(loaded);
   check(signal);
   const record = stored.seller.record;
   if (
@@ -83,16 +84,17 @@ async function receiptExchange(
   )
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.NOT_FOUND);
   if (!incoming) return stored;
-  const verified = await verifyReceipt(incoming);
+  const verified = await verifyReceiptByVersion(incoming);
   check(signal);
   if (
     !verified.buyer ||
-    (await sellerReceiptDigest(verified.seller.record)) !==
-      (await sellerReceiptDigest(record))
+    (await sellerReceiptDigestByVersion(verified.seller.record)) !==
+      (await sellerReceiptDigestByVersion(record))
   )
     throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
   check(signal);
-  const result: ConfirmedReceipt = { ...verified, buyer: verified.buyer };
+  const result = confirmedReceipt(verified);
+  if (!result) throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.BINDING);
   if (stored.buyer) {
     if (canonicalJson(stored.buyer) !== canonicalJson(result.buyer))
       throw new ReceiptChannelError(RECEIPT_CHANNEL_CODES.CONFLICT);

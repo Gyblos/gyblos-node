@@ -1,7 +1,13 @@
 // Fixed wallet IPC handlers authenticate the current window/main frame and arity.
 // Null sessions (smoke) and foreign callers cannot start custody operations.
-import { BACKUP_RESULT } from './backup-flow-model';
+import {
+  BACKUP_RESULT,
+  parseBackupLocationAction,
+  type BackupLocation,
+  type BackupLocationAction,
+} from './backup-flow-model';
 import { WALLET_STATUS, walletSummary } from './model';
+import { privateKeyHandlers } from './private-key-handlers';
 import type { createDesktopWalletSession } from './session';
 import {
   unavailableCollection,
@@ -10,7 +16,13 @@ import {
 
 type WalletHandlerSession = Pick<
   ReturnType<typeof createDesktopWalletSession>,
-  'summary' | 'collection' | 'run' | 'backup' | 'copy' | 'activate'
+  | 'summary'
+  | 'collection'
+  | 'run'
+  | 'backup'
+  | 'copy'
+  | 'activate'
+  | 'privateKey'
 >;
 interface WalletSender {
   sender: unknown;
@@ -21,10 +33,16 @@ interface WalletWindow {
   mainFrame(): unknown;
   destroyed(): boolean;
 }
+interface WalletHostActions {
+  location(action: BackupLocationAction): Promise<BackupLocation>;
+  guide(): Promise<void>;
+  confirmPrivateKey(): Promise<boolean>;
+}
 export function createWalletHandlers(
   session: WalletHandlerSession | null,
   window: WalletWindow,
   writeText: (text: string) => void,
+  host: WalletHostActions,
 ) {
   function accepts(
     event: WalletSender,
@@ -39,6 +57,11 @@ export function createWalletHandlers(
       args.length === count
     );
   }
+  const key = privateKeyHandlers(
+    session,
+    () => host.confirmPrivateKey(),
+    writeText,
+  );
   return {
     activate: async (event: WalletSender, args: readonly unknown[]) => {
       if (!accepts(event, args, 0) || !session) return unavailableCollection();
@@ -61,6 +84,21 @@ export function createWalletHandlers(
       accepts(event, args, 1) && session
         ? session.backup(args[0])
         : Promise.resolve(BACKUP_RESULT.FAILED),
+    location: async (event: WalletSender, args: readonly unknown[]) => {
+      const action = parseBackupLocationAction(args[0]);
+      if (!accepts(event, args, 1) || !action) return null;
+      const value = await host.location(action);
+      return accepts(event, args, 1) ? value : null;
+    },
+    guide: async (event: WalletSender, args: readonly unknown[]) => {
+      if (!accepts(event, args, 0)) return false;
+      await host.guide().catch(() => {});
+      return true;
+    },
+    privateKey: (event: WalletSender, args: readonly unknown[]) =>
+      key.reveal((values, count) => accepts(event, values, count), args),
+    copyPrivateKey: (event: WalletSender, args: readonly unknown[]) =>
+      key.copy((values, count) => accepts(event, values, count), args),
     copy: (event: WalletSender, args: readonly unknown[]) =>
       accepts(event, args, 1) && session
         ? session.copy(args, writeText)

@@ -36,9 +36,14 @@ guide on the Connections screen.
 The desktop app opens on the first-run wallet onboarding until the wallet backup
 is verified or explicitly skipped. The preview skips it unless `onboarding` is
 set: `onboarding=new` starts without a wallet, `existing` with a wallet that has
-no verified backup, and `unavailable` without secure storage. `verify=fail`
-makes the first verify attempt fail. Saving, verifying and restoring are
-synthetic; no file dialog opens.
+no checked recovery file, and `unavailable` without secure storage.
+`verify=fail` makes the first save (its check) or check fail. Saving, checking
+and restoring are synthetic: no file dialog opens, **Change…** switches between
+two synthetic folders, and **Learn more** opens the docs in a new tab.
+
+The onboarding is the shipped two-step gate: **Set up wallet**, then **Save
+recovery file…**, which saves and checks the file in one host call. The ready
+screen shows the host-built label of the saved file.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
 also accepts `eligible`, `expired` and `settled`. **Check status** on the
@@ -147,6 +152,15 @@ combine it with `exhausted=ask` to see the in-chat confirmation instead, or with
 `exhausted=stop` for the short stop message. `review=stop-current-channel` seeds
 the stop fixture on its own. Each setting drives the state, so switching the
 choice in Settings changes the message the turn shows.
+
+Settings -> Wallet renders the shipped "Show private key" section. Its dialog
+shows the warning beside a red "Hold to show key" button: press and hold it for
+1.5 s (pointer, Space or Enter) to reveal a synthetic base58 key (never a real
+wallet key) with Copy and Hide; releasing early reveals nothing, and Hide or
+closing drops the key. Use `private-key=open` to open the dialog; with
+`wallet-state=locked` the row offers "Unlock wallet" and no key is shown. With
+`onboarding=new`, finishing the setup reaches the ready screen, which offers the
+same reveal as an optional "Show private key".
 
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)
 with Inter unless `font` is set. Add `density=comfortable` to compare the

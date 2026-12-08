@@ -1,6 +1,6 @@
 ---
 title: Registra y publica
-description: Registra tu vendedor con tu código de invitación, publica su oferta en el índice de descubrimiento y comprueba el listado.
+description: Registra tu vendedor, publica su oferta en el índice de descubrimiento y comprueba el listado.
 ---
 
 Un vendedor pasa por tres estados: **en marcha** (el nodo vendedor atiende), **registrado** (el índice de
@@ -10,12 +10,9 @@ mismo o para entender qué hacen.
 
 ## Requisitos previos
 
-- Un vendedor en marcha ([Instala un vendedor](/es/sellers/beta-guide)), con las llaves que creó el instalador.
-- Tu código de invitación `gyb_` sin usar.
+- Un vendedor en marcha ([Inicio rápido para vendedores](/es/sellers/beta-guide)), con las llaves que creó el instalador.
 - Unos 0,02 SOL de devnet en la dirección del dueño (`owner`) que muestra `gyblos doctor`. El registro cuesta
-  unos 0,01 SOL una sola vez; consíguelos gratis en [el faucet de devnet](https://faucet.solana.com). No uses
-  fondos ni llaves de mainnet. Un vendedor que Gyblos aprobó para el piloto de mainnet sigue en cambio el
-  [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet).
+  unos 0,01 SOL una sola vez; consíguelos gratis en [el faucet de devnet](https://faucet.solana.com). En mainnet usa SOL real y sigue [Cobra](/es/sellers/get-paid#piloto-de-mainnet).
 
 ## 1. Registra [#registra-la-identidad-en-descubrimiento]
 
@@ -26,22 +23,14 @@ cd ~/gyblos-seller
 docker compose exec seller gyblos seller register
 ```
 
-En un vendedor nativo, ejecuta `gyblos seller register`. El comando te pide el código:
-
-```text
-Invite code (from your Gyblos invitation):
-```
-
-El campo **muestra lo que escribes**: no compartas tu pantalla ni lo grabes, y nunca pongas el código en una
-línea de comandos. Después el comando indica el índice donde se registra y le envía la invitación y tu NodeId
-público.
+En un vendedor nativo, ejecuta `gyblos seller register`. El comando indica el índice donde se registra y le envía solo tu NodeId público.
 
 `Registered: this seller may now publish.` significa que el índice aceptó el registro.
-`Already registered` también es un éxito para la misma invitación y las mismas llaves. Registrarte no cambia
+`Already registered` también es un éxito para las mismas llaves. Registrarte no cambia
 `config.toml` ni publica tu oferta.
 
-<Callout type="warn" title="Comprueba adónde va tu invitación">
-  El comando envía tu invitación a `discovery.url` de `config.toml`, o a
+<Callout type="warn" title="Comprueba dónde te registras">
+  El comando envía tu NodeId público a `discovery.url` de `config.toml`, o a
   `GYBLOS_DISCOVERY_URL` si `seller.env` la define. El valor predeterminado
   depende de `node.network`: `https://discovery.gyblos.com/v1` en devnet y
   `https://discovery-mainnet.gyblos.com/v1` en mainnet. Si cambiaste alguno de
@@ -63,8 +52,7 @@ el registro en el índice por su cuenta:
 
 La estimación no es un precio fijo. Si el coste actualizado sube, el comando se detiene para que lo revises de
 nuevo. Sin una terminal interactiva, el comando no puede pedir tu consentimiento y termina con
-`DISCOVERY_IDENTITY_NOT_REGISTERED`; vuelve a ejecutarlo en una terminal. `GYBLOS_INVITE` puede aportar el
-código de invitación, pero nunca el consentimiento para un envío en cadena.
+`DISCOVERY_IDENTITY_NOT_REGISTERED`; vuelve a ejecutarlo en una terminal. Ninguna variable de entorno puede dar consentimiento para un envío en cadena.
 
 ### Si el registro se interrumpe [#si-el-registro-se-interrumpe]
 
@@ -80,11 +68,10 @@ Vuelve a ejecutar el mismo comando. El vendedor guarda cada intento de registro 
 
 ### Errores de registro
 
-| Código                     | Significado y siguiente paso                                                       |
-| -------------------------- | ---------------------------------------------------------------------------------- |
-| `DISCOVERY_INVITE_INVALID` | El código es incorrecto, ya se usó o venció. Revísalo o pide una invitación nueva. |
-| `DISCOVERY_RATE_LIMITED`   | Demasiados intentos. Espera antes de volver a intentarlo.                          |
-| `DISCOVERY_UNAVAILABLE`    | El índice no pudo completar la solicitud. Inténtalo más tarde.                     |
+| Código                   | Significado y siguiente paso                                   |
+| ------------------------ | -------------------------------------------------------------- |
+| `DISCOVERY_RATE_LIMITED` | Demasiados intentos. Espera antes de volver a intentarlo.      |
+| `DISCOVERY_UNAVAILABLE`  | El índice no pudo completar la solicitud. Inténtalo más tarde. |
 
 Para identidades revocadas y otros códigos, consulta [solución de problemas](/es/help/troubleshooting).
 
@@ -132,7 +119,7 @@ En un vendedor nativo, ejecuta `gyblos seller status --online`. La línea de des
 | `not in the first N sellers of the index` | La búsqueda paró antes; no se sabe si está listado. |
 | `index unreachable`                       | La búsqueda falló; no se sabe si está listado.      |
 
-Durante la beta, el índice solo lista vendedores cuya identidad canjeó una invitación. Cuando el índice
+Cuando el índice
 rechaza tu vendedor, `gyblos seller status` agrega `publishing refused: DISCOVERY_PUBLISH_NOT_ALLOWED` a
 la línea de descubrimiento (desde beta.12; las versiones anteriores no muestran el motivo). El índice
 también rechaza un catálogo con precios de otra red con `DISCOVERY_CATALOG_NETWORK_MISMATCH`; comprueba
@@ -142,7 +129,7 @@ cualquier mint. Si el vendedor sigue
 en `not found in the index` dos minutos después de arrancar, comprueba que `gyblos seller register` mostró
 `Registered` o `Already registered` para esta misma identidad, y ejecútalo de nuevo si no fue así. Si lo
 mostró y el vendedor sigue sin aparecer, pide ayuda en el [Telegram de Gyblos](https://t.me/gyblos) con tu
-NodeId público. Nunca publiques tu código de invitación.
+NodeId público.
 
 El índice recibe tu identidad pública, tu modelo y tu oferta, nunca preguntas. Solo se publican las ofertas que
 el vendedor puede servir. Un listado demuestra que los compradores pueden encontrar tu vendedor, no que una
@@ -152,7 +139,7 @@ solicitud se haya completado.
 
 Ejecuta `sh install.sh unpublish`. Pone `publish = false` y reinicia el vendedor, que sigue en marcha; el índice
 lo retira en unos dos minutos. Detener el vendedor también lo retira en dos minutos. Nunca borres las llaves
-para salir del descubrimiento: un código de invitación usado no puede registrar llaves nuevas.
+para salir del descubrimiento: el registro está ligado a tu NodeId público, y llaves nuevas significan una identidad de vendedor nueva.
 
 ## Siguientes pasos
 

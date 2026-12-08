@@ -48,6 +48,13 @@ export function sessionReceiptPayment(
     },
     amountAtomic: bill.chargedAtomic,
     feeAtomic: String(BigInt(after.feeAtomic) - BigInt(before.feeAtomic)),
+    channel: {
+      channelId: request.channelId,
+      payer: terms.buyer,
+      baseAtomic: base,
+      cumulativeAtomic: bill.cumulativeAtomic,
+      protocolFeeBps: terms.protocolFeeBps,
+    },
   };
 }
 export function sessionReceiptEvidence(

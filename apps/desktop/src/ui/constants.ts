@@ -55,7 +55,10 @@ export const BUTTON_VARIANT = {
   SECONDARY: 'secondary',
   TONAL: 'tonal',
   PRIMARY: 'primary',
+  DANGER: 'danger',
 } as const;
+
+export const PRIVATE_KEY = { HOLD_MS: 1500, COPIED_MS: 1000 } as const;
 
 export const TOOLS = [
   {
@@ -313,7 +316,6 @@ export const ONBOARDING_MARKER = {
 } as const;
 export const ONBOARDING_PROGRESS = {
   NONE: 'none',
-  SAVED: 'saved',
   VERIFIED: 'verified',
   RESTORE: 'restore',
   RESTORED: 'restored',
@@ -322,7 +324,6 @@ export const ONBOARDING_STAGE = {
   SETUP: 'setup',
   LOADING: 'loading',
   BACKUP: 'backup',
-  VERIFY: 'verify',
   DONE: 'done',
   RESTORE: 'restore',
   RESTORED: 'restored',

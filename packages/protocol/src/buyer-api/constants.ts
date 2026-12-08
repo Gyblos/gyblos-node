@@ -15,6 +15,7 @@ export const BUYER_API = {
   AUTO_FIELD: 'gyblos_auto',
   FREE_ONLY_FIELD: 'gyblos_free_only',
   OPENING_INTENT_FIELD: 'gyblos_opening_intent',
+  REPLACEMENT_CONFIRMED_FIELD: 'gyblos_replacement_confirmed',
   SELLER_CHOICE_FIELD: 'gyblos_seller_choice',
   CHAT_PATH: '/v1/gyblos/chat',
   PAYMENT_FIELD: 'gyblos_payment',
@@ -33,7 +34,9 @@ export const BUYER_API = {
   ADDRESS_PATTERN: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
 } as const;
 export const BUYER_SIDECAR = {
-  SET_RENEWAL: 'set-renewal',
+  SET_WHEN_EXHAUSTED: 'set-when-exhausted',
+  CHANNEL_SETTINGS: 'channel-settings',
+  SET_CHANNELS: 'set-channels',
   SET_PAYER: 'set-payer',
   SET_PROMO: 'set-promo',
   PROMO_STATUS: 'promo-status',
@@ -52,6 +55,7 @@ export const BUYER_SIDECAR = {
 } as const;
 export const BUYER_SIDECAR_EXIT = {
   PROMO_NOT_INITIALIZED: 2,
+  OPEN_CHANNEL_DEPOSIT: 3,
 } as const;
 
 export function isBuyerSessionConfigFailure(

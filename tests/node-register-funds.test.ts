@@ -17,7 +17,6 @@ import {
 import { runCli } from '../apps/node/src/cli';
 import { OWNER, withHome, type Home } from './support/status-fixture';
 
-const INVITE = 'gyb_abcdefghijklmnopqrstuvwxyz';
 const NOT_REGISTERED = () =>
   new Response(JSON.stringify({ error: 'IDENTITY_NOT_REGISTERED' }), {
     status: 403,
@@ -44,7 +43,7 @@ async function register(
   let registered = false;
   const waits: [string, bigint][] = [];
   const code = await runCli(['seller', 'register'], {
-    env: { GYBLOS_HOME: home.home, GYBLOS_INVITE: INVITE },
+    env: { GYBLOS_HOME: home.home },
     cwd: home.root,
     stdout: (text) => {
       stdout += text;
@@ -52,7 +51,7 @@ async function register(
     stderr: (text) => {
       stderr += text;
     },
-    prompt: options.terminal ? async () => INVITE : undefined,
+    prompt: options.terminal ? async () => 'yes' : undefined,
     registerIdentity: async () => {
       registered = await options.identity();
       return registered;
@@ -65,7 +64,6 @@ async function register(
     },
     fetch: async () => (registered ? ACTIVE() : NOT_REGISTERED()),
   });
-  assert.equal((stdout + stderr).includes(INVITE), false);
   return { code, stdout, stderr, waits };
 }
 

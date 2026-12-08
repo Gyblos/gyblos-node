@@ -19,10 +19,10 @@ import {
   LOOPBACK_HOSTS,
   PUBLIC_READ_PREFIXES,
   PUBLIC_READ_ROUTES,
-  REDEEM_RESULTS,
   REGISTRATION,
+  REGISTRATION_RESULTS,
   REGISTRATION_STATUS,
-  type RedeemResult,
+  type RegistrationResult,
 } from './constants';
 import { IndexError } from './errors';
 import { githubClaimRoutes } from './github-claim-routes';
@@ -147,7 +147,6 @@ function publishHandler(settings: IndexSettings) {
   };
 }
 
-// Rare and spends an invite or an RPC read: limited like a publish, per IP(/64).
 function registrationHandler(
   settings: IndexSettings,
   registrations: RegistrationStore,
@@ -161,7 +160,7 @@ function registrationHandler(
     const bytes = await context.req.arrayBuffer();
     if (bytes.byteLength > REGISTRATION.maxBodyBytes)
       return rejection(context, INDEX_ERRORS.PAYLOAD_TOO_LARGE);
-    let result: RedeemResult;
+    let result: RegistrationResult;
     try {
       result = await registerSeller(bytes, {
         store: registrations,
@@ -175,7 +174,7 @@ function registrationHandler(
     }
     return context.json(
       { ok: true, status: REGISTRATION_STATUS.ACTIVE },
-      result === REDEEM_RESULTS.REGISTERED
+      result === REGISTRATION_RESULTS.REGISTERED
         ? INDEX_STATUS.CREATED
         : INDEX_STATUS.OK,
     );

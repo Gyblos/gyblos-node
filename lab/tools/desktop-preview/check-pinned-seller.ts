@@ -90,6 +90,7 @@ export async function checkPinnedSeller(
     const {
       depositAtomic: _deposit,
       lifetimeMs: _lifetime,
+      renewalBudgetAtomic: _budget,
       ...previous
     } = result.policy;
     const policy = { ...previous, maxAtomic: '0' };
@@ -208,7 +209,6 @@ export async function checkPinnedSeller(
   for (const observation of [
     { poolLimited: true as const },
     { balanceAtomic: null },
-    { balanceAtomic: '999999' },
   ]) {
     capacity = observation;
     form.requestSubmit();

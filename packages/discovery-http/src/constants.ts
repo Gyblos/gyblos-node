@@ -18,9 +18,6 @@ export const DISCOVERY_ERROR_CODES = {
   CATALOG_ASSET_MISMATCH: 'DISCOVERY_CATALOG_ASSET_MISMATCH',
   STALE_RECORD: 'DISCOVERY_STALE_RECORD',
   PUBLISH_NOT_ALLOWED: 'DISCOVERY_PUBLISH_NOT_ALLOWED',
-  // Registration (POST /registrations): the invite is wrong, spent or expired; the NodeId has no 8004
-  // registration; an operator revoked it; or the index refused the request's shape.
-  INVITE_INVALID: 'DISCOVERY_INVITE_INVALID',
   IDENTITY_NOT_REGISTERED: 'DISCOVERY_IDENTITY_NOT_REGISTERED',
   NODE_REVOKED: 'DISCOVERY_NODE_REVOKED',
   REGISTRATION_REJECTED: 'DISCOVERY_REGISTRATION_REJECTED',
@@ -52,7 +49,6 @@ export const INDEX_WIRE_ERRORS = {
   // The index refuses plain http; reachable only through a loopback http base URL.
   HTTPS_REQUIRED: 'HTTPS_REQUIRED',
   INVALID_REGISTRATION: 'INVALID_REGISTRATION',
-  INVITE_INVALID: 'INVITE_INVALID',
   IDENTITY_NOT_REGISTERED: 'IDENTITY_NOT_REGISTERED',
   NODE_REVOKED: 'NODE_REVOKED',
   INVALID_CLAIM: 'INVALID_CLAIM',
@@ -90,7 +86,6 @@ export const REGISTRATION_ERROR_MAP: ReadonlyMap<string, DiscoveryErrorCode> =
       INDEX_WIRE_ERRORS.INVALID_REGISTRATION,
       DISCOVERY_ERROR_CODES.REGISTRATION_REJECTED,
     ],
-    [INDEX_WIRE_ERRORS.INVITE_INVALID, DISCOVERY_ERROR_CODES.INVITE_INVALID],
     [
       INDEX_WIRE_ERRORS.IDENTITY_NOT_REGISTERED,
       DISCOVERY_ERROR_CODES.IDENTITY_NOT_REGISTERED,
@@ -141,10 +136,7 @@ export const DISCOVERY_PATHS = {
   profile: '/profile',
 } as const;
 
-// A beta invite as `gyblos index:invite` prints it, and a NodeId (lowercase hex of its Ed25519 key);
-// the same shapes the index accepts (apps/discovery-index REGISTRATION).
 export const REGISTRATION_FORMAT = {
-  invite: /^gyb_[a-z2-7]{26}$/,
   nodeId: /^[0-9a-f]{64}$/,
 } as const;
 

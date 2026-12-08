@@ -32,6 +32,7 @@ import {
   type DesktopSellerChoice,
 } from './x402-http';
 import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
+import { channelContinued } from './x402-replacement';
 import {
   buyerReplyMetrics,
   buyerResponseObject as object,
@@ -206,6 +207,7 @@ export class X402Client {
     onDelta?: (text: string) => void,
     choice?: DesktopSellerChoice,
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+    replacementConfirmed = false,
   ) {
     if (this.busy || this.closed || !this.connection)
       return Promise.reject(new Error('Local buyer is unavailable'));
@@ -213,7 +215,7 @@ export class X402Client {
       return Promise.reject(new Error('Message is empty or too large'));
     this.busy = true;
     const connection = this.connection;
-    const controller = new DesktopChatRequest();
+    const controller = new DesktopChatRequest(replacementConfirmed);
     this.controller = controller;
     this.requestId = id;
     const work = this.execute(
@@ -378,7 +380,13 @@ export class X402Client {
           );
     signal.throwIfAborted();
     const metrics = buyerReplyMetrics(reply, policy, responseMs);
-    return { text: reply.text, model: policy.model, summary, metrics };
+    return {
+      text: reply.text,
+      model: policy.model,
+      summary,
+      metrics,
+      ...channelContinued(reply.sessionApproval),
+    };
   }
   async close() {
     this.closed = true;

@@ -191,7 +191,7 @@ for (const example of [
         review,
         ...(proof && { 'status-proof': proof }),
       }).toString();
-      const result = await render(root, url, DESKTOP.MIN_WIDTH, true);
+      const result = await render(root, url, DESKTOP.MIN_WIDTH);
       assert.equal(/data-recovery-passed="([^"]+)"/.exec(result)?.[1], 'yes');
     } finally {
       await rm(root, { recursive: true, force: true });

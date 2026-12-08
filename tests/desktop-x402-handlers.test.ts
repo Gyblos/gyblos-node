@@ -5,6 +5,7 @@ import test from 'node:test';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 
 import { devnetClient } from './support/desktop-network';
 
@@ -74,7 +75,7 @@ void test('buyer startup actions report the buyer startup failure instead of a g
     budget,
     { contents: frame, mainFrame: () => frame, destroyed: () => false },
     async () => {},
-    { start: startup, configure: startup, configureRenewal: startup },
+    { start: startup, configure: startup, configureWhenExhausted: startup },
   );
   const run = (input: Record<string, unknown>) =>
     handle({ sender: frame, senderFrame: frame }, [input]);
@@ -83,9 +84,9 @@ void test('buyer startup actions report the buyer startup failure instead of a g
     { action: X402_ACTION.STATUS },
     { action: X402_ACTION.CONFIGURE_PAID, maxAtomic: '1000000' },
     {
-      action: X402_ACTION.CONFIGURE_RENEWAL,
+      action: X402_ACTION.CONFIGURE_WHEN_EXHAUSTED,
       policyId: 'synthetic-policy',
-      limitAtomic: null,
+      setting: { mode: CHANNEL_WHEN_EXHAUSTED.ASK },
     },
   ]) {
     const result = await run(input);

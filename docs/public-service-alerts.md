@@ -33,8 +33,8 @@ they monitor Cloudflare-hosted services from Cloudflare. The founder chooses
 between **Free (5-minute checks)** and **Solo (60-second checks)**; the interval
 is the only intended difference. In the December 2026 pricing check, Free was $0
 and Solo was about $13/month monthly or $12/month annually for ten monitors;
-verify the current price before purchase. Solo's ten-monitor tier fits the ten
-checks in this table.
+verify the current price before purchase. The table has eleven checks, one more
+than Solo's ten-monitor tier; check the next tier's price before choosing Solo.
 
 Every monitor is an HTTPS keyword monitor using `GET`, follows redirects and
 alerts only after UptimeRobot's second-location confirmation. Use the service's
@@ -53,6 +53,7 @@ labels exactly as the rows name them.
 | 8   | `https://gyblos.com/install.sh`                  | Keyword not exists (alert when missing): `#!/bin/sh`            | The public installer redirect chain reaches a shell script. Do not save the temporary signed GitHub asset URL; keep the monitor on this stable URL. |
 | 9   | `https://explorer.gyblos.com/sellers`            | Keyword exists (alert when present): `Sellers and models as of` | The mainnet explorer sellers page is showing a stale discovery catalog.                                                                             |
 | 10  | `https://explorer.gyblos.com`                    | Keyword exists (alert when present): `Source unavailable`       | The explorer cannot render a source-backed section at all.                                                                                          |
+| 11  | `https://na2.relay.gyblos.tech/healthz`          | Keyword not exists (alert when missing): `"status":"ok"`        | The second relay's HTTPS service and certificate answer.                                                                                            |
 
 Limits:
 
@@ -70,7 +71,7 @@ Limits:
   only. They do not cover devnet catalog staleness or devnet
   `Source unavailable`, and they do not cover the network-status date
   (`Online, offline and not published status as of`).
-- The relay monitor covers only HTTPS `/healthz`. It does not prove that UDP
+- The relay monitors cover only HTTPS `/healthz`. They do not prove that UDP
   7842, QUIC address discovery or relayed traffic work.
 - The installer check intentionally follows redirects. A failure can be in
   `gyblos.com`, `gyblos.tech`, GitHub Releases or the release asset storage.
@@ -219,7 +220,9 @@ before acknowledging or closing anything.
 
 ### Relay health down
 
-1. Confirm `https://na1.relay.gyblos.com/healthz` manually and check the TLS
+1. Confirm the failing relay's `/healthz`
+   (`https://na1.relay.gyblos.com/healthz` or
+   `https://na2.relay.gyblos.tech/healthz`) manually and check the TLS
    certificate error separately from an application error.
 2. Remember the monitor's limit: it does not exercise UDP 7842. A green monitor
    does not prove QUIC relaying, and a red monitor does not prove the UDP

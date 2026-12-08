@@ -52,7 +52,7 @@
       "required": ["network"],
       "properties": {
         "network": {
-          "description": "The Solana network: devnet, or mainnet for the mainnet pilot.",
+          "description": "The Solana network: devnet, or mainnet for the live network.",
           "enum": ["devnet", "mainnet"]
         },
         "data_dir": {
@@ -80,7 +80,7 @@
       "additionalProperties": false,
       "properties": {
         "urls": {
-          "description": "HTTPS relay origins (default https://na1.relay.gyblos.com/).",
+          "description": "HTTPS relay origins (default https://na1.relay.gyblos.com/ and https://na2.relay.gyblos.tech/).",
           "type": "array",
           "minItems": 1,
           "maxItems": 8,

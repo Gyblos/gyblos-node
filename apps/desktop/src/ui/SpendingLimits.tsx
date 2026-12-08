@@ -10,8 +10,8 @@ import { usdcMint } from '../network/model';
 import { x402BudgetInput } from '../x402-model';
 import { ActionButton } from './ActionButton';
 import { AmountField } from './AmountField';
+import { ChannelContinuation } from './ChannelContinuation';
 import { Modal } from './Modal';
-import { RenewalBudget } from './RenewalBudget';
 import { TONE, type Tone } from './status-tone';
 import { Button, IconButton } from './UI';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
@@ -215,10 +215,12 @@ export function SpendingLimits({
   buyer,
   manage,
   onChat,
+  onSettings,
 }: {
   buyer: X402View;
   manage(): void;
   onChat(): void;
+  onSettings(): void;
 }) {
   const { state } = useUsdcApiKeys();
   const [review, setReview] = useState<{
@@ -244,9 +246,7 @@ export function SpendingLimits({
               className="ui-help-text"
               title="Chat and each API key have their own spending limits."
             >
-              {policy?.renewalBudgetAtomic
-                ? money(BigInt(policy.renewalBudgetAtomic)) + ' renewal budget'
-                : 'No shared limit'}
+              No shared limit
             </span>
           </div>
           <SpendingBar segments={segments} total={total} />
@@ -259,11 +259,7 @@ export function SpendingLimits({
         policy={policy}
         open={(amount) => setReview({ policyId: policy?.policyId, amount })}
       />
-      {buyer.state.canConfigureRenewal &&
-        policy?.depositAtomic &&
-        usdcMint(policy.mint) && (
-          <RenewalBudget buyer={buyer} policy={policy} />
-        )}
+      <ChannelContinuation buyer={buyer} onSettings={onSettings} />
       <KeyLimits snapshot={keys} manage={manage} />
       {review && review.policyId === policy?.policyId && (
         <Modal title="Chat budget" close={() => setReview(null)}>

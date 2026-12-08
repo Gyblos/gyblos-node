@@ -3,8 +3,7 @@ title: Identidad y copias de seguridad
 description: Conoce las llaves de tu vendedor, dónde se guardan sus datos, cómo respaldar las llaves y qué puedes compartir para pedir ayuda.
 ---
 
-La identidad de tu vendedor son sus llaves. Si las pierdes, el vendedor obtiene un NodeId nuevo que tu código
-de invitación ya usado no puede registrar, y nadie puede acceder a los USDC de la dirección del dueño anterior.
+La identidad de tu vendedor son sus llaves. Si las pierdes, el vendedor obtiene un NodeId nuevo y una identidad de vendedor nueva, y nadie puede acceder a los USDC de la dirección del dueño anterior.
 El instalador crea las llaves una sola vez; volver a ejecutarlo o actualizar las conserva. `gyblos seller init`
 solo escribe la configuración y nunca crea ni recupera llaves.
 
@@ -50,7 +49,7 @@ pero `docker compose down -v` los borra junto con las llaves. En un vendedor nat
 ## Respalda las llaves [#respalda-las-llaves]
 
 Copia los cuatro archivos de llaves una vez, después de instalar; no cambian nunca. Como mínimo, guarda
-`owner.json` (tus USDC y la inscripción en el registro) y `node.key` (el NodeId que registró tu invitación).
+`owner.json` (tus USDC y la inscripción en el registro) y `node.key` (el NodeId registrado en el índice).
 
 En un vendedor Docker, ejecuta desde `~/gyblos-seller`:
 
@@ -108,7 +107,7 @@ En un vendedor nativo, ejecuta `gyblos seller status` y `gyblos --version`. Si e
 usa `gyblos doctor` y envía el código correspondiente. Lee la salida antes de compartirla, sobre todo si tu
 instalación está personalizada.
 
-Nunca envíes `seller.env`, códigos de invitación, volcados del entorno, la salida de `docker inspect`, archivos
+Nunca envíes `seller.env`, volcados del entorno, la salida de `docker inspect`, archivos
 del rol, recibos, logs completos ni capturas del aviso de registro. Pide ayuda en el
 [Telegram de Gyblos](https://t.me/gyblos).
 
