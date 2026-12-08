@@ -53,6 +53,13 @@ import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog, previewSellerLabel } from './seller-listings';
 import { previewWallet } from './wallet-host';
 
+const previewAgentSettings = {
+  [AGENT_TOOLS.OPENCODE]: '~/.config/opencode/opencode.json',
+  [AGENT_TOOLS.CODEX]: '~/.codex/config.toml',
+  [AGENT_TOOLS.PI]: '~/.pi/agent/models.json',
+  [AGENT_TOOLS.CLAUDE_CODE]: '~/.gyblos/claude-code.json',
+};
+
 export function createPreviewHost(
   search: string,
   agentExamples: AgentExamples,
@@ -372,24 +379,16 @@ export function createPreviewHost(
         setup = { tool, text: agentExamples.usdc[tool], models: [model] };
         if (request.action === USDC_API_ACTION.COPY_AGENT)
           await navigator.clipboard.writeText(setup.text);
-        if (
-          request.action === USDC_API_ACTION.WRITE_AGENT &&
-          tool === AGENT_TOOLS.OPENCODE
-        ) {
-          if (query.get('opencode') === 'error')
+        if (request.action === USDC_API_ACTION.WRITE_AGENT) {
+          if (query.get('connect') === 'error')
             return {
               ...apiState(),
               error:
-                'OpenCode settings could not be updated: opencode.json is not valid JSON. Fix or move the file, then press Connect OpenCode again.',
+                'The settings file could not be updated because it is not valid. Fix or move the file, then press Connect again.',
             };
-          setup = { ...setup, path: '~/.config/opencode/opencode.json' };
+          setup = { ...setup, path: previewAgentSettings[tool] };
           return apiState();
         }
-        if (request.action === USDC_API_ACTION.WRITE_AGENT)
-          return {
-            ...apiState(),
-            error: 'Preview only. Configuration files are not written.',
-          };
       }
       return apiState();
     },

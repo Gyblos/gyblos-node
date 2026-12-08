@@ -30,7 +30,7 @@ import { ScrollTable } from './ScrollTable';
 import { ServiceLogo } from './ServiceLogo';
 import { Dropdown } from './Dropdown';
 import { Badge, Button, IconButton, MenuItem } from './UI';
-import { agentCodeLanguage, AmountEditor, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
+import { agentCodeLanguage, AmountEditor, CODE_LANGUAGE, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
 import { KeyFallback, RevokeConfirmation } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { WorkspaceLayout } from './WorkspaceLayout';
@@ -159,7 +159,14 @@ const TOOL_CHOICES = [
   'other',
 ] as const;
 type KeyView = 'list' | 'detail' | 'revoke' | 'new';
-const PREVIEW_OPENCODE_KEY_FILE = '~/.gyblos/agent-keys/opencode.key';
+const PREVIEW_CLAUDE_COMMAND = 'claude --settings ~/.gyblos/claude-code.json';
+const connectedHint = {
+  [AGENT_TOOLS.OPENCODE]: 'Done. Open OpenCode and choose a Gyblos model with /models.',
+  [AGENT_TOOLS.CODEX]: 'Done. Start Codex with codex --profile gyblos.',
+  [AGENT_TOOLS.PI]: 'Done. Open pi and choose a Gyblos model with /model.',
+  [AGENT_TOOLS.CLAUDE_CODE]:
+    'Done. Start Claude Code with this command. Your usual Claude Code settings stay as they are.',
+};
 // Synthetic setup state: a tool counts as configured once its configuration was copied in this preview.
 export function UsdcApiKeys({
   onPayments,
@@ -181,7 +188,7 @@ export function UsdcApiKeys({
   );
   const [keyCopied, setKeyCopied] = useState(false);
   const [connection, setConnection] = useState<{ path?: string; error?: string }>({});
-  const oneClick = tool === AGENT_TOOLS.OPENCODE;
+  const oneClick = tool !== 'other';
   const key = snapshot?.keys.find((item) => item.id === id);
   const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const guideKey = active.find((item) => item.id === guideId) ?? active[0];
@@ -405,18 +412,25 @@ export function UsdcApiKeys({
                   <li data-done={!!connection.path}>
                     {done(!!connection.path, <PlugsConnected size={14} />)}
                     <div>
-                      <strong>Connect OpenCode</strong>
+                      <strong>{'Connect ' + toolNames[tool]}</strong>
                       <small>
-                        Gyblos adds itself to OpenCode and keeps the key in a
-                        private file that only you can read.
+                        {tool === AGENT_TOOLS.CLAUDE_CODE
+                          ? 'Gyblos saves its own Claude Code settings and keeps the key in a private file that only you can read.'
+                          : 'Gyblos adds itself to ' + toolNames[tool] + ' and keeps the key in a private file that only you can read.'}
                       </small>
-                      {connection.path && (
+                      {connection.path && tool !== 'other' && (
                         <>
-                          <Notice tone={TONE.SUCCESS}>
-                            Done. Open OpenCode and choose a Gyblos model with /models.
-                          </Notice>
+                          <Notice tone={TONE.SUCCESS}>{connectedHint[tool]}</Notice>
+                          {tool === AGENT_TOOLS.CLAUDE_CODE && (
+                            <CodeBlock
+                              language={CODE_LANGUAGE.SHELL}
+                              title="Start Claude Code"
+                              code={PREVIEW_CLAUDE_COMMAND}
+                              onCopy={() => navigator.clipboard.writeText(PREVIEW_CLAUDE_COMMAND)}
+                            />
+                          )}
                           <p className="ui-help-text">
-                            Settings: {connection.path} · Key file: {PREVIEW_OPENCODE_KEY_FILE}
+                            Settings: {connection.path} · Key file: ~/.gyblos/agent-keys/{tool}.key
                           </p>
                         </>
                       )}
@@ -431,7 +445,7 @@ export function UsdcApiKeys({
                             onClick={() => connect(guideKey.id)}
                           >
                             <PlugsConnected size={16} aria-hidden="true" />
-                            {connection.path ? 'Connect again' : 'Connect OpenCode'}
+                            {connection.path ? 'Connect again' : 'Connect ' + toolNames[tool]}
                           </Button>
                         </FormActions>
                       )}
