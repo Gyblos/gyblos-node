@@ -23,6 +23,10 @@ import { desktopAgentFixture } from './support/desktop-agent';
 import { runShellLine } from './support/shell-line';
 
 const POSIX = process.platform !== 'win32';
+const written = (tool: string, path: string) =>
+  tool === AGENT_TOOLS.OPENCODE
+    ? path.replaceAll('\\', '/')
+    : JSON.stringify(path).slice(1, -1);
 const secretOf = async (f: Awaited<ReturnType<typeof desktopAgentFixture>>) => {
   const copied = await f.run(USDC_API_ACTION.COPY_KEY);
   assert.equal(copied.error, null);
@@ -73,7 +77,7 @@ void test('desktop connects each tool with a private key file that no configurat
     const settings = await readFile(result.setup!.path, 'utf8');
     assert.ok(!settings.includes(secret), tool);
     assert.doesNotMatch(settings, /gyb_[A-Za-z0-9_-]{43}|GYBLOS_API_KEY/);
-    assert.ok(settings.includes(keyFile), tool);
+    assert.ok(settings.includes(written(tool, keyFile)), tool);
     const shown = JSON.stringify(result);
     assert.ok(!shown.includes(secret));
     assert.doesNotMatch(shown, /gyb_[A-Za-z0-9_-]{43}/);
@@ -188,7 +192,7 @@ void test('connecting a tool with another key replaces its key file', async (t) 
   ]);
   assert.ok(
     (await readFile(result.setup!.path, 'utf8')).includes(
-      paths.key(AGENT_TOOLS.OPENCODE, other),
+      written(AGENT_TOOLS.OPENCODE, paths.key(AGENT_TOOLS.OPENCODE, other)),
     ),
   );
 });
