@@ -103,6 +103,25 @@ reuses that address for now (`MAINNET_GYBLOS_TREASURY`, see
 - The x402 SDK versions and the local `@x402/svm` patch are pinned in
   `package.json` and `pnpm-workspace.yaml`, which also explains the patch.
 
+## SOL and network fees
+
+Payments are in USDC; Solana fees and rent are paid in SOL of the network:
+
+- The seller owner pays the one-time 8004 registration, about 0.01 SOL, mostly
+  rent ([identity.md](identity.md)).
+- The seller fee payer, once an offer has a price, creates the payment token
+  accounts and pays channel opening, settlement and distribution (see
+  [Seller-sponsored channel transaction limits](#seller-sponsored-channel-transaction-limits)).
+  Fund it with about 0.05 SOL; `gyblos doctor --online` flags less than 0.01
+  SOL.
+- The buyer pays no SOL for free models or for opening and settling a channel.
+  Its wallet pays fees only for transactions it signs alone: withdrawing an
+  unspent deposit (`gyblos buyer withdraw`) and desktop recovery.
+
+The public explanation is the docs-site page
+`apps/docs/content/docs/getting-started/sol-and-fees.mdx`. Sponsoring these fees
+so users need only USDC is planned, not built.
+
 ## Where the code lives
 
 The [package table](architecture.md#packages) owns the details. In short:

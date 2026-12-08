@@ -1,6 +1,12 @@
 {
   "title": "Empieza aquí",
-  "pages": ["[Resumen](/es)", "how-it-works", "beta", "glossary"],
+  "pages": [
+    "[Resumen](/es)",
+    "how-it-works",
+    "beta",
+    "sol-and-fees",
+    "glossary"
+  ],
   "defaultOpen": true,
   "icon": "compass"
 }

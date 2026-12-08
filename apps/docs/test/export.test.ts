@@ -199,6 +199,7 @@ void test('docs export: the sidebar follows the public seller and buyer paths', 
       `/${locale}`,
       `/${locale}/getting-started/how-it-works`,
       `/${locale}/getting-started/beta`,
+      `/${locale}/getting-started/sol-and-fees`,
       `/${locale}/getting-started/glossary`,
       `/${locale}/sellers/beta-guide`,
       `/${locale}/sellers/register-publish`,
@@ -222,7 +223,7 @@ void test('docs export: the sidebar follows the public seller and buyer paths', 
       links[1]?.[2]?.includes(locale === 'es' ? 'Resumen' : 'Overview'),
     );
     assert.ok(
-      links[5]?.[2]?.includes(
+      links[6]?.[2]?.includes(
         locale === 'es' ? 'Inicio rápido para vendedores' : 'Seller quickstart',
       ),
     );
