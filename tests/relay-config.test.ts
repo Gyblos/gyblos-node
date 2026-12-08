@@ -2,9 +2,10 @@
 // Only the native bind-failure probe opens a real endpoint, on an unassigned address;
 // offers use temporary, unfunded synthetic identities.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
+import { IPV6_LOOPBACK, IROH_RELAYS, LOCALHOST } from '@gyblos/config';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 import {
@@ -16,6 +17,7 @@ import {
   RELAY_CONFIGURATION_CODES,
   RELAY_TOKEN_LENGTH,
 } from '@gyblos/transport-iroh/constants';
+import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 
 import { NATIVE_CAPABILITY } from './support/native-runtime';
 import {
@@ -28,6 +30,7 @@ import {
 const OPTIONS = { skip: NATIVE_CAPABILITY.bindingSkip };
 const TOKEN = `${RELAY_TOKEN_SENTINEL}-synthetic-relay-token`;
 const OWNED_RELAY = 'https://na1.relay.gyblos.com/';
+const SECOND_OWNED_RELAY = 'https://na2.relay.gyblos.tech/';
 
 void test(
   'endpoints replace n0 relays with the authenticated Gyblos map after applyN0',
@@ -35,9 +38,13 @@ void test(
   () => {
     const result = endpointProbe({ GYBLOS_RELAY_TOKEN: TOKEN });
     assert.equal(result.error, undefined);
-    assert.deepEqual(result.relays, [
-      { url: OWNED_RELAY, quicPort: 7842, token: 'environment' },
-    ]);
+    assert.deepEqual(
+      result.relays?.sort((left, right) => left.url.localeCompare(right.url)),
+      [
+        { url: OWNED_RELAY, quicPort: 7842, token: 'environment' },
+        { url: SECOND_OWNED_RELAY, quicPort: 7842, token: 'environment' },
+      ],
+    );
     assert.deepEqual(result.events, [
       'builder',
       'n0',
@@ -75,7 +82,8 @@ void test(
     const result = endpointProbe({
       GYBLOS_RELAYS: [
         OWNED_RELAY,
-        'https://NA2.Relay.Gyblos.com',
+        'https://NA2.Relay.Gyblos.tech',
+        'https://na2.relay.gyblos.com/',
         'https://x.relay.gyblos.com/',
         'https://relay.gyblos.com/',
         'https://na1.relay.gyblos.com./',
@@ -92,7 +100,8 @@ void test(
       ),
       {
         [OWNED_RELAY]: 'environment',
-        'https://na2.relay.gyblos.com/': 'environment',
+        [SECOND_OWNED_RELAY]: 'environment',
+        'https://na2.relay.gyblos.com/': 'absent',
         'https://x.relay.gyblos.com/': 'absent',
         'https://relay.gyblos.com/': 'absent',
         'https://na1.relay.gyblos.com./': 'absent',
@@ -146,9 +155,13 @@ void test(
     >[]) {
       const result = endpointProbe(environment);
       assert.equal(result.error, undefined);
-      assert.deepEqual(result.relays, [
-        { url: OWNED_RELAY, quicPort: 7842, token: 'absent' },
-      ]);
+      assert.deepEqual(
+        result.relays?.sort((left, right) => left.url.localeCompare(right.url)),
+        [
+          { url: OWNED_RELAY, quicPort: 7842, token: 'absent' },
+          { url: SECOND_OWNED_RELAY, quicPort: 7842, token: 'absent' },
+        ],
+      );
       assert.ok(result.events.includes('bind'));
     }
   },
@@ -284,3 +297,43 @@ void test(
     ]);
   },
 );
+
+void test('buyers accept a seller on either Gyblos relay by default and only configured relays otherwise', () => {
+  assert.equal(assertConfiguredRelay(OWNED_RELAY, {}), OWNED_RELAY);
+  assert.equal(
+    assertConfiguredRelay('https://na2.relay.gyblos.tech', {}),
+    SECOND_OWNED_RELAY,
+  );
+  for (const unowned of [
+    'https://na2.relay.gyblos.com/',
+    'https://relay.example/',
+  ])
+    assert.throws(
+      () => assertConfiguredRelay(unowned, {}),
+      (error: { code?: string }) =>
+        error.code === RELAY_CONFIGURATION_CODES.UNCONFIGURED,
+    );
+  assert.throws(
+    () =>
+      assertConfiguredRelay(SECOND_OWNED_RELAY, {
+        GYBLOS_RELAYS: OWNED_RELAY,
+      }),
+    (error: { code?: string }) =>
+      error.code === RELAY_CONFIGURATION_CODES.UNCONFIGURED,
+  );
+});
+
+void test('the env example names no relay outside the owned hosts', async () => {
+  const example = await readFile(
+    new URL('../.env.example', import.meta.url),
+    'utf8',
+  );
+  const hosts = [...example.matchAll(/[\w.-]+\.relay\.gyblos\.[a-z]+/g)].map(
+    ([host]) => host,
+  );
+  for (const host of hosts)
+    assert.ok(
+      (IROH_RELAYS.ownedHosts as readonly string[]).includes(host),
+      host,
+    );
+});

@@ -26,6 +26,7 @@ const wallet = {
 const hostActions = {
   location: async () => ({ folder: 'Documents', saved: null }),
   guide: async () => {},
+  confirmPrivateKey: async () => false,
 };
 void test('Settings requests reject extras, unsafe addresses and unbounded credentials', () => {
   assert.equal(
@@ -111,6 +112,10 @@ void test('every wallet handler refuses foreign frames, destroyed windows, wrong
     copy: async () => {
       calls++;
       return true;
+    },
+    privateKey: async () => {
+      calls++;
+      return null;
     },
   };
   const handlers = createWalletHandlers(

@@ -1395,6 +1395,7 @@
   .ui-button:not(
     .ui-icon-button,
     .ui-button--primary,
+    .ui-button--danger,
     [role='switch'],
     [role='tab'],
     [aria-pressed='true'],
@@ -1411,6 +1412,7 @@
   .ui-button:not(
     .ui-icon-button,
     .ui-button--primary,
+    .ui-button--danger,
     [role='switch'],
     [role='tab'],
     .composer .ui-menu-trigger

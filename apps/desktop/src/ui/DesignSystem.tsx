@@ -26,6 +26,7 @@ export function DesignSystem() {
         <div className="ui-inline-actions">
           <Button variant={BUTTON_VARIANT.PRIMARY}>Primary</Button>
           <Button variant={BUTTON_VARIANT.SECONDARY}>Secondary</Button>
+          <Button variant={BUTTON_VARIANT.DANGER}>Delete</Button>
           <Button disabled>Disabled</Button>
           <Badge>Preview</Badge>
         </div>

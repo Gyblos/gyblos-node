@@ -27,6 +27,7 @@ import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
 import { PaymentChannelSettings } from './PaymentChannelSettings';
+import { WalletKeySection } from './PrivateKey';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button, IconButton, PagePanel } from './UI';
@@ -280,6 +281,7 @@ function PolicySettings({ buyer }: { buyer: X402View }) {
           </div>
         </div>
       </Section>
+      <WalletKeySection />
       <PaymentChannelSettings buyer={buyer} />
       <PromoCodeSection />
       <Section title="Developer" icon={<Code size={16} weight="bold" />}>
@@ -322,6 +324,10 @@ function DesignDialog({ font, close }: { font: string; close(): void }) {
               <div>
                 <span>Primary action</span>
                 <Button variant={BUTTON_VARIANT.PRIMARY}>Connect a tool</Button>
+              </div>
+              <div>
+                <span>Destructive action</span>
+                <Button variant={BUTTON_VARIANT.DANGER}>Delete</Button>
               </div>
               <div>
                 <span>Integrated icon</span>

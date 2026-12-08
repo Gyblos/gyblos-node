@@ -57,4 +57,9 @@ export function parseWalletSummary(value: unknown): WalletSummary {
     : failed();
 }
 
-export { WALLET, WALLET_STATUS, WALLET_PROVIDER } from './constants';
+export {
+  WALLET,
+  WALLET_PRIVATE_KEY,
+  WALLET_STATUS,
+  WALLET_PROVIDER,
+} from './constants';

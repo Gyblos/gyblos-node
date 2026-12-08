@@ -31,7 +31,7 @@ html
   .ui-button:not(
     .ui-icon-button,
     .ui-button--primary,
-    .preview-destructive,
+    .ui-button--danger,
     [role='switch'],
     [role='tab'],
     [aria-pressed='true'],
@@ -108,11 +108,6 @@ html .app.desktop-frame .ui-button:focus-visible {
   padding-block: 12px;
   border-bottom: 1px solid var(--line);
 }
-.desktop-frame .content .ui-button.preview-destructive.preview-destructive {
-  background: #ac2335;
-  color: white;
-  border-color: transparent;
-}
 .preview-tool-logo {
   display: grid;
   place-items: center;
@@ -149,9 +144,43 @@ html .app.desktop-frame .ui-table-region .ui-data-table :is(th, td) {
   width: max-content;
   gap: var(--space-1);
 }
-html .app.desktop-frame .content .preview-destructive:hover:not(:disabled) {
-  background: #921b2b;
-  color: white;
+html .app.desktop-frame .ui-button--danger:not(.ui-icon-button) {
+  background: var(--pk-danger);
+  color: var(--bg);
+  border-color: transparent;
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pk-danger), var(--ink) 12%);
+    color: var(--bg);
+  }
+}
+html .app.desktop-frame .ui-hold-wrap {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+html .app.desktop-frame .ui-hold {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  user-select: none;
+  touch-action: none;
+}
+html .app.desktop-frame .ui-hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--bg) 42%, transparent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition-property: transform;
+  transition-timing-function: linear;
+}
+html .app.desktop-frame .ui-hold[data-holding='true'] .ui-hold-fill {
+  transform: scaleX(1);
+}
+html .app.desktop-frame .ui-private-key {
+  display: grid;
+  gap: var(--space-3);
 }
 html .app.desktop-frame {
   --preview-ui-type: 'Gyblos Digits', 'Instrument Sans', system-ui, sans-serif;

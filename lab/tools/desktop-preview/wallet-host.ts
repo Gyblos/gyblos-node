@@ -7,12 +7,17 @@ import {
   WALLET,
   WALLET_STATUS,
 } from '@gyblos/desktop/wallet';
+import { WALLET_PRIVATE_KEY } from '@gyblos/desktop/wallet-constants';
 import {
   WALLET_SETTINGS_ACTION,
   WALLET_SETTINGS_RESULT,
 } from '@gyblos/desktop/wallet-settings-model';
 
-import { PREVIEW_ONBOARDING, PREVIEW_WALLET_STATE } from './constants';
+import {
+  PREVIEW_ONBOARDING,
+  PREVIEW_PRIVATE_KEY,
+  PREVIEW_WALLET_STATE,
+} from './constants';
 
 const clone = <T>(value: T) => structuredClone(value);
 function action(request: unknown) {
@@ -66,6 +71,26 @@ export function previewWallet(query: URLSearchParams, payer: string) {
         wallets = [wallet];
       }
       return collection();
+    },
+    privateKey: async () =>
+      wallet.status === WALLET_STATUS.READY
+        ? {
+            status: WALLET_PRIVATE_KEY.STATUS.SHOWN,
+            key: PREVIEW_PRIVATE_KEY.SYNTHETIC,
+          }
+        : { status: WALLET_PRIVATE_KEY.STATUS.FAILED },
+    copyPrivateKey: async (key: string) => {
+      if (
+        wallet.status !== WALLET_STATUS.READY ||
+        key !== PREVIEW_PRIVATE_KEY.SYNTHETIC
+      )
+        return false;
+      try {
+        await navigator.clipboard.writeText(key);
+        return true;
+      } catch {
+        return false;
+      }
     },
     copyAddress: async () => {
       if (!wallet.address) return false;

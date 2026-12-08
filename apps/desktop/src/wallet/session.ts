@@ -13,6 +13,7 @@ import {
   prepareDesktopWallet,
   readWalletCollection,
 } from './prepare';
+import { exportWalletPrivateKey } from './private-key';
 import type { WalletProtection } from './protection';
 import {
   parseActiveBackupRequest,
@@ -188,6 +189,23 @@ class DesktopWalletSession {
       if (this.current.wallet.status !== WALLET_STATUS.READY) return null;
       try {
         return await this.library.payingKey(address, this.signal);
+      } catch {
+        return null;
+      }
+    });
+  }
+  async privateKey() {
+    await this.pending?.catch(() => {});
+    return this.exclusive(null, null, async () => {
+      const { status, address } = this.current.wallet;
+      if (status !== WALLET_STATUS.READY || !address) return null;
+      try {
+        const pair = await this.library.payingKey(address, this.signal);
+        try {
+          return exportWalletPrivateKey(pair, address);
+        } finally {
+          pair.fill(0);
+        }
       } catch {
         return null;
       }

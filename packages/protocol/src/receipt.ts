@@ -129,19 +129,24 @@ export type ConfirmedReceipt =
   | (ReceiptV1 & { buyer: SignedReceipt<BuyerReceiptV1> })
   | (ReceiptV2 & { buyer: SignedReceipt<BuyerReceiptV2> });
 
-function recordVersion(value: unknown) {
+export function recordVersion(value: unknown) {
   if (!value || typeof value !== 'object') return controlFail();
   return controlObject(value, Object.keys(value)).version;
 }
 
-export function receiptEnvelopeVersion(value: unknown): unknown {
+export function receiptEnvelopeVersion(
+  value: unknown,
+): typeof RECEIPT.version | typeof RECEIPT_V2.version {
   if (!value || typeof value !== 'object') return controlFail();
   const input = controlObject(value, [
     'seller',
     ...(Object.hasOwn(value, 'buyer') ? ['buyer'] : []),
   ]);
   const seller = controlObject(input.seller, ['record', 'signature']);
-  return recordVersion(seller.record);
+  const version = recordVersion(seller.record);
+  if (version !== RECEIPT.version && version !== RECEIPT_V2.version)
+    return controlFail(CONTROL_CODES.POLICY);
+  return version;
 }
 
 export function verifyReceiptByVersion(value: unknown): Promise<AnyReceipt> {
