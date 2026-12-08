@@ -969,22 +969,23 @@ The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
 Migrations, applied in order:
 
-| Migration                     | Change                                                                                   |
-| ----------------------------- | ---------------------------------------------------------------------------------------- |
-| `0001_discovery_index.sql`    | Record tables and their indexes.                                                         |
-| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).               |
-| `0003_registrations.sql`      | Registration tables.                                                                     |
-| `0004_uptime.sql`             | Uptime tables.                                                                           |
-| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).             |
-| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.  |
-| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.      |
-| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                        |
-| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                         |
-| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.          |
-| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history. |
-| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                 |
-| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                |
-| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.   |
+| Migration                     | Change                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| `0001_discovery_index.sql`    | Record tables and their indexes.                                                          |
+| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).                |
+| `0003_registrations.sql`      | Registration tables.                                                                      |
+| `0004_uptime.sql`             | Uptime tables.                                                                            |
+| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).              |
+| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.   |
+| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.       |
+| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                         |
+| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                          |
+| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.           |
+| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history.  |
+| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                  |
+| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                 |
+| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.    |
+| `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply with the open-registration deploy. |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
