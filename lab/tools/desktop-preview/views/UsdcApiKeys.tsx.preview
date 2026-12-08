@@ -25,6 +25,7 @@ import { CopyField, FormActions, FormField, FormInput } from './Form';
 import { StatePanel } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
+import { Notice } from './Notice';
 import { ScrollTable } from './ScrollTable';
 import { ServiceLogo } from './ServiceLogo';
 import { Dropdown } from './Dropdown';
@@ -158,6 +159,7 @@ const TOOL_CHOICES = [
   'other',
 ] as const;
 type KeyView = 'list' | 'detail' | 'revoke' | 'new';
+const PREVIEW_OPENCODE_KEY_FILE = '~/.gyblos/agent-keys/opencode.key';
 // Synthetic setup state: a tool counts as configured once its configuration was copied in this preview.
 export function UsdcApiKeys({
   onPayments,
@@ -178,6 +180,8 @@ export function UsdcApiKeys({
     () => new Set(),
   );
   const [keyCopied, setKeyCopied] = useState(false);
+  const [connection, setConnection] = useState<{ path?: string; error?: string }>({});
+  const oneClick = tool === AGENT_TOOLS.OPENCODE;
   const key = snapshot?.keys.find((item) => item.id === id);
   const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const guideKey = active.find((item) => item.id === guideId) ?? active[0];
@@ -188,6 +192,17 @@ export function UsdcApiKeys({
       void run({ action: USDC_API_ACTION.PREVIEW_AGENT, id: guideKey.id, tool });
   }, [ready, guideKey?.id, tool]);
   useEffect(() => setKeyCopied(false), [guideKey?.id, tool]);
+  useEffect(() => setConnection({}), [tool]);
+  const connect = (keyId: string) =>
+    void run({ action: USDC_API_ACTION.WRITE_AGENT, id: keyId, tool }).then(
+      (result) => {
+        const path = result?.setup?.tool === tool ? result.setup.path : undefined;
+        if (path && !result?.error) {
+          markConfigured(tool);
+          setConnection({ path });
+        } else setConnection({ error: result?.error ?? 'OpenCode could not be connected.' });
+      },
+    );
   const go = (next: KeyView, keyId: string) => {
     setId(keyId);
     setView(next);
@@ -321,7 +336,9 @@ export function UsdcApiKeys({
                   <small>
                     {tool === 'other'
                       ? 'Any tool that speaks OpenAI Chat Completions, Responses or Anthropic Messages.'
-                      : 'Three steps. The key stays on this computer.'}
+                      : oneClick
+                        ? 'Two steps. The key stays on this computer.'
+                        : 'Three steps. The key stays on this computer.'}
                   </small>
                 </div>
               </header>
@@ -384,6 +401,44 @@ export function UsdcApiKeys({
                     )}
                   </div>
                 </li>
+                {oneClick && (
+                  <li data-done={!!connection.path}>
+                    {done(!!connection.path, <PlugsConnected size={14} />)}
+                    <div>
+                      <strong>Connect OpenCode</strong>
+                      <small>
+                        Gyblos adds itself to OpenCode and keeps the key in a
+                        private file that only you can read.
+                      </small>
+                      {connection.path && (
+                        <>
+                          <Notice tone={TONE.SUCCESS}>
+                            Done. Open OpenCode and choose a Gyblos model with /models.
+                          </Notice>
+                          <p className="ui-help-text">
+                            Settings: {connection.path} · Key file: {PREVIEW_OPENCODE_KEY_FILE}
+                          </p>
+                        </>
+                      )}
+                      {connection.error && (
+                        <Notice tone={TONE.DANGER}>{connection.error}</Notice>
+                      )}
+                      {guideKey && (
+                        <FormActions align="start">
+                          <Button
+                            variant={connection.path ? undefined : BUTTON_VARIANT.PRIMARY}
+                            disabled={locked}
+                            onClick={() => connect(guideKey.id)}
+                          >
+                            <PlugsConnected size={16} aria-hidden="true" />
+                            {connection.path ? 'Connect again' : 'Connect OpenCode'}
+                          </Button>
+                        </FormActions>
+                      )}
+                    </div>
+                  </li>
+                )}
+                {!oneClick && (
                 <li data-done={keyCopied}>
                   {done(keyCopied, <Copy size={14} />)}
                   <div>
@@ -396,6 +451,8 @@ export function UsdcApiKeys({
                     {guideKey && secretField(guideKey, 'preview-guide-secret', () => setKeyCopied(true))}
                   </div>
                 </li>
+                )}
+                {!oneClick && (
                 <li data-done={configured.has(tool)}>
                   {done(configured.has(tool), <PlugsConnected size={14} />)}
                   <div>
@@ -449,6 +506,7 @@ export function UsdcApiKeys({
                     )}
                   </div>
                 </li>
+                )}
               </ol>
             </section>
             <section className="ui-section">
@@ -581,7 +639,7 @@ export function UsdcApiKeys({
             )}</MotionPresence>
           </>
         )}
-        {state.error && <p role="alert">{state.error}</p>}
+        {state.error && !connection.error && <p role="alert">{state.error}</p>}
       </div>
     </WorkspaceLayout>
   );

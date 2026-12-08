@@ -372,6 +372,19 @@ export function createPreviewHost(
         setup = { tool, text: agentExamples.usdc[tool], models: [model] };
         if (request.action === USDC_API_ACTION.COPY_AGENT)
           await navigator.clipboard.writeText(setup.text);
+        if (
+          request.action === USDC_API_ACTION.WRITE_AGENT &&
+          tool === AGENT_TOOLS.OPENCODE
+        ) {
+          if (query.get('opencode') === 'error')
+            return {
+              ...apiState(),
+              error:
+                'OpenCode settings could not be updated: opencode.json is not valid JSON. Fix or move the file, then press Connect OpenCode again.',
+            };
+          setup = { ...setup, path: '~/.config/opencode/opencode.json' };
+          return apiState();
+        }
         if (request.action === USDC_API_ACTION.WRITE_AGENT)
           return {
             ...apiState(),
