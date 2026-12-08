@@ -576,3 +576,6 @@ html .app.desktop-frame .pk-toast svg {
     animation: none;
   }
 }
+.desktop-frame .preview-steps .dropdown-copy small {
+  margin-top: 0;
+}
