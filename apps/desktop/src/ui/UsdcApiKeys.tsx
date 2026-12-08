@@ -204,6 +204,10 @@ export function UsdcApiKeys({
   const guideKey = active.find((item) => item.id === guideId) ?? active[0];
   const locked = busy || !!state.error || !!snapshot?.blocked;
   const ready = !!snapshot && !snapshot.blocked && !state.error;
+  const connectLocked =
+    busy ||
+    !!snapshot?.blocked ||
+    (!!state.error && state.error !== connection.error);
   useEffect(() => setConfigured(new Set()), [state.policyId, guideKey?.id]);
   useEffect(() => setConnection({}), [tool, state.policyId, guideKey?.id]);
   const go = (next: KeyView, keyId: string) => {
@@ -469,7 +473,7 @@ export function UsdcApiKeys({
                                 ? undefined
                                 : BUTTON_VARIANT.PRIMARY
                             }
-                            disabled={locked}
+                            disabled={connectLocked}
                             onClick={() => connect(guideKey.id, agent)}
                           >
                             <PlugsConnected size={16} aria-hidden="true" />

@@ -234,6 +234,14 @@ void test('key setup uses the selected key and connects each coding tool in one 
     /<Notice tone=\{TONE.DANGER\}>\{connection.error\}<\/Notice>/,
   );
   assert.doesNotMatch(keys, /GYBLOS_API_KEY|KeyConfiguration/);
+  assert.match(
+    keys,
+    /const connectLocked =\s+busy \|\|\s+!!snapshot\?\.blocked \|\|\s+\(!!state\.error && state\.error !== connection\.error\);/,
+  );
+  assert.match(
+    keys,
+    /disabled=\{connectLocked\}\s+onClick=\{\(\) => connect\(guideKey\.id, agent\)\}/,
+  );
 });
 
 void test('connection step text rules do not reach text inside a step menu', async () => {

@@ -185,6 +185,7 @@ export function UsdcApiKeys({
   const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const guideKey = active.find((item) => item.id === guideId) ?? active[0];
   const locked = busy || !!state.error || !!snapshot?.blocked;
+  const connectLocked = busy || !!snapshot?.blocked || (!!state.error && state.error !== connection.error);
   useEffect(() => setKeyCopied(false), [guideKey?.id, tool]);
   useEffect(() => setConnection({}), [tool]);
   const connect = (keyId: string) =>
@@ -427,7 +428,7 @@ export function UsdcApiKeys({
                         <FormActions align="start">
                           <Button
                             variant={connection.path ? undefined : BUTTON_VARIANT.PRIMARY}
-                            disabled={locked}
+                            disabled={connectLocked}
                             onClick={() => connect(guideKey.id)}
                           >
                             <PlugsConnected size={16} aria-hidden="true" />
