@@ -940,7 +940,8 @@ html body .desktop-frame dialog.modal[data-origin='right'] {
   font-weight: 600;
   line-height: 24px;
 }
-.desktop-frame .preview-steps li > div > small {
+.desktop-frame .preview-steps li > div > small,
+.desktop-frame .preview-steps .ui-field > small {
   margin-top: -8px;
   color: var(--muted);
   font-size: 13px;
@@ -2936,6 +2937,7 @@ html[data-density='compact']
   .app.desktop-frame
   :is(
     .preview-steps li > div > small,
+    .preview-steps .ui-field > small,
     .preview-tool-guide > header small,
     .content .preview-settings-rows small,
     .content .preview-metric-detail,

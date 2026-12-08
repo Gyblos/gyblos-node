@@ -243,7 +243,11 @@ void test('connection step text rules do not reach text inside a step menu', asy
   assert.doesNotMatch(css, /\.preview-steps (strong|small)[ ,{)]/);
   assert.match(
     css,
-    /\.desktop-frame \.preview-steps li > div > small \{ margin-top: -8px;/,
+    /\.desktop-frame \.preview-steps li > div > small, \.desktop-frame \.preview-steps \.ui-field > small \{ margin-top: -8px;/,
+  );
+  assert.match(
+    css,
+    /:is\( \.preview-steps li > div > small, \.preview-steps \.ui-field > small,/,
   );
   assert.doesNotMatch(
     await readFile('lab/tools/desktop-preview/preview.css', 'utf8'),
