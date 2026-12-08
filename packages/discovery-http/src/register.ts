@@ -1,6 +1,3 @@
-// Trades a one-use beta invite for permission to publish: POST /registrations with the invite and the
-// seller's NodeId. The index reads the NodeId's 8004 registration on chain itself; this client sends
-// nothing else and never echoes the invite in an error.
 import {
   DISCOVERY_ERROR_CODES,
   DISCOVERY_LIMITS,
@@ -28,7 +25,6 @@ import {
 
 export interface RegisterSellerInput {
   baseUrl: string;
-  invite: string;
   nodeId: string;
   fetch: DiscoveryFetch;
   timeoutMs?: number;
@@ -92,8 +88,6 @@ export async function registerSeller(
   if (
     !input ||
     typeof input !== 'object' ||
-    typeof input.invite !== 'string' ||
-    !REGISTRATION_FORMAT.invite.test(input.invite) ||
     typeof input.nodeId !== 'string' ||
     !REGISTRATION_FORMAT.nodeId.test(input.nodeId)
   )
@@ -108,7 +102,7 @@ export async function registerSeller(
         accept: 'application/json',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ invite: input.invite, nodeId: input.nodeId }),
+      body: JSON.stringify({ nodeId: input.nodeId }),
     },
     fetch: input.fetch,
     timeoutMs: timeoutOf(input.timeoutMs),

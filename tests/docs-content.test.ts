@@ -1,13 +1,9 @@
-// Owns the docs site content contract (apps/docs): every page and sidebar file exists in English and
-// Spanish, each language links only to its own pages, no page carries an invite or a relay token, and the
-// output the seller guide tells sellers to look for is still printed by the code. Offline; reads files.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
-import { REGISTRATION } from '@gyblos/discovery-index/constants';
 import { STATUS_RESULTS } from '@gyblos/node-app/constants';
 import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -16,8 +12,7 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 const ROOT = join(import.meta.dirname, '..');
 const CONTENT = join(ROOT, 'apps/docs/content/docs');
 const SPANISH = /\.es\.(mdx|json)$/;
-// The invite format without its anchors, so it matches anywhere in a page.
-const INVITE = new RegExp(REGISTRATION.invite.source.slice(1, -1));
+const LEGACY_CODE = /gyb_[a-z2-7]{26}/;
 const RELAY_TOKEN = /GYBLOS_RELAY_TOKEN=\S/;
 // Site links in MDX: href="/…" in components and ](/…) in Markdown.
 const SITE_LINK = /(?:href="|\]\()\/([^"/)]*)/g;
@@ -29,7 +24,6 @@ const QUOTED_OUTPUT = [
   ['Docker is not installed', 'install.sh'],
   ['Docker Compose v2 is missing', 'install.sh'],
   ['is too old', 'install.sh'],
-  ['GYBLOS_RELAY_TOKEN holds the gyb_ invite code', 'install.sh'],
   ['GYBLOS_RELAY_TOKEN has characters', 'install.sh'],
   ['Ollama did not start', 'install.sh'],
   ['gyblos install:', 'install.sh'],
@@ -53,7 +47,6 @@ const QUOTED_OUTPUT = [
   ],
   ['listed in the index', 'apps/node/src/cli-status.ts'],
   ['SELLER_RELAY_OFFLINE', 'packages/node/src/constants.ts'],
-  ['DISCOVERY_INVITE_INVALID', 'packages/discovery-http/src/constants.ts'],
   [
     'DISCOVERY_IDENTITY_NOT_REGISTERED',
     'packages/discovery-http/src/constants.ts',
@@ -80,8 +73,8 @@ const inLiteral = (code: string, text: string) =>
   new RegExp(`(['"\`])[^'"\`\\n]*${escape(text)}`).test(code);
 
 const MAINNET_AUDIT_WARNING = {
-  en: 'Gyblos has not had an independent security audit. The pilot limits what is at risk: approved sellers only, and at most 1 USDC per payment channel.',
-  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. El piloto limita lo que está en riesgo: solo vendedores aprobados y como máximo 1 USDC por canal de pago.',
+  en: 'Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to a 1 USDC deposit, the most a channel holds; buyers can lower it to 0.01 USDC.',
+  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago usan un depósito de 1 USDC por defecto, el máximo que guarda un canal; el comprador puede bajarlo hasta 0.01 USDC.',
 } as const;
 const MAINNET_WALLET_WARNING = {
   en: 'Keep only what you need in a mainnet wallet.',
@@ -118,10 +111,10 @@ void test('docs: each language links only to pages in the same language', async 
   }
 });
 
-void test('docs: no page carries an invite or a relay token', async () => {
+void test('docs: no page carries a legacy code or a relay token', async () => {
   for (const path of await files(CONTENT)) {
     const text = await readFile(path, 'utf8');
-    assert.doesNotMatch(text, INVITE, path);
+    assert.doesNotMatch(text, LEGACY_CODE, path);
     assert.doesNotMatch(text, RELAY_TOKEN, path);
   }
 });
@@ -285,7 +278,7 @@ void test('the coding agent guide states the context fallback and paid answer bo
   );
 });
 
-void test('docs: mainnet pilot pages state the audit and risk limits in both languages', async () => {
+void test('docs: mainnet pages state the audit warning in both languages', async () => {
   for (const [name, locale] of MAINNET_AUDIT_PAGES) {
     const text = await readFile(join(CONTENT, name), 'utf8');
     assert.ok(
@@ -299,17 +292,17 @@ void test('docs: mainnet pilot pages state the audit and risk limits in both lan
   }
 });
 
-void test('docs: the security policy describes the unaudited mainnet pilot and key limits', async () => {
+void test('docs: the security policy describes the unaudited mainnet launch and key care', async () => {
   const text = (await read('SECURITY.md')).replace(/\s+/g, ' ');
   assert.doesNotMatch(text, /devnet-only/);
   assert.ok(text.includes('has not completed an independent security audit'));
   assert.ok(text.includes('real USDC and real SOL'));
-  assert.ok(text.includes('approved sellers'));
+  assert.ok(text.includes('open seller registration'));
   assert.ok(text.includes('at most 1 USDC per payment channel'));
   assert.ok(text.includes('keys must be unique and minimally funded'));
 });
 
-void test('docs: known limitations match the implemented mainnet pilot', async () => {
+void test('docs: known limitations match the implemented mainnet launch', async () => {
   const text = (await read('docs/limitations.md')).replace(/\s+/g, ' ');
   assert.ok(!text.includes('Mainnet buyers in the desktop app'));
   assert.ok(
@@ -340,7 +333,7 @@ void test('docs: seller registration follows the configured network in both lang
   );
 });
 
-void test('docs: mainnet buyer and pilot wording no longer implies devnet only', async () => {
+void test('docs: mainnet buyer wording no longer implies devnet only', async () => {
   const payments = (await read('docs/payments.md')).replace(/\s+/g, ' ');
   const configuration = (await read('docs/configuration.md')).replace(
     /\s+/g,
@@ -362,12 +355,12 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
   assert.ok(!howItWorksEs.includes('todos los pagos usan **USDC de devnet**'));
   assert.ok(
     howItWorks.includes(
-      'The [mainnet pilot](/en/sellers/get-paid#mainnet-pilot) uses real USDC.',
+      'The [mainnet](/en/sellers/get-paid#mainnet-pilot) uses real USDC.',
     ),
   );
   assert.ok(
     howItWorksEs.includes(
-      'El [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real.',
+      'El [mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real.',
     ),
   );
   assert.ok(howItWorks.includes('8004 agent registry** on Solana,'));
@@ -389,8 +382,8 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
     ).replace(/\s+/g, ' ');
     assert.ok(glossary.includes(text), name);
   }
-  const readme = (await read('README.md')).replace(/\s+/g, ' ');
-  assert.ok(readme.includes('mainnet pilot'));
+  const readme = (await read('README.md')).replace(/\s+/g, ' ').toLowerCase();
+  assert.ok(readme.includes('mainnet'));
   assert.ok(readme.includes('unique, minimally funded keys'));
   const limitations = (await read('docs/limitations.md')).replace(/\s+/g, ' ');
   assert.ok(
@@ -402,8 +395,8 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
     /\s+/g,
     ' ',
   );
-  assert.ok(sessions.includes('mainnet pilot'));
-  assert.ok(sessions.includes('at most 1 USDC per channel'));
+  assert.ok(sessions.includes('mainnet'));
+  assert.ok(sessions.includes('1 USDC'));
 
   assert.ok(
     configuration.includes(
@@ -455,12 +448,12 @@ void test('docs: mainnet buyer and pilot wording no longer implies devnet only',
   ).replace(/\s+/g, ' ');
   assert.ok(
     privacy.includes(
-      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a pilot seller) they are public mainnet transactions that move real USDC and SOL.",
+      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a mainnet seller) they are public mainnet transactions that move real USDC and SOL.",
     ),
   );
   assert.ok(
     privacyEs.includes(
-      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor del piloto) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
+      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
     ),
   );
 });

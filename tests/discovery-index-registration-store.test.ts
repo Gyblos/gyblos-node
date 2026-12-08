@@ -1,6 +1,3 @@
-// Owns the enrollment store's own guarantees (an invite spent once, never after expiry, never on a
-// revoked NodeId, even past the route's checks) and the Worker's RPC wiring for registrations (manual
-// redirects for Workers, a refused RPC URL leaving the route at 503). Offline.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -19,46 +16,27 @@ import {
 } from './support/registration-fixture';
 
 for (const kind of STORE_KINDS)
-  void test(`registration store (${kind}): redeem itself spends an invite once and never after expiry`, async (context) => {
-    // Called directly, as a request racing past the route's inviteState check would.
+  void test(`registration store (${kind}): admit is idempotent and a revoked NodeId stays revoked`, async (context) => {
     const harness = await enrollmentHarness(kind);
     if (!harness) return context.skip('node:sqlite unavailable');
-    const { inviteHash } =
-      await import('@gyblos/discovery-index/registrations');
     const store = harness.registrations;
-    const now = harness.clock.now;
-    const hash = await inviteHash(
-      await harness.invite('seller@example.com', 1000),
-    );
-    const redemption = (nodeId: string, at = now) => ({
-      inviteHash: hash,
+    const admission = (nodeId: string) => ({
       nodeId,
       owner: CHAIN_OWNER,
       asset: ASSET,
       country: null,
-      now: at,
+      now: harness.clock.now,
     });
-    const late = indexNode().nodeId;
-    assert.equal(
-      await store.redeem(redemption(late, now + 1000)),
-      'invite-invalid',
-    );
-    assert.equal(await store.active(late), false);
     const first = indexNode().nodeId;
-    assert.equal(await store.redeem(redemption(first)), 'registered');
-    const second = indexNode().nodeId;
-    assert.equal(await store.redeem(redemption(second)), 'invite-invalid');
-    assert.equal(await store.active(second), false);
+    assert.equal(await store.status(first), null);
+    assert.equal(await store.admit(admission(first)), 'registered');
+    assert.equal(await store.admit(admission(first)), 'already-active');
     assert.equal(await store.active(first), true);
-    // A revoked NodeId spends no invite and stays revoked.
+    assert.equal(await store.status(first), REGISTRATION_STATUS.ACTIVE);
     harness.setStatus(first, REGISTRATION_STATUS.REVOKED);
-    const fresh = await inviteHash(await harness.invite());
-    assert.equal(
-      await store.redeem({ ...redemption(first), inviteHash: fresh }),
-      'revoked',
-    );
+    assert.equal(await store.admit(admission(first)), 'revoked');
     assert.equal(await store.active(first), false);
-    assert.equal(await store.inviteState(fresh, second, now), 'usable');
+    assert.equal(await store.status(first), REGISTRATION_STATUS.REVOKED);
   });
 
 void test('the Worker maps the RPC secret and asks for manual redirects, which Workers supports', async () => {
@@ -92,10 +70,7 @@ void test('the Worker maps the RPC secret and asks for manual redirects, which W
     new Request(`${INDEX_ORIGIN}/v1/registrations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        invite: `gyb_${'a'.repeat(26)}`,
-        nodeId: 'ab'.repeat(32),
-      }),
+      body: JSON.stringify({ nodeId: 'ab'.repeat(32) }),
     }),
     {
       DISCOVERY_DB: db,

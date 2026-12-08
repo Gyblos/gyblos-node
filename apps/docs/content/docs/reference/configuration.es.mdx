@@ -51,7 +51,7 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 ## Reglas del archivo [#formato-y-valores-predeterminados]
 
 - `version = 1` y `[node] network` son obligatorios. Usa `"devnet"`. `"mainnet"` se acepta para el
-  [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet), que abre el 2026-12-09 para vendedores aprobados, con como máximo 1 USDC por canal de pago.
+  [mainnet](/es/sellers/get-paid#piloto-de-mainnet), con registro abierto de vendedores y como máximo 1 USDC por canal de pago.
 - Las claves desconocidas fallan. El archivo puede medir como máximo 64 KiB.
 - Las cantidades son enteros TOML, no decimales ni números entre comillas.
 
@@ -186,7 +186,6 @@ host no llega al contenedor. El servicio nativo también lee solo su `seller.env
 | `GYBLOS_OBSERVATIONS`       | `off` deja de subir observaciones de telemetría; los recibos se siguen subiendo                                                                                                    |
 | `GYBLOS_COLLECTOR_URL`      | Otro recolector de métricas (HTTPS, o HTTP en loopback); cualquier otro valor desactiva la subida                                                                                  |
 | `GYBLOS_UPDATE_CHECK`       | `0` impide que `gyblos seller status` busque una versión más nueva                                                                                                                 |
-| `GYBLOS_INVITE`             | El código de invitación para `gyblos seller register`; nunca lo pongas en TOML ni en el historial                                                                                  |
 | `GYBLOS_BUYER_RELAY_ONLY`   | Un ajuste del comprador; el vendedor lo ignora                                                                                                                                     |
 | `GYBLOS_RPC_URL`            | El vendedor en marcha lo ignora, porque su archivo de rol fija el RPC; lo leen la primera ejecución del instalador y [`gyblos seller rpc set`](/es/sellers/beta-guide#cambiar-rpc) |
 

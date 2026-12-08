@@ -128,9 +128,9 @@ para ellos y las escrituras rechazadas. `FULL` significa que no se pueden guarda
 se suban algunos. En una versión publicada, status también avisa cuando hay una versión más nueva (consulta
 [Datos y privacidad](/es/reference/data-and-privacy#búsqueda-de-actualizaciones)).
 
-`seller register` lee el código de invitación desde una terminal interactiva o desde `GYBLOS_INVITE`, nunca
-desde un argumento de la línea de comandos. Pregunta antes de firmar y enviar un registro que cuesta SOL en la red configurada del vendedor, y no cambia `config.toml` ni publica. Lee [Registra y publica](/es/sellers/register-publish)
-antes de ejecutarlo.
+`seller register` envía al índice de descubrimiento solo el NodeId público y, cuando el vendedor aún no
+está en el registro 8004, envía un registro que cuesta SOL en la red configurada del vendedor. No cambia
+`config.toml` ni publica. Lee [Registra y publica](/es/sellers/register-publish) antes de ejecutarlo.
 
 `seller rpc` muestra el origen del RPC de Solana que usa el vendedor. `seller rpc set` pide la URL en una
 terminal interactiva (un script sin terminal usa `GYBLOS_RPC_URL`), nunca la recibe como argumento, la guarda solo después de que
@@ -287,7 +287,7 @@ En Windows, ejecuta los mismos subcomandos con
 
 Ambos instaladores aceptan la red como opción (por defecto devnet): `sh install.sh --network mainnet` en macOS
 y Linux, `install.ps1 -Network mainnet` en Windows; mira el
-[piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet).
+[mainnet](/es/sellers/get-paid#piloto-de-mainnet).
 
 El instalador lee estas variables opcionales:
 

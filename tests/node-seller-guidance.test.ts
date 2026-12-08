@@ -1,7 +1,3 @@
-// Owns the seller's next-step guidance: `gyblos seller status` names the next onboarding step while the
-// seller runs (register, publish, confirm the listing) in the command form for a host or the installer's
-// container, and `gyblos seller register` explains a declined confirmation, an empty invite and missing
-// SOL with the owner to fund. Offline; the index and the on-chain registration are faked.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -34,7 +30,6 @@ import {
 } from './support/status-fixture';
 
 const PUBLISH = `version = 1\n[node]\nnetwork = "devnet"\n[discovery]\npublish = true\nurl = "${DISCOVERY_BASE}"\n`;
-const INVITE = 'gyb_abcdefghijklmnopqrstuvwxyz';
 
 void test('seller status names the next onboarding step only while the seller runs', () =>
   withHome(async (home) => {
@@ -46,7 +41,7 @@ void test('seller status names the next onboarding step only while the seller ru
     assert.match(
       off.stdout,
       new RegExp(
-        `^Next: publish: set publish = true .*sh install\\.sh publish.*GYBLOS_DIR.*\\. If this seller is not registered yet, first run \`pnpm gyblos seller register\` with your gyb_ invite code \\(the owner ${OWNER} pays about 0\\.01 devnet SOL once; https://faucet\\.solana\\.com, choose devnet\\)\\.$`,
+        `^Next: publish: set publish = true .*sh install\\.sh publish.*GYBLOS_DIR.*\\. If this seller is not registered yet, first run \`pnpm gyblos seller register\` \\(the owner ${OWNER} pays about 0\\.01 devnet SOL once; https://faucet\\.solana\\.com, choose devnet\\)\\.$`,
         'm',
       ),
     );
@@ -80,7 +75,7 @@ void test('seller status on mainnet names the registration SOL without devnet or
     assert.match(
       off.stdout,
       new RegExp(
-        `^Next: publish: .* first run \`pnpm gyblos seller register\` with your gyb_ invite code \\(the owner ${OWNER} pays about 0\\.01 SOL once\\)\\.$`,
+        `^Next: publish: .* first run \`pnpm gyblos seller register\` \\(the owner ${OWNER} pays about 0\\.01 SOL once\\)\\.$`,
         'm',
       ),
     );
@@ -158,7 +153,6 @@ async function register(
         headers: { 'content-type': 'application/json' },
       }),
   });
-  assert.equal((stdout + stderr).includes(INVITE), false);
   return { code, stdout, stderr };
 }
 
@@ -169,7 +163,6 @@ void test('seller register accepts y or yes and says a declined registration sig
     for (const answer of ['', 'n', 'no', 'ye', 'yes please', 'si'])
       assert.equal(approves(answer), false, answer);
     const declined = await register(home, {
-      env: { GYBLOS_INVITE: INVITE },
       registerIdentity: async () => {
         throw new RegistrationDeclined();
       },
@@ -178,22 +171,6 @@ void test('seller register accepts y or yes and says a declined registration sig
     assert.match(
       declined.stderr,
       /^REGISTER_CANCELLED: nothing was signed or sent; run this again and answer yes to register$/m,
-    );
-  }));
-
-void test('seller register tells an empty invite apart from a missing one', () =>
-  withHome(async (home) => {
-    const typed = await register(home, { prompt: async () => '  \n' });
-    assert.match(
-      typed.stderr,
-      /^REGISTER_NO_INVITE: no invite code was entered; paste the gyb_ code/m,
-    );
-    const empty = await register(home, { env: { GYBLOS_INVITE: ' ' } });
-    assert.match(empty.stderr, /^REGISTER_NO_INVITE: GYBLOS_INVITE is empty/m);
-    const none = await register(home, {});
-    assert.match(
-      none.stderr,
-      /^REGISTER_NO_INVITE: set GYBLOS_INVITE, or run this on a terminal/m,
     );
   }));
 
@@ -210,7 +187,6 @@ void test('seller register names the owner to fund and the devnet faucet when SO
       ],
     ] as const) {
       const result = await register(home, {
-        env: { GYBLOS_INVITE: INVITE },
         registerIdentity: async () => {
           throw new NodeError(code, {
             missingLamports: 1000000n,

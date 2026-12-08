@@ -52,7 +52,7 @@
       "required": ["network"],
       "properties": {
         "network": {
-          "description": "The Solana network: devnet, or mainnet for the mainnet pilot.",
+          "description": "The Solana network: devnet, or mainnet for the live network.",
           "enum": ["devnet", "mainnet"]
         },
         "data_dir": {

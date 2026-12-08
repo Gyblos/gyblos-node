@@ -4,8 +4,7 @@ This page is the complete reference for `config.toml`: every section, key,
 default, environment override and issue code, as
 `packages/node/src/node-config*.ts` parses them. The public
 [configuration reference](https://docs.gyblos.com/en/reference/configuration) is
-the operator subset for the Docker seller; start there if you run an invited
-seller.
+the operator subset for the Docker seller; start there if you run a seller.
 
 The seller node reads the file at startup ([Seller startup](#seller-startup)).
 `gyblos seller init` writes a starting file with one free offer
@@ -504,12 +503,13 @@ devnet. The payment-channel program's own treasury, which receives escrow
 surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
 `x402-upto-metered`).
 
-`network = "mainnet"` is for the mainnet pilot, which opens on 2026-12-09 for
-approved sellers. On mainnet:
+`network = "mainnet"` is for the mainnet launch, which opens on 2026-12-09 for
+open seller registration. On mainnet:
 
 - A payment channel holds at most 1 USDC (`MAINNET_PILOT_MAX_USDC_ATOMIC`), in
-  mainnet USDC only. Buyer and seller each refuse other terms when the session
-  is created.
+  mainnet USDC only; 1 USDC is the default deposit and a buyer can lower it to
+  0.01 USDC. Buyer and seller each refuse other terms when the session is
+  created.
 - The seller is set up with the mainnet USDC mint in a new home, with new keys
   (`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`;
   setup never changes the mint of an existing role), and an RPC that serves

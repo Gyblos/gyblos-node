@@ -90,10 +90,7 @@ async function setup(
       }),
     );
   const registered = async (node: IndexNode) => {
-    const response = await harness.register({
-      invite: await harness.invite(),
-      nodeId: node.nodeId,
-    });
+    const response = await harness.register({ nodeId: node.nodeId });
     assert.equal(response.status, 201);
   };
   const network = (query = '') =>

@@ -227,10 +227,8 @@ export const SELLER_ROLE_ERRORS = {
 export type SellerRoleErrorCode =
   (typeof SELLER_ROLE_ERRORS)[keyof typeof SELLER_ROLE_ERRORS];
 
-// `gyblos seller register`: the index call's deadline, where the invite comes from and its own codes.
 export const REGISTER = {
   timeoutMs: 15_000,
-  inviteEnv: 'GYBLOS_INVITE',
   lamportsPerSol: 1_000_000_000n,
   solDecimals: 9,
   // What to wait for when the registration cannot be estimated without SOL: 0.02, which covers the
@@ -241,8 +239,6 @@ export const REGISTER = {
 } as const;
 
 export const REGISTER_ERRORS = {
-  NO_INVITE: 'REGISTER_NO_INVITE',
-  INVITE_FORMAT: 'REGISTER_INVITE_FORMAT',
   CONFIG_INVALID: 'REGISTER_CONFIG_INVALID',
   IDENTITY_UNAVAILABLE: 'REGISTER_IDENTITY_UNAVAILABLE',
   CANCELLED: 'REGISTER_CANCELLED',

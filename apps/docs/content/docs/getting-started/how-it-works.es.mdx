@@ -29,7 +29,7 @@ El **índice de descubrimiento** lista a los vendedores y sus ofertas. Cada red 
 estados:
 
 1. **En marcha**: el nodo vendedor funciona. Todavía nadie puede encontrarlo.
-2. **Registrado**: un código de invitación admitió esta identidad en el índice. Ya puede publicar.
+2. **Registrado**: el índice aceptó esta identidad tras comprobar su registro 8004 en cadena. Ya puede publicar.
 3. **Listado**: el vendedor publicó sus ofertas listas y una consulta al índice lo encuentra.
 
 `gyblos seller status --online` informa del estado del servicio, por ejemplo `RUNNING`, y de si una
@@ -67,7 +67,7 @@ configuración del comprador fija un **tope** (ceiling): nunca autoriza más que
    modelo, los tokens y los tiempos, sin el mensaje ni la respuesta. Una solicitud con precio suelta, sin
    sesión, no genera recibo.
 
-En devnet, los pagos usan **USDC de devnet**, que no tiene valor de mercado. El [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real. Una **sesión de
+En devnet, los pagos usan **USDC de devnet**, que no tiene valor de mercado. El [mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real. Una **sesión de
 pago** reutilizable, en la que un depósito paga muchas respuestas, funciona con vendedores que publican ofertas con precio. Consulta
 [Cobrar](/es/sellers/get-paid) para el lado del vendedor.
 
@@ -88,4 +88,4 @@ de la red. Consulta [Datos y privacidad](/es/reference/data-and-privacy) para sa
   solicitud.
 
 **Siguiente:** revisa los [requisitos](/es/getting-started/beta) y empieza con la
-[app de escritorio](/es/buyers/desktop-app) o con la guía [Instala un vendedor](/es/sellers/beta-guide).
+[app de escritorio](/es/buyers/desktop-app) o con la guía [Inicio rápido para vendedores](/es/sellers/beta-guide).

@@ -51,7 +51,7 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 ## File rules [#file-format-and-defaults]
 
 - `version = 1` and `[node] network` are required. Use `"devnet"`. `"mainnet"` is accepted for the
-  [mainnet pilot](/en/sellers/get-paid#mainnet-pilot), which opens on 2026-12-09 for approved sellers, with at most 1 USDC per payment channel.
+  [mainnet](/en/sellers/get-paid#mainnet-pilot), with open seller registration and at most 1 USDC per payment channel.
 - Unknown keys fail. The file can be at most 64 KiB.
 - Counts are TOML integers, not floats or quoted numbers.
 
@@ -182,7 +182,6 @@ doesn't reach the container. The native service also reads only its `seller.env`
 | `GYBLOS_OBSERVATIONS`       | `off` stops uploading telemetry observations; receipts still upload                                                                                                |
 | `GYBLOS_COLLECTOR_URL`      | Another metrics collector (HTTPS, or HTTP on loopback); any other value turns uploading off                                                                        |
 | `GYBLOS_UPDATE_CHECK`       | `0` stops `gyblos seller status` from checking for a newer release                                                                                                 |
-| `GYBLOS_INVITE`             | The invite code for `gyblos seller register`; never put it in TOML or shell history                                                                                |
 | `GYBLOS_BUYER_RELAY_ONLY`   | A buyer setting; the seller ignores it                                                                                                                             |
 | `GYBLOS_RPC_URL`            | Ignored by the running seller, whose role file sets the RPC; read by the installer's first run and by [`gyblos seller rpc set`](/en/sellers/beta-guide#change-rpc) |
 

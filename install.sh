@@ -359,9 +359,8 @@ write_environment() {
     rpc=${GYBLOS_RPC_URL:-}
   fi
   if [ -n "$token" ]; then
-    # An invite code here would be sent to the relay instead of being registered.
     case "$token" in
-      gyb_*) die 'GYBLOS_RELAY_TOKEN holds the gyb_ invite code. Unset it; enter the invite code later with `gyblos seller register`.' ;;
+      gyb_*) die 'GYBLOS_RELAY_TOKEN must not be a buyer API key.' ;;
     esac
     # seller.env's grammar (`gyblos seller service install` reads it too): printable, no shell characters.
     case "$token" in
@@ -470,7 +469,7 @@ next_steps() {
     say "  1. Send about 0.02 devnet SOL to the seller's owner${owner:+ $owner}"
     say '     (https://faucet.solana.com, choose devnet). It pays the one-time registration, about 0.01 SOL.'
   fi
-  say '  2. Register with the gyb_ invite code from your invitation (asked for):'
+  say '  2. Register this seller:'
   say "       $(seller_typed 'seller register')"
   say '  3. Publish to the discovery index:'
   say "       $(publish_command publish)"
@@ -505,9 +504,6 @@ confirm() {
   esac
 }
 
-# On a terminal, finishes onboarding: registers the seller (the command asks for the invite, waits for
-# the owner's SOL and confirms before signing), then publishes it once the operator agrees. Returns 1
-# without asking anything when there is no terminal or GYBLOS_GUIDED=0, so the caller prints the steps.
 guided_setup() {
   [ "$guided" = 1 ] || return 1
   # Opening it, not testing its mode: /dev/tty exists even without a controlling terminal.
@@ -516,7 +512,7 @@ guided_setup() {
   say 'Next: register this seller and publish it, so buyers can find it.'
   say 'Each step asks before it does anything. Press Ctrl+C at any time; run this script again to continue.'
   say ''
-  say 'Step 1 of 2: register, with the gyb_ invite code from your invitation.'
+  say 'Step 1 of 2: register this seller.'
   if [ "$network" = mainnet ]; then
     say "  The owner${owner:+ $owner} pays about 0.01 SOL (real, mainnet) once; registration waits for it if needed."
   else

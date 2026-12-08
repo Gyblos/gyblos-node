@@ -11,6 +11,7 @@ import {
   ROLE_FILES,
   ROLE_KEY_FILES,
 } from '@gyblos/config';
+import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 
 import {
   commandsOf,
@@ -32,6 +33,7 @@ void test('install.ps1 pins the canonical USDC mints and takes -Network devnet|m
   assert.match(source, /\[-Network devnet\|mainnet\]/);
   assert.match(source, /\$null \| & \$Release seller rpc set/);
   assert.match(source, /' -Network mainnet'/);
+  assert.ok(source.includes(`StartsWith('${BUYER_API_KEYS.TOKEN_PREFIX}')`));
   assert.doesNotMatch(source, /GYBLOS_OLLAMA_URL/);
   assert.match(source, /^\$Ollama = 'http:\/\/127\.0\.0\.1:11434'$/m);
   assert.match(source, /seller\\node\.key/);

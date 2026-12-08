@@ -14,7 +14,6 @@ import { registrationConfirmation } from '../apps/node/src/cli-register-identity
 import { REGISTER_ERRORS } from '../apps/node/src/constants';
 import { withHome, type Home } from './support/status-fixture';
 
-const INVITE = 'gyb_abcdefghijklmnopqrstuvwxyz';
 const OFFER =
   '[[offers]]\nmodel = "qwen3:0.6b"\nreasoning = ["off"]\nengine = { kind = "ollama", url = "http://127.0.0.1:11434/" }\nfree = { daily_token_cap = 20000, per_buyer_cap = 2000 }\n';
 const answer = (status: number, body: unknown) =>
@@ -59,7 +58,7 @@ async function register(
   let stderr = '';
   const urls: string[] = [];
   const code = await runCli(['seller', 'register'], {
-    env: { GYBLOS_HOME: home.home, GYBLOS_INVITE: INVITE },
+    env: { GYBLOS_HOME: home.home },
     cwd: home.root,
     stdout: (text) => {
       stdout += text;

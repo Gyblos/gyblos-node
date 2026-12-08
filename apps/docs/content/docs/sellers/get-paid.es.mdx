@@ -1,11 +1,11 @@
 ---
 title: Cobra
-description: Pon precio a tu oferta, carga el pagador de comisiones con SOL de prueba y mira dónde llegan tus USDC de prueba.
+description: Pon precio a tu oferta, carga el pagador de comisiones y mira dónde llegan tus USDC.
 ---
 
-En la beta, un vendedor puede cobrar por su modelo en **devnet** de Solana, en USDC de devnet de Circle. Los USDC
-de devnet no tienen valor de mercado: la beta prueba el camino del pago, no ingresos reales. Un piloto de mainnet
-abre el 2026-12-09 para vendedores aprobados: mira el [piloto de mainnet](#piloto-de-mainnet).
+Un vendedor puede cobrar por su modelo en **mainnet** de Solana, en USDC reales. Devnet sigue disponible
+como red de prueba: sus USDC no tienen valor de mercado, pero usan el mismo camino de pago sin fondos
+reales. Consulta [Mainnet](#piloto-de-mainnet) para la red real.
 
 ## Qué puedes vender [#alcance-de-la-beta]
 
@@ -132,15 +132,14 @@ pago y tus llaves, y contacta con Gyblos si algo queda sin resolver.
 
 Después reemplaza `price = {...}` por `free = {...}` y aplica el cambio.
 
-## Piloto de mainnet [#piloto-de-mainnet]
+## Mainnet [#piloto-de-mainnet]
 
-Gyblos hace un piloto en mainnet de Solana, con USDC y SOL reales. Abre el **2026-12-09**, solo pueden entrar los
-vendedores que Gyblos apruebe y cada canal de pago guarda como máximo 1 USDC. Hasta que te aprueben, mantén
-`network = "devnet"`.
+Gyblos funciona en mainnet de Solana, con USDC y SOL reales. El registro de vendedores está abierto. Cada canal de pago guarda como máximo 1 USDC, el
+depósito predeterminado; el comprador puede bajarlo hasta 0.01 USDC. Para probar sin fondos reales, mantén `network = "devnet"`.
 
-Gyblos no ha tenido una auditoría de seguridad independiente. El piloto limita lo que está en riesgo: solo vendedores aprobados y como máximo 1 USDC por canal de pago. Guarda en una billetera de mainnet solo lo que necesitas.
+Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago usan un depósito de 1 USDC por defecto, el máximo que guarda un canal; el comprador puede bajarlo hasta 0.01 USDC. Guarda en una billetera de mainnet solo lo que necesitas.
 
-Cuando entres, el vendedor funciona así:
+En mainnet, el vendedor funciona así:
 
 - `config.toml` dice `network = "mainnet"` bajo `[node]`.
 - Las llaves del vendedor se crean para USDC de mainnet en un hogar de vendedor nuevo, con llaves nuevas:

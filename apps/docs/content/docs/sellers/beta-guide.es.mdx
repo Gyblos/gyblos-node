@@ -1,6 +1,6 @@
 ---
-title: Instala un vendedor
-description: Instala un vendedor gratuito con el instalador oficial, regístralo con tu código de invitación y publícalo.
+title: Inicio rápido para vendedores
+description: Instala un vendedor gratuito con el instalador oficial, regístralo y publícalo.
 ---
 
 El instalador prepara un nodo vendedor gratuito que sirve Qwen3 0.6B con Ollama y después te guía para
@@ -8,9 +8,7 @@ registrarlo y publicarlo. Casi todo el tiempo se va en descargar las imágenes y
 
 ## Requisitos previos
 
-- Una invitación con su código de invitación `gyb_`. Mantén el código en privado. No necesitas token de relay.
-  Si no la tienes, pídela en el [Telegram de Gyblos](https://t.me/gyblos).
-- Un equipo que cumpla los [requisitos de la beta](/es/getting-started/beta), incluido el margen de memoria.
+- Un equipo que cumpla los [requisitos](/es/getting-started/beta), incluido el margen de memoria.
 - Una de estas opciones:
   - **Vendedor Docker:** Linux, macOS o Windows con Docker y Compose v2.17 o posterior.
   - **Vendedor nativo:** un Mac con Apple Silicon o Linux (x64 o arm64, glibc) con tu propio
@@ -38,9 +36,9 @@ Para que la comprobación sea obligatoria, ejecuta `GYBLOS_REQUIRE_SIGNATURE=1 s
 firma no se verifica. Para verificar la imagen tú mismo o escribir cada archivo a mano, consulta
 [Instala sin el script](/es/sellers/manual-install).
 
-### Vendedor del piloto de mainnet [#vendedor-mainnet]
+### Vendedor de mainnet [#vendedor-mainnet]
 
-Los vendedores aprobados en el [piloto de mainnet](/es/sellers/get-paid#piloto-de-mainnet) pueden instalar con
+Cualquier vendedor puede instalarse para [mainnet](/es/sellers/get-paid#piloto-de-mainnet) con
 `sh install.sh --network mainnet` (en Windows, `install.ps1 -Network mainnet`). Un vendedor de mainnet nuevo necesita una carpeta nueva y vacía — apunta
 `GYBLOS_DIR` (Docker) o `GYBLOS_HOME` (nativo) a una: el instalador se niega a reutilizar o convertir un hogar
 que no sea ya de mainnet, y continúa solo en un hogar cuyo `config.toml` ya dice `network = "mainnet"`, así que una
@@ -53,8 +51,7 @@ directamente del entorno), y una reejecución en un hogar que ya tiene llaves de
 RPC guardado del vendedor con `gyblos seller rpc set` (en un script lee `GYBLOS_RPC_URL`); o ejecuta
 `gyblos seller rpc set` en el
 vendedor instalado — el RPC público de mainnet tiene límites de uso. El registro, la financiación y cada paso de
-firma siguen siendo interactivos y explícitos, con SOL real. El piloto limita lo que está en riesgo: solo vendedores
-aprobados, como máximo 1 USDC por canal de pago, y Gyblos no ha tenido una auditoría de seguridad independiente.
+firma siguen siendo interactivos y explícitos, con SOL real. Cada canal de pago guarda como máximo 1 USDC. Gyblos no ha tenido una auditoría de seguridad independiente.
 
 ### Tu propio RPC de devnet, si vas a cobrar [#rpc-propio]
 
@@ -131,7 +128,7 @@ Funciona como el vendedor nativo: comprueba la descarga con la suma de verificac
 archivos del vendedor en `%USERPROFILE%\.gyblos` (solo tu cuenta puede leerlos), usa tu propio Ollama y deja
 el vendedor en segundo plano mientras tienes la sesión iniciada. Después abre una terminal nueva para escribir
 `gyblos …`. Donde estas guías digan `sh install.sh`, ejecuta `powershell -ExecutionPolicy Bypass -File install.ps1`;
-para el piloto de mainnet, añade `-Network mainnet`.
+para mainnet, añade `-Network mainnet`.
 
 ### Guarda la identidad pública
 
@@ -164,9 +161,7 @@ Un vendedor gratuito solo necesita SOL en el owner. El instalador termina con el
 
 En una terminal, el instalador pasa directamente al registro y la publicación, y pregunta antes de cada paso:
 
-1. **Registra.** Pega el código de invitación cuando te lo pida. El campo muestra lo que escribes, así que no
-   compartas tu pantalla. El registro le cuesta al dueño (`owner`) unos 0,01 SOL de devnet una sola vez. El SOL
-   de devnet es dinero de prueba y es gratis.
+1. **Registra.** Ejecuta el paso de registro cuando se te pida. El registro le cuesta al dueño (`owner`) unos 0,01 SOL de devnet una sola vez. El SOL de devnet es dinero de prueba y es gratis.
 2. **Carga al dueño si te lo pide.** Si el dueño no tiene SOL suficiente, el comando muestra su dirección y
    cuánto enviar, y espera. Abre [faucet.solana.com](https://faucet.solana.com), elige **devnet**, pega la
    dirección del dueño y pide unos 0,02 SOL. El comando sigue solo cuando llega el SOL.
@@ -223,9 +218,9 @@ docker compose run --rm seller gyblos doctor
 
 <Callout type="error" title="Conserva tus llaves">
   `docker compose down -v` borra los volúmenes de Docker, incluidas las llaves
-  de tu vendedor, y no se puede deshacer. Un código de invitación usado no puede
-  registrar llaves nuevas. Para detener el vendedor, ejecuta `docker compose
-  stop seller`.
+  de tu vendedor, y no se puede deshacer. Llaves nuevas significan una identidad
+  de vendedor nueva. Para detener el vendedor, ejecuta `docker compose stop
+  seller`.
 </Callout>
 
 ## Qué envía tu vendedor

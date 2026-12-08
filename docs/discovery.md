@@ -48,7 +48,7 @@ accepts an optional `timeoutMs` and `signal`.
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `fetchSellers({ baseUrl, model, fetch, now, limit?, cursor?, lastSequence? })` | Returns `{ sellers, dropped, next, generatedAt }`. Each seller is `{ catalog, presence, withdrawal: null }` (`DiscoveredSeller`). `limit` (default 50, at most 200) is always sent. A NodeId repeated within a page keeps its highest catalog sequence. `next` is the opaque cursor. |
 | `publishRecord({ baseUrl, record, fetch })`                                    | Posts one signed record (body at most 34,816 bytes). Resolves `{ ok: true }` on `201`.                                                                                                                                                                                               |
-| `registerSeller({ baseUrl, invite, nodeId, fetch })`                           | Trades a one-use invite code for permission to publish (`POST /registrations`). Resolves `registered` (`201`) or `already-active` (`200`). The invite code never appears in an error.                                                                                                |
+| `registerSeller({ baseUrl, nodeId, fetch })`                                   | Registers the public NodeId for permission to publish (`POST /registrations`). Resolves `registered` (`201`) or `already-active` (`200`).                                                                                                                                            |
 | `submitGithubClaim({ baseUrl, signed, fetch })`                                | Posts a node-signed GitHub claim (`POST /identity/github`). Resolves `{ state, reason, retryAfter? }`; `retryAfter` (seconds) comes only with `CHECK_DEFERRED`.                                                                                                                      |
 | `fetchGithubClaim({ baseUrl, nodeId, fetch })`                                 | Reads one NodeId's GitHub claim (`GET /identity/github/<nodeId>`), with its `issuedAt` and node `signature` (`signature` is null when the index has none that verifies for the served claim; both are null from an index that predates them), or `null` when the index has none.     |
 | `submitSellerProfile({ baseUrl, signed, fetch })`                              | Posts a node-signed seller display name or clear (`POST /profile`). Resolves `{ name }`.                                                                                                                                                                                             |
@@ -68,8 +68,8 @@ response text.
 | `400 HTTPS_REQUIRED`                                                                 | `DISCOVERY_INSECURE_URL`                                                               |
 | `409` on publish or read                                                             | `DISCOVERY_STALE_RECORD`                                                               |
 | `403` on publish                                                                     | `DISCOVERY_PUBLISH_NOT_ALLOWED` (the index does not accept this NodeId as a publisher) |
-| `403` `INVITE_INVALID`, `IDENTITY_NOT_REGISTERED`, `NODE_REVOKED` on registration    | `DISCOVERY_` plus the same name                                                        |
 | `400 INVALID_REGISTRATION`, or another `400`/`403` body on registration              | `DISCOVERY_REGISTRATION_REJECTED`                                                      |
+| `403 IDENTITY_NOT_REGISTERED` or `403 NODE_REVOKED` on registration                  | `DISCOVERY_IDENTITY_NOT_REGISTERED`, `DISCOVERY_NODE_REVOKED`                          |
 | `400 INVALID_CLAIM` or another `400`/`403` body on a GitHub claim or `POST /profile` | `DISCOVERY_CLAIM_REJECTED` (`INVALID_SIGNATURE` stays `DISCOVERY_INVALID_SIGNATURE`)   |
 | `403 UNKNOWN_NODE` and `409` on a GitHub claim or `POST /profile`                    | `DISCOVERY_UNKNOWN_NODE`, `DISCOVERY_STALE_CLAIM`                                      |
 | `403 PROFILE_HELD` on `POST /profile` or `GET /profile/<nodeId>`                     | `DISCOVERY_PROFILE_HELD`                                                               |
@@ -262,9 +262,9 @@ the client's URL policy.
 
 Publishing alone does not list the seller on the reference index. The index
 accepts records only from NodeIds it admits: a seller registers its NodeId once
-with an invite code (`gyblos seller register`; see
-[running-a-node.md](running-a-node.md#seller-registration-beta-invite)). Until
-then, every publish fails with `DISCOVERY_PUBLISH_NOT_ALLOWED`.
+(`gyblos seller register`; see
+[running-a-node.md](running-a-node.md#seller-registration-beta-registration)).
+Until then, every publish fails with `DISCOVERY_PUBLISH_NOT_ALLOWED`.
 
 ### Publisher
 
@@ -418,22 +418,20 @@ Common rules:
 
 ### `POST /registrations`
 
-An index that admits publishers by invite code exposes this route. The body is
-`{"invite":"gyb_<26 base32 characters>","nodeId":"<64 lowercase hex>"}`. The
-index reads the NodeId's 8004 agent registry binding itself; the request carries
-nothing else.
+An index that admits publishers by registration exposes this route. The body is
+`{"nodeId":"<64 lowercase hex>"}`. The index reads the NodeId's 8004 agent
+registry binding itself; the request carries nothing else.
 
-| Status | Body                            | Meaning                                                                    |
-| ------ | ------------------------------- | -------------------------------------------------------------------------- |
-| `201`  | `{"ok":true,"status":"active"}` | Admitted; the invite code is spent.                                        |
-| `200`  | `{"ok":true,"status":"active"}` | Already admitted (a retry with the same invite code, or an active NodeId). |
-| `400`  | `INVALID_REGISTRATION`          | Wrong content type, size or shape.                                         |
-| `403`  | `INVITE_INVALID`                | Unknown, expired or spent invite code.                                     |
-| `403`  | `IDENTITY_NOT_REGISTERED`       | No 8004 agent registry binding for this NodeId.                            |
-| `403`  | `NODE_REVOKED`                  | The index operator revoked this NodeId.                                    |
-| `413`  | `PAYLOAD_TOO_LARGE`             | Body over the index's limit.                                               |
-| `429`  | `RATE_LIMITED`                  | Rate limit; `Retry-After` in seconds.                                      |
-| `503`  | `DISCOVERY_UNAVAILABLE`         | Registration not configured, registry unreachable, or a failure.           |
+| Status | Body                            | Meaning                                                          |
+| ------ | ------------------------------- | ---------------------------------------------------------------- |
+| `201`  | `{"ok":true,"status":"active"}` | Admitted.                                                        |
+| `200`  | `{"ok":true,"status":"active"}` | Already admitted.                                                |
+| `400`  | `INVALID_REGISTRATION`          | Wrong content type, size or shape.                               |
+| `403`  | `IDENTITY_NOT_REGISTERED`       | No 8004 agent registry binding for this NodeId.                  |
+| `403`  | `NODE_REVOKED`                  | The index operator revoked this NodeId.                          |
+| `413`  | `PAYLOAD_TOO_LARGE`             | Body over the index's limit.                                     |
+| `429`  | `RATE_LIMITED`                  | Rate limit; `Retry-After` in seconds.                            |
+| `503`  | `DISCOVERY_UNAVAILABLE`         | Registration not configured, registry unreachable, or a failure. |
 
 ### `GET /sellers?model=<modelId>&limit=<n>&cursor=<c>`
 

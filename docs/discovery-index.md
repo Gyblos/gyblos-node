@@ -10,7 +10,7 @@ index: a Cloudflare Worker built with Hono and served at
 
 This page is the contributor reference: endpoints, publish modes, security
 model, caching, uptime, seller GitHub claims and storage. Deploying the Worker,
-applying remote migrations, changing its secrets and issuing invite codes are
+applying remote migrations, changing its secrets and operating registrations are
 maintainer procedures kept outside the repository, and each needs founder
 approval.
 
@@ -33,7 +33,7 @@ Routes sit at the root of the index host. The client base URL is
 | `GET /v1/network/history`          | Average and peak sellers online per bucket of a window of whole hours ([Network history](#network-history)).  |
 | `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                 |
 | `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                  |
-| `POST /v1/registrations`           | Trade an invite code for publishing, once the NodeId is bound in the 8004 agent registry.                     |
+| `POST /v1/registrations`           | Register a NodeId for publishing once it is bound in the 8004 agent registry.                                 |
 | `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)).               |
 | `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                    |
 | `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                             |
@@ -109,61 +109,53 @@ Registered NodeIds count toward `maxNodes` like any other.
 registration store as `registrations`. The Worker parses the secret once per
 isolate.
 
-## Beta registration (invites)
+## Seller registration (registrations)
 
-A seller is admitted with a one-use invite code:
+A seller is admitted when its NodeId is already registered in the 8004 agent
+registry for the index's network:
 
 1. The seller registers its NodeId in the 8004 agent registry, paying with its
    own wallet.
-2. The seller sends the invite code with `gyblos seller register` (see
-   [running-a-node.md](running-a-node.md#seller-registration-beta-invite)). The
-   client posts `{"invite":"gyb_<26 base32>","nodeId":"<64 hex>"}` to
-   `POST /v1/registrations` (JSON, at most 512 bytes).
+2. The seller runs `gyblos seller register` (see
+   [running-a-node.md](running-a-node.md#seller-registration-beta-registration)).
+   The client posts `{"nodeId":"<64 hex>"}` to `POST /v1/registrations` (JSON,
+   at most 512 bytes). The request carries no secret and no contact.
 3. The index reads the registry itself and stores the NodeId as `active`.
 
 The index checks the request in this order:
 
 1. Per-IP and publish rate limits, then content type, size and strict shape. A
-   malformed request is `400 INVALID_REGISTRATION`.
-2. The invite code. An unknown, expired or spent code is `403 INVITE_INVALID`,
-   before the chain is read. This route never says whether a NodeId is
-   registered; `GET /v1/network` lists the active ones publicly
-   ([Network](#network)).
-3. A retry with the code that already admitted this NodeId answers
-   `200 {"ok":true,"status":"active"}`, or `403 NODE_REVOKED` once revoked,
+   malformed request is `400 INVALID_REGISTRATION` before the chain is read.
+2. The registration store. An active NodeId answers
+   `200 {"ok":true,"status":"active"}`, and a revoked one `403 NODE_REVOKED`,
    without reading the chain.
-4. The registry, through the RPC secret. No binding for the NodeId is
+3. The registry, through the RPC secret. No binding for the NodeId is
    `403 IDENTITY_NOT_REGISTERED`. An RPC outage, or a binding for another
    NodeId, is `503 DISCOVERY_UNAVAILABLE`.
-5. A NodeId already active answers `200`; a revoked one `403 NODE_REVOKED`.
-6. Success spends the code: `201 {"ok":true,"status":"active"}`.
+4. A successful atomic admission answers `201 {"ok":true,"status":"active"}`. If
+   a concurrent request admitted the NodeId first, it answers `200`; if the
+   NodeId was revoked meanwhile, `403 NODE_REVOKED`.
 
-Steps 3 to 5 do not spend the code. A holder of a usable code can therefore
-learn whether a NodeId bound on chain is revoked until the code is spent or
-expires, at one RPC read per request, limited per IP.
+What the index stores for the NodeId (migration `0003_registrations.sql`, with
+`0015_open-registrations.sql` dropping the obsolete per-registration invite
+hash): the owner and asset the registry bound (read from the chain, not the
+request), `active` or `revoked`, the registration time, and the two-letter
+country Cloudflare derives from the request IP, when present. No IP address, IP
+fingerprint or contact is stored. The legacy `discovery_invites` table is not
+used by the registration path; it remains only because it is part of the already
+applied schema history. It still holds the operator-only contact and NodeId of
+each invite redeemed before registration opened; the public privacy page says
+so.
 
-What the index stores (migration `0003_registrations.sql`):
-
-- for the invite code: its SHA-256 (never the code), the contact it was issued
-  to, its creation, expiry and use times, and the NodeId it admitted;
-- for the NodeId: the owner and asset the registry bound (read from the chain,
-  not the request), `active` or `revoked`, and the two-letter country Cloudflare
-  derives from the request IP, when present. The country can be joined to the
-  invite's contact.
-
-No IP address or IP fingerprint is stored.
-
-The index has no admin route. Maintainers issue invite codes (valid 14 days by
-default, 1 to 90), revoke NodeIds and readmit them with
-`apps/discovery-index/scripts/admin.ts` (`pnpm index:invite`,
-`pnpm index:revoke`, `pnpm index:restore`), which write to the remote database
-through Wrangler. A revoked NodeId's publishes and registrations are refused; an
-invite code never readmits it. `--dry-run` prints the compiled SQL without
-running anything. These scripts, `pnpm index:models`, `pnpm index:github-claims`
-and `pnpm index:seller-profiles` act on the devnet index; add `--env mainnet` to
-act on the [mainnet index](#mainnet-index) instead. Any other `--env` value is
-refused, and the scripts ignore `CLOUDFLARE_ENV`, so only `--env` selects the
-index.
+The index has no admin route. Maintainers revoke NodeIds and readmit them with
+`apps/discovery-index/scripts/admin.ts` (`pnpm index:revoke` and
+`pnpm index:restore`), which write to the remote database through Wrangler. A
+revoked NodeId's publishes and registrations are refused until restore.
+`--dry-run` prints the compiled SQL without running anything. These scripts,
+`pnpm index:models`, `pnpm index:github-claims` and `pnpm index:seller-profiles`
+act on the devnet index; add `--env mainnet` to act on the
+[mainnet index](#mainnet-index) instead. Any other `--env` value is refused, and
+the scripts ignore `CLOUDFLARE_ENV`, so only `--env` selects the index.
 
 Registration needs two more pieces of configuration:
 
@@ -228,6 +220,11 @@ signed a record; clients re-verify everything.
   fill and renew these slots and block new sellers: the cap bounds current
   records, not the [offer history](#offer-history), which grows with every
   distinct catalog until its retention ends; it is not Sybil resistance.
+- **Registration oracle.** Every not-yet-admitted, well-formed NodeId costs a
+  chain lookup after the per-IP registration limit. That limit bounds one
+  client, but it is neither a worldwide chain-lookup budget nor Sybil
+  resistance: distributed clients can spend RPC capacity, and RPC failure closes
+  registration as `503` without affecting already admitted publishers.
 - **Privacy.** No IP address, header, session or request metadata is stored or
   logged; rate-limit keys go only to Cloudflare limiters. Workers Logs keeps,
   for 7 days, the problem codes the Worker writes on its scheduled runs and
@@ -974,22 +971,23 @@ The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
 Migrations, applied in order:
 
-| Migration                     | Change                                                                                   |
-| ----------------------------- | ---------------------------------------------------------------------------------------- |
-| `0001_discovery_index.sql`    | Record tables and their indexes.                                                         |
-| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).               |
-| `0003_registrations.sql`      | Invite and registration tables.                                                          |
-| `0004_uptime.sql`             | Uptime tables.                                                                           |
-| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).             |
-| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.  |
-| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.      |
-| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                        |
-| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                         |
-| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.          |
-| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history. |
-| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                 |
-| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                |
-| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.   |
+| Migration                     | Change                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `0001_discovery_index.sql`    | Record tables and their indexes.                                                                           |
+| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).                                 |
+| `0003_registrations.sql`      | Registration tables.                                                                                       |
+| `0004_uptime.sql`             | Uptime tables.                                                                                             |
+| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).                               |
+| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.                    |
+| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.                        |
+| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                                          |
+| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                                           |
+| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.                            |
+| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history.                   |
+| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                                   |
+| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                                  |
+| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
+| `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -1015,10 +1013,11 @@ whose body holds only reviewed data statements.
 
 Apply a migration before deploying code that needs it, and apply it to the
 remote database only with founder approval. Each migration adds tables, columns
-(with defaults) or indexes, except that `0002` also drops one unused index and
-`0014` drops the `discovery_network_days` table. For additions, the running
-version keeps working while a migration applies, and a code rollback leaves the
-additions unused. Never edit an applied migration.
+(with defaults) or indexes, except that `0002` also drops one unused index,
+`0014` drops the `discovery_network_days` table and `0015` drops
+`discovery_registrations.invite_hash`. For additions, the running version keeps
+working while a migration applies, and a code rollback leaves the additions
+unused. Never edit an applied migration.
 
 `0014` goes the other way: first deploy the Worker that no longer reads or
 writes `discovery_network_days`, then apply `0014` to the remote database.
@@ -1031,6 +1030,17 @@ pruning stops before the hourly rows. So never apply `0014` before that deploy,
 and do not roll the Worker back past it once `0014` is applied; if an older
 Worker is ever needed again, first re-create the table with a new generated
 migration, with founder approval, and never edit `0014`.
+
+`0015` also goes the other way: first deploy the open-registration Worker, then
+apply `0015` to the remote database right away. Until it is applied,
+`invite_hash` is still `NOT NULL`, so every new registration answers `503`
+(nothing is written); re-registering an active NodeId, revoked NodeIds,
+publishing and reads keep working. Applying `0015` first is not reversible and
+breaks the older Worker's invite registrations the same way, so never apply it
+before that deploy, and do not roll the Worker back past it once `0015` is
+applied. The Worker no longer accepts the old `{invite, nodeId}` body, so
+release the seller command and installers that send `{nodeId}` with the same
+deploy.
 
 Tests run the same HTTP cases against the in-memory adapter and a `node:sqlite`
 D1 double that applies every real migration in order
@@ -1096,8 +1106,8 @@ fails until the cap is raised on purpose.
 ## Operations
 
 Deploying, applying remote migrations, changing secrets, rolling back and
-issuing invite codes for this service is a maintainer procedure kept outside the
-repository; the first deployment of the [mainnet index](#mainnet-index) is
+operating registrations for this service is a maintainer procedure kept outside
+the repository; the first deployment of the [mainnet index](#mainnet-index) is
 listed below. The resource names and bindings are in
 `apps/discovery-index/wrangler.jsonc`. Uptime and problem-code alerting for the
 public service is in [Public service alerts](public-service-alerts.md). To check
@@ -1159,8 +1169,8 @@ unset CLOUDFLARE_ENV
 
 4. Optional, and not recommended on mainnet: set the publish allowlist
    ([Publish modes](#publish-modes)). Leave it unset to keep the index in
-   `registered` mode, where only sellers admitted with an invite, and so bound
-   in the mainnet 8004 registry, publish. An allowlisted NodeId skips that
+   `registered` mode, where only sellers admitted with registration, and so
+   bound in the mainnet 8004 registry, publish. An allowlisted NodeId skips that
    registration check, and `pnpm index:revoke --env mainnet` does not stop it:
    only removing it from the secret does. If an exception is needed, paste the
    NodeIds comma-separated; the mainnet index ignores `*`:
@@ -1181,14 +1191,6 @@ unset CLOUDFLARE_ENV
    ```text
    {"ok":true,"records":0,"publish":"registered"}
    ```
-
-Invite codes for mainnet sellers come from the same script with `--env mainnet`,
-run from the repository root:
-
-```sh
-cd ../..
-pnpm index:invite --contact <email or telegram handle> --env mainnet
-```
 
 ## Seller release declarations
 

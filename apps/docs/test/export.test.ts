@@ -223,7 +223,7 @@ void test('docs export: the sidebar follows the public seller and buyer paths', 
     );
     assert.ok(
       links[5]?.[2]?.includes(
-        locale === 'es' ? 'Instala un vendedor' : 'Install a seller',
+        locale === 'es' ? 'Inicio rápido para vendedores' : 'Seller quickstart',
       ),
     );
   }
