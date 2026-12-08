@@ -143,7 +143,9 @@ request), `active` or `revoked`, the registration time, and the two-letter
 country Cloudflare derives from the request IP, when present. No IP address, IP
 fingerprint or contact is stored. The legacy `discovery_invites` table is not
 used by the registration path; it remains only because it is part of the already
-applied schema history.
+applied schema history. It still holds the operator-only contact and NodeId of
+each invite redeemed before registration opened; the public privacy page says
+so.
 
 The index has no admin route. Maintainers revoke NodeIds and readmit them with
 `apps/discovery-index/scripts/admin.ts` (`pnpm index:revoke` and
@@ -969,23 +971,23 @@ The only handwritten SQL expressions live in `src/sqlite-expressions.ts`:
 
 Migrations, applied in order:
 
-| Migration                     | Change                                                                                    |
-| ----------------------------- | ----------------------------------------------------------------------------------------- |
-| `0001_discovery_index.sql`    | Record tables and their indexes.                                                          |
-| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).                |
-| `0003_registrations.sql`      | Registration tables.                                                                      |
-| `0004_uptime.sql`             | Uptime tables.                                                                            |
-| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).              |
-| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.   |
-| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.       |
-| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                         |
-| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                          |
-| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.           |
-| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history.  |
-| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                  |
-| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                 |
-| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.    |
-| `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply with the open-registration deploy. |
+| Migration                     | Change                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `0001_discovery_index.sql`    | Record tables and their indexes.                                                                           |
+| `0002_listing_indexes.sql`    | Covering listing indexes (index-only; listing answers `503` without them).                                 |
+| `0003_registrations.sql`      | Registration tables.                                                                                       |
+| `0004_uptime.sql`             | Uptime tables.                                                                                             |
+| `0005_node_publish_quota.sql` | The NodeId publish window and counter (publishing answers `503` without it).                               |
+| `0006_presence_version.sql`   | Current presence release and attested sequence. Apply before rolling out the new index.                    |
+| `0007_github_claims.sql`      | Seller GitHub claims. Apply before deploying the claim routes and the cron trigger.                        |
+| `0008_claim_signature.sql`    | The node signature of each GitHub claim, served by its GET route.                                          |
+| `0009_seller_profiles.sql`    | Seller display names. Apply before deploying the profile routes.                                           |
+| `0010_offer_history.sql`      | Offer history. Apply before deploying it, or catalog publishes fail with `503`.                            |
+| `0011_network_history.sql`    | The index heartbeat and daily network summaries. Apply before deploying network history.                   |
+| `0012_model_registry.sql`     | The model registry. Without it the catalog answers from the rules alone.                                   |
+| `0013_network_hours.sql`      | Hourly network summaries. Apply before deploying network history windows.                                  |
+| `0014_drop_network_days.sql`  | Drops the daily network summaries. Apply only after deploying the Worker without them.                     |
+| `0015_open-registrations.sql` | Drops the obsolete per-registration invite hash. Apply right after deploying the open-registration Worker. |
 
 Migrations are generated with drizzle-kit from `src/schema.ts`
 (`pnpm index:db:generate --name <change>`, configured in
@@ -1011,10 +1013,11 @@ whose body holds only reviewed data statements.
 
 Apply a migration before deploying code that needs it, and apply it to the
 remote database only with founder approval. Each migration adds tables, columns
-(with defaults) or indexes, except that `0002` also drops one unused index and
-`0014` drops the `discovery_network_days` table. For additions, the running
-version keeps working while a migration applies, and a code rollback leaves the
-additions unused. Never edit an applied migration.
+(with defaults) or indexes, except that `0002` also drops one unused index,
+`0014` drops the `discovery_network_days` table and `0015` drops
+`discovery_registrations.invite_hash`. For additions, the running version keeps
+working while a migration applies, and a code rollback leaves the additions
+unused. Never edit an applied migration.
 
 `0014` goes the other way: first deploy the Worker that no longer reads or
 writes `discovery_network_days`, then apply `0014` to the remote database.
@@ -1027,6 +1030,17 @@ pruning stops before the hourly rows. So never apply `0014` before that deploy,
 and do not roll the Worker back past it once `0014` is applied; if an older
 Worker is ever needed again, first re-create the table with a new generated
 migration, with founder approval, and never edit `0014`.
+
+`0015` also goes the other way: first deploy the open-registration Worker, then
+apply `0015` to the remote database right away. Until it is applied,
+`invite_hash` is still `NOT NULL`, so every new registration answers `503`
+(nothing is written); re-registering an active NodeId, revoked NodeIds,
+publishing and reads keep working. Applying `0015` first is not reversible and
+breaks the older Worker's invite registrations the same way, so never apply it
+before that deploy, and do not roll the Worker back past it once `0015` is
+applied. The Worker no longer accepts the old `{invite, nodeId}` body, so
+release the seller command and installers that send `{nodeId}` with the same
+deploy.
 
 Tests run the same HTTP cases against the in-memory adapter and a `node:sqlite`
 D1 double that applies every real migration in order
