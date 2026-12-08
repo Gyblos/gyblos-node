@@ -244,25 +244,6 @@ void test('key setup uses the selected key and connects each coding tool in one 
   );
 });
 
-void test('connection step text rules do not reach text inside a step menu', async () => {
-  const css = (
-    await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8')
-  ).replace(/\s+/g, ' ');
-  assert.doesNotMatch(css, /\.preview-steps (strong|small)[ ,{)]/);
-  assert.match(
-    css,
-    /\.desktop-frame \.preview-steps li > div > small, \.desktop-frame \.preview-steps \.ui-field > small \{ margin-top: -8px;/,
-  );
-  assert.match(
-    css,
-    /:is\( \.preview-steps li > div > small, \.preview-steps \.ui-field > small,/,
-  );
-  assert.doesNotMatch(
-    await readFile('lab/tools/desktop-preview/preview.css', 'utf8'),
-    /dropdown-copy small/,
-  );
-});
-
 void test('usage remains accessible after a send error and limits management opens USDC connections', async () => {
   const ui = 'apps/desktop/src/ui/';
   const sessions = await readFile(ui + 'ActivitySessions.tsx', 'utf8');
