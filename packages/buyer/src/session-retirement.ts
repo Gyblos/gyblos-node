@@ -9,6 +9,7 @@ import {
   parseBuyerRoutingPolicy,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
+import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
@@ -34,6 +35,10 @@ export class RetiredSellerChannel extends Error {
 }
 export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
+  undelivered?: Set<string>;
+}
+function undeliveredOf(state: RetirementState) {
+  return (state.undelivered ??= new Set());
 }
 function retirementOf(state: RetirementState) {
   return (state.retirement ??= { channels: new Map(), discovered: new Set() });
@@ -240,6 +245,8 @@ export function refusals(
   usable = () => usableChannels(state),
   excluded = () => journalExcluded(state),
 ) {
+  const omitted = async () =>
+    new Set([...(await excluded()), ...undeliveredOf(state)]);
   const long = longRefusals();
   const softPin = pinnedFallback(config);
   return {
@@ -257,7 +264,7 @@ export function refusals(
           return undefined;
         const priceCeilings = fallbackCeilings(config, winner, policy);
         if (!priceCeilings) return undefined;
-        const avoid = new Set([...tried, ...(await excluded())]);
+        const avoid = new Set([...tried, ...(await omitted())]);
         return preferred(ports.select, usable, avoid, signal, {
           ...policy,
           priceCeilings,
@@ -278,12 +285,17 @@ export function refusals(
               state,
               ports.select,
               softPin,
-              await excluded(),
+              await omitted(),
               skipped,
               signal,
               route,
             ));
           next = undefined;
+          if (undeliveredOf(state).has(winner.nodeId))
+            throw new UnsentSellerChoiceError(
+              SESSION_CODES.UNAVAILABLE,
+              winner.nodeId,
+            );
           tried.add(winner.nodeId);
           return winner;
         },
@@ -291,6 +303,15 @@ export function refusals(
           try {
             return await ports.paid(winner, signal, sending, progress);
           } catch (error) {
+            if (
+              error instanceof PaidUndeliveredError &&
+              error.nodeId === winner.nodeId
+            ) {
+              const undelivered = undeliveredOf(state);
+              bounded(undelivered);
+              undelivered.add(winner.nodeId);
+              throw error;
+            }
             if (
               !(error instanceof RetiredSellerChannel) ||
               error.nodeId !== winner.nodeId

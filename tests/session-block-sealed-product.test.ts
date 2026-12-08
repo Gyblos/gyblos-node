@@ -209,7 +209,6 @@ void test('a paid final block that fails its reveal is charged to the delegated 
   assert.equal(snapshot.blocked, false);
 });
 
-
 void test('a short final answer checkpoints its certified prefix before the sealed tail', async (t) => {
   const text = 'aa bb cc d';
   const f = await blockProduct({ blockTargetTokens: 64 });
@@ -224,10 +223,14 @@ void test('a short final answer checkpoints its certified prefix before the seal
   });
   const original = f.f.seller().checkpoint.bind(f.f.seller());
   const checkpoints: boolean[] = [];
-  t.mock.method(f.f.seller(), 'checkpoint', async (intent) => {
-    checkpoints.push(intent.terminal);
-    return original(intent);
-  });
+  t.mock.method(
+    f.f.seller(),
+    'checkpoint',
+    async (intent: Parameters<typeof original>[0]) => {
+      checkpoints.push(intent.terminal);
+      return original(intent);
+    },
+  );
   const value = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
   assert.equal(value.text, text);
   assert.deepEqual(checkpoints, [false, true]);

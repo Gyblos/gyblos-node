@@ -409,9 +409,12 @@ response:
 3. The final block is sealed. The seller first sends only its token count, its
    charge and a hash of its content, salted with a random value that the buyer
    can't guess. The buyer checks the count of its own input, the price, the
-   request ceiling and the deposit, then signs. Only after the seller durably
-   accepts that signature does it send the final text and tool calls. The buyer
-   checks them against the hash and recounts them before delivering them.
+   request ceiling, the deposit and the increase over already certified output,
+   then signs. A sealed first block may claim at most the protocol's 8-token
+   unstable-tail allowance; a later sealed block may claim at most the block
+   target plus that allowance. Only after the seller durably accepts that
+   signature does it send the final text and tool calls. The buyer checks them
+   against the hash and recounts them before delivering them.
 4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
 
@@ -420,8 +423,8 @@ block ends only at a certified boundary, so text without one (for example, text
 with no spaces between words) and tool calls arrive in the final block. Because
 that block is sealed, a buyer can't read it without paying for it first.
 
-The risk of the final block is the buyer's, bounded by the signed quote's
-maximum for the request and by the deposit:
+The risk of the final block is the buyer's, bounded by the certified-output
+increase, the signed quote's maximum for the request and the deposit:
 
 - If the revealed content doesn't match the hash or the claim, the request fails
   with `PAYMENT_SESSION_BINDING`. If its recount differs from the claim, or it
@@ -431,7 +434,8 @@ maximum for the request and by the deposit:
   next request.
 - If the connection breaks between the signature and the reveal, recovery
   confirms the signed amount and that block's content is lost.
-- The buyer doesn't yet stop choosing a seller after such a failure.
+- After such a failure, or a missing reveal, the buyer stops choosing that
+  seller for the rest of its runtime.
 
 A tokenizer without certified boundaries uses one approval for the whole result.
 A cumulative voucher is not a usage receipt; see [receipts.md](receipts.md) for

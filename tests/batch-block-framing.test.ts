@@ -57,6 +57,7 @@ async function framing(
       baseAtomic: '0',
       depositAtomic: '1000000',
       maxTokens: f.request.params.input.maxTokens,
+      blockTargetTokens: 4,
       verify: async () => {
         throw new Error('Invalid frame reached verification');
       },

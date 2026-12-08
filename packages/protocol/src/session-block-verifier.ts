@@ -27,6 +27,7 @@ export interface SessionBlockVerification {
   baseAtomic: string;
   depositAtomic: string;
   maxTokens: number;
+  blockTargetTokens: number;
   verify(text: string, terminal: ExecutionResult | null): Promise<Verified>;
   claim(usage: SessionSealed['usage']): Promise<Verified>;
 }
@@ -37,6 +38,7 @@ interface Transcript {
   deposit: bigint;
   maximum: bigint;
   maxTokens: number;
+  blockTargetTokens: number;
   verify: SessionBlockVerification['verify'];
   claim: SessionBlockVerification['claim'];
   sealed?: SessionSealed;
@@ -93,6 +95,11 @@ function checked(
     state.base + amount > state.deposit ||
     verified.outputTokens < state.outputTokens ||
     verified.outputTokens > state.maxTokens ||
+    (terminal &&
+      verified.outputTokens - state.outputTokens >
+        (state.index === 0
+          ? SESSION_BLOCKS.unstableTailTokens
+          : state.blockTargetTokens + SESSION_BLOCKS.unstableTailTokens)) ||
     (!terminal && verified.outputTokens === state.outputTokens)
   )
     return batchFail(SESSION_CODES.LIMIT);
@@ -246,6 +253,11 @@ export function createSessionBlockVerifier(options: SessionBlockVerification) {
     maximum: BigInt(controlAtomic(options.request.maxAtomic)),
     maxTokens: controlInteger(
       options.maxTokens,
+      1,
+      BATCH_CHANNEL.maxOutputTokens,
+    ),
+    blockTargetTokens: controlInteger(
+      options.blockTargetTokens,
       1,
       BATCH_CHANNEL.maxOutputTokens,
     ),

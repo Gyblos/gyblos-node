@@ -134,6 +134,7 @@ export async function blockTransportFixture(t: TestContext, count = 2) {
       baseAtomic: '0',
       depositAtomic: f.terms.depositAtomic,
       maxTokens: 10,
+      blockTargetTokens: 4,
       verify: async (text, terminal) => {
         events.push(`verify:${terminal ? 'final' : text}`);
         const outputTokens = terminal ? text.length : text.length - 1;

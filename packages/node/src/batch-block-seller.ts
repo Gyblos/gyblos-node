@@ -144,6 +144,21 @@ async function completeBlocks(state: BlockOutput, value: ExecutionResult) {
     value.usage.outputTokens < state.approvedTokens
   )
     return batchFail(SESSION_CODES.UNVERIFIED);
+  const prefix = state.stablePrefix(state.text);
+  if (
+    state.index === 0 &&
+    value.usage.outputTokens > SESSION_BLOCKS.unstableTailTokens &&
+    prefix.characters >= state.delivered &&
+    state.text[prefix.characters] === ' ' &&
+    prefix.tokens > state.approvedTokens
+  )
+    await sendBlock(
+      state,
+      prefix.characters + 1,
+      prefix.tokens,
+      null,
+      state.check,
+    );
   await sendBlock(
     state,
     state.text.length,

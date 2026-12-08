@@ -10,6 +10,7 @@ import {
   createSessionBlockVerifier,
   sealSessionCheckpoint,
   SESSION_BLOCK_KINDS,
+  SESSION_BLOCKS,
 } from '@gyblos/protocol/session-blocks';
 
 import { binding, block } from './support/session-blocks';
@@ -115,6 +116,7 @@ void test('a failing independent recount prevents all later approvals', async ()
     depositAtomic: '25',
     claim: unusedClaim,
     maxTokens: 10,
+    blockTargetTokens: 4,
     verify: async () => {
       throw new Error('synthetic failure');
     },
@@ -142,6 +144,7 @@ void test('combined block output keeps the existing aggregate text bound', async
     depositAtomic: '25',
     claim: unusedClaim,
     maxTokens: 10,
+    blockTargetTokens: 4,
     verify: async () => ({
       inputTokens: 2,
       outputTokens: ++count,
@@ -175,6 +178,7 @@ for (const interrupted of ['EOF', 'invalid ACK']) {
       depositAtomic: '25',
       claim: unusedClaim,
       maxTokens: 10,
+      blockTargetTokens: 4,
       verify: async () => {
         await paused;
         return { inputTokens: 2, outputTokens: 1, chargedAtomic: '3' };
@@ -249,6 +253,7 @@ for (const scenario of [
       baseAtomic: '5',
       depositAtomic: scenario.deposit,
       maxTokens: scenario.maxTokens,
+      blockTargetTokens: 4,
       verify: async () => {
         calls++;
         return { inputTokens: 2, outputTokens: 1, chargedAtomic: '3' };
@@ -283,7 +288,6 @@ for (const scenario of [
     assert.equal(calls, 1);
   });
 }
-
 
 function terminalBlock(index: number, outputTokens: number) {
   const text = `a${'b'.repeat(outputTokens - 1)}`;
@@ -349,13 +353,11 @@ void test('a sealed claim within the block target plus unstable tail completes h
   const v = verifier(14);
   const first = await v.accept(block);
   v.acknowledge(ack(first.digest));
-  const outputTokens = 1 + 4 + 8;
+  const outputTokens = 1 + 4 + SESSION_BLOCKS.unstableTailTokens;
   const final = terminalBlock(1, outputTokens);
   const sealed = await sealSessionCheckpoint(final);
   const accepted = await v.acceptSealed(sealed);
-  v.acknowledge(
-    ack(accepted.digest, 1, final.bill.cumulativeAtomic),
-  );
+  v.acknowledge(ack(accepted.digest, 1, final.bill.cumulativeAtomic));
   assert.deepEqual(await v.reveal(final), final);
   v.finish();
 });
