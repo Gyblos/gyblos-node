@@ -279,3 +279,20 @@ void test('one app-created key switches between the buyer models through the sha
   }
   assert.equal(f.generations(), 2);
 });
+
+void test('the renderer accepts only the Claude Code command for its own settings file', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const result = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.CLAUDE_CODE,
+  );
+  assert.doesNotThrow(() => parseUsdcApiState(result));
+  for (const command of [
+    `claude --settings ${result.setup!.path}`,
+    `claude --settings "${result.setup!.path}"; rm -rf ~`,
+  ])
+    assert.throws(() =>
+      parseUsdcApiState({ ...result, setup: { ...result.setup, command } }),
+    );
+});

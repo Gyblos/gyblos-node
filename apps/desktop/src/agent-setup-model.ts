@@ -38,10 +38,7 @@ export function parseAgentSetupPreview(input: unknown): AgentSetupPreview {
     (row.backup !== undefined && !text(row.backup, limit)) ||
     (row.command !== undefined &&
       (tool !== AGENT_TOOLS.CLAUDE_CODE ||
-        !text(
-          row.command,
-          limit + USDC_AGENT_SETUP.claudeCommand.length + 3,
-        ))) ||
+        row.command !== `${USDC_AGENT_SETUP.claudeCommand} "${row.path}"`)) ||
     (profiles !== undefined &&
       (!Array.isArray(profiles) ||
         profiles.length > AGENT_SETUP.maxModels + 1 ||
