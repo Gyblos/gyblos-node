@@ -33,7 +33,7 @@ Routes sit at the root of the index host. The client base URL is
 | `GET /v1/network/history`          | Average and peak sellers online per bucket of a window of whole hours ([Network history](#network-history)).  |
 | `GET /v1/offers/history`           | Catalog periods and their exact prices, by NodeId or model ([Offer history](#offer-history)).                 |
 | `GET /v1/health`                   | `{ ok: true, records, publish }`: unexpired record count and [publish mode](#publish-modes).                  |
-| `POST /v1/registrations`           | Trade an registration for publishing, once the NodeId is bound in the 8004 agent registry.                    |
+| `POST /v1/registrations`           | Register a NodeId for publishing once it is bound in the 8004 agent registry.                                 |
 | `POST /v1/identity/github`         | Submit a node-signed GitHub claim; the index checks its gist ([GitHub claims](#github-claims)).               |
 | `GET /v1/identity/github/<NodeId>` | One seller's GitHub claim and the state of its last check.                                                    |
 | `POST /v1/profile`                 | Set or clear a seller's node-signed display name ([Seller names](#seller-names)).                             |
@@ -1171,14 +1171,6 @@ unset CLOUDFLARE_ENV
    ```text
    {"ok":true,"records":0,"publish":"registered"}
    ```
-
-Registrations for mainnet sellers come from the same script with
-`--env mainnet`, run from the repository root:
-
-```sh
-cd ../..
-pnpm index:registration --contact <email or telegram handle> --env mainnet
-```
 
 ## Seller release declarations
 

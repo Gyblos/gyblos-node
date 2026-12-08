@@ -348,7 +348,7 @@ pipe, before removing the task. The task stops when you log out.
 ### Seller registration
 
 The discovery index lists only sellers admitted through registration
-([discovery-index.md](discovery-index.md#beta-registration-registrations)).
+([discovery-index.md](discovery-index.md#seller-registration-registrations)).
 Register once, then publish:
 
 ```sh
