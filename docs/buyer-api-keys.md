@@ -130,8 +130,9 @@ The main process writes the key to a private key file and points the tool at it:
   (`context_length_exceeded`, or `prompt is too long` in the Anthropic format)
   so the tool compacts it ([running-a-node.md](running-a-node.md)).
 - A refused key gets 401 `PAID_BUYER_UNAUTHORIZED`, whose message tells the user
-  that the key was not issued by this app or is for the other network and to
-  press **Connect again** in the app.
+  that the key was not issued by this buyer or is for the other network and, for
+  app users, to press **Connect again** in the app. The same text reaches
+  `gyblos buyer` callers, so it names the app only conditionally.
 
 The `gyblos buyer agent` command is unchanged: its configuration still names an
 environment variable (`--token-env`).

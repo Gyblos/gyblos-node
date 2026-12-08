@@ -95,7 +95,7 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
     'This buyer is not configured to pay sellers.',
   [PAID_BUYER_CODES.BUSY]: 'Another paid request is still running.',
   [PAID_BUYER_CODES.UNAUTHORIZED]:
-    'This API key was not issued by this Gyblos app or is for the other network. In the Gyblos app, press Connect again.',
+    'This API key was not issued by this Gyblos buyer or is for the other network. If you use the Gyblos app, press Connect again there.',
   [PAID_BUYER_CODES.PAYER_LOCKED]: "The buyer's payer is locked.",
   [PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE]:
     'The wallet cannot fund the channel deposit; fund its deposit_address and resend the request.',
