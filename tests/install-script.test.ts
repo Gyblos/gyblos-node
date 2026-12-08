@@ -114,6 +114,7 @@ void test('refuses a token seller.env or the relay could not hold, without writi
     'x'.repeat(31),
     'x'.repeat(513),
     'a2'.repeat(13),
+    'gyb_' + 'a'.repeat(43),
   ]) {
     const install = await harness();
     try {

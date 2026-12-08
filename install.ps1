@@ -326,6 +326,7 @@ function Write-Environment {
     Say "Wrote $path (readable only by you)"
     return
   }
+  if ($token.StartsWith('gyb_')) { Die 'GYBLOS_RELAY_TOKEN must not be a buyer API key.' }
   if ($token -notmatch '^[\x21-\x7e]+$' -or $token -match '["''`$\\#;|<>&(){}~]') { Die 'GYBLOS_RELAY_TOKEN has characters a relay token never has.' }
   if ($token.Length -lt $RelayTokenMin -or $token.Length -gt $RelayTokenMax) { Die "GYBLOS_RELAY_TOKEN must have $RelayTokenMin to $RelayTokenMax characters." }
   Write-Text $path "GYBLOS_RELAY_TOKEN=$token`n"

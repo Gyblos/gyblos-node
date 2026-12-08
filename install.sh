@@ -359,6 +359,9 @@ write_environment() {
     rpc=${GYBLOS_RPC_URL:-}
   fi
   if [ -n "$token" ]; then
+    case "$token" in
+      gyb_*) die 'GYBLOS_RELAY_TOKEN must not be a buyer API key.' ;;
+    esac
     # seller.env's grammar (`gyblos seller service install` reads it too): printable, no shell characters.
     case "$token" in
       *[![:graph:]]* | *[\"\'\`\$\\\#\;\|\<\>\&\(\)\{\}~]*)
