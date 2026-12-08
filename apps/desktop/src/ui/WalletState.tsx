@@ -17,6 +17,7 @@ import {
   type BackupResult,
 } from '../wallet/backup-flow-model';
 import { WALLET_STATUS, type WalletSummary } from '../wallet/model';
+import type { WalletPrivateKeyReply } from '../wallet/private-key';
 import {
   parseWalletCollection,
   parseWalletSettingsResult,
@@ -41,6 +42,8 @@ declare global {
         action: BackupLocationAction,
       ): Promise<BackupLocation | null>;
       openGuide(): Promise<boolean>;
+      privateKey(): Promise<WalletPrivateKeyReply>;
+      copyPrivateKey(key: string): Promise<boolean>;
     };
   }
 }

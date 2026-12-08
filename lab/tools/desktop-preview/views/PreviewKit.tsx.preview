@@ -22,8 +22,9 @@ import { FailedTurn } from './FailedTurn';
 import { FormActions, FormField, FormInput } from './Form';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
+import { HoldButton } from './HoldButton';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
-import { BUTTON_VARIANT, UI_VIEW } from './constants';
+import { BUTTON_VARIANT, PRIVATE_KEY, UI_VIEW } from './constants';
 import { similarFreeModel } from './market';
 import { Modal } from './Modal';
 import { usdPerMtok } from './model-price';
@@ -357,6 +358,12 @@ export function PreviewKitShowcase() {
           <Tag tone={TONE.WARNING}>Demo</Tag>
           <Tag tone={TONE.DANGER} dot>Failed</Tag>
           <Tag>Revoked</Tag>
+        </div>
+      </Panel>
+      <Panel title="Danger and hold to reveal">
+        <div className="pk-row">
+          <Button variant={BUTTON_VARIANT.DANGER}>Delete</Button>
+          <HoldButton label="Hold to show key" holdMs={PRIVATE_KEY.HOLD_MS} onComplete={() => showPreviewToast('Held long enough')} />
         </div>
       </Panel>
       <Panel title="Notices and switches">

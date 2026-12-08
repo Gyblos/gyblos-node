@@ -238,6 +238,25 @@ same address. Save a recovery file of it before you add funds. If the app
 can't read or move the file, it leaves it in place and tries again at the next unlock. After this move, an
 earlier version of the app can't pay from that key.
 
+### Show your private key [#private-key]
+
+The private key lets you open this wallet in another Solana wallet, such as Phantom or Solflare. You
+don't need it to use Gyblos. Anyone with this key can take all the money in this wallet, and Gyblos
+never asks for it.
+
+1. Open **Settings → Wallet** and choose **Show private key**. If the wallet is locked, choose
+   **Unlock wallet** first.
+2. Read the warning, then press and hold **Hold to show key** for 1.5 seconds, with the mouse or with
+   Space or Enter. With Space or Enter, let go when the button says **Release to continue**. Releasing
+   early shows nothing.
+3. Your system then asks **Show private key?** with the same warning. Choose **Show key** to see it, or
+   **Cancel** to show nothing. It asks every time.
+4. Choose **Copy**, then in Phantom or Solflare choose **Import private key** and paste it.
+
+**Hide** or **Done** removes the key from the screen. The key goes to the clipboard only when you
+choose **Copy**; copy something else once you have pasted it. The screen that ends the first setup
+also offers **Show private key**, which is optional.
+
 ## Updates [#updates]
 
 The app checks for updates when it starts and every five minutes while it stays open. When the latest

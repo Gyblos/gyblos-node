@@ -7,6 +7,7 @@ import {
   type BackupLocationAction,
 } from './backup-flow-model';
 import { WALLET_STATUS, walletSummary } from './model';
+import { privateKeyHandlers } from './private-key-handlers';
 import type { createDesktopWalletSession } from './session';
 import {
   unavailableCollection,
@@ -15,7 +16,13 @@ import {
 
 type WalletHandlerSession = Pick<
   ReturnType<typeof createDesktopWalletSession>,
-  'summary' | 'collection' | 'run' | 'backup' | 'copy' | 'activate'
+  | 'summary'
+  | 'collection'
+  | 'run'
+  | 'backup'
+  | 'copy'
+  | 'activate'
+  | 'privateKey'
 >;
 interface WalletSender {
   sender: unknown;
@@ -29,6 +36,7 @@ interface WalletWindow {
 interface WalletHostActions {
   location(action: BackupLocationAction): Promise<BackupLocation>;
   guide(): Promise<void>;
+  confirmPrivateKey(): Promise<boolean>;
 }
 export function createWalletHandlers(
   session: WalletHandlerSession | null,
@@ -49,6 +57,11 @@ export function createWalletHandlers(
       args.length === count
     );
   }
+  const key = privateKeyHandlers(
+    session,
+    () => host.confirmPrivateKey(),
+    writeText,
+  );
   return {
     activate: async (event: WalletSender, args: readonly unknown[]) => {
       if (!accepts(event, args, 0) || !session) return unavailableCollection();
@@ -82,6 +95,10 @@ export function createWalletHandlers(
       await host.guide().catch(() => {});
       return true;
     },
+    privateKey: (event: WalletSender, args: readonly unknown[]) =>
+      key.reveal((values, count) => accepts(event, values, count), args),
+    copyPrivateKey: (event: WalletSender, args: readonly unknown[]) =>
+      key.copy((values, count) => accepts(event, values, count), args),
     copy: (event: WalletSender, args: readonly unknown[]) =>
       accepts(event, args, 1) && session
         ? session.copy(args, writeText)

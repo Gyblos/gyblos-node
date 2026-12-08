@@ -89,6 +89,7 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
 const hostActions = {
   location: async () => ({ folder: 'Documents', saved: null }),
   guide: async () => {},
+  confirmPrivateKey: async () => false,
 };
 
 for (const provider of Object.values(WALLET_PROVIDER)) {
@@ -326,6 +327,7 @@ void test('activation IPC accepts only the current main frame, no arguments, and
     run: async () => WALLET_SETTINGS_RESULT.FAILED,
     backup: async () => BACKUP_RESULT.FAILED,
     copy: async () => false,
+    privateKey: async () => null,
     activate: async () => {
       calls++;
       await pending;
