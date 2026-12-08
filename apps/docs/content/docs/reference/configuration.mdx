@@ -51,7 +51,7 @@ engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configura
 ## File rules [#file-format-and-defaults]
 
 - `version = 1` and `[node] network` are required. Use `"devnet"`. `"mainnet"` is accepted for the
-  [mainnet](/en/sellers/get-paid#mainnet-pilot), with open seller registration and at most 1 USDC per payment channel.
+  [mainnet](/en/sellers/get-paid#mainnet-pilot), with open seller registration. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned.
 - Unknown keys fail. The file can be at most 64 KiB.
 - Counts are TOML integers, not floats or quoted numbers.
 

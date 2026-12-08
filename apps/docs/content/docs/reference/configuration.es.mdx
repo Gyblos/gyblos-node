@@ -51,7 +51,7 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 ## Reglas del archivo [#formato-y-valores-predeterminados]
 
 - `version = 1` y `[node] network` son obligatorios. Usa `"devnet"`. `"mainnet"` se acepta para el
-  [mainnet](/es/sellers/get-paid#piloto-de-mainnet), con registro abierto de vendedores y como máximo 1 USDC por canal de pago.
+  [mainnet](/es/sellers/get-paid#piloto-de-mainnet), con registro abierto de vendedores. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.
 - Las claves desconocidas fallan. El archivo puede medir como máximo 64 KiB.
 - Las cantidades son enteros TOML, no decimales ni números entre comillas.
 

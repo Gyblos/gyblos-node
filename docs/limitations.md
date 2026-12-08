@@ -1,11 +1,12 @@
 # Known limitations
 
 Gyblos Node is experimental and not audited. Devnet remains the default. A
-mainnet launch opens on 2026-12-09 with open seller registration, with at most 1
-USDC per payment channel (1 USDC by default), and `gyblos buyer` and the desktop
-app can be set up for mainnet. This page lists what it does **not** do or has
-not proven. Use isolated, generated keys only; never import existing mainnet
-keys.
+mainnet launch opens on 2026-12-09 with open seller registration, and
+`gyblos buyer` and the desktop app can be set up for mainnet. Each payment
+channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the
+buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. This page
+lists what it does **not** do or has not proven. Use isolated, generated keys
+only; never import existing mainnet keys.
 
 Each bullet states one limit and its effect. The linked page owns the details.
 

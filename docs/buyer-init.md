@@ -49,9 +49,11 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 | Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/` |
 | 8004 registry RPC URL                                     | uses the default             | the network's public RPC        |
 
-Guided setup and desktop setup both save a payment session with a 1 USDC deposit
-and a one-hour lifetime. The initial request ceiling is zero. Existing paid
-profiles must add the session settings before starting. See
+Guided setup and desktop setup both save a payment session with a one-hour
+lifetime. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the
+maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount
+is planned. The initial request ceiling is zero. Existing paid profiles must add
+the session settings before starting. See
 [updating an existing payment profile](payment-sessions.md#explicit-startup-policy).
 
 With no seller, setup saves an open-network buyer: no configured sellers and
@@ -86,9 +88,10 @@ role is created) and refuses an RPC that does not answer or serves another
 network (`BUYER_INIT_NETWORK_MISMATCH`).
 
 On mainnet, paid answers spend real USDC from the buyer wallet, and the wallet
-also needs SOL for fees. During the pilot each payment channel holds at most 1
-USDC, which is also the default deposit. Setup prints this before the first
-question.
+also needs SOL for fees. Each payment channel opens with 1 USDC. For safety, 1
+USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing
+a higher amount is planned. Setup prints the 1 USDC channel maximum before the
+first question.
 
 ## Answering the questions
 

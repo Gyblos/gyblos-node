@@ -4,7 +4,9 @@ A payment session lets a buyer deposit once and pay one seller for many answers.
 The buyer approves each answer's usage with a cumulative signature, and the
 seller settles the channel once, when the session closes. Sessions use the x402
 `batch-settlement` scheme on the official payment-channels program, on devnet
-and, in the mainnet launch, on mainnet with at most 1 USDC per channel.
+and, in the mainnet launch, on mainnet. Each payment channel opens with 1 USDC.
+For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01
+USDC. Choosing a higher amount is planned.
 
 Guided setup uses a payment session for priced offers. This page also owns how
 the buyer chooses between free and paid execution and what it does when a seller
@@ -58,14 +60,16 @@ to make room for another buyer.
 
 ### Explicit startup policy
 
-New desktop and guided buyer profiles include a 1 USDC channel deposit and a
-one-hour lifetime. The initial request ceiling remains zero. For an existing
-profile with a positive request ceiling, add the following `[channels]` table to
-`buyer/config.toml`, alongside `[request]` and `[[sellers]]`. Keep the existing
-price limits and private journals. Startup refuses paid settings until this
-table is present. When configuring a channel, set `deposit_usdc` to at least
-0.01 USDC; the buyer checks this at startup. An older profile with a zero
-ceiling can still serve free requests.
+New desktop and guided buyer profiles include a one-hour lifetime. Each payment
+channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the
+buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. The
+initial request ceiling remains zero. For an existing profile with a positive
+request ceiling, add the following `[channels]` table to `buyer/config.toml`,
+alongside `[request]` and `[[sellers]]`. Keep the existing price limits and
+private journals. Startup refuses paid settings until this table is present.
+When configuring a channel, set `deposit_usdc` to at least 0.01 USDC; the buyer
+checks this at startup. An older profile with a zero ceiling can still serve
+free requests.
 
 ```toml
 [channels]
