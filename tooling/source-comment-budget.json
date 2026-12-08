@@ -63,7 +63,6 @@
   "apps/desktop/src/startup-window.ts": 3,
   "apps/desktop/src/ui/Appearance.tsx": 2,
   "apps/desktop/src/ui/Applications.tsx": 1,
-  "apps/desktop/src/ui/BuyerAgentSetup.tsx": 2,
   "apps/desktop/src/ui/BuyerFunding.tsx": 1,
   "apps/desktop/src/ui/BuyerSidebar.tsx": 1,
   "apps/desktop/src/ui/Chat.tsx": 2,
