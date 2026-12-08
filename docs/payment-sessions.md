@@ -413,11 +413,12 @@ response:
    then signs. For a request that offers no tools, a sealed first block may
    claim at most the protocol's 8-token unstable-tail allowance and a later
    sealed block at most the block target plus that allowance; before sealing,
-   the seller checkpoints the final certified prefix whenever the remaining
-   output exceeds that allowance. Requests that offer tools keep the existing
-   per-request maximum. Only after the seller durably accepts that signature
-   does it send the final text and tool calls. The buyer checks them against the
-   hash and recounts them before delivering them.
+   the seller checkpoints the final certified prefix, when one exists, whenever
+   the remaining output exceeds that allowance. A tail without a certified
+   boundary beyond that bound fails unpaid. Requests that offer tools keep the
+   existing per-request maximum. Only after the seller durably accepts that
+   signature does it send the final text and tool calls. The buyer checks them
+   against the hash and recounts them before delivering them.
 4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
 
@@ -438,8 +439,9 @@ request and the deposit:
   next request.
 - If the connection breaks between the signature and the reveal, recovery
   confirms the signed amount and that block's content is lost.
-- After such a failure, or a missing reveal, the buyer stops choosing that
-  seller for the rest of its runtime.
+- When the seller has accepted the signature and the reveal then fails or
+  doesn't arrive, the buyer stops choosing that seller for the rest of its
+  runtime.
 
 A tokenizer without certified boundaries uses one approval for the whole result.
 A cumulative voucher is not a usage receipt; see [receipts.md](receipts.md) for

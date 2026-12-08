@@ -1451,10 +1451,10 @@ equals its own price for the claimed usage, and the request ceiling and deposit
 hold. When the request offers no callable tools, the increase over already
 certified output is at most the block target plus the 8-token unstable-tail
 allowance, and a sealed first block may claim at most that allowance; a request
-that offers tools keeps only the request bounds. It then signs and sends the approval containing that
-digest. After the durable ACK, the seller sends the terminal checkpoint
-itself. The buyer requires
-its digest to equal the sealed digest, its usage and bill to equal the claim,
+that offers tools keeps only the request bounds; a claim beyond the bound fails
+unpaid with `PAYMENT_SESSION_LIMIT`. It then signs and sends the approval
+containing that digest. After the durable ACK, the seller sends the terminal
+checkpoint itself. The buyer requires its digest to equal the sealed digest, its usage and bill to equal the claim,
 and its independent recount, grammar and tool allowlist to pass. Only then does
 it deliver the final text and result. A terminal checkpoint that is not the
 reveal of an acknowledged sealed claim is invalid, and so is a reveal before the
