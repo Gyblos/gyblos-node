@@ -31,7 +31,7 @@ follow [recovery and reconciliation](docs/recovery.md).
 
 ## What to expect
 
-Gyblos Node is experimental and supports Solana devnet only. Maintainers help on
+Gyblos Node is experimental and supports Solana devnet and mainnet. Maintainers help on
 a best-effort basis, with no response or resolution deadline, no production
 support commitment and no promise of compatibility between experimental
 revisions. Maintainers may ask for a smaller reproduction, defer a proposal or

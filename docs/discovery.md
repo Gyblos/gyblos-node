@@ -69,6 +69,7 @@ response text.
 | `409` on publish or read                                                             | `DISCOVERY_STALE_RECORD`                                                               |
 | `403` on publish                                                                     | `DISCOVERY_PUBLISH_NOT_ALLOWED` (the index does not accept this NodeId as a publisher) |
 | `400 INVALID_REGISTRATION`, or another `400`/`403` body on registration              | `DISCOVERY_REGISTRATION_REJECTED`                                                      |
+| `403 IDENTITY_NOT_REGISTERED` or `403 NODE_REVOKED` on registration                  | `DISCOVERY_IDENTITY_NOT_REGISTERED`, `DISCOVERY_NODE_REVOKED`                          |
 | `400 INVALID_CLAIM` or another `400`/`403` body on a GitHub claim or `POST /profile` | `DISCOVERY_CLAIM_REJECTED` (`INVALID_SIGNATURE` stays `DISCOVERY_INVALID_SIGNATURE`)   |
 | `403 UNKNOWN_NODE` and `409` on a GitHub claim or `POST /profile`                    | `DISCOVERY_UNKNOWN_NODE`, `DISCOVERY_STALE_CLAIM`                                      |
 | `403 PROFILE_HELD` on `POST /profile` or `GET /profile/<nodeId>`                     | `DISCOVERY_PROFILE_HELD`                                                               |
