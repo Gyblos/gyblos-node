@@ -5,7 +5,6 @@
 import { RelayMap, RelayMode } from '@number0/iroh';
 
 import { IROH_RELAYS } from '@gyblos/config';
-import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 
 import {
   RELAY_CONFIGURATION_CODES,
@@ -44,13 +43,10 @@ function configuredRelayUrls(environment: RelayEnvironment = process.env) {
 function relayToken(environment: RelayEnvironment) {
   const authToken = environment.GYBLOS_RELAY_TOKEN;
   if (!authToken) return undefined;
-  if (
-    !/^[\x21-\x7e]+$/.test(authToken) ||
-    authToken.startsWith(BUYER_API_KEYS.TOKEN_PREFIX)
-  )
+  if (!/^[\x21-\x7e]+$/.test(authToken))
     throw new RelayConfigurationError(
       RELAY_CONFIGURATION_CODES.INVALID_TOKEN,
-      'GYBLOS_RELAY_TOKEN must be a nonempty relay token without whitespace or control characters.',
+      'GYBLOS_RELAY_TOKEN must be a nonempty token without whitespace or control characters.',
     );
   if (
     authToken.length < RELAY_TOKEN_LENGTH.min ||
