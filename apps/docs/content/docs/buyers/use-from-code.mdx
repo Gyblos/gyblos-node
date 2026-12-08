@@ -55,48 +55,72 @@ and choose **Save Auto settings**.
    The limit is the total this key may spend, in USDC on the selected network: test USDC on Testnet, real
    USDC on Mainnet. It never resets and can't be raised later.
    A limit of `0` allows free models only.
-3. Choose **Copy API key** and **Copy Base URL**. The app keeps the key hidden on screen; paste it
-   straight into your tool.
+3. For OpenCode, Codex CLI, pi or Claude Code, continue with
+   [Connect a coding agent](#connect-a-coding-agent). For other tools, choose **Other tools**, then
+   **Copy API key** and **Copy Base URL**. The app keeps the key hidden on screen; paste it straight into
+   your tool.
 
 You can copy a key only in the app session that created it. After a restart, a tool that already has the
-key keeps working, but the app can't copy the key again. The key never appears in saved agent
-configuration or in chat history. **Revoke key** stops new requests with that key; what it already spent
-stays recorded.
+key keeps working, but the app can't copy the key again. The key never appears in a tool's settings file
+or in chat history. **Revoke key** stops new requests with that key and deletes its key files; what it
+already spent stays recorded.
 
 The app-managed buyer keeps its Base URL across restarts. A separately connected buyer may use a different URL. After a restart, choose **Copy Base URL** again and, if
-it changed, update your tool or choose **Write configuration** again.
+it changed, update your tool or choose **Connect again**.
 
 ## Connect a coding agent [#connect-a-coding-agent]
 
-The app sets up OpenCode, pi, Codex CLI and Claude Code for you, with every model it can use:
+The app connects OpenCode, Codex CLI, pi and Claude Code for you, with every model it can use:
 
-1. In **Connections**, open **Details** for an active key and choose **Connect a tool**.
-2. Pick the **Tool** and review the configuration the app shows.
-3. Choose **Write configuration**. The app changes only the `gyblos` provider and keeps a copy of the
-   previous file. For Claude Code, copy the variables into your shell instead.
-4. The configuration reads the key from `GYBLOS_API_KEY`. Set it in the shell that starts the agent:
+1. In **Connections**, choose the tool under **Connect a coding tool**, or choose **Connect a tool** in an
+   active key's **Details**.
+2. Under **Choose an API key**, pick the key the tool will use.
+3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect Claude Code**.
 
-```sh
-export GYBLOS_API_KEY=YOUR_API_KEY
-```
+The app saves the key in a private key file in its data folder, `agent-keys/<tool>-<key ID>.key`. Only your
+user account can read it: on macOS and Linux the file has mode `0600`, and on Windows only your account,
+SYSTEM and Administrators can open it. The tool's settings point to that file and never contain the key:
 
-Replace `YOUR_API_KEY` with the key you copied.
+| Tool        | What the app writes                                                                          | How the tool reads the key |
+| ----------- | -------------------------------------------------------------------------------------------- | -------------------------- |
+| OpenCode    | The `gyblos` provider in `opencode.json`                                                     | A `{file:…}` reference     |
+| Codex CLI   | The `gyblos` provider in `config.toml`, plus one profile file per model beside it            | An `auth` command          |
+| pi          | The `gyblos` provider in `models.json`                                                       | An `!` command             |
+| Claude Code | Its own `claude-code.json` in the app's data folder. Your Claude Code settings are unchanged | `apiKeyHelper`             |
+
+The app changes only the `gyblos` provider and keeps your other settings. The first time it changes a file,
+it keeps a copy of the previous file with the suffix `.before-gyblos`. The command that reads the key file
+uses `cat` on macOS and Linux and PowerShell on Windows, so you install nothing else.
+
+The app then shows the settings file, the key file and the next step:
+
+- OpenCode: open OpenCode and choose a Gyblos model with `/models`.
+- Codex: start Codex with `codex --profile gyblos`, or `codex --profile gyblos-<model>` for another model.
+- pi: open pi and choose a Gyblos model with `/model`.
+- Claude Code: start it with the command the app shows, `claude --settings "<path to claude-code.json>"`.
+  Claude Code prefers `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` to the key file, so unset them in
+  that shell first if you set them.
+
+Connecting a tool with another key replaces that tool's key file, and revoking a key deletes its key files,
+so a revoked key doesn't stay in your tools. If a tool reports "This API key was not issued by this Gyblos
+app or is for the other network", it is using a key from an earlier install or from the other network: in
+the app, choose **Connect again**. After a restart, **Connect again** works for a key the app already saved
+for a tool. A key that was never connected and was created in an earlier session can't be connected;
+create a new key.
 
 OpenCode's automatic conversation titles are disabled in the generated configuration; otherwise every new
-session would make an extra charged request. Claude Code's copied variables unset `ANTHROPIC_API_KEY` in that
-shell, so an Anthropic credential already present cannot conflict with the Gyblos bearer token, and use the
-smallest served context size so compaction starts in time for every configured model.
+session would make an extra charged request. Claude Code's settings use the smallest served context size so
+compaction starts in time for every configured model.
 
 When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
 output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
 seller capacity. The buyer shortens the answer limit to fit the seller it picks.
 When the conversation does not fit, your tool gets a standard "context too long" error and compacts the
 conversation instead of stopping.
-When the models change, choose **Write configuration** again.
+When the models change, choose **Connect again**.
 
-Then pick a Gyblos model with `/models` (OpenCode), `/model` (pi and Claude Code) or
-`codex --profile gyblos`. Agents that send many tools and long instructions, such as Claude Code, need a
-seller that serves a larger model.
+In Claude Code, `/model` switches between the Gyblos models. Agents that send many tools and long
+instructions, such as Claude Code, need a seller that serves a larger model.
 
 With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 4,096 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit.
 

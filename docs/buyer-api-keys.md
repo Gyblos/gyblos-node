@@ -41,8 +41,9 @@ limit has no automatic reset and cannot be raised later; create a new key for
 more spending. A buyer holds at most 32 keys. A key whose limit is `0` shows
 **Free only**. The key field reveals the secret only while the user asks for it
 (**Show API key**); hiding it, selecting another key or revoking it clears the
-visible value. The secret never enters status replies, saved agent configuration
-or chat history, and after a restart the app cannot display it again.
+visible value. The secret never enters status replies, a tool's settings file or
+chat history, and after a restart the app cannot display it again. Connecting a
+coding agent stores it only in that tool's private key file (below).
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -71,38 +72,50 @@ its limit.
 
 ## Connect a coding agent
 
-1. In **Connections**, open **Details** for an active key.
-2. Choose **Connect a tool**.
-3. Pick the **Tool**: OpenCode, pi, Codex CLI or Claude Code.
-4. Review the generated configuration, then choose **Write configuration**, or
-   copy it.
-5. Choose **Copy API key** and set `GYBLOS_API_KEY` in the shell that starts the
-   agent.
+1. In **Connections**, choose the tool under **Connect a coding tool** (or
+   **Connect a tool** in an active key's **Details**, which selects that key).
+2. Pick the key under **Choose an API key**.
+3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
+   Claude Code**. **Other tools** keeps the copy key and Base URL flow.
 
 The app reads `GET /v1/models` from the same local buyer and configures every
 model it serves, with its output limit. That list is the buyer's configured
 routes, not every model on the network. An empty, invalid or unavailable list
 stops setup; no model is invented.
 
-What the generated configuration does:
+The main process writes the key to a private key file and points the tool at it:
 
-- It references `GYBLOS_API_KEY` and never contains the key itself.
+- Key files live in the desktop profile, `agent-keys/<tool>-<key id>.key`
+  (`desktopAgentPaths` in `packages/config/src/home-desktop.ts`). The folder is
+  created owner-only (mode `0700`; on Windows an ACL for this account, SYSTEM
+  and Administrators, verified before every read or write) and each file is
+  written atomically with mode `0600` by `@gyblos/runtime/private-file`.
+- OpenCode gets `"apiKey": "{file:<key file>}"` (forward slashes on Windows).
+  Codex gets a `[model_providers.gyblos.auth]` command and no `env_key` or
+  `requires_openai_auth`. pi gets `"apiKey": "!<command>"`. Claude Code gets a
+  Gyblos-owned `claude-code.json` in the desktop profile with
+  `ANTHROPIC_BASE_URL`, the model variables and an `apiKeyHelper`; the app shows
+  `claude --settings "<that file>"` and never touches `~/.claude/settings.json`.
+- The command prints the key file: `/bin/cat '<path>'` on macOS and Linux, and
+  the absolute
+  `powershell.exe -NoProfile -NonInteractive -Command "Get-Content -Raw -LiteralPath '<path>'"`
+  on Windows, which works from both cmd and Git Bash. Paths with quotes, `$`,
+  `%`, `!`, braces or control characters are refused rather than escaped.
+- Connecting a tool with another key removes that tool's previous key file.
+  Every status refresh removes the key files of revoked keys. After a restart, a
+  key the app no longer holds in memory can be connected again from one of its
+  own key files; otherwise connecting it is refused.
+- The renderer receives only the settings path, the key file path and, for
+  Claude Code, the command text.
 - OpenCode's automatic conversation titles are disabled in the generated
   configuration; otherwise every new session would make an extra charged
   request. Other OpenCode agent settings are preserved.
-- Claude Code's copied environment unsets `ANTHROPIC_API_KEY` in that shell, so
-  an Anthropic credential already present cannot conflict with the Gyblos bearer
-  token, and uses the smallest served context size so compaction starts in time
-  for every configured model.
-- Preview and copy use the same generators as `pnpm buyer:agent`. Codex uses the
-  Responses interface with HTTP and stream retries off.
-- **Write configuration** uses the CLI's atomic writer. It preserves other
-  settings, keeps the first `.before-gyblos` backup, creates new files as
-  private, and keeps an existing symlink as a link.
+- Writes use the CLI's atomic writer. It preserves other settings, keeps the
+  first `.before-gyblos` backup, creates new files as private, and keeps an
+  existing symlink as a link. A refused settings file leaves no new key file.
 - Codex gets its provider in `config.toml` plus one managed profile file per
-  model beside it; the preview names those files.
-- Claude Code is configured through shell environment variables, so its
-  configuration is copy-only.
+  model beside it, using the Responses interface with HTTP and stream retries
+  off.
 - Each model keeps the context size the authenticated buyer reports. Without
   one, the configuration falls back to 8,192 context tokens and at most 4,096
   output tokens, or the buyer's lower output limit
@@ -112,6 +125,12 @@ What the generated configuration does:
   conversation that does not fit gets a full-context error
   (`context_length_exceeded`, or `prompt is too long` in the Anthropic format)
   so the tool compacts it ([running-a-node.md](running-a-node.md)).
+- A refused key gets 401 `PAID_BUYER_UNAUTHORIZED`, whose message tells the user
+  that the key was not issued by this app or is for the other network and to
+  press **Connect again** in the app.
+
+The `gyblos buyer agent` command is unchanged: its configuration still names an
+environment variable (`--token-env`).
 
 No extra inference server starts. Switching models uses the same buyer, key and
 limits.
