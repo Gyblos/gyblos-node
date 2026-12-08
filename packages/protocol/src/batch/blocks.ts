@@ -7,6 +7,7 @@ export const SESSION_BLOCKS = {
   digestDomain: 'gyblos/session-block/v6\n',
   requestDomain: 'gyblos/session-request/v6\n',
   saltBytes: 32,
+  unstableTailTokens: 8,
   frameBytes: BATCH_CHANNEL.responseBytes,
   maxBlocks: BATCH_CHANNEL.maxOutputTokens + 1,
 } as const;

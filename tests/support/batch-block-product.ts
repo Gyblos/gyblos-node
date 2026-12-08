@@ -69,12 +69,15 @@ export async function blockProduct(
     // carry block and whole-response requests.
     perConnection?: boolean;
     meter?: ChatTokenizer;
+    blockTargetTokens?: number;
+    depositAtomic?: string;
   } = {},
 ) {
   const f = await sessionRig({
     buyerNodeId: '12'.repeat(32),
     sellerNodeId: '34'.repeat(32),
     transaction: 'SyntheticClose',
+    depositAtomic: options.depositAtomic,
   });
   const offers = await batchOfferFixture(f.terms, f.owner, f.now);
   configureBlockEngine(offers);
@@ -86,7 +89,7 @@ export async function blockProduct(
     terms: f.terms,
     offers: () => [offers.live],
     now: f.now,
-    blockTargetTokens: 2,
+    blockTargetTokens: options.blockTargetTokens ?? 2,
   });
   const blocks = options.blocks ?? true;
   // A real Iroh server takes blocks from the protocol the buyer asks for; this loopback fixes it up front.

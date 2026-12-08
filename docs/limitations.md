@@ -92,8 +92,12 @@ For seller fees and channel closure, see
   be reused is not supported.
 - With block checkpoints the buyer pays the final block before it arrives. If
   the revealed block fails verification, or the connection breaks first, that
-  block stays paid within the request's ceiling, and the buyer doesn't yet stop
-  choosing that seller.
+  block stays paid within the request's ceiling. After the seller accepts the
+  signature, a failed or missing reveal stops the buyer choosing that seller for
+  the rest of its runtime. For a request without tools, the final block may
+  claim only a bounded increase over certified output, so a response whose
+  uncertified tail exceeds that bound fails unpaid; a request that offers tools
+  keeps the request's ceiling.
 - A seller offline through the whole forced-close grace can lose signed earnings
   it never claimed.
 - There is no rollback defense for a restored journal, and no validation on a

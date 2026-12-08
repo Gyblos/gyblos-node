@@ -138,7 +138,7 @@ void test(
       observe() {},
     });
     t.after(host.close);
-    host.finance.loseAcknowledgment();
+    host.finance.loseAcknowledgment(1);
     let calls = 0;
     let output = '';
     await chatSession({
@@ -165,7 +165,7 @@ void test(
     }
     await host.restartBoth();
     assert.equal(host.engine.attempts(), 1);
-    assert.equal(host.finance.approvals(), 1);
+    assert.equal(host.finance.approvals(), 2);
     assert.deepEqual(host.finance.calls, ['deposit']);
   },
 );

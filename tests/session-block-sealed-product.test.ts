@@ -7,7 +7,10 @@ import {
 } from '@gyblos/buyer/api-key-execution';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { recountedMeter } from '@gyblos/node/free-meter';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import type { InferenceBuildInput } from '@gyblos/protocol/inference';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { TOOL_CALLS_DONE, TOOL_CHOICES } from '@gyblos/protocol/tools';
@@ -204,4 +207,95 @@ void test('a paid final block that fails its reveal is charged to the delegated 
   assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
   assert.equal(snapshot.keys[0]?.approvedAtomic, '88');
   assert.equal(snapshot.blocked, false);
+});
+
+void test('a short final answer checkpoints its certified prefix before the sealed tail', async (t) => {
+  const text = 'aa bb cc d';
+  const f = await blockProduct({ blockTargetTokens: 64 });
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    await input.onText?.(text);
+    return {
+      text,
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: usage(text.length),
+    };
+  });
+  const original = f.f.seller().checkpoint.bind(f.f.seller());
+  const checkpoints: boolean[] = [];
+  t.mock.method(
+    f.f.seller(),
+    'checkpoint',
+    async (intent: Parameters<typeof original>[0]) => {
+      checkpoints.push(intent.terminal);
+      return original(intent);
+    },
+  );
+  const value = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(value.text, text);
+  assert.deepEqual(checkpoints, [false, true]);
+});
+
+for (const outputTokens of [15, 100]) {
+  void test(`an honest ${outputTokens}-token tool call is paid and delivered`, async (t) => {
+    const toolMeter = {
+      ...blockTestMeter,
+      output: (text: string) => text.length + outputTokens,
+    };
+    const f = await blockProduct({ meter: toolMeter, blockTargetTokens: 64 });
+    t.after(f.close);
+    f.offers.live.meter = recountedMeter(toolMeter);
+    f.offers.live.engine.supportsTools = () => true;
+    f.offers.generate(async () => ({
+      text: '',
+      toolCalls: [CALL],
+      finishReason: TOOL_CALLS_DONE,
+      usage: usage(outputTokens),
+    }));
+    const value = await f.buyer.execute(
+      await f.offers.quote(1, { maxTokens: 120, maxAtomic: '1000' }),
+      { ...INPUT, maxTokens: 120 },
+    );
+    assert.deepEqual(value.toolCalls, [CALL]);
+    const paid = String(8 * (2 + outputTokens));
+    assert.equal(f.f.buyer.snapshot().cumulativeAtomic, paid);
+    assert.equal(f.f.seller().snapshot().cumulativeAtomic, paid);
+  });
+}
+
+void test('a later final answer ending in a long unbroken run checkpoints its certified prefix first', async (t) => {
+  const text = `${'a '.repeat(40)}${'c '.repeat(20)}https://example.com/${'x'.repeat(10)}`;
+  const f = await blockProduct({
+    blockTargetTokens: 64,
+    depositAtomic: '2000',
+  });
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    await input.onText?.(text);
+    return {
+      text,
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: usage(text.length),
+    };
+  });
+  const original = f.f.seller().checkpoint.bind(f.f.seller());
+  const checkpoints: Array<[number, boolean]> = [];
+  t.mock.method(
+    f.f.seller(),
+    'checkpoint',
+    async (intent: Parameters<typeof original>[0]) => {
+      checkpoints.push([intent.usage.outputTokens, intent.terminal]);
+      return original(intent);
+    },
+  );
+  const value = await f.buyer.execute(
+    await f.offers.quote(1, { maxTokens: 200, maxAtomic: '2000' }),
+    { ...f.offers.input, maxTokens: 200 },
+  );
+  assert.equal(value.text, text);
+  assert.deepEqual(checkpoints, [
+    [65, false],
+    [119, false],
+    [text.length, true],
+  ]);
 });

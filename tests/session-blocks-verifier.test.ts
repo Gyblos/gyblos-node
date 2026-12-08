@@ -10,17 +10,20 @@ import {
   createSessionBlockVerifier,
   sealSessionCheckpoint,
   SESSION_BLOCK_KINDS,
+  SESSION_BLOCKS,
 } from '@gyblos/protocol/session-blocks';
 
 import { binding, block } from './support/session-blocks';
 
-function verifier() {
+function verifier(maxTokens = 10, toolCalls = false) {
   return createSessionBlockVerifier({
     binding,
     request: block.bill,
     baseAtomic: '5',
     depositAtomic: '25',
-    maxTokens: 10,
+    maxTokens,
+    blockTargetTokens: 4,
+    toolCalls,
     verify: async (text) => ({
       inputTokens: 2,
       outputTokens: text.length,
@@ -114,6 +117,7 @@ void test('a failing independent recount prevents all later approvals', async ()
     depositAtomic: '25',
     claim: unusedClaim,
     maxTokens: 10,
+    blockTargetTokens: 4,
     verify: async () => {
       throw new Error('synthetic failure');
     },
@@ -141,6 +145,7 @@ void test('combined block output keeps the existing aggregate text bound', async
     depositAtomic: '25',
     claim: unusedClaim,
     maxTokens: 10,
+    blockTargetTokens: 4,
     verify: async () => ({
       inputTokens: 2,
       outputTokens: ++count,
@@ -174,6 +179,7 @@ for (const interrupted of ['EOF', 'invalid ACK']) {
       depositAtomic: '25',
       claim: unusedClaim,
       maxTokens: 10,
+      blockTargetTokens: 4,
       verify: async () => {
         await paused;
         return { inputTokens: 2, outputTokens: 1, chargedAtomic: '3' };
@@ -248,6 +254,7 @@ for (const scenario of [
       baseAtomic: '5',
       depositAtomic: scenario.deposit,
       maxTokens: scenario.maxTokens,
+      blockTargetTokens: 4,
       verify: async () => {
         calls++;
         return { inputTokens: 2, outputTokens: 1, chargedAtomic: '3' };
@@ -282,3 +289,82 @@ for (const scenario of [
     assert.equal(calls, 1);
   });
 }
+
+function terminalBlock(index: number, outputTokens: number) {
+  const text = `a${'b'.repeat(outputTokens - 1)}`;
+  const chargedAtomic = String(2 + outputTokens);
+  const usage = { inputTokens: 2, outputTokens };
+  return {
+    ...block,
+    index,
+    text: text.slice(1),
+    usage,
+    bill: {
+      ...block.bill,
+      chargedAtomic,
+      cumulativeAtomic: String(5 + Number(chargedAtomic)),
+    },
+    terminal: {
+      text,
+      usage,
+      finishReason: ENGINE_DONE_REASONS.STOP,
+    },
+    salt: 'ab'.repeat(32),
+  };
+}
+function sealedClaim(index: number, outputTokens: number) {
+  const chargedAtomic = String(2 + outputTokens);
+  return {
+    ...binding,
+    index,
+    kind: SESSION_BLOCK_KINDS.SEALED,
+    blockDigest: '33'.repeat(32),
+    usage: { inputTokens: 2, outputTokens },
+    bill: {
+      ...block.bill,
+      chargedAtomic,
+      cumulativeAtomic: String(5 + Number(chargedAtomic)),
+    },
+  };
+}
+
+void test('a first sealed claim beyond the unstable tail is rejected before approval', async () => {
+  const v = verifier();
+  await assert.rejects(
+    v.acceptSealed(sealedClaim(0, 10)),
+    code(SESSION_CODES.LIMIT),
+  );
+  await assert.rejects(
+    v.acceptSealed(sealedClaim(0, 10)),
+    code(SESSION_CODES.BUSY),
+  );
+});
+
+void test('a sealed claim beyond the block target plus unstable tail is rejected before approval', async () => {
+  const v = verifier(14);
+  const first = await v.accept(block);
+  v.acknowledge(ack(first.digest));
+  await assert.rejects(
+    v.acceptSealed(sealedClaim(1, 14)),
+    code(SESSION_CODES.LIMIT),
+  );
+});
+
+void test('a sealed claim within the block target plus unstable tail completes honestly', async () => {
+  const v = verifier(14);
+  const first = await v.accept(block);
+  v.acknowledge(ack(first.digest));
+  const outputTokens = 1 + 4 + SESSION_BLOCKS.unstableTailTokens;
+  const final = terminalBlock(1, outputTokens);
+  const sealed = await sealSessionCheckpoint(final);
+  const accepted = await v.acceptSealed(sealed);
+  v.acknowledge(ack(accepted.digest, 1, final.bill.cumulativeAtomic));
+  assert.deepEqual(await v.reveal(final), final);
+  v.finish();
+});
+
+void test('a request that may end in tool calls keeps its first sealed claim within the request bounds', async () => {
+  const v = verifier(10, true);
+  const accepted = await v.acceptSealed(sealedClaim(0, 10));
+  assert.equal(accepted.block.usage.outputTokens, 10);
+});
