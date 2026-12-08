@@ -73,8 +73,8 @@ const inLiteral = (code: string, text: string) =>
   new RegExp(`(['"\`])[^'"\`\\n]*${escape(text)}`).test(code);
 
 const MAINNET_AUDIT_WARNING = {
-  en: 'Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to a 1 USDC deposit, the most a channel holds; buyers can lower it to 0.01 USDC.',
-  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago usan un depósito de 1 USDC por defecto, el máximo que guarda un canal; el comprador puede bajarlo hasta 0.01 USDC.',
+  en: 'Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned.',
+  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.',
 } as const;
 const MAINNET_WALLET_WARNING = {
   en: 'Keep only what you need in a mainnet wallet.',

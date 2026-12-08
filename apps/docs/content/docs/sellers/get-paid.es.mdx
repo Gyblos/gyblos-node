@@ -134,10 +134,9 @@ Después reemplaza `price = {...}` por `free = {...}` y aplica el cambio.
 
 ## Mainnet [#piloto-de-mainnet]
 
-Gyblos funciona en mainnet de Solana, con USDC y SOL reales. El registro de vendedores está abierto. Cada canal de pago guarda como máximo 1 USDC, el
-depósito predeterminado; el comprador puede bajarlo hasta 0.01 USDC. Para probar sin fondos reales, mantén `network = "devnet"`.
+Gyblos funciona en mainnet de Solana, con USDC y SOL reales. El registro de vendedores está abierto. Para probar sin fondos reales, mantén `network = "devnet"`.
 
-Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago usan un depósito de 1 USDC por defecto, el máximo que guarda un canal; el comprador puede bajarlo hasta 0.01 USDC. Guarda en una billetera de mainnet solo lo que necesitas.
+Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Guarda en una billetera de mainnet solo lo que necesitas.
 
 En mainnet, el vendedor funciona así:
 
@@ -154,7 +153,7 @@ En mainnet, el vendedor funciona así:
 - Las ofertas gratis funcionan como en devnet. Una oferta con precio necesita un precio mayor que cero; para vender sin
   cobrar, publica la oferta como gratis.
 - El pagador de comisiones tiene SOL real.
-- Un canal de pago guarda **como máximo 1 USDC**. El comprador y el vendedor rechazan, cada uno, un depósito
+- Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. El comprador y el vendedor rechazan, cada uno, un depósito
   mayor o cualquier token que no sea USDC de mainnet.
 
 El instalador puede hacer esta configuración por ti: `sh install.sh --network mainnet` (en Windows,

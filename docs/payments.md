@@ -3,8 +3,10 @@
 Gyblos buyers pay sellers on Solana through x402 payment channels. On devnet
 they use Circle devnet USDC, which has no market value. A seller with
 `network = "mainnet"` is accepted for the mainnet launch, which opens on
-2026-12-09 with open seller registration, with at most 1 USDC per payment
-channel (see [the network facts](configuration.md#network)). A buyer set up with
+2026-12-09 with open seller registration. Each payment channel opens with 1
+USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to
+0.01 USDC. Choosing a higher amount is planned. See
+[the network facts](configuration.md#network). A buyer set up with
 `gyblos buyer init --network mainnet` pays on mainnet
 ([buyer-init.md](buyer-init.md#network)); the desktop network switch selects
 mainnet. A free offer needs no payment at all.
@@ -97,7 +99,8 @@ reuses that address for now (`MAINNET_GYBLOS_TREASURY`, see
   mint, and `pnpm buyer:init` sets up the buyer with it. Amounts are atomic
   units of a six-decimal token, so `1000000` is 1 USDC.
 - A seller with `network = "mainnet"` sells mainnet USDC only. Payment channels
-  hold at most 1 USDC; see [the network facts](configuration.md#network).
+  open with 1 USDC, which is also the maximum for now; see
+  [the network facts](configuration.md#network).
 - The lab gates use their own test token instead; see
   [lab/README.md](../lab/README.md).
 - The x402 SDK versions and the local `@x402/svm` patch are pinned in

@@ -29,8 +29,8 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` records what happens when a channel runs out: `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` with `channel_id`. When the key is absent, the buyer treats it as `"continue"` with a 5 USDC limit without rewriting the file. Amounts are decimal USDC strings,
-and a channel never holds more than 1 USDC. Every command and every desktop change rewrites the whole
+`when_exhausted` records what happens when a channel runs out: `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` with `channel_id`. When the key is absent, the buyer treats it as `"continue"` with a 5 USDC limit without rewriting the file. Amounts are decimal USDC strings.
+Every command and every desktop change rewrites the whole
 file, so edit it only while the buyer is stopped, and expect comments you add by hand to be dropped.
 
 ## Open channels automatically [#automatic]
@@ -52,8 +52,8 @@ With the command line, add `--no-auto-channel` to `gyblos buyer chat`, `gyblos b
 
 ## Deposit per channel [#deposit]
 
-Each channel with one seller holds one deposit. The default is 1 USDC, and a channel never holds more than
-1 USDC; a new channel needs at least 0.01 USDC. The deposit is not spent up front: you approve each answer's
+Each channel with one seller holds one deposit. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned.
+The deposit is not spent up front: you approve each answer's
 usage, and the unspent part returns to your wallet when the channel closes.
 
 A new buyer profile uses 1 USDC: guided setup (`gyblos buyer init`) writes `deposit_usdc = "1"`. The desktop app

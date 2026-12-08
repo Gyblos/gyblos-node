@@ -506,10 +506,11 @@ surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
 `network = "mainnet"` is for the mainnet launch, which opens on 2026-12-09 for
 open seller registration. On mainnet:
 
-- A payment channel holds at most 1 USDC (`MAINNET_PILOT_MAX_USDC_ATOMIC`), in
-  mainnet USDC only; 1 USDC is the default deposit and a buyer can lower it to
-  0.01 USDC. Buyer and seller each refuse other terms when the session is
-  created.
+- Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum
+  for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is
+  planned. The maximum is `BATCH_SESSION_DEFAULTS.maxDepositAtomic`, and on
+  mainnet also `MAINNET_PILOT_MAX_USDC_ATOMIC`. Channels use mainnet USDC only.
+  Buyer and seller each refuse other terms when the session is created.
 - The seller is set up with the mainnet USDC mint in a new home, with new keys
   (`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`;
   setup never changes the mint of an existing role), and an RPC that serves

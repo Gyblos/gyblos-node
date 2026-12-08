@@ -645,11 +645,11 @@ onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
 `sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`)
-installs the mainnet seller instead (open seller registration, at most 1 USDC
-per payment channel, and no independent security audit; see
-[Network](configuration.md#network)). Mainnet mode never reuses or converts a
-home that is not already mainnet: it refuses a devnet, foreign or partial home,
-and continues only in a home whose `config.toml` already says
+installs the mainnet seller instead (open seller registration, 1 USDC per
+payment channel, which is also the maximum for now, and no independent security
+audit; see [Network](configuration.md#network)). Mainnet mode never reuses or
+converts a home that is not already mainnet: it refuses a devnet, foreign or
+partial home, and continues only in a home whose `config.toml` already says
 `network = "mainnet"`, so a failed install or an `update` resumes there; the
 reverse is refused too — a plain devnet run (including `update`) on a mainnet
 home stops and tells you to pass `--network mainnet` (on Windows,
@@ -1262,8 +1262,9 @@ needs:
   and whose wallet holds its SOL and USDC. On devnet, get them from the
   [Solana devnet faucet](https://faucet.solana.com) and
   [Circle's devnet faucet](https://faucet.circle.com); on mainnet they are real
-  funds, and each payment channel holds at most 1 USDC. No Gyblos command funds
-  a role;
+  funds. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the
+  maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount
+  is planned. No Gyblos command funds a role;
 - `request.selection.model_id` matching an eligible seller offer, reasoning
   `off`, `request.network` the role's network and `request.asset` the role's
   mint, with `request.max_usdc` the maximum charge for one response and

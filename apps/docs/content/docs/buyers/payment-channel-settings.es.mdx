@@ -30,7 +30,7 @@ withdraw_delay_seconds = 900
 ```
 
 `when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` con `channel_id`. Cuando falta la clave, el comprador la trata como `"continue"` con un límite de 5 USDC sin reescribir el archivo. Los montos son cadenas
-decimales en USDC, y un canal nunca guarda más de 1 USDC. Cada comando y cada cambio en la app
+decimales en USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
 
@@ -54,8 +54,8 @@ archivo solo para esa ejecución: `automatic` en `config.toml` queda como estaba
 
 ## Depósito por canal [#deposit]
 
-Cada canal con un vendedor guarda un depósito. El valor predeterminado es 1 USDC y un canal nunca guarda más de
-1 USDC; un canal nuevo necesita al menos 0.01 USDC. El depósito no se gasta de antemano: tú apruebas el uso de
+Cada canal con un vendedor guarda un depósito. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.
+El depósito no se gasta de antemano: tú apruebas el uso de
 cada respuesta y la parte no gastada vuelve a tu billetera cuando el canal se cierra.
 
 Un perfil de comprador nuevo usa 1 USDC: la configuración guiada (`gyblos buyer init`) escribe
