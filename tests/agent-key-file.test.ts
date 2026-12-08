@@ -135,6 +135,11 @@ void test('a key file path that a shell or a file reference could misread is ref
     '/home/a!b/key',
     '/home/a}b/key',
     '/home/a\nb/key',
+    'C:\\Users\\O\u2019Brien\\key',
+    'C:\\Users\\a\u2018b\\key',
+    '/home/a\u0085b/key',
+    '/home/a\u2028b/key',
+    '/home/a\u2029b/key',
   ])
     assert.throws(
       () => opencodeProvider(endpoint({ path })),
