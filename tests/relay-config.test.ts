@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 import {
   CONTROL_ALPN,
   FREE_EXECUTION,
@@ -102,6 +103,13 @@ void test(
     );
   },
 );
+
+void test('a buyer API key is never accepted as a relay token', OPTIONS, () => {
+  const result = endpointProbe({
+    GYBLOS_RELAY_TOKEN: `${BUYER_API_KEYS.TOKEN_PREFIX}${'a'.repeat(43)}`,
+  });
+  assert.equal(result.error?.code, RELAY_CONFIGURATION_CODES.INVALID_TOKEN);
+});
 
 void test(
   'relay tokens outside the length bounds fail closed with a typed error',

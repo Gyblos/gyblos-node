@@ -715,7 +715,8 @@ Behavior worth knowing when you change the script:
   always writes `seller.env` (mode 0600), holding only a comment unless
   `GYBLOS_RELAY_TOKEN` is set. A set token is validated and written only to
   `seller.env`, never printed. A malformed value in `GYBLOS_RELAY_TOKEN` stops
-  the installer: unset it and enter the code with `gyblos seller register`.
+  the installer: unset it, or replace it with a relay token; never use a buyer
+  API key.
 - **Update check.** Release builds set `GYBLOS_VERSION` in the image.
   `gyblos seller status` then asks GitHub for the latest release (one bounded
   HTTPS request that sends nothing about the seller) and, when it is newer, ends
