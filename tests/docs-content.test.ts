@@ -73,8 +73,8 @@ const inLiteral = (code: string, text: string) =>
   new RegExp(`(['"\`])[^'"\`\\n]*${escape(text)}`).test(code);
 
 const MAINNET_AUDIT_WARNING = {
-  en: 'Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to 1 USDC; buyers can adjust that amount.',
-  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago empiezan con 1 USDC por defecto; el comprador puede ajustar esa cantidad.',
+  en: 'Gyblos has not had an independent security audit. Anyone can sell, and payment channels default to a 1 USDC deposit, the most a channel holds; buyers can lower it to 0.01 USDC.',
+  es: 'Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender, y los canales de pago usan un depósito de 1 USDC por defecto, el máximo que guarda un canal; el comprador puede bajarlo hasta 0.01 USDC.',
 } as const;
 const MAINNET_WALLET_WARNING = {
   en: 'Keep only what you need in a mainnet wallet.',
@@ -298,7 +298,7 @@ void test('docs: the security policy describes the unaudited mainnet launch and 
   assert.ok(text.includes('has not completed an independent security audit'));
   assert.ok(text.includes('real USDC and real SOL'));
   assert.ok(text.includes('open seller registration'));
-  assert.ok(text.includes('1 USDC adjustable default deposit'));
+  assert.ok(text.includes('at most 1 USDC per payment channel'));
   assert.ok(text.includes('keys must be unique and minimally funded'));
 });
 

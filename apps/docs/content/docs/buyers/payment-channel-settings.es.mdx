@@ -11,7 +11,7 @@ usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlo
 | Configuración                                               | Predeterminado                  | App de escritorio                                                              | Línea de comandos                                                   |
 | ----------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
 | Abrir canales automáticamente (`automatic`)                 | Activado                        | **Settings → Payment channels → Open payment channels automatically**          | `--no-auto-channel` en `chat`, `start` y `free`                     |
-| Depósito por canal (`deposit_usdc`)                         | 1 USDC                          | **Settings → Payment channels → Deposit per channel** (ajustable)              | Fijo en 1 USDC para perfiles nuevos                                 |
+| Depósito por canal (`deposit_usdc`)                         | 1 USDC                          | **Settings → Payment channels → Deposit per channel** (de 0.01 a 1 USDC)       | Fijo en 1 USDC para perfiles nuevos                                 |
 | Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC en total | **Settings → Payment channels → When a channel runs out** y **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
 
 ## Dónde viven estas opciones [#config-file]
@@ -30,7 +30,7 @@ withdraw_delay_seconds = 900
 ```
 
 `when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` con `channel_id`. Cuando falta la clave, el comprador la trata como `"continue"` con un límite de 5 USDC sin reescribir el archivo. Los montos son cadenas
-decimales en USDC, y el comprador puede cambiarlo. Cada comando y cada cambio en la app
+decimales en USDC, y un canal nunca guarda más de 1 USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
 
@@ -54,13 +54,14 @@ archivo solo para esa ejecución: `automatic` en `config.toml` queda como estaba
 
 ## Depósito por canal [#deposit]
 
-Cada canal con un vendedor guarda un depósito. El valor predeterminado es 1 USDC; un canal nuevo necesita al menos 0.01 USDC. El depósito no se gasta de antemano: tú apruebas el uso de
+Cada canal con un vendedor guarda un depósito. El valor predeterminado es 1 USDC y un canal nunca guarda más de
+1 USDC; un canal nuevo necesita al menos 0.01 USDC. El depósito no se gasta de antemano: tú apruebas el uso de
 cada respuesta y la parte no gastada vuelve a tu billetera cuando el canal se cierra.
 
 Un perfil de comprador nuevo usa 1 USDC: la configuración guiada (`gyblos buyer init`) escribe
 `deposit_usdc = "1"`. La app de escritorio muestra el depósito configurado cuando confirmas un vendedor de pago
 en el menú de modelos. Para cambiarlo, abre **Settings → Payment channels**, escribe un nuevo **Deposit per
-channel** en la cantidad que quieras usar por canal y pulsa Enter o sal del campo. El campo queda desactivado mientras la apertura
+channel** entre 0.01 y 1 USDC y pulsa Enter o sal del campo. El campo queda desactivado mientras la apertura
 automática está apagada. Se rechaza un depósito mayor que tu límite de continuación o menor que tu
 máximo por respuesta, y también uno menor que el de un canal todavía abierto. Igual que el
 interruptor, el cambio reinicia el comprador local.

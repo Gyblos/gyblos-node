@@ -11,7 +11,7 @@ their defaults, and where you can see or change them: in the [desktop app](/en/b
 | Setting                                        | Default                     | Desktop app                                                                      | Command line                                                          |
 | ---------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Open channels automatically (`automatic`)      | On                          | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
-| Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (adjustable)               | Fixed at 1 USDC for new profiles                                      |
+| Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC)           | Fixed at 1 USDC for new profiles                                      |
 | When a channel runs out: continue / ask / stop | Continue up to 5 USDC total | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
 
 ## Where these settings live [#config-file]
@@ -52,12 +52,13 @@ With the command line, add `--no-auto-channel` to `gyblos buyer chat`, `gyblos b
 
 ## Deposit per channel [#deposit]
 
-Each channel with one seller holds one deposit. The default is 1 USDC, and the buyer can change it; a new channel needs at least 0.01 USDC. The deposit is not spent up front: you approve each answer's
+Each channel with one seller holds one deposit. The default is 1 USDC, and a channel never holds more than
+1 USDC; a new channel needs at least 0.01 USDC. The deposit is not spent up front: you approve each answer's
 usage, and the unspent part returns to your wallet when the channel closes.
 
 A new buyer profile uses 1 USDC: guided setup (`gyblos buyer init`) writes `deposit_usdc = "1"`. The desktop app
 shows the configured deposit when you confirm a paid seller in the model menu. To change it, open **Settings →
-Payment channels** and enter a new **Deposit per channel** to the amount you want per channel, then press Enter or leave the
+Payment channels** and enter a new **Deposit per channel** from 0.01 to 1 USDC, then press Enter or leave the
 field. The field is disabled while automatic opening is off. A deposit above your continuation limit or below
 your maximum per response is refused, and so is a deposit below that of a channel still open. Like the switch, the change restarts the local buyer.
 
