@@ -218,6 +218,11 @@ signed a record; clients re-verify everything.
   fill and renew these slots and block new sellers: the cap bounds current
   records, not the [offer history](#offer-history), which grows with every
   distinct catalog until its retention ends; it is not Sybil resistance.
+- **Registration oracle.** Every not-yet-admitted, well-formed NodeId costs a
+  chain lookup after the per-IP registration limit. That limit bounds one
+  client, but it is neither a worldwide chain-lookup budget nor Sybil
+  resistance: distributed clients can spend RPC capacity, and RPC failure closes
+  registration as `503` without affecting already admitted publishers.
 - **Privacy.** No IP address, header, session or request metadata is stored or
   logged; rate-limit keys go only to Cloudflare limiters. Workers Logs keeps,
   for 7 days, the problem codes the Worker writes on its scheduled runs and
