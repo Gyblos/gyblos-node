@@ -3,7 +3,7 @@
 import { HISTORY_KEY, UI_VIEW } from './constants';
 import type { View } from './model-types';
 
-export { BILLING_TABS, UI_VIEW } from './constants';
+export { UI_VIEW } from './constants';
 export { HISTORY_KEY } from './constants';
 
 export function historyShortcut(

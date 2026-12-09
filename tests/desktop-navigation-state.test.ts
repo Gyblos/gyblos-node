@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BILLING_TABS } from '@gyblos/desktop/catalog-state';
 import {
   back,
-  BILLING_TABS,
   createNavigation,
   forward,
   historyShortcut,
