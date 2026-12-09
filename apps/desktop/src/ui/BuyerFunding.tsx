@@ -52,8 +52,7 @@ export function UnlockBeforeFunding() {
   return (
     <p>
       Add funds needs the wallet the local buyer pays from, unlocked and active.
-      In Usage &amp; payments, open Details to unlock it or choose Use wallet on
-      it.
+      In Billing, open Details to unlock it or choose Use wallet on it.
     </p>
   );
 }

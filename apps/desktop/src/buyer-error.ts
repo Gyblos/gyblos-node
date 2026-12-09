@@ -126,7 +126,7 @@ function walletFailure(row: Record<string, unknown>) {
   if (row.code === PAID_BUYER_CODES.PAYER_LOCKED)
     return new DesktopBuyerFailure(
       PAID_BUYER_CODES.PAYER_LOCKED,
-      'To pay, unlock your wallet in Usage & payments, Details, and keep the wallet the local buyer pays from active. If it still fails, restart the app. Your message was not sent.',
+      'To pay, unlock your wallet in Billing, Details, and keep the wallet the local buyer pays from active. If it still fails, restart the app. Your message was not sent.',
       true,
     );
   if (row.code === PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE)

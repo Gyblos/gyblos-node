@@ -231,7 +231,7 @@ export async function checkFailedTurn(
       throw new Error('Missing verified channel refusal');
     const action = button(
       '.chat-answer button',
-      closed ? 'Review in Payments' : 'Review sellers',
+      closed ? 'Review in Billing' : 'Review sellers',
     );
     if (!action || button('.chat-answer button', 'Edit in new chat'))
       throw new Error('Incorrect channel recovery action');
@@ -241,7 +241,7 @@ export async function checkFailedTurn(
         Boolean(
           document.querySelector(
             '[aria-current=page][aria-label="' +
-              (closed ? 'Usage & payments' : 'Models') +
+              (closed ? 'Billing' : 'Models') +
               '"]',
           ),
         ),

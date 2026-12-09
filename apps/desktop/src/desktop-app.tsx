@@ -72,7 +72,7 @@ import {
   backupVerified,
   ONBOARDING_MARKER,
   readOnboardingMarker,
-  writeOnboardingMarker,
+  saveOnboardingMarker,
   type OnboardingMarker,
 } from './ui/onboarding-state';
 import { PageBody } from './ui/PageBody';
@@ -204,21 +204,37 @@ export function DesktopApp() {
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [replacement, setReplacement] = useState<ReplacementTerms>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
-  const [marker, setMarker] = useState(() =>
-    readOnboardingMarker(localStorage),
+  const [marker, setMarker] = useState<OnboardingMarker | null | undefined>(
+    undefined,
   );
-  const [onboarding, setOnboarding] = useState(() => marker === null);
+  const [onboarding, setOnboarding] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void readOnboardingMarker().then((stored) => {
+      if (!current) return;
+      setMarker(stored);
+      setOnboarding(stored === null);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
   const finishOnboarding = useCallback((next: OnboardingMarker) => {
-    writeOnboardingMarker(localStorage, next);
+    void saveOnboardingMarker(next);
     setMarker(next);
     setOnboarding(false);
   }, []);
-  const pendingBackup = backupPending(wallet, marker);
+  const pendingBackup = backupPending(wallet, marker ?? null);
   const verifiedWallet = backupVerified(wallet);
   useEffect(() => {
-    if (onboarding || !verifiedWallet || marker === ONBOARDING_MARKER.VERIFIED)
+    if (
+      onboarding ||
+      marker === undefined ||
+      !verifiedWallet ||
+      marker === ONBOARDING_MARKER.VERIFIED
+    )
       return;
-    writeOnboardingMarker(localStorage, ONBOARDING_MARKER.VERIFIED);
+    void saveOnboardingMarker(ONBOARDING_MARKER.VERIFIED);
     setMarker(ONBOARDING_MARKER.VERIFIED);
   }, [onboarding, verifiedWallet, marker]);
   const [toast, setToast] = useState('');
@@ -298,7 +314,7 @@ export function DesktopApp() {
     if (!automaticOffersAvailable(name, offers, !!paid)) {
       setToast(
         name === MODEL_IDS.QWEN3_0_6B
-          ? 'Only paid offers are listed. Enable paid Auto in Payments.'
+          ? 'Only paid offers are listed. Enable paid Auto in Billing.'
           : 'No free offers are listed for this model.',
       );
       if (name === MODEL_IDS.QWEN3_0_6B) navigate(UI_VIEW.PAYMENTS);
@@ -322,7 +338,7 @@ export function DesktopApp() {
         setToast(
           partial
             ? 'The catalog is partial. No verified seller in these results fits your Auto rates. Try again.'
-            : 'No listed seller fits your Auto rates and response limit. Review Payments.',
+            : 'No listed seller fits your Auto rates and response limit. Review Billing.',
         );
         return;
       }
@@ -389,6 +405,7 @@ export function DesktopApp() {
   function paymentSelector() {
     return <ChatPaymentSelector onManage={() => navigate(UI_VIEW.PAYMENTS)} />;
   }
+  if (marker === undefined) return null;
   if (onboarding)
     return (
       <WalletOnboarding
@@ -513,20 +530,18 @@ export function DesktopApp() {
           {view === UI_VIEW.PAYMENTS && pendingBackup && (
             <BackupReminder onBackup={() => setOnboarding(true)} />
           )}
-          {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
+          {view === UI_VIEW.ACTIVITY && (
+            <Activity
+              x402={x402}
+              chat={chatController}
+              onOpenChat={(id) => {
+                chatRef.current?.openChat(id);
+                navigate(UI_VIEW.CHAT);
+              }}
+            />
+          )}
+          {view === UI_VIEW.PAYMENTS && (
             <Payments
-              key={view}
-              initialTab={view === UI_VIEW.ACTIVITY ? 'activity' : undefined}
-              usage={
-                <Activity
-                  x402={x402}
-                  chat={chatController}
-                  onOpenChat={(id) => {
-                    chatRef.current?.openChat(id);
-                    navigate(UI_VIEW.CHAT);
-                  }}
-                />
-              }
               chat={chatController}
               onOpenChat={(id) => {
                 chatRef.current?.openChat(id);

@@ -157,7 +157,7 @@ export function SkipBackupConfirmation({
           gone.
         </Notice>
         <p className="wallet-onboarding-modal-copy">
-          A reminder stays in Usage &amp; payments.
+          A reminder stays in Billing.
         </p>
         <FormActions>
           <Button className="wallet-onboarding-destructive" onClick={skip}>

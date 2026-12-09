@@ -82,12 +82,12 @@ void test('a short wallet shows the inline shortfall turn with the copy button a
   assert.doesNotMatch(turn, /Unlock wallet/);
   assert.match(turn, /Refresh balance/);
   assert.doesNotMatch(turn, /Send again/);
-  assert.doesNotMatch(turn, /Review in Payments/);
+  assert.doesNotMatch(turn, /Review in Billing/);
   assert.match(html, /How should I handle an empty file\?/);
   assert.match(html, /chat-page/);
   assert.doesNotMatch(
     html,
-    /aria-current="page"[^>]*aria-label="Usage &amp; payments"|aria-label="Usage &amp; payments"[^>]*aria-current="page"/,
+    /aria-current="page"[^>]*aria-label="Billing"|aria-label="Billing"[^>]*aria-current="page"/,
   );
 });
 

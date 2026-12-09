@@ -54,7 +54,7 @@ async function referenceAction(
   ) {
     const policy = effectiveX402Policy(await budget.summary(), client.policy());
     if (!policy || input.policyId !== policy.policyId)
-      throw new Error('Buyer wallet changed. Review Payments before copying.');
+      throw new Error('Buyer wallet changed. Review Billing before copying.');
     copy(input.action === X402_ACTION.COPY_PAYER ? policy.payer : policy.mint);
     return true;
   }
@@ -240,7 +240,7 @@ async function checkPayment(
     } catch {
       throw new PaidSellerLimitError(
         reviewed
-          ? 'This payment is confirmed. Check channel status in Payments before spending again.'
+          ? 'This payment is confirmed. Check channel status in Billing before spending again.'
           : 'Channel status is still uncertain. Check again after settlement.',
       );
     }

@@ -52,6 +52,7 @@ import {
   previewShortWalletSendGate,
 } from './funding';
 import { requestObject as read } from './input';
+import { previewOnboarding } from './onboarding-bridge';
 import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog, previewSellerLabel } from './seller-listings';
 import { previewWallet } from './wallet-host';
@@ -93,7 +94,7 @@ export function createPreviewHost(search: string) {
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
   const answer =
-    'This is the desktop interface with example data.\n\nYour **API key** and **Base URL** are in Connections. The key’s spend limit is shared across its tools and models.\n\n- Open your preferred coding tool.\n- Follow its configuration guide.\n- Review usage and payments in Usage & payments.';
+    'This is the desktop interface with example data.\n\nYour **API key** and **Base URL** are in API keys. The key’s spend limit is shared across its tools and models.\n\n- Open your preferred coding tool.\n- Follow its configuration guide.\n- Review usage in Usage and payments in Billing.';
 
   const conversations = new ChatController('preview-first-chat');
   const records: X402Record[] = [];
@@ -381,6 +382,7 @@ export function createPreviewHost(search: string) {
   return {
     desktopFunding: previewFunding(payer),
     desktopNetwork: previewNetwork(),
+    desktopOnboarding: previewOnboarding(query),
     desktopRecovery: previewRecovery(),
     desktopWindow,
     desktopConversations,

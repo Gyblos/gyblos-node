@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
@@ -14,8 +14,6 @@ import type { X402View } from './useX402';
 import { WalletDetails } from './WalletDetails';
 
 type Props = {
-  initialTab?: Tab;
-  usage: ReactNode;
   chat: ChatController;
   onOpenChat(id: string): void;
   x402?: X402View;
@@ -26,7 +24,7 @@ type Props = {
   onAddFunds(): void;
 };
 export function Payments(props: Props) {
-  const [tab, setTab] = useState<Tab>(props.initialTab ?? 'overview');
+  const [tab, setTab] = useState<Tab>('overview');
   const [walletOpen, setWalletOpen] = useState(false);
   const observation = useBuyerFunding(
     props.x402?.state.policy?.payer,
@@ -42,7 +40,6 @@ export function Payments(props: Props) {
         id="preview-tab-panel"
         aria-labelledby={'preview-tab-' + tab}
       >
-        {tab === 'activity' && props.usage}
         {tab === 'limits' && props.x402 && (
           <SpendingLimits
             manage={props.onConnections}

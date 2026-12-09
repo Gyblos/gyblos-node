@@ -226,7 +226,7 @@ export function validateChoice(
 ) {
   if (choice) {
     if (choice === BUYER_API.AUTO && !policy.paidAuto)
-      throw new PaidSellerLimitError('Enable paid Auto in Payments first.');
+      throw new PaidSellerLimitError('Enable paid Auto in Billing first.');
     if (typeof choice === 'object' && choice.expiresAt <= Date.now())
       throw new StaleSellerOffer('Seller listing expired');
     const notice = paidSellerLimitNotice(

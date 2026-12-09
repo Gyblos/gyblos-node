@@ -132,7 +132,7 @@ function SellerOptions({
             paid && name === MODEL_IDS.QWEN3_0_6B
               ? 'Choose a seller within your limits'
               : name === MODEL_IDS.QWEN3_0_6B
-                ? 'Free offers only · Enable paid offers in Payments'
+                ? 'Free offers only · Enable paid offers in Billing'
                 : 'Free offers only'
           }
           checked={automatic && selected === 'auto/' + name}

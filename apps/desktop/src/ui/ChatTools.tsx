@@ -2,45 +2,10 @@
 // These previews do not accept credentials or call third-party services.
 import { Check, Wrench } from '@phosphor-icons/react';
 
-import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
 import { ServiceLogo } from './ServiceLogo';
 import { TOOLS, type ToolId } from './tools';
-import { Avatar, Badge, Button, MenuItem, Note, SectionTitle } from './UI';
-
-export function ToolConnections() {
-  return (
-    <section className="tool-connections">
-      <SectionTitle trailing={<Badge>Preview</Badge>}>
-        Applications
-      </SectionTitle>
-      <p className="connections-description">
-        Add search, page reading and browsing to conversations in the future.
-      </p>
-      <div className="applications-grid" aria-label="Web applications">
-        {TOOLS.map((tool) => (
-          <article className="application-card" key={tool.id}>
-            <div className="application-card-heading">
-              <Avatar>
-                <ServiceLogo service={tool.id} />
-              </Avatar>
-              <div>
-                <strong>{tool.name}</strong>
-                <p>{tool.capability}</p>
-              </div>
-              <Badge>Preview</Badge>
-            </div>
-            <p>{tool.description}</p>
-            <Button variant={BUTTON_VARIANT.SECONDARY} disabled>
-              Coming soon
-            </Button>
-          </article>
-        ))}
-      </div>
-      <Note>These services are previews and are not connected.</Note>
-    </section>
-  );
-}
+import { Badge, MenuItem } from './UI';
 
 type ToolsDropdownProps = {
   selected: readonly ToolId[];
@@ -109,7 +74,7 @@ export function ToolsDropdown({
             )}
             <MenuItem
               footer
-              label="Manage applications"
+              label="Manage plugins"
               onClick={() => {
                 close();
                 onBrowse();

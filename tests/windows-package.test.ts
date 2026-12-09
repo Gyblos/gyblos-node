@@ -52,6 +52,7 @@ function cmd(
       TEMP: process.env.TEMP,
       TMP: process.env.TMP,
       USERPROFILE: account,
+      GYBLOS_UPDATE_CHECK: '0',
       ...extra,
     },
   }).then(

@@ -163,9 +163,10 @@ export function SegmentedBar({ label, total, segments, format }: {
   );
 }
 
-export type FilterOption<T extends string> = { value: T; label: string; count: number };
-export function FilterChips<T extends string>({ label, options, value, onChange }: {
+export type FilterOption<T extends string> = { value: T; label: string; count?: number };
+export function FilterChips<T extends string>({ label, options, value, onChange, segmented = false }: {
   label: string;
+  segmented?: boolean;
   options: readonly FilterOption<T>[];
   value: T;
   onChange(value: T): void;
@@ -181,7 +182,7 @@ export function FilterChips<T extends string>({ label, options, value, onChange 
     event.currentTarget.querySelector<HTMLButtonElement>('[data-value="' + next.value + '"]')?.focus();
   };
   return (
-    <div className="pk-chips" role="radiogroup" aria-label={label} onKeyDown={move}>
+    <div className={segmented ? "pk-chips pk-chips-segmented" : "pk-chips"} role="radiogroup" aria-label={label} onKeyDown={move}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -193,7 +194,7 @@ export function FilterChips<T extends string>({ label, options, value, onChange 
           onClick={() => onChange(option.value)}
         >
           {option.label}
-          <span className="pk-count">{option.count}</span>
+          {option.count !== undefined && <span className="pk-count">{option.count}</span>}
         </button>
       ))}
     </div>
@@ -483,7 +484,7 @@ export const PREVIEW_COPY = {
   freeFallbackLabel: 'Use a free model when out of funds',
   needsFunds: 'Needs funds · Add funds, or turn on the free-model fallback in Settings.',
   fallbackNext: (model: string) => 'Out of funds: answers will come from free model ' + model + '. Paid models resume when you add funds.',
-  keyAtLimit: "At this key's limit, raise it in Connections.",
+  keyAtLimit: "At this key's limit, raise it in API keys.",
   fallbackUsed: (model: string) => 'Out of funds: answered with free model ' + model + '. Paid models resume when you add funds.',
   keyOutOfFunds: 'Out of funds. Add funds in Gyblos, or turn on "Use a free model when out of funds" in Settings.',
   pinnedUnavailable: (seller: string, replacement: string, mode: SellerMode) => seller + ' is unavailable. Using ' + replacement + ' (' + mode + ') for now.',
@@ -730,6 +731,47 @@ export function PreviewApplicationsPrompt() {
     </MotionPresence>
   );
 }
+export type PreviewChannel = { id: string; seller: string; model: string; depositAtomic: bigint; usedAtomic: bigint; endsInMinutes: number };
+export const PREVIEW_OPEN_CHANNELS: readonly PreviewChannel[] = [
+  { id: 'c1', seller: 'df01…a565', model: 'qwen3-0.6b', depositAtomic: 1_000_000n, usedAtomic: 9n, endsInMinutes: 42 },
+];
+let previewChannels: readonly PreviewChannel[] = PREVIEW_OPEN_CHANNELS;
+const channelListeners = new Set<() => void>();
+export function usePreviewChannels() {
+  return useSyncExternalStore((listener) => {
+    channelListeners.add(listener);
+    return () => { channelListeners.delete(listener); };
+  }, () => previewChannels);
+}
+export function closePreviewChannel(id: string) {
+  previewChannels = previewChannels.filter((item) => item.id !== id);
+  channelListeners.forEach((listener) => listener());
+}
+function PreviewStatusBalance() {
+  const held = usePreviewChannels().reduce((sum, item) => sum + Number(item.depositAtomic - item.usedAtomic), 0);
+  const atomic = Math.max(0, usePreviewBalance() - held);
+  const [checking, setChecking] = useState(false);
+  const refresh = () => {
+    if (checking) return;
+    setChecking(true);
+    window.setTimeout(() => {
+      setChecking(false);
+      showPreviewToast('Balances and channels updated');
+    }, 900);
+  };
+  return (
+    <>
+      <Button className="preview-status-trigger" aria-label={previewUsdc(atomic) + ' available. Open Billing'} title="Available in your wallet"
+        onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>
+        <Wallet size={13} aria-hidden="true" />
+        <span className="preview-tabular">{previewUsdc(atomic)}</span>
+      </Button>
+      <Button className="preview-status-trigger" aria-label="Refresh balances and status" title="Refresh" disabled={checking} onClick={refresh}>
+        {checking ? <PreviewInlineSpinner /> : <ArrowsClockwise size={13} aria-hidden="true" />}
+      </Button>
+    </>
+  );
+}
 export function PreviewStatusBar({ status, version }: { status: ReactNode; version: string }) {
   const available = usePreviewUpdate();
   const footer = useRef<HTMLElement>(null);
@@ -751,6 +793,7 @@ export function PreviewStatusBar({ status, version }: { status: ReactNode; versi
       <footer ref={footer} className="preview-status-bar" aria-label="App status">
         <NewerVersion.Provider value={newer}>{status}</NewerVersion.Provider>
         <span className="preview-status-end">
+          <PreviewStatusBalance />
           <PreviewUpdateControl
             newer={newer}
             pinned={pinned}
@@ -1474,14 +1517,8 @@ export function PreviewConversationPanel({ chat, view, collapsed, loading, onNew
                     <span>{conversationTitle(session, state.titles)}</span>
                     {status && <PreviewChatState state={status} />}
                   </Button>
-                  <IconButton
-                    className="preview-chat-pin"
-                    label={pinned ? 'Unpin conversation' : 'Pin conversation'}
-                    aria-pressed={pinned}
-                    onClick={() => togglePin(session.id)}
-                  >
-                    <PushPin size={14} weight={pinned ? 'fill' : 'regular'} aria-hidden="true" />
-                  </IconButton>
+                  {pinned && <PushPin className="preview-chat-pinned" size={12} weight="fill" aria-label="Pinned" />}
+                  <ConversationActions chat={chat} sessionId={session.id} className="preview-chat-more" />
                 </div>
               );
             })}
@@ -1504,6 +1541,11 @@ const CONVERSATION_DIALOG = { RENAME: 'rename', DELETE: 'delete' } as const;
 type ConversationDialog = (typeof CONVERSATION_DIALOG)[keyof typeof CONVERSATION_DIALOG];
 
 export function PreviewConversationMenu({ chat }: { chat: ChatController }) {
+  const { activeId } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
+  return activeId ? <ConversationActions chat={chat} sessionId={activeId} className="preview-conversation-menu" header /> : null;
+}
+
+function ConversationActions({ chat, sessionId, className, header = false }: { chat: ChatController; sessionId: string; className: string; header?: boolean }) {
   const { sessions, activeId } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const state = usePreviewConversations();
   const [dialog, setDialog] = useState<ConversationDialog | null>(null);
@@ -1511,26 +1553,27 @@ export function PreviewConversationMenu({ chat }: { chat: ChatController }) {
   useEffect(() => {
     if (dialog === CONVERSATION_DIALOG.RENAME) document.getElementById('preview-conversation-name')?.focus();
   }, [dialog]);
-  const session = sessions.find((item) => item.id === activeId);
+  const session = sessions.find((item) => item.id === sessionId);
   if (!session?.messages.length) return null;
   const title = conversationTitle(session, state.titles);
   const pinned = state.pinned.includes(session.id);
   const remove = () => {
     updateConversations((current) => ({ removed: [...current.removed, session.id], pinned: without(current.pinned, session.id) }));
+    setDialog(null);
+    showPreviewToast('Conversation deleted');
+    if (session.id !== activeId) return;
     const next = sessions
       .filter((item) => item.id !== session.id && item.messages.length && !state.removed.includes(item.id))
       .at(-1);
     if (next) chat.openChat(next.id);
     else chat.newChat(crypto.randomUUID());
-    setDialog(null);
-    showPreviewToast('Conversation deleted');
   };
   return (
     <>
-      <Dropdown label="Conversation actions" iconOnly className="preview-conversation-menu" trigger={<DotsThree size={16} weight="bold" aria-hidden="true" />}>
+      <Dropdown label={header ? 'Conversation actions' : 'Actions for ' + title} iconOnly className={className} panelClassName="preview-conversation-panel" trigger={<DotsThree size={16} weight="bold" aria-hidden="true" />}>
         {(close) => (
           <>
-            {previewCompact() && (
+            {header && previewCompact() && (
               <MenuItem
                 label="New chat"
                 aria-keyshortcuts={previewShortcut(PREVIEW_SHORTCUT.NEW_CHAT).aria}

@@ -294,8 +294,8 @@ export function autoFundingNotice(
     return 'The catalog is partial. No seller in these results has verified funding for this response. Try again.';
   if (available === false) return 'Add USDC to open a channel.';
   if (available === FUNDING.channelLimit)
-    return 'Channel capacity cannot cover this response. Review Payments.';
-  return 'Could not confirm channel funds. Check Payments and try again.';
+    return 'Channel capacity cannot cover this response. Review Billing.';
+  return 'Could not confirm channel funds. Check Billing and try again.';
 }
 export function depositShortfall(balanceAtomic: string, depositAtomic: string) {
   const difference =

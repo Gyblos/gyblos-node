@@ -15,7 +15,7 @@ instalador desde la carpeta donde guardaste `install.sh`; en Windows, usa en su 
 | Detener           | `docker compose stop seller`                      | `gyblos seller service uninstall`            |
 | Volver a iniciar  | `docker compose up -d`                            | `sh install.sh`                              |
 | Aplicar un cambio | `docker compose up -d --force-recreate seller`    | `sh install.sh`                              |
-| Actualizar        | `sh install.sh update`                            | `sh install.sh update`                       |
+| Actualizar        | `sh install.sh update` (en el host)               | `gyblos seller update`                       |
 | Seguir los logs   | `docker compose logs -f seller`                   | Ver [logs](#inspecciona-los-logs-en-privado) |
 
 ## Comprueba el estado y la actividad [#comprueba-salud-y-actividad]
@@ -88,15 +88,37 @@ vendedor no llega a `RUNNING`, busca el código que indica en [solución de prob
 
 ## Actualiza el vendedor [#actualiza-la-imagen-beta]
 
-Cuando hay una versión nueva, `gyblos seller status` termina con una línea `Update:` que la nombra. Para
-actualizar, ejecuta desde donde guardaste el instalador (con el mismo `GYBLOS_DIR` o `GYBLOS_HOME`, si
-definiste uno):
+Cuando hay una versión nueva, `gyblos seller status` termina con una línea `Update:` que la nombra. Los demás
+comandos `gyblos seller` muestran la misma línea en stderr, y el vendedor en ejecución la escribe en su log;
+preguntan a GitHub como mucho una vez al día.
+
+En un vendedor nativo (macOS, Linux, Windows), actualiza con un solo comando:
+
+```sh
+gyblos seller update
+```
+
+Conserva la misma carpeta, `config.toml`, `seller.env`, las llaves y la red, y termina con
+`Updated to vVERSION`:
+
+- **Instalado con `install.sh` o `install.ps1`:** descarga el último instalador, lo comprueba como se describe
+  abajo y lo ejecuta para el mismo `GYBLOS_HOME`. El instalador instala la versión nueva junto a la anterior,
+  reinstala el servicio en segundo plano y lo comprueba con `gyblos doctor`.
+- **Instalado con npm en macOS o Linux:** ejecuta `npm install -g gyblos@VERSION` y reinicia el servicio en
+  segundo plano si instalaste uno.
+- **Instalado con npm en Windows:** Windows bloquea el `gyblos` en ejecución, así que muestra los pasos en su
+  lugar: `gyblos seller service uninstall` si instalaste el servicio, `npm install -g gyblos@latest` y luego
+  `gyblos seller service install`.
+
+Un vendedor Docker se actualiza desde el host, porque su contenedor no puede reemplazar su propia imagen
+(dentro del contenedor, `gyblos seller update` muestra este comando). Ejecútalo donde guardaste el instalador,
+con el mismo `GYBLOS_DIR` si definiste uno:
 
 ```sh
 sh install.sh update
 ```
 
-La actualización:
+La actualización del instalador:
 
 - descarga el instalador del último release con su suma de verificación y su paquete de firma;
 - comprueba la suma y, si tienes cosign, la firma del release (`GYBLOS_REQUIRE_SIGNATURE=1` hace obligatoria la
@@ -159,7 +181,7 @@ Además de atender a los compradores, una versión publicada del vendedor contac
 | Índice de descubrimiento de tu red                                                         | Tu identidad pública, tu modelo y tu oferta, mientras publicas                                                                                                                                                                                                                                                                                             | `sh install.sh unpublish`              |
 | Índice de descubrimiento de tu red                                                         | Tu nombre público de vendedor, solo cuando ejecutas `gyblos seller name`                                                                                                                                                                                                                                                                                   | `gyblos seller name --clear`           |
 | Índice de descubrimiento de tu red                                                         | Tu cuenta de GitHub y el gist de prueba, solo cuando ejecutas `gyblos seller verify github`                                                                                                                                                                                                                                                                | `gyblos seller verify github --cancel` |
-| GitHub                                                                                     | Una consulta del último release, solo cuando ejecutas `gyblos seller status`                                                                                                                                                                                                                                                                               | `GYBLOS_UPDATE_CHECK=0`                |
+| GitHub                                                                                     | Una consulta del último release: con `gyblos seller status`, y como mucho una vez al día desde otros comandos y el vendedor en ejecución                                                                                                                                                                                                                   | `GYBLOS_UPDATE_CHECK=0`                |
 | GitHub                                                                                     | Una lectura de tu gist de prueba y, cuando la CLI de GitHub (`gh`) está instalada y no hay un gist que reutilizar, una consulta de la cuenta con la que `gh` tiene la sesión iniciada; si `gh` tiene la sesión iniciada con la cuenta que indicaste, la lista de tus gists públicos y el gist que crea. Solo cuando ejecutas `gyblos seller verify github` | No ejecutes el comando                 |
 
 El índice de descubrimiento de tu red es `discovery.gyblos.com` en devnet y
@@ -167,8 +189,8 @@ El índice de descubrimiento de tu red es `discovery.gyblos.com` en devnet y
 
 Para desactivar las observaciones, añade `GYBLOS_OBSERVATIONS=off` a `seller.env` en un editor privado y
 aplícalo como cualquier [cambio de entorno](#aplica-cambios-de-configuración-o-entorno). `GYBLOS_UPDATE_CHECK=0`
-debe estar donde ejecutas el comando de estado: en `seller.env` para un vendedor Docker, o en tu shell para un
-vendedor nativo. La lista completa, con los relays y Solana, está en
+debe estar en `seller.env` y, en un vendedor nativo, también en la terminal donde ejecutas los comandos
+`gyblos`. La lista completa, con los relays y Solana, está en
 [Datos y privacidad](/es/reference/data-and-privacy).
 
 ## Siguientes pasos

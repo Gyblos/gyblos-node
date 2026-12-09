@@ -109,6 +109,7 @@ void test(
             HOME: account,
             PATH: '/usr/bin:/bin',
             GYBLOS_CONTAINER: '1',
+            GYBLOS_UPDATE_CHECK: '0',
             CDPATH: root,
             NODE_OPTIONS: '--no-such-option',
           },

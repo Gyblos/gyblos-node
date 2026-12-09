@@ -85,6 +85,8 @@ function failedBlocks<Remote extends BatchDestination>(
   return async (error: unknown): Promise<never> => {
     if (callbacks.paidFinal()) {
       const { cumulativeAtomic } = buyer.snapshot();
+      const revealed = callbacks.revealedFinal();
+      if (!revealed) options.onUndelivered?.(terms.sellerNodeId);
       throw new PaidUndeliveredError(
         error,
         terms.sellerNodeId,
@@ -93,6 +95,7 @@ function failedBlocks<Remote extends BatchDestination>(
           cumulativeAtomic,
           depositAtomic: terms.depositAtomic,
         }),
+        revealed,
       );
     }
     if (options.settleInterrupted && callbacks.hasAcknowledgedPrefix()) {
@@ -112,13 +115,16 @@ function blockCallbacks<Remote extends BatchDestination>(
 ): BatchBlockClient & {
   hasAcknowledgedPrefix(): boolean;
   paidFinal(): boolean;
+  revealedFinal(): boolean;
 } {
   const { options } = context;
   let partial = false;
   let paid = false;
+  let revealed = false;
   return {
     hasAcknowledgedPrefix: () => partial,
     paidFinal: () => paid,
+    revealedFinal: () => revealed,
     verification: {
       binding: {
         channelId: request.channelId,
@@ -156,17 +162,26 @@ function blockCallbacks<Remote extends BatchDestination>(
         return priced(request, usage);
       },
     },
-    approve: (intent, transportCheck) => {
+    approve: async (intent, transportCheck) => {
       partial = false;
-      return buyer.approveBlock(intent, intent.bill.chargedAtomic, () => {
-        check();
-        transportCheck();
-      });
+      revealed = false;
+      const voucher = await buyer.approveBlock(
+        intent,
+        intent.bill.chargedAtomic,
+        () => {
+          check();
+          transportCheck();
+        },
+      );
+      paid = intent.terminal;
+      return voucher;
     },
     acknowledge: async (intent) => {
       await buyer.acknowledgeBlock(intent);
       partial = !intent.terminal;
-      paid = intent.terminal;
+    },
+    revealed: () => {
+      revealed = true;
     },
   };
 }

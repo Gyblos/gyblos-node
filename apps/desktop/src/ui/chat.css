@@ -257,11 +257,6 @@
   bottom: var(--space-2);
   box-shadow: 0 4px 18px #0003;
 }
-.tool-connections {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
 .tool-request-preview {
   max-height: 100px;
   overflow: auto;

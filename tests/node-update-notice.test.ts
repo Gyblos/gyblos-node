@@ -159,9 +159,9 @@ void test('updateNotice reads a latest release the size of a real one, for image
   assert.ok(Buffer.byteLength(JSON.stringify(release)) > 65_536);
   for (const [mode, platform, how] of [
     [RUN_MODES.CONTAINER, 'linux', /`sh install\.sh update`/],
-    [RUN_MODES.PACKAGED, 'linux', /`sh install\.sh update`/],
-    [RUN_MODES.PACKAGED, 'darwin', /`sh install\.sh update`/],
-    [RUN_MODES.PACKAGED, 'win32', /-File install\.ps1 update`/],
+    [RUN_MODES.PACKAGED, 'linux', /`gyblos seller update`/],
+    [RUN_MODES.PACKAGED, 'darwin', /`gyblos seller update`/],
+    [RUN_MODES.PACKAGED, 'win32', /`gyblos seller update`/],
   ] as const) {
     const notice =
       (await updateNotice(
@@ -307,7 +307,6 @@ void test('updateNotice names a newer release only for a released image that che
     ),
     'v0.1.0-beta.6 is available (this seller runs v0.1.0-beta.5); run `sh install.sh update` where you installed the seller, with the same `GYBLOS_DIR` if you installed with one.',
   );
-  // A seller installed outside the default directory updates only with the directory it was installed in.
   for (const platform of ['linux', 'win32'] as const)
     assert.match(
       (await updateNotice(
@@ -316,7 +315,7 @@ void test('updateNotice names a newer release only for a released image that che
         RUN_MODES.PACKAGED,
         platform,
       )) ?? '',
-      /with the same `GYBLOS_HOME` if you installed with one\.$/,
+      /; run `gyblos seller update`\.$/,
     );
   assert.deepEqual(
     newer.requests.map((request) => request.url),

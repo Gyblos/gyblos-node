@@ -83,18 +83,22 @@ void test(
         output += text;
       },
     });
-    assert.match(output, /Approved this question/);
+    assert.match(output, /NO_SELLER_CANDIDATES/);
     assert.equal(
       host.engine.attempts(),
-      2,
-      'the original prompt is never repeated',
+      1,
+      'the original prompt is never repeated and the retired seller is not used',
     );
     assert.equal(
       host.finance.approvals(),
-      4,
-      'terminal ACK recovery reuses the seller acceptance instead of approving it twice',
+      2,
+      'terminal ACK recovery does not approve the restored block again, and the retired seller gets no new approval',
     );
-    assert.equal(loads, 2);
+    assert.equal(
+      loads,
+      1,
+      'with no seller candidate the next prompt is refused before the tokenizer loads',
+    );
     assert.deepEqual(host.finance.calls, ['deposit']);
   },
 );

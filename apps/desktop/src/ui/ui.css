@@ -967,16 +967,6 @@
   background: transparent;
 }
 
-.desktop-frame .connections-description {
-  margin: -4px 0 10px;
-  color: var(--muted);
-  font-size: var(--ui-font);
-  line-height: 1.5;
-}
-.desktop-frame .tool-connections {
-  margin-top: 18px;
-}
-
 /* Shared status footer: compact metadata, no duplicate sidebar status. */
 .desktop-frame .app-footer {
   flex-shrink: 0;
