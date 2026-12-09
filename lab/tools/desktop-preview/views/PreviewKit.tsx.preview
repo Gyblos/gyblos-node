@@ -1429,14 +1429,8 @@ export function PreviewConversationPanel({ chat, view, collapsed, loading, onNew
                     <span>{conversationTitle(session, state.titles)}</span>
                     {status && <PreviewChatState state={status} />}
                   </Button>
-                  <IconButton
-                    className="preview-chat-pin"
-                    label={pinned ? 'Unpin conversation' : 'Pin conversation'}
-                    aria-pressed={pinned}
-                    onClick={() => togglePin(session.id)}
-                  >
-                    <PushPin size={14} weight={pinned ? 'fill' : 'regular'} aria-hidden="true" />
-                  </IconButton>
+                  {pinned && <PushPin className="preview-chat-pinned" size={12} weight="fill" aria-label="Pinned" />}
+                  <ConversationActions chat={chat} sessionId={session.id} className="preview-chat-more" />
                 </div>
               );
             })}
@@ -1459,6 +1453,11 @@ const CONVERSATION_DIALOG = { RENAME: 'rename', DELETE: 'delete' } as const;
 type ConversationDialog = (typeof CONVERSATION_DIALOG)[keyof typeof CONVERSATION_DIALOG];
 
 export function PreviewConversationMenu({ chat }: { chat: ChatController }) {
+  const { activeId } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
+  return activeId ? <ConversationActions chat={chat} sessionId={activeId} className="preview-conversation-menu" header /> : null;
+}
+
+function ConversationActions({ chat, sessionId, className, header = false }: { chat: ChatController; sessionId: string; className: string; header?: boolean }) {
   const { sessions, activeId } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const state = usePreviewConversations();
   const [dialog, setDialog] = useState<ConversationDialog | null>(null);
@@ -1466,26 +1465,27 @@ export function PreviewConversationMenu({ chat }: { chat: ChatController }) {
   useEffect(() => {
     if (dialog === CONVERSATION_DIALOG.RENAME) document.getElementById('preview-conversation-name')?.focus();
   }, [dialog]);
-  const session = sessions.find((item) => item.id === activeId);
+  const session = sessions.find((item) => item.id === sessionId);
   if (!session?.messages.length) return null;
   const title = conversationTitle(session, state.titles);
   const pinned = state.pinned.includes(session.id);
   const remove = () => {
     updateConversations((current) => ({ removed: [...current.removed, session.id], pinned: without(current.pinned, session.id) }));
+    setDialog(null);
+    showPreviewToast('Conversation deleted');
+    if (session.id !== activeId) return;
     const next = sessions
       .filter((item) => item.id !== session.id && item.messages.length && !state.removed.includes(item.id))
       .at(-1);
     if (next) chat.openChat(next.id);
     else chat.newChat(crypto.randomUUID());
-    setDialog(null);
-    showPreviewToast('Conversation deleted');
   };
   return (
     <>
-      <Dropdown label="Conversation actions" iconOnly className="preview-conversation-menu" trigger={<DotsThree size={16} weight="bold" aria-hidden="true" />}>
+      <Dropdown label={header ? 'Conversation actions' : 'Actions for ' + title} iconOnly className={className} trigger={<DotsThree size={16} weight="bold" aria-hidden="true" />}>
         {(close) => (
           <>
-            {previewCompact() && (
+            {header && previewCompact() && (
               <MenuItem
                 label="New chat"
                 aria-keyshortcuts={previewShortcut(PREVIEW_SHORTCUT.NEW_CHAT).aria}

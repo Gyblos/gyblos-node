@@ -489,21 +489,37 @@ html .app.desktop-frame .preview-strategy button:disabled {
   cursor: default;
   opacity: 0.7;
 }
-html .app.desktop-frame .preview-chat-pin {
+html .app.desktop-frame .preview-chat-more {
   position: absolute;
-  right: 6px;
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  min-height: 20px;
+  right: 4px;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
   opacity: 0;
 }
-.desktop-frame .preview-chat-pin > svg {
-  width: 12px;
-  height: 12px;
+html
+  .app.desktop-frame
+  .preview-chat-row:is(:hover, :focus-within)
+  .preview-chat-more,
+html .app.desktop-frame .preview-chat-more[aria-expanded='true'] {
+  opacity: 1;
 }
-.desktop-frame .preview-chat-pin[aria-pressed='true']:not(:hover) {
-  background: transparent;
+html .app.desktop-frame .preview-chat-pinned {
+  position: absolute;
+  right: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+html
+  .app.desktop-frame
+  .preview-chat-row:is(:hover, :focus-within)
+  .preview-chat-pinned,
+html
+  .app.desktop-frame
+  .preview-chat-row:has([aria-expanded='true'])
+  .preview-chat-pinned {
+  opacity: 0;
 }
 html[data-density='compact'] .app.desktop-frame .pk-section-icon {
   flex: none;
