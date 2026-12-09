@@ -12,10 +12,7 @@ import {
   CATALOG_STATE,
   parseNetworkCatalog,
 } from '@gyblos/desktop/network-catalog';
-import {
-  ONBOARDING,
-  ONBOARDING_MARKER,
-} from '@gyblos/desktop/onboarding-state';
+import { ONBOARDING_MARKER } from '@gyblos/desktop/onboarding-state';
 import {
   parseUsdcApiState,
   USDC_API_ACTION,
@@ -51,7 +48,6 @@ async function fixture(search = '?state=ready&connection-state=ready') {
   const clipboardWrites: string[] = [];
   const observations: boolean[] = [];
   const window: Record<string, unknown> = { setTimeout, clearTimeout };
-  const storage = new Map<string, string>();
   runInNewContext(await readFile(bridge, 'utf8'), {
     window,
     document: {
@@ -66,8 +62,8 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     },
     location: { search },
     localStorage: {
-      setItem: (key: string, value: string) => void storage.set(key, value),
-      removeItem: (key: string) => void storage.delete(key),
+      setItem: () => undefined,
+      removeItem: () => undefined,
     },
     crypto: webcrypto,
     navigator: {
@@ -99,16 +95,16 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     const value: unknown = await action(input);
     return value;
   };
-  return Object.assign(call, { clipboardWrites, observations, storage });
+  return Object.assign(call, { clipboardWrites, observations });
 }
 void test('preview opens past the wallet gate unless an onboarding state is requested', async () => {
   const opened = await fixture();
   assert.equal(
-    opened.storage.get(ONBOARDING.STORAGE_KEY),
+    await opened('desktopOnboarding', 'marker'),
     ONBOARDING_MARKER.VERIFIED,
   );
   const gated = await fixture('?onboarding=new');
-  assert.equal(gated.storage.has(ONBOARDING.STORAGE_KEY), false);
+  assert.equal(await gated('desktopOnboarding', 'marker'), null);
   assert.equal(
     parseWalletSummary(await gated('desktopWallet', 'summary')).status,
     WALLET_STATUS.LOCKED,

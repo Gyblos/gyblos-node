@@ -4,13 +4,10 @@ import test from 'node:test';
 
 import {
   backupPending,
-  ONBOARDING,
   ONBOARDING_MARKER,
   ONBOARDING_PROGRESS,
   ONBOARDING_STAGE,
   onboardingStage,
-  readOnboardingMarker,
-  writeOnboardingMarker,
 } from '@gyblos/desktop/onboarding-state';
 import { parseWalletSummary, WALLET_STATUS } from '@gyblos/desktop/wallet';
 
@@ -25,14 +22,6 @@ const wallet = (status: string, backupVerified = false) =>
 const locked = wallet(WALLET_STATUS.LOCKED);
 const unverified = wallet(WALLET_STATUS.READY);
 const verified = wallet(WALLET_STATUS.READY, true);
-function memoryStorage(initial: Record<string, string> = {}) {
-  const values = new Map(Object.entries(initial));
-  return {
-    values,
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => void values.set(key, value),
-  };
-}
 
 void test('a profile without a marker stays gated until its wallet is set up and backed up', () => {
   const none = ONBOARDING_PROGRESS.NONE;
@@ -104,33 +93,6 @@ void test('after a skip or restore, the backup reminder shows until the backup i
     assert.equal(backupPending(unverified, marker), true);
     assert.equal(backupPending(verified, marker), false);
   }
-});
-
-void test('the marker is read strictly and storage failures never open the gate', () => {
-  const empty = memoryStorage();
-  assert.equal(readOnboardingMarker(empty), null);
-  assert.equal(
-    readOnboardingMarker(memoryStorage({ [ONBOARDING.STORAGE_KEY]: 'yes' })),
-    null,
-  );
-  writeOnboardingMarker(empty, ONBOARDING_MARKER.SKIPPED);
-  assert.equal(
-    empty.values.get(ONBOARDING.STORAGE_KEY),
-    ONBOARDING_MARKER.SKIPPED,
-  );
-  assert.equal(readOnboardingMarker(empty), ONBOARDING_MARKER.SKIPPED);
-  const broken = {
-    getItem: () => {
-      throw new Error('synthetic storage failure');
-    },
-    setItem: () => {
-      throw new Error('synthetic storage failure');
-    },
-  };
-  assert.equal(readOnboardingMarker(broken), null);
-  assert.doesNotThrow(() =>
-    writeOnboardingMarker(broken, ONBOARDING_MARKER.VERIFIED),
-  );
 });
 
 void test('an unverified ready wallet shows the backup reminder even after an earlier wallet was verified', () => {

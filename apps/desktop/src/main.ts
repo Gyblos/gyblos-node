@@ -17,6 +17,7 @@ import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
 import { networkSelector } from './network/session';
 import { desktopNetworkStore } from './network/store';
 import { registerDesktopNode } from './node-host';
+import { registerDesktopOnboarding } from './onboarding-host';
 import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
 import { registerDesktopPromo } from './promo-host';
@@ -160,6 +161,7 @@ function installDesktopServices(
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
     registerDesktopVersion(window, signal);
+    registerDesktopOnboarding(window, signal, profile);
     services.chats = registerChatArchive(window, profile);
     const openBuyer = (selected: SolanaNetwork) => {
       const home = desktopNetworkProfile(profile, selected);

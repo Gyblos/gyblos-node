@@ -51,6 +51,7 @@ import {
   previewShortWalletSendGate,
 } from './funding';
 import { requestObject as read } from './input';
+import { previewOnboarding } from './onboarding-bridge';
 import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog, previewSellerLabel } from './seller-listings';
 import { previewWallet } from './wallet-host';
@@ -376,6 +377,7 @@ export function createPreviewHost(search: string) {
   return {
     desktopFunding: previewFunding(payer),
     desktopNetwork: previewNetwork(),
+    desktopOnboarding: previewOnboarding(query),
     desktopRecovery: previewRecovery(),
     desktopWindow,
     desktopConversations,
