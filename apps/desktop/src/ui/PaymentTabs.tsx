@@ -1,10 +1,7 @@
 import type { KeyboardEvent } from 'react';
 
-const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'history', label: 'History' },
-  { id: 'limits', label: 'Limits' },
-] as const;
+import { BILLING_TABS as TABS } from './constants';
+
 export type Tab = (typeof TABS)[number]['id'];
 export function TabBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
   const move = (event: KeyboardEvent<HTMLDivElement>) => {

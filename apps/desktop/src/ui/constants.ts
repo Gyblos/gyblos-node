@@ -234,6 +234,11 @@ export const MAIN_NAV = [
   { name: UI_VIEW.ACTIVITY, label: 'Usage' },
   { name: UI_VIEW.PAYMENTS, label: 'Billing' },
 ] as const;
+export const BILLING_TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'history', label: 'History' },
+  { id: 'limits', label: 'Limits' },
+] as const;
 export const ROUTE_ORDER = [
   UI_VIEW.CHAT,
   UI_VIEW.MODELS,

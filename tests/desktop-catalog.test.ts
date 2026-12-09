@@ -7,7 +7,6 @@ import {
   matchesCatalog,
   MODEL_FILTER,
   MODELS,
-  TOOLS,
   UI_VIEW,
 } from '@gyblos/desktop/catalog-state';
 import {
@@ -15,6 +14,7 @@ import {
   DEMO_ACCOUNT,
   DEMO_AUTH,
 } from '@gyblos/desktop/demo-account';
+import { TOOLS } from '@gyblos/desktop/tools';
 
 void test('desktop full catalog exposes all five model families with local artwork', () => {
   assert.equal(MODELS.length, 5);

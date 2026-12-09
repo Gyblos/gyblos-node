@@ -45,6 +45,7 @@
     "./navigation-state": "./src/ui/navigation-state.ts",
     "./connection-state": "./src/ui/connection-state.ts",
     "./catalog-state": "./src/ui/catalog-state.ts",
+    "./tools": "./src/ui/tools.ts",
     "./clipboard": "./src/ui/clipboard.ts",
     "./demo-account": "./src/ui/demo-account.ts",
     "./wallet": "./src/wallet/index.ts",
