@@ -8,7 +8,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { UpdateSystem } from '@gyblos/node-app/cli-self-update';
 import { UPDATE } from '@gyblos/node-app/cli-update';
@@ -40,6 +40,7 @@ export function fake(
     service?: 'active' | 'not installed';
     onRun?: (command: string, args: string[]) => Promise<number>;
     npmVersion?: string;
+    insecure?: boolean;
   } = {},
 ): Fake {
   const runs: Fake['runs'] = [];
@@ -56,8 +57,14 @@ export function fake(
           return new Response(
             JSON.stringify({ tag_name: `v${options.latest ?? LATEST}` }),
           );
-        if (url === `${UPDATE.downloadUrl}/${installer}`)
-          return new Response(INSTALLER);
+        if (url === `${UPDATE.downloadUrl}/${installer}`) {
+          const response = new Response(INSTALLER);
+          if (options.insecure)
+            Object.defineProperty(response, 'url', {
+              value: `http://example.invalid/${installer}`,
+            });
+          return response;
+        }
         if (url === `${UPDATE.downloadUrl}/${installer}.sha256`)
           return new Response(
             `${options.checksum ?? sha256(INSTALLER)}  ${installer}\n`,
@@ -88,18 +95,19 @@ export function fake(
 
 export async function withHome(
   use: (home: string, output: ReturnType<typeof capture>) => Promise<void>,
-  options: { mainnet?: boolean; packaged?: boolean } = {},
+  options: { mainnet?: boolean; packaged?: boolean; windows?: boolean } = {},
 ) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'gyblos-update-'));
   const home = join(root, 'home');
+  const program = options.windows ? windowsProgram(home) : home;
   await mkdir(join(home, 'seller'), { recursive: true });
-  await mkdir(join(home, 'app', `gyblos-${CURRENT}-linux-x64`), {
+  await mkdir(join(program, 'app', `gyblos-${CURRENT}-linux-x64`), {
     recursive: true,
   });
   if (options.packaged !== false)
     await symlink(
-      join(home, 'app', `gyblos-${CURRENT}-linux-x64`),
-      join(home, 'app', 'current'),
+      join(program, 'app', `gyblos-${CURRENT}-linux-x64`),
+      join(program, 'app', 'current'),
     );
   await writeFile(join(home, 'seller', 'owner.json'), KEY);
   if (options.mainnet)
@@ -113,6 +121,11 @@ export async function withHome(
     await rm(root, { recursive: true, force: true });
   }
 }
+
+export const localAppData = (home: string) => join(dirname(home), 'local');
+
+export const windowsProgram = (home: string) =>
+  join(localAppData(home), 'Gyblos');
 
 export function capture() {
   const out: string[] = [];

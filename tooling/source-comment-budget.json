@@ -406,7 +406,7 @@
   "apps/node/src/cli-status-github.ts": 3,
   "apps/node/src/cli-status-uptime.ts": 6,
   "apps/node/src/cli-status.ts": 13,
-  "apps/node/src/cli-update.ts": 8,
+  "apps/node/src/cli-update.ts": 4,
   "apps/node/src/cli-verify-github.ts": 13,
   "apps/node/src/cli.ts": 7,
   "apps/node/src/constants.ts": 49,

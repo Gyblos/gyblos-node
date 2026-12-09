@@ -1,18 +1,16 @@
-// Tells the operator of a released seller (image or packaged) when a newer release exists, for `gyblos
-// seller status`. Both carry their version in GYBLOS_VERSION (set by the release build); a build without it, or with
-// GYBLOS_UPDATE_CHECK=0, checks nothing. The check is one bounded HTTPS request for the latest release of
-// the public repository, sending nothing about the seller; any failure is silent.
 import {
   INSTALLERS,
   NODE_ENVIRONMENT,
   RUN_MODES,
   type RunMode,
 } from '@gyblos/config';
-import type { HomeRole } from '@gyblos/config/home';
+import { ROLE_DIRECTORIES, type HomeRole } from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { boundedText } from '@gyblos/core/engine-http';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import { SELLER_RELEASE_PATTERN } from '@gyblos/protocol/seller-version';
+
+import { SELLER_UPDATE } from './constants';
 
 export const UPDATE = {
   latestUrl: 'https://api.github.com/repos/Gyblos/gyblos-node/releases/latest',
@@ -32,7 +30,7 @@ export const UPDATE = {
 } as const;
 
 export const UPDATE_COMMANDS: Readonly<Record<HomeRole, string>> = {
-  seller: 'gyblos seller update',
+  seller: `gyblos seller ${SELLER_UPDATE}`,
   buyer: 'gyblos buyer update',
 };
 
@@ -107,7 +105,6 @@ export async function updateNotice(
   mode: RunMode,
   platform: NodeJS.Platform = process.platform,
   homeNetwork?: Promise<SolanaNetwork | undefined>,
-  role: HomeRole = 'seller',
 ): Promise<string | undefined> {
   const current = environment[UPDATE.versionEnv];
   if (!current || !parse(current) || environment[UPDATE.switchEnv] === '0')
@@ -122,7 +119,7 @@ export async function updateNotice(
     mode,
     platform,
     network,
-    role,
+    ROLE_DIRECTORIES.seller,
   );
 }
 

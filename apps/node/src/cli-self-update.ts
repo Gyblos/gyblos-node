@@ -14,12 +14,12 @@ import {
 import {
   HOME_ENVIRONMENT,
   homeLayout,
+  packagedReleaseLink,
   type HomeRole,
 } from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { boundedText } from '@gyblos/core/engine-http';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
-import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
 
 import {
   containerUpdate,
@@ -29,7 +29,12 @@ import {
   UPDATE_COMMANDS,
   WINDOWS_NPM_STEPS,
 } from './cli-update';
-import { EXIT, SERVICE_STATES, type ServiceState } from './constants';
+import {
+  EXIT,
+  SERVICE_COMMANDS,
+  SERVICE_STATES,
+  type ServiceState,
+} from './constants';
 import { discoverySettings, homeEnvironmentOf } from './seller-home';
 import { defaultStatusSystem, serviceState } from './status-system';
 
@@ -55,6 +60,13 @@ const INSTALLER_ENVIRONMENT = {
   native: 'native',
   guided: 'GYBLOS_GUIDED',
 } as const;
+
+const STRICT_VALUES: readonly (string | undefined)[] = [
+  undefined,
+  '',
+  ENVIRONMENT_SWITCH.off,
+  ENVIRONMENT_SWITCH.on,
+];
 
 const RELEASE_ENVIRONMENT = [
   NODE_ENVIRONMENT.version,
@@ -94,7 +106,9 @@ async function download(system: UpdateSystem, name: string, into: string) {
     const response = await system.fetch(`${UPDATE.downloadUrl}/${name}`, {
       signal: AbortSignal.timeout(UPDATE.downloadTimeoutMs),
     });
-    if (!response.ok) throw new UpdateRefused(name);
+    const url = `${UPDATE.downloadUrl}/${name}`;
+    if (!response.ok || new URL(response.url || url).protocol !== 'https:')
+      throw new UpdateRefused(name);
     text = await boundedText(response, UPDATE.installerMaxBytes);
   } catch {
     throw new UpdateRefused(
@@ -147,23 +161,33 @@ async function verifySignature(
   say('Verified the Gyblos release signature of the installer.\n');
 }
 
-async function installedRelease(home: string) {
+async function installedRelease(link: string | undefined) {
+  if (!link) return undefined;
   try {
-    return basename(await readlink(join(home, 'app', 'current')));
+    return basename(await readlink(link));
   } catch {
     return undefined;
   }
 }
 
-async function homeNetwork(output: UpdateOutput, home: string) {
-  const settings = await discoverySettings({
-    env: {
-      ...output.env,
-      [NODE_ENVIRONMENT.config]: join(home, NODE_CONFIG_FILENAME),
-    },
-    cwd: output.cwd,
-  });
-  return settings?.network;
+async function homeNetwork(output: UpdateOutput) {
+  return (await discoverySettings(output))?.network;
+}
+
+function npmVersion(listed: string | undefined) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(listed ?? '');
+  } catch {
+    return undefined;
+  }
+  let node: unknown = parsed;
+  for (const key of ['dependencies', 'gyblos', 'version']) {
+    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, key))
+      return undefined;
+    node = (node as Record<string, unknown>)[key];
+  }
+  return typeof node === 'string' ? node : undefined;
 }
 
 function installerRun(
@@ -196,8 +220,10 @@ async function updatePackaged(
   latest: string,
   again: string,
 ) {
-  const home = homeLayout(homeEnvironmentOf(output)).root;
-  if (!(await installedRelease(home)))
+  const homeEnvironment = homeEnvironmentOf(output);
+  const home = homeLayout(homeEnvironment).root;
+  const link = packagedReleaseLink(homeEnvironment, system.platform);
+  if (!(await installedRelease(link)))
     throw new UpdateRefused(
       `no packaged seller in GYBLOS_HOME to update; ${UPDATE_COMMANDS.seller} updates the seller installed by install.sh or install.ps1.`,
     );
@@ -221,11 +247,7 @@ async function updatePackaged(
       [INSTALLER_ENVIRONMENT.guided]: ENVIRONMENT_SWITCH.off,
     };
     for (const name of RELEASE_ENVIRONMENT) delete installerEnvironment[name];
-    const run = installerRun(
-      system.platform,
-      path,
-      await homeNetwork(output, home),
-    );
+    const run = installerRun(system.platform, path, await homeNetwork(output));
     output.stdout(`Updating to v${latest}…\n`);
     if (
       (await system.run(run.command, run.args, installerEnvironment)) !==
@@ -237,7 +259,7 @@ async function updatePackaged(
   } finally {
     await rm(work, { recursive: true, force: true });
   }
-  if (!(await installedRelease(home))?.startsWith(`gyblos-${latest}-`))
+  if (!(await installedRelease(link))?.startsWith(`gyblos-${latest}-`))
     throw new UpdateRefused(
       `v${latest} is not the installed release after the update; run \`${again}\` again.`,
     );
@@ -268,17 +290,7 @@ async function updateNpm(
     '--depth=0',
     '--json',
   ]);
-  let installed: unknown;
-  try {
-    installed = (
-      JSON.parse(listed ?? '') as {
-        dependencies?: { gyblos?: { version?: unknown } };
-      }
-    ).dependencies?.gyblos?.version;
-  } catch {
-    installed = undefined;
-  }
-  if (installed !== latest)
+  if (npmVersion(listed) !== latest)
     throw new UpdateRefused(
       `npm does not list gyblos@${latest} as installed; run \`${again}\` again.`,
     );
@@ -287,7 +299,7 @@ async function updateNpm(
   if (
     (await system.run(
       'gyblos',
-      ['seller', 'service', 'restart'],
+      ['seller', 'service', SERVICE_COMMANDS.RESTART],
       output.env,
     )) !== EXIT.ok
   )
@@ -317,7 +329,7 @@ export async function updateCommand(
   if (mode === RUN_MODES.CONTAINER)
     return fail(
       `the seller image is updated from the host, not from inside its container. On the host, ${containerUpdate(
-        await homeNetwork(output, homeLayout(homeEnvironmentOf(output)).root),
+        await homeNetwork(output),
       )}.`,
     );
   const npm = output.env[NODE_ENVIRONMENT.installedBy] === INSTALLERS.npm;
@@ -325,6 +337,8 @@ export async function updateCommand(
     return fail(
       `Windows keeps a running gyblos locked, so npm cannot replace it from inside gyblos. Instead, ${WINDOWS_NPM_STEPS}.`,
     );
+  if (!STRICT_VALUES.includes(output.env[UPDATE.strictEnv]))
+    return fail(`${UPDATE.strictEnv} must be 0 or 1 (unset means 0).`);
   const latest = await latestRelease(system.fetch);
   if (!latest)
     return fail('could not read the latest release; try again later.');

@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 
 import { ENVIRONMENT_SWITCH, RUN_MODES, runMode } from '@gyblos/config';
 import { homeLayout, type HomeRole } from '@gyblos/config/home';
@@ -60,8 +60,9 @@ export async function remindUpdate(
     const current = environment[UPDATE.versionEnv];
     if (!current || environment[UPDATE.switchEnv] === ENVIRONMENT_SWITCH.off)
       return;
-    const path = homeLayout(homeEnvironmentOf({ env: environment, cwd })).files
-      .updateCheck;
+    const layout = homeLayout(homeEnvironmentOf({ env: environment, cwd }));
+    if (!(await stat(layout.root)).isDirectory()) return;
+    const path = layout.files.updateCheck;
     const latest = await checkedLatest(path, system);
     if (!latest || !newerVersion(latest, current)) return;
     const mode = runMode(environment);
