@@ -103,12 +103,18 @@ synthetic wallet metadata.
 
 The status bar at the bottom of the window shows the system status summary, the
 app version and an icon-only check for updates. With `update=available`, the
-check reports a synthetic newer version as an "Update to" button; the button
-opens a dialog, and nothing is downloaded and no release page is opened.
-`footer=idle|checking|current|available` pins one footer state for review: the
-spinner, "Up to date" note, or the Update button without `update=available`.
-Clicking the check runs a synthetic 1.2 s check, then shows "Up to date" for 3
-s. Open `review=system-status` to start with the checklist open, combined with
+check reports a synthetic newer version as an "Update to" button. Pressing it
+opens a small dialog and starts the download, with no separate consent step. The
+dialog shows a progress bar while the synthetic download runs (2.4 s, 0 to
+100%); then the footer shows "Update ready" and the dialog offers only "Restart
+app", which shows a toast and restarts nothing. A failed download shows "Update
+failed" and a dialog with "Try again". The mockup downloads nothing, and no
+browser or release page is opened.
+`footer=idle|checking|current|available|downloading|ready|failed` pins one
+footer state for review: the spinner, "Up to date" note, the Update button, or
+the progress (frozen at 42%), ready and failure states. Clicking the check runs
+a synthetic 1.2 s check, then shows "Up to date" for 3 s. Open
+`review=system-status` to start with the checklist open, combined with
 `node-state=error` or `backup=needed`.
 
 Add `prompt=applications` to show the Applications prompt. `source` says where

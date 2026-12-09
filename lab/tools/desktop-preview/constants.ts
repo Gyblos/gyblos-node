@@ -57,6 +57,9 @@ export const PREVIEW = {
   copyFeedbackMs: 2000,
   updateCheckMs: 1200,
   updateCurrentMs: 3000,
+  updateDownloadMs: 2400,
+  updateDownloadTickMs: 100,
+  updatePinnedPercent: 42,
   priceScale: 1_000_000,
   medianMinOffers: 3,
   title: 'Gyblos · Design preview · Example data',
@@ -70,6 +73,9 @@ export const PREVIEW_FOOTER = {
   CHECKING: 'checking',
   CURRENT: 'current',
   AVAILABLE: 'available',
+  DOWNLOADING: 'downloading',
+  READY: 'ready',
+  FAILED: 'failed',
 } as const;
 export const PREVIEW_PROMPT = {
   QUERY: 'prompt',

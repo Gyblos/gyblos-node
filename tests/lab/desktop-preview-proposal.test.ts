@@ -38,6 +38,9 @@ void test('the proposal parameters and timings are named constants', () => {
     CHECKING: 'checking',
     CURRENT: 'current',
     AVAILABLE: 'available',
+    DOWNLOADING: 'downloading',
+    READY: 'ready',
+    FAILED: 'failed',
   });
   assert.deepEqual(PREVIEW_PROMPT, {
     QUERY: 'prompt',
@@ -46,6 +49,7 @@ void test('the proposal parameters and timings are named constants', () => {
   assert.equal(PREVIEW.copyFeedbackMs, 2000);
   assert.equal(PREVIEW.updateCheckMs, 1200);
   assert.equal(PREVIEW.updateCurrentMs, 3000);
+  assert.equal(PREVIEW.updateDownloadMs, 2400);
 });
 
 void test('copy actions share one component with hover, focus and a visible Copied confirmation', async () => {
@@ -92,8 +96,6 @@ void test('the footer update control has idle, checking, current and available s
     assert.ok(kit.includes(label), label);
   assert.match(kit, /PREVIEW_FOOTER\.QUERY/);
   assert.match(kit, /<PreviewUpdateControl/);
-  assert.match(kit, /DESKTOP_UPDATE\.OPEN/);
-  assert.match(kit, /Open download page/);
   const css = await read('preview.css');
   assert.match(css, /\.preview-update-refresh \{[^}]*min-width: 20px;/);
   assert.match(css, /\.preview-update-refresh:disabled/);
@@ -144,7 +146,10 @@ void test('the design catalog and README document the proposal components and pa
   ])
     assert.match(design, new RegExp('\\| [^\\n]*`' + name + '`'), name);
   const readme = await read('README.md');
-  assert.match(readme, /`footer=idle\|checking\|current\|available`/);
+  assert.match(
+    readme,
+    /`footer=idle\|checking\|current\|available\|downloading\|ready\|failed`/,
+  );
   assert.match(readme, /`prompt=applications`/);
   assert.match(readme, /icon\.html/);
 });
@@ -171,6 +176,51 @@ void test('the footer update control follows its idle, checking, up-to-date and 
   const idle = await probe({ screen: 'settings' }, 'checkFooterCheck()');
   assert.equal(idle.error, undefined);
   assert.equal(idle.passed, 'yes');
+});
+
+void test('the update dialog shows progress, then only Restart app, and a footer press starts the download', async () => {
+  const kit = await read('views/PreviewKit.tsx.preview');
+  assert.match(kit, /export function PreviewProgress\(/);
+  for (const label of [
+    'Downloading',
+    'Update ready',
+    'Restart app',
+    'Update failed',
+    'Could not update',
+    'Nothing was changed.',
+    'Try again',
+  ])
+    assert.ok(kit.includes(label), label);
+  assert.doesNotMatch(kit, /Download and install/);
+  assert.doesNotMatch(kit, /Restart to update/);
+  assert.match(kit, /PREVIEW\.updateDownloadMs/);
+  assert.doesNotMatch(kit, /DESKTOP_UPDATE\.OPEN/);
+  assert.doesNotMatch(kit, /Open download page/);
+  assert.doesNotMatch(kit, /shell\.openExternal|openExternal/);
+});
+
+void test('a footer press opens the progress dialog, then the dialog offers only Restart app', async () => {
+  const result = await probe(
+    { screen: 'settings', update: 'available' },
+    'checkFooterDownloadFlow()',
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('the pinned update states show progress, Update ready and a failure that changed nothing', async () => {
+  for (const footer of [
+    PREVIEW_FOOTER.DOWNLOADING,
+    PREVIEW_FOOTER.READY,
+    PREVIEW_FOOTER.FAILED,
+  ]) {
+    const result = await probe(
+      { screen: 'settings', [PREVIEW_FOOTER.QUERY]: footer },
+      'checkFooterFlow(' + JSON.stringify(footer) + ')',
+    );
+    assert.equal(result.error, undefined, footer);
+    assert.equal(result.passed, 'yes', footer);
+  }
 });
 
 void test('the Applications prompt opens from its parameter and Not now closes it', async () => {
