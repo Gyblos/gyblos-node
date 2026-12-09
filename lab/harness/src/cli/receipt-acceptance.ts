@@ -1,9 +1,10 @@
 // Synthetic-only acceptance CLI. No endpoint/home/engine options; errors and reports are sanitized.
-import { isMain, onShutdown } from '@gyblos/runtime';
+import { isMain } from '@gyblos/runtime';
 
 import { ACCEPTANCE_CODES } from '../acceptance/constants';
 import { AcceptanceError } from '../acceptance/errors';
 import { runReceiptAcceptance } from '../acceptance/receipt-run';
+import { runAcceptanceCli } from './main';
 
 export async function main(
   args = process.argv.slice(2),
@@ -12,33 +13,14 @@ export async function main(
     run?: typeof runReceiptAcceptance;
   } = {},
 ) {
-  const write = dependencies.write ?? console.log;
-  const controller = new AbortController();
-  const dispose = onShutdown(() => controller.abort());
-  try {
-    if (args.length)
-      throw new AcceptanceError(ACCEPTANCE_CODES.INVALID_OPTIONS);
-    write(
-      JSON.stringify(
-        await (dependencies.run ?? runReceiptAcceptance)({
-          signal: controller.signal,
-        }),
-      ),
-    );
-    return 0;
-  } catch (error) {
-    write(
-      JSON.stringify({
-        ok: false,
-        code:
-          error instanceof AcceptanceError
-            ? error.code
-            : ACCEPTANCE_CODES.FAILED,
-      }),
-    );
-    return 1;
-  } finally {
-    dispose();
-  }
+  return runAcceptanceCli(
+    (signal) => {
+      if (args.length)
+        throw new AcceptanceError(ACCEPTANCE_CODES.INVALID_OPTIONS);
+      return { signal };
+    },
+    dependencies.run ?? runReceiptAcceptance,
+    dependencies,
+  );
 }
 if (isMain(import.meta.url)) process.exitCode = await main();

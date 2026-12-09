@@ -8,6 +8,8 @@ import {
   type X402Progress,
   type X402Result,
 } from '../x402-model';
+import type { FrameScheduler, StreamCoalescer } from './stream-coalescing';
+import { followStream } from './stream-progress';
 
 declare global {
   interface Window {
@@ -17,6 +19,12 @@ declare global {
     };
   }
 }
+const frames: FrameScheduler = {
+  request: (callback) => {
+    const handle = requestAnimationFrame(callback);
+    return () => cancelAnimationFrame(handle);
+  },
+};
 export function useX402() {
   const [state, setState] = useState<X402Result>(() => ({
     summary: { ...emptyX402(), available: false, blocked: true },
@@ -24,20 +32,33 @@ export function useX402() {
   }));
   const [busy, setBusy] = useState(false);
   const runs = useRef(0);
+  const coalescers = useRef(new Map<string, StreamCoalescer>());
   const run = useCallback(
-    async (input: unknown, onDelta?: (text: string) => void) => {
+    async (
+      input: unknown,
+      onDelta?: (text: string, arrivedAt: number) => void,
+    ) => {
       runs.current++;
       setBusy(true);
-      let unsubscribe: (() => void) | undefined;
-      let listening = true;
+      const bridge = window.desktopX402;
+      const deltaId =
+        input && typeof input === 'object' && 'id' in input
+          ? input.id
+          : undefined;
+      const follow =
+        onDelta && bridge && deltaId !== undefined
+          ? followStream(
+              bridge,
+              deltaId,
+              frames,
+              () => performance.now(),
+              onDelta,
+            )
+          : undefined;
+      if (follow && deltaId !== undefined)
+        coalescers.current.set(String(deltaId), follow.coalescer);
       try {
         if (!window.desktopX402) throw new Error('Buyer bridge unavailable');
-        if (onDelta && input && typeof input === 'object' && 'id' in input) {
-          const id = input.id;
-          unsubscribe = window.desktopX402.onProgress((progress) => {
-            if (listening && progress.id === id) onDelta(progress.text);
-          });
-        }
         const result = parseX402Result(await window.desktopX402.run(input));
         setState(result);
         return result;
@@ -51,13 +72,17 @@ export function useX402() {
         }));
         return null;
       } finally {
-        listening = false;
-        unsubscribe?.();
+        follow?.coalescer.flush();
+        if (deltaId !== undefined) coalescers.current.delete(String(deltaId));
+        follow?.stop();
         setBusy(false);
       }
     },
     [],
   );
+  const flush = useCallback((id: string) => {
+    coalescers.current.get(id)?.flush();
+  }, []);
   const stop = useCallback(async (id: string) => {
     try {
       await window.desktopX402?.run({ action: X402_ACTION.STOP, id });
@@ -79,6 +104,6 @@ export function useX402() {
   useEffect(() => {
     void run({ action: X402_ACTION.STATUS });
   }, [run]);
-  return { state, busy, run, stop, refresh };
+  return { state, busy, run, stop, flush, refresh };
 }
 export type X402View = ReturnType<typeof useX402>;

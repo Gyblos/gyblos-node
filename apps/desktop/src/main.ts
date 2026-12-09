@@ -36,6 +36,8 @@ import {
   rendererRequestPath,
   rendererUrl,
 } from './renderer-protocol';
+import { releaseClipboardSecret } from './secret-clipboard-electron';
+import { registerDesktopSecrets } from './secret-clipboard-host';
 import { cleanupDesktopSession } from './session-cleanup';
 import { armSmokeWatchdog } from './smoke-watchdog';
 import { registerStartupProgress } from './startup-progress-host';
@@ -166,6 +168,7 @@ function installDesktopServices(
     sink,
   );
   services.wallet = wallet;
+  registerDesktopSecrets(window);
   if (!smoke) {
     const profile = app.getPath('userData');
     const resolveOffer = registerNetworkCatalog(window, signal, network);
@@ -256,6 +259,7 @@ function registerDesktopQuit(
           node?.close() ?? Promise.resolve(),
           chats?.close() ?? Promise.resolve(),
           x402?.close() ?? Promise.resolve(),
+          releaseClipboardSecret(),
         ]);
         await diagnostics?.close().catch(() => {});
       },

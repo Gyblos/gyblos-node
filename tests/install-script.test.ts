@@ -347,7 +347,10 @@ void test('GYBLOS_REQUIRE_SIGNATURE=1 stops before pulling unless the release si
     assert.match(result.stdout, /Verified the Gyblos release signature/);
     const bad = signed.run({ GYBLOS_REQUIRE_SIGNATURE: 'yes' });
     assert.equal(bad.status, 1);
-    assert.match(bad.stderr, /GYBLOS_REQUIRE_SIGNATURE must be 1 or unset/);
+    assert.match(
+      bad.stderr,
+      /GYBLOS_REQUIRE_SIGNATURE must be 0 or 1 \(unset means 1\)/,
+    );
   } finally {
     await signed.cleanup();
   }

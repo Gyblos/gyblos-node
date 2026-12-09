@@ -310,7 +310,12 @@ void test(
         '{}\r\n',
       );
       await writeFile(t.log, '');
-      const update = await t.run({}, '-Network', 'mainnet', 'update');
+      const update = await t.run(
+        { GYBLOS_REQUIRE_SIGNATURE: '0' },
+        '-Network',
+        'mainnet',
+        'update',
+      );
       assert.equal(update.code, 0, update.output);
       assert.match(update.output, /already pins the latest release/);
       const commands = await commandsOf(t.log);

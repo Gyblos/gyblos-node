@@ -41,7 +41,7 @@ interface WalletHostActions {
 export function createWalletHandlers(
   session: WalletHandlerSession | null,
   window: WalletWindow,
-  writeText: (text: string) => void,
+  writeText: (text: string, secret: boolean) => void,
   host: WalletHostActions,
 ) {
   function accepts(
@@ -60,7 +60,7 @@ export function createWalletHandlers(
   const key = privateKeyHandlers(
     session,
     () => host.confirmPrivateKey(),
-    writeText,
+    (text) => writeText(text, true),
   );
   return {
     activate: async (event: WalletSender, args: readonly unknown[]) => {
@@ -101,7 +101,7 @@ export function createWalletHandlers(
       key.copy((values, count) => accepts(event, values, count), args),
     copy: (event: WalletSender, args: readonly unknown[]) =>
       accepts(event, args, 1) && session
-        ? session.copy(args, writeText)
+        ? session.copy(args, (text) => writeText(text, false))
         : Promise.resolve(false),
   };
 }

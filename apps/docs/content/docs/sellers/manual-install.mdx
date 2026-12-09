@@ -61,7 +61,7 @@ Save this as `~/gyblos-seller/compose.yaml`, with your release in the seller `im
 # URL; Ollama listens on 127.0.0.1 there and no port is published. Iroh connects outbound only.
 services:
   ollama:
-    image: ollama/ollama:0.40.0
+    image: ollama/ollama:0.40.0@sha256:1bef639749741b375e9a1eb2c1346fb57ce52f5432de1f74846e44ccc18e1687
     environment:
       OLLAMA_HOST: 127.0.0.1:11434
       OLLAMA_NO_CLOUD: '1'
