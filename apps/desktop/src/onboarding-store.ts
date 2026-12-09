@@ -5,11 +5,8 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import {
-  ONBOARDING,
-  onboardingMarker,
-  type OnboardingMarker,
-} from './ui/onboarding-state';
+import { ONBOARDING } from './ui/constants';
+import { onboardingMarker, type OnboardingMarker } from './ui/onboarding-state';
 
 export function desktopOnboardingStore(profile: string) {
   const path = desktopOnboardingPaths(profile).state;

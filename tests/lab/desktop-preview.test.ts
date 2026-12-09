@@ -48,7 +48,6 @@ async function fixture(search = '?state=ready&connection-state=ready') {
   const clipboardWrites: string[] = [];
   const observations: boolean[] = [];
   const window: Record<string, unknown> = { setTimeout, clearTimeout };
-  const storage = new Map<string, string>();
   runInNewContext(await readFile(bridge, 'utf8'), {
     window,
     document: {
@@ -63,8 +62,8 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     },
     location: { search },
     localStorage: {
-      setItem: (key: string, value: string) => void storage.set(key, value),
-      removeItem: (key: string) => void storage.delete(key),
+      setItem: () => undefined,
+      removeItem: () => undefined,
     },
     crypto: webcrypto,
     navigator: {
@@ -96,7 +95,7 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     const value: unknown = await action(input);
     return value;
   };
-  return Object.assign(call, { clipboardWrites, observations, storage });
+  return Object.assign(call, { clipboardWrites, observations });
 }
 void test('preview opens past the wallet gate unless an onboarding state is requested', async () => {
   const opened = await fixture();

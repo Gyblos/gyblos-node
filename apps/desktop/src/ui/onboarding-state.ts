@@ -1,13 +1,11 @@
 import { WALLET_STATUS, type WalletSummary } from '../wallet/model';
 import {
-  ONBOARDING,
   ONBOARDING_MARKER,
   ONBOARDING_PROGRESS,
   ONBOARDING_STAGE,
 } from './constants';
 
 export {
-  ONBOARDING,
   ONBOARDING_MARKER,
   ONBOARDING_PROGRESS,
   ONBOARDING_STAGE,
