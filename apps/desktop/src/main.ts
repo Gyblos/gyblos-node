@@ -1,8 +1,16 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  nativeTheme,
+  net,
+  protocol,
+} from 'electron';
 
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
@@ -22,6 +30,12 @@ import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
 import { registerDesktopPromo } from './promo-host';
 import { registerDesktopRecovery } from './recovery/host';
+import {
+  RENDERER_PRIVILEGES,
+  RENDERER_PROTOCOL,
+  rendererRequestPath,
+  rendererUrl,
+} from './renderer-protocol';
 import { cleanupDesktopSession } from './session-cleanup';
 import { armSmokeWatchdog } from './smoke-watchdog';
 import { registerStartupProgress } from './startup-progress-host';
@@ -36,7 +50,7 @@ import {
   prepareWalletProfile,
   waitForWalletBeforeQuit,
 } from './wallet/lifecycle';
-import { windowChrome } from './window-chrome';
+import { windowChrome, windowPreferences } from './window-chrome';
 import { registerDesktopX402 } from './x402-host';
 
 function createProbeWindow(startup = false) {
@@ -52,13 +66,10 @@ function createProbeWindow(startup = false) {
     backgroundColor: nativeTheme.shouldUseDarkColors
       ? BRAND_COLORS.panel
       : BRAND_COLORS.panelLight,
-    webPreferences: {
-      preload: join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      webSecurity: true,
-    },
+    webPreferences: windowPreferences(
+      join(__dirname, 'preload.cjs'),
+      app.isPackaged,
+    ),
   });
   const session = window.webContents.session;
   session.setPermissionRequestHandler((_contents, _permission, callback) =>
@@ -80,9 +91,8 @@ async function loadDesktopWindows(
   preparation: Promise<unknown>,
   signal: AbortSignal,
 ) {
-  const file = join(__dirname, 'renderer', 'index.html');
   if (!loading) {
-    await window.loadFile(file, { query: { probe: '1' } });
+    await window.loadURL(`${rendererUrl()}?probe=1`);
     return;
   }
   const handoff = startupHandoff(
@@ -97,11 +107,11 @@ async function loadDesktopWindows(
     () => handoff.prepared(),
   );
   try {
-    await loading.loadFile(file, {
-      query: { [STARTUP_WINDOW.QUERY]: STARTUP_WINDOW.QUERY_VALUE },
-    });
+    await loading.loadURL(
+      `${rendererUrl()}?${STARTUP_WINDOW.QUERY}=${STARTUP_WINDOW.QUERY_VALUE}`,
+    );
     if (handoff.cancelled()) return;
-    await window.loadFile(file);
+    await window.loadURL(rendererUrl());
     await settled;
   } catch (error) {
     if (handoff.cancelled()) return;
@@ -255,6 +265,9 @@ function registerDesktopQuit(
 }
 
 async function main() {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: RENDERER_PROTOCOL.SCHEME, privileges: RENDERER_PRIVILEGES },
+  ]);
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
   app.setName(WALLET.APP_NAME);
@@ -290,7 +303,14 @@ async function main() {
     }),
   );
   await app.whenReady();
-  app.dock?.setIcon(join(__dirname, 'renderer', DESKTOP.ICON_FILE));
+  const rendererRoot = join(__dirname, 'renderer');
+  protocol.handle(RENDERER_PROTOCOL.SCHEME, (request) => {
+    const path = rendererRequestPath(request.url, rendererRoot);
+    return path
+      ? net.fetch(pathToFileURL(path).toString())
+      : new Response('Not found.', { status: 404 });
+  });
+  app.dock?.setIcon(join(rendererRoot, DESKTOP.ICON_FILE));
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
   const preparation = installDesktopServices(
