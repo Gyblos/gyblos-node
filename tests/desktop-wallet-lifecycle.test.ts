@@ -1,6 +1,6 @@
 // Reproduces first-start and orderly-close races without Electron or OS secrets.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -64,6 +64,17 @@ void test('desktop creates its persistent profile before Electron setPath can us
   assert.equal((await stat(profile)).isDirectory(), true);
   prepareWalletProfile(profile);
   assert.equal((await stat(profile)).isDirectory(), true);
+});
+
+void test('desktop tightens a pre-existing public profile directory to owner-only', async (context) => {
+  if (process.platform === 'win32') return;
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-wallet-profile-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const profile = join(root, 'legacy-profile');
+  await mkdir(profile, { mode: 0o755 });
+  await chmod(profile, 0o755);
+  prepareWalletProfile(profile);
+  assert.equal((await stat(profile)).mode & 0o777, 0o700);
 });
 
 void test('desktop close waits for delayed wallet initialization without duplicate quits', async () => {
