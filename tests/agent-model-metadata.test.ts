@@ -1,5 +1,6 @@
 // Synthetic local model metadata and legacy configuration; no real agent profile or network seller is read.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { USDC_API_ACTION } from '@gyblos/desktop/usdc-api-model';
@@ -51,11 +52,11 @@ void test('authenticated explicit model context is retained by the desktop agent
   });
   t.after(() => fixture.close());
   const result = await fixture.run(
-    USDC_API_ACTION.PREVIEW_AGENT,
+    USDC_API_ACTION.WRITE_AGENT,
     AGENT_TOOLS.OPENCODE,
   );
   assert.equal(result.error, null);
-  const value = JSON.parse(result.setup!.text);
+  const value = JSON.parse(await readFile(result.setup!.path, 'utf8'));
   assert.deepEqual(value.provider.gyblos.models['synthetic-root'].limit, {
     context: 16384,
     output: 4000,

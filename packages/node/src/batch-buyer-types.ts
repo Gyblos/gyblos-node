@@ -25,6 +25,7 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   financialPermission?<T>(run: () => Promise<T>): Promise<T>;
   unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
   onDeclined?(): Promise<void>;
+  onUndelivered?(nodeId: string): void;
   beforeInference?(
     requestId: string,
     ref: import('./desktop-opening').DesktopRequestBinding,

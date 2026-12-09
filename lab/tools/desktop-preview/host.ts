@@ -17,6 +17,7 @@ import type { DesktopUpdate } from '@gyblos/desktop/update-check';
 import {
   emptyUsdcApi,
   parseUsdcApiState,
+  USDC_AGENT_ERRORS,
   USDC_API_ACTION,
   type UsdcApiState,
 } from '@gyblos/desktop/usdc-api-model';
@@ -32,6 +33,7 @@ import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 
 import { accountBudgetSnapshot, accountLimitError } from './account-budget';
+import { previewAgentSetup } from './agent-setup';
 import {
   previewChatSeed,
   previewChatTitles,
@@ -48,15 +50,13 @@ import {
   previewShortWalletFixture,
   previewShortWalletSendGate,
 } from './funding';
-import { requestObject as read, type AgentExamples } from './input';
+import { requestObject as read } from './input';
+import { previewOnboarding } from './onboarding-bridge';
 import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog, previewSellerLabel } from './seller-listings';
 import { previewWallet } from './wallet-host';
 
-export function createPreviewHost(
-  search: string,
-  agentExamples: AgentExamples,
-) {
+export function createPreviewHost(search: string) {
   const query = new URLSearchParams(search);
   const failedTurn = query.get('review') === PREVIEW_FAILURE.SHARED;
   const ready = query.get('connection-state') !== 'unconfigured';
@@ -359,24 +359,16 @@ export function createPreviewHost(
         await navigator.clipboard.writeText('PREVIEW_ONLY_NOT_A_VALID_API_KEY');
       if (request.action === USDC_API_ACTION.COPY_URL)
         await navigator.clipboard.writeText('http://127.0.0.1:8000/v1');
-      if (
-        [
-          USDC_API_ACTION.PREVIEW_AGENT,
-          USDC_API_ACTION.COPY_AGENT,
-          USDC_API_ACTION.WRITE_AGENT,
-        ].some((value) => value === request.action)
-      ) {
+      if (request.action === USDC_API_ACTION.WRITE_AGENT) {
         const tool =
           Object.values(AGENT_TOOLS).find((tool) => tool === request.tool) ??
           AGENT_TOOLS.OPENCODE;
-        setup = { tool, text: agentExamples.usdc[tool], models: [model] };
-        if (request.action === USDC_API_ACTION.COPY_AGENT)
-          await navigator.clipboard.writeText(setup.text);
-        if (request.action === USDC_API_ACTION.WRITE_AGENT)
-          return {
-            ...apiState(),
-            error: 'Preview only. Configuration files are not written.',
-          };
+        if (query.get('connect') === 'error')
+          return { ...apiState(), error: USDC_AGENT_ERRORS.FILE };
+        setup = previewAgentSetup(
+          tool,
+          typeof request.id === 'string' ? request.id : example,
+        );
       }
       return apiState();
     },
@@ -385,6 +377,7 @@ export function createPreviewHost(
   return {
     desktopFunding: previewFunding(payer),
     desktopNetwork: previewNetwork(),
+    desktopOnboarding: previewOnboarding(query),
     desktopRecovery: previewRecovery(),
     desktopWindow,
     desktopConversations,

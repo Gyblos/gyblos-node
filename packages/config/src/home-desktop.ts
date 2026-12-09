@@ -65,6 +65,13 @@ export function desktopNetworkProfile(profile: string, network: SolanaNetwork) {
     : profile;
 }
 
+export const DESKTOP_ONBOARDING_FILES = {
+  state: 'desktop-onboarding-v1.json',
+} as const;
+export function desktopOnboardingPaths(profile: string) {
+  return { state: join(profile, DESKTOP_ONBOARDING_FILES.state) };
+}
+
 export const DESKTOP_RECOVERY_FILES = {
   state: 'desktop-recovery-v1.json',
 } as const;
@@ -77,5 +84,20 @@ export function desktopOpeningPaths(environment: HomeEnvironment) {
     directory,
     state: join(directory, 'desktop-opening-v1.json'),
     lock: join(directory, 'desktop-opening.lock'),
+  };
+}
+
+export const DESKTOP_AGENT_FILES = {
+  directory: 'agent-keys',
+  keySuffix: '.key',
+  claudeSettings: 'claude-code.json',
+} as const;
+export function desktopAgentPaths(profile: string) {
+  const directory = join(profile, DESKTOP_AGENT_FILES.directory);
+  return {
+    directory,
+    claudeSettings: join(profile, DESKTOP_AGENT_FILES.claudeSettings),
+    key: (tool: string, id: string) =>
+      join(directory, `${tool}-${id}${DESKTOP_AGENT_FILES.keySuffix}`),
   };
 }

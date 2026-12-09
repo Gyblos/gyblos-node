@@ -18,7 +18,7 @@ what is optional.
 | [Registration](#discovery)                | The discovery index and the seller's Solana network                                                          | Once, when you run `gyblos seller register`                                             | You choose whether to register                                                            |
 | [GitHub verification](#github)            | The discovery index, which then reads your gist on GitHub                                                    | Only when you run `gyblos seller verify github`; the index rechecks about every 6 hours | You choose whether to verify; `--cancel` removes it                                       |
 | [Seller name](#seller-name)               | The discovery index                                                                                          | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
-| [Update checks](#update-checks)           | The GitHub API                                                                                               | Desktop app: at start and every 5 minutes. Seller: on `status`                          | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
+| [Update checks](#update-checks)           | The GitHub API                                                                                               | Desktop app: at start and every 5 minutes. Seller and buyer: at most daily              | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
 | [Explorer time zone](#explorer-time-zone) | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Written automatically on your first visit; kept for one year                            | Yes: block cookies for `explorer.gyblos.com`; times then show in UTC                      |
 | [Explorer network](#explorer-network)     | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Only when you choose a network in the explorer; kept for one year                       | Yes: block cookies for `explorer.gyblos.com`; the explorer then shows its default network |
 | [Network metadata](#network)              | Relays, peers, the index, the collector and the Solana RPC                                                   | Every connection                                                                        | Partly: [relay-only mode](/en/reference/configuration)                                    |
@@ -34,7 +34,9 @@ A development build from a source checkout uploads no receipts or observations u
   only after you hold **Hold to show key** and confirm **Show key** in the system dialog, and copies
   it only when you choose **Copy**.
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
-  that requires one. Neither is uploaded to Gyblos.
+  that requires one. Neither is uploaded to Gyblos. When the desktop app connects a coding tool, it saves
+  that tool's Gyblos API key in a private key file in its data folder that only your account can read; the
+  tool's settings point to the file and never contain the key, and revoking the key deletes the file.
 - **Prompts and answers, to Gyblos.** Receipts, observations, local telemetry files and diagnostic logs
   carry no message text. The metrics collector refuses any upload with a field it does not expect, such
   as a prompt.
@@ -347,12 +349,16 @@ mainnet once mainnet is open in the explorer, devnet before that.
 
 - **Desktop app:** at startup and every five minutes, it asks the GitHub API for the latest desktop
   release. It sends no identity or chat content and never downloads or installs anything.
-- **Seller:** on a release build, `gyblos seller status` asks the GitHub API for the latest release.
-  It sends nothing about the seller.
+- **Seller and buyer commands:** on a release build, `gyblos seller status` asks the GitHub API for the
+  latest release. The other `gyblos seller` and `gyblos buyer` commands and the running seller ask at most
+  once a day and keep the answer in `update-check.json` in the Gyblos home. They send nothing about the
+  seller or buyer. `gyblos seller update` and `gyblos buyer update` then download the release from GitHub,
+  or from npm for an npm install.
 
 Set `GYBLOS_UPDATE_CHECK=0` to turn either off: in the environment that starts the desktop app (as for
-observations above), or in the shell that runs `gyblos seller status`. For the Docker seller, add it to
-`seller.env`, because `docker compose exec` uses the container's environment.
+observations above), or in the shell that runs `gyblos` commands, and in `seller.env` for the running
+seller. For the Docker seller, add it to `seller.env`, because `docker compose exec` uses the container's
+environment.
 
 ## Network metadata [#network]
 
@@ -363,11 +369,11 @@ index, the metrics collector and the Solana RPC see the IP address you connect f
 
 ## Where data stays on your machine [#local-data]
 
-| Install       | Location                                                                     | Contents                                                                                                                          |
-| ------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                |
-| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), and `seller/` with keys, registration, receipts and payments      |
-| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget and the local buyer; the wallet, once you set it up, protected by the system's key store |
+| Install       | Location                                                                     | Contents                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                         |
+| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), and `seller/` with keys, registration, receipts and payments                                               |
+| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer and the key files of connected coding tools; the wallet, once you set it up, protected by the system's key store |
 
 If you ran `gyblos seller verify github`, the seller's `seller/` folder (in the volume or in `~/.gyblos`)
 also holds `github-verification.json` until you cancel.

@@ -8,8 +8,6 @@ import { fileURLToPath } from 'node:url';
 
 import type { InlineConfig } from 'vite';
 
-import { AGENT_TOOLS } from '@gyblos/node/agent-setup-constants';
-import { agentText } from '@gyblos/node/agent-setup-host';
 import { isMain } from '@gyblos/runtime';
 
 import { brand, isolatePreviewBuild, reviewBrand } from './brand-build';
@@ -49,24 +47,6 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
     plugins: [reviewBrand(desktop)],
     build: { outDir: output, emptyOutDir: false },
   });
-  const endpoint = {
-    origin: 'http://127.0.0.1:8000',
-    tokenEnv: 'GYBLOS_API_KEY',
-    models: [{ id: 'qwen3-0.6b', maxOutputTokens: 256, contextTokens: 2048 }],
-  };
-  const forModel = (model: string) =>
-    Object.fromEntries(
-      Object.values(AGENT_TOOLS).map((tool) => [
-        tool,
-        agentText(tool, {
-          ...endpoint,
-          models: [{ ...endpoint.models[0]!, id: model }],
-        }),
-      ]),
-    );
-  const examples = {
-    usdc: forModel('qwen3-0.6b'),
-  };
   await build({
     root: desktop,
     publicDir: false,
@@ -82,7 +62,7 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
       },
       rollupOptions: {
         output: {
-          footer: `GyblosPreview.startPreview(${JSON.stringify(examples)});`,
+          footer: 'GyblosPreview.startPreview();',
         },
       },
     },

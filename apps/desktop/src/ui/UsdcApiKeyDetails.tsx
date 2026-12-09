@@ -13,7 +13,6 @@ import {
   usdcApiKeyBadge,
 } from '../usdc-api-model';
 import { x402Asset } from '../x402-model';
-import { BuyerAgentSetup } from './BuyerAgentSetup';
 import { BUTTON_VARIANT } from './constants';
 import { DetailSummary } from './DetailSummary';
 import { CopyField, FormActions } from './Form';
@@ -104,17 +103,25 @@ function KeyActions({
   known,
   revoked,
   revoke,
+  connect,
 }: {
   api: Controller;
   id: string;
   known: boolean;
   revoked: boolean;
   revoke: () => void;
+  connect: () => void;
 }) {
   const { busy, run } = api;
   return (
     <FormActions align="start">
-      <BuyerAgentSetup api={api} id={id} disabled={busy || !known || revoked} />
+      <Button
+        variant={BUTTON_VARIANT.PRIMARY}
+        disabled={busy || !known || revoked}
+        onClick={connect}
+      >
+        Connect a tool
+      </Button>
       <Button
         disabled={busy || !known || revoked}
         onClick={() => {
@@ -133,9 +140,11 @@ function KeyActions({
 export function UsdcApiKeyDetails({
   api,
   id,
+  onConnect,
 }: {
   api: Controller;
   id: string;
+  onConnect: () => void;
 }) {
   const { state, busy, run } = api;
   const [confirm, setConfirm] = useState(false);
@@ -181,6 +190,7 @@ export function UsdcApiKeyDetails({
         known={known}
         revoked={key.revoked}
         revoke={() => setConfirm(true)}
+        connect={onConnect}
       />
       <p className="ui-help-text">
         OpenAI Chat Completions, Responses and Anthropic Messages use the same

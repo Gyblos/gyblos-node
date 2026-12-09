@@ -12,10 +12,7 @@ import {
   CATALOG_STATE,
   parseNetworkCatalog,
 } from '@gyblos/desktop/network-catalog';
-import {
-  ONBOARDING,
-  ONBOARDING_MARKER,
-} from '@gyblos/desktop/onboarding-state';
+import { ONBOARDING_MARKER } from '@gyblos/desktop/onboarding-state';
 import {
   parseUsdcApiState,
   USDC_API_ACTION,
@@ -51,7 +48,6 @@ async function fixture(search = '?state=ready&connection-state=ready') {
   const clipboardWrites: string[] = [];
   const observations: boolean[] = [];
   const window: Record<string, unknown> = { setTimeout, clearTimeout };
-  const storage = new Map<string, string>();
   runInNewContext(await readFile(bridge, 'utf8'), {
     window,
     document: {
@@ -66,8 +62,8 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     },
     location: { search },
     localStorage: {
-      setItem: (key: string, value: string) => void storage.set(key, value),
-      removeItem: (key: string) => void storage.delete(key),
+      setItem: () => undefined,
+      removeItem: () => undefined,
     },
     crypto: webcrypto,
     navigator: {
@@ -99,16 +95,16 @@ async function fixture(search = '?state=ready&connection-state=ready') {
     const value: unknown = await action(input);
     return value;
   };
-  return Object.assign(call, { clipboardWrites, observations, storage });
+  return Object.assign(call, { clipboardWrites, observations });
 }
 void test('preview opens past the wallet gate unless an onboarding state is requested', async () => {
   const opened = await fixture();
   assert.equal(
-    opened.storage.get(ONBOARDING.STORAGE_KEY),
+    await opened('desktopOnboarding', 'marker'),
     ONBOARDING_MARKER.VERIFIED,
   );
   const gated = await fixture('?onboarding=new');
-  assert.equal(gated.storage.has(ONBOARDING.STORAGE_KEY), false);
+  assert.equal(await gated('desktopOnboarding', 'marker'), null);
   assert.equal(
     parseWalletSummary(await gated('desktopWallet', 'summary')).status,
     WALLET_STATUS.LOCKED,
@@ -216,24 +212,30 @@ void test('wallet backup review reflects verified and needed states in the colle
     assert.equal(wallets[0]?.backupVerified, verified);
   }
 });
-void test('preview generates each agent configuration with its own format', async () => {
+void test('preview connect reports each tool settings file and key file', async () => {
   const call = await fixture();
-  const codex = parseUsdcApiState(
-    await call('desktopUsdcApiKeys', 'run', {
-      action: USDC_API_ACTION.PREVIEW_AGENT,
-      tool: 'codex',
-      id: '00000000-0000-4000-8000-000000000002',
-    }),
+  const connect = async (tool: string) =>
+    parseUsdcApiState(
+      await call('desktopUsdcApiKeys', 'run', {
+        action: USDC_API_ACTION.WRITE_AGENT,
+        tool,
+        id: '00000000-0000-4000-8000-000000000002',
+      }),
+    ).setup;
+  const codex = await connect('codex');
+  const claude = await connect('claude');
+  const profile = '~/Library/Application Support/gyblos-desktop';
+  assert.equal(codex?.path, '~/.codex/config.toml');
+  assert.equal(
+    codex?.keyFile,
+    `${profile}/agent-keys/codex-00000000-0000-4000-8000-000000000002.key`,
   );
-  const claude = parseUsdcApiState(
-    await call('desktopUsdcApiKeys', 'run', {
-      action: USDC_API_ACTION.PREVIEW_AGENT,
-      tool: 'claude',
-      id: '00000000-0000-4000-8000-000000000002',
-    }),
+  assert.equal(codex?.command, undefined);
+  assert.equal(claude?.path, `${profile}/claude-code.json`);
+  assert.equal(
+    claude?.command,
+    `claude --settings "${profile}/claude-code.json"`,
   );
-  assert.match(codex.setup?.text ?? '', /\[model_providers\.gyblos\]/);
-  assert.match(claude.setup?.text ?? '', /export ANTHROPIC_BASE_URL=/);
 });
 void test('preview build retains a desktop baseline and declares its brand proposal', async () => {
   const text = await readFile(resolve(output, 'source-manifest.json'), 'utf8');

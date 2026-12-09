@@ -28,6 +28,8 @@ import {
 import { parseRecoveryChannels } from './recovery-model';
 import { DESKTOP_RECOVERY } from './recovery/constants';
 import { parseStartupProgress } from './startup-progress';
+import { ONBOARDING } from './ui/constants';
+import { onboardingMarker } from './ui/onboarding-state';
 import {
   parseUsdcApiSecret,
   parseUsdcApiState,
@@ -120,6 +122,12 @@ contextBridge.exposeInMainWorld('desktopNetwork', {
   select: async (network: unknown) =>
     (await ipcRenderer.invoke(DESKTOP_NETWORK.SELECT_CHANNEL, network)) ===
     true,
+});
+contextBridge.exposeInMainWorld('desktopOnboarding', {
+  marker: async () =>
+    onboardingMarker(await ipcRenderer.invoke(ONBOARDING.READ_CHANNEL)),
+  save: async (marker: unknown) =>
+    (await ipcRenderer.invoke(ONBOARDING.WRITE_CHANNEL, marker)) === true,
 });
 contextBridge.exposeInMainWorld('desktopRecovery', {
   list: async () =>

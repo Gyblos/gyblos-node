@@ -30,6 +30,8 @@ export type ServiceCommand =
 export const RPC_COMMANDS = { SET: 'set', RESET: 'reset' } as const;
 
 export const SELLER_PROMO = 'promo';
+export const SELLER_STATUS = 'status';
+export const SELLER_UPDATE = 'update';
 export const SELLER_PROMO_COMMANDS = {
   MINT: 'mint',
   LIST: 'list',

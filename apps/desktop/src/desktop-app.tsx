@@ -72,7 +72,7 @@ import {
   backupVerified,
   ONBOARDING_MARKER,
   readOnboardingMarker,
-  writeOnboardingMarker,
+  saveOnboardingMarker,
   type OnboardingMarker,
 } from './ui/onboarding-state';
 import { PageBody } from './ui/PageBody';
@@ -204,21 +204,37 @@ export function DesktopApp() {
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [replacement, setReplacement] = useState<ReplacementTerms>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
-  const [marker, setMarker] = useState(() =>
-    readOnboardingMarker(localStorage),
+  const [marker, setMarker] = useState<OnboardingMarker | null | undefined>(
+    undefined,
   );
-  const [onboarding, setOnboarding] = useState(() => marker === null);
+  const [onboarding, setOnboarding] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void readOnboardingMarker().then((stored) => {
+      if (!current) return;
+      setMarker(stored);
+      setOnboarding(stored === null);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
   const finishOnboarding = useCallback((next: OnboardingMarker) => {
-    writeOnboardingMarker(localStorage, next);
+    void saveOnboardingMarker(next);
     setMarker(next);
     setOnboarding(false);
   }, []);
-  const pendingBackup = backupPending(wallet, marker);
+  const pendingBackup = backupPending(wallet, marker ?? null);
   const verifiedWallet = backupVerified(wallet);
   useEffect(() => {
-    if (onboarding || !verifiedWallet || marker === ONBOARDING_MARKER.VERIFIED)
+    if (
+      onboarding ||
+      marker === undefined ||
+      !verifiedWallet ||
+      marker === ONBOARDING_MARKER.VERIFIED
+    )
       return;
-    writeOnboardingMarker(localStorage, ONBOARDING_MARKER.VERIFIED);
+    void saveOnboardingMarker(ONBOARDING_MARKER.VERIFIED);
     setMarker(ONBOARDING_MARKER.VERIFIED);
   }, [onboarding, verifiedWallet, marker]);
   const [toast, setToast] = useState('');
@@ -389,6 +405,7 @@ export function DesktopApp() {
   function paymentSelector() {
     return <ChatPaymentSelector onManage={() => navigate(UI_VIEW.PAYMENTS)} />;
   }
+  if (marker === undefined) return null;
   if (onboarding)
     return (
       <WalletOnboarding

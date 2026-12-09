@@ -1,90 +1,262 @@
 // Desktop agents use exactly the shared generator and writer for the connected buyer's real model list.
 import assert from 'node:assert/strict';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
+import { desktopAgentPaths } from '@gyblos/config/home-desktop';
 import {
   parseUsdcApiState,
+  USDC_AGENT_ERRORS,
   USDC_API_ACTION,
 } from '@gyblos/desktop/usdc-api-model';
 import {
   AGENT_TOOLS,
   agentFilePath,
+  agentKeyCommand,
+  agentKeyShell,
   codexProfiles,
 } from '@gyblos/node/agent-setup';
-import { agentText } from '@gyblos/node/agent-setup-host';
+import { paymentPathsArePrivate } from '@gyblos/runtime/windows-acl';
 
 import { desktopAgentFixture } from './support/desktop-agent';
+import { runShellLine } from './support/shell-line';
 
-void test('desktop previews all buyer models for each agent without exposing credentials or calling inference', async (t) => {
+const POSIX = process.platform !== 'win32';
+const written = (tool: string, path: string) =>
+  tool === AGENT_TOOLS.OPENCODE
+    ? path.replaceAll('\\', '/')
+    : JSON.stringify(path).slice(1, -1);
+const secretOf = async (f: Awaited<ReturnType<typeof desktopAgentFixture>>) => {
+  const copied = await f.run(USDC_API_ACTION.COPY_KEY);
+  assert.equal(copied.error, null);
+  const secret = f.copied.at(-1);
+  assert.match(secret ?? '', /^gyb_[A-Za-z0-9_-]{43}$/);
+  return secret!;
+};
+const createKey = async (
+  f: Awaited<ReturnType<typeof desktopAgentFixture>>,
+  name: string,
+) => {
+  const before = new Set(
+    (await f.run(USDC_API_ACTION.STATUS)).snapshot?.keys.map((key) => key.id),
+  );
+  const created = await f.host.run(f.event, [
+    {
+      action: USDC_API_ACTION.CREATE,
+      policyId: f.client.policy()?.policyId,
+      name,
+      limitAtomic: '0',
+    },
+  ]);
+  const id = created.snapshot?.keys.find((key) => !before.has(key.id))?.id;
+  assert.ok(id);
+  return id;
+};
+
+void test('desktop connects each tool with a private key file that no configuration file contains', async (t) => {
   const f = await desktopAgentFixture();
   t.after(() => f.close());
+  const secret = await secretOf(f);
+  const paths = desktopAgentPaths(f.files.profile);
   for (const tool of Object.values(AGENT_TOOLS)) {
-    const result = await f.run(USDC_API_ACTION.PREVIEW_AGENT, tool);
-    assert.equal(result.error, null);
-    assert.equal(
-      result.setup?.text,
-      agentText(tool, {
-        origin: f.origin,
-        models: f.models.map((model) => ({
-          id: model.id,
-          maxOutputTokens: model.maxTokens,
-        })),
-        tokenEnv: 'GYBLOS_API_KEY',
-      }),
-    );
-    assert.deepEqual(
-      result.setup?.models,
-      f.models.map((model) => model.id),
-    );
-    assert.ok(!JSON.stringify(result).includes(f.token));
-    assert.doesNotMatch(JSON.stringify(result), /gyb_[A-Za-z0-9_-]+/);
-    if (tool === AGENT_TOOLS.CODEX)
-      assert.match(result.setup?.text ?? '', /wire_api = "responses"/);
+    const result = await f.run(USDC_API_ACTION.WRITE_AGENT, tool);
+    assert.equal(result.error, null, tool);
+    assert.doesNotThrow(() => parseUsdcApiState(result));
+    const keyFile = paths.key(tool, f.id);
+    assert.equal(result.setup?.keyFile, keyFile);
+    assert.equal(await readFile(keyFile, 'utf8'), secret);
+    if (POSIX) {
+      assert.equal((await stat(keyFile)).mode & 0o777, 0o600);
+      assert.equal((await stat(paths.directory)).mode & 0o777, 0o700);
+    } else
+      assert.equal(
+        await paymentPathsArePrivate([paths.directory, keyFile]),
+        true,
+      );
+    const settings = await readFile(result.setup!.path, 'utf8');
+    assert.ok(!settings.includes(secret), tool);
+    assert.doesNotMatch(settings, /gyb_[A-Za-z0-9_-]{43}|GYBLOS_API_KEY/);
+    assert.ok(settings.includes(written(tool, keyFile)), tool);
+    const shown = JSON.stringify(result);
+    assert.ok(!shown.includes(secret));
+    assert.doesNotMatch(shown, /gyb_[A-Za-z0-9_-]{43}/);
   }
   assert.equal(f.generations(), 0);
 });
 
-void test('desktop copies generated references and writes only its host-selected file with the first private backup', async (t) => {
+void test('each tool settings file references the key file the way that tool reads it', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  const keyFile = (tool: (typeof AGENT_TOOLS)[keyof typeof AGENT_TOOLS]) => ({
+    path: paths.key(tool, f.id),
+    ...(f.files.powershell ? { powershell: f.files.powershell } : {}),
+  });
+  const write = async (tool: (typeof AGENT_TOOLS)[keyof typeof AGENT_TOOLS]) =>
+    (await f.run(USDC_API_ACTION.WRITE_AGENT, tool)).setup!;
+  const opencode = JSON.parse(
+    await readFile((await write(AGENT_TOOLS.OPENCODE)).path, 'utf8'),
+  );
+  assert.equal(
+    opencode.provider.gyblos.options.apiKey,
+    `{file:${POSIX ? paths.key(AGENT_TOOLS.OPENCODE, f.id) : paths.key(AGENT_TOOLS.OPENCODE, f.id).replaceAll('\\', '/')}}`,
+  );
+  const pi = JSON.parse(
+    await readFile((await write(AGENT_TOOLS.PI)).path, 'utf8'),
+  );
+  assert.equal(
+    pi.providers.gyblos.apiKey,
+    `!${agentKeyShell(keyFile(AGENT_TOOLS.PI))}`,
+  );
+  const codex = await write(AGENT_TOOLS.CODEX);
+  const config = await readFile(codex.path, 'utf8');
+  const auth = agentKeyCommand(keyFile(AGENT_TOOLS.CODEX));
+  assert.ok(
+    config.includes(
+      `[model_providers.gyblos.auth]\ncommand = ${JSON.stringify(auth.command)}\nargs = [${auth.args.map((arg) => JSON.stringify(arg)).join(', ')}]\n`,
+    ),
+  );
+  assert.doesNotMatch(config, /env_key|requires_openai_auth|bearer_token/);
+  assert.deepEqual(
+    codex.profiles,
+    codexProfiles({
+      origin: f.origin,
+      models: f.models.map((model) => ({
+        id: model.id,
+        maxOutputTokens: model.maxTokens,
+      })),
+    }).map((profile) => join(f.environment.CODEX_HOME, profile.file)),
+  );
+  const claude = await write(AGENT_TOOLS.CLAUDE_CODE);
+  assert.equal(claude.path, paths.claudeSettings);
+  assert.equal(claude.command, `claude --settings "${paths.claudeSettings}"`);
+  const settings = JSON.parse(await readFile(claude.path, 'utf8'));
+  assert.equal(
+    settings.apiKeyHelper,
+    agentKeyShell(keyFile(AGENT_TOOLS.CLAUDE_CODE)),
+  );
+  assert.equal(settings.env.ANTHROPIC_BASE_URL, f.origin);
+  assert.equal(settings.env.ANTHROPIC_API_KEY, undefined);
+  assert.equal(settings.env.ANTHROPIC_AUTH_TOKEN, undefined);
+  await assert.rejects(stat(join(f.home, '.claude')));
+});
+
+void test('the pi key command authenticates with the local buyer', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const result = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
+  const pi = JSON.parse(await readFile(result.setup!.path, 'utf8'));
+  const command = String(pi.providers.gyblos.apiKey).slice(1);
+  const token = (await runShellLine(command)).trim();
+  const response = await fetch(new URL('/v1/models', f.origin), {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(response.status, 200);
+});
+
+void test('desktop keeps existing settings and the first backup when it connects again', async (t) => {
   const f = await desktopAgentFixture();
   t.after(() => f.close());
   const path = agentFilePath(AGENT_TOOLS.PI, f.home, f.environment);
   const original = '{"providers":{"personal":{"api":"other"}}}\n';
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, original, { mode: 0o600 });
-  const copied = await f.run(USDC_API_ACTION.COPY_AGENT, AGENT_TOOLS.PI);
-  assert.equal(copied.error, null);
-  assert.equal(f.copied.at(-1), copied.setup?.text);
-  assert.doesNotMatch(
-    f.copied.at(-1) ?? '',
-    /synthetic-private-owner-token|gyb_[A-Za-z0-9_-]+/,
-  );
   for (const _ of [1, 2]) {
     const written = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
     assert.equal(written.error, null);
-    assert.doesNotThrow(() => parseUsdcApiState(written));
     assert.equal(written.setup?.path, path);
   }
   assert.equal(await readFile(`${path}.before-gyblos`, 'utf8'), original);
-  assert.equal((await stat(path)).mode & 0o777, 0o600);
+  if (POSIX) assert.equal((await stat(path)).mode & 0o777, 0o600);
   assert.match(await readFile(path, 'utf8'), /personal/);
   assert.match(await readFile(path, 'utf8'), /synthetic-other/);
-  assert.match(await readFile(path, 'utf8'), /\$GYBLOS_API_KEY/);
-  assert.equal(f.generations(), 0);
+});
+
+void test('connecting a tool with another key replaces its key file', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.OPENCODE);
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
+  const other = await createKey(f, 'Second key');
+  const result = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.OPENCODE,
+    other,
+  );
+  assert.equal(result.error, null);
+  assert.deepEqual((await readdir(paths.directory)).sort(), [
+    `opencode-${other}.key`,
+    `pi-${f.id}.key`,
+  ]);
+  assert.ok(
+    (await readFile(result.setup!.path, 'utf8')).includes(
+      written(AGENT_TOOLS.OPENCODE, paths.key(AGENT_TOOLS.OPENCODE, other)),
+    ),
+  );
+});
+
+void test('revoking a key removes every key file that holds it', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  const other = await createKey(f, 'Kept key');
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.OPENCODE);
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.CLAUDE_CODE);
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI, other);
+  const revoked = await f.run(USDC_API_ACTION.REVOKE);
+  assert.equal(revoked.error, null);
+  assert.deepEqual(await readdir(paths.directory), [`pi-${other}.key`]);
+});
+
+void test('after a restart a key connects again from its key file, and a key without one is refused', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const secret = await secretOf(f);
+  const other = await createKey(f, 'Unsaved key');
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
+  const restarted = f.restart();
+  t.after(() => restarted.close());
+  const again = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.CODEX,
+    f.id,
+    restarted,
+  );
+  assert.equal(again.error, null);
+  assert.equal(await readFile(again.setup!.keyFile, 'utf8'), secret);
+  const refused = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.OPENCODE,
+    other,
+    restarted,
+  );
+  assert.equal(refused.error, USDC_AGENT_ERRORS.KEY_UNAVAILABLE);
+  assert.equal(refused.setup, undefined);
+  await assert.rejects(
+    stat(desktopAgentPaths(f.files.profile).key(AGENT_TOOLS.OPENCODE, other)),
+  );
+});
+
+void test('a refused settings file leaves no new key file behind', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const path = agentFilePath(AGENT_TOOLS.OPENCODE, f.home, f.environment);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, '{ // comment\n}\n');
+  const result = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.OPENCODE);
+  assert.equal(result.error, USDC_AGENT_ERRORS.FILE);
+  assert.deepEqual(
+    await readdir(desktopAgentPaths(f.files.profile).directory),
+    [],
+  );
 });
 
 void test('one app-created key switches between the buyer models through the shared Responses endpoint', async (t) => {
   const f = await desktopAgentFixture({ inference: true });
   t.after(() => f.close());
-  const setup = await f.run(USDC_API_ACTION.PREVIEW_AGENT, AGENT_TOOLS.CODEX);
-  assert.equal(setup.error, null);
-  assert.equal(f.generations(), 0);
-  const copied = await f.run(USDC_API_ACTION.COPY_KEY);
-  assert.equal(copied.error, null);
-  const token = f.copied.at(-1);
-  assert.ok(token);
-  assert.ok(!JSON.stringify(copied).includes(token));
+  const token = await secretOf(f);
   for (const model of f.models) {
     const response: Response = await fetch(new URL('/v1/responses', f.origin), {
       method: 'POST',
@@ -112,35 +284,19 @@ void test('one app-created key switches between the buyer models through the sha
   assert.equal(f.generations(), 2);
 });
 
-void test('desktop Codex writes the current separate profile files and validates their IPC metadata', async (t) => {
+void test('the renderer accepts only the Claude Code command for its own settings file', async (t) => {
   const f = await desktopAgentFixture();
   t.after(() => f.close());
-  const written = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.CODEX);
-  assert.equal(written.error, null);
-  assert.doesNotThrow(() => parseUsdcApiState(written));
-  const state = parseUsdcApiState(written);
-  const profiles = codexProfiles({
-    origin: f.origin,
-    models: f.models.map((model) => ({
-      id: model.id,
-      maxOutputTokens: model.maxTokens,
-    })),
-    tokenEnv: 'GYBLOS_API_KEY',
-  });
-  const expected = profiles.map((profile) =>
-    join(f.environment.CODEX_HOME, profile.file),
+  const result = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.CLAUDE_CODE,
   );
-  assert.deepEqual(state.setup?.profiles, expected);
-  const config = await readFile(
-    join(f.environment.CODEX_HOME, 'config.toml'),
-    'utf8',
-  );
-  assert.doesNotMatch(config, /\[profiles\./);
-  assert.match(config, /wire_api = "responses"/);
-  for (const profile of profiles) {
-    const path = join(f.environment.CODEX_HOME, profile.file);
-    assert.equal(await readFile(path, 'utf8'), profile.text);
-    assert.equal((await stat(path)).mode & 0o777, 0o600);
-  }
-  assert.equal(f.generations(), 0);
+  assert.doesNotThrow(() => parseUsdcApiState(result));
+  for (const command of [
+    `claude --settings ${result.setup!.path}`,
+    `claude --settings "${result.setup!.path}"; rm -rf ~`,
+  ])
+    assert.throws(() =>
+      parseUsdcApiState({ ...result, setup: { ...result.setup, command } }),
+    );
 });
