@@ -71,6 +71,7 @@ export async function blockProduct(
     meter?: ChatTokenizer;
     blockTargetTokens?: number;
     depositAtomic?: string;
+    onUndelivered?: (nodeId: string) => void;
   } = {},
 ) {
   const f = await sessionRig({
@@ -115,6 +116,7 @@ export async function blockProduct(
     declared: options.declared,
     settleInterrupted: options.settleInterrupted,
     diagnostics: options.diagnostics,
+    onUndelivered: options.onUndelivered,
   });
   return {
     f,

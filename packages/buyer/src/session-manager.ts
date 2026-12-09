@@ -335,6 +335,7 @@ export function makeManager(
     transport: sessionTransport(state, relayOnly),
     unresolved: () => unresolvedPool(policy.totalDepositAtomic),
     ...retiring.channels(state, checkChannel),
+    ...retiring.undeliveredPort(state),
     authorizeRequest: sessionAuthorization(state),
     credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),

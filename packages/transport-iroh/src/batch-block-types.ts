@@ -13,6 +13,7 @@ export interface BatchBlockClient {
     check: () => void,
   ): Promise<SessionVoucher>;
   acknowledge(intent: SessionBlockIntent): Promise<void>;
+  revealed?(): void;
 }
 export type BatchBlockExchange = (
   checkpoint: SessionCheckpoint,

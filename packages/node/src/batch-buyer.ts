@@ -240,6 +240,8 @@ async function recover<Remote extends BatchDestination>(
       signal.throwIfAborted();
       if (recovered) {
         const { intent, voucher } = recovered;
+        if (intent.terminal)
+          context.options.onUndelivered?.(context.terms.sellerNodeId);
         try {
           await context.client.resumeBlock(
             {
