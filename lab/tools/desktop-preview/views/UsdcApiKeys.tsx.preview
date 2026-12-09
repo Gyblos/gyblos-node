@@ -300,6 +300,7 @@ export function UsdcApiKeys({
                         <DataCell label="Name">
                           <div className="preview-table-identity">
                             <strong>{item.name}</strong>
+                            <code className="ui-help-text" title="Only the last characters are kept. The full key is shown once, when you create it.">gyb_••••{item.id.replace(/[^a-z0-9]/gi, '').slice(-4)}</code>
                           </div>
                         </DataCell>
                         <DataCell label="State">
