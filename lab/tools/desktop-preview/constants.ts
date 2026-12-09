@@ -75,6 +75,27 @@ export const PREVIEW_PROMPT = {
   QUERY: 'prompt',
   APPLICATIONS: 'applications',
 } as const;
+export const PREVIEW_INSTALL = {
+  SOURCE_QUERY: 'source',
+  INSTALLED_QUERY: 'installed',
+  SOURCE: {
+    APPLICATIONS: 'applications',
+    DISK_IMAGE: 'disk-image',
+    TRANSLOCATED: 'translocated',
+    OTHER: 'other',
+  },
+  INSTALLED: {
+    NONE: 'none',
+    OLDER: 'older',
+    CURRENT: 'current',
+    RUNNING: 'running',
+  },
+} as const;
+export const INSTALL_ACTION = {
+  NONE: 'none',
+  MOVE: 'move',
+  OPEN_INSTALLED: 'open-installed',
+} as const;
 
 export const PREVIEW_CHANNELS = {
   QUERY: 'channels',

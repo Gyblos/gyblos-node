@@ -111,11 +111,19 @@ Clicking the check runs a synthetic 1.2 s check, then shows "Up to date" for 3
 s. Open `review=system-status` to start with the checklist open, combined with
 `node-state=error` or `backup=needed`.
 
-Add `prompt=applications` to show the first-launch prompt "Move Gyblos to
-Applications?" with "Not now" and "Move to Applications". The mockup moves
-nothing. Copy actions show a visible "Copied" for 2 s, and Billing's Overview
-has one "Wallet address" row with a copy action. `icon.html` is published beside
-the mockup and shows the macOS icon proposal; it is a review page only.
+Add `prompt=applications` to show the Applications prompt. `source` says where
+macOS launched the copy: `disk-image` (`/Volumes/...`), `translocated` (App
+Translocation), `other` (the default, a download) or `applications` (no prompt).
+`installed` says what is already in /Applications: `none` (default), `older`
+(the move replaces it and it goes to the Trash), `current` (same or newer: the
+prompt opens that copy and closes this one) or `running` (that copy is open: the
+prompt switches to it). For example,
+`?prompt=applications&source=disk-image&installed=current`. Every variant says
+that a Dock pin may keep pointing at the old copy, so the user drags the
+Applications copy onto the Dock. The mockup moves, opens and closes nothing.
+Copy actions show a visible "Copied" for 2 s, and Billing's Overview has one
+"Wallet address" row with a copy action. `icon.html` is published beside the
+mockup and shows the macOS icon proposal; it is a review page only.
 
 Open `?screen=chat&review=failed-turn` for an interrupted USDC answer with a
 shared-key spending record under review, an unfinished code block and a newer

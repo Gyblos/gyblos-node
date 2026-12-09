@@ -13,6 +13,7 @@ import { buildPreview } from '../../lab/tools/desktop-preview/build';
 import {
   PREVIEW,
   PREVIEW_FOOTER,
+  PREVIEW_INSTALL,
   PREVIEW_PROMPT,
 } from '../../lab/tools/desktop-preview/constants';
 import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
@@ -98,16 +99,21 @@ void test('the footer update control has idle, checking, current and available s
   assert.match(css, /\.preview-update-refresh:disabled/);
 });
 
-void test('the Applications prompt has the exact copy and two actions', async () => {
+void test('the Applications prompt copy lives in one module and the view renders it', async () => {
   const kit = await read('views/PreviewKit.tsx.preview');
+  const copy = await read('install-location.ts');
   assert.match(kit, /export function PreviewApplicationsPrompt\(/);
+  assert.match(kit, /applicationsPromptCopy\(/);
   for (const text of [
     'Move Gyblos to Applications?',
     'Gyblos is running from a download or disk image. Moving it to Applications keeps it in the standard place.',
-    'Not now',
     'Move to Applications',
+    'Gyblos is already in Applications',
+    'Gyblos is already open from Applications',
+    'Open Applications copy',
   ])
-    assert.ok(kit.includes(text), text);
+    assert.ok(copy.includes(text), text);
+  assert.ok(kit.includes('Not now'));
   const status = kit.slice(kit.indexOf('export function PreviewStatusBar('));
   assert.match(status, /<PreviewApplicationsPrompt/);
 });
@@ -179,6 +185,61 @@ void test('the Applications prompt opens from its parameter and Not now closes i
 void test('the Applications prompt stays hidden without its parameter', async () => {
   const result = await probe(
     { screen: 'chat' },
+    'checkApplicationsPromptAbsent()',
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('a launch from the disk image opens the Applications copy when a current copy is installed', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      [PREVIEW_PROMPT.QUERY]: PREVIEW_PROMPT.APPLICATIONS,
+      [PREVIEW_INSTALL.SOURCE_QUERY]: PREVIEW_INSTALL.SOURCE.DISK_IMAGE,
+      [PREVIEW_INSTALL.INSTALLED_QUERY]: PREVIEW_INSTALL.INSTALLED.CURRENT,
+    },
+    "checkInstallPrompt('Gyblos is already in Applications', 'Open Applications copy')",
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('a translocated launch moves over an older Applications copy', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      [PREVIEW_PROMPT.QUERY]: PREVIEW_PROMPT.APPLICATIONS,
+      [PREVIEW_INSTALL.SOURCE_QUERY]: PREVIEW_INSTALL.SOURCE.TRANSLOCATED,
+      [PREVIEW_INSTALL.INSTALLED_QUERY]: PREVIEW_INSTALL.INSTALLED.OLDER,
+    },
+    "checkInstallPrompt('Move Gyblos to Applications?', 'Move to Applications')",
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('a running Applications copy is opened rather than replaced', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      [PREVIEW_PROMPT.QUERY]: PREVIEW_PROMPT.APPLICATIONS,
+      [PREVIEW_INSTALL.SOURCE_QUERY]: PREVIEW_INSTALL.SOURCE.DISK_IMAGE,
+      [PREVIEW_INSTALL.INSTALLED_QUERY]: PREVIEW_INSTALL.INSTALLED.RUNNING,
+    },
+    "checkInstallPrompt('Gyblos is already open from Applications', 'Open Applications copy')",
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('a copy already in Applications shows no prompt even with the prompt parameter', async () => {
+  const result = await probe(
+    {
+      screen: 'chat',
+      [PREVIEW_PROMPT.QUERY]: PREVIEW_PROMPT.APPLICATIONS,
+      [PREVIEW_INSTALL.SOURCE_QUERY]: PREVIEW_INSTALL.SOURCE.APPLICATIONS,
+    },
     'checkApplicationsPromptAbsent()',
   );
   assert.equal(result.error, undefined);

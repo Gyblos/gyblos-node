@@ -7,8 +7,9 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_ONBOARDING, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
+import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
@@ -704,13 +705,15 @@ export function PreviewUpdateControl({ newer, pinned, open }: { newer: string | 
   );
 }
 export function PreviewApplicationsPrompt() {
-  const [open, setOpen] = useState(() => new URLSearchParams(location.search).get(PREVIEW_PROMPT.QUERY) === PREVIEW_PROMPT.APPLICATIONS);
+  const params = new URLSearchParams(location.search);
+  const [open, setOpen] = useState(() => params.get(PREVIEW_PROMPT.QUERY) === PREVIEW_PROMPT.APPLICATIONS);
+  const copy = applicationsPromptCopy(parseInstallSource(params.get(PREVIEW_INSTALL.SOURCE_QUERY)), parseInstalledCopy(params.get(PREVIEW_INSTALL.INSTALLED_QUERY)));
   return (
     <MotionPresence>
-      {open && (
+      {open && copy && (
         <Modal
-          title="Move Gyblos to Applications?"
-          description="Gyblos is running from a download or disk image. Moving it to Applications keeps it in the standard place."
+          title={copy.title}
+          description={copy.description}
           size="sm"
           close={() => setOpen(false)}
         >
@@ -720,10 +723,10 @@ export function PreviewApplicationsPrompt() {
               variant={BUTTON_VARIANT.PRIMARY}
               onClick={() => {
                 setOpen(false);
-                showPreviewToast('Preview only: nothing was moved.');
+                showPreviewToast(copy.toast);
               }}
             >
-              Move to Applications
+              {copy.confirm}
             </Button>
           </FormActions>
         </Modal>

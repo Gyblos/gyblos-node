@@ -135,10 +135,9 @@ export async function checkFooterCheck() {
   document.documentElement.dataset.probePassed = 'yes';
 }
 
-export async function checkApplicationsPrompt() {
+export async function checkInstallPrompt(title: string, action: string) {
   const maxAttempts = 400;
   const pollMs = 25;
-  const title = 'Move Gyblos to Applications?';
   const wait = async (read: () => boolean, reason: string) => {
     for (let i = 0; i < maxAttempts; i++) {
       if (read()) return;
@@ -150,12 +149,12 @@ export async function checkApplicationsPrompt() {
     Array.from(document.querySelectorAll('dialog[open]')).find((el) =>
       el.textContent?.includes(title),
     );
-  await wait(() => Boolean(prompt()), 'Missing Applications prompt');
+  await wait(() => Boolean(prompt()), 'Missing Applications prompt: ' + title);
   const labels = Array.from(prompt()?.querySelectorAll('button') ?? []).map(
     (el) => el.textContent?.trim(),
   );
-  if (!labels.includes('Not now') || !labels.includes('Move to Applications'))
-    throw new Error('Applications prompt lacks its two actions');
+  if (!labels.includes('Not now') || !labels.includes(action))
+    throw new Error('Applications prompt lacks its two actions: ' + title);
   Array.from(prompt()?.querySelectorAll('button') ?? [])
     .find((el) => el.textContent?.trim() === 'Not now')
     ?.click();
@@ -163,9 +162,23 @@ export async function checkApplicationsPrompt() {
   document.documentElement.dataset.probePassed = 'yes';
 }
 
-export function checkApplicationsPromptAbsent() {
+export async function checkApplicationsPrompt() {
+  await checkInstallPrompt(
+    'Move Gyblos to Applications?',
+    'Move to Applications',
+  );
+}
+
+export async function checkApplicationsPromptAbsent() {
+  const settleMs = 400;
+  await new Promise((resolve) => setTimeout(resolve, settleMs));
+  const titles = [
+    'Move Gyblos to Applications?',
+    'Gyblos is already in Applications',
+    'Gyblos is already open from Applications',
+  ];
   const shown = Array.from(document.querySelectorAll('dialog[open]')).some(
-    (el) => el.textContent?.includes('Move Gyblos to Applications?'),
+    (el) => titles.some((title) => el.textContent?.includes(title)),
   );
   if (shown) throw new Error('Applications prompt shows without its parameter');
   document.documentElement.dataset.probePassed = 'yes';
