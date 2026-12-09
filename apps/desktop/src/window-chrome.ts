@@ -13,6 +13,20 @@ export function windowPlatform(input: unknown): WindowPlatform {
     WINDOW_PLATFORM.WEB
   );
 }
+export function windowPreferences(
+  preload: string,
+  packaged: boolean,
+): NonNullable<BrowserWindowConstructorOptions['webPreferences']> {
+  return {
+    preload,
+    contextIsolation: true,
+    sandbox: true,
+    nodeIntegration: false,
+    webSecurity: true,
+    devTools: !packaged,
+  };
+}
+
 export function windowChrome(
   platform: unknown,
   startup = false,

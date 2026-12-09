@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { windowChrome, windowPlatform } from '@gyblos/desktop/window-chrome';
+import {
+  windowChrome,
+  windowPlatform,
+  windowPreferences,
+} from '@gyblos/desktop/window-chrome';
 
 void test('window chrome retains native controls and leaves startup windows unchanged', () => {
   assert.deepEqual(windowChrome('darwin'), {
@@ -22,6 +26,17 @@ void test('window chrome retains native controls and leaves startup windows unch
   for (const platform of ['darwin', 'win32', 'linux', 'unknown', null]) {
     assert.deepEqual(windowChrome(platform, true), {});
   }
+});
+void test('packaged windows refuse devtools while local runs keep them', () => {
+  for (const packaged of [true, false])
+    assert.deepEqual(windowPreferences('/app/preload.cjs', packaged), {
+      preload: '/app/preload.cjs',
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      devTools: !packaged,
+    });
 });
 void test('renderer platform metadata is allowlisted and unknown hosts use the browser layout', () => {
   for (const platform of ['darwin', 'win32', 'linux', 'web'])
