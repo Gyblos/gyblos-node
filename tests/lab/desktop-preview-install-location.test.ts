@@ -92,14 +92,14 @@ void test('a copy already in Applications never prompts', () => {
   );
 });
 
-void test('the default move copy keeps the download wording and names the Dock pin', () => {
+void test('the default move copy says the app runs outside Applications and names the Dock pin', () => {
   const copy = applicationsPromptCopy(SOURCE.OTHER, INSTALLED.NONE);
   assert.ok(copy);
   assert.equal(copy.title, 'Move Gyblos to Applications?');
   assert.equal(copy.confirm, 'Move to Applications');
   assert.ok(
     copy.description.startsWith(
-      'Gyblos is running from a download or disk image. Moving it to Applications keeps it in the standard place.',
+      'Gyblos is running from outside Applications. Moving it to Applications keeps it in the standard place.',
     ),
   );
   assert.ok(copy.description.endsWith(DOCK_NOTE));
@@ -116,6 +116,18 @@ void test('a disk-image or translocated launch moves its copy and says so', () =
   assert.match(disk.description, /its disk image/);
   assert.match(translocated.description, /temporary copy of a downloaded app/);
   assert.notEqual(disk.description, translocated.description);
+});
+
+void test('the move copy promises a reopen only as the outcome of a successful move', () => {
+  for (const source of [SOURCE.DISK_IMAGE, SOURCE.TRANSLOCATED]) {
+    const copy = applicationsPromptCopy(source, INSTALLED.NONE);
+    assert.ok(copy);
+    assert.match(
+      copy.description,
+      /Moving it to Applications copies it there\. If the move works, Gyblos reopens from Applications\./,
+    );
+    assert.doesNotMatch(copy.description, /opens that copy/);
+  }
 });
 
 void test('an older copy in Applications is replaced and the copy says it goes to the Trash', () => {

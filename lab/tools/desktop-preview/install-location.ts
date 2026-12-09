@@ -21,11 +21,11 @@ const MOVE_LEAD: Record<
   string
 > = {
   [SOURCE.OTHER]:
-    'Gyblos is running from a download or disk image. Moving it to Applications keeps it in the standard place.',
+    'Gyblos is running from outside Applications. Moving it to Applications keeps it in the standard place.',
   [SOURCE.DISK_IMAGE]:
-    'Gyblos is running from its disk image. Moving it to Applications copies it there and opens that copy.',
+    'Gyblos is running from its disk image. Moving it to Applications copies it there. If the move works, Gyblos reopens from Applications.',
   [SOURCE.TRANSLOCATED]:
-    'macOS is running Gyblos from a temporary copy of a downloaded app. Moving it to Applications copies it there and opens that copy.',
+    'macOS is running Gyblos from a temporary copy of a downloaded app. Moving it to Applications copies it there. If the move works, Gyblos reopens from Applications.',
 };
 
 export function installSource(appPath: string): InstallSource {

@@ -106,7 +106,7 @@ void test('the Applications prompt copy lives in one module and the view renders
   assert.match(kit, /applicationsPromptCopy\(/);
   for (const text of [
     'Move Gyblos to Applications?',
-    'Gyblos is running from a download or disk image. Moving it to Applications keeps it in the standard place.',
+    'Gyblos is running from outside Applications. Moving it to Applications keeps it in the standard place.',
     'Move to Applications',
     'Gyblos is already in Applications',
     'Gyblos is already open from Applications',
