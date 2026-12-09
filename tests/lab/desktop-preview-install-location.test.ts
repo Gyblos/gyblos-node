@@ -54,6 +54,10 @@ void test('a launched copy is classified by where macOS runs it', () => {
     installSource('/Users/example/Downloads/Gyblos.app'),
     SOURCE.OTHER,
   );
+  assert.equal(
+    installSource('/Users/example/Applications/Gyblos.app'),
+    SOURCE.OTHER,
+  );
 });
 
 void test('unknown query values fall back to the default source and installed state', () => {
