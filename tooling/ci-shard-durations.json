@@ -543,6 +543,7 @@
   "tests/lab/desktop-preview-motion.test.ts": 254012000,
   "tests/lab/desktop-preview-onboarding.test.ts": 950000000,
   "tests/lab/desktop-preview-polish.test.ts": 259364500,
+  "tests/lab/desktop-preview-proposal.test.ts": 4745530000,
   "tests/lab/desktop-preview-status.test.ts": 255104000,
   "tests/lab/desktop-preview.test.ts": 2166659000,
   "tests/lab/desktop-seller-switch-native.test.ts": 1732469000,
