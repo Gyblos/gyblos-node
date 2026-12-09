@@ -1,7 +1,7 @@
 // Pure native-window configuration and allowlisted platform metadata, never window-control IPC.
 import type { BrowserWindowConstructorOptions } from 'electron';
 
-import { WINDOW_CHROME, WINDOW_PLATFORM } from './constants';
+import { DESKTOP, WINDOW_CHROME, WINDOW_PLATFORM } from './constants';
 
 export { DESKTOP } from './constants';
 
@@ -27,6 +27,14 @@ export function windowPreferences(
   };
 }
 
+export function dockIconFile(
+  platform: unknown,
+  packaged: boolean,
+): string | null {
+  return platform === WINDOW_PLATFORM.MAC && !packaged
+    ? DESKTOP.ICON_FILE
+    : null;
+}
 export function windowChrome(
   platform: unknown,
   startup = false,

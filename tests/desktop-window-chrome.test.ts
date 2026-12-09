@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  DESKTOP,
+  dockIconFile,
   windowChrome,
   windowPlatform,
   windowPreferences,
@@ -37,6 +39,15 @@ void test('packaged windows refuse devtools while local runs keep them', () => {
       webSecurity: true,
       devTools: !packaged,
     });
+});
+void test('macOS uses the bundle Dock icon when packaged and overrides it only in development', () => {
+  assert.equal(dockIconFile('darwin', true), null);
+  assert.equal(dockIconFile('darwin', false), DESKTOP.ICON_FILE);
+});
+void test('non-macOS platforms never receive a runtime Dock icon', () => {
+  for (const platform of ['win32', 'linux', 'web', null])
+    for (const packaged of [true, false])
+      assert.equal(dockIconFile(platform, packaged), null);
 });
 void test('renderer platform metadata is allowlisted and unknown hosts use the browser layout', () => {
   for (const platform of ['darwin', 'win32', 'linux', 'web'])
