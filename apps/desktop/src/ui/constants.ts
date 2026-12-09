@@ -120,6 +120,10 @@ export const MOTION_CLEANUP_MS = 450;
 export const CONTEXT_FILTER = { ANY: 'Any context', THOUSAND: 1000 } as const;
 export const CONNECTION_BUDGET = { MAX_DAILY: 10000, CENTS: 100 } as const;
 
+export const USDC_DISPLAY = {
+  CENTS_PER_USDC: 100n,
+} as const;
+
 export const UI_VIEW = {
   CHAT: 'Chat',
   CONNECT: 'Connect',

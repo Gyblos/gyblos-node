@@ -97,8 +97,9 @@ export function useX402() {
         await window.desktopX402?.run({ action: X402_ACTION.STATUS }),
       );
       if (runs.current === started) setState(result);
+      return true;
     } catch {
-      return;
+      return false;
     }
   }, []);
   useEffect(() => {
