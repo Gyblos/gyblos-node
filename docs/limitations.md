@@ -155,6 +155,10 @@ For seller fees and channel closure, see
   not covered by the offline suite.
 - One relay (`na1`) exists.
 - `@number0/iroh` 1.1.0 has no Intel Mac build and no DHT, pkarr or gossip API.
+- The buyer masks the local home folder, the user name inside a path and a host
+  name of at least six characters. A user name outside a path, a shorter host
+  name, a tool definition's description or schema, and any personal detail typed
+  in a prompt still reach the seller and its engine provider.
 
 ## Admission limits and abuse
 

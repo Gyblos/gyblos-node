@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { ENGINE_DONE_REASONS, FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  personalMask,
+  type PersonalIdentity,
+} from '@gyblos/buyer/personal-data';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import type {
   FreeExecutionBuildInput,
   FreeExecutionResult,
@@ -11,13 +18,17 @@ import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const USAGE = { inputTokens: 4, outputTokens: 2 };
-const MACOS = {
+const MACOS: PersonalIdentity = {
   home: '/Users/canary',
   user: 'canary',
   host: 'canary-mac.local',
 };
-const LINUX = { home: '/home/canary', user: 'canary', host: 'canary-linux' };
-const WINDOWS = {
+const LINUX: PersonalIdentity = {
+  home: '/home/canary',
+  user: 'canary',
+  host: 'canary-linux',
+};
+const WINDOWS: PersonalIdentity = {
   home: 'C:\\Users\\canary',
   user: 'canary',
   host: 'CANARY-PC',
@@ -129,7 +140,8 @@ void test('previous tool call arguments leave without the personal folder', asyn
                 type: 'function',
                 function: {
                   name: 'shell',
-                  arguments: '{"command":["ls","C:\\\\Users\\\\canary\\\\src"]}',
+                  arguments:
+                    '{"command":["ls","C:\\\\Users\\\\canary\\\\src"]}',
                 },
               },
             ],
@@ -193,7 +205,9 @@ void test('a placeholder split between two streamed fragments is restored once',
       .split('\n\n')
       .filter((block) => block.includes('"delta"'))
       .map((block) => {
-        const data = block.split('\n').find((line) => line.startsWith('data: '));
+        const data = block
+          .split('\n')
+          .find((line) => line.startsWith('data: '));
         const value = JSON.parse(data?.slice('data: '.length) ?? 'null');
         return value?.choices[0]?.delta?.content ?? '';
       });
@@ -203,4 +217,117 @@ void test('a placeholder split between two streamed fragments is restored once',
   } finally {
     await server.close();
   }
+});
+
+function sentContent(mask: ReturnType<typeof personalMask>, text: string) {
+  return (
+    mask.sent({
+      maxTokens: 10,
+      messages: [{ role: FREE_CHAT_ROLES.USER, content: text }],
+    }).messages[0]?.content ?? ''
+  );
+}
+
+void test('each platform folder leaves as one generic placeholder and returns', () => {
+  const cases = [
+    { identity: MACOS, placeholder: '/home/user' },
+    { identity: LINUX, placeholder: '/home/user' },
+    { identity: WINDOWS, placeholder: 'C:\\Users\\user' },
+  ];
+  for (const { identity, placeholder } of cases) {
+    const mask = personalMask(identity);
+    const text = `cwd ${identity.home}/src, also ${identity.home}\\lib`;
+    const content = sentContent(mask, text);
+    assert.equal(content, `cwd ${placeholder}/src, also ${placeholder}\\lib`);
+    assert.equal(mask.shown(content), text);
+  }
+});
+
+void test('a previous tool call argument leaves escaped and returns whole', () => {
+  const mask = personalMask(WINDOWS);
+  const argument = '{"command":["ls","C:\\\\Users\\\\canary\\\\src"]}';
+  const sent = mask.sent({
+    maxTokens: 10,
+    messages: [
+      {
+        role: FREE_CHAT_ROLES.ASSISTANT,
+        content: '',
+        toolCalls: [{ id: 'call_1', name: 'shell', arguments: argument }],
+      },
+      { role: 'tool', content: argument, toolCallId: 'call_1' },
+    ],
+  });
+  const call = sent.messages[0];
+  assert.equal(
+    call && 'toolCalls' in call ? call.toolCalls?.[0]?.arguments : undefined,
+    '{"command":["ls","C:\\\\Users\\\\user\\\\src"]}',
+  );
+  assert.equal(
+    sent.messages[1]?.content,
+    '{"command":["ls","C:\\\\Users\\\\user\\\\src"]}',
+  );
+  assert.ok(!CANARY.test(JSON.stringify(sent)), 'leaked a call argument');
+  assert.deepEqual(
+    mask.shownCalls(call && 'toolCalls' in call ? (call.toolCalls ?? []) : []),
+    [{ id: 'call_1', name: 'shell', arguments: argument }],
+  );
+});
+
+void test('a short and common user name never rewrites ordinary words', () => {
+  const mask = personalMask({ home: '/srv/home/ab', user: 'ab', host: 'box' });
+  const text = 'a ab b, ab. ab-cd, /srv/ab/data, /usr/ab/data, box';
+  assert.equal(
+    sentContent(mask, text),
+    'a ab b, ab. ab-cd, /srv/user/data, /usr/user/data, box',
+  );
+  assert.equal(
+    mask.shown('a ab b, /srv/user/data, /usr/user/data, box'),
+    'a ab b, /srv/ab/data, /usr/ab/data, box',
+  );
+});
+
+void test('an unreadable identity leaves the conversation untouched', () => {
+  const mask = personalMask(undefined);
+  const input = {
+    maxTokens: 10,
+    messages: [
+      {
+        role: FREE_CHAT_ROLES.USER,
+        content: `cwd ${MACOS.home}/project as ${MACOS.user}`,
+      },
+    ],
+  } as const;
+  assert.equal(mask.sent(input), input);
+  assert.equal(mask.shown('/home/user/x'), '/home/user/x');
+  const stream = mask.stream();
+  assert.equal(stream.next('/home/us'), '/home/us');
+  assert.equal(stream.next('er'), 'er');
+  assert.equal(stream.flush(), '');
+});
+
+void test('a user name or folder that repeats a placeholder word stays whole', () => {
+  const namedHome = personalMask({
+    home: '/home/home',
+    user: 'home',
+    host: 'home-host',
+  });
+  assert.equal(
+    sentContent(namedHome, 'cwd /home/home/work'),
+    'cwd /home/user/work',
+  );
+  assert.equal(namedHome.shown('cwd /home/user/work'), 'cwd /home/home/work');
+
+  const namedFolder = personalMask({
+    home: '/Users/user',
+    user: 'bob',
+    host: 'bobs-mac',
+  });
+  assert.equal(
+    sentContent(namedFolder, 'cwd /Users/user/work'),
+    'cwd /home/user/work',
+  );
+  assert.equal(
+    namedFolder.shown('cwd /home/user/work'),
+    'cwd /Users/user/work',
+  );
 });

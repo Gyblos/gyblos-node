@@ -58,32 +58,28 @@ import { FreeBuyerError } from './free-chat';
 import { UnsentAdmissionTimeout } from './free-chat-error';
 import {
   executeFreeSse,
+  type ChatExecutors,
   type ChatResult,
   type ChatStreamFormat,
+  type FreeChatExecutor,
   type FreeChatStreamExecutor,
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
 import { type RoutedModel } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
+import {
+  localIdentity,
+  personalized,
+  personalMask,
+  type PersonalIdentity,
+  type PersonalMask,
+} from './personal-data';
 import { queuedRequest, scheduledExecutors } from './queued-cancellation';
 import { executionSlots } from './session-serial';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
-// A complete answer: no delta callback, then the routed model in the stream executor's position, so one
-// function may serve both.
-type FreeChatExecutor = (
-  input: FreeExecutionBuildInput,
-  signal: AbortSignal,
-  onDelta?: undefined,
-  model?: RoutedModel,
-  permission?: BuyerApiKeyOperation,
-) => Promise<ChatResult>;
-type ChatExecutors = {
-  execute: FreeChatExecutor;
-  stream?: FreeChatStreamExecutor;
-};
 const asksModels = (request: IncomingMessage) =>
   request.method === 'GET' &&
   isModelsRoute(request.url) &&
@@ -168,6 +164,7 @@ async function serveChat(
   response: ServerResponse,
   settings: ChatSettings,
   scoped: ReturnType<typeof scheduledExecutors>,
+  mask: PersonalMask,
   api: ChatApi,
   requestMs: number,
   diagnostic: ReturnType<ReturnType<typeof httpDiagnostics>>,
@@ -201,7 +198,7 @@ async function serveChat(
       !(await desktopOpening(process.env).armed(route.openingIntent))
     )
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
-    const run = stopping(scoped, input.stop);
+    const run = stopping(personalized(scoped, mask), input.stop);
     const routed = {
       ...route,
       progress: lifecycle.progress,
@@ -253,7 +250,9 @@ export function freeBuyerHandler(
   preparePaidChat?: () => Promise<void>,
   reconcilePool?: () => Promise<void>,
   inspectChannel?: BuyerDesktopOptions['inspectChannel'],
+  identity?: PersonalIdentity,
 ) {
+  const mask = personalMask(identity ?? localIdentity());
   const desktop = createDesktopApi(desktopPolicy, authorize !== undefined, {
     preparePaidChat,
     reconcilePool,
@@ -303,6 +302,7 @@ export function freeBuyerHandler(
           schedule,
           buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
         ),
+        mask,
         api,
         requestMs,
         diagnostic,
@@ -326,6 +326,7 @@ export async function startFreeBuyerHttp(
     classify?: ChatErrorClassifier;
     apiKeys?: BuyerApiKeys;
     diagnostics?: DiagnosticSink;
+    identity?: PersonalIdentity;
   } & BuyerDesktopOptions = {},
 ) {
   let inflight = 0;
@@ -343,6 +344,7 @@ export async function startFreeBuyerHttp(
     options.preparePaidChat,
     options.reconcilePool,
     options.inspectChannel,
+    options.identity,
   );
   const server = createServer(
     {

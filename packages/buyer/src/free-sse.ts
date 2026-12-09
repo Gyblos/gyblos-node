@@ -84,6 +84,17 @@ export type FreeChatStreamExecutor = (
   model?: RoutedModel,
   permission?: BuyerApiKeyOperation,
 ) => Promise<ChatResult>;
+export type FreeChatExecutor = (
+  input: FreeExecutionBuildInput,
+  signal: AbortSignal,
+  onDelta?: undefined,
+  model?: RoutedModel,
+  permission?: BuyerApiKeyOperation,
+) => Promise<ChatResult>;
+export interface ChatExecutors {
+  execute: FreeChatExecutor;
+  stream?: FreeChatStreamExecutor;
+}
 function active(response: ServerResponse, signal: AbortSignal) {
   if (signal.aborted || response.destroyed || response.writableEnded)
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
