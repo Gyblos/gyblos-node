@@ -71,15 +71,21 @@ void test('unknown query values fall back to the default source and installed st
 
 void test('a copy launched from outside Applications moves only when Applications has no copy or an older one', () => {
   for (const source of [SOURCE.DISK_IMAGE, SOURCE.TRANSLOCATED, SOURCE.OTHER]) {
-    assert.equal(applicationsPromptAction(source, INSTALLED.NONE), 'move');
-    assert.equal(applicationsPromptAction(source, INSTALLED.OLDER), 'move');
+    assert.equal(
+      applicationsPromptAction(source, INSTALLED.NONE),
+      INSTALL_ACTION.MOVE,
+    );
+    assert.equal(
+      applicationsPromptAction(source, INSTALLED.OLDER),
+      INSTALL_ACTION.MOVE,
+    );
     assert.equal(
       applicationsPromptAction(source, INSTALLED.CURRENT),
-      'open-installed',
+      INSTALL_ACTION.OPEN_INSTALLED,
     );
     assert.equal(
       applicationsPromptAction(source, INSTALLED.RUNNING),
-      'open-installed',
+      INSTALL_ACTION.OPEN_INSTALLED,
     );
   }
 });
@@ -88,7 +94,7 @@ void test('a copy already in Applications never prompts', () => {
   for (const installed of Object.values(INSTALLED))
     assert.equal(
       applicationsPromptAction(SOURCE.APPLICATIONS, installed),
-      'none',
+      INSTALL_ACTION.NONE,
     );
   assert.equal(
     applicationsPromptCopy(SOURCE.APPLICATIONS, INSTALLED.NONE),
