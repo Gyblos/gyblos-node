@@ -18,32 +18,23 @@ export type OnboardingProgress =
   (typeof ONBOARDING_PROGRESS)[keyof typeof ONBOARDING_PROGRESS];
 export type OnboardingStage =
   (typeof ONBOARDING_STAGE)[keyof typeof ONBOARDING_STAGE];
-interface MarkerStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-export function readOnboardingMarker(
-  storage: MarkerStorage,
-): OnboardingMarker | null {
-  let value: unknown = null;
-  try {
-    value = storage.getItem(ONBOARDING.STORAGE_KEY);
-  } catch {
-    return null;
-  }
+export function onboardingMarker(value: unknown): OnboardingMarker | null {
   return (
     Object.values(ONBOARDING_MARKER).find((item) => item === value) ?? null
   );
 }
-export function writeOnboardingMarker(
-  storage: MarkerStorage,
-  marker: OnboardingMarker,
-) {
-  try {
-    storage.setItem(ONBOARDING.STORAGE_KEY, marker);
-  } catch {
-    return;
+export async function readOnboardingMarker(): Promise<OnboardingMarker | null> {
+  return (await window.desktopOnboarding?.marker().catch(() => null)) ?? null;
+}
+export async function saveOnboardingMarker(marker: OnboardingMarker) {
+  await window.desktopOnboarding?.save(marker).catch(() => false);
+}
+declare global {
+  interface Window {
+    desktopOnboarding?: {
+      marker(): Promise<OnboardingMarker | null>;
+      save(marker: OnboardingMarker): Promise<boolean>;
+    };
   }
 }
 export function backupVerified(wallet: WalletSummary) {

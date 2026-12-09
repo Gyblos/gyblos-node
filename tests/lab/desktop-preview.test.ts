@@ -12,10 +12,7 @@ import {
   CATALOG_STATE,
   parseNetworkCatalog,
 } from '@gyblos/desktop/network-catalog';
-import {
-  ONBOARDING,
-  ONBOARDING_MARKER,
-} from '@gyblos/desktop/onboarding-state';
+import { ONBOARDING_MARKER } from '@gyblos/desktop/onboarding-state';
 import {
   parseUsdcApiState,
   USDC_API_ACTION,
@@ -104,11 +101,11 @@ async function fixture(search = '?state=ready&connection-state=ready') {
 void test('preview opens past the wallet gate unless an onboarding state is requested', async () => {
   const opened = await fixture();
   assert.equal(
-    opened.storage.get(ONBOARDING.STORAGE_KEY),
+    await opened('desktopOnboarding', 'marker'),
     ONBOARDING_MARKER.VERIFIED,
   );
   const gated = await fixture('?onboarding=new');
-  assert.equal(gated.storage.has(ONBOARDING.STORAGE_KEY), false);
+  assert.equal(await gated('desktopOnboarding', 'marker'), null);
   assert.equal(
     parseWalletSummary(await gated('desktopWallet', 'summary')).status,
     WALLET_STATUS.LOCKED,

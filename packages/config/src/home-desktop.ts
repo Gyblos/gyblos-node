@@ -65,6 +65,13 @@ export function desktopNetworkProfile(profile: string, network: SolanaNetwork) {
     : profile;
 }
 
+export const DESKTOP_ONBOARDING_FILES = {
+  state: 'desktop-onboarding-v1.json',
+} as const;
+export function desktopOnboardingPaths(profile: string) {
+  return { state: join(profile, DESKTOP_ONBOARDING_FILES.state) };
+}
+
 export const DESKTOP_RECOVERY_FILES = {
   state: 'desktop-recovery-v1.json',
 } as const;

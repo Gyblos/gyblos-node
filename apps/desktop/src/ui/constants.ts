@@ -308,7 +308,11 @@ export const TURN_ACTIVITY = {
   SHOW_CLOCK_MS: 1000,
 } as const;
 
-export const ONBOARDING = { STORAGE_KEY: 'gyblos-wallet-onboarding' } as const;
+export const ONBOARDING = {
+  READ_CHANNEL: 'desktop:onboarding-read',
+  WRITE_CHANNEL: 'desktop:onboarding-write',
+  MAX_BYTES: 64,
+} as const;
 export const ONBOARDING_MARKER = {
   VERIFIED: 'verified',
   SKIPPED: 'skipped',

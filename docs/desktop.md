@@ -408,17 +408,19 @@ the details, such as the system keychain (macOS Keychain, the Windows account,
 GNOME Keyring or KWallet) that encrypts the wallet key so Gyblos can pay without
 asking for a password each time.
 
-The marker is a non-secret `localStorage` value in the renderer profile. It
-holds no address, key or password and only decides whether the gate shows, so a
-later launch never needs device approval to open the app. Funding follows
-`fundingAllowed`, which needs only an unlocked active wallet that the local
-buyer pays from. After a skip or restore, and whenever the unlocked active
-wallet has no checked recovery file, **Usage & payments** shows a reminder whose
-**Save recovery file** reopens the gate. Funding, paid sellers, paid Auto and
-API keys are not locked. A reopened gate offers **Back to Gyblos** instead of
-**Skip for now**. When the wallet later reports a verified backup, the marker
-becomes `verified`. On first run, secure storage that is unavailable or needs
-recovery keeps the gate open with **Try again**.
+The marker is a non-secret file, `desktop-onboarding-v1.json`, in the persistent
+desktop profile, read and written by the host. Renderer storage is not used: its
+session directory is temporary and removed on quit. The marker holds no address,
+key or password and only decides whether the gate shows, so a later launch never
+needs device approval to open the app. Funding follows `fundingAllowed`, which
+needs only an unlocked active wallet that the local buyer pays from. After a
+skip or restore, and whenever the unlocked active wallet has no checked recovery
+file, **Usage & payments** shows a reminder whose **Save recovery file** reopens
+the gate. Funding, paid sellers, paid Auto and API keys are not locked. A
+reopened gate offers **Back to Gyblos** instead of **Skip for now**. When the
+wallet later reports a verified backup, the marker becomes `verified`. On first
+run, secure storage that is unavailable or needs recovery keeps the gate open
+with **Try again**.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).

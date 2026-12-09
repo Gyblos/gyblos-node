@@ -1,11 +1,7 @@
 // Installs synthetic browser-only host adapters explicitly; importing this module has no side effects.
 import { UI_VIEW } from '@gyblos/desktop/catalog-state';
-import {
-  ONBOARDING,
-  ONBOARDING_MARKER,
-} from '@gyblos/desktop/onboarding-state';
 
-import { PREVIEW, PREVIEW_DENSITY, PREVIEW_ONBOARDING } from './constants';
+import { PREVIEW, PREVIEW_DENSITY } from './constants';
 import { createPreviewHost } from './host';
 
 type View = (typeof UI_VIEW)[keyof typeof UI_VIEW];
@@ -28,9 +24,6 @@ export function startPreview() {
   Object.assign(window, createPreviewHost(location.search));
   document.title = PREVIEW.title;
   const query = new URLSearchParams(location.search);
-  if (query.has(PREVIEW_ONBOARDING.QUERY))
-    localStorage.removeItem(ONBOARDING.STORAGE_KEY);
-  else localStorage.setItem(ONBOARDING.STORAGE_KEY, ONBOARDING_MARKER.VERIFIED);
   const compact = query.get('density') !== PREVIEW_DENSITY.COMFORTABLE;
   delete document.documentElement.dataset.font;
   delete document.documentElement.dataset.density;
