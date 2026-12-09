@@ -1,85 +1,41 @@
 // One buyer conversation surface with a shared draft, history and payment provenance.
 import {
-  ArrowDown,
-  ArrowUp,
-  ChatCircle,
-  Check,
-  Clock,
-  Code,
-  Copy,
-  PencilSimple,
-  Plus,
-  Sparkle,
-  Square,
-} from '@phosphor-icons/react';
-import {
-  useEffect,
   useImperativeHandle,
-  useLayoutEffect,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
   type Ref,
 } from 'react';
 
-import {
-  CHAT_STORAGE_STATE,
-  DESKTOP_ACTIVITY,
-  PAYMENT_METHOD,
-} from '../constants';
-import { pinnedFundingNotice, type ReplacementTerms } from '../funding/model';
-import { chatPaymentLabel } from '../network-view';
-import {
-  buyerBalanceStatus,
-  chatBudgetReady,
-  paidSellerLimitNotice,
-  X402_ACTION,
-} from '../x402-model';
-import { activityDate } from './activity-presentation';
-import { chatNetworkOptions, modelArtwork } from './announced-models';
+import { CHAT_STORAGE_STATE } from '../constants';
+import type { ReplacementTerms } from '../funding/model';
+import { buyerBalanceStatus } from '../x402-model';
 import type { ChatController } from './chat-controller';
-import { conversationSummary } from './chat-history';
-import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
-import {
-  MESSAGE_STATE,
-  toggleToolSelection,
-  type ChatMessage,
-} from './chat-state';
-import { ChatAnswer } from './ChatAnswer';
+import type { ReasoningSelection } from './chat-reasoning';
+import { chatSendState } from './chat-send-state';
+import { MESSAGE_STATE, type ChatMessage } from './chat-state';
 import { ChatComposer } from './ChatComposer';
-import { ToolsDropdown } from './ChatTools';
-import { ChatUserMessage } from './ChatUserMessage';
-import { ComposerFunding } from './ComposerFunding';
-import { ConnectEntry } from './ConnectEntry';
 import {
-  BUTTON_VARIANT,
-  CHAT_PREVIEW,
-  CHAT_ROLE,
-  MODEL_SOURCE,
-} from './constants';
+  ChatHistoryDialog,
+  ChatMetricsDialog,
+  ChatToolsDialog,
+} from './ChatDialogs';
+import { ChatEmptyState, ChatQuickPrompts } from './ChatEmptyState';
+import { ChatComposerActions, ChatModelControls } from './ChatModelControls';
+import { ChatToolbar } from './ChatToolbar';
+import { ChatLatestButton, ChatTranscript, groupTurns } from './ChatTranscript';
+import { ComposerFunding } from './ComposerFunding';
 import type { DemoAuthorizationStatus } from './demo-account';
 import { FailedTurn } from './FailedTurn';
-import { Modal } from './Modal';
-import { ModelDropdown, type ModelOption } from './ModelDropdown';
-import { MotionPresence } from './Motion';
-import { ReasoningDropdown } from './ReasoningDropdown';
-import { ResponseMetrics } from './ResponseMetrics';
-import { SIGNAL_STATE, SignalMark } from './Signal';
-import { toolName, TOOLS, type ToolId } from './tools';
-import {
-  Avatar,
-  Button,
-  IconButton,
-  List,
-  ListRow,
-  Note,
-  RowCopy,
-  SearchField,
-} from './UI';
+import type { ModelOption } from './ModelDropdown';
+import type { ToolId } from './tools';
+import { Note } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 import { chatArchiveLabel } from './useChatArchive';
-import { replacementRequest, replacementResendable } from './when-exhausted';
+import { useChatBridge } from './useChatBridge';
+import { useChatComposer } from './useChatComposer';
+import { useChatNavigation } from './useChatNavigation';
+import { useChatScroller } from './useChatScroller';
 
 export type ChatHandle = {
   newChat: () => void;
@@ -112,40 +68,6 @@ type Props = {
   paymentControl: ReactNode;
   onBusyChange: (busy: boolean) => void;
 };
-type PendingSend = { text: string; tools: ToolId[] };
-const QUICK_PROMPTS = [
-  {
-    icon: Sparkle,
-    text: 'Explain an idea',
-    prompt: 'Explain how neural networks learn, using a simple example.',
-  },
-  {
-    icon: Code,
-    text: 'Build something',
-    prompt: 'Help me plan a small project I can build this weekend.',
-  },
-  {
-    icon: ChatCircle,
-    text: 'Think it through',
-    prompt: 'Help me think through an idea step by step.',
-  },
-];
-type ChatTurn = { id: string; user?: ChatMessage; answer?: ChatMessage };
-// Groups each request with the answer it produced so the transcript has turns.
-function groupTurns(messages: readonly ChatMessage[]): ChatTurn[] {
-  const turns: ChatTurn[] = [];
-  for (const message of messages) {
-    const last = turns.at(-1);
-    if (!last || message.role === CHAT_ROLE.USER || last.answer) {
-      turns.push({ id: message.id });
-    }
-    const turn = turns.at(-1);
-    if (!turn) continue;
-    if (message.role === CHAT_ROLE.USER) turn.user = message;
-    else turn.answer = message;
-  }
-  return turns;
-}
 export function Chat({
   x402,
   onReviewX402,
@@ -177,13 +99,8 @@ export function Chat({
     chat.getSnapshot,
   );
   const session = sessions.find((item) => item.id === activeId)!;
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historySearch, setHistorySearch] = useState('');
-  const [selectedTools, setSelectedTools] = useState<ToolId[]>([]);
-  const [allowedTools, setAllowedTools] = useState<ToolId[]>([]);
-  const [pendingSend, setPendingSend] = useState<PendingSend | null>(null);
   const [details, setDetails] = useState<string | null>(null);
-  const [copied, setCopied] = useState('');
+  const clear = () => setDetails(null);
   const [reasoning, setReasoning] = useState<ReasoningSelection | null>(null);
   const usingX402 = !!x402;
   const policy = x402?.state.policy;
@@ -199,107 +116,22 @@ export function Chat({
     x402?.state,
     !!payer,
   );
-  const freeOnly =
-    model.source === MODEL_SOURCE.ANNOUNCED &&
-    model.free &&
-    x402?.state.policy?.maxAtomic !== '0';
-  const x402Ready =
-    x402 &&
-    !!x402.state.policy &&
-    chatBudgetReady(
-      x402.state.summary.active,
-      !!model.offerId,
-      !!freeOnly,
-      !!model.automatic,
-      x402.state.policy.maxAtomic,
-    ) &&
-    !x402.state.summary.blocked &&
-    !x402.busy &&
-    (freeOnly ||
-      !x402.state.summary.active ||
-      x402.state.summary.policy?.policyId === x402.state.policy.policyId);
   const notice = session.noticeIsTurnFailure ? '' : session.notice;
-  const [nearBottom, setNearBottom] = useState(true);
-  const [modelPulse, setModelPulse] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const composer = useRef<HTMLFormElement>(null);
-  const composerOrigin = useRef<DOMRect | null>(null);
-  const composerMotion = useRef<Animation | null>(null);
-  const previousSession = useRef(activeId);
-  const conversationMotion = useRef<Animation | null>(null);
-  const conversationOpacity = useRef('0');
-  const scroller = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
   const run = session.run;
   const loadingHistory = storageState === CHAT_STORAGE_STATE.LOADING;
   const busy = Boolean(run || session.paymentRun);
-  const canStop = Boolean(
-    run ||
-    (session.paymentRun &&
-      session.messages.at(-1)?.paymentMethod === PAYMENT_METHOD.USDC),
-  );
-  const freeListingMismatch =
-    usingX402 &&
-    model.source === MODEL_SOURCE.ANNOUNCED &&
-    model.free &&
-    x402?.state.policy?.model !== model.name;
-  const limitNotice =
-    usingX402 &&
-    x402?.state.policy &&
-    x402.state.policy.maxAtomic !== '0' &&
-    !model.offerId &&
-    !model.automatic &&
-    !freeOnly
-      ? 'Choose a seller in the model menu and confirm its prices before sending.'
-      : usingX402 &&
-          model.source === MODEL_SOURCE.ANNOUNCED &&
-          !model.offerId &&
-          !models.some((item) => item.id === model.id)
-        ? 'The current catalog cannot confirm this seller and price. Refresh the model list before sending.'
-        : usingX402 &&
-            (model.offerId || model.automatic) &&
-            x402?.state.policy?.policyId !== confirmedPolicy
-          ? model.automatic
-            ? 'Select Auto again for the current buyer.'
-            : 'Select the seller again to confirm the current channel terms.'
-          : freeListingMismatch
-            ? 'Select the free model served by this buyer.'
-            : usingX402 && x402 && model.offerId
-              ? paidSellerLimitNotice(
-                  x402.state.policy,
-                  x402.state.summary,
-                  model.name,
-                )
-              : undefined;
-  const pinnedPaid =
-    usingX402 && !!model.offerId && !model.automatic && !model.free;
-  const channels = x402?.state.channels;
-  const channelNotice = pinnedPaid
-    ? loading
-      ? 'Checking finalized channel status…'
-      : pinnedFundingNotice(funding, policy, replacement, channels)
-    : undefined;
-  const verification = useRef<symbol | null>(null);
-  useLayoutEffect(
-    () => () => {
-      verification.current = null;
-    },
-    [
-      active,
-      activeId,
-      model,
-      confirmedPolicy,
-      replacement,
-      session.draftRevision,
-      loadingHistory,
-      online,
-      busy,
-      x402Ready,
-      limitNotice,
-      payer,
-      policy?.policyId,
-    ],
-  );
+  const send = chatSendState({
+    x402,
+    model,
+    models,
+    confirmedPolicy,
+    replacement,
+    funding,
+    loading,
+    reasoning,
+  });
+  const { limitNotice, channelNotice, buyerModel, composerModel, thinking } =
+    send;
   const canSend =
     !limitNotice &&
     !channelNotice &&
@@ -307,81 +139,79 @@ export function Chat({
     online &&
     !busy &&
     (!usingX402 || !x402?.busy);
-  const buyerModel: ModelOption = {
-    id: x402?.state.policy?.model ?? model.id,
-    name:
-      x402?.state.policy?.maxAtomic !== '0'
-        ? 'Choose a seller'
-        : (x402?.state.policy?.model ?? model.name),
-    image: modelArtwork(x402?.state.policy?.model ?? model.id),
-    free: x402?.state.policy?.maxAtomic === '0',
-    input: 0,
-    output: 0,
-  };
-  const composerModel = usingX402
-    ? model.automatic || model.source === MODEL_SOURCE.ANNOUNCED
-      ? model
-      : buyerModel
-    : model;
-  const thinking = usingX402
-    ? null
-    : chatReasoningChoice(composerModel, reasoning);
-  const chosenTools = selectedTools.filter((id) => connectedTools.includes(id));
-  const lastUser = [...session.messages]
-    .reverse()
-    .find((message) => message.role === CHAT_ROLE.USER);
   const turns = groupTurns(session.messages);
-
-  function setDraft(text: string) {
-    if (loadingHistory) return;
-    chat.setDraft(text);
-  }
-  function stop() {
-    const snapshot = chat.getSnapshot();
-    const current = snapshot.sessions.find(
-      (item) => item.id === snapshot.activeId,
-    );
-    if (
-      current?.paymentRun &&
-      current.messages.at(-1)?.paymentMethod === PAYMENT_METHOD.USDC &&
-      x402
-    ) {
-      const id = current.paymentRun.id;
-      chat.stopBuyer(current.id, id, () => x402.flush(id));
-      void x402.stop(id);
-      return;
-    }
-    chat.stop();
-  }
-  function captureComposer() {
-    conversationOpacity.current =
-      conversationMotion.current?.playState === 'running' && scroller.current
-        ? getComputedStyle(scroller.current).opacity
-        : '0';
-    composerOrigin.current = composer.current?.getBoundingClientRect() ?? null;
-  }
-  useEffect(() => {
-    setSelectedTools([]);
-    setAllowedTools([]);
-    setPendingSend(null);
-    setDetails(null);
-  }, [activeId]);
-  function reset(text = '') {
-    if (loadingHistory) return;
-    captureComposer();
-    const id = crypto.randomUUID();
-    chat.newChat(id, text);
-    setSelectedTools([]);
-    setAllowedTools([]);
-    setPendingSend(null);
-    setDetails(null);
-    follow.current = true;
-    setNearBottom(true);
-  }
-  function editFailedQuestion(text: string) {
-    if (session.draft && session.draft !== text) reset(text);
-    else setDraft(text);
-    input.current?.focus();
+  const scroll = useChatScroller({
+    active,
+    activeId,
+    draft: session.draft,
+    messages: session.messages,
+  });
+  const composerState = useChatComposer({
+    chat,
+    session,
+    x402,
+    onReviewX402,
+    model,
+    send,
+    canSend,
+    loadingHistory,
+    online,
+    busy,
+    active,
+    activeId,
+    connectedTools,
+    confirmedPolicy,
+    replacement,
+    verify,
+    onAuthorize,
+    scroll,
+  });
+  const {
+    selectedTools,
+    setSelectedTools,
+    setAllowedTools,
+    pendingSend,
+    setPendingSend,
+    setDraft,
+    toggleTool,
+    stop,
+    start,
+    submit,
+    resend,
+  } = composerState;
+  const modelPulse = useChatBridge({
+    chat,
+    online,
+    free: model.free,
+    modelId: model.id,
+    sessions,
+    loadingHistory,
+    onBusyChange,
+  });
+  const navigation = useChatNavigation({
+    chat,
+    activeId,
+    loadingHistory,
+    draft: session.draft,
+    setDraft,
+    setSelectedTools,
+    setAllowedTools,
+    setPendingSend,
+    clearDetails: clear,
+    scroll,
+  });
+  const {
+    historyOpen,
+    setHistoryOpen,
+    copied,
+    reset,
+    editFailedQuestion,
+    openSession,
+    copy,
+  } = navigation;
+  function write(text: string) {
+    setDraft(text);
+    scroll.focusComposer();
   }
 
   useImperativeHandle(ref, () => ({
@@ -392,395 +222,70 @@ export function Chat({
     },
   }));
 
-  useEffect(
-    () =>
-      chat.attachScheduler({
-        schedule(callback, delay) {
-          const timer = window.setTimeout(callback, delay);
-          return () => window.clearTimeout(timer);
-        },
-      }),
-    [chat],
-  );
-  useEffect(() => chat.setOnline(online), [chat, online]);
-  useEffect(() => {
-    onBusyChange(
-      loadingHistory ||
-        sessions.some((item) => !!item.run || !!item.paymentRun),
-    );
-  }, [sessions, onBusyChange, loadingHistory]);
-  useEffect(() => chat.modelChanged(model.free), [chat, model.id, model.free]);
-  useEffect(() => {
-    if (!active) return;
-    function key(event: KeyboardEvent) {
-      if (
-        event.key === 'Escape' &&
-        !event.isComposing &&
-        !document.querySelector('dialog[open]')
+  function recovery(answer: ChatMessage, user?: ChatMessage) {
+    return (
+      (answer.failureReason || answer.state === MESSAGE_STATE.FAILED) && (
+        <FailedTurn
+          message={answer}
+          onConnections={onConnections}
+          onSellers={onBrowseModels}
+          buyer={x402}
+          separateDraft={
+            !!user && !!session.draft && session.draft !== user.text
+          }
+          onReview={onReviewX402}
+          onSettings={onSettings}
+          onConfirmedReplacement={resend(answer, user)}
+          onEdit={() => user && editFailedQuestion(user.text)}
+          onSendAgain={() => void submit()}
+        />
       )
-        stop();
-    }
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [active, activeId, chat, x402?.stop]);
-  useEffect(() => {
-    setModelPulse(true);
-    const timer = window.setTimeout(
-      () => setModelPulse(false),
-      CHAT_PREVIEW.MODEL_PULSE_MS,
     );
-    return () => window.clearTimeout(timer);
-  }, [model.id]);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(
-      () => setCopied(''),
-      CHAT_PREVIEW.COPY_NOTICE_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  useLayoutEffect(() => {
-    if (!input.current) return;
-    input.current.style.height = 'auto';
-    input.current.style.height = `${Math.min(CHAT_PREVIEW.INPUT_MAX_HEIGHT, Math.max(CHAT_PREVIEW.INPUT_MIN_HEIGHT, input.current.scrollHeight))}px`;
-  }, [session.draft, active]);
-  useLayoutEffect(() => {
-    if (follow.current && scroller.current)
-      scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [session.messages, active]);
-
-  useLayoutEffect(() => {
-    const origin = composerOrigin.current;
-    composerOrigin.current = null;
-    composerMotion.current?.cancel();
-    conversationMotion.current?.cancel();
-    const changedSession = previousSession.current !== activeId;
-    previousSession.current = activeId;
-    if (!origin || !composer.current) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const target = composer.current.getBoundingClientRect();
-    const style = getComputedStyle(composer.current);
-    composerMotion.current = composer.current.animate(
-      [
-        {
-          transform: `translate(${origin.x - target.x}px, ${origin.y - target.y}px)`,
-        },
-        { transform: 'translate(0, 0)' },
-      ],
-      {
-        duration: Number.parseFloat(style.getPropertyValue('--motion-push')),
-        easing: style.getPropertyValue('--motion-ease').trim(),
-      },
-    );
-    if (changedSession && scroller.current) {
-      conversationMotion.current = scroller.current.animate(
-        [{ opacity: conversationOpacity.current }, { opacity: 1 }],
-        {
-          duration: Number.parseFloat(style.getPropertyValue('--motion-push')),
-          easing: style.getPropertyValue('--motion-ease').trim(),
-        },
-      );
-    }
-  }, [activeId, session.messages.length > 0]);
-
-  function start(text: string, tools: ToolId[]) {
-    if (!text.trim() || busy) return;
-    if (!session.messages.length) captureComposer();
-    const runId = crypto.randomUUID();
-    if (!chat.start(text, model, tools, runId, onAuthorize, thinking?.value)) {
-      composerOrigin.current = null;
-      return;
-    }
-    follow.current = true;
-    setNearBottom(true);
-    input.current?.focus();
   }
-  function prepareChatSend() {
-    if (!session.messages.length) captureComposer();
-    follow.current = true;
-    setNearBottom(true);
-  }
-  function resend(answer: ChatMessage, user: ChatMessage | undefined) {
-    return replacementResendable({
-      latest: answer === session.messages.at(-1),
-      question: user?.text,
-      draft: session.draft,
-      turnModel: answer.model,
-      composerModel,
-    })
-      ? () => void submit(true)
-      : undefined;
-  }
-  async function submit(replacementConfirmed = false) {
-    if (!canSend || !session.draft.trim()) return;
-    if (usingX402 && x402) {
-      if (!x402Ready) {
-        onReviewX402?.();
-        return;
-      }
-      if (pinnedPaid) {
-        if (verification.current) return;
-        const token = Symbol();
-        verification.current = token;
-        const observation = await verify();
-        if (verification.current !== token) return;
-        verification.current = null;
-        if (pinnedFundingNotice(observation, policy, replacement, channels))
-          return;
-      }
-      prepareChatSend();
-      const id = crypto.randomUUID();
-      const conversation = chat.startPayment(
-        session.draft,
-        composerModel,
-        id,
-        x402.state.summary.sessionId ?? undefined,
-      );
-      if (!conversation) return;
-      void x402
-        .run(
-          {
-            action: X402_ACTION.SEND,
-            id,
-            prompt: session.draft,
-            ...(freeOnly && {
-              freeOnly: true,
-              policyId: x402.state.policy?.policyId,
-            }),
-            ...(model.automatic && {
-              auto: true,
-              model: model.name,
-              policyId: confirmedPolicy,
-            }),
-            ...(model.offerId && {
-              offerId: model.offerId,
-              policyId: confirmedPolicy,
-            }),
-            ...replacementRequest(replacementConfirmed, model),
-          },
-          (text, arrivedAt) =>
-            chat.appendBuyer(conversation, id, text, arrivedAt),
-        )
-        .then((result) => {
-          if (result?.reply)
-            chat.completePayment(
-              conversation,
-              id,
-              result.reply.text,
-              composerModel,
-              result.reply.metrics,
-              result.reply.continued,
-            );
-          else
-            chat.failPayment(
-              conversation,
-              id,
-              result?.error ??
-                'Response unavailable. Review the chat budget in Billing before trying again.',
-              result?.failureReason,
-              result?.seller,
-            );
-        });
-      return;
-    }
-    if (chosenTools.some((id) => !allowedTools.includes(id)))
-      setPendingSend({ text: session.draft, tools: [...chosenTools] });
-    else start(session.draft, chosenTools);
-  }
-  function openSession(id: string) {
-    if (id === activeId) {
-      setHistoryOpen(false);
-      return;
-    }
-    captureComposer();
-    chat.openChat(id);
-    setHistoryOpen(false);
-    setSelectedTools([]);
-    setAllowedTools([]);
-    follow.current = true;
-  }
-  async function copy(text: string, id: string) {
-    const originSession = activeId;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(id);
-    } catch {
-      chat.setNotice(
-        'Copy is unavailable. You can select the response text instead.',
-        originSession,
-      );
-    }
-  }
-  const history = sessions
-    .filter((item) => item.messages.length || item.draft.trim())
-    .filter((item) =>
-      item.title.toLowerCase().includes(historySearch.toLowerCase()),
-    )
-    .slice()
-    .reverse();
   return (
     <main className="chat-page enhanced-chat">
       {(storageState === CHAT_STORAGE_STATE.UNAVAILABLE ||
         storageState === CHAT_STORAGE_STATE.PINS_UNAVAILABLE) && (
         <Note>{chatArchiveLabel(storageState)}</Note>
       )}
-      <div className="chat-toolbar" hidden={!showToolbar}>
-        <div className="chat-tools">
-          <Button
-            aria-label="Recent conversations"
-            disabled={loadingHistory}
-            onClick={() => setHistoryOpen(true)}
-          >
-            <Clock size={16} />
-            <span>History</span>
-          </Button>
-          <IconButton label="Start a new chat" onClick={() => reset()}>
-            <Plus size={16} />
-          </IconButton>
-        </div>
-      </div>
+      <ChatToolbar
+        visible={showToolbar}
+        disabled={loadingHistory}
+        history={() => setHistoryOpen(true)}
+        fresh={() => reset()}
+      />
       <div
         className={`chat-stage${!session.messages.length ? ' is-empty' : ''}`}
       >
         <div
-          ref={scroller}
+          ref={scroll.scroller}
           className={`conversation${!session.messages.length ? ' empty' : ''}`}
-          onScroll={() => {
-            const el = scroller.current;
-            if (el) {
-              const near =
-                el.scrollHeight - el.scrollTop - el.clientHeight <
-                CHAT_PREVIEW.FOLLOW_THRESHOLD;
-              follow.current = near;
-              setNearBottom(near);
-            }
-          }}
+          onScroll={scroll.onScroll}
         >
           {!session.messages.length ? (
-            <div className="chat-start">
-              <SignalMark
-                state={
-                  !online
-                    ? SIGNAL_STATE.PAUSED
-                    : modelPulse
-                      ? SIGNAL_STATE.CONNECTING
-                      : SIGNAL_STATE.IDLE
-                }
-              />
-              <h2>Start a conversation</h2>
-              <p>Choose how to pay. Keep the conversation.</p>
-              <ConnectEntry open={onConnections} />
-            </div>
+            <ChatEmptyState
+              online={online}
+              pulse={modelPulse}
+              open={onConnections}
+            />
           ) : (
-            <div
-              className="chat-transcript"
-              role="log"
-              aria-label="Conversation"
-              aria-live="off"
-            >
-              {turns.map(({ id, user, answer }) => (
-                <div className="chat-turn" key={id}>
-                  {user && (
-                    <ChatUserMessage
-                      text={user.text}
-                      sentAt={user.sentAt}
-                      action={
-                        <>
-                          <IconButton
-                            label={
-                              copied === user.id
-                                ? 'Message copied'
-                                : 'Copy message'
-                            }
-                            title="Copy message"
-                            onClick={() => void copy(user.text, user.id)}
-                          >
-                            {copied === user.id ? (
-                              <Check size={14} />
-                            ) : (
-                              <Copy size={14} />
-                            )}
-                          </IconButton>
-                          <IconButton
-                            label="Edit message"
-                            title="Edit in composer"
-                            onClick={() => {
-                              setDraft(user.text);
-                              input.current?.focus();
-                            }}
-                          >
-                            <PencilSimple size={14} />
-                          </IconButton>
-                        </>
-                      }
-                    />
-                  )}
-                  {answer && (
-                    <ChatAnswer
-                      message={answer}
-                      recovery={
-                        (answer.failureReason ||
-                          answer.state === MESSAGE_STATE.FAILED) && (
-                          <FailedTurn
-                            message={answer}
-                            onConnections={onConnections}
-                            onSellers={onBrowseModels}
-                            buyer={x402}
-                            separateDraft={
-                              !!user &&
-                              !!session.draft &&
-                              session.draft !== user.text
-                            }
-                            onReview={onReviewX402}
-                            onSettings={onSettings}
-                            onConfirmedReplacement={resend(answer, user)}
-                            onEdit={() => user && editFailedQuestion(user.text)}
-                            onSendAgain={() => void submit()}
-                          />
-                        )
-                      }
-                      run={session.run}
-                      copied={copied === answer.id}
-                      canReuse={
-                        answer === session.messages.at(-1) && !!lastUser
-                      }
-                      reuseDisabled={busy || !online}
-                      onCopy={() => void copy(answer.text, answer.id)}
-                      onReuse={() => {
-                        if (!lastUser) return;
-                        setDraft(lastUser.text);
-                        input.current?.focus();
-                      }}
-                      onDetails={() => setDetails(answer.id)}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
+            <ChatTranscript
+              turns={turns}
+              session={session}
+              copied={copied}
+              online={online}
+              busy={busy}
+              recovery={recovery}
+              onCopy={(text, id) => void copy(text, id)}
+              onDraft={write}
+              onDetails={setDetails}
+            />
           )}
         </div>
-        {!nearBottom && session.messages.length > 0 && (
-          <div className="latest-wrap">
-            <Button
-              variant={BUTTON_VARIANT.SECONDARY}
-              onClick={() => {
-                follow.current = true;
-                setNearBottom(true);
-                scroller.current?.scrollTo({
-                  top: scroller.current.scrollHeight,
-                  behavior: window.matchMedia(
-                    '(prefers-reduced-motion: reduce)',
-                  ).matches
-                    ? 'instant'
-                    : 'smooth',
-                });
-              }}
-            >
-              <ArrowDown size={14} />
-              Latest
-            </Button>
-          </div>
-        )}
+        <ChatLatestButton
+          visible={!scroll.nearBottom && session.messages.length > 0}
+          onJump={scroll.jumpToLatest}
+        />
         <div className="composer-wrap">
           {!online && (
             <p className="chat-notice" role="status">
@@ -797,8 +302,8 @@ export function Chat({
           )}
           <ChatComposer
             disabled={loadingHistory}
-            ref={composer}
-            inputRef={input}
+            ref={scroll.composer}
+            inputRef={scroll.input}
             placeholder={
               !online
                 ? 'Your draft stays here while paused.'
@@ -810,108 +315,45 @@ export function Chat({
             onChange={setDraft}
             onSubmit={() => void submit()}
           >
-            <div className="composer-leading">
-              <ModelDropdown
-                model={composerModel}
-                models={usingX402 ? chatNetworkOptions(models) : models}
-                onSelect={(id) => {
-                  if (usingX402 && id === buyerModel.id) onDefaultModel?.();
-                  else onSelectModel(id);
-                }}
-                onBrowse={onBrowseModels}
-                auto={
-                  usingX402 && x402?.state.policy && onAutoModel
-                    ? {
-                        buyerModels: autoModels ?? [],
-                        paid: !!x402.state.policy.paidAuto,
-                        choose: onAutoModel,
-                      }
-                    : undefined
-                }
-                networkOnly={usingX402}
-                funding={funding}
-                refreshFunding={usingX402 && payer ? refresh : undefined}
-              />
-              {thinking && (
-                <ReasoningDropdown
-                  support={thinking.support}
-                  value={thinking.value}
-                  onChange={(level) =>
-                    setReasoning({ modelId: composerModel.id, level })
-                  }
-                />
-              )}
-              <ToolsDropdown
-                selected={selectedTools}
-                connected={connectedTools}
-                unavailable={usingX402}
-                onToggle={(id) =>
-                  setSelectedTools((previous) =>
-                    toggleToolSelection(previous, connectedTools, id),
-                  )
-                }
-                onBrowse={onBrowseApplications}
-              />
-              {paymentControl}
-            </div>
-            <div className="composer-actions">
-              <span>
-                {session.paymentRun
-                  ? 'Generating…'
-                  : usingX402
-                    ? x402Ready
-                      ? x402?.state.policy
-                        ? chatPaymentLabel(x402.state.policy)
-                        : 'x402'
-                      : 'Authorize in Billing'
-                    : busy
-                      ? 'Esc to stop'
-                      : model.free
-                        ? 'No credits needed'
-                        : 'Uses wallet balance'}
-              </span>
-              <IconButton
-                variant={canStop ? 'secondary' : 'primary'}
-                className="ui-composer-action"
-                type={canStop ? 'button' : 'submit'}
-                label={canStop ? 'Stop response' : 'Send message'}
-                data-busy={canStop}
-                onClick={
-                  canStop
-                    ? (event) => {
-                        event.preventDefault();
-                        stop();
-                      }
-                    : undefined
-                }
-                disabled={!canStop && (!session.draft.trim() || !canSend)}
-              >
-                <span className="composer-send-glyph" aria-hidden="true">
-                  <ArrowUp size={16} weight="bold" />
-                </span>
-                <span className="composer-stop-glyph" aria-hidden="true">
-                  <Square size={14} weight="fill" />
-                </span>
-              </IconButton>
-            </div>
+            <ChatModelControls
+              model={composerModel}
+              models={models}
+              networkOnly={usingX402}
+              buyerId={buyerModel.id}
+              onSelectModel={onSelectModel}
+              onDefaultModel={onDefaultModel}
+              onBrowse={onBrowseModels}
+              autoModels={autoModels}
+              onAutoModel={onAutoModel}
+              paidAuto={policy ? !!policy.paidAuto : undefined}
+              funding={funding}
+              refreshFunding={usingX402 && payer ? refresh : undefined}
+              reasoning={thinking}
+              onReasoning={(level) =>
+                setReasoning({ modelId: composerModel.id, level })
+              }
+              tools={{
+                selected: selectedTools,
+                connected: connectedTools,
+                unavailable: usingX402,
+                onToggle: toggleTool,
+                onBrowse: onBrowseApplications,
+              }}
+              paymentControl={paymentControl}
+            />
+            <ChatComposerActions
+              session={session}
+              usingX402={usingX402}
+              x402Ready={send.x402Ready}
+              policy={policy}
+              busy={busy}
+              free={model.free}
+              canSend={canSend}
+              onStop={stop}
+            />
           </ChatComposer>
           {!session.messages.length && (
-            <div className="quick-actions" aria-label="Suggested prompts">
-              {QUICK_PROMPTS.map((item) => (
-                <Button
-                  variant={BUTTON_VARIANT.SECONDARY}
-                  key={item.text}
-                  disabled={loadingHistory}
-                  onClick={() => {
-                    setDraft(item.prompt);
-                    input.current?.focus();
-                  }}
-                >
-                  <item.icon size={16} />
-                  {item.text}
-                </Button>
-              ))}
-            </div>
+            <ChatQuickPrompts disabled={loadingHistory} pick={write} />
           )}
           <p className="composer-note" role="status">
             {limitNotice ||
@@ -925,158 +367,30 @@ export function Chat({
           </p>
         </div>
       </div>
-      <MotionPresence>
-        {historyOpen && (
-          <Modal
-            title="Recent conversations"
-            compact
-            close={() => setHistoryOpen(false)}
-          >
-            <Note>{chatArchiveLabel(storageState)}</Note>
-            <SearchField
-              label="Search conversations"
-              placeholder="Search conversations…"
-              value={historySearch}
-              onValueChange={setHistorySearch}
-            />
-            <List label="Conversation history">
-              {history.map((item) => {
-                const summary = conversationSummary(item);
-                return (
-                  <div key={item.id} className="chat-history-entry">
-                    <ListRow
-                      selected={item.id === activeId}
-                      leading={
-                        <Avatar>
-                          <ChatCircle size={16} />
-                        </Avatar>
-                      }
-                      onActivate={() => openSession(item.id)}
-                      trailing={
-                        item.id === activeId ? <Check size={14} /> : null
-                      }
-                    >
-                      <RowCopy
-                        title={item.title}
-                        detail={
-                          summary.prompts +
-                          ' prompts · ' +
-                          summary.x402Replies +
-                          ' x402 replies · ' +
-                          summary.previewReplies +
-                          ' simulated replies'
-                        }
-                      />
-                      {summary.lastSentAt !== null && (
-                        <small className="chat-history-date">
-                          {activityDate(summary.lastSentAt)}
-                        </small>
-                      )}
-                    </ListRow>
-                    {summary.x402SessionIds.length > 0 && (
-                      <div className="chat-history-sessions">
-                        {summary.x402SessionIds.map((id) => {
-                          return (
-                            <Button
-                              key={id}
-                              onClick={() => {
-                                setHistoryOpen(false);
-                                onReviewX402?.();
-                              }}
-                              title="View shared session consumption and payment"
-                            >
-                              <span>
-                                Session{' '}
-                                {id.slice(
-                                  0,
-                                  DESKTOP_ACTIVITY.DISPLAY_ID_CHARACTERS,
-                                )}
-                              </span>
-                              <small>View x402 payments</small>
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {!history.length && (
-                <p className="ui-list-empty">
-                  {historySearch
-                    ? 'No matching conversations.'
-                    : 'Your conversations will appear here.'}
-                </p>
-              )}
-            </List>
-            <Button
-              variant={BUTTON_VARIANT.SECONDARY}
-              className="wide"
-              onClick={() => {
-                setHistoryOpen(false);
-                reset();
-              }}
-            >
-              <Plus size={15} />
-              New conversation
-            </Button>
-          </Modal>
-        )}
-      </MotionPresence>
-      <MotionPresence>
-        {details &&
-          session.messages
-            .filter((message) => message.id === details)
-            .map((message) => (
-              <Modal
-                key={message.id}
-                title="Response metrics"
-                close={() => setDetails(null)}
-              >
-                <ResponseMetrics message={message} />
-              </Modal>
-            ))}
-      </MotionPresence>
-      <MotionPresence>
-        {pendingSend && (
-          <Modal
-            title="Use these web tools?"
-            compact
-            close={() => setPendingSend(null)}
-          >
-            <p className="modal-note">
-              This conversation would share your request with{' '}
-              {pendingSend.tools.map(toolName).join(', ')}.
-            </p>
-            <div className="tool-request-preview">{pendingSend.text}</div>
-            <Note>These tools can access the web for this request.</Note>
-            <Button
-              variant={BUTTON_VARIANT.PRIMARY}
-              className="wide"
-              onClick={() => {
-                const pending = pendingSend;
-                setAllowedTools((previous) => [
-                  ...new Set([...previous, ...pending.tools]),
-                ]);
-                setPendingSend(null);
-                start(pending.text, pending.tools);
-              }}
-            >
-              Continue with these tools
-            </Button>
-            <Button
-              className="wide"
-              onClick={() => {
-                const pending = pendingSend;
-                setPendingSend(null);
-                start(pending.text, []);
-              }}
-            >
-              Send without web tools
-            </Button>
-          </Modal>
-        )}
-      </MotionPresence>
+      <ChatHistoryDialog
+        open={historyOpen}
+        close={() => setHistoryOpen(false)}
+        storageState={storageState}
+        sessions={sessions}
+        activeId={activeId}
+        onOpenSession={openSession}
+        onNewConversation={() => reset()}
+        onReviewX402={onReviewX402}
+      />
+      <ChatMetricsDialog details={details} session={session} close={clear} />
+      <ChatToolsDialog
+        pendingSend={pendingSend}
+        close={() => setPendingSend(null)}
+        onContinue={(text, tools) => {
+          setAllowedTools((previous) => [...new Set([...previous, ...tools])]);
+          setPendingSend(null);
+          start(text, tools);
+        }}
+        onWithoutTools={(text) => {
+          setPendingSend(null);
+          start(text, []);
+        }}
+      />
     </main>
   );
 }
