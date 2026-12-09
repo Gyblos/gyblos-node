@@ -574,7 +574,7 @@ export function Chat({
               conversation,
               id,
               result?.error ??
-                'Response unavailable. Review the chat budget in Payments before trying again.',
+                'Response unavailable. Review the chat budget in Billing before trying again.',
               result?.failureReason,
               result?.seller,
             );
@@ -861,7 +861,7 @@ export function Chat({
                       ? x402?.state.policy
                         ? chatPaymentLabel(x402.state.policy)
                         : 'x402'
-                      : 'Authorize in Payments'
+                      : 'Authorize in Billing'
                     : busy
                       ? 'Esc to stop'
                       : model.free

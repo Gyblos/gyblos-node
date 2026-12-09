@@ -213,7 +213,7 @@ void test('preview omits the free-network composer caption and retains operation
   assert.doesNotMatch(preview, /Free · Gyblos network/);
   for (const status of [
     'Generating…',
-    'Authorize in Payments',
+    'Authorize in Billing',
     "'x402'",
     'Esc to stop',
   ])

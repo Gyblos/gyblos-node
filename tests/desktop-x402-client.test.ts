@@ -314,7 +314,7 @@ void test('a paid seller cannot receive a request while either chat spending lim
         client.send('paid-seller', 'test', undefined, choice),
         maxAtomic === '0'
           ? /set (?:a|the) maximum per response in the app/i
-          : /increase the budget in Payments/i,
+          : /increase the budget in Billing/i,
       );
       assert.equal(posts, previousPosts);
       assert.equal((await ledger.summary()).blocked, false);
