@@ -52,7 +52,9 @@ export function InstallLocationPrompt() {
       title={prompt.title}
       description={prompt.description}
       size="sm"
-      close={() => setOpen(false)}
+      close={() => {
+        if (!pending) setOpen(false);
+      }}
     >
       {failure && (
         <p className="ui-help-text" role="alert">

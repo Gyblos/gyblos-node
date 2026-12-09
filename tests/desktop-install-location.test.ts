@@ -358,3 +358,43 @@ void test('a failed move reports a static phase and code, never the error text',
     `${INSTALL_LOCATION.DIAGNOSTICS.PHASE.MOVE}:${INSTALL_LOCATION.DIAGNOSTICS.CODE.MOVE_FAILED}`,
   ]);
 });
+
+void test('a move or an open the system refuses reports the same static failure as one that throws', async () => {
+  const reports: string[] = [];
+  const refusedOpen = fakeDeps({
+    applicationsCopy: async () => sameBundle('0.1.0-beta.17', true),
+    openApplications: async () => false,
+    report: (phase, code) => reports.push(`${phase}:${code}`),
+  });
+  assert.equal(
+    await runInstallLocation(refusedOpen.deps, INSTALL_ACTION.OPEN_INSTALLED),
+    false,
+  );
+  const refusedMove = fakeDeps({
+    moveToApplications: () => false,
+    report: (phase, code) => reports.push(`${phase}:${code}`),
+  });
+  assert.equal(
+    await runInstallLocation(refusedMove.deps, INSTALL_ACTION.MOVE),
+    false,
+  );
+  assert.deepEqual(reports, [
+    `${INSTALL_LOCATION.DIAGNOSTICS.PHASE.OPEN}:${INSTALL_LOCATION.DIAGNOSTICS.CODE.OPEN_FAILED}`,
+    `${INSTALL_LOCATION.DIAGNOSTICS.PHASE.MOVE}:${INSTALL_LOCATION.DIAGNOSTICS.CODE.MOVE_FAILED}`,
+  ]);
+});
+
+void test('a copy under another bundle name never prompts, so a move cannot replace a different app', async () => {
+  const { deps } = fakeDeps({
+    bundlePath: () => '/Users/me/Downloads/Gyblos 2.app',
+  });
+  assert.equal(await installLocationPrompt(deps), null);
+});
+
+void test('the install prompt does not close while a run is pending', async () => {
+  const source = await readFile(
+    'apps/desktop/src/ui/InstallLocationPrompt.tsx',
+    'utf8',
+  );
+  assert.match(source, /if \(!pending\)/);
+});

@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 
 import { app, ipcMain, shell, type BrowserWindow } from 'electron';
 
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { INSTALL_LOCATION } from './constants';
@@ -33,7 +34,7 @@ function installLocationReport(
     codes: Object.values(DIAGNOSTICS.CODE),
     sink,
   });
-  return (phase, code) => report(phase, code, 'warn');
+  return (phase, code) => report(phase, code, DIAGNOSTIC_LEVELS.WARN);
 }
 
 async function commandOutput(

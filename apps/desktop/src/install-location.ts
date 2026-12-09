@@ -209,7 +209,8 @@ export async function installLocationPrompt(
   deps: InstallLocationDeps,
 ): Promise<InstallPrompt | null> {
   const bundle = deps.bundlePath();
-  if (bundle === null) return null;
+  if (bundle === null || !bundle.endsWith(`/${INSTALL_LOCATION.BUNDLE_NAME}`))
+    return null;
   const source = installSource(bundle);
   if (source === SOURCE.APPLICATIONS) return null;
   const installed = installedCopyState(
@@ -229,18 +230,33 @@ export async function runInstallLocation(
   const current = (await installLocationPrompt(deps))?.action ?? ACTION.NONE;
   if (requested !== current) return false;
   try {
-    if (current === ACTION.MOVE)
-      return deps.moveToApplications(
-        (conflictType) => conflictType === 'exists',
-      );
-    if (current === ACTION.OPEN_INSTALLED) return await deps.openApplications();
-    return true;
+    const done = await attemptInstall(deps, current);
+    if (!done) reportFailure(deps, current);
+    return done;
   } catch {
-    if (current === ACTION.MOVE)
-      deps.report(DIAGNOSTICS.PHASE.MOVE, DIAGNOSTICS.CODE.MOVE_FAILED);
-    else deps.report(DIAGNOSTICS.PHASE.OPEN, DIAGNOSTICS.CODE.OPEN_FAILED);
+    reportFailure(deps, current);
     return false;
   }
+}
+
+async function attemptInstall(
+  deps: InstallLocationDeps,
+  current: InstallAction,
+): Promise<boolean> {
+  if (current === ACTION.MOVE)
+    return deps.moveToApplications((conflictType) => conflictType === 'exists');
+  if (current === ACTION.OPEN_INSTALLED) return deps.openApplications();
+  return true;
+}
+
+function reportFailure(
+  deps: InstallLocationDeps,
+  current: InstallAction,
+): void {
+  if (current === ACTION.MOVE)
+    deps.report(DIAGNOSTICS.PHASE.MOVE, DIAGNOSTICS.CODE.MOVE_FAILED);
+  else if (current === ACTION.OPEN_INSTALLED)
+    deps.report(DIAGNOSTICS.PHASE.OPEN, DIAGNOSTICS.CODE.OPEN_FAILED);
 }
 
 export function runsApplicationsCopy(

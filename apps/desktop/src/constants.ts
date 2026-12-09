@@ -185,10 +185,13 @@ export const DESKTOP_UPDATE = {
   MAX_VERSION: 128,
 } as const;
 
+const APPLICATIONS_BUNDLE_NAME = 'Gyblos.app';
+
 export const INSTALL_LOCATION = {
   PROMPT_CHANNEL: 'desktop:install-location:prompt',
   RUN_CHANNEL: 'desktop:install-location:run',
-  APPLICATIONS_BUNDLE: '/Applications/Gyblos.app',
+  BUNDLE_NAME: APPLICATIONS_BUNDLE_NAME,
+  APPLICATIONS_BUNDLE: `/Applications/${APPLICATIONS_BUNDLE_NAME}`,
   PLUTIL: '/usr/bin/plutil',
   PS: '/bin/ps',
   COMMAND_TIMEOUT_MS: 2000,
