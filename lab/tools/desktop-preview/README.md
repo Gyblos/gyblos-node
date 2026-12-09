@@ -20,15 +20,15 @@ Use `funding=ready` for a settled 2 USDC balance, or `funding=checking` to
 review the balance while its synthetic check is still in progress. On Mainnet,
 `funding=under` (0.40 USDC) and `funding=cap` (1 USDC, the pilot maximum per
 seller channel) show the amounts in Add funds; `review=funds` opens that dialog
-on Usage & payments. `recovery=gone`, `recovery=waiting`, `recovery=halted` (a
-step failed and waits for Try again) or `recovery=done` adds a seller channel
-whose seller is gone to the Usage & payments overview; `review=recovery` opens
-its Recover deposit dialog; add `sol=low` for a wallet without the SOL that
-recovery fees need. `fullscreen=1` hides the macOS window controls, as in full
-screen. Account-wide settings start off: use `fallback=on` for the free-model
-fallback and `testnet=hidden` for the post-launch network menu without Testnet.
-Use `promo=free` on the Settings screen for an active free promo code example,
-or `promo=<code>` with any code. The Testnet switch stays in the URL across
+on Billing. `recovery=gone`, `recovery=waiting`, `recovery=halted` (a step
+failed and waits for Try again) or `recovery=done` adds a seller channel whose
+seller is gone to the Billing overview; `review=recovery` opens its Recover
+deposit dialog; add `sol=low` for a wallet without the SOL that recovery fees
+need. `fullscreen=1` hides the macOS window controls, as in full screen.
+Account-wide settings start off: use `fallback=on` for the free-model fallback
+and `testnet=hidden` for the post-launch network menu without Testnet. Use
+`promo=free` on the Settings screen for an active free promo code example, or
+`promo=<code>` with any code. The Testnet switch stays in the URL across
 reloads; other example changes last only until the page reloads. A copied API
 key is deliberately invalid. Connection examples can be copied from the setup
 guide on the Connections screen.
@@ -93,9 +93,9 @@ Follow the root `AGENTS.md` and `apps/desktop/DESIGN.md`: show the mockup,
 obtain explicit approval, then port the accepted visual proposal to the desktop
 app. Publishing this preview or its PR is not desktop implementation approval.
 
-Usage & payments shows one account spending limit covering chat and every API
-key. Connections shows the individual limit of each API key. Revoking a key
-preserves its past spending in the account total.
+Billing shows one account spending limit covering chat and every API key. API
+keys shows the individual limit of each API key. Revoking a key preserves its
+past spending in the account total.
 
 Open `?screen=payments&review=wallet-backup&backup=needed` to inspect the
 recovery warning, or use `backup=verified` to see the green check. Both use
@@ -118,13 +118,13 @@ that would open a new channel are refused; a free-model send answers normally.
 The failed turn shows the inline shortfall message with a Copy wallet address
 button (the address is only copied, never shown), Refresh balance and, once the
 balance suffices, Send again; the draft stays in the composer and the app never
-navigates to Usage & payments. Add `refresh=checking` for the spinner while the
-balance is being re-read, or `refresh=enough` for the refreshed-enough state (2
-USDC, Send again). Add `channels=off` for the automatic-channels switch off
-state, where a paid send stops for consent: the turn reports "Automatic channels
-are off" and its "Open a channel" action opens an in-chat confirm dialog ("Open
-a channel with <seller> for <deposit> USDC?") whose confirm opens the channel
-and sends the kept draft; add `channel-dialog=open` to render the dialog already
+navigates to Billing. Add `refresh=checking` for the spinner while the balance
+is being re-read, or `refresh=enough` for the refreshed-enough state (2 USDC,
+Send again). Add `channels=off` for the automatic-channels switch off state,
+where a paid send stops for consent: the turn reports "Automatic channels are
+off" and its "Open a channel" action opens an in-chat confirm dialog ("Open a
+channel with <seller> for <deposit> USDC?") whose confirm opens the channel and
+sends the kept draft; add `channel-dialog=open` to render the dialog already
 open. Add `wallet-state=locked` for a locked paying wallet: the turn gives
 unlock advice with an "Unlock wallet" action instead of the copy button, and
 never asks for a backup. The Settings screen has the matching "Open payment
@@ -141,9 +141,9 @@ current channel. Continue shows an editable "Continue limit" (5 USDC total by
 default, at least the deposit per channel), and its value is saved to the same
 preview state as the deposit. Use `exhausted=ask` or `exhausted=stop` for the
 other two choices and `continue=12` for an edited limit (`continue=0.5` shows
-the inline error when the deposit is 1 USDC). The Usage & payments -> Limits
-screen no longer edits a renewal budget; it shows the choice read-only with a
-link to Settings.
+the inline error when the deposit is 1 USDC). The Billing -> Limits screen no
+longer edits a renewal budget; it shows the choice read-only with a link to
+Settings.
 
 In chat, `review=continued` shows the answer with the small note "Continued with
 a new 1.00 USDC channel with <seller>" (the deposit comes from settings).
