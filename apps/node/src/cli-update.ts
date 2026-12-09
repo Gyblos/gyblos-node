@@ -1,18 +1,16 @@
-// Tells the operator of a released seller (image or packaged) when a newer release exists, for `gyblos
-// seller status`. Both carry their version in GYBLOS_VERSION (set by the release build); a build without it, or with
-// GYBLOS_UPDATE_CHECK=0, checks nothing. The check is one bounded HTTPS request for the latest release of
-// the public repository, sending nothing about the seller; any failure is silent.
 import {
-  HOME_ENVIRONMENT,
   INSTALLERS,
   NODE_ENVIRONMENT,
   RUN_MODES,
   type RunMode,
 } from '@gyblos/config';
+import { ROLE_DIRECTORIES, type HomeRole } from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { boundedText } from '@gyblos/core/engine-http';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import { SELLER_RELEASE_PATTERN } from '@gyblos/protocol/seller-version';
+
+import { SELLER_UPDATE } from './constants';
 
 export const UPDATE = {
   latestUrl: 'https://api.github.com/repos/Gyblos/gyblos-node/releases/latest',
@@ -20,7 +18,24 @@ export const UPDATE = {
   maxBytes: 262_144,
   versionEnv: NODE_ENVIRONMENT.version,
   switchEnv: 'GYBLOS_UPDATE_CHECK',
+  strictEnv: 'GYBLOS_REQUIRE_SIGNATURE',
+  checkIntervalMs: 86_400_000,
+  installerMaxBytes: 1_048_576,
+  downloadTimeoutMs: 30_000,
+  downloadUrl: 'https://github.com/Gyblos/gyblos-node/releases/latest/download',
+  signatureIdentity:
+    '^https://github\\.com/Gyblos/gyblos-node/\\.github/workflows/release-seller-image\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$',
+  signatureIssuer: 'https://token.actions.githubusercontent.com',
+  cosignMajor: 3,
 } as const;
+
+export const UPDATE_COMMANDS: Readonly<Record<HomeRole, string>> = {
+  seller: `gyblos seller ${SELLER_UPDATE}`,
+  buyer: 'gyblos buyer update',
+};
+
+export const WINDOWS_NPM_STEPS =
+  'stop the seller with `gyblos seller service uninstall` if you installed the service, run `npm install -g gyblos@latest`, then `gyblos seller service install`';
 
 const NUMERIC = /^\d+$/;
 
@@ -65,7 +80,7 @@ export function newerVersion(candidate: string, current: string): boolean {
   return next.pre.length > running.pre.length;
 }
 
-async function latestRelease(fetch: DiscoveryFetch) {
+export async function latestRelease(fetch: DiscoveryFetch) {
   try {
     const response = await fetch(UPDATE.latestUrl, {
       headers: { accept: 'application/vnd.github+json' },
@@ -97,25 +112,38 @@ export async function updateNotice(
   const latest = await latestRelease(fetch);
   if (!latest || !newerVersion(latest, current)) return undefined;
   const network = homeNetwork ? await homeNetwork : undefined;
-  const flag =
-    network === SOLANA_NETWORKS.MAINNET
-      ? platform === 'win32'
-        ? ' -Network mainnet'
-        : ' --network mainnet'
-      : '';
-  // The image and the packaged release are installed and updated by install.sh (install.ps1 on Windows),
-  // or npm's package by npm. The installers default to one directory, so a seller installed elsewhere is
-  // updated only when the same GYBLOS_DIR (Docker) or GYBLOS_HOME (packaged) is given again.
-  const sameDirectoryHint = (variable: string) =>
-    `, with the same \`${variable}\` if you installed with one`;
-  const installDirectory =
-    mode === RUN_MODES.CONTAINER ? 'GYBLOS_DIR' : HOME_ENVIRONMENT.product;
-  let how = `run \`sh install.sh${flag} update\` where you installed the seller${sameDirectoryHint(installDirectory)}`;
+  return updateAdvice(
+    latest,
+    current,
+    environment,
+    mode,
+    platform,
+    network,
+    ROLE_DIRECTORIES.seller,
+  );
+}
+
+export function containerUpdate(network: SolanaNetwork | undefined) {
+  const flag = network === SOLANA_NETWORKS.MAINNET ? ' --network mainnet' : '';
+  return `run \`sh install.sh${flag} update\` where you installed the seller, with the same \`GYBLOS_DIR\` if you installed with one`;
+}
+
+export function updateAdvice(
+  latest: string,
+  current: string,
+  environment: Readonly<Record<string, string | undefined>>,
+  mode: RunMode,
+  platform: NodeJS.Platform,
+  network: SolanaNetwork | undefined,
+  role: HomeRole,
+) {
+  let how = `run \`${UPDATE_COMMANDS[role]}\``;
   if (mode === RUN_MODES.SOURCE) how = 'install the new release';
-  else if (environment[NODE_ENVIRONMENT.installedBy] === INSTALLERS.npm)
-    how =
-      'run `npm install -g gyblos@latest`, then restart the seller (`gyblos seller service uninstall`, then `gyblos seller service install`)';
-  else if (platform === 'win32')
-    how = `run \`powershell -ExecutionPolicy Bypass -File install.ps1${flag} update\` where you saved install.ps1${sameDirectoryHint(HOME_ENVIRONMENT.product)}`;
-  return `v${latest} is available (this seller runs v${current}); ${how}.`;
+  else if (mode === RUN_MODES.CONTAINER) how = containerUpdate(network);
+  else if (
+    environment[NODE_ENVIRONMENT.installedBy] === INSTALLERS.npm &&
+    platform === 'win32'
+  )
+    how = WINDOWS_NPM_STEPS;
+  return `v${latest} is available (this ${role} runs v${current}); ${how}.`;
 }

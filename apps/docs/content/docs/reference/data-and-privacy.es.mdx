@@ -18,7 +18,7 @@ desactivar lo que es opcional.
 | [Registro](#descubrimiento)                                 | El índice de descubrimiento y la red de Solana del vendedor                                                                | Una vez, cuando ejecutas `gyblos seller register`                                                       | Tú decides si te registras                                                                             |
 | [Verificación de GitHub](#github)                           | El índice de descubrimiento, que luego lee tu gist en GitHub                                                               | Solo cuando ejecutas `gyblos seller verify github`; el índice vuelve a revisar cada 6 horas más o menos | Tú decides si verificas; `--cancel` lo quita                                                           |
 | [Nombre del vendedor](#nombre-del-vendedor)                 | El índice de descubrimiento                                                                                                | Solo cuando ejecutas `gyblos seller name`                                                               | Tú decides si pones uno; `--clear` lo quita                                                            |
-| [Búsqueda de actualizaciones](#búsqueda-de-actualizaciones) | La API de GitHub                                                                                                           | App de escritorio: al iniciar y cada 5 minutos. Vendedor: con `status`                                  | Sí: `GYBLOS_UPDATE_CHECK=0`                                                                            |
+| [Búsqueda de actualizaciones](#búsqueda-de-actualizaciones) | La API de GitHub                                                                                                           | App de escritorio: al iniciar y cada 5 minutos. Vendedor y comprador: a diario como mucho               | Sí: `GYBLOS_UPDATE_CHECK=0`                                                                            |
 | [Zona horaria del explorador](#zona-horaria-del-explorador) | Una cookie en tu navegador, que lee `explorer.gyblos.com`                                                                  | Se escribe sola en tu primera visita y dura un año                                                      | Sí: bloquea las cookies de `explorer.gyblos.com`; las horas se muestran entonces en UTC                |
 | [Red del explorador](#red-del-explorador)                   | Una cookie en tu navegador, que lee `explorer.gyblos.com`                                                                  | Solo cuando eliges una red en el explorador; dura un año                                                | Sí: bloquea las cookies de `explorer.gyblos.com`; el explorador muestra entonces su red predeterminada |
 | [Metadatos de red](#red)                                    | Relays, pares, el índice, el recolector y el RPC de Solana                                                                 | En cada conexión                                                                                        | En parte: [modo solo relay](/es/reference/configuration)                                               |
@@ -362,12 +362,16 @@ predeterminada: mainnet cuando mainnet ya está abierta en el explorador, y devn
 
 - **App de escritorio:** al iniciar y cada cinco minutos, pregunta a la API de GitHub por la última
   versión de escritorio. No envía identidad ni contenido de chats, y nunca descarga ni instala nada.
-- **Vendedor:** en una versión publicada, `gyblos seller status` pregunta a la API de GitHub por la última
-  versión. No envía nada sobre el vendedor.
+- **Comandos del vendedor y del comprador:** en una versión publicada, `gyblos seller status` pregunta a la
+  API de GitHub por la última versión. Los demás comandos `gyblos seller` y `gyblos buyer` y el vendedor en
+  ejecución preguntan como mucho una vez al día y guardan la respuesta en `update-check.json` en la carpeta
+  de Gyblos. No envían nada sobre el vendedor ni el comprador. `gyblos seller update` y `gyblos buyer update`
+  descargan luego la versión desde GitHub, o desde npm en una instalación con npm.
 
 Define `GYBLOS_UPDATE_CHECK=0` para desactivar cualquiera de las dos: en el entorno que abre la app de
-escritorio (como con las observaciones), o en la terminal que ejecuta `gyblos seller status`. Para el
-vendedor Docker, añádela a `seller.env`, porque `docker compose exec` usa el entorno del contenedor.
+escritorio (como con las observaciones), o en la terminal que ejecuta los comandos `gyblos`, y en
+`seller.env` para el vendedor en ejecución. Para el vendedor Docker, añádela a `seller.env`, porque
+`docker compose exec` usa el entorno del contenedor.
 
 ## Metadatos de red [#red]
 

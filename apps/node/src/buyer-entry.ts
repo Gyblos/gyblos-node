@@ -20,9 +20,13 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes]   (withdraws from closed payment channels; asks first on mainnet)
        gyblos buyer ${BUYER_COMMANDS.SELLERS} [--model <id>] [--json]   (lists sellers with model, price, free/paid and status)
        gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off   (saves a signed promo code for discounted or free quotes)
+       gyblos buyer ${BUYER_COMMANDS.UPDATE}     (installs the latest gyblos release, keeping the buyer home, wallet and settings)
 
 The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json].
 `;
+
+export const isBuyerUpdate = (command: string | undefined) =>
+  command === BUYER_COMMANDS.UPDATE;
 
 export const BUYER_ROUTES: BuyerRoutes = {
   [BUYER_COMMANDS.START]: async (args) => {
@@ -51,6 +55,13 @@ export const BUYER_ROUTES: BuyerRoutes = {
     (await import('./buyer-sellers-cli')).main([...args]),
   [BUYER_COMMANDS.CODE]: async (args) =>
     (await import('./buyer-code-cli')).main([...args]),
+  [BUYER_COMMANDS.UPDATE]: async (args) =>
+    (await import('./cli-self-update')).updateCommand('buyer', args, {
+      env: process.env,
+      cwd: process.cwd(),
+      stdout: (text) => process.stdout.write(text),
+      stderr: (text) => process.stderr.write(text),
+    }),
 };
 
 export async function run(

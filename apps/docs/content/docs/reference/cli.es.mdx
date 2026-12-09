@@ -31,6 +31,7 @@ Reemplaza `COMMAND` por un comando de la tabla siguiente. Los ejemplos de esta p
 | `gyblos config validate`                    | `--config PATH`                                                                                    | 0 válido; 1 inválido o error de uso                                                                                                                      |
 | `gyblos doctor`                             | `--online`                                                                                         | 0 ninguna comprobación falló, aunque haya avisos; 1 un fallo                                                                                             |
 | `gyblos seller status`                      | `--online`                                                                                         | 0 solo con `RUNNING`; 1 con cualquier otro estado o error                                                                                                |
+| `gyblos seller update`                      | Ninguna                                                                                            | 0 actualizado o ya al día; 1 fallo, o pasos impresos donde no puede actualizarse solo (contenedor Docker, instalación npm en Windows)                    |
 | `gyblos seller register`                    | Ninguna                                                                                            | 0 registrado o ya registrado; 1 fallo                                                                                                                    |
 | `gyblos seller rpc`, `rpc set`, `rpc reset` | Ninguna                                                                                            | 0 mostrado o guardado; 1 fallo, sin cambios                                                                                                              |
 | `gyblos seller verify github USER`          | `--gist URL`; o `--status`, `--cancel` sin `USER`                                                  | 0 verificado, mostrado o cancelado; 1 sin verificar o fallo                                                                                              |
@@ -41,6 +42,7 @@ Reemplaza `COMMAND` por un comando de la tabla siguiente. Los ejemplos de esta p
 | `gyblos seller service uninstall`           | `--dry-run`                                                                                        | 0 éxito; 1 fallo                                                                                                                                         |
 | `gyblos seller service restart`             | `--dry-run`                                                                                        | 0 éxito; 1 fallo, no instalado o desactualizado (`SERVICE_OUTDATED`)                                                                                     |
 | `gyblos logs`                               | Consulta [`logs`](#logs-operativos-locales)                                                        | 0 lectura completa; 1 error de uso o datos ilegibles                                                                                                     |
+| `gyblos buyer update`                       | Ninguna                                                                                            | Como `gyblos seller update`                                                                                                                              |
 | `gyblos buyer COMMAND`                      | Consulta [Usa el comprador sin la app](/es/buyers/command-line); `gyblos buyer --help` los muestra | `start`, `free` y `chat` corren hasta que los detienes; `withdraw` sale con 2 cuando hay que ejecutarlo de nuevo; si no, 0 éxito, 1 error de uso o fallo |
 
 No existe `gyblos stop`, ni flags generales `--home`, `--relay`, `--rpc-url` o `--discovery-url`. Detén un
@@ -281,6 +283,9 @@ Vuelve a ejecutar el instalador desde donde lo guardaste:
 | `sh install.sh publish`   | Lista el vendedor instalado en el índice de descubrimiento (después de registrarlo) |
 | `sh install.sh unpublish` | Lo retira del índice; sigue funcionando                                             |
 | `sh install.sh update`    | Descarga el instalador de la última versión, lo comprueba y lo ejecuta              |
+
+En un vendedor nativo, `gyblos seller update` descarga, comprueba y ejecuta por ti el último instalador; un
+vendedor Docker se sigue actualizando con `sh install.sh update` en el host.
 
 En Windows, ejecuta los mismos subcomandos con
 `powershell -ExecutionPolicy Bypass -File install.ps1 SUBCOMMAND`.

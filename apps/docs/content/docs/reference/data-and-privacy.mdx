@@ -18,7 +18,7 @@ what is optional.
 | [Registration](#discovery)                | The discovery index and the seller's Solana network                                                          | Once, when you run `gyblos seller register`                                             | You choose whether to register                                                            |
 | [GitHub verification](#github)            | The discovery index, which then reads your gist on GitHub                                                    | Only when you run `gyblos seller verify github`; the index rechecks about every 6 hours | You choose whether to verify; `--cancel` removes it                                       |
 | [Seller name](#seller-name)               | The discovery index                                                                                          | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
-| [Update checks](#update-checks)           | The GitHub API                                                                                               | Desktop app: at start and every 5 minutes. Seller: on `status`                          | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
+| [Update checks](#update-checks)           | The GitHub API                                                                                               | Desktop app: at start and every 5 minutes. Seller and buyer: at most daily              | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
 | [Explorer time zone](#explorer-time-zone) | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Written automatically on your first visit; kept for one year                            | Yes: block cookies for `explorer.gyblos.com`; times then show in UTC                      |
 | [Explorer network](#explorer-network)     | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Only when you choose a network in the explorer; kept for one year                       | Yes: block cookies for `explorer.gyblos.com`; the explorer then shows its default network |
 | [Network metadata](#network)              | Relays, peers, the index, the collector and the Solana RPC                                                   | Every connection                                                                        | Partly: [relay-only mode](/en/reference/configuration)                                    |
@@ -349,12 +349,16 @@ mainnet once mainnet is open in the explorer, devnet before that.
 
 - **Desktop app:** at startup and every five minutes, it asks the GitHub API for the latest desktop
   release. It sends no identity or chat content and never downloads or installs anything.
-- **Seller:** on a release build, `gyblos seller status` asks the GitHub API for the latest release.
-  It sends nothing about the seller.
+- **Seller and buyer commands:** on a release build, `gyblos seller status` asks the GitHub API for the
+  latest release. The other `gyblos seller` and `gyblos buyer` commands and the running seller ask at most
+  once a day and keep the answer in `update-check.json` in the Gyblos home. They send nothing about the
+  seller or buyer. `gyblos seller update` and `gyblos buyer update` then download the release from GitHub,
+  or from npm for an npm install.
 
 Set `GYBLOS_UPDATE_CHECK=0` to turn either off: in the environment that starts the desktop app (as for
-observations above), or in the shell that runs `gyblos seller status`. For the Docker seller, add it to
-`seller.env`, because `docker compose exec` uses the container's environment.
+observations above), or in the shell that runs `gyblos` commands, and in `seller.env` for the running
+seller. For the Docker seller, add it to `seller.env`, because `docker compose exec` uses the container's
+environment.
 
 ## Network metadata [#network]
 

@@ -14,7 +14,7 @@ Every task on this page keeps your seller keys. Run Docker commands from the ins
 | Stop            | `docker compose stop seller`                      | `gyblos seller service uninstall`     |
 | Start again     | `docker compose up -d`                            | `sh install.sh`                       |
 | Apply a change  | `docker compose up -d --force-recreate seller`    | `sh install.sh`                       |
-| Update          | `sh install.sh update`                            | `sh install.sh update`                |
+| Update          | `sh install.sh update` (on the host)              | `gyblos seller update`                |
 | Follow the logs | `docker compose logs -f seller`                   | See [logs](#inspect-logs-privately)   |
 
 ## Check health and activity [#check-health-and-activity]
@@ -87,14 +87,36 @@ not reach `RUNNING`, look up the reported code in [troubleshooting](/en/help/tro
 
 ## Update the seller [#update-the-beta-image]
 
-When a new release exists, `gyblos seller status` ends with an `Update:` line naming it. To update, run from
-where you saved the installer (with the same `GYBLOS_DIR` or `GYBLOS_HOME`, if you set one):
+When a new release exists, `gyblos seller status` ends with an `Update:` line naming it. Every other
+`gyblos seller` command prints the same line on stderr, and the running seller writes it to its log; they ask
+GitHub at most once a day.
+
+On a native seller (macOS, Linux, Windows), update with one command:
+
+```sh
+gyblos seller update
+```
+
+It keeps the same home, `config.toml`, `seller.env`, keys and network, and ends with `Updated to vVERSION`:
+
+- **Installed with `install.sh` or `install.ps1`:** it downloads the latest installer, checks it as described
+  below, and runs it for the same `GYBLOS_HOME`. The installer installs the new release beside the old one,
+  reinstalls the background service and checks it with `gyblos doctor`.
+- **Installed with npm on macOS or Linux:** it runs `npm install -g gyblos@VERSION` and restarts the
+  background service if you installed one.
+- **Installed with npm on Windows:** Windows keeps the running `gyblos` locked, so it prints the steps instead:
+  `gyblos seller service uninstall` if you installed the service, `npm install -g gyblos@latest`, then
+  `gyblos seller service install`.
+
+A Docker seller is updated from the host, because its container cannot replace its own image (inside the
+container, `gyblos seller update` prints this command). Run it where you saved the installer, with the same
+`GYBLOS_DIR` if you set one:
 
 ```sh
 sh install.sh update
 ```
 
-The update:
+The installer update:
 
 - downloads the latest release's installer with its checksum and signature bundle;
 - checks the checksum and, with cosign installed, the release signature (`GYBLOS_REQUIRE_SIGNATURE=1` makes
@@ -155,7 +177,7 @@ Besides serving buyers, a release build of the seller contacts these services:
 | Discovery index of your network                                                       | Your public identity, model and offer, while you publish                                                                                                                                                                                                                                               | `sh install.sh unpublish`              |
 | Discovery index of your network                                                       | Your public seller name, only when you run `gyblos seller name`                                                                                                                                                                                                                                        | `gyblos seller name --clear`           |
 | Discovery index of your network                                                       | Your GitHub account and proof gist, only when you run `gyblos seller verify github`                                                                                                                                                                                                                    | `gyblos seller verify github --cancel` |
-| GitHub                                                                                | One request for the latest release, only when you run `gyblos seller status`                                                                                                                                                                                                                           | `GYBLOS_UPDATE_CHECK=0`                |
+| GitHub                                                                                | One request for the latest release: on `gyblos seller status`, and at most once a day from other commands and the running seller                                                                                                                                                                       | `GYBLOS_UPDATE_CHECK=0`                |
 | GitHub                                                                                | A read of your proof gist and, when the GitHub CLI (`gh`) is installed and there is no gist to reuse, a lookup of the account `gh` is signed in as; with `gh` signed in as the account you named, a list of your public gists and the gist it creates. Only when you run `gyblos seller verify github` | Don't run the command                  |
 
 The discovery index of your network is `discovery.gyblos.com` on devnet and `discovery-mainnet.gyblos.com`
@@ -163,8 +185,7 @@ on mainnet.
 
 To turn off observations, add `GYBLOS_OBSERVATIONS=off` to `seller.env` in a private editor, then apply it
 like any [environment change](#apply-configuration-or-environment-changes). `GYBLOS_UPDATE_CHECK=0` must be
-set where you run the status command: in `seller.env` for a Docker seller, or in your shell for a native
-seller. The full list, including relays and Solana, is in [Data and privacy](/en/reference/data-and-privacy).
+set in `seller.env`, and for a native seller also in the shell where you run `gyblos` commands. The full list, including relays and Solana, is in [Data and privacy](/en/reference/data-and-privacy).
 
 ## Next steps
 

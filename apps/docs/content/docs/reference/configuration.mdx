@@ -181,7 +181,7 @@ doesn't reach the container. The native service also reads only its `seller.env`
 | `GYBLOS_DISCOVERY_URL`      | Overrides `discovery.url`; checked when publication is on                                                                                                          |
 | `GYBLOS_OBSERVATIONS`       | `off` stops uploading telemetry observations; receipts still upload                                                                                                |
 | `GYBLOS_COLLECTOR_URL`      | Another metrics collector (HTTPS, or HTTP on loopback); any other value turns uploading off                                                                        |
-| `GYBLOS_UPDATE_CHECK`       | `0` stops `gyblos seller status` from checking for a newer release                                                                                                 |
+| `GYBLOS_UPDATE_CHECK`       | `0` stops the `gyblos seller` and `gyblos buyer` commands and the seller from checking for a newer release                                                         |
 | `GYBLOS_BUYER_RELAY_ONLY`   | A buyer setting; the seller ignores it                                                                                                                             |
 | `GYBLOS_RPC_URL`            | Ignored by the running seller, whose role file sets the RPC; read by the installer's first run and by [`gyblos seller rpc set`](/en/sellers/beta-guide#change-rpc) |
 

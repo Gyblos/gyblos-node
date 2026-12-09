@@ -3,7 +3,10 @@
 // provisions the role, `tokenizer` prepares the pinned tokenizer, `service-run` supervises the daemon for
 // the Windows service and `--version` prints the release;
 // everything else is the `gyblos` command.
+import type { HomeRole } from '@gyblos/config/home';
+
 import { UPDATE } from './cli-update';
+import { SELLER_STATUS, SELLER_UPDATE } from './constants';
 
 export const ENTRY_COMMANDS = {
   SELLER: 'seller',
@@ -16,6 +19,39 @@ export const ENTRY_COMMANDS = {
   BUYER: 'buyer',
 } as const;
 
+export async function reminderRole(
+  args: readonly string[],
+): Promise<HomeRole | undefined> {
+  const [group, command] = args;
+  if (group === ENTRY_COMMANDS.BUYER)
+    return (await import('./buyer-entry')).isBuyerUpdate(command)
+      ? undefined
+      : 'buyer';
+  if (group !== ENTRY_COMMANDS.SELLER) return undefined;
+  const skipped: readonly (string | undefined)[] = [
+    ENTRY_COMMANDS.START,
+    SELLER_STATUS,
+    SELLER_UPDATE,
+  ];
+  return skipped.includes(command) ? undefined : 'seller';
+}
+
+async function remind(
+  args: readonly string[],
+  environment: Readonly<Record<string, string | undefined>>,
+) {
+  if (!environment[UPDATE.versionEnv]) return;
+  const role = await reminderRole(args);
+  if (!role) return;
+  const { remindUpdate } = await import('./cli-update-reminder');
+  await remindUpdate(role, environment, process.cwd(), {
+    fetch: (input, init) => fetch(input, init),
+    now: () => Date.now(),
+    platform: process.platform,
+    write: (text) => process.stderr.write(text),
+  });
+}
+
 async function usage(args: readonly string[]) {
   return (await import('./cli')).main([...args]);
 }
@@ -25,6 +61,7 @@ export async function run(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
   const [command, ...rest] = args;
+  void remind(args, environment).catch(() => undefined);
   switch (command) {
     // Each command loads only its own modules, so the long-running daemon never loads the CLI.
     case ENTRY_COMMANDS.SELLER:
