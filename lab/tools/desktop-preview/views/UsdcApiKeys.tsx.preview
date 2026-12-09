@@ -227,8 +227,9 @@ export function UsdcApiKeys({
       onCopy={() =>
         run({ action: USDC_API_ACTION.COPY_KEY, id: item.id }).then(
           (result) => {
-            if (!result?.error) onCopied?.();
-            return !result?.error;
+            const succeeded = Boolean(result && !result.error);
+            if (succeeded) onCopied?.();
+            return succeeded;
           },
           () => false,
         )
@@ -466,8 +467,9 @@ export function UsdcApiKeys({
                         onCopy={() =>
                           run({ action: USDC_API_ACTION.COPY_URL }).then(
                             (result) => {
-                              if (!result?.error) markConfigured('other');
-                              return !result?.error;
+                              const succeeded = Boolean(result && !result.error);
+                              if (succeeded) markConfigured('other');
+                              return succeeded;
                             },
                             () => false,
                           )

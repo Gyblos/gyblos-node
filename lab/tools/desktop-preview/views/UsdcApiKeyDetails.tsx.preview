@@ -97,6 +97,10 @@ export function RevokeConfirmation({
     </Modal>
   );
 }
+const copied = async (pending: ReturnType<Controller['run']>) => {
+  const result = await pending;
+  return Boolean(result && !result.error);
+};
 function KeyActions({
   api,
   id,
@@ -114,7 +118,7 @@ function KeyActions({
       <PreviewCopyButton
         label="Copy API example"
         disabled={busy || !known || revoked}
-        onCopy={() => run({ action: USDC_API_ACTION.COPY_EXAMPLE, id }).then(() => true, () => false)}
+        onCopy={() => copied(run({ action: USDC_API_ACTION.COPY_EXAMPLE, id }))}
       />
     </FormActions>
   );
@@ -156,7 +160,7 @@ export function UsdcApiKeyDetails({
         value="Key saved in your tool"
         actionLabel="Copy API key"
         disabled={busy || !available}
-        onCopy={() => run({ action: USDC_API_ACTION.COPY_KEY, id }).then(() => true, () => false)}
+        onCopy={() => copied(run({ action: USDC_API_ACTION.COPY_KEY, id }))}
       />
       {!state.copyable.includes(key.id) && !key.revoked && (
         <p className="ui-help-text">
@@ -170,7 +174,7 @@ export function UsdcApiKeyDetails({
         value={state.url}
         actionLabel="Copy Base URL"
         disabled={busy || !known || key.revoked}
-        onCopy={() => run({ action: USDC_API_ACTION.COPY_URL, id }).then(() => true, () => false)}
+        onCopy={() => copied(run({ action: USDC_API_ACTION.COPY_URL, id }))}
       />
 
       <KeyActions api={api} id={id} known={known} revoked={key.revoked} />

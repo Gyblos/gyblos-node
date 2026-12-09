@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
+import { USDC_API_ACTION } from '@gyblos/desktop/usdc-api-model';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
@@ -180,6 +183,63 @@ void test('the Applications prompt stays hidden without its parameter', async ()
   );
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'yes');
+});
+
+void test('copy confirmations show Copied only when the copy request succeeded', async () => {
+  const details = await read('views/UsdcApiKeyDetails.tsx.preview');
+  const keys = await read('views/UsdcApiKeys.tsx.preview');
+  assert.doesNotMatch(details, /\.then\(\(\) => true, \(\) => false\)/);
+  assert.match(details, /Boolean\(result && !result\.error\)/);
+  assert.doesNotMatch(keys, /return !result\?\.error;/);
+  assert.equal(keys.match(/Boolean\(result && !result\.error\)/g)?.length, 2);
+});
+
+void test('Copy API example writes the example to the clipboard before the preview reports it copied', async () => {
+  const writes: string[] = [];
+  const window: Record<string, unknown> = { setTimeout, clearTimeout };
+  runInNewContext(await readFile(join(dist, 'preview.js'), 'utf8'), {
+    window,
+    document: {
+      title: '',
+      documentElement: { dataset: {} },
+      querySelectorAll: () => [],
+    },
+    MutationObserver: class {
+      observe() {
+        return undefined;
+      }
+    },
+    location: { search: '' },
+    localStorage: {
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    },
+    crypto: webcrypto,
+    navigator: {
+      clipboard: {
+        writeText: async (text: string) => {
+          writes.push(text);
+        },
+      },
+    },
+    structuredClone,
+    performance,
+    URL,
+    URLSearchParams,
+    TextEncoder,
+    TextDecoder,
+    AbortController,
+    AbortSignal,
+    console,
+  });
+  const usdc = window.desktopUsdcApiKeys;
+  assert.ok(usdc && typeof usdc === 'object' && 'run' in usdc);
+  const run = usdc.run;
+  assert.equal(typeof run, 'function');
+  if (typeof run !== 'function') throw new Error('Missing preview bridge');
+  await run({ action: USDC_API_ACTION.COPY_EXAMPLE, id: 'preview' });
+  assert.equal(writes.length, 1);
+  assert.ok(writes[0]?.startsWith('curl '));
 });
 
 async function probe(params: Record<string, string>, invoke: string) {
