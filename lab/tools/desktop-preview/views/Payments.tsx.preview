@@ -1,4 +1,4 @@
-import { ArrowUpRight, Gauge, Key, Receipt, Wallet } from '@phosphor-icons/react';
+import { ArrowsClockwise, ArrowUpRight, Coins, Gauge, Key, Receipt, Vault, Wallet } from '@phosphor-icons/react';
 import { useState, type KeyboardEvent } from 'react';
 import { ActionButton } from './ActionButton';
 import { ActivitySessions } from './ActivitySessions';
@@ -10,7 +10,7 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
 import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
-import { CompactAmount, FUNDS_HOST, openPreviewFunds, PREVIEW_EXHAUSTED_OPTIONS, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Tag, TONE, usePreviewSetting, useSpending } from './PreviewKit';
+import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, PREVIEW_EXHAUSTED_OPTIONS, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { SellerRecovery } from './SellerRecovery';
@@ -71,6 +71,7 @@ export function Payments(props: Props) {
   const requested = new URLSearchParams(location.search).get('tab');
   const [tab, setTab] = useState<Tab>(props.initialTab ?? (isTab(requested) ? requested : 'overview'));
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [channels, setChannels] = useState<readonly PreviewChannel[]>(PREVIEW_OPEN_CHANNELS);
   const [walletOpen, setWalletOpen] = useState(
     () => new URLSearchParams(location.search).get('review') === 'wallet-backup',
   );
@@ -80,7 +81,9 @@ export function Payments(props: Props) {
       <TabBar tab={tab} onTab={setTab} />
       <div id="preview-tab-panel" role="tabpanel" aria-labelledby={'preview-tab-' + tab} className="preview-tab-panel">
         {tab === 'overview' && <>
-          <SpendingSummary onLimits={() => setTab('limits')} />
+          <BalanceSummary channels={channels} />
+          <PaidModels />
+          <OpenChannels channels={channels} onClose={(id) => setChannels(list => list.filter(item => item.id !== id))} />
           <section className="ui-section" aria-label="Payment methods">
             <div className="ui-section-title"><h2>Payment methods</h2></div>
             <ul className="preview-method-list">
@@ -121,22 +124,6 @@ export function Payments(props: Props) {
 function accountAmount(atomic: string) {
   const account = window.previewAccountBudget.current();
   return x402Amount(atomic, account) + ' ' + x402Asset(account);
-}
-function SpendingSummary({ onLimits }: { onLimits(): void }) {
-  const { spent, limit, limited, freeOnly, remaining } = useSpending();
-  return (
-    <section className="ui-section preview-spending" aria-label="Spending">
-      <div className="ui-section-title">
-        <h2>Spending</h2>
-        <ActionButton icon={<Gauge size={16} />} label="Spending limits" onClick={onLimits} />
-      </div>
-      <StatGrid>
-        <StatCard label="Spent · USDC" help="USDC paid for chat replies and API key requests. Free models cost nothing." value={accountAmount(String(spent))} detail="Chat and API keys" icon={Receipt} />
-        <StatCard label="Spending limit · USDC" help="The most this wallet can spend across chat and every API key. New requests stop when it is reached." value={!limited ? 'No limit' : freeOnly ? 'Free models only' : accountAmount(String(limit))} detail="Covers chat and every API key" icon={Gauge} />
-        <StatCard label="Remaining · USDC" help="Spending limit minus what is already spent. Your wallet balance can still be lower." value={limited ? accountAmount(String(remaining)) : 'No limit'} icon={Wallet} />
-      </StatGrid>
-    </section>
-  );
 }
 function Limits({ buyer, onBudget, onConnections }: {
   buyer?: X402View; onBudget(): void; onConnections(): void;
@@ -334,5 +321,128 @@ function WalletOverview({
         <Button onClick={onDetails}>Details</Button>
       </div>
     </li>
+  );
+}
+
+type PreviewChannel = { id: string; seller: string; model: string; depositAtomic: bigint; usedAtomic: bigint; endsInMinutes: number };
+const PREVIEW_OPEN_CHANNELS: readonly PreviewChannel[] = [
+  { id: 'c1', seller: 'df01…a565', model: 'qwen3-0.6b', depositAtomic: 1_000_000n, usedAtomic: 9n, endsInMinutes: 42 },
+];
+const ATOMIC_PER_USDC = 1_000_000n;
+function usdcText(atomic: bigint) {
+  const whole = atomic / ATOMIC_PER_USDC;
+  const fraction = (atomic % ATOMIC_PER_USDC).toString().padStart(6, '0').replace(/0+$/, '');
+  return fraction ? whole + '.' + (fraction.length < 2 ? fraction.padEnd(2, '0') : fraction) : whole + '.00';
+}
+function usdcShort(atomic: bigint) {
+  return atomic >= 10_000n ? (Number(atomic) / 1_000_000).toFixed(2) : usdcText(atomic);
+}
+function usdcAtomic(value: string) {
+  const match = /^(\d+)(?:\.(\d{0,6}))?$/.exec(value.trim());
+  if (!match) return null;
+  return BigInt(match[1]!) * ATOMIC_PER_USDC + BigInt((match[2] ?? '').padEnd(6, '0'));
+}
+function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
+  const balance = BigInt(usePreviewBalance());
+  const { spent } = useSpending();
+  const locked = channels.reduce((sum, item) => sum + item.depositAtomic - item.usedAtomic, 0n);
+  const free = balance > locked ? balance - locked : 0n;
+  return (
+    <section className="ui-section preview-spending" aria-label="Balance">
+      <div className="ui-section-title">
+        <h2>Balance</h2>
+        <span className="preview-dirty-actions">
+          <ActionButton icon={<ArrowsClockwise size={16} />} label="Refresh" onClick={() => showPreviewToast('Balance updated')} />
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds(FUNDS_HOST.PAYMENTS)}>Add funds</Button>
+        </span>
+      </div>
+      <StatGrid>
+        <StatCard label="Available · USDC" help="USDC in your wallet that is not held in a channel. New channels are paid from here." value={usdcShort(free)} detail="Ready to use" icon={Wallet} />
+        <StatCard label="In open channels · USDC" help="Deposits held for sellers you are using. What you do not use comes back when the channel closes." value={usdcShort(locked)} detail={channels.length === 1 ? '1 channel' : channels.length + ' channels'} icon={Vault} />
+        <StatCard label="Spent · USDC" help="USDC paid for chat replies and API key requests. Free models cost nothing." value={usdcShort(spent)} detail="Chat and API keys" icon={Receipt} />
+      </StatGrid>
+    </section>
+  );
+}
+function PaidModels() {
+  const [enabled, setEnabled] = useState(false);
+  const [perAnswer, setPerAnswer] = useState('0.01');
+  const [input, setInput] = useState('0.50');
+  const [output, setOutput] = useState('2.00');
+  const amount = (id: string, label: string, help: string, value: string, set: (value: string) => void) => {
+    const invalid = !!value.trim() && usdcAtomic(value) === null;
+    return (
+      <div className="preview-setting-row">
+        <label htmlFor={id} className="preview-setting-copy">
+          {label}
+          <small id={id + '-help'} className={invalid ? 'preview-field-error' : 'ui-help-text'}>{invalid ? 'Enter an amount with up to 6 decimals.' : help}</small>
+        </label>
+        <div className="preview-setting-control">
+          <CompactAmount id={id} unit="USDC" value={value} onChange={set} parse={usdcAtomic} format={usdcText}
+            step={10_000n} invalid={invalid} describedBy={id + '-help'} />
+        </div>
+      </div>
+    );
+  };
+  return (
+    <section className="ui-section" aria-label="Paid models">
+      <div className="ui-section-title">
+        <h2>Paid models</h2>
+        <Tag tone={enabled ? TONE.SUCCESS : TONE.NEUTRAL} dot>{enabled ? 'On' : 'Free models only'}</Tag>
+      </div>
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            Use paid models
+            <small className="ui-help-text">In chat and in your tools, such as OpenCode. Off: everything uses free models.</small>
+          </span>
+          <Switch label="Use paid models" checked={enabled} onChange={(value) => {
+            setEnabled(value);
+            showPreviewToast(value ? 'Paid models on for chat and API keys' : 'Back to free models only');
+          }} />
+        </div>
+        {enabled && <>
+          {amount('paid-per-answer', 'Most per answer', 'One answer never costs more than this.', perAnswer, setPerAnswer)}
+          {amount('paid-input', 'Highest input price', 'Per 1M tokens you send. Pricier sellers are skipped.', input, setInput)}
+          {amount('paid-output', 'Highest output price', 'Per 1M tokens you receive. Pricier sellers are skipped.', output, setOutput)}
+        </>}
+      </div>
+      {!enabled && <Notice>Your API keys only reach free sellers until paid models are on.</Notice>}
+    </section>
+  );
+}
+function OpenChannels({ channels, onClose }: { channels: readonly PreviewChannel[]; onClose(id: string): void }) {
+  return (
+    <section className="ui-section" aria-label="Open channels">
+      <div className="ui-section-title"><h2>Open channels</h2></div>
+      <p className="ui-help-text">A channel holds a deposit for one seller. Close it to get back what you did not use.</p>
+      <div className="preview-simple-table-region">
+        <table className="preview-simple-table">
+          <caption className="sr-only">Open payment channels</caption>
+          <thead>
+            <tr>
+              <th scope="col">Seller</th>
+              <th scope="col" className="preview-num">Used / deposit</th>
+              <th scope="col" className="preview-num">Ends in</th>
+              <th scope="col" className="preview-num"><span className="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {channels.map(item => <tr key={item.id}>
+              <th scope="row"><code>{item.seller}</code> <span className="ui-help-text">{item.model}</span></th>
+              <td className="preview-num preview-tabular">{usdcText(item.usedAtomic)} / {usdcText(item.depositAtomic)} USDC</td>
+              <td className="preview-num preview-tabular">{item.endsInMinutes} min</td>
+              <td className="preview-num">
+                <Button onClick={() => {
+                  onClose(item.id);
+                  showPreviewToast('Closing channel. ' + usdcText(item.depositAtomic - item.usedAtomic) + ' USDC returns to your wallet.');
+                }}>Close</Button>
+              </td>
+            </tr>)}
+            {!channels.length && <tr><td colSpan={4}><span className="ui-help-text"><Coins size={14} /> No open channels.</span></td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
