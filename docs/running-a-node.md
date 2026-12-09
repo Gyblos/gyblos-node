@@ -704,12 +704,16 @@ Behavior worth knowing when you change the script:
   `install.sh`, `install.sh.sha256` and `install.sh.sigstore.json`, checks the
   checksum and requires cosign 3 or later to verify the installer's release
   signature: unlike the packaged seller, the installer has no checksum pinned in
-  advance, so it must be signed. An update it cannot verify stops, naming the
-  missing or too old cosign, and `GYBLOS_REQUIRE_SIGNATURE=0` updates without
-  that check. It then renames the new installer over this one (or writes
-  `install.sh` in the install directory when this one is not a writable file)
-  and runs it with the same `GYBLOS_DIR`. An installer pinning the same image
-  runs again, which completes an update that stopped halfway.
+  advance, so it must be signed. Install it first: `brew install cosign` on
+  macOS, `apt install cosign` on Debian testing or unstable (Debian 13 ships
+  2.5.0 and Ubuntu 24.04 none), the release `.rpm` on Fedora and RHEL, or
+  `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else,
+  and check that `cosign version` reports 3 or later. An update it cannot verify
+  stops, naming the missing or too old cosign, and `GYBLOS_REQUIRE_SIGNATURE=0`
+  updates without that check. It then renames the new installer over this one
+  (or writes `install.sh` in the install directory when this one is not a
+  writable file) and runs it with the same `GYBLOS_DIR`. An installer pinning
+  the same image runs again, which completes an update that stopped halfway.
 - **Publish.** `publish` and `unpublish` rewrite the installed `config.toml` in
   place (so the container's bind mount keeps working), validate it and recreate
   the seller. An invalid result or an interruption restores the file.
@@ -731,14 +735,14 @@ Behavior worth knowing when you change the script:
   buyer) updates a native install in place. For a home installed by `install.sh`
   or `install.ps1` it downloads the latest release's installer with its checksum
   and signature bundle, checks the checksum, requires cosign 3 or later to
-  verify the signature, and runs it for the same `GYBLOS_HOME` and network,
-  unguided. It refuses an installer it cannot verify unless
-  `GYBLOS_REQUIRE_SIGNATURE=0`. It then confirms that `app/current` is the new
-  release. For an npm install on macOS or Linux it runs
-  `npm install -g gyblos@VERSION`, confirms the installed version with `npm ls`
-  and restarts an installed service. Windows locks a running npm install, so
-  there and inside the seller container it only prints the steps (for Docker,
-  `sh install.sh update` on the host).
+  verify the signature (install it as the Update bullet above explains), and
+  runs it for the same `GYBLOS_HOME` and network, unguided. It refuses an
+  installer it cannot verify unless `GYBLOS_REQUIRE_SIGNATURE=0`. It then
+  confirms that `app/current` is the new release. For an npm install on macOS or
+  Linux it runs `npm install -g gyblos@VERSION`, confirms the installed version
+  with `npm ls` and restarts an installed service. Windows locks a running npm
+  install, so there and inside the seller container it only prints the steps
+  (for Docker, `sh install.sh update` on the host).
 
 #### Image signature
 
