@@ -15,6 +15,7 @@ void test('a read superseded by a refresh settles to the newest read for the sam
   const first = reads.start('payer-a', 'offer-1', () =>
     Promise.resolve('before refresh'),
   );
+  reads.cancel();
   reads.start('payer-a', 'offer-1', () => Promise.resolve('after refresh'));
   assert.equal(reads.isCurrent(first), false);
   assert.equal(
@@ -31,12 +32,12 @@ void test('a superseded read finds no newest read for another payer or offer', (
   assert.equal(reads.newestFor('payer-b', 'offer-1'), undefined);
 });
 
-void test('cancelling supersedes the in-flight read without starting a new one', async () => {
+void test('cancelling supersedes the in-flight read and leaves no newest read to settle to', () => {
   const reads = createBuyerFundingReads<string | null>();
   const read = reads.start('payer-a', undefined, () => Promise.resolve('a'));
   reads.cancel();
   assert.equal(reads.isCurrent(read), false);
-  assert.equal(await reads.newestFor('payer-a', undefined)?.funding, 'a');
+  assert.equal(reads.newestFor('payer-a', undefined), undefined);
 });
 
 void test('no read exists before the first start', () => {
