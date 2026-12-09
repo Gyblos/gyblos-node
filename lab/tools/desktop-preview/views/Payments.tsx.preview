@@ -1,7 +1,6 @@
 import { ArrowsClockwise, Coins, Key, Receipt, Vault, Wallet } from '@phosphor-icons/react';
 import { useState, type KeyboardEvent } from 'react';
 import { ActionButton } from './ActionButton';
-import { ActivitySessions } from './ActivitySessions';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 
 import { X402_ACTION, x402Amount, x402Asset, x402BudgetInput } from '../x402-model';
@@ -36,7 +35,6 @@ const isTab = (value: string | null | undefined): value is Tab => TABS.some(tab 
 type Props = {
   chat: import('./chat-controller').ChatController;
   x402?: X402View;
-  initialTab?: Tab | 'activity';
   onChat(): void;
   onConnections(): void;
   onBackup(): void;
@@ -66,15 +64,12 @@ function TabBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
   );
 }
 export function Payments(props: Props) {
-  return props.initialTab === 'activity'
-    ? <PagePanel><ActivitySessions conversations={props.chat.getSnapshot().sessions} x402={props.x402}
-        onOpenChat={(id) => { props.chat.openChat(id); props.onChat(); }} /></PagePanel>
-    : <Billing {...props} initialTab={props.initialTab} />;
+  return <Billing {...props} />;
 }
-function Billing(props: Props & { initialTab?: Tab }) {
+function Billing(props: Props) {
   const observation = useBuyerFunding(props.x402?.state.policy?.payer);
   const requested = new URLSearchParams(location.search).get('tab');
-  const [tab, setTab] = useState<Tab>(props.initialTab ?? (isTab(requested) ? requested : 'overview'));
+  const [tab, setTab] = useState<Tab>(isTab(requested) ? requested : 'overview');
   const [budgetOpen, setBudgetOpen] = useState(false);
   const channels = usePreviewChannels();
   const [walletOpen, setWalletOpen] = useState(
