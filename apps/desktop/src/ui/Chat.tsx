@@ -192,6 +192,7 @@ export function Chat({
     payer,
     model.offerId,
     active && usingX402 && !!payer,
+    { followRefresh: true },
   );
   const balanceStatus = buyerBalanceStatus(
     payer ? loading : !!x402?.busy,
@@ -346,7 +347,7 @@ export function Chat({
       x402
     ) {
       const id = current.paymentRun.id;
-      chat.stopBuyer(current.id, id);
+      chat.stopBuyer(current.id, id, () => x402.flush(id));
       void x402.stop(id);
       return;
     }
@@ -557,7 +558,8 @@ export function Chat({
             }),
             ...replacementRequest(replacementConfirmed, model),
           },
-          (text) => chat.appendBuyer(conversation, id, text),
+          (text, arrivedAt) =>
+            chat.appendBuyer(conversation, id, text, arrivedAt),
         )
         .then((result) => {
           if (result?.reply)

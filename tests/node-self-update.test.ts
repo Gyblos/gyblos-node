@@ -132,7 +132,10 @@ void test('seller update on Windows runs the checked install.ps1 for the same ho
         'seller',
         [],
         {
-          env: released(home, { LOCALAPPDATA: localAppData(home) }),
+          env: released(home, {
+            LOCALAPPDATA: localAppData(home),
+            GYBLOS_REQUIRE_SIGNATURE: '0',
+          }),
           cwd: home,
           ...output,
         },

@@ -31,6 +31,17 @@ void test('compose keeps Ollama on loopback, unpublished, and shares its namespa
   );
 });
 
+void test('the Ollama engine is pinned by digest beside its version, in compose.yaml and the installer', () => {
+  const pinned = /image: (ollama\/ollama:0\.40\.0@sha256:[0-9a-f]{64})/;
+  const compose = pinned.exec(read('compose.yaml'))?.[1];
+  assert.ok(compose, 'compose.yaml pins the engine image');
+  assert.ok(read('install.sh').includes(compose));
+  assert.match(
+    read('apps/docs/content/docs/sellers/manual-install.mdx'),
+    pinned,
+  );
+});
+
 void test('the seller stops with SIGINT, waits for withdrawal and has its memory headroom', () => {
   const compose = read('compose.yaml');
   assert.match(read('Dockerfile'), /^STOPSIGNAL SIGINT$/m);

@@ -99,7 +99,10 @@ that shows progress and a status line for screen readers. A click or an early
 release reveals nothing. `PrivateKeyReveal` keeps the warning beside it, asks
 the host, which shows the native confirmation, and drops the key on Hide or
 close. The warning text is `WALLET_PRIVATE_KEY.WARNING`, shared with that
-dialog.
+dialog. Secret copies, the private key and API key secrets alike, carry the
+Windows clipboard formats that keep them out of Clipboard History and Cloud
+Clipboard, and the host clears them after 30 s or when the reveal closes, only
+while the clipboard still holds that secret.
 
 Copy fields place a button labeled Copy beside the input, with a specific
 accessible name. Keep API keys masked. Host-owned API clipboard operations copy
@@ -110,7 +113,7 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 ## Navigation and screens
 
-The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist and displays the installed version. Updates use host-validated release metadata.
+The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, and displays the installed version. Updates use host-validated release metadata.
 
 Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
@@ -122,6 +125,13 @@ keeps partial text and open code blocks readable. Activity timings last for the 
 app session. The composer owns model, thinking, tools and the payment control;
 USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
 prefills the draft. Navigation and composer selection never submit a chat turn.
+
+While an answer streams, Chat shows it as plain text, so `**`, `##` and code
+fences stay literal and no syntax highlighting runs. Formatting and highlighting
+happen once, when the answer completes, and the finished answer renders exactly
+as before. Decision for the 2026-12-09 pilot: re-parsing and re-rendering the
+whole accumulated answer on every streamed delta is the freeze the desktop
+penetration test proved, so live text stays plain and the rich render runs once.
 
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown

@@ -1,11 +1,3 @@
-// `gyblos service-run --home <dir> --config <file>`: the Windows service's supervisor, which the scheduled
-// task (service-windows.ts) starts at logon. Windows has no systemd or launchd to restart the seller,
-// load its environment file, keep its log or stop it gracefully, so this does: it runs `gyblos start` as a
-// child with seller.env, GYBLOS_HOME and GYBLOS_CONFIG, appends its output to service.log, restarts it after
-// a failure (giving up after too many in a row, as systemd's start limit does), and on a `stop` request
-// through its named pipe asks the daemon to stop like a first Ctrl-C, killing it only after the stop
-// timeout. One supervisor per home: a second one finds the pipe taken and exits. The pipe's name carries a
-// random secret kept in the private home, so no other account can take it first or connect to it.
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';

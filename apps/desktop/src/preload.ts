@@ -12,6 +12,7 @@ import {
   DESKTOP_UPDATE,
   DESKTOP_VERSION,
   INSTALL_LOCATION,
+  SECRET_CLIPBOARD,
   STARTUP_PROGRESS,
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
@@ -100,6 +101,12 @@ contextBridge.exposeInMainWorld('desktopUsdcApiKeys', {
       await ipcRenderer.invoke(USDC_API.REVEAL_CHANNEL, request),
     ),
 });
+contextBridge.exposeInMainWorld('desktopSecrets', {
+  releaseClipboard: async () => {
+    await ipcRenderer.invoke(SECRET_CLIPBOARD.RELEASE_CHANNEL);
+  },
+});
+
 contextBridge.exposeInMainWorld('desktopFunding', {
   balance: async (offerId?: string) =>
     parseBuyerFunding(

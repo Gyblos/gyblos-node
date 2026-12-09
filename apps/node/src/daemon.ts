@@ -55,8 +55,6 @@ export function startupFailure(error: unknown) {
   return `gyblos seller: startup failed${offer}: ${error.code}${help ? ` (${help})` : ''}\n`;
 }
 
-// `gyblos start`: a startup refusal with a static code exits like the unhandled rejection it replaces, so a
-// handle startup left open must not keep the container or service up without restarting it.
 export async function start() {
   try {
     await main();

@@ -79,6 +79,7 @@ import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
 import { Settings } from './ui/Settings';
+import { StatusBalance } from './ui/StatusBalance';
 import { SystemStatus } from './ui/SystemStatus';
 import type { ToolId } from './ui/tools';
 import { Button, IconButton } from './ui/UI';
@@ -574,6 +575,12 @@ export function DesktopApp() {
           onPayments={() => navigate(UI_VIEW.PAYMENTS)}
         />
         <span className="preview-status-end">
+          <StatusBalance
+            payer={x402.state.policy?.payer}
+            refreshStatus={x402.refresh}
+            onPayments={() => navigate(UI_VIEW.PAYMENTS)}
+            notify={setToast}
+          />
           <UpdateNotice
             update={update}
             open={updateOpen}

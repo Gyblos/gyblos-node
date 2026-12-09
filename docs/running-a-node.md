@@ -571,9 +571,10 @@ location. With Docker, run it as
 
 ### Docker
 
-`compose.yaml` runs a seller from this checkout with its own Ollama. The host
-needs only Docker with Compose v2.17 or later. No port is published, because
-Iroh connects outbound. The steps with the published image are in
+`compose.yaml` runs a seller from this checkout with its own Ollama, whose image
+is pinned by digest. The host needs only Docker with Compose v2.17 or later. No
+port is published, because Iroh connects outbound. The steps with the published
+image are in
 [Install by hand](https://docs.gyblos.com/en/sellers/manual-install); to build
 the image from this checkout instead:
 
@@ -701,12 +702,21 @@ Behavior worth knowing when you change the script:
   [Without Docker](#without-docker)).
 - **Update.** `sh install.sh update` downloads the latest release's
   `install.sh`, `install.sh.sha256` and `install.sh.sigstore.json`, checks the
-  checksum and, with cosign 3 or later, the release signature. It then renames
-  the new installer over this one (or writes `install.sh` in the install
-  directory when this one is not a writable file) and runs it with the same
-  `GYBLOS_DIR`. Older cosign cannot read the bundle, so the check is skipped
-  (refused with `GYBLOS_REQUIRE_SIGNATURE=1`). An installer pinning the same
-  image runs again, which completes an update that stopped halfway.
+  checksum and requires cosign 3 or later to verify the installer's release
+  signature: unlike the packaged seller, the installer has no checksum pinned in
+  advance, so it must be signed. Install it with `brew install cosign` on macOS,
+  `scoop install cosign` on Windows (or the release binary saved as `cosign.exe`
+  on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
+  (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
+  [cosign's releases](https://github.com/sigstore/cosign/releases/latest)
+  checked against `cosign_checksums.txt` on Fedora and RHEL, or
+  `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else;
+  check that `cosign version` reports 3 or later. An update it cannot verify
+  stops, naming the missing or too old cosign, and `GYBLOS_REQUIRE_SIGNATURE=0`
+  updates without that check. It then renames the new installer over this one
+  (or writes `install.sh` in the install directory when this one is not a
+  writable file) and runs it with the same `GYBLOS_DIR`. An installer pinning
+  the same image runs again, which completes an update that stopped halfway.
 - **Publish.** `publish` and `unpublish` rewrite the installed `config.toml` in
   place (so the container's bind mount keeps working), validate it and recreate
   the seller. An invalid result or an interruption restores the file.
@@ -727,14 +737,15 @@ Behavior worth knowing when you change the script:
 - **One-command update.** `gyblos seller update` (`gyblos buyer update` for the
   buyer) updates a native install in place. For a home installed by `install.sh`
   or `install.ps1` it downloads the latest release's installer with its checksum
-  and signature bundle, checks the checksum and, with cosign 3 or later, the
-  signature (required with `GYBLOS_REQUIRE_SIGNATURE=1`), and runs it for the
-  same `GYBLOS_HOME` and network, unguided. It then confirms that `app/current`
-  is the new release. For an npm install on macOS or Linux it runs
-  `npm install -g gyblos@VERSION`, confirms the installed version with `npm ls`
-  and restarts an installed service. Windows locks a running npm install, so
-  there and inside the seller container it only prints the steps (for Docker,
-  `sh install.sh update` on the host).
+  and signature bundle, checks the checksum, requires cosign 3 or later to
+  verify the signature (install it as the Update bullet above explains), and
+  runs it for the same `GYBLOS_HOME` and network, unguided. It refuses an
+  installer it cannot verify unless `GYBLOS_REQUIRE_SIGNATURE=0`. It then
+  confirms that `app/current` is the new release. For an npm install on macOS or
+  Linux it runs `npm install -g gyblos@VERSION`, confirms the installed version
+  with `npm ls` and restarts an installed service. Windows locks a running npm
+  install, so there and inside the seller container it only prints the steps
+  (for Docker, `sh install.sh update` on the host).
 
 #### Image signature
 
@@ -753,9 +764,14 @@ image from `compose.yaml`, and the installer names any override file or
 
 With `GYBLOS_REQUIRE_SIGNATURE=1`, each of those cases (no cosign, an older one,
 a non-Gyblos image, an override file or `COMPOSE_FILE`) stops the installer
-before anything is pulled. The default stays permissive because the pinned
-digest already fixes the image bytes; strict mode matters most with
-`GYBLOS_IMAGE` or a moving tag.
+before anything is pulled. That check stays permissive by default because the
+pinned digest already fixes the image bytes; strict mode matters most with
+`GYBLOS_IMAGE` or a moving tag. The installer's own signature is a separate
+check and is required by default, as described under Update above.
+
+The compose file the installer writes pins the `ollama/ollama` engine by digest
+beside its version (`ollama/ollama:<version>@sha256:<digest>`), so a repointed
+tag cannot change the engine that reads every prompt and response.
 
 To verify an image by hand:
 

@@ -7,6 +7,7 @@ import {
   dockIconFile,
   windowChrome,
   windowPlatform,
+  windowPreferences,
 } from '@gyblos/desktop/window-chrome';
 
 void test('window chrome retains native controls and leaves startup windows unchanged', () => {
@@ -27,6 +28,17 @@ void test('window chrome retains native controls and leaves startup windows unch
   for (const platform of ['darwin', 'win32', 'linux', 'unknown', null]) {
     assert.deepEqual(windowChrome(platform, true), {});
   }
+});
+void test('packaged windows refuse devtools while local runs keep them', () => {
+  for (const packaged of [true, false])
+    assert.deepEqual(windowPreferences('/app/preload.cjs', packaged), {
+      preload: '/app/preload.cjs',
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      devTools: !packaged,
+    });
 });
 void test('macOS uses the bundle Dock icon when packaged and overrides it only in development', () => {
   assert.equal(dockIconFile('darwin', true), null);

@@ -78,7 +78,7 @@ strict=${GYBLOS_REQUIRE_SIGNATURE:-0}
 case "$strict" in
   0 | 1) ;;
   *)
-    printf 'gyblos install: GYBLOS_REQUIRE_SIGNATURE must be 1 or unset.\n' >&2
+    printf 'gyblos install: GYBLOS_REQUIRE_SIGNATURE must be 0 or 1 (unset means 1).\n' >&2
     exit 1
     ;;
 esac
@@ -172,7 +172,7 @@ write_compose() {
 # URL; Ollama listens on 127.0.0.1 there and no port is published. Iroh connects outbound only.
 services:
   ollama:
-    image: ollama/ollama:0.40.0
+    image: ollama/ollama:0.40.0@sha256:1bef639749741b375e9a1eb2c1346fb57ce52f5432de1f74846e44ccc18e1687
     environment:
       OLLAMA_HOST: 127.0.0.1:11434
       OLLAMA_NO_CLOUD: '1'
@@ -246,11 +246,11 @@ compose_image() {
 # checked.
 # A check that could not run: a note by default, a stop with GYBLOS_REQUIRE_SIGNATURE=1.
 unchecked() {
-  [ "$strict" = 1 ] || {
+  [ "$2" = 1 ] || {
     say "$1"
     return
   }
-  die "${1#"  "} GYBLOS_REQUIRE_SIGNATURE=1 requires a verified Gyblos release signature."
+  die "${1#"  "} ${3:-GYBLOS_REQUIRE_SIGNATURE=1 requires a verified Gyblos release signature.}"
 }
 
 verify_image() {
@@ -258,25 +258,25 @@ verify_image() {
   case "$run" in
     "$RELEASE_REPOSITORY":* | "$RELEASE_REPOSITORY"@*) ;;
     *)
-      unchecked "Not a Gyblos release image, so its signature is not checked: $run"
+      unchecked "Not a Gyblos release image, so its signature is not checked: $run" "$strict"
       return
       ;;
   esac
   if ! command -v cosign >/dev/null 2>&1; then
-    unchecked 'cosign is not installed, so the image signature was not checked (docs: image signature).'
+    unchecked 'cosign is not installed, so the image signature was not checked (docs: image signature).' "$strict"
     return
   fi
   # Releases carry cosign 3 signature bundles, which older cosign does not find.
   major=$(cosign version 2>/dev/null | sed -n 's/^GitVersion: *v\{0,1\}\([0-9][0-9]*\)\..*/\1/p')
   if [ -z "$major" ] || [ "$major" -lt "$COSIGN_MAJOR" ]; then
-    unchecked "cosign $COSIGN_MAJOR or later is needed to check the image signature; it was not checked."
+    unchecked "cosign $COSIGN_MAJOR or later is needed to check the image signature; it was not checked." "$strict"
     return
   fi
   # Compose also reads override files and COMPOSE_FILE; the check covers only compose.yaml's seller.
   for other in compose.override.yaml compose.override.yml docker-compose.override.yaml docker-compose.override.yml .env; do
-    [ ! -e "$other" ] || unchecked "  $other is present: the signature check covers only the seller image in compose.yaml."
+    [ ! -e "$other" ] || unchecked "  $other is present: the signature check covers only the seller image in compose.yaml." "$strict"
   done
-  [ -z "${COMPOSE_FILE:-}" ] || unchecked '  COMPOSE_FILE is set: the signature check covers only the seller image in compose.yaml.'
+  [ -z "${COMPOSE_FILE:-}" ] || unchecked '  COMPOSE_FILE is set: the signature check covers only the seller image in compose.yaml.' "$strict"
   cosign verify --certificate-identity-regexp "$RELEASE_IDENTITY" \
     --certificate-oidc-issuer "$RELEASE_ISSUER" "$run" >/dev/null 2>&1 ||
     die "The image signature did not verify as a Gyblos release: $run"
@@ -607,14 +607,16 @@ sha256_of() {
 # With cosign, checks a downloaded file's release signature (strict mode needs it): $1 the file, $2 what it
 # is, for the messages.
 verify_signature() {
+  required=${3:-0}
+  note=${4:-GYBLOS_REQUIRE_SIGNATURE=1 requires a verified Gyblos release signature.}
   if ! command -v cosign >/dev/null 2>&1; then
-    unchecked "cosign is not installed, so the $2 signature was not checked (docs: image signature)."
+    unchecked "cosign is not installed, so the $2 signature was not checked." "$required" "$note"
     return
   fi
   # Releases carry cosign 3 bundles, which older cosign cannot read.
   major=$(cosign version 2>/dev/null | sed -n 's/^GitVersion: *v\{0,1\}\([0-9][0-9]*\)\..*/\1/p')
   if [ -z "$major" ] || [ "$major" -lt "$COSIGN_MAJOR" ]; then
-    unchecked "cosign $COSIGN_MAJOR or later is needed to check the $2 signature; it was not checked."
+    unchecked "cosign $COSIGN_MAJOR or later is needed to check the $2 signature; it was not checked." "$required" "$note"
     return
   fi
   cosign verify-blob "$1" --bundle "$1.sigstore.json" \
@@ -629,7 +631,8 @@ verify_installer() {
   expected=$(cut -d ' ' -f 1 "$work/install.sh.sha256")
   [ "$(sha256_of "$work/install.sh")" = "$expected" ] ||
     die 'The downloaded installer does not match its checksum; nothing was changed.'
-  verify_signature "$work/install.sh" installer
+  verify_signature "$work/install.sh" installer "${GYBLOS_REQUIRE_SIGNATURE:-1}" \
+    "The installer must carry a verified Gyblos release signature: install cosign $COSIGN_MAJOR or later, or set GYBLOS_REQUIRE_SIGNATURE=0 to update without the check."
 }
 
 # Downloads the latest release's installer, checks it, keeps it in place of this one (or, when this one is
@@ -716,7 +719,7 @@ install_native() {
     done
     [ "$(sha256_of "$work/$name.tar.gz")" = "$sha" ] ||
       die 'The downloaded seller does not match the checksum this installer pins; nothing was changed.'
-    verify_signature "$work/$name.tar.gz" seller
+    verify_signature "$work/$name.tar.gz" seller "$strict"
     unpack=$(mktemp -d "$app/.unpack.XXXXXX")
     tar -xzf "$work/$name.tar.gz" -C "$unpack" "$name"
     [ -x "$unpack/$name/bin/gyblos" ] || die 'The downloaded seller has no bin/gyblos; nothing was changed.'
