@@ -104,6 +104,49 @@ void test('desktop update extracts the archive with ditto and removes the archiv
   }
 });
 
+void test('desktop update finds the app inside the folder the release archive packages', async () => {
+  const dir = await scratch();
+  try {
+    const zip = join(dir, 'archive.zip');
+    await writeFile(zip, archiveBytes);
+    const stage = join(dir, 'stage');
+    await mkdir(stage);
+    const bundle = await extractDesktopUpdate(zip, stage, async () => {
+      await mkdir(join(stage, 'Gyblos-darwin-arm64', 'Gyblos.app'), {
+        recursive: true,
+      });
+      return '';
+    });
+    assert.equal(bundle, join(stage, 'Gyblos-darwin-arm64', 'Gyblos.app'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+void test('desktop update extraction fails when the archive holds no single Gyblos app', async () => {
+  for (const folders of [[], ['one', 'two']]) {
+    const dir = await scratch();
+    try {
+      const zip = join(dir, 'archive.zip');
+      await writeFile(zip, archiveBytes);
+      const stage = join(dir, 'stage');
+      await mkdir(stage);
+      await assert.rejects(
+        extractDesktopUpdate(zip, stage, async () => {
+          for (const folder of folders)
+            await mkdir(join(stage, folder, 'Gyblos.app'), { recursive: true });
+          return '';
+        }),
+        (error: unknown) =>
+          error instanceof DesktopUpdateError &&
+          error.reason === DESKTOP_UPDATE.FAILURE.VERIFY,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 async function helperCase(
   name: string,
   codesignExit: number,

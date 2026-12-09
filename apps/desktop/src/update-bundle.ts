@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { rm } from 'node:fs/promises';
+import { lstat, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { DESKTOP_UPDATE } from './constants';
@@ -34,7 +34,26 @@ export async function extractDesktopUpdate(
   } finally {
     await rm(zip, { force: true });
   }
-  return join(stage, DESKTOP_UPDATE.APP_NAME);
+  const found = await appBundles(stage);
+  if (found.length !== 1)
+    throw new DesktopUpdateError(DESKTOP_UPDATE.FAILURE.VERIFY);
+  return found[0]!;
+}
+
+async function appBundles(stage: string) {
+  const folders = await readdir(stage, { withFileTypes: true });
+  const candidates = [
+    DESKTOP_UPDATE.APP_NAME,
+    ...folders
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(entry.name, DESKTOP_UPDATE.APP_NAME)),
+  ];
+  const found: string[] = [];
+  for (const candidate of candidates) {
+    const path = join(stage, candidate);
+    if ((await lstat(path).catch(() => null))?.isDirectory()) found.push(path);
+  }
+  return found;
 }
 
 export async function verifyDesktopBundle(

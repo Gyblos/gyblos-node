@@ -157,12 +157,15 @@ export function UpdateNotice({
   setOpen(value: boolean): void;
 }) {
   const installable = Boolean(update?.installable);
+  const phase = update?.phase;
   useEffect(() => {
     if (open && update?.available && !installable) {
       setOpen(false);
       void act(DESKTOP_UPDATE.OPEN);
+    } else if (open && installable && phase === DESKTOP_UPDATE.PHASE.IDLE) {
+      void act(DESKTOP_UPDATE.INSTALL);
     }
-  }, [open, update?.available, installable, act, setOpen]);
+  }, [open, update?.available, installable, phase, act, setOpen]);
   if (!update?.available) return null;
   if (!installable)
     return (
@@ -179,11 +182,7 @@ export function UpdateNotice({
       <Button
         className="pk-update"
         aria-haspopup="dialog"
-        onClick={() => {
-          if (update.phase === DESKTOP_UPDATE.PHASE.IDLE)
-            void act(DESKTOP_UPDATE.INSTALL);
-          setOpen(true);
-        }}
+        onClick={() => setOpen(true)}
       >
         <ArrowCircleUp size={14} weight="fill" aria-hidden="true" />
         {footerLabel(update)}
