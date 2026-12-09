@@ -82,7 +82,7 @@ export function applicationsPromptCopy(
         };
   const older =
     installed === INSTALLED.OLDER
-      ? ' The older copy in Applications goes to the Trash.'
+      ? ' If the move works, the older copy in Applications goes to the Trash.'
       : '';
   return {
     title: 'Move Gyblos to Applications?',

@@ -140,8 +140,9 @@ void test('an older copy in Applications is replaced and the copy says it goes t
   assert.equal(copy.title, 'Move Gyblos to Applications?');
   assert.match(
     copy.description,
-    /The older copy in Applications goes to the Trash\./,
+    /If the move works, the older copy in Applications goes to the Trash\./,
   );
+  assert.doesNotMatch(copy.description, / The older copy in Applications/);
 });
 
 void test('a current or running copy in Applications is opened instead of moved over', () => {
