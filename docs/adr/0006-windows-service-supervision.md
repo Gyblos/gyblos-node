@@ -9,8 +9,9 @@
 The Windows seller service is a per-account scheduled task started at logon.
 That task can start a command, but it does not own the seller-specific
 environment file, child output log, bounded restart behavior or graceful stop
-ordering. The service also needs a control path that an unprivileged local
-account cannot claim before the supervisor starts or use to stop the seller.
+ordering. The service also needs a control path whose initial name an
+unprivileged local account cannot predict before the first listen and whose stop
+writes are restricted to trusted local principals.
 
 ## Decision
 
@@ -37,7 +38,11 @@ unprivileged-local-account boundary.
 
 Changes to the Windows service must preserve the per-home pipe ownership,
 private pre-start pipe-name entropy, restrictive write DACL, bounded restart
-behavior, service log ownership and graceful-stop ordering. Renaming the seller
+behavior, service log ownership and graceful-stop ordering. Because the pipe
+name is persistent and enumerable while the pipe exists, this entropy does not
+prevent a local account from precreating that name before a later supervisor
+start; that restart-squatting denial of service is outside the boundary this
+design provides and requires a separate product change. Renaming the seller
 command does not change that supervision contract.
 
 ## References
