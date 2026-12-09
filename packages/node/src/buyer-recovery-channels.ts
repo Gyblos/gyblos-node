@@ -20,6 +20,7 @@ export async function buyerRecoveryChannels(environment: HomeEnvironment) {
           stored.snapshot.state === SESSION_STATES.OPEN ||
           stored.snapshot.state === SESSION_STATES.CLOSING,
         graceSeconds: row.terms.withdrawDelaySeconds,
+        expiresAt: row.terms.expiresAt,
       },
     ];
   });

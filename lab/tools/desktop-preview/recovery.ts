@@ -35,6 +35,7 @@ export function previewRecovery() {
           spentAtomic: String(PREVIEW_RECOVERY.SPENT_ATOMIC),
           open: current !== RECOVERY_STATE.DONE,
           graceSeconds: grace,
+          expiresAt: Number.MAX_SAFE_INTEGER,
         },
       ],
       listed: new Set(),
@@ -53,6 +54,7 @@ export function previewRecovery() {
               },
             },
       solLamports,
+      now: Date.now(),
     });
   return {
     list: async () => (state ? rows(state) : []),

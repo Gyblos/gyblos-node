@@ -40,12 +40,30 @@ function source(overrides: Record<string, unknown> = {}) {
     spentAtomic: '250000',
     open: true,
     graceSeconds: 3600,
+    expiresAt: NOW + 3_600_000,
     ...overrides,
   };
 }
 async function profile() {
   return mkdtemp(join(tmpdir(), 'desktop-recovery-'));
 }
+
+void test('an expired open channel is listed for recovery even while its seller is still listed', () => {
+  const listed = new Set(['12'.repeat(32)]);
+  const read = (expiresAt: number) =>
+    recoveryRows({
+      channels: [source({ expiresAt })],
+      listed,
+      intents: {},
+      solLamports: '4000',
+      now: NOW,
+    });
+  assert.deepEqual(read(NOW + 1), []);
+  assert.deepEqual(
+    read(NOW).map((row) => [row.channelId, row.state, row.returnAtomic]),
+    [[channelId, RECOVERY_STATE.GONE, '750000']],
+  );
+});
 
 void test('an open channel whose seller left the verified catalog is listed as gone with what returns', () => {
   const rows = recoveryRows({
@@ -56,6 +74,7 @@ void test('an open channel whose seller left the verified catalog is listed as g
     listed: new Set(['34'.repeat(32)]),
     intents: {},
     solLamports: '4000',
+    now: NOW,
   });
   assert.deepEqual(rows, [
     {
@@ -78,6 +97,7 @@ void test('an open channel whose seller left the verified catalog is listed as g
       listed: null,
       intents: {},
       solLamports: null,
+      now: NOW,
     }),
     [],
   );
@@ -87,6 +107,7 @@ void test('an open channel whose seller left the verified catalog is listed as g
       listed: new Set(),
       intents: {},
       solLamports: null,
+      now: NOW,
     }),
     [],
   );
@@ -100,6 +121,7 @@ void test('a started withdraw waits, then is done, and only an unfinished one re
       [channelId]: { startedAt: NOW, readyAt: NOW + 60_000, requested: true },
     },
     solLamports: null,
+    now: NOW,
   });
   assert.equal(waiting[0]?.state, RECOVERY_STATE.WAITING);
   assert.equal(waiting[0]?.readyAt, NOW + 60_000);
@@ -110,6 +132,7 @@ void test('a started withdraw waits, then is done, and only an unfinished one re
     listed: null,
     intents: { [channelId]: { startedAt: NOW, signature } },
     solLamports: null,
+    now: NOW,
   });
   assert.equal(done[0]?.state, RECOVERY_STATE.DONE);
   assert.equal(done[0]?.signature, signature);
@@ -239,6 +262,7 @@ void test('only the main frame with the expected paying wallet may start a withd
         listed: new Set(),
         intents: {},
         solLamports: null,
+        now: NOW,
       })[0]!,
     },
   ];

@@ -129,11 +129,13 @@ void test('preview recovery rows carry only what the desktop host sends', async 
           spentAtomic: row.spentAtomic,
           open: true,
           graceSeconds: row.graceSeconds ?? 0,
+          expiresAt: Number.MAX_SAFE_INTEGER,
         },
       ],
       listed: new Set(),
       intents: {},
       solLamports: row.solLamports,
+      now: 0,
     });
     assert.equal(row.feeLamports, host?.feeLamports);
     assert.equal(row.feeLamports, '10000');

@@ -14,6 +14,7 @@ export interface RecoverySource {
   spentAtomic: string;
   open: boolean;
   graceSeconds: number;
+  expiresAt: number;
 }
 function fee(transactions: number) {
   return String(transactions * DESKTOP_RECOVERY.LAMPORTS_PER_SIGNATURE);
@@ -23,6 +24,7 @@ export function recoveryRows(input: {
   listed: ReadonlySet<string> | null;
   intents: RecoveryIntents;
   solLamports: string | null;
+  now: number;
 }): RecoveryChannel[] {
   const rows: RecoveryChannel[] = [];
   for (const channel of input.channels) {
@@ -35,8 +37,8 @@ export function recoveryRows(input: {
       !intent &&
       channel.open &&
       spent < deposit &&
-      input.listed !== null &&
-      !input.listed.has(channel.sellerNodeId);
+      (input.now >= channel.expiresAt ||
+        (input.listed !== null && !input.listed.has(channel.sellerNodeId)));
     if (!intent && !gone) continue;
     rows.push({
       channelId: channel.channelId,

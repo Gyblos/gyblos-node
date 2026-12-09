@@ -112,7 +112,13 @@ function recoveryRowsReader(
             () => null,
           )
         : null;
-    return recoveryRows({ channels, listed, intents: current, solLamports });
+    return recoveryRows({
+      channels,
+      listed,
+      intents: current,
+      solLamports,
+      now: Date.now(),
+    });
   };
 }
 const CHANNELS = [

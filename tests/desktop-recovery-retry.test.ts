@@ -80,6 +80,7 @@ function source() {
     spentAtomic: '250000',
     open: true,
     graceSeconds: 3600,
+    expiresAt: NOW + 3_600_000,
   };
 }
 const waiting = { startedAt: NOW, readyAt: NOW, requested: true as const };
@@ -163,6 +164,7 @@ void test('a refused, empty or failed step is not resumed after a restart, and o
         listed: null,
         intents: held,
         solLamports: null,
+        now: NOW,
       })[0]?.resumesAfterRestart,
       false,
     );
@@ -204,6 +206,7 @@ void test('the fee counts the close transaction until the close was actually req
       listed: null,
       intents: await run.intents.read(),
       solLamports: null,
+      now: NOW,
     })[0]?.feeLamports;
   run.steps.push(
     { step: WITHDRAW_STEPS.FAILED, retryAfterSeconds: null },
