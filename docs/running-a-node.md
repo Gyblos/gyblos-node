@@ -705,9 +705,9 @@ Behavior worth knowing when you change the script:
   checksum and requires cosign 3 or later to verify the installer's release
   signature: unlike the packaged seller, the installer has no checksum pinned in
   advance, so it must be signed. Install it with `brew install cosign` on macOS,
-  `winget install Sigstore.Cosign` on Windows, `sudo apt install cosign` on
-  Debian testing or unstable (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the
-  `.rpm` from
+  `scoop install cosign` on Windows (or the release binary saved as `cosign.exe`
+  on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
+  (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
   [cosign's releases](https://github.com/sigstore/cosign/releases/latest)
   checked against `cosign_checksums.txt` on Fedora and RHEL, or
   `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else;
