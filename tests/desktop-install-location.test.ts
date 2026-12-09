@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { INSTALL_LOCATION } from '@gyblos/desktop/constants';
@@ -8,11 +9,13 @@ import {
   compareVersions,
   INSTALL_LOCATION_COPY,
   installedCopyState,
+  installFailureCopy,
   installLocationPrompt,
   installSource,
   parseInstallPrompt,
   parseInstallRun,
   runInstallLocation,
+  runsApplicationsCopy,
   type InstallLocationDeps,
 } from '@gyblos/desktop/install-location';
 
@@ -156,7 +159,16 @@ void test('the current, running and older-running copies never move over the App
     olderRunning.description,
     /Trash|Switch to its window|Open the/,
   );
-  assert.equal(INSTALL_LOCATION_COPY.MOVE_FAILED.length > 0, true);
+});
+
+void test('a failed step shows the copy for what failed, and a move failure never reads as an open failure', () => {
+  assert.equal(
+    installFailureCopy(INSTALL_ACTION.OPEN_INSTALLED),
+    INSTALL_LOCATION_COPY.OPEN_FAILED,
+  );
+  for (const action of [INSTALL_ACTION.MOVE, INSTALL_ACTION.QUIT_OLDER_FIRST]) {
+    assert.equal(installFailureCopy(action), INSTALL_LOCATION_COPY.MOVE_FAILED);
+  }
 });
 
 void test('the renderer accepts only a prompt or run action the host defines', () => {
@@ -202,6 +214,7 @@ function fakeDeps(overrides: Partial<InstallLocationDeps> = {}): {
       calls.push('open');
       return true;
     },
+    report: () => undefined,
     ...overrides,
   };
   return { deps, calls };
@@ -264,4 +277,84 @@ void test('opening the Applications copy and the quit-first state are the only o
     true,
   );
   assert.deepEqual(olderRunning.calls, []);
+});
+
+void test('the Applications copy counts as running only when a process runs the packaged executable', () => {
+  const packaged = '/Applications/Gyblos.app/Contents/MacOS/gyblos-desktop';
+  assert.equal(
+    runsApplicationsCopy(
+      `/usr/libexec/xpcproxy\n${packaged}\n`,
+      'gyblos-desktop',
+    ),
+    true,
+  );
+  assert.equal(
+    runsApplicationsCopy(`/usr/bin/tail -f ${packaged}\n`, 'gyblos-desktop'),
+    false,
+  );
+  assert.equal(
+    runsApplicationsCopy(
+      '/Applications/Gyblos.app/Contents/MacOS/Gyblos\n',
+      'gyblos-desktop',
+    ),
+    false,
+  );
+});
+
+void test('a move or an open that throws resolves to false, so no error text crosses the bridge', async () => {
+  const failingMove = fakeDeps({
+    moveToApplications: () => {
+      throw new Error('/Volumes/Gyblos/Gyblos.app: disk full');
+    },
+  });
+  assert.equal(
+    await runInstallLocation(failingMove.deps, INSTALL_ACTION.MOVE),
+    false,
+  );
+  const failingOpen = fakeDeps({
+    applicationsCopy: async () => sameBundle('0.1.0-beta.17', true),
+    openApplications: async () => {
+      throw new Error('LaunchServices refused /Applications/Gyblos.app');
+    },
+  });
+  assert.equal(
+    await runInstallLocation(failingOpen.deps, INSTALL_ACTION.OPEN_INSTALLED),
+    false,
+  );
+});
+
+void test('the install prompt cannot be submitted twice and re-reads the prompt after a refusal', async () => {
+  const source = await readFile(
+    'apps/desktop/src/ui/InstallLocationPrompt.tsx',
+    'utf8',
+  );
+  assert.match(source, /submitting\.current/);
+  assert.match(source, /disabled=\{pending\}/);
+  assert.match(source, /desktopInstall\s*\?\.prompt\(\)/);
+});
+
+void test('the renderer prompt is exactly the four fields the host sends', () => {
+  const valid = {
+    title: 'Move Gyblos to Applications?',
+    description: 'Copy it into Applications.',
+    confirm: 'Move',
+    action: INSTALL_ACTION.MOVE,
+  };
+  assert.deepEqual(parseInstallPrompt(valid), valid);
+  assert.equal(parseInstallPrompt({ ...valid, extra: 'x' }), null);
+  assert.equal(parseInstallPrompt({ ...valid, action: undefined }), null);
+});
+
+void test('a failed move reports a static phase and code, never the error text', async () => {
+  const reports: string[] = [];
+  const { deps } = fakeDeps({
+    moveToApplications: () => {
+      throw new Error('/Volumes/Gyblos/Gyblos.app: disk full');
+    },
+    report: (phase, code) => reports.push(`${phase}:${code}`),
+  });
+  assert.equal(await runInstallLocation(deps, INSTALL_ACTION.MOVE), false);
+  assert.deepEqual(reports, [
+    `${INSTALL_LOCATION.DIAGNOSTICS.PHASE.MOVE}:${INSTALL_LOCATION.DIAGNOSTICS.CODE.MOVE_FAILED}`,
+  ]);
 });

@@ -188,18 +188,27 @@ export const DESKTOP_UPDATE = {
 export const COPY_FEEDBACK_MS = 2000;
 
 export const COPY_VARIANT = {
-  ICON: 'icon',
-  TEXT: 'text',
+  ICON: "icon",
+  TEXT: "text",
 } as const;
 
 export const INSTALL_LOCATION = {
   PROMPT_CHANNEL: 'desktop:install-location:prompt',
   RUN_CHANNEL: 'desktop:install-location:run',
   APPLICATIONS_BUNDLE: '/Applications/Gyblos.app',
-  APPLICATIONS_EXECUTABLE: '/Applications/Gyblos.app/Contents/MacOS/Gyblos',
   PLUTIL: '/usr/bin/plutil',
   PS: '/bin/ps',
   COMMAND_TIMEOUT_MS: 2000,
+  DIAGNOSTICS: {
+    COMPONENT: 'desktop-install-location',
+    OPERATION: 'install',
+    PHASE: { PROBE: 'probe', MOVE: 'move', OPEN: 'open' },
+    CODE: {
+      PROBE_FAILED: 'INSTALL_LOCATION_PROBE_FAILED',
+      MOVE_FAILED: 'INSTALL_LOCATION_MOVE_FAILED',
+      OPEN_FAILED: 'INSTALL_LOCATION_OPEN_FAILED',
+    },
+  },
   SOURCE: {
     APPLICATIONS: 'applications',
     DISK_IMAGE: 'disk-image',

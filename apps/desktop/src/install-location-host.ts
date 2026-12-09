@@ -1,25 +1,45 @@
 import { execFile } from 'node:child_process';
 import { access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { app, ipcMain, shell, type BrowserWindow } from 'electron';
 
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+
 import { INSTALL_LOCATION } from './constants';
+import { desktopDiagnostics } from './desktop-diagnostics';
 import {
   installLocationPrompt,
   parseInstallRun,
   runInstallLocation,
+  runsApplicationsCopy,
   type ApplicationsCopy,
   type InstallLocationDeps,
+  type InstallReport,
 } from './install-location';
 
 const execute = promisify(execFile);
 const BUNDLE_EXECUTABLE = /^(.+\.app)\/Contents\/MacOS\/[^/]+$/;
+const { DIAGNOSTICS } = INSTALL_LOCATION;
+
+function installLocationReport(
+  sink: DiagnosticSink | undefined,
+): InstallReport {
+  const report = desktopDiagnostics({
+    component: DIAGNOSTICS.COMPONENT,
+    operation: DIAGNOSTICS.OPERATION,
+    phases: Object.values(DIAGNOSTICS.PHASE),
+    codes: Object.values(DIAGNOSTICS.CODE),
+    sink,
+  });
+  return (phase, code) => report(phase, code, 'warn');
+}
 
 async function commandOutput(
   file: string,
   args: string[],
+  report: InstallReport,
 ): Promise<string | null> {
   try {
     const { stdout } = await execute(file, args, {
@@ -28,25 +48,27 @@ async function commandOutput(
     });
     return stdout;
   } catch {
+    report(DIAGNOSTICS.PHASE.PROBE, DIAGNOSTICS.CODE.PROBE_FAILED);
     return null;
   }
 }
 
-async function plistValue(bundle: string, key: string): Promise<string | null> {
-  const output = await commandOutput(INSTALL_LOCATION.PLUTIL, [
-    '-extract',
-    key,
-    'raw',
-    '-o',
-    '-',
-    join(bundle, 'Contents', 'Info.plist'),
-  ]);
+async function plistValue(
+  bundle: string,
+  key: string,
+  report: InstallReport,
+): Promise<string | null> {
+  const output = await commandOutput(
+    INSTALL_LOCATION.PLUTIL,
+    ['-extract', key, 'raw', '-o', '-', join(bundle, 'Contents', 'Info.plist')],
+    report,
+  );
   const value = output?.trim();
   return value ? value : null;
 }
 
-function runningCommands(): Promise<string | null> {
-  return commandOutput(INSTALL_LOCATION.PS, ['-axo', 'command=']);
+function runningCommands(report: InstallReport): Promise<string | null> {
+  return commandOutput(INSTALL_LOCATION.PS, ['-axo', 'comm='], report);
 }
 
 function bundlePath(): string | null {
@@ -54,55 +76,64 @@ function bundlePath(): string | null {
   return BUNDLE_EXECUTABLE.exec(process.execPath)?.[1] ?? null;
 }
 
-async function applicationsCopy(): Promise<ApplicationsCopy | null> {
+async function applicationsCopy(
+  report: InstallReport,
+): Promise<ApplicationsCopy | null> {
   const present = await access(INSTALL_LOCATION.APPLICATIONS_BUNDLE).then(
     () => true,
     () => false,
   );
   if (!present) return null;
   const [bundleId, version, processes] = await Promise.all([
-    plistValue(INSTALL_LOCATION.APPLICATIONS_BUNDLE, 'CFBundleIdentifier'),
+    plistValue(
+      INSTALL_LOCATION.APPLICATIONS_BUNDLE,
+      'CFBundleIdentifier',
+      report,
+    ),
     plistValue(
       INSTALL_LOCATION.APPLICATIONS_BUNDLE,
       'CFBundleShortVersionString',
+      report,
     ),
-    runningCommands(),
+    runningCommands(report),
   ]);
   if (processes === null)
     return { bundleId: null, version: null, running: false };
   return {
     bundleId,
     version,
-    running: processes
-      .split('\n')
-      .some((line) => line.includes(INSTALL_LOCATION.APPLICATIONS_EXECUTABLE)),
+    running: runsApplicationsCopy(processes, basename(process.execPath)),
   };
 }
 
-async function ownIdentity() {
+async function ownIdentity(report: InstallReport) {
   const bundle = bundlePath();
   const bundleId =
-    bundle === null ? null : await plistValue(bundle, 'CFBundleIdentifier');
+    bundle === null
+      ? null
+      : await plistValue(bundle, 'CFBundleIdentifier', report);
   return { bundleId: bundleId ?? '', version: app.getVersion() };
 }
 
-function installLocationDeps(): InstallLocationDeps {
+function installLocationDeps(report: InstallReport): InstallLocationDeps {
   return {
     bundlePath,
-    applicationsCopy,
-    ownIdentity,
+    applicationsCopy: () => applicationsCopy(report),
+    ownIdentity: () => ownIdentity(report),
     moveToApplications: (conflictHandler) =>
       app.moveToApplicationsFolder({ conflictHandler }),
     openApplications: async () =>
       (await shell.openPath(INSTALL_LOCATION.APPLICATIONS_BUNDLE)) === '',
+    report,
   };
 }
 
 export function registerInstallLocation(
   window: BrowserWindow,
   signal: AbortSignal,
+  sink: DiagnosticSink | undefined,
 ) {
-  const deps = installLocationDeps();
+  const deps = installLocationDeps(installLocationReport(sink));
   const trusted = (senderFrame: unknown) =>
     senderFrame === window.webContents.mainFrame;
   ipcMain.handle(INSTALL_LOCATION.PROMPT_CHANNEL, (event) => {

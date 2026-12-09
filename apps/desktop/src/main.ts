@@ -8,6 +8,7 @@ import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
@@ -139,9 +140,13 @@ async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
         ),
   };
 }
-function registerAppHostServices(window: BrowserWindow, signal: AbortSignal) {
+function registerAppHostServices(
+  window: BrowserWindow,
+  signal: AbortSignal,
+  sink: DiagnosticSink | undefined,
+) {
   registerDesktopVersion(window, signal);
-  registerInstallLocation(window, signal);
+  registerInstallLocation(window, signal, sink);
 }
 function installDesktopServices(
   services: DesktopServices,
@@ -165,7 +170,7 @@ function installDesktopServices(
     const profile = app.getPath('userData');
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
-    registerAppHostServices(window, signal);
+    registerAppHostServices(window, signal, sink);
     registerDesktopOnboarding(window, signal, profile);
     services.chats = registerChatArchive(window, profile);
     const openBuyer = (selected: SolanaNetwork) => {

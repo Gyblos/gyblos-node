@@ -1,6 +1,8 @@
+import { controlObject } from '@gyblos/protocol/control-validation';
+
 import { INSTALL_LOCATION } from './constants';
 
-const { SOURCE, INSTALLED, ACTION } = INSTALL_LOCATION;
+const { SOURCE, INSTALLED, ACTION, DIAGNOSTICS } = INSTALL_LOCATION;
 
 export type InstallSource = (typeof SOURCE)[keyof typeof SOURCE];
 export type InstalledCopy = (typeof INSTALLED)[keyof typeof INSTALLED];
@@ -17,6 +19,14 @@ export type ApplicationsCopy = {
   running: boolean;
 };
 export type OwnIdentity = { bundleId: string; version: string };
+export type InstallDiagnosticPhase =
+  (typeof DIAGNOSTICS.PHASE)[keyof typeof DIAGNOSTICS.PHASE];
+export type InstallDiagnosticCode =
+  (typeof DIAGNOSTICS.CODE)[keyof typeof DIAGNOSTICS.CODE];
+export type InstallReport = (
+  phase: InstallDiagnosticPhase,
+  code: InstallDiagnosticCode,
+) => void;
 export type InstallLocationDeps = {
   bundlePath(): string | null;
   applicationsCopy(): Promise<ApplicationsCopy | null>;
@@ -25,6 +35,7 @@ export type InstallLocationDeps = {
     conflictHandler: (conflictType: 'exists' | 'existsAndRunning') => boolean,
   ): boolean;
   openApplications(): Promise<boolean>;
+  report: InstallReport;
 };
 
 export const INSTALL_LOCATION_COPY = {
@@ -167,25 +178,31 @@ export function parseInstallRun(value: unknown): InstallAction | null {
   return Object.values(ACTION).find((action) => action === value) ?? null;
 }
 
-function field(value: object, key: string): unknown {
-  const found: unknown = Reflect.get(value, key);
-  return found;
-}
-
 export function parseInstallPrompt(value: unknown): InstallPrompt | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const title = field(value, 'title');
-  const description = field(value, 'description');
-  const confirm = field(value, 'confirm');
-  const action = parseInstallRun(field(value, 'action'));
-  if (
-    typeof title !== 'string' ||
-    typeof description !== 'string' ||
-    typeof confirm !== 'string' ||
-    action === null
-  )
+  try {
+    const row = controlObject(value, [
+      'title',
+      'description',
+      'confirm',
+      'action',
+    ]);
+    const action = parseInstallRun(row.action);
+    if (
+      typeof row.title !== 'string' ||
+      typeof row.description !== 'string' ||
+      typeof row.confirm !== 'string' ||
+      action === null
+    )
+      return null;
+    return {
+      title: row.title,
+      description: row.description,
+      confirm: row.confirm,
+      action,
+    };
+  } catch {
     return null;
-  return { title, description, confirm, action };
+  }
 }
 
 export async function installLocationPrompt(
@@ -211,8 +228,25 @@ export async function runInstallLocation(
 ): Promise<boolean> {
   const current = (await installLocationPrompt(deps))?.action ?? ACTION.NONE;
   if (requested !== current) return false;
-  if (current === ACTION.MOVE)
-    return deps.moveToApplications((conflictType) => conflictType === 'exists');
-  if (current === ACTION.OPEN_INSTALLED) return deps.openApplications();
-  return true;
+  try {
+    if (current === ACTION.MOVE)
+      return deps.moveToApplications(
+        (conflictType) => conflictType === 'exists',
+      );
+    if (current === ACTION.OPEN_INSTALLED) return await deps.openApplications();
+    return true;
+  } catch {
+    if (current === ACTION.MOVE)
+      deps.report(DIAGNOSTICS.PHASE.MOVE, DIAGNOSTICS.CODE.MOVE_FAILED);
+    else deps.report(DIAGNOSTICS.PHASE.OPEN, DIAGNOSTICS.CODE.OPEN_FAILED);
+    return false;
+  }
+}
+
+export function runsApplicationsCopy(
+  processes: string,
+  executable: string,
+): boolean {
+  const path = `${INSTALL_LOCATION.APPLICATIONS_BUNDLE}/Contents/MacOS/${executable}`;
+  return processes.split('\n').some((line) => line.trim() === path);
 }
