@@ -7,18 +7,21 @@ import {
   subscribeBuyerFundingRefresh,
 } from '@gyblos/desktop/buyer-funding-refresh';
 import {
-  statusBalanceAmount,
+  statusBalanceKnown,
   statusBalanceLabel,
   statusRefreshMessage,
 } from '@gyblos/desktop/status-balance';
 
+const shown = (atomic: string) =>
+  statusBalanceLabel({ balanceAtomic: atomic }, false).text;
+
 void test('the status bar shows the wallet balance in USDC, rounded down to cents', () => {
-  assert.equal(statusBalanceAmount('2000000'), '2.00 USDC');
-  assert.equal(statusBalanceAmount('12345678'), '12.34 USDC');
-  assert.equal(statusBalanceAmount('999991'), '0.99 USDC');
-  assert.equal(statusBalanceAmount('999999'), '0.99 USDC');
-  assert.equal(statusBalanceAmount('1005000'), '1.00 USDC');
-  assert.equal(statusBalanceAmount('0'), '0.00 USDC');
+  assert.equal(shown('2000000'), '2.00 USDC');
+  assert.equal(shown('12345678'), '12.34 USDC');
+  assert.equal(shown('999991'), '0.99 USDC');
+  assert.equal(shown('999999'), '0.99 USDC');
+  assert.equal(shown('1005000'), '1.00 USDC');
+  assert.equal(shown('0'), '0.00 USDC');
 });
 
 void test('the status bar balance names unknown states instead of showing a number', () => {
@@ -38,11 +41,18 @@ void test('the status bar balance names unknown states instead of showing a numb
     text: 'Balance unavailable',
     announce: 'Balance unavailable',
   });
-  for (const invalid of ['1.5', '', '-1', 'abc'])
+  for (const invalid of ['1.5', '', '-1', 'abc', '9'.repeat(21)])
     assert.deepEqual(statusBalanceLabel({ balanceAtomic: invalid }, false), {
       text: 'Balance unavailable',
       announce: 'Balance unavailable',
     });
+});
+
+void test('one predicate decides whether a balance is known for the label and the toast', () => {
+  assert.equal(statusBalanceKnown({ balanceAtomic: '2000000' }), true);
+  assert.equal(statusBalanceKnown({ balanceAtomic: '1.5' }), false);
+  assert.equal(statusBalanceKnown({ balanceAtomic: null }), false);
+  assert.equal(statusBalanceKnown(null), false);
 });
 
 void test('the status bar toast reports a failed status refresh even when the balance was read', () => {
@@ -61,7 +71,7 @@ void test('the status bar toast reports a failed status refresh even when the ba
   );
 });
 
-void test('a status bar refresh asks every mounted buyer balance reader to read again', () => {
+void test('a status bar refresh asks every subscribed buyer balance reader to read again', () => {
   const seen: string[] = [];
   const first = () => {
     seen.push('first');
@@ -78,6 +88,25 @@ void test('a status bar refresh asks every mounted buyer balance reader to read 
   assert.deepEqual(seen, ['first', 'second', 'second']);
 });
 
+void test('only the long-lived balance readers follow a status bar refresh', async () => {
+  const read = (path: string) =>
+    readFile(`apps/desktop/src/ui/${path}`, 'utf8');
+  const hook = await read('useBuyerFunding.ts');
+  assert.match(hook, /followRefresh = false,/);
+  assert.match(hook, /subscribeBuyerFundingRefresh\(/);
+  assert.match(await read('Payments.tsx'), /followRefresh: true/);
+  assert.match(await read('SellerRecovery.tsx'), /followRefresh: true/);
+  for (const path of [
+    'Chat.tsx',
+    'ExhaustedTurn.tsx',
+    'ShortWalletTurn.tsx',
+    'PaidSellerDialog.tsx',
+    'SellerChannelReview.tsx',
+    'BuyerFunding.tsx',
+  ])
+    assert.doesNotMatch(await read(path), /followRefresh/, path);
+});
+
 void test('the footer puts balance and Refresh before the update control and the version', async () => {
   const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
   assert.match(
@@ -92,16 +121,14 @@ void test('the footer puts balance and Refresh before the update control and the
     'apps/desktop/src/ui/StatusBalance.tsx',
     'utf8',
   );
-  assert.match(balance, /useBuyerFunding\(payer, undefined, !!payer, false\)/);
+  assert.match(balance, /useBuyerFunding\(payer, undefined, !!payer\)/);
   assert.match(balance, /aria-label="Refresh balances and status"/);
   assert.match(balance, /ArrowsClockwise/);
   assert.match(balance, /InlineSpinner/);
-  assert.match(balance, /statusRefreshMessage\(/);
+  assert.match(balance, /statusRefreshMessage\(status, statusBalanceKnown\(/);
   assert.match(balance, /requestBuyerFundingRefresh\(\)/);
   assert.match(balance, /const busy = useRef\(false\);/);
   assert.match(balance, /disabled=\{refreshing\}/);
-  const hook = await readFile('apps/desktop/src/ui/useBuyerFunding.ts', 'utf8');
-  assert.match(hook, /subscribeBuyerFundingRefresh\(/);
   const x402 = await readFile('apps/desktop/src/ui/useX402.ts', 'utf8');
   assert.match(
     x402,
