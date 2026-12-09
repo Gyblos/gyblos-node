@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { commentBlocks } from './comment-blocks';
 import { addedComments, physicalLineCount } from './comment-lines';
 import { commentRanges, commentTexts, isSourceFile } from './comment-scanner';
 import {
@@ -8,6 +9,50 @@ import {
   commentBase,
   renamedBaseComments,
 } from './comments-cli';
+
+void test('logical blocks group contiguous full-line comments by marker', () => {
+  const text = '// one\n// two\n\n// separate\ncode(); // inline\n// after\n/* block */\n';
+  const blocks = commentBlocks(text, 'example.ts');
+  assert.deepEqual(
+    blocks.map(({ startLine, endLine, comments }) => ({
+      startLine,
+      endLine,
+      comments,
+    })),
+    [
+      { startLine: 1, endLine: 2, comments: 2 },
+      { startLine: 4, endLine: 4, comments: 1 },
+      { startLine: 5, endLine: 5, comments: 1 },
+      { startLine: 6, endLine: 6, comments: 1 },
+      { startLine: 7, endLine: 7, comments: 1 },
+    ],
+  );
+  assert.equal(blocks[0]?.text, '// one\n// two');
+});
+
+void test('logical blocks keep markers and heredoc payloads separate', () => {
+  const text = '# one\n# two\ncat <<EOF\n# payload\nEOF\n# actual\n# next\n';
+  const blocks = commentBlocks(text, 'example.sh');
+  assert.deepEqual(
+    blocks.map(({ startLine, endLine, comments, marker }) => ({
+      startLine,
+      endLine,
+      comments,
+      marker,
+    })),
+    [
+      { startLine: 1, endLine: 2, comments: 2, marker: '#' },
+      { startLine: 6, endLine: 7, comments: 2, marker: '#' },
+    ],
+  );
+});
+
+void test('logical blocks do not merge different line markers', () => {
+  const blocks = commentBlocks('-- one\n-- two\n', 'example.sql');
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0]?.comments, 2);
+  assert.equal(blocks[0]?.marker, '--');
+});
 
 void test('Python string prefixes keep embedded hashes inside the string', () => {
   for (const prefix of ['', 'r', 'b', 'f', 'fr']) {
