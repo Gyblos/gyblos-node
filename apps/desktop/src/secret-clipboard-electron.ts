@@ -34,8 +34,9 @@ export function writeClipboardSecret(text: string) {
   return secretClipboard.write(text);
 }
 
-export function writeClipboardText(text: string, secret: boolean) {
-  return secret ? writeClipboardSecret(text) : clipboard.writeText(text);
+export async function writeClipboardText(text: string, secret: boolean) {
+  if (secret) await writeClipboardSecret(text);
+  else await clipboard.writeText(text);
 }
 
 export function releaseClipboardSecret() {

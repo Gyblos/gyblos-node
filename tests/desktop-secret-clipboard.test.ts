@@ -329,3 +329,103 @@ void test('the Windows item carries the plain text plus three excluded DWORD for
   for (const format of formats)
     assert.deepEqual(item[format], new Uint8Array(4));
 });
+
+void test('a copy that lands while an earlier release is reading survives it', async () => {
+  const state = {
+    text: '',
+    clears: 0,
+    timers: new Map<number, () => void>(),
+    handles: 0,
+    read: () => {},
+  };
+  const clipboard = createSecretClipboard(
+    {
+      write: async (text) => {
+        state.text = text;
+      },
+      readText: () => {
+        const snapshot = state.text;
+        return new Promise<string>((resolve) => {
+          state.read = () => resolve(snapshot);
+        });
+      },
+      clear: () => {
+        state.clears++;
+        state.text = '';
+      },
+    },
+    {
+      set(callback) {
+        const handle = ++state.handles;
+        state.timers.set(handle, callback);
+        return handle;
+      },
+      cancel(handle) {
+        state.timers.delete(handle as number);
+      },
+    },
+  );
+  assert.equal(await clipboard.write('first-secret'), true);
+  const releasing = clipboard.release();
+  await delay(0);
+  assert.equal(await clipboard.write('second-secret'), true);
+  state.read();
+  await releasing;
+  assert.equal(state.clears, 0);
+  assert.equal(state.text, 'second-secret');
+});
+
+void test('the interval of an earlier secret never clears the secret copied after it', async () => {
+  const state = {
+    text: '',
+    clears: 0,
+    timers: new Map<number, () => void>(),
+    handles: 0,
+    holding: false,
+    land: () => {},
+  };
+  const clipboard = createSecretClipboard(
+    {
+      write: (text) => {
+        if (!state.holding) {
+          state.text = text;
+          return Promise.resolve();
+        }
+        return new Promise<void>((resolve) => {
+          state.land = () => {
+            state.text = text;
+            resolve();
+          };
+        });
+      },
+      readText: async () => state.text,
+      clear: () => {
+        state.clears++;
+        state.text = '';
+      },
+    },
+    {
+      set(callback) {
+        const handle = ++state.handles;
+        state.timers.set(handle, callback);
+        return handle;
+      },
+      cancel(handle) {
+        state.timers.delete(handle as number);
+      },
+    },
+  );
+  assert.equal(await clipboard.write('first-secret'), true);
+  const first = [...state.timers.values()];
+  state.holding = true;
+  const second = clipboard.write('second-secret');
+  await delay(0);
+  for (const callback of first) callback();
+  await delay(0);
+  state.land();
+  assert.equal(await second, true);
+  await delay(0);
+  assert.equal(state.clears, 0);
+  assert.equal(state.text, 'second-secret');
+  assert.equal(state.timers.size, 1);
+});

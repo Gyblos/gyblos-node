@@ -30,7 +30,6 @@ function digest(text: string) {
 export function createSecretClipboard(
   port: SecretClipboardPort,
   clock: SecretClipboardClock,
-  clearAfterMs: number = SECRET_CLIPBOARD.CLEAR_AFTER_MS,
 ) {
   let owned: string | null = null;
   let timer: unknown = null;
@@ -40,14 +39,22 @@ export function createSecretClipboard(
     if (timer !== null) clock.cancel(timer);
     timer = null;
   }
-  async function release() {
-    await pending;
+  async function clearOwned() {
     stop();
     const expected = owned;
     owned = null;
     if (expected === null) return;
     const current = await port.readText().catch(() => null);
-    if (current !== null && digest(current) === expected) port.clear();
+    if (owned !== null || current === null) return;
+    if (digest(current) === expected) port.clear();
+  }
+  async function release() {
+    await pending;
+    await clearOwned();
+  }
+  async function expire(expected: string) {
+    await pending;
+    if (owned === expected) await clearOwned();
   }
   return {
     write(text: string) {
@@ -62,8 +69,8 @@ export function createSecretClipboard(
         owned = expected;
         stop();
         timer = clock.set(() => {
-          void release();
-        }, clearAfterMs);
+          void expire(expected);
+        }, SECRET_CLIPBOARD.CLEAR_AFTER_MS);
         return true;
       });
       pending = task.then(
