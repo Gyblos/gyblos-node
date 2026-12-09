@@ -7,11 +7,13 @@ import { commentRanges, commentTexts, isSourceFile } from './comment-scanner';
 import {
   changedSources,
   commentBase,
+  logicalBlockReport,
   renamedBaseComments,
 } from './comments-cli';
 
 void test('logical blocks group contiguous full-line comments by marker', () => {
-  const text = '// one\n// two\n\n// separate\ncode(); // inline\n// after\n/* block */\n';
+  const text =
+    '// one\n// two\n\n// separate\ncode(); // inline\n// after\n/* block */\n';
   const blocks = commentBlocks(text, 'example.ts');
   assert.deepEqual(
     blocks.map(({ startLine, endLine, comments }) => ({
@@ -52,6 +54,46 @@ void test('logical blocks do not merge different line markers', () => {
   assert.equal(blocks.length, 1);
   assert.equal(blocks[0]?.comments, 2);
   assert.equal(blocks[0]?.marker, '--');
+});
+
+void test('logical blocks use the target text inside dependency patches', () => {
+  const text = '@@ -1 +1,3 @@\n+// one\n+// two\n+const x = 1;\n';
+  const blocks = commentBlocks(text, 'x.patch');
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0]?.comments, 2);
+  assert.equal(blocks[0]?.text, '// one\n// two');
+});
+
+void test('logical block reports distinguish scanner comments from blocks', () => {
+  const report = logicalBlockReport(
+    new Map([
+      [
+        'example.ts',
+        {
+          comments: 2,
+          lines: 2,
+          blocks: [
+            {
+              startLine: 1,
+              endLine: 2,
+              comments: 2,
+              marker: '//',
+              text: '// one\n// two',
+            },
+          ],
+        },
+      ],
+      ['empty.ts', { comments: 0, lines: 0, blocks: [] }],
+    ]),
+  );
+  assert.equal(report.scannedFiles, 2);
+  assert.equal(report.filesWithComments, 1);
+  assert.equal(report.scannerComments, 2);
+  assert.equal(report.logicalBlocks, 1);
+  assert.deepEqual(
+    report.files.map(({ path, logicalBlocks }) => ({ path, logicalBlocks })),
+    [{ path: 'example.ts', logicalBlocks: 1 }],
+  );
 });
 
 void test('Python string prefixes keep embedded hashes inside the string', () => {
