@@ -36,7 +36,7 @@ import {
   prepareWalletProfile,
   waitForWalletBeforeQuit,
 } from './wallet/lifecycle';
-import { windowChrome } from './window-chrome';
+import { dockIconFile, windowChrome } from './window-chrome';
 import { registerDesktopX402 } from './x402-host';
 
 function createProbeWindow(startup = false) {
@@ -254,6 +254,11 @@ function registerDesktopQuit(
   );
 }
 
+function applyDockIcon() {
+  const dockIcon = dockIconFile(process.platform, app.isPackaged);
+  if (dockIcon) app.dock?.setIcon(join(__dirname, 'renderer', dockIcon));
+}
+
 async function main() {
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
@@ -290,7 +295,7 @@ async function main() {
     }),
   );
   await app.whenReady();
-  app.dock?.setIcon(join(__dirname, 'renderer', DESKTOP.ICON_FILE));
+  applyDockIcon();
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
   const preparation = installDesktopServices(
