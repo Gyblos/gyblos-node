@@ -1,12 +1,13 @@
 const RAIL = [
   { view: UI_VIEW.CHAT, label: 'Chat', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.CHAT} /> },
   { view: UI_VIEW.MODELS, label: 'Models', icon: <SidebarIcon name={UI_VIEW.MODELS} />, shortcut: PREVIEW_SHORTCUT.MODELS },
-  { view: UI_VIEW.CONNECT, label: 'Connections', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} /> },
-  { view: UI_VIEW.PAYMENTS, label: 'Usage & payments', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
+  { view: UI_VIEW.CONNECT, label: 'API keys', icon: <Key size={18} /> },
+  { view: UI_VIEW.ACTIVITY, label: 'Usage', icon: <ChartBar size={18} /> },
+  { view: UI_VIEW.PAYMENTS, label: 'Billing', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
 ] as const;
 
 export function BuyerSidebar(props: Props) {
-  const current = props.view === UI_VIEW.ACTIVITY ? UI_VIEW.PAYMENTS : props.view;
+  const current = props.view;
   const rail = (view: View, label: string, icon: ReactNode, shortcut?: (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT]) => (
     <IconButton
       key={view}

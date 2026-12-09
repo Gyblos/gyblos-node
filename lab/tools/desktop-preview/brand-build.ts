@@ -43,6 +43,21 @@ export function transformBrand(source: string, id: string, desktop: string) {
         'utf8',
       );
   }
+  if (target === `${base}/src/ui/constants.ts`)
+    return replaceEach(source, [
+      [
+        "{ name: UI_VIEW.CONNECT, label: 'Connections' }",
+        "{ name: UI_VIEW.CONNECT, label: 'API keys' }",
+      ],
+      [
+        "{ name: UI_VIEW.ACTIVITY, label: 'Usage & payments' }",
+        "{ name: UI_VIEW.ACTIVITY, label: 'Usage' }",
+      ],
+      [
+        "{ name: UI_VIEW.PAYMENTS, label: 'Usage & payments' }",
+        "{ name: UI_VIEW.PAYMENTS, label: 'Billing' }",
+      ],
+    ]);
   if (target === `${base}/src/ui/NetworkCatalog.tsx`) {
     const start = source.indexOf('export function NetworkCatalogPanel(');
     if (start < 0) throw new Error('Missing network catalog view hook');
@@ -87,7 +102,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const start = source.indexOf('export function BuyerSidebar(');
     if (start < 0) throw new Error('Missing sidebar review hook');
     return (
-      "import { PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut } from './PreviewKit';\nimport type { ReactNode } from 'react';\n" +
+      "import { ChartBar, Key } from '@phosphor-icons/react';\nimport { PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut } from './PreviewKit';\nimport type { ReactNode } from 'react';\n" +
       source.slice(0, start) +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),
