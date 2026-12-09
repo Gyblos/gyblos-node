@@ -173,6 +173,11 @@ export const CHAT_STORAGE_STATE = {
 export type ChatArchiveState =
   (typeof CHAT_STORAGE_STATE)[keyof typeof CHAT_STORAGE_STATE];
 
+export const SECRET_CLIPBOARD = {
+  CLEAR_AFTER_MS: 30_000,
+  RELEASE_CHANNEL: 'desktop:secret-clipboard-release',
+} as const;
+
 export const DESKTOP_UPDATE = {
   CHANNEL: 'desktop:update',
   STATUS: 'status',

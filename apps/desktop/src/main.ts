@@ -11,7 +11,12 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
-import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
+import {
+  DESKTOP,
+  PROBE_STATUS,
+  SECRET_CLIPBOARD,
+  STARTUP_WINDOW,
+} from './constants';
 import { networkFailure } from './network/diagnostics';
 import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
 import { networkSelector } from './network/session';
@@ -22,6 +27,7 @@ import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
 import { registerDesktopPromo } from './promo-host';
 import { registerDesktopRecovery } from './recovery/host';
+import { releaseClipboardSecret } from './secret-clipboard-electron';
 import { cleanupDesktopSession } from './session-cleanup';
 import { armSmokeWatchdog } from './smoke-watchdog';
 import { registerStartupProgress } from './startup-progress-host';
@@ -156,6 +162,14 @@ function installDesktopServices(
     sink,
   );
   services.wallet = wallet;
+  ipcMain.handle(SECRET_CLIPBOARD.RELEASE_CHANNEL, (event) => {
+    if (
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame
+    )
+      return false;
+    return releaseClipboardSecret().then(() => true);
+  });
   if (!smoke) {
     const profile = app.getPath('userData');
     const resolveOffer = registerNetworkCatalog(window, signal, network);

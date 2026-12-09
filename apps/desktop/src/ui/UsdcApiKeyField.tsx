@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { USDC_API_ACTION } from '../usdc-api-model';
 import { BUTTON_VARIANT } from './constants';
 import { FormInput } from './Form';
+import { releaseSecretClipboard } from './secret-clipboard-client';
 import { Button } from './UI';
 import type { useUsdcApiKeys } from './useUsdcApiKeys';
 
@@ -84,6 +85,10 @@ export function UsdcApiKeyField({
     }
   };
   const visible = available && showing;
+  useEffect(() => {
+    if (!visible) void releaseSecretClipboard();
+    return () => void releaseSecretClipboard();
+  }, [visible]);
   return (
     <div className="ui-field">
       <label htmlFor="usdc-tool-key">API key</label>

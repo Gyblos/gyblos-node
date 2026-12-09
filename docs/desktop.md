@@ -375,7 +375,12 @@ background polling.
   or reports the key. The renderer keeps the key only while it is shown and
   drops it on **Hide** or close. **Copy** sends the shown key back to a second
   action-only host call, which writes it to the clipboard only if it equals the
-  wallet's key, because the renderer has no clipboard permission.
+  wallet's key, because the renderer has no clipboard permission. The same host
+  path copies API key secrets. Both secret copies carry the system formats that
+  keep them out of Clipboard History and Cloud Clipboard on Windows, and the
+  host clears the clipboard 30 seconds later and when the reveal closes, only
+  while it still holds the copied secret. Public address and URL copies are
+  ordinary clipboard writes.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 

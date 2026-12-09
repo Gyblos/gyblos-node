@@ -28,6 +28,7 @@ import { registerFunding } from './funding/host';
 import { payerSync } from './payer-sync';
 import { DESKTOP_RECOVERY } from './recovery/constants';
 import { RecoveryPayerError } from './recovery/errors';
+import { writeClipboardSecret } from './secret-clipboard-electron';
 import { createUsdcApiHandlers } from './usdc-api-handlers';
 import { USDC_API } from './usdc-api-model';
 import { X402Budget } from './x402-budget';
@@ -346,7 +347,8 @@ export function registerDesktopX402(
   const apiKeys = createUsdcApiHandlers(
     client,
     owner,
-    (text) => clipboard.writeText(text),
+    (text, secret) =>
+      secret ? writeClipboardSecret(text) : clipboard.writeText(text),
     {
       home: homedir(),
       environment,
