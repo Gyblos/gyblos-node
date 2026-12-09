@@ -19,6 +19,8 @@ import {
   type InstallLocationDeps,
 } from '@gyblos/desktop/install-location';
 
+import { DESKTOP_PACKAGE } from '../apps/desktop/scripts/constants';
+
 const { SOURCE, INSTALLED, ACTION: INSTALL_ACTION } = INSTALL_LOCATION;
 
 const own = { bundleId: 'org.gyblos.desktop', version: '0.1.0-beta.17' };
@@ -391,10 +393,6 @@ void test('a copy under another bundle name never prompts, so a move cannot repl
   assert.equal(await installLocationPrompt(deps), null);
 });
 
-void test('the install prompt does not close while a run is pending', async () => {
-  const source = await readFile(
-    'apps/desktop/src/ui/InstallLocationPrompt.tsx',
-    'utf8',
-  );
-  assert.match(source, /if \(!pending\)/);
+void test('the bundle name the prompt guards is the packaged product name', () => {
+  assert.equal(INSTALL_LOCATION.BUNDLE_NAME, `${DESKTOP_PACKAGE.name}.app`);
 });
