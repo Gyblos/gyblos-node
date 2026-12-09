@@ -36,7 +36,7 @@ import {
   prepareWalletProfile,
   waitForWalletBeforeQuit,
 } from './wallet/lifecycle';
-import { windowChrome } from './window-chrome';
+import { dockIconFile, windowChrome } from './window-chrome';
 import { registerDesktopX402 } from './x402-host';
 
 function createProbeWindow(startup = false) {
@@ -290,7 +290,8 @@ async function main() {
     }),
   );
   await app.whenReady();
-  app.dock?.setIcon(join(__dirname, 'renderer', DESKTOP.ICON_FILE));
+  const dockIcon = dockIconFile(process.platform, app.isPackaged);
+  if (dockIcon) app.dock?.setIcon(join(__dirname, 'renderer', dockIcon));
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
   const preparation = installDesktopServices(
