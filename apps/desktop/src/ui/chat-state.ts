@@ -224,6 +224,13 @@ export function restoredPaidDraft(session: ChatSession) {
     : session.draft;
 }
 
+export function messageStreaming({
+  text,
+  state,
+}: Pick<ChatMessage, 'text' | 'state'>) {
+  return state === MESSAGE_STATE.PENDING && !!text;
+}
+
 export function endActivity({ activity }: ChatMessage, now: () => number) {
   return activity ? { activity: { ...activity, ended: now() } } : {};
 }
