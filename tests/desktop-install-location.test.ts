@@ -1,0 +1,267 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { INSTALL_LOCATION } from '@gyblos/desktop/constants';
+import {
+  applicationsPromptAction,
+  applicationsPromptCopy,
+  compareVersions,
+  INSTALL_LOCATION_COPY,
+  installedCopyState,
+  installLocationPrompt,
+  installSource,
+  parseInstallPrompt,
+  parseInstallRun,
+  runInstallLocation,
+  type InstallLocationDeps,
+} from '@gyblos/desktop/install-location';
+
+const { SOURCE, INSTALLED, ACTION: INSTALL_ACTION } = INSTALL_LOCATION;
+
+const own = { bundleId: 'org.gyblos.desktop', version: '0.1.0-beta.17' };
+const sameBundle = (version: string | null, running = false) => ({
+  bundleId: 'org.gyblos.desktop',
+  version,
+  running,
+});
+
+void test('a launched copy is classified by where macOS runs it', () => {
+  assert.equal(installSource('/Applications/Gyblos.app'), SOURCE.APPLICATIONS);
+  assert.equal(installSource('/Volumes/Gyblos/Gyblos.app'), SOURCE.DISK_IMAGE);
+  assert.equal(
+    installSource(
+      '/private/var/folders/q1/T/AppTranslocation/8F2C/d/Gyblos.app',
+    ),
+    SOURCE.TRANSLOCATED,
+  );
+  assert.equal(
+    installSource('/Users/example/Downloads/Gyblos.app'),
+    SOURCE.OTHER,
+  );
+  assert.equal(
+    installSource('/Users/example/Applications/Gyblos.app'),
+    SOURCE.OTHER,
+  );
+});
+
+void test('versions compare by number and by beta order, and unreadable text is refused', () => {
+  assert.equal(compareVersions('0.1.0', '0.1.0'), 0);
+  assert.ok((compareVersions('0.1.0-beta.16', '0.1.0-beta.17') ?? 0) < 0);
+  assert.ok((compareVersions('0.1.0-beta.17', '0.1.0') ?? 0) < 0);
+  assert.ok((compareVersions('0.2.0', '0.1.9') ?? 0) > 0);
+  assert.equal(compareVersions('later', '0.1.0'), null);
+  assert.equal(compareVersions('0.1', '0.1.0'), null);
+});
+
+void test('the state of the copy in Applications is fail-closed for an unknown bundle or version', () => {
+  assert.equal(installedCopyState(null, own), INSTALLED.NONE);
+  assert.equal(
+    installedCopyState(sameBundle('0.1.0-beta.16'), own),
+    INSTALLED.OLDER,
+  );
+  assert.equal(
+    installedCopyState(sameBundle('0.1.0-beta.16', true), own),
+    INSTALLED.RUNNING_OLDER,
+  );
+  assert.equal(
+    installedCopyState(sameBundle('0.1.0-beta.17'), own),
+    INSTALLED.CURRENT,
+  );
+  assert.equal(
+    installedCopyState(sameBundle('0.2.0', true), own),
+    INSTALLED.RUNNING,
+  );
+  assert.equal(installedCopyState(sameBundle(null), own), null);
+  assert.equal(
+    installedCopyState(
+      { bundleId: 'com.other.app', version: '9.9.9', running: false },
+      own,
+    ),
+    null,
+  );
+});
+
+void test('a copy launched from outside Applications moves only when Applications has no copy or an older one that is not running', () => {
+  for (const source of [SOURCE.DISK_IMAGE, SOURCE.TRANSLOCATED, SOURCE.OTHER]) {
+    assert.equal(
+      applicationsPromptAction(source, INSTALLED.NONE),
+      INSTALL_ACTION.MOVE,
+    );
+    assert.equal(
+      applicationsPromptAction(source, INSTALLED.OLDER),
+      INSTALL_ACTION.MOVE,
+    );
+    assert.equal(
+      applicationsPromptAction(source, INSTALLED.CURRENT),
+      INSTALL_ACTION.OPEN_INSTALLED,
+    );
+    assert.equal(
+      applicationsPromptAction(source, INSTALLED.RUNNING),
+      INSTALL_ACTION.OPEN_INSTALLED,
+    );
+    assert.equal(
+      applicationsPromptAction(source, INSTALLED.RUNNING_OLDER),
+      INSTALL_ACTION.QUIT_OLDER_FIRST,
+    );
+  }
+});
+
+void test('a copy already in Applications never prompts', () => {
+  for (const installed of Object.values(INSTALLED))
+    assert.equal(
+      applicationsPromptAction(SOURCE.APPLICATIONS, installed),
+      INSTALL_ACTION.NONE,
+    );
+  assert.equal(
+    applicationsPromptCopy(SOURCE.APPLICATIONS, INSTALLED.NONE),
+    null,
+  );
+});
+
+void test('the move copy says what happens and keeps the Dock note', () => {
+  const copy = applicationsPromptCopy(SOURCE.DISK_IMAGE, INSTALLED.NONE);
+  assert.ok(copy);
+  assert.equal(copy.title, 'Move Gyblos to Applications?');
+  assert.equal(copy.confirm, 'Move to Applications');
+  assert.match(copy.description, /disk image/);
+  assert.match(
+    copy.description,
+    /If the move works, Gyblos reopens from Applications\./,
+  );
+  assert.match(copy.description, /drag the copy in Applications onto the Dock/);
+  assert.doesNotMatch(copy.description, /Trash/);
+  const older = applicationsPromptCopy(SOURCE.TRANSLOCATED, INSTALLED.OLDER);
+  assert.ok(older);
+  assert.match(
+    older.description,
+    /the older copy in Applications goes to the Trash/,
+  );
+});
+
+void test('the current, running and older-running copies never move over the Applications copy', () => {
+  const current = applicationsPromptCopy(SOURCE.DISK_IMAGE, INSTALLED.CURRENT);
+  const running = applicationsPromptCopy(SOURCE.DISK_IMAGE, INSTALLED.RUNNING);
+  const olderRunning = applicationsPromptCopy(
+    SOURCE.DISK_IMAGE,
+    INSTALLED.RUNNING_OLDER,
+  );
+  assert.ok(current && running && olderRunning);
+  assert.equal(current.title, 'Gyblos is already in Applications');
+  assert.equal(current.confirm, 'Open Applications copy');
+  assert.equal(running.title, 'Gyblos is already open from Applications');
+  assert.equal(olderRunning.title, 'Quit the older Gyblos first');
+  assert.equal(olderRunning.confirm, 'Got it');
+  assert.match(olderRunning.description, /Quit it, then open this copy again/);
+  assert.doesNotMatch(
+    olderRunning.description,
+    /Trash|Switch to its window|Open the/,
+  );
+  assert.equal(INSTALL_LOCATION_COPY.MOVE_FAILED.length > 0, true);
+});
+
+void test('the renderer accepts only a prompt or run action the host defines', () => {
+  const prompt = {
+    title: 'Move Gyblos to Applications?',
+    description: 'Gyblos is running from its disk image.',
+    confirm: 'Move to Applications',
+    action: INSTALL_ACTION.MOVE,
+  };
+  assert.deepEqual(parseInstallPrompt(prompt), prompt);
+  assert.equal(
+    parseInstallPrompt({ ...prompt, action: 'delete-everything' }),
+    null,
+  );
+  assert.equal(parseInstallPrompt({ ...prompt, title: 42 }), null);
+  assert.equal(parseInstallPrompt(null), null);
+  assert.equal(
+    parseInstallRun(INSTALL_ACTION.OPEN_INSTALLED),
+    INSTALL_ACTION.OPEN_INSTALLED,
+  );
+  assert.equal(parseInstallRun('rm -rf /'), null);
+});
+
+function fakeDeps(overrides: Partial<InstallLocationDeps> = {}): {
+  deps: InstallLocationDeps;
+  calls: string[];
+} {
+  const calls: string[] = [];
+  const deps: InstallLocationDeps = {
+    bundlePath: () => '/Volumes/Gyblos/Gyblos.app',
+    applicationsCopy: async () => null,
+    ownIdentity: async () => own,
+    moveToApplications: (handler) => {
+      calls.push(
+        'move:' +
+          String(handler('exists')) +
+          '/' +
+          String(handler('existsAndRunning')),
+      );
+      return true;
+    },
+    openApplications: async () => {
+      calls.push('open');
+      return true;
+    },
+    ...overrides,
+  };
+  return { deps, calls };
+}
+
+void test('the service offers a move for a disk-image launch with no copy in Applications', async () => {
+  const { deps } = fakeDeps();
+  const prompt = await installLocationPrompt(deps);
+  assert.ok(prompt);
+  assert.equal(prompt.action, INSTALL_ACTION.MOVE);
+  assert.equal(prompt.title, 'Move Gyblos to Applications?');
+});
+
+void test('the service shows no prompt when not packaged, launched from Applications, or when the copy cannot be read', async () => {
+  assert.equal(
+    await installLocationPrompt(fakeDeps({ bundlePath: () => null }).deps),
+    null,
+  );
+  assert.equal(
+    await installLocationPrompt(
+      fakeDeps({ bundlePath: () => '/Applications/Gyblos.app' }).deps,
+    ),
+    null,
+  );
+  assert.equal(
+    await installLocationPrompt(
+      fakeDeps({ applicationsCopy: async () => sameBundle(null) }).deps,
+    ),
+    null,
+  );
+});
+
+void test('a move runs only when the host still sees the same action, and refuses a running copy', async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runInstallLocation(deps, INSTALL_ACTION.MOVE), true);
+  assert.deepEqual(calls, ['move:true/false']);
+  assert.equal(
+    await runInstallLocation(deps, INSTALL_ACTION.OPEN_INSTALLED),
+    false,
+  );
+});
+
+void test('opening the Applications copy and the quit-first state are the only other actions', async () => {
+  const current = fakeDeps({
+    applicationsCopy: async () => sameBundle('0.1.0-beta.17', true),
+  });
+  assert.equal(
+    await runInstallLocation(current.deps, INSTALL_ACTION.OPEN_INSTALLED),
+    true,
+  );
+  assert.deepEqual(current.calls, ['open']);
+  const olderRunning = fakeDeps({
+    applicationsCopy: async () => sameBundle('0.1.0-beta.16', true),
+  });
+  assert.equal(
+    await runInstallLocation(
+      olderRunning.deps,
+      INSTALL_ACTION.QUIT_OLDER_FIRST,
+    ),
+    true,
+  );
+  assert.deepEqual(olderRunning.calls, []);
+});

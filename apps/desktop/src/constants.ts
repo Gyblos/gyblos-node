@@ -184,3 +184,32 @@ export const DESKTOP_UPDATE = {
   MAX_BYTES: 262144,
   MAX_VERSION: 128,
 } as const;
+
+export const INSTALL_LOCATION = {
+  PROMPT_CHANNEL: 'desktop:install-location:prompt',
+  RUN_CHANNEL: 'desktop:install-location:run',
+  APPLICATIONS_BUNDLE: '/Applications/Gyblos.app',
+  APPLICATIONS_EXECUTABLE: '/Applications/Gyblos.app/Contents/MacOS/Gyblos',
+  PLUTIL: '/usr/bin/plutil',
+  PS: '/bin/ps',
+  COMMAND_TIMEOUT_MS: 2000,
+  SOURCE: {
+    APPLICATIONS: 'applications',
+    DISK_IMAGE: 'disk-image',
+    TRANSLOCATED: 'translocated',
+    OTHER: 'other',
+  },
+  INSTALLED: {
+    NONE: 'none',
+    OLDER: 'older',
+    CURRENT: 'current',
+    RUNNING: 'running',
+    RUNNING_OLDER: 'running-older',
+  },
+  ACTION: {
+    NONE: 'none',
+    MOVE: 'move',
+    OPEN_INSTALLED: 'open-installed',
+    QUIT_OLDER_FIRST: 'quit-older-first',
+  },
+} as const;

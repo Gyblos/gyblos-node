@@ -11,9 +11,11 @@ import {
   DESKTOP,
   DESKTOP_UPDATE,
   DESKTOP_VERSION,
+  INSTALL_LOCATION,
   STARTUP_PROGRESS,
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
+import { parseInstallPrompt } from './install-location';
 import { parseDesktopNetwork } from './network-model';
 import { DESKTOP_NETWORK } from './network/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
@@ -232,4 +234,12 @@ contextBridge.exposeInMainWorld('desktopWallet', {
 
 contextBridge.exposeInMainWorld('desktopUpdate', {
   run: (action: unknown) => ipcRenderer.invoke(DESKTOP_UPDATE.CHANNEL, action),
+});
+contextBridge.exposeInMainWorld('desktopInstall', {
+  prompt: async () =>
+    parseInstallPrompt(
+      await ipcRenderer.invoke(INSTALL_LOCATION.PROMPT_CHANNEL),
+    ),
+  run: async (action: unknown) =>
+    (await ipcRenderer.invoke(INSTALL_LOCATION.RUN_CHANNEL, action)) === true,
 });
