@@ -260,9 +260,14 @@ also offers **Show private key**, which is optional.
 ## Updates [#updates]
 
 The app checks for updates when it starts and every five minutes while it stays open. When the latest
-release is newer than your app and includes a build for your system, the status bar shows **Update to**. Open it and choose **Open download page** to see the release on GitHub; the app
-never downloads or installs anything by itself. The check sends no identity or chat content. To turn it
-off, see [Data and privacy](/en/reference/data-and-privacy#update-checks).
+release is newer than your app and includes a build for your system, the status bar shows **Update to**.
+Press it: the app downloads the update in a small window with a progress bar. Nothing is installed until
+you press **Restart app**, which closes Gyblos, replaces it in Applications and opens the new version.
+Your chats, API keys and wallet stay on this computer. Before it replaces anything, the app checks the
+download against the release's checksum and Gyblos's signature. On a Mac with Apple silicon, Gyblos must
+run from Applications; if it cannot replace itself, the window says what to do. Other systems open the
+release page on GitHub for now. The check sends no identity or chat content. To turn it off, see
+[Data and privacy](/en/reference/data-and-privacy#update-checks).
 
 ## Where the app keeps your data [#data]
 
