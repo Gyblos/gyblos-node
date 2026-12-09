@@ -2,7 +2,6 @@
 // File pickers belong to the host; renderer startup never chooses or exports a wallet.
 import {
   app,
-  clipboard,
   dialog,
   ipcMain,
   safeStorage,
@@ -13,7 +12,7 @@ import {
 import type { HomeEnvironment } from '@gyblos/config/home';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import { writeClipboardSecret } from '../secret-clipboard-electron';
+import { writeClipboardText } from '../secret-clipboard-electron';
 import {
   BACKUP_FLOW,
   BACKUP_LOCATION_ACTION,
@@ -177,8 +176,7 @@ export function registerDesktopWallet(
       mainFrame: () => window.webContents.mainFrame,
       destroyed: () => window.isDestroyed(),
     },
-    (text, secret) =>
-      secret ? writeClipboardSecret(text) : clipboard.writeText(text),
+    writeClipboardText,
     hostActions(window, signal, location),
   );
   ipcMain.handle(WALLET.CHANNEL, (event, ...args: unknown[]) =>

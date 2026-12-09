@@ -13,6 +13,16 @@ export type SecretClipboardClock = {
   cancel(handle: unknown): void;
 };
 
+export function secretClipboardItem(text: string) {
+  const data: Record<string, string | Uint8Array<ArrayBuffer>> = {
+    'text/plain': text,
+  };
+  for (const format of SECRET_CLIPBOARD.WINDOWS_FORMATS)
+    data[`electron application/osclipboard;format="${format}"`] =
+      new Uint8Array(SECRET_CLIPBOARD.ZERO_DWORD_BYTES);
+  return data;
+}
+
 function digest(text: string) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
@@ -24,11 +34,14 @@ export function createSecretClipboard(
 ) {
   let owned: string | null = null;
   let timer: unknown = null;
+  let generation = 0;
+  let pending: Promise<unknown> = Promise.resolve();
   function stop() {
     if (timer !== null) clock.cancel(timer);
     timer = null;
   }
   async function release() {
+    await pending;
     stop();
     const expected = owned;
     owned = null;
@@ -37,23 +50,27 @@ export function createSecretClipboard(
     if (current !== null && digest(current) === expected) port.clear();
   }
   return {
-    async write(text: string) {
+    write(text: string) {
+      const current = ++generation;
       const expected = digest(text);
-      stop();
-      owned = expected;
-      timer = clock.set(() => {
-        void release();
-      }, clearAfterMs);
-      try {
-        await port.write(text);
-      } catch {
-        if (owned === expected) {
-          owned = null;
-          stop();
-        }
-        return false;
-      }
-      return true;
+      const task = pending.then(async () => {
+        const written = await port.write(text).then(
+          () => true,
+          () => false,
+        );
+        if (!written || current !== generation) return written;
+        owned = expected;
+        stop();
+        timer = clock.set(() => {
+          void release();
+        }, clearAfterMs);
+        return true;
+      });
+      pending = task.then(
+        () => undefined,
+        () => undefined,
+      );
+      return task;
     },
     release,
   };

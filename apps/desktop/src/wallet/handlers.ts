@@ -41,7 +41,7 @@ interface WalletHostActions {
 export function createWalletHandlers(
   session: WalletHandlerSession | null,
   window: WalletWindow,
-  writeText: (text: string, secret?: boolean) => void,
+  writeText: (text: string, secret: boolean) => void,
   host: WalletHostActions,
 ) {
   function accepts(

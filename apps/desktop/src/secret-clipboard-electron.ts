@@ -1,26 +1,18 @@
 import { clipboard, ClipboardItem } from 'electron';
 
-import { SECRET_CLIPBOARD } from './constants';
-import { createSecretClipboard } from './secret-clipboard';
+import { createSecretClipboard, secretClipboardItem } from './secret-clipboard';
 
-const WINDOWS_HISTORY_FORMATS = [
-  'CanIncludeInClipboardHistory',
-  'CanUploadToCloudClipboard',
-  'ExcludeClipboardContentFromMonitorProcessing',
-] as const;
-
-function concealedText(text: string) {
-  const excluded = new Blob([new Uint8Array(4)]);
-  const types: Record<string, string | Blob> = { 'text/plain': text };
-  for (const format of WINDOWS_HISTORY_FORMATS)
-    types[`electron application/osclipboard;format="${format}"`] = excluded;
+function windowsItem(text: string) {
+  const types: Record<string, string | Blob> = {};
+  for (const [mime, value] of Object.entries(secretClipboardItem(text)))
+    types[mime] = typeof value === 'string' ? value : new Blob([value]);
   return new ClipboardItem(types);
 }
 
 async function writeSecretText(text: string) {
   if (process.platform !== 'win32') return clipboard.writeText(text);
   try {
-    await clipboard.write([concealedText(text)]);
+    await clipboard.write([windowsItem(text)]);
   } catch {
     await clipboard.writeText(text);
   }
@@ -40,6 +32,10 @@ const secretClipboard = createSecretClipboard(
 
 export function writeClipboardSecret(text: string) {
   return secretClipboard.write(text);
+}
+
+export function writeClipboardText(text: string, secret: boolean) {
+  return secret ? writeClipboardSecret(text) : clipboard.writeText(text);
 }
 
 export function releaseClipboardSecret() {

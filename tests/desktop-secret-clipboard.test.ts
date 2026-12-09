@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { createSecretClipboard } from '@gyblos/desktop/secret-clipboard';
+import {
+  createSecretClipboard,
+  secretClipboardItem,
+} from '@gyblos/desktop/secret-clipboard';
 import { createUsdcApiHandlers } from '@gyblos/desktop/usdc-api-handlers';
 import {
   parseUsdcApiState,
@@ -224,4 +227,105 @@ void test('an API key copy is a secret while the URL and example copies are not'
     host.close();
     await keys.close();
   }
+});
+
+void test('a release that arrives while the secret write is landing still clears it', async () => {
+  const state = {
+    text: '',
+    clears: 0,
+    timers: new Map<number, () => void>(),
+    handles: 0,
+  };
+  let land = () => {};
+  const clipboard = createSecretClipboard(
+    {
+      write: (text) =>
+        new Promise<void>((resolve) => {
+          land = () => {
+            state.text = text;
+            resolve();
+          };
+        }),
+      readText: async () => state.text,
+      clear: () => {
+        state.clears++;
+        state.text = '';
+      },
+    },
+    {
+      set(callback) {
+        const handle = ++state.handles;
+        state.timers.set(handle, callback);
+        return handle;
+      },
+      cancel(handle) {
+        state.timers.delete(handle as number);
+      },
+    },
+  );
+  const writing = clipboard.write(SECRET);
+  const releasing = clipboard.release();
+  await delay(0);
+  land();
+  assert.equal(await writing, true);
+  await releasing;
+  assert.equal(state.clears, 1);
+  assert.equal(state.text, '');
+});
+
+void test('a failed secret write keeps the timer of the secret already on the clipboard', async () => {
+  const state = {
+    text: '',
+    clears: 0,
+    timers: new Map<number, () => void>(),
+    handles: 0,
+    fail: false,
+  };
+  const clipboard = createSecretClipboard(
+    {
+      write: async (text) => {
+        if (state.fail) throw new Error('clipboard unavailable');
+        state.text = text;
+      },
+      readText: async () => state.text,
+      clear: () => {
+        state.clears++;
+        state.text = '';
+      },
+    },
+    {
+      set(callback) {
+        const handle = ++state.handles;
+        state.timers.set(handle, callback);
+        return handle;
+      },
+      cancel(handle) {
+        state.timers.delete(handle as number);
+      },
+    },
+  );
+  assert.equal(await clipboard.write(SECRET), true);
+  state.fail = true;
+  assert.equal(await clipboard.write('synthetic-second-secret'), false);
+  assert.equal(state.timers.size, 1);
+  for (const [handle, callback] of [...state.timers]) {
+    state.timers.delete(handle);
+    callback();
+  }
+  await delay(0);
+  assert.equal(state.clears, 1);
+  assert.equal(state.text, '');
+});
+
+void test('the Windows item carries the plain text plus three excluded DWORD formats', () => {
+  const item = secretClipboardItem(SECRET);
+  assert.equal(item['text/plain'], SECRET);
+  const formats = Object.keys(item).filter((type) => type !== 'text/plain');
+  assert.deepEqual(formats, [
+    'electron application/osclipboard;format="CanIncludeInClipboardHistory"',
+    'electron application/osclipboard;format="CanUploadToCloudClipboard"',
+    'electron application/osclipboard;format="ExcludeClipboardContentFromMonitorProcessing"',
+  ]);
+  for (const format of formats)
+    assert.deepEqual(item[format], new Uint8Array(4));
 });

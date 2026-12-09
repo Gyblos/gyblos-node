@@ -86,7 +86,7 @@ export function UsdcApiKeyField({
   };
   const visible = available && showing;
   useEffect(() => {
-    if (!visible) void releaseSecretClipboard();
+    if (!visible) return;
     return () => void releaseSecretClipboard();
   }, [visible]);
   return (

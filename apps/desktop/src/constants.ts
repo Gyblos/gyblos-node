@@ -176,6 +176,12 @@ export type ChatArchiveState =
 export const SECRET_CLIPBOARD = {
   CLEAR_AFTER_MS: 30_000,
   RELEASE_CHANNEL: 'desktop:secret-clipboard-release',
+  WINDOWS_FORMATS: [
+    'CanIncludeInClipboardHistory',
+    'CanUploadToCloudClipboard',
+    'ExcludeClipboardContentFromMonitorProcessing',
+  ],
+  ZERO_DWORD_BYTES: 4,
 } as const;
 
 export const DESKTOP_UPDATE = {
