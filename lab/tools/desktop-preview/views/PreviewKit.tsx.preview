@@ -402,7 +402,6 @@ export function PreviewKitShowcase() {
       </Panel>
       <Panel title="Status bar">
         <div className="pk-row">
-          <PreviewUpdateControl newer={null} pinned={null} open={() => {}} />
           <PreviewUpdateButton version="0.2.0" onClick={() => {}} />
           <PreviewCopyButton label="Copy example" onCopy={() => true} />
         </div>
@@ -677,8 +676,7 @@ function PreviewUpdateDialog({
   );
 }
 type PreviewFooterState = Exclude<(typeof PREVIEW_FOOTER)[keyof typeof PREVIEW_FOOTER], typeof PREVIEW_FOOTER.QUERY>;
-const FOOTER_STATES: readonly PreviewFooterState[] = [PREVIEW_FOOTER.IDLE, PREVIEW_FOOTER.CHECKING, PREVIEW_FOOTER.CURRENT, PREVIEW_FOOTER.AVAILABLE, PREVIEW_FOOTER.DOWNLOADING, PREVIEW_FOOTER.READY, PREVIEW_FOOTER.FAILED];
-const UPDATE_FOOTER_STATES: readonly PreviewFooterState[] = [PREVIEW_FOOTER.AVAILABLE, PREVIEW_FOOTER.DOWNLOADING, PREVIEW_FOOTER.READY, PREVIEW_FOOTER.FAILED];
+const FOOTER_STATES: readonly PreviewFooterState[] = [PREVIEW_FOOTER.AVAILABLE, PREVIEW_FOOTER.DOWNLOADING, PREVIEW_FOOTER.READY, PREVIEW_FOOTER.FAILED];
 function previewFooterState(): PreviewFooterState | null {
   const value = new URLSearchParams(location.search).get(PREVIEW_FOOTER.QUERY);
   return FOOTER_STATES.find((state) => state === value) ?? null;
@@ -719,26 +717,15 @@ export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: 
     </span>
   );
 }
+/** Option c: no idle check icon. The footer shows only "Update to <version>" when a newer version exists. */
 export function PreviewUpdateControl({ newer, pinned, open, download }: { newer: string | null; pinned: PreviewFooterState | null; open(): void; download: PreviewDownload }) {
-  const [check, setCheck] = useState<PreviewFooterState>(PREVIEW_FOOTER.IDLE);
-  useEffect(() => {
-    if (check !== PREVIEW_FOOTER.CHECKING) return;
-    const timer = setTimeout(() => setCheck(newer ? PREVIEW_FOOTER.IDLE : PREVIEW_FOOTER.CURRENT), PREVIEW.updateCheckMs);
-    return () => clearTimeout(timer);
-  }, [check, newer]);
-  useEffect(() => {
-    if (check !== PREVIEW_FOOTER.CURRENT) return;
-    const timer = setTimeout(() => setCheck(PREVIEW_FOOTER.IDLE), PREVIEW.updateCurrentMs);
-    return () => clearTimeout(timer);
-  }, [check]);
-  const shown = pinned ?? (check === PREVIEW_FOOTER.CHECKING ? PREVIEW_FOOTER.CHECKING : newer ? PREVIEW_FOOTER.AVAILABLE : check);
   if (newer && download.phase === PREVIEW_FOOTER.DOWNLOADING)
     return <Button className="pk-update" aria-haspopup="dialog" onClick={open}>Downloading {download.percent}%</Button>;
   if (newer && download.phase === PREVIEW_FOOTER.READY)
     return <Button className="pk-update" aria-haspopup="dialog" onClick={open}>Update ready</Button>;
   if (newer && download.phase === PREVIEW_FOOTER.FAILED)
     return <Button className="pk-update" aria-haspopup="dialog" onClick={open}>Update failed</Button>;
-  if (shown === PREVIEW_FOOTER.AVAILABLE && newer)
+  if (newer && (pinned ?? PREVIEW_FOOTER.AVAILABLE) === PREVIEW_FOOTER.AVAILABLE)
     return (
       <PreviewUpdateButton
         version={newer}
@@ -748,24 +735,7 @@ export function PreviewUpdateControl({ newer, pinned, open, download }: { newer:
         }}
       />
     );
-  const checking = shown === PREVIEW_FOOTER.CHECKING;
-  return (
-    <span className="preview-update-control">
-      {shown === PREVIEW_FOOTER.CURRENT && (
-        <span className="preview-update-current" role="status">
-          <Check size={12} aria-hidden="true" />Up to date
-        </span>
-      )}
-      <IconButton
-        className="preview-update-refresh"
-        label={checking ? 'Checking for updates' : 'Check for updates'}
-        disabled={checking}
-        onClick={() => setCheck(PREVIEW_FOOTER.CHECKING)}
-      >
-        <ArrowsClockwise size={14} className={checking ? 'preview-spin' : undefined} aria-hidden="true" />
-      </IconButton>
-    </span>
-  );
+  return null;
 }
 export function PreviewApplicationsPrompt() {
   const params = new URLSearchParams(location.search);
@@ -854,7 +824,7 @@ export function PreviewStatusBar({ status, version }: { status: ReactNode; versi
     return () => window.removeEventListener(PREVIEW_EVENT.UPDATE, show);
   }, []);
   const detected = available && available !== version ? available : null;
-  const newer = detected ?? (pinned && UPDATE_FOOTER_STATES.includes(pinned) ? PREVIEW.nextVersion : null);
+  const newer = detected ?? (pinned && FOOTER_STATES.includes(pinned) ? PREVIEW.nextVersion : null);
   return (
     <>
       <footer ref={footer} className="preview-status-bar" aria-label="App status">

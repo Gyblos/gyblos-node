@@ -67,7 +67,7 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
       },
     },
   });
-  for (const name of ['preview.css', 'buttons.html', 'icon.html'])
+  for (const name of ['preview.css', 'buttons.html'])
     await copyFile(resolve(directory, name), resolve(output, name));
   const html = await readFile(resolve(output, 'index.html'), 'utf8');
   await writeFile(

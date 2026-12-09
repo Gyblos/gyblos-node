@@ -51,10 +51,6 @@ export async function checkFooterPinned(state: string) {
     }
     throw new Error(reason);
   };
-  const refresh = () =>
-    document.querySelector<HTMLButtonElement>('.preview-update-refresh');
-  const note = () =>
-    document.querySelector('.preview-update-current')?.textContent ?? '';
   const update = () =>
     Array.from(
       document.querySelectorAll<HTMLButtonElement>('button.pk-update'),
@@ -63,20 +59,7 @@ export async function checkFooterPinned(state: string) {
     Array.from(document.querySelectorAll('dialog[open]')).find((el) =>
       el.textContent?.includes('Gyblos 0.2.0'),
     );
-  if (state === 'checking') {
-    await wait(
-      () =>
-        refresh()?.getAttribute('aria-label') === 'Checking for updates' &&
-        Boolean(refresh()?.disabled),
-      'Missing checking state',
-    );
-    if (!document.querySelector('.preview-spin'))
-      throw new Error('Missing spinner');
-  } else if (state === 'current') {
-    await wait(() => note() === 'Up to date', 'Missing Up to date note');
-    if (refresh()?.getAttribute('aria-label') !== 'Check for updates')
-      throw new Error('Up to date state hides the refresh action');
-  } else if (state === 'available') {
+  if (state === 'available') {
     await wait(() => Boolean(update()), 'Missing Update to 0.2.0 button');
     if (update()?.getAttribute('aria-haspopup') !== 'dialog')
       throw new Error('Update button does not open a dialog');
@@ -96,11 +79,9 @@ export async function checkFooterPinned(state: string) {
   document.documentElement.dataset.probePassed = 'yes';
 }
 
-export async function checkFooterCheck() {
+export async function checkFooterIdle() {
   const maxAttempts = 400;
   const pollMs = 25;
-  const minRevertMs = 2400;
-  const maxRevertMs = 3600;
   const wait = async (read: () => boolean, reason: string) => {
     for (let i = 0; i < maxAttempts; i++) {
       if (read()) return;
@@ -108,35 +89,15 @@ export async function checkFooterCheck() {
     }
     throw new Error(reason);
   };
-  const refresh = () =>
-    document.querySelector<HTMLButtonElement>('.preview-update-refresh');
-  const note = () => document.querySelector('.preview-update-current');
   await wait(
-    () =>
-      refresh()?.getAttribute('aria-label') === 'Check for updates' &&
-      !refresh()?.disabled,
-    'Missing idle refresh',
+    () => Boolean(document.querySelector('footer.preview-status-bar')),
+    'Missing status bar',
   );
-  refresh()?.click();
-  await wait(
-    () =>
-      refresh()?.getAttribute('aria-label') === 'Checking for updates' &&
-      Boolean(refresh()?.disabled),
-    'Missing checking state',
-  );
-  await wait(
-    () => note()?.textContent === 'Up to date',
-    'Missing Up to date after the check',
-  );
-  const shownAt = performance.now();
-  await wait(() => !note(), 'Up to date did not return to idle');
-  const shownFor = performance.now() - shownAt;
-  if (shownFor < minRevertMs || shownFor > maxRevertMs)
-    throw new Error('Up to date lasted ' + Math.round(shownFor) + ' ms');
-  await wait(
-    () => refresh()?.getAttribute('aria-label') === 'Check for updates',
-    'Missing idle state',
-  );
+  const footer = document.querySelector('footer.preview-status-bar');
+  if (footer?.querySelector('.preview-update-refresh'))
+    throw new Error('Footer still shows an idle check icon');
+  if (footer?.querySelector('button.pk-update'))
+    throw new Error('Footer shows an update without a newer version');
   document.documentElement.dataset.probePassed = 'yes';
 }
 

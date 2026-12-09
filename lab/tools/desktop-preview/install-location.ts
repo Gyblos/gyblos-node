@@ -53,6 +53,8 @@ export function applicationsPromptAction(
   installed: InstalledCopy,
 ): InstallAction {
   if (source === SOURCE.APPLICATIONS) return INSTALL_ACTION.NONE;
+  if (installed === INSTALLED.RUNNING_OLDER)
+    return INSTALL_ACTION.QUIT_OLDER_FIRST;
   if (installed === INSTALLED.CURRENT || installed === INSTALLED.RUNNING)
     return INSTALL_ACTION.OPEN_INSTALLED;
   return INSTALL_ACTION.MOVE;
@@ -63,6 +65,17 @@ export function applicationsPromptCopy(
   installed: InstalledCopy,
 ): InstallPromptCopy | null {
   if (source === SOURCE.APPLICATIONS) return null;
+  if (
+    applicationsPromptAction(source, installed) ===
+    INSTALL_ACTION.QUIT_OLDER_FIRST
+  )
+    return {
+      title: 'Quit the older Gyblos first',
+      description:
+        'The copy in Applications is an older version and it is running. Quit it, then open this copy again to move it to Applications.',
+      confirm: 'Got it',
+      toast: 'Preview only: nothing was quit or moved.',
+    };
   if (
     applicationsPromptAction(source, installed) ===
     INSTALL_ACTION.OPEN_INSTALLED
