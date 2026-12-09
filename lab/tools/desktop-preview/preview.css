@@ -620,3 +620,6 @@ html
   > :nth-child(4) {
   text-align: right;
 }
+html .app.desktop-frame .preview-conversation-panel {
+  --seller-menu-width: 200px;
+}

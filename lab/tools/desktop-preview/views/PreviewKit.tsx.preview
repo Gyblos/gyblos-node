@@ -1482,7 +1482,7 @@ function ConversationActions({ chat, sessionId, className, header = false }: { c
   };
   return (
     <>
-      <Dropdown label={header ? 'Conversation actions' : 'Actions for ' + title} iconOnly className={className} trigger={<DotsThree size={16} weight="bold" aria-hidden="true" />}>
+      <Dropdown label={header ? 'Conversation actions' : 'Actions for ' + title} iconOnly className={className} panelClassName="preview-conversation-panel" trigger={<DotsThree size={16} weight="bold" aria-hidden="true" />}>
         {(close) => (
           <>
             {header && previewCompact() && (
