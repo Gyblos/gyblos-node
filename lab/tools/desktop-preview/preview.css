@@ -664,7 +664,13 @@ html .app.desktop-frame .pk-copy {
   }
 }
 .preview-method-address {
-  padding: 0 0 10px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 16px 14px;
+}
+.preview-method-address > .ui-icon-tile {
+  visibility: hidden;
 }
 html
   .app.desktop-frame

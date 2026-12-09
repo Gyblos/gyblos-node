@@ -72,7 +72,7 @@ void test('copy actions share one component with hover, focus and a visible Copi
   assert.doesNotMatch(kit, /setTimeout\(\(\) => setCopied\(false\), 1000\)/);
 });
 
-void test('the Usage & payments overview has one labelled wallet address row with copy', async () => {
+void test("Billing's Overview has one labelled wallet address row with copy", async () => {
   const payments = await read('views/Payments.tsx.preview');
   assert.match(payments, /label="Wallet address"/);
   assert.match(payments, /PreviewCopyButton/);
@@ -180,6 +180,15 @@ void test('the Applications prompt stays hidden without its parameter', async ()
   const result = await probe(
     { screen: 'chat' },
     'checkApplicationsPromptAbsent()',
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('the wallet address row lines up with the USDC wallet text column', async () => {
+  const result = await probe(
+    { screen: 'payments' },
+    'checkWalletAddressAligned()',
   );
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'yes');

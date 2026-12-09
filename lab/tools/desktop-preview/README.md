@@ -113,9 +113,9 @@ s. Open `review=system-status` to start with the checklist open, combined with
 
 Add `prompt=applications` to show the first-launch prompt "Move Gyblos to
 Applications?" with "Not now" and "Move to Applications". The mockup moves
-nothing. Copy actions show a visible "Copied" for 2 s, and Usage & payments has
-one "Wallet address" row with a copy action. `icon.html` is published beside the
-mockup and shows the macOS icon proposal; it is a review page only.
+nothing. Copy actions show a visible "Copied" for 2 s, and Billing's Overview
+has one "Wallet address" row with a copy action. `icon.html` is published beside
+the mockup and shows the macOS icon proposal; it is a review page only.
 
 Open `?screen=chat&review=failed-turn` for an interrupted USDC answer with a
 shared-key spending record under review, an unfinished code block and a newer

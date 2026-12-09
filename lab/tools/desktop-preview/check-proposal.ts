@@ -170,3 +170,31 @@ export function checkApplicationsPromptAbsent() {
   if (shown) throw new Error('Applications prompt shows without its parameter');
   document.documentElement.dataset.probePassed = 'yes';
 }
+
+export async function checkWalletAddressAligned() {
+  const maxAttempts = 400;
+  const pollMs = 25;
+  const elements = () => ({
+    copy: document.querySelector<HTMLElement>(
+      '.preview-method-row .preview-method-copy',
+    ),
+    address: document.querySelector<HTMLElement>('li.preview-method-address'),
+  });
+  let found = elements();
+  for (let i = 0; i < maxAttempts && !(found.copy && found.address); i++) {
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    found = elements();
+  }
+  const { copy, address } = found;
+  if (!copy || !address) throw new Error('Wallet address row is missing');
+  const field = address.lastElementChild;
+  if (!(field instanceof HTMLElement))
+    throw new Error('Wallet address row has no value field');
+  if (
+    Math.abs(
+      field.getBoundingClientRect().left - copy.getBoundingClientRect().left,
+    ) > 1
+  )
+    throw new Error('Wallet address row is not aligned with the wallet text');
+  document.documentElement.dataset.probePassed = 'yes';
+}

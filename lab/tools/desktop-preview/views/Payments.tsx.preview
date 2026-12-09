@@ -305,6 +305,7 @@ function WalletOverview({
     </li>
     {address && (
       <li className="preview-method-address">
+        <span className="ui-icon-tile" aria-hidden="true" />
         <ValueField label="Wallet address" value={address}>
           <PreviewCopyButton
             label="Copy wallet address"
