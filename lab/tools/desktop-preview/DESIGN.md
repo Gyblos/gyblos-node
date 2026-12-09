@@ -105,7 +105,9 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   hidden with fewer than 3 such offers or when not cheaper.
 - `SegmentedBar`: one bar split by source with a text legend (the legend carries
   the values for assistive technology).
-- `FilterChips`: single-choice filter with counts; one Tab stop, arrow keys move.
+- `FilterChips`: single-choice filter with optional counts; one Tab stop, arrow keys move.
+  `segmented` draws one bordered track, like the explorer range control, for time
+  ranges such as 24h / 7d / 30d / All.
 - `Tag` `pill`: Free and Paid labels in the model picker; price and seller counts
   use plain `Tag`s on the line below.
 - `Tag` and `Badge` share one size across the mockup: 20 px high, 11 px text,
