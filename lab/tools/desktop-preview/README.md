@@ -31,7 +31,7 @@ and `testnet=hidden` for the post-launch network menu without Testnet. Use
 `promo=<code>` with any code. The Testnet switch stays in the URL across
 reloads; other example changes last only until the page reloads. A copied API
 key is deliberately invalid. Connection examples can be copied from the setup
-guide on the Connections screen.
+guide on the API keys screen.
 
 The desktop app opens on the first-run wallet onboarding until the wallet backup
 is verified or explicitly skipped. The preview skips it unless `onboarding` is
