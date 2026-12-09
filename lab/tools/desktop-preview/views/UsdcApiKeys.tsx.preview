@@ -1,4 +1,4 @@
-import { CaretDown, Check, Copy, Info, Key, LinkSimple, PlugsConnected, Plus } from '@phosphor-icons/react';
+import { CaretDown, Check, Copy, GearSix, Key, LinkSimple, PlugsConnected, Plus } from '@phosphor-icons/react';
 // Buyer-owned USDC key management uses shared forms and financial facts; no wallet keys enter the view.
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -325,10 +325,10 @@ export function UsdcApiKeys({
                               </IconButton>
                             )}
                             <IconButton
-                              label={'Details for ' + item.name}
+                              label={'Manage ' + item.name}
                               onClick={() => go('detail', item.id)}
                             >
-                              <Info size={14} aria-hidden="true" />
+                              <GearSix size={14} aria-hidden="true" />
                             </IconButton>
                           </div>
                         </DataCell>
