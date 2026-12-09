@@ -1,6 +1,6 @@
 {
   // Deploying is a founder-approved manual step: docs/discovery-index.md has the ops plan.
-  //
+
   // Resources were created with founder approval on 2026-10-24 (D1 gyblos-discovery in ENAM).
   // Removing the d1_databases block and redeploying makes every route fail closed with
   // 503 DISCOVERY_UNAVAILABLE without losing data.

@@ -133,9 +133,9 @@ async function verifySignature(
       version === undefined
         ? 'cosign is not installed, so the installer signature was not checked'
         : `cosign ${UPDATE.cosignMajor} or later is needed to check the installer signature; it was not checked`;
-    if (environment[UPDATE.strictEnv] === ENVIRONMENT_SWITCH.on)
+    if (environment[UPDATE.strictEnv] !== ENVIRONMENT_SWITCH.off)
       throw new UpdateRefused(
-        `${why}, and ${UPDATE.strictEnv}=1 requires it; nothing was changed.`,
+        `${why}, and an update needs a verified Gyblos release signature; install cosign ${UPDATE.cosignMajor} or later, or set ${UPDATE.strictEnv}=0 to update without it; nothing was changed.`,
       );
     say(`${why}.\n`);
     return;
@@ -338,7 +338,7 @@ export async function updateCommand(
       `Windows keeps a running gyblos locked, so npm cannot replace it from inside gyblos. Instead, ${WINDOWS_NPM_STEPS}.`,
     );
   if (!STRICT_VALUES.includes(output.env[UPDATE.strictEnv]))
-    return fail(`${UPDATE.strictEnv} must be 0 or 1 (unset means 0).`);
+    return fail(`${UPDATE.strictEnv} must be 0 or 1 (unset means 1).`);
   const latest = await latestRelease(system.fetch);
   if (!latest)
     return fail('could not read the latest release; try again later.');

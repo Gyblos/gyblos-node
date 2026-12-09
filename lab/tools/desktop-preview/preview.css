@@ -631,6 +631,11 @@ html .app.desktop-frame .pk-copy {
 .pk-copy-feedback svg {
   margin-right: 4px;
 }
+.pk-progress {
+  width: 100%;
+  margin: 8px 0;
+  accent-color: var(--focus);
+}
 .preview-method-address {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

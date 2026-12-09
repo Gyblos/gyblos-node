@@ -270,7 +270,7 @@ export class ChatController {
       completePaidRun(session, id, done, metrics, this.activityClock),
     );
   }
-  appendBuyer(sessionId: string, id: string, text: string) {
+  appendBuyer(sessionId: string, id: string, text: string, arrivedAt?: number) {
     if (!text) return;
     this.updatePayment(sessionId, id, (session) => ({
       ...session,
@@ -284,7 +284,7 @@ export class ChatController {
                 message.activity.first === undefined && {
                   activity: {
                     ...message.activity,
-                    first: this.activityClock(),
+                    first: arrivedAt ?? this.activityClock(),
                   },
                 }),
             }
@@ -292,7 +292,8 @@ export class ChatController {
       ),
     }));
   }
-  stopBuyer(sessionId: string, id: string) {
+  stopBuyer(sessionId: string, id: string, flush?: () => void) {
+    flush?.();
     this.updatePayment(sessionId, id, (session) =>
       session.messages.at(-1)?.paymentMethod !== PAYMENT_METHOD.USDC
         ? session

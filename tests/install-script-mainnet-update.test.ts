@@ -28,11 +28,10 @@ void test('a mainnet update whose new installer pins the current release continu
       0,
     );
     serveSameRelease(install);
-    const result = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, [
-      '--network',
-      'mainnet',
-      'update',
-    ]);
+    const result = install.run(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_REQUIRE_SIGNATURE: '0' },
+      ['--network', 'mainnet', 'update'],
+    );
     assert.equal(result.status, 0, result.output);
     assert.match(result.stdout, /already pins the latest release/);
     assert.match(result.stdout, /Continuing the existing mainnet seller home/);
@@ -48,7 +47,11 @@ void test('a mainnet update on a devnet home is refused on the same-release path
     assert.equal(install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }).status, 0);
     serveSameRelease(install);
     const before = install.calls().length;
-    const result = install.run({}, ['--network', 'mainnet', 'update']);
+    const result = install.run({ GYBLOS_REQUIRE_SIGNATURE: '0' }, [
+      '--network',
+      'mainnet',
+      'update',
+    ]);
     assert.equal(result.status, 1, result.output);
     assert.match(
       result.output,
@@ -77,7 +80,10 @@ void test('a devnet update on a mainnet home is refused, keys untouched', async 
     );
     serveSameRelease(install);
     const before = install.calls().length;
-    const result = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, ['update']);
+    const result = install.run(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_REQUIRE_SIGNATURE: '0' },
+      ['update'],
+    );
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /--network mainnet/);
     assert.ok(

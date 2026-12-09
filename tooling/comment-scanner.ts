@@ -100,6 +100,10 @@ function sourceExtension(path: string): string {
   return extname(path).toLowerCase();
 }
 
+export function isPatchFile(path: string): boolean {
+  return sourceExtension(path) === '.patch';
+}
+
 export function isSourceFile(path: string): boolean {
   return SOURCE_EXTENSIONS.has(sourceExtension(path));
 }
@@ -323,7 +327,7 @@ export function commentRanges(text: string, path: string): CommentRange[] {
   const extension = sourceExtension(path);
   if (TYPESCRIPT_EXTENSIONS.has(extension))
     return typescriptCommentRanges(text, path);
-  if (extension === '.patch')
+  if (isPatchFile(path))
     return patchCommentRanges(text, (hunk) =>
       delimitedCommentRanges(hunk, PATCH_OPTIONS),
     );
@@ -369,8 +373,7 @@ export function commentRanges(text: string, path: string): CommentRange[] {
 }
 
 export function commentTexts(text: string, path: string): string[] {
-  const source =
-    sourceExtension(path) === '.patch' ? patchTargetText(text).text : text;
+  const source = isPatchFile(path) ? patchTargetText(text).text : text;
   return commentRanges(text, path).map((range) =>
     source.slice(range.start, range.end).replace(/\s+/g, ' ').trim(),
   );

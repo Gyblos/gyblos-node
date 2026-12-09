@@ -39,6 +39,7 @@ macOS y Windows preguntan una vez antes de abrir la app por primera vez. Despué
 1. Abre el `.dmg` y, en la ventana que aparece, arrastra **Gyblos** sobre el acceso directo
    **Aplicaciones**.
 2. Expulsa el disco **Gyblos** en el Finder y abre Gyblos desde **Aplicaciones**.
+   Si Gyblos pregunta si quiere moverse a Aplicaciones porque se abrió desde la imagen de disco u otra carpeta, elige **Move to Applications**; se vuelve a abrir desde ahí.
 3. macOS pregunta si seguro quieres abrir una app descargada de Internet; elige **Abrir**. Si en cambio
    dice que no puede verificar al desarrollador, elige **OK**, abre
    **Configuración del Sistema → Privacidad y seguridad**, elige **Abrir de todas formas** junto al mensaje
@@ -271,16 +272,23 @@ billetera, y Gyblos nunca te la pide.
 4. Elige **Copy** y, en Phantom o Solflare, elige **Import private key** y pégala.
 
 **Hide** o **Done** quitan la llave de la pantalla. La llave solo va al portapapeles cuando eliges
-**Copy**; copia otra cosa después de pegarla. La pantalla que cierra la primera configuración también
-ofrece **Show private key**, que es opcional.
+**Copy**, y la app la borra del portapapeles a los 30 segundos o al cerrar el diálogo, así que deja el
+diálogo abierto hasta haberla pegado. En Windows tampoco aparece en el Historial del portapapeles ni en
+Cloud Clipboard. La pantalla que cierra la primera configuración también ofrece **Show private key**,
+que es opcional.
 
 ## Actualizaciones [#actualizaciones]
 
 La app busca actualizaciones al iniciar y cada cinco minutos mientras sigue abierta. Cuando la última
 versión publicada es más nueva que tu app e incluye una compilación para tu sistema, la barra de estado
-muestra **Update to**. Abre el aviso y elige **Open download page** para ver la versión en GitHub; la app nunca
-descarga ni instala nada por su cuenta. La búsqueda no envía identidad ni contenido de chats. Para
-desactivarla, consulta [Datos y privacidad](/es/reference/data-and-privacy#búsqueda-de-actualizaciones).
+muestra **Update to**. Púlsalo: la app descarga la actualización en una ventana pequeña con barra de
+progreso. No instala nada hasta que pulses **Restart app**, que cierra Gyblos, lo reemplaza en Aplicaciones
+y abre la versión nueva. Tus chats, claves de API y wallet siguen en este equipo. Antes de reemplazar nada,
+la app comprueba la descarga con la suma de verificación de la versión y con la firma de Gyblos. En un Mac
+con Apple silicon, Gyblos debe estar en Aplicaciones; si no puede reemplazarse a sí mismo, la ventana indica
+qué hacer. Por ahora, los demás sistemas abren la página de la versión en GitHub. La búsqueda no envía
+identidad ni contenido de chats. Para desactivarla, consulta
+[Datos y privacidad](/es/reference/data-and-privacy#búsqueda-de-actualizaciones).
 
 ## Dónde guarda tus datos la app [#datos]
 

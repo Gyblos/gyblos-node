@@ -8,17 +8,34 @@ import {
 export function patchTargetText(text: string): {
   text: string;
   added: boolean[];
+  targetFiles: (number | undefined)[];
+  targetLines: (number | undefined)[];
 } {
   let inHunk = false;
+  let file = -1;
+  let targetLine = 0;
   const added: boolean[] = [];
+  const targetFiles: (number | undefined)[] = [];
+  const targetLines: (number | undefined)[] = [];
   const lines = text.split('\n').map((line) => {
-    if (line.startsWith('@@')) inHunk = true;
-    else if (line.startsWith('diff --git')) inHunk = false;
+    if (line.startsWith('diff --git')) {
+      inHunk = false;
+      file += 1;
+    }
+    if (line.startsWith('@@')) {
+      inHunk = true;
+      if (file < 0) file = 0;
+      const targetStart = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      targetLine = targetStart ? Number(targetStart[1]) : 0;
+    }
     const target = inHunk && (line.startsWith('+') || line.startsWith(' '));
     added.push(inHunk && line.startsWith('+'));
+    targetFiles.push(target ? file : undefined);
+    targetLines.push(target ? targetLine : undefined);
+    if (target) targetLine += 1;
     return target ? ' ' + line.slice(1) : ' '.repeat(line.length);
   });
-  return { text: lines.join('\n'), added };
+  return { text: lines.join('\n'), added, targetFiles, targetLines };
 }
 
 export function patchCommentRanges(

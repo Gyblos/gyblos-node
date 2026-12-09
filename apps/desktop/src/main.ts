@@ -1,17 +1,27 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  nativeTheme,
+  net,
+  protocol,
+} from 'electron';
 
 import { desktopNetworkProfile } from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
+import { registerInstallLocation } from './install-location-host';
 import { networkFailure } from './network/diagnostics';
 import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
 import { networkSelector } from './network/session';
@@ -22,6 +32,14 @@ import { probeInUtility } from './probe-host';
 import { failedProbe, type ProbeResult } from './probe-model';
 import { registerDesktopPromo } from './promo-host';
 import { registerDesktopRecovery } from './recovery/host';
+import {
+  RENDERER_PRIVILEGES,
+  RENDERER_PROTOCOL,
+  rendererRequestPath,
+  rendererUrl,
+} from './renderer-protocol';
+import { releaseClipboardSecret } from './secret-clipboard-electron';
+import { registerDesktopSecrets } from './secret-clipboard-host';
 import { cleanupDesktopSession } from './session-cleanup';
 import { armSmokeWatchdog } from './smoke-watchdog';
 import { registerStartupProgress } from './startup-progress-host';
@@ -36,7 +54,7 @@ import {
   prepareWalletProfile,
   waitForWalletBeforeQuit,
 } from './wallet/lifecycle';
-import { windowChrome } from './window-chrome';
+import { dockIconFile, windowChrome, windowPreferences } from './window-chrome';
 import { registerDesktopX402 } from './x402-host';
 
 function createProbeWindow(startup = false) {
@@ -52,13 +70,10 @@ function createProbeWindow(startup = false) {
     backgroundColor: nativeTheme.shouldUseDarkColors
       ? BRAND_COLORS.panel
       : BRAND_COLORS.panelLight,
-    webPreferences: {
-      preload: join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      webSecurity: true,
-    },
+    webPreferences: windowPreferences(
+      join(__dirname, 'preload.cjs'),
+      app.isPackaged,
+    ),
   });
   const session = window.webContents.session;
   session.setPermissionRequestHandler((_contents, _permission, callback) =>
@@ -80,9 +95,8 @@ async function loadDesktopWindows(
   preparation: Promise<unknown>,
   signal: AbortSignal,
 ) {
-  const file = join(__dirname, 'renderer', 'index.html');
   if (!loading) {
-    await window.loadFile(file, { query: { probe: '1' } });
+    await window.loadURL(`${rendererUrl()}?probe=1`);
     return;
   }
   const handoff = startupHandoff(
@@ -97,11 +111,11 @@ async function loadDesktopWindows(
     () => handoff.prepared(),
   );
   try {
-    await loading.loadFile(file, {
-      query: { [STARTUP_WINDOW.QUERY]: STARTUP_WINDOW.QUERY_VALUE },
-    });
+    await loading.loadURL(
+      `${rendererUrl()}?${STARTUP_WINDOW.QUERY}=${STARTUP_WINDOW.QUERY_VALUE}`,
+    );
     if (handoff.cancelled()) return;
-    await window.loadFile(file);
+    await window.loadURL(rendererUrl());
     await settled;
   } catch (error) {
     if (handoff.cancelled()) return;
@@ -138,6 +152,14 @@ async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
         ),
   };
 }
+function registerAppHostServices(
+  window: BrowserWindow,
+  signal: AbortSignal,
+  sink: DiagnosticSink | undefined,
+) {
+  registerDesktopVersion(window, signal);
+  registerInstallLocation(window, signal, sink);
+}
 function installDesktopServices(
   services: DesktopServices,
   window: BrowserWindow,
@@ -156,11 +178,12 @@ function installDesktopServices(
     sink,
   );
   services.wallet = wallet;
+  registerDesktopSecrets(window);
   if (!smoke) {
     const profile = app.getPath('userData');
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
-    registerDesktopVersion(window, signal);
+    registerAppHostServices(window, signal, sink);
     registerDesktopOnboarding(window, signal, profile);
     services.chats = registerChatArchive(window, profile);
     const openBuyer = (selected: SolanaNetwork) => {
@@ -246,6 +269,7 @@ function registerDesktopQuit(
           node?.close() ?? Promise.resolve(),
           chats?.close() ?? Promise.resolve(),
           x402?.close() ?? Promise.resolve(),
+          releaseClipboardSecret(),
         ]);
         await diagnostics?.close().catch(() => {});
       },
@@ -254,7 +278,34 @@ function registerDesktopQuit(
   );
 }
 
+function failProbe() {
+  process.stdout.write(`${JSON.stringify(failedProbe())}\n`);
+  app.exit(1);
+}
+
+function registerRendererScheme() {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: RENDERER_PROTOCOL.SCHEME, privileges: RENDERER_PRIVILEGES },
+  ]);
+}
+
+function applyDockIcon() {
+  const dockIcon = dockIconFile(process.platform, app.isPackaged);
+  if (dockIcon) app.dock?.setIcon(join(__dirname, 'renderer', dockIcon));
+}
+
+async function prepareRenderer(root: string) {
+  await app.whenReady();
+  protocol.handle(RENDERER_PROTOCOL.SCHEME, (request) => {
+    const path = rendererRequestPath(request.url, root);
+    return path
+      ? net.fetch(pathToFileURL(path).toString())
+      : new Response('Not found.', { status: 404 });
+  });
+}
+
 async function main() {
+  registerRendererScheme();
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
   app.setName(WALLET.APP_NAME);
@@ -271,11 +322,7 @@ async function main() {
   }
   const controller = new AbortController();
   const services = await createDesktopServices(smoke);
-  const fail = () => {
-    process.stdout.write(`${JSON.stringify(failedProbe())}\n`);
-    app.exit(1);
-  };
-  const cancelWatchdog = smoke ? armSmokeWatchdog(fail) : () => {};
+  const cancelWatchdog = smoke ? armSmokeWatchdog(failProbe) : () => {};
   registerDesktopQuit(controller, () => services);
   app.on('quit', () => {
     cancelWatchdog();
@@ -289,8 +336,8 @@ async function main() {
       process.stderr.write('Temporary desktop session cleanup failed.\n');
     }),
   );
-  await app.whenReady();
-  app.dock?.setIcon(join(__dirname, 'renderer', DESKTOP.ICON_FILE));
+  await prepareRenderer(join(__dirname, 'renderer'));
+  applyDockIcon();
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
   const preparation = installDesktopServices(
@@ -304,7 +351,7 @@ async function main() {
   app.on('second-instance', () => {
     focusExistingWindow(loading && !loading.isDestroyed() ? loading : window);
   });
-  if (smoke) window.webContents.on('render-process-gone', fail);
+  if (smoke) window.webContents.on('render-process-gone', failProbe);
   let pending: Promise<ProbeResult> | undefined;
   ipcMain.handle(DESKTOP.CHANNEL, (event) => {
     if (

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -9,8 +9,10 @@ import { remindUpdate } from '@gyblos/node-app/cli-update-reminder';
 import {
   CURRENT,
   fake,
+  KEY,
   LATEST,
   released,
+  switchCurrent,
   withHome,
 } from './support/self-update-fixture';
 
@@ -101,3 +103,51 @@ void test('the reminder asks nothing while the home does not exist yet', () =>
     assert.deepEqual(lines, []);
     assert.notEqual(CURRENT, LATEST);
   }));
+
+void test('seller update refuses an installer whose signature it cannot verify unless GYBLOS_REQUIRE_SIGNATURE=0', async () => {
+  await withHome(async (home, output) => {
+    const update = fake();
+    assert.equal(
+      await updateCommand(
+        'seller',
+        [],
+        { env: released(home), cwd: home, ...output },
+        update.system,
+      ),
+      1,
+    );
+    const error = output.err.join('');
+    assert.match(
+      error,
+      /cosign is not installed, so the installer signature was not checked/,
+    );
+    assert.match(error, /GYBLOS_REQUIRE_SIGNATURE=0/);
+    assert.deepEqual(update.runs, []);
+    assert.equal(
+      await readFile(join(home, 'seller', 'owner.json'), 'utf8'),
+      KEY,
+    );
+  });
+  await withHome(async (home, output) => {
+    const update = fake({ onRun: switchCurrent(home) });
+    assert.equal(
+      await updateCommand(
+        'seller',
+        [],
+        {
+          env: released(home, { GYBLOS_REQUIRE_SIGNATURE: '0' }),
+          cwd: home,
+          ...output,
+        },
+        update.system,
+      ),
+      0,
+      output.err.join(''),
+    );
+    assert.match(
+      output.out.join(''),
+      /cosign is not installed, so the installer signature was not checked/,
+    );
+    assert.equal(update.runs[0]!.command, 'sh');
+  });
+});

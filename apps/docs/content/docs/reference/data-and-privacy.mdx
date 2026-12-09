@@ -348,7 +348,8 @@ mainnet once mainnet is open in the explorer, devnet before that.
 ## Update checks [#update-checks]
 
 - **Desktop app:** at startup and every five minutes, it asks the GitHub API for the latest desktop
-  release. It sends no identity or chat content and never downloads or installs anything.
+  release. It sends no identity or chat content. When you press **Update**, it downloads the release archive
+  and its checksum from GitHub's release hosts, and installs only after you press **Restart app**.
 - **Seller and buyer commands:** on a release build, `gyblos seller status` asks the GitHub API for the
   latest release. The other `gyblos seller` and `gyblos buyer` commands and the running seller ask at most
   once a day and keep the answer in `update-check.json` in the Gyblos home. They send nothing about the

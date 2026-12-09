@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import {
   CHAT_PHASE,
   MESSAGE_STATE,
+  messageStreaming,
   responseDetailsAvailable,
   type ChatMessage,
   type ChatRun,
@@ -80,13 +81,12 @@ function AnswerActions({
 
 export function ChatAnswer(props: Props) {
   const { message, run } = props;
+  const streaming = messageStreaming(message);
   return (
     <article
       className="chat-answer"
       aria-label="Assistant"
-      data-streaming={
-        (message.state === MESSAGE_STATE.PENDING && !!message.text) || undefined
-      }
+      data-streaming={streaming || undefined}
     >
       {message.activity && (
         <TurnActivity
@@ -119,7 +119,7 @@ export function ChatAnswer(props: Props) {
         </AssistantProgress>
       )}
       {message.text ? (
-        <MessageText text={message.text} />
+        <MessageText text={message.text} streaming={streaming} />
       ) : !props.recovery && message.state === MESSAGE_STATE.STOPPED ? (
         <p className="stopped-note">Stopped before a response arrived.</p>
       ) : null}

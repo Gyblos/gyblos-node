@@ -1,12 +1,24 @@
 // Discard obsolete balance reads when the selected offer or buyer changes.
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
+import { createBuyerFundingReads } from './buyer-funding-reads';
+import { subscribeBuyerFundingRefresh } from './buyer-funding-refresh';
+
+async function loadBuyerFunding(payer?: string, offerId?: string) {
+  try {
+    const funding = (await window.desktopFunding?.balance(offerId)) ?? null;
+    return payer && funding?.payer !== payer ? null : funding;
+  } catch {
+    return null;
+  }
+}
 
 export function useBuyerFunding(
   payer?: string,
   offerId?: string,
   enabled = true,
+  { followRefresh = false }: { followRefresh?: boolean } = {},
 ) {
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<{
@@ -20,27 +32,32 @@ export function useBuyerFunding(
     setEnabledBefore(enabled);
     setSnapshot(undefined);
   }
-  const generation = useRef(0);
+  const [reads] = useState(() =>
+    createBuyerFundingReads<BuyerFunding | null>(),
+  );
   const verify = useCallback(async () => {
-    const id = ++generation.current;
+    const read = reads.start(payer, offerId, () =>
+      loadBuyerFunding(payer, offerId),
+    );
     setSnapshot(undefined);
-    let funding: BuyerFunding | null;
-    try {
-      funding = (await window.desktopFunding?.balance(offerId)) ?? null;
-      if (payer && funding?.payer !== payer) funding = null;
-    } catch {
-      funding = null;
+    const funding = await read.funding;
+    if (reads.isCurrent(read)) {
+      setSnapshot({ payer, offerId, attempt, funding });
+      return funding;
     }
-    if (generation.current !== id) return null;
-    setSnapshot({ payer, offerId, attempt, funding });
-    return funding;
-  }, [payer, offerId, attempt]);
+    const newest = reads.newestFor(payer, offerId);
+    return newest ? newest.funding : null;
+  }, [payer, offerId, attempt, reads]);
   useLayoutEffect(() => {
     if (enabled) void verify();
     return () => {
-      generation.current++;
+      reads.cancel();
     };
-  }, [enabled, verify]);
+  }, [enabled, verify, reads]);
+  useEffect(() => {
+    if (!followRefresh) return;
+    return subscribeBuyerFundingRefresh(() => setAttempt((n) => n + 1));
+  }, [followRefresh]);
   const current =
     enabled &&
     snapshot &&

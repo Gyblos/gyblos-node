@@ -57,19 +57,24 @@ export async function checkFooterPinned(state: string) {
     ).find((el) => el.textContent?.trim() === 'Update to 0.2.0');
   const dialog = () =>
     Array.from(document.querySelectorAll('dialog[open]')).find((el) =>
-      el.textContent?.includes('Open download page'),
+      el.textContent?.includes('Gyblos 0.2.0'),
     );
   if (state === 'available') {
     await wait(() => Boolean(update()), 'Missing Update to 0.2.0 button');
     if (update()?.getAttribute('aria-haspopup') !== 'dialog')
       throw new Error('Update button does not open a dialog');
     update()?.click();
-    await wait(() => Boolean(dialog()), 'Missing consent dialog');
+    await wait(
+      () => Boolean(dialog()?.querySelector('progress')),
+      'Missing progress dialog',
+    );
     const labels = Array.from(dialog()?.querySelectorAll('button') ?? []).map(
       (el) => el.textContent?.trim(),
     );
-    if (!labels.includes('Later') || !labels.includes('Open download page'))
-      throw new Error('Consent dialog lacks Later or Open download page');
+    if (labels.includes('Later') || labels.includes('Download and install'))
+      throw new Error(
+        'Progress dialog still offers Later or Download and install',
+      );
   } else throw new Error('Unknown footer state');
   document.documentElement.dataset.probePassed = 'yes';
 }
@@ -170,5 +175,106 @@ export async function checkWalletAddressAligned() {
     ) > 1
   )
     throw new Error('Wallet address row is not aligned with the wallet text');
+  document.documentElement.dataset.probePassed = 'yes';
+}
+
+export async function checkFooterDownloadFlow() {
+  const maxAttempts = 400;
+  const pollMs = 25;
+  const wait = async (read: () => boolean, reason: string) => {
+    for (let i = 0; i < maxAttempts; i++) {
+      if (read()) return;
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+    throw new Error(reason);
+  };
+  const action = (label: string | RegExp) =>
+    Array.from(
+      document.querySelectorAll<HTMLButtonElement>('button.pk-update'),
+    ).find((el) => {
+      const text = el.textContent?.trim() ?? '';
+      return typeof label === 'string' ? text === label : label.test(text);
+    });
+  const dialog = () =>
+    Array.from(document.querySelectorAll('dialog[open]')).find((el) =>
+      el.textContent?.includes('Gyblos 0.2.0'),
+    );
+  await wait(
+    () => Boolean(action('Update to 0.2.0')),
+    'Missing Update to 0.2.0',
+  );
+  action('Update to 0.2.0')?.click();
+  await wait(
+    () => Boolean(dialog()?.querySelector('progress')),
+    'Missing progress dialog after the footer press',
+  );
+  const buttonsOf = () =>
+    Array.from(dialog()?.querySelectorAll('button') ?? [])
+      .map((el) => el.textContent?.trim() ?? '')
+      .filter((text) => text !== '');
+  if (buttonsOf().length !== 0)
+    throw new Error('Progress dialog shows buttons while downloading');
+  await wait(
+    () => Boolean(action(/^Downloading \d+%$/)),
+    'Missing downloading footer',
+  );
+  await wait(() => Boolean(action('Update ready')), 'Download did not finish');
+  await wait(
+    () => buttonsOf().join('|') === 'Restart app',
+    'Ready dialog does not offer only Restart app',
+  );
+  if (document.body.textContent?.includes('Open download page'))
+    throw new Error('Release-page action still shown');
+  document.documentElement.dataset.probePassed = 'yes';
+}
+
+export async function checkFooterFlow(state: string) {
+  const maxAttempts = 400;
+  const pollMs = 25;
+  const wait = async (read: () => boolean, reason: string) => {
+    for (let i = 0; i < maxAttempts; i++) {
+      if (read()) return;
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+    throw new Error(reason);
+  };
+  const action = (label: string | RegExp) =>
+    Array.from(
+      document.querySelectorAll<HTMLButtonElement>('button.pk-update'),
+    ).find((el) => {
+      const text = el.textContent?.trim() ?? '';
+      return typeof label === 'string' ? text === label : label.test(text);
+    });
+  if (state === 'downloading') {
+    await wait(
+      () => Boolean(action(/^Downloading \d+%$/)),
+      'Missing downloading state',
+    );
+  } else if (state === 'ready') {
+    await wait(() => Boolean(action('Update ready')), 'Missing Update ready');
+    action('Update ready')?.click();
+    await wait(
+      () =>
+        Array.from(document.querySelectorAll('dialog[open] button')).some(
+          (el) => el.textContent?.trim() === 'Restart app',
+        ),
+      'Ready dialog lacks Restart app',
+    );
+  } else if (state === 'failed') {
+    await wait(() => Boolean(action('Update failed')), 'Missing Update failed');
+    if (action('Update failed')?.getAttribute('aria-haspopup') !== 'dialog')
+      throw new Error('Update failed does not open a dialog');
+    action('Update failed')?.click();
+    await wait(
+      () =>
+        Array.from(document.querySelectorAll('dialog[open]')).some(
+          (el) =>
+            el.textContent?.includes(
+              'Could not update. Nothing was changed.',
+            ) && el.textContent?.includes('Try again'),
+        ),
+      'Failure dialog lacks the unchanged-app message or Try again',
+    );
+  } else throw new Error('Unknown flow state');
   document.documentElement.dataset.probePassed = 'yes';
 }

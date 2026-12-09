@@ -119,8 +119,16 @@ sh install.sh update
 The installer update:
 
 - downloads the latest release's installer with its checksum and signature bundle;
-- checks the checksum and, with cosign installed, the release signature (`GYBLOS_REQUIRE_SIGNATURE=1` makes
-  the signature check mandatory);
+- checks the checksum and requires cosign 3 or later to verify the installer's release signature: it runs on
+  your machine with no checksum pinned in advance, so an update whose signature cannot be verified stops.
+  Install it with `brew install cosign` on macOS, `scoop install cosign` on Windows (or the release
+  binary saved as `cosign.exe` on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
+  (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
+  [cosign's releases](https://github.com/sigstore/cosign/releases/latest) checked against
+  `cosign_checksums.txt` on Fedora and RHEL, or
+  `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else; check that
+  `cosign version` reports 3 or later.
+  `GYBLOS_REQUIRE_SIGNATURE=0` updates without that check;
 - replaces your installer with it and runs it. If yours already pins the latest release, it runs it again,
   which also finishes an update that stopped halfway;
 - keeps `config.toml`, `seller.env`, the keys and your other `compose.yaml` edits. On a Docker seller it

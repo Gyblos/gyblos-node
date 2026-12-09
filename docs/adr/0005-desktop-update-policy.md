@@ -1,6 +1,6 @@
 # ADR 0005: Keep desktop updates user-directed
 
-- Status: Accepted
+- Status: Superseded by [ADR 0008](0008-desktop-in-app-updates.md)
 - Date: 2026-11-21
 - Owners: Gyblos maintainers
 

@@ -361,7 +361,9 @@ predeterminada: mainnet cuando mainnet ya está abierta en el explorador, y devn
 ## Búsqueda de actualizaciones [#búsqueda-de-actualizaciones]
 
 - **App de escritorio:** al iniciar y cada cinco minutos, pregunta a la API de GitHub por la última
-  versión de escritorio. No envía identidad ni contenido de chats, y nunca descarga ni instala nada.
+  versión de escritorio. No envía identidad ni contenido de chats. Al pulsar **Update**, descarga el archivo
+  de la versión y su suma de verificación desde los servidores de GitHub, y instala solo después de pulsar
+  **Restart app**.
 - **Comandos del vendedor y del comprador:** en una versión publicada, `gyblos seller status` pregunta a la
   API de GitHub por la última versión. Los demás comandos `gyblos seller` y `gyblos buyer` y el vendedor en
   ejecución preguntan como mucho una vez al día y guardan la respuesta en `update-check.json` en la carpeta

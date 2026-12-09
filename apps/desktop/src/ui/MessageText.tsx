@@ -5,7 +5,19 @@ import { Fragment } from 'react';
 import { fenceLanguage } from './code-highlight';
 import { CodeBlock } from './CodeBlock';
 
-export function MessageText({ text }: { text: string }) {
+export function MessageText({
+  text,
+  streaming = false,
+}: {
+  text: string;
+  streaming?: boolean;
+}) {
+  if (streaming)
+    return (
+      <div className="reply-text">
+        <p className="reply-live">{text}</p>
+      </div>
+    );
   const sections = text.split(/(```[\s\S]*?(?:```|$))/g);
   return (
     <div className="reply-text">

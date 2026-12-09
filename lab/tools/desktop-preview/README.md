@@ -103,12 +103,17 @@ synthetic wallet metadata.
 
 The status bar at the bottom of the window shows the system status summary and
 the app version. With `update=available`, it shows a synthetic newer version as
-an "Update to" button; the button opens a dialog, and nothing is downloaded and
-no release page is opened. Without a newer version the footer shows no update
-control: there is no idle check icon (option c of the footer decision).
-`footer=available` pins that state for review. Open `review=system-status` to
-start with the checklist open, combined with `node-state=error` or
-`backup=needed`.
+an "Update to" button; pressing it opens a small dialog and starts the download,
+with no separate consent step. The dialog shows a progress bar while the
+synthetic download runs (2.4 s, 0 to 100%); then the footer shows "Update ready"
+and the dialog offers only "Restart app", which shows a toast and restarts
+nothing. A failed download shows "Update failed" and a dialog with "Try again".
+The mockup downloads nothing, and no browser or release page is opened. Without
+a newer version the footer shows no update control: there is no idle check icon
+(option c of the footer decision). `footer=available|downloading|ready|failed`
+pins one footer state for review: the Update button, the progress (frozen at
+42%), ready and failure states. Open `review=system-status` to start with the
+checklist open, combined with `node-state=error` or `backup=needed`.
 
 Add `prompt=applications` to show the Applications prompt. `source` says where
 macOS launched the copy: `disk-image` (`/Volumes/...`), `translocated` (App
