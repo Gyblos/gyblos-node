@@ -9,8 +9,8 @@
 The Windows seller service is a per-account scheduled task started at logon.
 That task can start a command, but it does not own the seller-specific
 environment file, child output log, bounded restart behavior or graceful stop
-ordering. The service also needs a control path that cannot be claimed or used
-by another local account before the supervisor starts.
+ordering. The service also needs a control path that an unprivileged local
+account cannot claim before the supervisor starts or use to stop the seller.
 
 ## Decision
 
@@ -24,15 +24,21 @@ service manager start limit does.
 A `stop` request through the supervisor's named pipe asks the daemon to stop
 like a first Ctrl-C and kills it only after the stop timeout. One supervisor
 owns a home: a second supervisor finds the pipe taken and exits. The pipe name
-carries a random secret kept in the private home so another account cannot take
-the pipe first or connect to it.
+carries a random secret kept in the private home. Before the first listen, that
+anti-squatting entropy makes it impractical for another unprivileged local
+account to compute the name and claim the pipe. After the pipe exists, its name
+can be enumerated locally; write access is the operating-system named-pipe DACL
+boundary. The platform default grants full control to the creator owner,
+LocalSystem and administrators, so an unprivileged non-owner cannot write the
+stop request. LocalSystem and administrators are trusted and outside that
+unprivileged-local-account boundary.
 
 ## Consequences
 
 Changes to the Windows service must preserve the per-home pipe ownership,
-private pipe secret, bounded restart behavior, service log ownership and
-graceful-stop ordering. Renaming the seller command does not change that
-supervision contract.
+private pre-start pipe-name entropy, restrictive write DACL, bounded restart
+behavior, service log ownership and graceful-stop ordering. Renaming the seller
+command does not change that supervision contract.
 
 ## References
 
