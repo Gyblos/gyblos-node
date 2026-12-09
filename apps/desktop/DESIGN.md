@@ -101,6 +101,8 @@ the host, which shows the native confirmation, and drops the key on Hide or
 close. The warning text is `WALLET_PRIVATE_KEY.WARNING`, shared with that
 dialog.
 
+The update download shows the native `progress` element with the `pk-progress` class, a percentage line and no buttons until it is ready. "Restart app" is the only action once the update is verified.
+
 Copy fields place a button labeled Copy beside the input, with a specific
 accessible name. Keep API keys masked. Host-owned API clipboard operations copy
 the current connection without requiring disclosure. Model names stay visible

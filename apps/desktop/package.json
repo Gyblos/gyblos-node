@@ -95,7 +95,10 @@
     "./chat-archive-client": "./src/ui/chat-archive-client.ts",
     "./x402-startup": "./src/x402-startup.ts",
     "./payer-sync": "./src/payer-sync.ts",
+    "./update-bundle": "./src/update-bundle.ts",
     "./update-check": "./src/update-check.ts",
+    "./update-download": "./src/update-download.ts",
+    "./update-install": "./src/update-install.ts",
     "./update-session": "./src/update-session.ts",
     "./version-model": "./src/version-model.ts"
   },

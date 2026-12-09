@@ -1,0 +1,106 @@
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { DESKTOP_UPDATE } from './constants';
+import { DesktopUpdateError } from './update-check';
+
+export type DesktopRun = (
+  file: string,
+  args: readonly string[],
+) => Promise<string>;
+
+const TOOL_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+
+export const runDesktopCommand: DesktopRun = (file, args) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      file,
+      [...args],
+      { timeout: 120000, maxBuffer: 1048576, env: { PATH: TOOL_PATH } },
+      (error, stdout) => (error ? reject(error) : resolve(stdout)),
+    );
+  });
+
+export async function extractDesktopUpdate(
+  zip: string,
+  stage: string,
+  run: DesktopRun,
+): Promise<string> {
+  try {
+    await run('/usr/bin/ditto', ['-x', '-k', zip, stage]);
+  } catch {
+    throw new DesktopUpdateError(DESKTOP_UPDATE.FAILURE.VERIFY);
+  } finally {
+    await rm(zip, { force: true });
+  }
+  return join(stage, DESKTOP_UPDATE.APP_NAME);
+}
+
+export async function verifyDesktopBundle(
+  bundle: string,
+  version: string,
+  run: DesktopRun,
+): Promise<void> {
+  const plist = join(bundle, 'Contents', 'Info.plist');
+  const read = async (key: string) =>
+    (
+      await run('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', plist])
+    ).trim();
+  try {
+    if (
+      (await read('CFBundleIdentifier')) !== DESKTOP_UPDATE.BUNDLE_ID ||
+      (await read('CFBundleShortVersionString')) !== version
+    )
+      throw new DesktopUpdateError(DESKTOP_UPDATE.FAILURE.VERIFY);
+    await run('/usr/bin/codesign', [
+      '--verify',
+      '--strict',
+      '-R=' + DESKTOP_UPDATE.REQUIREMENT,
+      bundle,
+    ]);
+    await run('/usr/sbin/spctl', ['--assess', '--type', 'execute', bundle]);
+  } catch (error) {
+    if (error instanceof DesktopUpdateError) throw error;
+    throw new DesktopUpdateError(DESKTOP_UPDATE.FAILURE.VERIFY);
+  }
+}
+
+const HANDOFF = [
+  'pid=$1; bundle=$2; target=$3; stage=$4; requirement=$5',
+  'while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done',
+  'if codesign --verify --strict -R="$requirement" "$bundle" && mv "$target" "$stage/previous.app" && mv "$bundle" "$target"; then',
+  '  rm -rf "$stage"',
+  'else',
+  '  if [ ! -e "$target" ] && [ -d "$stage/previous.app" ]; then mv "$stage/previous.app" "$target"; fi',
+  '  if [ -e "$target" ]; then rm -rf "$stage"; fi',
+  'fi',
+  'open "$target"',
+].join('\n');
+
+export function applyDesktopUpdate(input: {
+  pid: number;
+  bundle: string;
+  target: string;
+  stage: string;
+  path?: string;
+}): ChildProcess {
+  return spawn(
+    '/bin/sh',
+    [
+      '-c',
+      HANDOFF,
+      'gyblos-update',
+      String(input.pid),
+      input.bundle,
+      input.target,
+      input.stage,
+      DESKTOP_UPDATE.REQUIREMENT,
+    ],
+    {
+      detached: true,
+      stdio: 'ignore',
+      env: { PATH: input.path ?? TOOL_PATH },
+    },
+  );
+}

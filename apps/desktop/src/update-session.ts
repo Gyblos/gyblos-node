@@ -6,7 +6,12 @@ export function createDesktopUpdateReader(
   read: () => Promise<DesktopUpdate>,
   now: () => number = () => performance.now(),
 ) {
-  let latest: DesktopUpdate = { current, available: null };
+  let latest: DesktopUpdate = {
+    current,
+    available: null,
+    installable: false,
+    archive: null,
+  };
   let checkedAt: number | undefined;
   let pending: Promise<DesktopUpdate> | undefined;
   return (): Promise<DesktopUpdate> => {
@@ -31,9 +36,9 @@ export function createDesktopUpdateReader(
   };
 }
 
-export function observeDesktopUpdates(
-  read: () => Promise<DesktopUpdate>,
-  publish: (update: DesktopUpdate) => void,
+export function observeDesktopUpdates<T>(
+  read: () => Promise<T>,
+  publish: (update: T) => void,
 ) {
   let active = true;
   let pending = false;

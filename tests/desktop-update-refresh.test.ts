@@ -9,8 +9,18 @@ import {
 } from '@gyblos/desktop/update-session';
 
 const current = '0.1.0-beta.11';
-const unchanged: DesktopUpdate = { current, available: null };
-const newer: DesktopUpdate = { current, available: '0.1.0-beta.12' };
+const unchanged: DesktopUpdate = {
+  current,
+  available: null,
+  installable: false,
+  archive: null,
+};
+const newer: DesktopUpdate = {
+  current,
+  available: '0.1.0-beta.12',
+  installable: false,
+  archive: null,
+};
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 void test('desktop update reads at launch and sees a new release exactly five minutes later', async () => {

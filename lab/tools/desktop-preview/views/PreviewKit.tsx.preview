@@ -667,6 +667,7 @@ function PreviewUpdateDialog({
       {phase === PREVIEW_FOOTER.FAILED && (
         <>
           <p role="alert">Could not update. Nothing was changed.</p>
+          <p className="ui-help-text">The download did not finish. Check the connection and try again.</p>
           <FormActions>
             <Button variant={BUTTON_VARIANT.PRIMARY} onClick={download.install}>Try again</Button>
           </FormActions>

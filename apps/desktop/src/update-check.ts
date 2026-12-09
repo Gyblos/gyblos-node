@@ -1,8 +1,23 @@
 import { DESKTOP_UPDATE } from './constants';
 
+export interface DesktopArchive {
+  name: string;
+  url: string;
+  checksumUrl: string;
+  size: number;
+}
 export interface DesktopUpdate {
   current: string;
   available: string | null;
+  installable: boolean;
+  archive: DesktopArchive | null;
+}
+export type DesktopUpdateFailure =
+  (typeof DESKTOP_UPDATE.FAILURE)[keyof typeof DESKTOP_UPDATE.FAILURE];
+export class DesktopUpdateError extends Error {
+  constructor(readonly reason: DesktopUpdateFailure) {
+    super(reason);
+  }
 }
 const VERSION =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?$/;
@@ -35,6 +50,43 @@ function newer(candidate: string, current: string) {
   }
   return next.pre.length > running.pre.length;
 }
+function assetOf(value: unknown) {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  return typeof row.name === 'string' &&
+    typeof row.size === 'number' &&
+    typeof row.browser_download_url === 'string'
+    ? {
+        name: row.name,
+        size: row.size,
+        url: row.browser_download_url,
+      }
+    : null;
+}
+function installableArchive(
+  tag: string,
+  platform: NodeJS.Platform,
+  arch: string,
+  assets: readonly unknown[],
+): DesktopArchive | null {
+  if (platform !== 'darwin' || arch !== 'arm64') return null;
+  const name = 'gyblos-desktop-' + tag + '-darwin-arm64.zip';
+  const found = assets.map(assetOf);
+  const zip = found.find((item) => item?.name === name);
+  const sum = found.find((item) => item?.name === name + '.sha256');
+  const prefix = DESKTOP_UPDATE.ASSET_BASE + tag + '/';
+  if (
+    !zip ||
+    !sum ||
+    zip.url !== prefix + name ||
+    sum.url !== prefix + name + '.sha256' ||
+    !Number.isSafeInteger(zip.size) ||
+    zip.size <= 0 ||
+    zip.size > DESKTOP_UPDATE.MAX_ARCHIVE_BYTES
+  )
+    return null;
+  return { name, url: zip.url, checksumUrl: sum.url, size: zip.size };
+}
 async function latest(response: Response) {
   if (!response.ok || !response.body) throw new Error('Release unavailable');
   const reader = response.body.getReader();
@@ -65,7 +117,9 @@ export async function checkDesktopUpdate(
   signal?: AbortSignal,
 ): Promise<DesktopUpdate> {
   let available: string | null = null;
-  if (!version(current) || signal?.aborted) return { current, available };
+  let archive: DesktopArchive | null = null;
+  if (!version(current) || signal?.aborted)
+    return { current, available, installable: false, archive };
   try {
     const deadline = AbortSignal.timeout(DESKTOP_UPDATE.TIMEOUT_MS);
     const response = await request(DESKTOP_UPDATE.LATEST, {
@@ -96,9 +150,18 @@ export async function checkDesktopUpdate(
         )
       )
         available = tag;
+      archive = available
+        ? installableArchive(tag, platform, arch, row.assets)
+        : null;
     }
   } catch {
     /* Offline or invalid release data never blocks chat. */
   }
-  return { current, available: signal?.aborted ? null : available };
+  const shown = signal?.aborted ? null : available;
+  return {
+    current,
+    available: shown,
+    installable: shown !== null && archive !== null,
+    archive: shown === null ? null : archive,
+  };
 }
