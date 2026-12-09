@@ -9,13 +9,14 @@ Read `AGENTS.md`, `docs/code-standards.md`, the contributor workflow and the PR 
 
 ## Inventory and classify
 
-1. Use language-aware parsers or the repository comment scanner to enumerate real comments in every source file in scope. Do not count comment-looking text inside strings, regular expressions, templates or generated output. In this repository use `node --import tsx tooling/comments-cli.ts report --blocks --json` and classify logical blocks, not physical scanner fragments.
+1. Use language-aware parsers or the repository comment scanner to enumerate real comments in every source file in scope. Do not count comment-looking text inside strings, regular expressions, templates or generated output. In this repository use `node --import tsx tooling/comments-cli.ts report --blocks --json` and classify logical blocks, not physical scanner fragments. Logical blocks deliberately group only contiguous full-line comments with the same marker; inline comments remain separate audit units.
 2. Before prose classification, route blocks that are not ordinary explanatory prose to their owning lane:
    - **Directive or pragma**: semantic input to a tool, compiler, editor or schema system. Change only through the owner of that behavior.
    - **User or operator documentation**: examples, installers, workflow annotations and similar instructions. Move durable content to the owning documentation before deleting it.
    - **Legal attribution**: license or copyright notice. Move it to the repository's legal owner or keep it where attribution is required.
    - **Immutable or generated artifact**: migration or generated content whose rules forbid editing. Handle through scanner scope or an explicit policy exception, never by editing the artifact.
    - **Required dependency justification**: a justification another repository rule requires beside a patch or override. Keep it in that required location while the dependency remains.
+   - **Mixed-lane block**: split at lane boundaries before classification. Preserve every non-prose line byte-for-byte; when non-prose and prose share one physical line, treat that whole line as protected rather than editing around the protected text.
 3. Review each remaining prose block against the current implementation and nearby tests, contracts and docs. Assign exactly one category:
    - **Tautology**: restates names, branches, return values, or behavior that the code already makes clear.
    - **Excuse**: rationalizes a workaround, fake value, unsafe shortcut, or other hack that should be replaced.

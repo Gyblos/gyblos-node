@@ -5,7 +5,7 @@ import {
   type CommentRange,
 } from './comment-lines';
 import { patchTargetText } from './comment-patch';
-import { commentRanges } from './comment-scanner';
+import { commentRanges, isPatchFile } from './comment-scanner';
 
 export type CommentBlock = {
   startLine: number;
@@ -41,22 +41,37 @@ export function commentBlocks(
   path: string,
   ranges = commentRanges(text, path),
 ): CommentBlock[] {
-  const source = path.endsWith('.patch') ? patchTargetText(text).text : text;
+  const patch = isPatchFile(path) ? patchTargetText(text) : undefined;
+  const source = patch?.text ?? text;
   const starts = lineStarts(text);
   const blocks: CommentBlock[] = [];
+  let previousPosition: { file: number; line: number } | undefined;
   for (const range of ranges) {
     const [startLine, endLine] = rangeLines(starts, range);
     const marker = lineMarker(source, starts, range);
     const comment = source.slice(range.start, range.end).replace(/\r$/, '');
+    const rawLine = startLine - 1;
+    const targetFile = patch?.targetFiles[rawLine];
+    const targetLine = patch?.targetLines[rawLine];
+    const position =
+      patch === undefined
+        ? { file: 0, line: startLine }
+        : targetFile !== undefined && targetLine !== undefined
+          ? { file: targetFile, line: targetLine }
+          : undefined;
     const previous = blocks.at(-1);
     if (
       marker.length > 0 &&
       previous?.marker === marker &&
-      startLine === previous.endLine + 1
+      position !== undefined &&
+      previousPosition !== undefined &&
+      position.file === previousPosition.file &&
+      position.line === previousPosition.line + 1
     ) {
       previous.endLine = endLine;
       previous.comments += 1;
       previous.text += '\n' + comment;
+      previousPosition = position;
       continue;
     }
     blocks.push({
@@ -66,6 +81,7 @@ export function commentBlocks(
       marker,
       text: comment,
     });
+    previousPosition = position;
   }
   return blocks;
 }

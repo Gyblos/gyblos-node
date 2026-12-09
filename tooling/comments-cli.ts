@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { commentBlocks, type CommentBlock } from './comment-blocks';
@@ -26,7 +26,7 @@ const GIT_OUTPUT_BYTES = 67_108_864;
 const RENAME_FIELDS = 3;
 const CHANGE_FIELDS = 2;
 
-type SourceCommentStats = {
+export type SourceCommentStats = {
   comments: number;
   lines: number;
   blocks: CommentBlock[];
@@ -53,17 +53,13 @@ export function renamedBaseComments(
     : [];
 }
 
-function sourceFiles(): string[] {
+function sourceFiles(root: string): string[] {
   const paths = execFileSync(
     'git',
     ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-    { cwd: ROOT, encoding: 'utf8', maxBuffer: GIT_OUTPUT_BYTES },
+    { cwd: root, encoding: 'utf8', maxBuffer: GIT_OUTPUT_BYTES },
   );
-  return paths
-    .split('\0')
-    .filter(isScannedPath)
-    .sort()
-    .map((path) => resolve(ROOT, path));
+  return paths.split('\0').filter(isScannedPath).sort();
 }
 
 export function commentBase(
@@ -134,18 +130,20 @@ async function newCommentProblems(
   return problems;
 }
 
-async function scanSourceFiles(): Promise<Map<string, SourceCommentStats>> {
-  const files = sourceFiles();
+export async function scanSourceFiles(
+  root = ROOT,
+): Promise<Map<string, SourceCommentStats>> {
+  const files = sourceFiles(root);
   const stats = new Map<string, SourceCommentStats>();
-  for (const path of files) {
+  for (const sourcePath of files) {
+    const path = resolve(root, sourcePath);
     if (
       !lstatSync(path, { throwIfNoEntry: false })?.isFile() ||
       (await realpath(path)) !== path
     )
       continue;
     const text = await readFile(path, 'utf8');
-    const ranges = commentRanges(text, path);
-    const sourcePath = relative(ROOT, path).split('\\').join('/');
+    const ranges = commentRanges(text, sourcePath);
     stats.set(sourcePath, {
       comments: ranges.length,
       lines: physicalLineCount(text, ranges),

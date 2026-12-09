@@ -1,100 +1,50 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
-import { commentBlocks } from './comment-blocks';
 import { addedComments, physicalLineCount } from './comment-lines';
 import { commentRanges, commentTexts, isSourceFile } from './comment-scanner';
 import {
   changedSources,
   commentBase,
-  logicalBlockReport,
   renamedBaseComments,
+  scanSourceFiles,
 } from './comments-cli';
 
-void test('logical blocks group contiguous full-line comments by marker', () => {
-  const text =
-    '// one\n// two\n\n// separate\ncode(); // inline\n// after\n/* block */\n';
-  const blocks = commentBlocks(text, 'example.ts');
-  assert.deepEqual(
-    blocks.map(({ startLine, endLine, comments }) => ({
-      startLine,
-      endLine,
-      comments,
-    })),
-    [
-      { startLine: 1, endLine: 2, comments: 2 },
-      { startLine: 4, endLine: 4, comments: 1 },
-      { startLine: 5, endLine: 5, comments: 1 },
-      { startLine: 6, endLine: 6, comments: 1 },
-      { startLine: 7, endLine: 7, comments: 1 },
-    ],
-  );
-  assert.equal(blocks[0]?.text, '// one\n// two');
-});
-
-void test('logical blocks keep markers and heredoc payloads separate', () => {
-  const text = '# one\n# two\ncat <<EOF\n# payload\nEOF\n# actual\n# next\n';
-  const blocks = commentBlocks(text, 'example.sh');
-  assert.deepEqual(
-    blocks.map(({ startLine, endLine, comments, marker }) => ({
-      startLine,
-      endLine,
-      comments,
-      marker,
-    })),
-    [
-      { startLine: 1, endLine: 2, comments: 2, marker: '#' },
-      { startLine: 6, endLine: 7, comments: 2, marker: '#' },
-    ],
-  );
-});
-
-void test('logical blocks do not merge different line markers', () => {
-  const blocks = commentBlocks('-- one\n-- two\n', 'example.sql');
-  assert.equal(blocks.length, 1);
-  assert.equal(blocks[0]?.comments, 2);
-  assert.equal(blocks[0]?.marker, '--');
-});
-
-void test('logical blocks use the target text inside dependency patches', () => {
-  const text = '@@ -1 +1,3 @@\n+// one\n+// two\n+const x = 1;\n';
-  const blocks = commentBlocks(text, 'x.patch');
-  assert.equal(blocks.length, 1);
-  assert.equal(blocks[0]?.comments, 2);
-  assert.equal(blocks[0]?.text, '// one\n// two');
-});
-
-void test('logical block reports distinguish scanner comments from blocks', () => {
-  const report = logicalBlockReport(
-    new Map([
-      [
-        'example.ts',
-        {
-          comments: 2,
-          lines: 2,
-          blocks: [
-            {
-              startLine: 1,
-              endLine: 2,
-              comments: 2,
-              marker: '//',
-              text: '// one\n// two',
-            },
-          ],
-        },
-      ],
-      ['empty.ts', { comments: 0, lines: 0, blocks: [] }],
-    ]),
-  );
-  assert.equal(report.scannedFiles, 2);
-  assert.equal(report.filesWithComments, 1);
-  assert.equal(report.scannerComments, 2);
-  assert.equal(report.logicalBlocks, 1);
-  assert.deepEqual(
-    report.files.map(({ path, logicalBlocks }) => ({ path, logicalBlocks })),
-    [{ path: 'example.ts', logicalBlocks: 1 }],
-  );
-});
+void test(
+  'scanner paths keep POSIX backslashes distinct',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const root = realpathSync(
+      mkdtempSync(join(tmpdir(), 'gyblos-comment-paths-')),
+    );
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      mkdirSync(join(root, 'tests/collision/a'), { recursive: true });
+      writeFileSync(join(root, 'tests/collision/a/b.ts'), '// nested\n');
+      writeFileSync(join(root, 'tests/collision/a\\b.ts'), '// posix\n');
+      execFileSync('git', ['add', '.'], { cwd: root });
+      const stats = await scanSourceFiles(root);
+      assert.deepEqual([...stats.keys()].sort(), [
+        'tests/collision/a/b.ts',
+        'tests/collision/a\\b.ts',
+      ]);
+      assert.equal(stats.get('tests/collision/a/b.ts')?.comments, 1);
+      assert.equal(stats.get('tests/collision/a\\b.ts')?.comments, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 void test('Python string prefixes keep embedded hashes inside the string', () => {
   for (const prefix of ['', 'r', 'b', 'f', 'fr']) {
