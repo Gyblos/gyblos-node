@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { InlineConfig, Plugin } from 'vite';
 
-import { replaceEach, replaceOnce } from './brand-replace';
+import { replaceBetween, replaceEach, replaceOnce } from './brand-replace';
 import brand from './brand.json' with { type: 'json' };
 import {
   PREVIEW_CONTINUED_TURN,
@@ -19,6 +19,71 @@ import * as layout from './layout-build';
 import { previewModels } from './models-build';
 
 export { brand };
+const COPY_FIELD_PREVIEW = `export function CopyField({
+  id,
+  label,
+  value,
+  secret = false,
+  actionLabel,
+  disabled,
+  onCopy,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  secret?: boolean;
+  actionLabel: string;
+  disabled?: boolean;
+  onCopy: () => boolean | Promise<boolean>;
+}) {
+  return (
+    <div className="ui-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="ui-copy-field">
+        <FormInput
+          id={id}
+          readOnly
+          type={secret ? 'password' : 'text'}
+          value={value}
+        />
+        <PreviewCopyButton label={actionLabel} disabled={disabled} onCopy={onCopy} />
+      </div>
+    </div>
+  );
+}
+
+`;
+const BUYER_FUNDING_ADDRESS_PREVIEW = `export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
+  const addressId = useId();
+  return (
+    <CopyField
+      id={addressId}
+      label="Buyer wallet address"
+      value={funding.payer}
+      actionLabel="Copy address"
+      onCopy={async () =>
+        (await window.desktopFunding?.copyAddress(funding.payer).catch(() => false)) === true
+      }
+    />
+  );
+}
+
+`;
+const ADDRESS_FIELD_PREVIEW = `export function AddressField({ address }: { address: string }) {
+  const id = useId();
+  return (
+    <CopyField
+      id={id}
+      label="Wallet address"
+      value={address}
+      actionLabel="Copy wallet address"
+      onCopy={async () =>
+        (await window.desktopWallet?.copyAddress(address).catch(() => false)) === true
+      }
+    />
+  );
+}
+`;
 const moduleId = (value: string) => value.replaceAll('\\', '/');
 export function transformBrand(source: string, id: string, desktop: string) {
   source = source.replaceAll('\r\n', '\n');
@@ -26,6 +91,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   const base = moduleId(desktop).replace(/\/$/, '');
   for (const component of [
     'DataTable',
+    'CopyButton',
     'ActivitySessions',
     'Activity',
     'X402Payments',
@@ -54,6 +120,16 @@ export function transformBrand(source: string, id: string, desktop: string) {
       )
     );
   }
+  if (target === `${base}/src/ui/Form.tsx`)
+    return (
+      "import { PreviewCopyButton } from './PreviewKit';\n" +
+      replaceBetween(
+        source,
+        'export function CopyField({',
+        'export function InfoTip(',
+        COPY_FIELD_PREVIEW,
+      )
+    );
   if (target === `${base}/src/ui/PrivateKey.tsx`)
     return replaceOnce(
       source,
@@ -141,10 +217,23 @@ export function transformBrand(source: string, id: string, desktop: string) {
       `useState<string | null>(new URLSearchParams(location.search).get('review') === '${PREVIEW_RECOVERY.QUERY}' ? '${PREVIEW_RECOVERY.CHANNEL}' : null)`,
     );
   if (target === `${base}/src/ui/BuyerFunding.tsx`)
-    return source.replaceAll(
-      'Could not open the devnet faucet.',
-      'Could not open the testnet faucet.',
+    return replaceBetween(
+      source.replaceAll(
+        'Could not open the devnet faucet.',
+        'Could not open the testnet faucet.',
+      ),
+      'export function BuyerFundingAddress(',
+      'export function UnlockBeforeFunding(',
+      BUYER_FUNDING_ADDRESS_PREVIEW,
     );
+  if (target === `${base}/src/ui/WalletOnboardingSteps.tsx`) {
+    const at = source.indexOf('export function AddressField(');
+    if (at < 0 || source.indexOf('\nexport function', at + 1) >= 0)
+      throw new Error(
+        'Desktop brand review hook changed; update the preview explicitly.',
+      );
+    return source.slice(0, at) + ADDRESS_FIELD_PREVIEW;
+  }
   if (target === `${base}/src/ui/Chat.tsx`)
     return replaceEach(
       source.replace(

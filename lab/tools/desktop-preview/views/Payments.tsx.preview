@@ -10,7 +10,8 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
 import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
-import { CompactAmount, FUNDS_HOST, openPreviewFunds, PREVIEW_EXHAUSTED_OPTIONS, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Tag, TONE, usePreviewSetting, useSpending } from './PreviewKit';
+import { CompactAmount, FUNDS_HOST, openPreviewFunds, PREVIEW_EXHAUSTED_OPTIONS, PreviewCopyButton, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Tag, TONE, usePreviewSetting, useSpending } from './PreviewKit';
+import { ValueField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { SellerRecovery } from './SellerRecovery';
@@ -305,6 +306,7 @@ function WalletOverview({
   const ready = wallet.status === WALLET_STATUS.READY;
   const address = wallet.address;
   return (
+    <>
     <li className="preview-method-row" aria-label="USDC wallet">
       <span className="ui-icon-tile" aria-hidden="true"><Wallet size={18} /></span>
       <div className="preview-method-copy">
@@ -320,7 +322,6 @@ function WalletOverview({
         </span>
         <span className="ui-help-text">
           {buyer ? 'Pay per reply' : 'Buyer not started'}
-          {address && <> · <code title={address}>{address.slice(0, 4)}…{address.slice(-4)}</code></>}
         </span>
       </div>
       <div className="preview-method-actions">
@@ -334,5 +335,16 @@ function WalletOverview({
         <Button onClick={onDetails}>Details</Button>
       </div>
     </li>
+    {address && (
+      <li className="preview-method-address">
+        <ValueField label="Wallet address" value={address}>
+          <PreviewCopyButton
+            label="Copy wallet address"
+            onCopy={async () => (await window.desktopWallet?.copyAddress(address).catch(() => false)) === true}
+          />
+        </ValueField>
+      </li>
+    )}
+    </>
   );
 }

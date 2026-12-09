@@ -225,10 +225,12 @@ export function UsdcApiKeys({
       actionLabel="Copy API key"
       disabled={locked || item.revoked || !state.copyable.includes(item.id)}
       onCopy={() =>
-        void run({ action: USDC_API_ACTION.COPY_KEY, id: item.id }).then(
+        run({ action: USDC_API_ACTION.COPY_KEY, id: item.id }).then(
           (result) => {
             if (!result?.error) onCopied?.();
+            return !result?.error;
           },
+          () => false,
         )
       }
     />
@@ -462,10 +464,12 @@ export function UsdcApiKeys({
                         actionLabel="Copy Base URL"
                         disabled={!state.url || busy}
                         onCopy={() =>
-                          void run({ action: USDC_API_ACTION.COPY_URL }).then(
+                          run({ action: USDC_API_ACTION.COPY_URL }).then(
                             (result) => {
                               if (!result?.error) markConfigured('other');
+                              return !result?.error;
                             },
+                            () => false,
                           )
                         }
                       />

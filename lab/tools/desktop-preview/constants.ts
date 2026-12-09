@@ -54,11 +54,26 @@ export const PREVIEW = {
   minuteMs: 60000,
   replyDelayMs: 1400,
   balanceCheckDelayMs: 10000,
+  copyFeedbackMs: 2000,
+  updateCheckMs: 1200,
+  updateCurrentMs: 3000,
   priceScale: 1_000_000,
   medianMinOffers: 3,
   title: 'Gyblos · Design preview · Example data',
   host: '127.0.0.1',
   port: 5196,
+} as const;
+
+export const PREVIEW_FOOTER = {
+  QUERY: 'footer',
+  IDLE: 'idle',
+  CHECKING: 'checking',
+  CURRENT: 'current',
+  AVAILABLE: 'available',
+} as const;
+export const PREVIEW_PROMPT = {
+  QUERY: 'prompt',
+  APPLICATIONS: 'applications',
 } as const;
 
 export const PREVIEW_CHANNELS = {

@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW_ONBOARDING, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_ONBOARDING, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
@@ -400,7 +400,9 @@ export function PreviewKitShowcase() {
       </Panel>
       <Panel title="Status bar">
         <div className="pk-row">
+          <PreviewUpdateControl newer={null} pinned={null} open={() => {}} />
           <PreviewUpdateButton version="0.2.0" onClick={() => {}} />
+          <PreviewCopyButton label="Copy example" onCopy={() => true} />
         </div>
       </Panel>
       <Panel title="Filter chips">
@@ -583,7 +585,7 @@ export function openPreviewUpdate() {
 }
 export function PreviewUpdateButton({ version, onClick }: { version: string; onClick(): void }) {
   return (
-    <Button className="pk-update" onClick={onClick}>
+    <Button className="pk-update" aria-haspopup="dialog" onClick={onClick}>
       <ArrowCircleUp size={14} weight="fill" aria-hidden="true" />
       Update to {version}
     </Button>
@@ -625,11 +627,115 @@ function PreviewUpdateDialog({
     </Modal>
   );
 }
+type PreviewFooterState = Exclude<(typeof PREVIEW_FOOTER)[keyof typeof PREVIEW_FOOTER], typeof PREVIEW_FOOTER.QUERY>;
+const FOOTER_STATES: readonly PreviewFooterState[] = [PREVIEW_FOOTER.IDLE, PREVIEW_FOOTER.CHECKING, PREVIEW_FOOTER.CURRENT, PREVIEW_FOOTER.AVAILABLE];
+function previewFooterState(): PreviewFooterState | null {
+  const value = new URLSearchParams(location.search).get(PREVIEW_FOOTER.QUERY);
+  return FOOTER_STATES.find((state) => state === value) ?? null;
+}
+export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: string; onCopy(): boolean | Promise<boolean>; disabled?: boolean }) {
+  const [result, setResult] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (result !== 'copied' && result !== 'failed') return;
+    const timer = setTimeout(() => setResult('idle'), PREVIEW.copyFeedbackMs);
+    return () => clearTimeout(timer);
+  }, [result]);
+  return (
+    <span className="pk-copy-action">
+      <Button
+        className="pk-copy"
+        aria-label={label}
+        disabled={disabled || result === 'copying'}
+        onClick={() => {
+          setResult('copying');
+          Promise.resolve()
+            .then(onCopy)
+            .then((ok) => setResult(ok === true ? 'copied' : 'failed'), () => setResult('failed'));
+        }}
+      >
+        <Copy size={14} aria-hidden="true" />
+        Copy
+      </Button>
+      {result === 'copied' && (
+        <span className="pk-copy-feedback" role="status">
+          <Tag tone={TONE.SUCCESS}><Check size={12} aria-hidden="true" />Copied</Tag>
+        </span>
+      )}
+      {result === 'failed' && (
+        <span className="pk-copy-feedback" role="status">
+          <Tag tone={TONE.DANGER}>Could not copy</Tag>
+        </span>
+      )}
+    </span>
+  );
+}
+export function PreviewUpdateControl({ newer, pinned, open }: { newer: string | null; pinned: PreviewFooterState | null; open(): void }) {
+  const [check, setCheck] = useState<PreviewFooterState>(PREVIEW_FOOTER.IDLE);
+  useEffect(() => {
+    if (check !== PREVIEW_FOOTER.CHECKING) return;
+    const timer = setTimeout(() => setCheck(newer ? PREVIEW_FOOTER.IDLE : PREVIEW_FOOTER.CURRENT), PREVIEW.updateCheckMs);
+    return () => clearTimeout(timer);
+  }, [check, newer]);
+  useEffect(() => {
+    if (check !== PREVIEW_FOOTER.CURRENT) return;
+    const timer = setTimeout(() => setCheck(PREVIEW_FOOTER.IDLE), PREVIEW.updateCurrentMs);
+    return () => clearTimeout(timer);
+  }, [check]);
+  const shown = pinned ?? (check === PREVIEW_FOOTER.CHECKING ? PREVIEW_FOOTER.CHECKING : newer ? PREVIEW_FOOTER.AVAILABLE : check);
+  if (shown === PREVIEW_FOOTER.AVAILABLE && newer) return <PreviewUpdateButton version={newer} onClick={open} />;
+  const checking = shown === PREVIEW_FOOTER.CHECKING;
+  return (
+    <span className="preview-update-control">
+      {shown === PREVIEW_FOOTER.CURRENT && (
+        <span className="preview-update-current" role="status">
+          <Check size={12} aria-hidden="true" />Up to date
+        </span>
+      )}
+      <IconButton
+        className="preview-update-refresh"
+        label={checking ? 'Checking for updates' : 'Check for updates'}
+        disabled={checking}
+        onClick={() => setCheck(PREVIEW_FOOTER.CHECKING)}
+      >
+        <ArrowsClockwise size={14} className={checking ? 'preview-spin' : undefined} aria-hidden="true" />
+      </IconButton>
+    </span>
+  );
+}
+export function PreviewApplicationsPrompt() {
+  const [open, setOpen] = useState(() => new URLSearchParams(location.search).get(PREVIEW_PROMPT.QUERY) === PREVIEW_PROMPT.APPLICATIONS);
+  return (
+    <MotionPresence>
+      {open && (
+        <Modal
+          title="Move Gyblos to Applications?"
+          description="Gyblos is running from a download or disk image. Moving it to Applications keeps it in the standard place."
+          size="sm"
+          close={() => setOpen(false)}
+        >
+          <FormActions>
+            <Button onClick={() => setOpen(false)}>Not now</Button>
+            <Button
+              variant={BUTTON_VARIANT.PRIMARY}
+              onClick={() => {
+                setOpen(false);
+                showPreviewToast('Preview only: nothing was moved.');
+              }}
+            >
+              Move to Applications
+            </Button>
+          </FormActions>
+        </Modal>
+      )}
+    </MotionPresence>
+  );
+}
 export function PreviewStatusBar({ status, version }: { status: ReactNode; version: string }) {
   const available = usePreviewUpdate();
   const footer = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const [chained, setChained] = useState(false);
+  const pinned = previewFooterState();
   useEffect(() => {
     const show = () => {
       setChained(true);
@@ -638,25 +744,26 @@ export function PreviewStatusBar({ status, version }: { status: ReactNode; versi
     window.addEventListener(PREVIEW_EVENT.UPDATE, show);
     return () => window.removeEventListener(PREVIEW_EVENT.UPDATE, show);
   }, []);
-  const newer = available && available !== version ? available : null;
+  const detected = available && available !== version ? available : null;
+  const newer = detected ?? (pinned === PREVIEW_FOOTER.AVAILABLE ? PREVIEW.nextVersion : null);
   return (
     <>
       <footer ref={footer} className="preview-status-bar" aria-label="App status">
         <NewerVersion.Provider value={newer}>{status}</NewerVersion.Provider>
         <span className="preview-status-end">
-          {newer && (
-            <PreviewUpdateButton
-              version={newer}
-              onClick={() => {
-                setChained(false);
-                setOpen(true);
-              }}
-            />
-          )}
+          <PreviewUpdateControl
+            newer={newer}
+            pinned={pinned}
+            open={() => {
+              setChained(false);
+              setOpen(true);
+            }}
+          />
           <span className="preview-version">Gyblos {version}</span>
         </span>
       </footer>
       <PreviewToaster />
+      <PreviewApplicationsPrompt />
       <MotionPresence>
         {open && newer && (
           <PreviewUpdateDialog
@@ -853,20 +960,9 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
   const fundable = fundingAllowed(wallet, shortfall.address);
   const pinnedChecking = new URLSearchParams(location.search).get(PREVIEW_REFRESH.QUERY) === PREVIEW_REFRESH.CHECKING;
   const [checking, setChecking] = useState(pinnedChecking);
-  const [copied, setCopied] = useState(false);
-  const [notice, setNotice] = useState('');
   const [askOpen, setAskOpen] = useState(() => new URLSearchParams(location.search).get(PREVIEW_CHANNEL_DIALOG.QUERY) === PREVIEW_CHANNEL_DIALOG.OPEN);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1000);
-    return () => clearTimeout(timer);
-  }, [copied]);
   async function copyAddress() {
-    const ok = await window.desktopFunding
-      ?.copyAddress(shortfall.address)
-      .catch(() => false);
-    if (ok) setCopied(true);
-    setNotice(ok ? 'Address copied.' : 'Could not copy.');
+    return (await window.desktopFunding?.copyAddress(shortfall.address).catch(() => false)) === true;
   }
   async function refreshBalance() {
     setChecking(true);
@@ -916,16 +1012,8 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
           ? 'Balance refreshed: ' + previewUsdc(atomic) + ' (' + shortfall.network + ') — enough to open a channel. Your draft is kept.'
           : PREVIEW_COPY.shortWallet(previewUsdcDigits(required), previewUsdcDigits(BigInt(shortfall.balanceAtomic)), shortfall.network) + ' Your draft is kept.'}
       </Notice>
-      <span className="sr-only" role="status">
-        {notice}
-      </span>
       <div className="answer-actions">
-        {!enough && (
-          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={() => void copyAddress()}>
-            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-            {copied ? 'Copied' : 'Copy wallet address'}
-          </Button>
-        )}
+        {!enough && <PreviewCopyButton label="Copy wallet address" onCopy={copyAddress} />}
         <Button variant={BUTTON_VARIANT.SECONDARY} disabled={checking} onClick={() => void refreshBalance()}>
           {checking && <PreviewInlineSpinner />}
           {checking ? 'Checking balance…' : 'Refresh balance'}

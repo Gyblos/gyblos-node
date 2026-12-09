@@ -120,7 +120,8 @@ void test('Payments presents three spending metrics and shows the wallet address
   );
   assert.ok(view);
   assert.doesNotMatch(view, /ui-wallet-overview|Wallet address · Solana/);
-  assert.match(view, /<code title=\{address\}>/);
+  assert.doesNotMatch(view, /<code title=\{address\}>/);
+  assert.equal(view.match(/label="Wallet address"/g)?.length, 1);
   assert.equal(view.match(/<StatCard\b/g)?.length, 3);
 });
 

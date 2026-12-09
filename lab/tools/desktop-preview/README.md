@@ -102,10 +102,20 @@ recovery warning, or use `backup=verified` to see the green check. Both use
 synthetic wallet metadata.
 
 The status bar at the bottom of the window shows the system status summary, the
-app version and, with `update=available`, an "Update to" button for a synthetic
-newer version. The button opens a dialog; nothing is downloaded and no release
-page is opened. Open `review=system-status` to start with the checklist open,
-combined with `node-state=error` or `backup=needed`.
+app version and an icon-only check for updates. With `update=available`, the
+check reports a synthetic newer version as an "Update to" button; the button
+opens a dialog, and nothing is downloaded and no release page is opened.
+`footer=idle|checking|current|available` pins one footer state for review: the
+spinner, "Up to date" note, or the Update button without `update=available`.
+Clicking the check runs a synthetic 1.2 s check, then shows "Up to date" for 3
+s. Open `review=system-status` to start with the checklist open, combined with
+`node-state=error` or `backup=needed`.
+
+Add `prompt=applications` to show the first-launch prompt "Move Gyblos to
+Applications?" with "Not now" and "Move to Applications". The mockup moves
+nothing. Copy actions show a visible "Copied" for 2 s, and Usage & payments has
+one "Wallet address" row with a copy action. `icon.html` is published beside the
+mockup and shows the macOS icon proposal; it is a review page only.
 
 Open `?screen=chat&review=failed-turn` for an interrupted USDC answer with a
 shared-key spending record under review, an unfinished code block and a newer

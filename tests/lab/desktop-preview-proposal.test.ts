@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+
+import { DESKTOP } from '@gyblos/desktop/window-chrome';
+
+import { buildPreview } from '../../lab/tools/desktop-preview/build';
+import {
+  PREVIEW,
+  PREVIEW_FOOTER,
+  PREVIEW_PROMPT,
+} from '../../lab/tools/desktop-preview/constants';
+import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
+
+const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
+const read = (name: string) => readFile(new URL(name, preview), 'utf8');
+
+let root = '';
+let dist = '';
+before(async () => {
+  root = await mkdtemp(join(tmpdir(), 'gyblos-proposal-'));
+  dist = await buildPreview(join(root, 'dist'));
+});
+after(async () => {
+  if (root) await rm(root, { recursive: true, force: true });
+});
+
+void test('the proposal parameters and timings are named constants', () => {
+  assert.deepEqual(PREVIEW_FOOTER, {
+    QUERY: 'footer',
+    IDLE: 'idle',
+    CHECKING: 'checking',
+    CURRENT: 'current',
+    AVAILABLE: 'available',
+  });
+  assert.deepEqual(PREVIEW_PROMPT, {
+    QUERY: 'prompt',
+    APPLICATIONS: 'applications',
+  });
+  assert.equal(PREVIEW.copyFeedbackMs, 2000);
+  assert.equal(PREVIEW.updateCheckMs, 1200);
+  assert.equal(PREVIEW.updateCurrentMs, 3000);
+});
+
+void test('copy actions share one component with hover, focus and a visible Copied confirmation', async () => {
+  const kit = await read('views/PreviewKit.tsx.preview');
+  assert.match(kit, /export function PreviewCopyButton\(/);
+  assert.match(kit, /PREVIEW\.copyFeedbackMs/);
+  assert.match(kit, /className="pk-copy-feedback" role="status"/);
+  assert.match(kit, /<Check size=\{\d+\}[^>]*\/>Copied/);
+  const css = await read('preview.css');
+  assert.match(css, /\.pk-copy:hover \{/);
+  assert.match(
+    css,
+    /\.pk-copy:focus-visible \{[^}]*outline: 2px solid var\(--focus\)/,
+  );
+  assert.match(css, /\.pk-copy-feedback \{/);
+  const build = await read('brand-build.ts');
+  for (const file of [
+    'src/ui/Form.tsx',
+    'src/ui/BuyerFunding.tsx',
+    'src/ui/WalletOnboardingSteps.tsx',
+  ])
+    assert.match(build, new RegExp(file.replace(/[./]/g, '\\$&')));
+  assert.match(build, /'CopyButton'/);
+  assert.match(kit, /export function PreviewShortWalletTurn\(/);
+  assert.doesNotMatch(kit, /setTimeout\(\(\) => setCopied\(false\), 1000\)/);
+});
+
+void test('the Usage & payments overview has one labelled wallet address row with copy', async () => {
+  const payments = await read('views/Payments.tsx.preview');
+  assert.match(payments, /label="Wallet address"/);
+  assert.match(payments, /PreviewCopyButton/);
+  assert.doesNotMatch(payments, /<code title=\{address\}>/);
+});
+
+void test('the footer update control has idle, checking, current and available states', async () => {
+  const kit = await read('views/PreviewKit.tsx.preview');
+  assert.match(kit, /export function PreviewUpdateControl\(/);
+  for (const label of [
+    'Check for updates',
+    'Checking for updates',
+    'Up to date',
+    'Update to ',
+  ])
+    assert.ok(kit.includes(label), label);
+  assert.match(kit, /PREVIEW_FOOTER\.QUERY/);
+  assert.match(kit, /<PreviewUpdateControl/);
+  assert.match(kit, /DESKTOP_UPDATE\.OPEN/);
+  assert.match(kit, /Open download page/);
+  const css = await read('preview.css');
+  assert.match(css, /\.preview-update-refresh \{[^}]*min-width: 20px;/);
+  assert.match(css, /\.preview-update-refresh:disabled/);
+});
+
+void test('the Applications prompt has the exact copy and two actions', async () => {
+  const kit = await read('views/PreviewKit.tsx.preview');
+  assert.match(kit, /export function PreviewApplicationsPrompt\(/);
+  for (const text of [
+    'Move Gyblos to Applications?',
+    'Gyblos is running from a download or disk image. Moving it to Applications keeps it in the standard place.',
+    'Not now',
+    'Move to Applications',
+  ])
+    assert.ok(kit.includes(text), text);
+  const status = kit.slice(kit.indexOf('export function PreviewStatusBar('));
+  assert.match(status, /<PreviewApplicationsPrompt/);
+});
+
+void test('build copies the icon proposal page next to the mockup', async () => {
+  const build = await read('build.ts');
+  assert.match(build, /'icon\.html'/);
+  const html = await read('icon.html');
+  for (const text of [
+    'Icon Composer',
+    'Dark',
+    'Tinted',
+    '1024',
+    'Windows',
+    'Linux',
+    'actool',
+  ])
+    assert.ok(html.includes(text), text);
+  assert.match(html, /\.ico/);
+});
+
+void test('the design catalog and README document the proposal components and parameters', async () => {
+  const design = await read('DESIGN.md');
+  for (const name of [
+    'PreviewCopyButton',
+    'PreviewUpdateControl',
+    'PreviewApplicationsPrompt',
+  ])
+    assert.match(design, new RegExp('\\| [^\\n]*`' + name + '`'), name);
+  const readme = await read('README.md');
+  assert.match(readme, /`footer=idle\|checking\|current\|available`/);
+  assert.match(readme, /`prompt=applications`/);
+  assert.match(readme, /icon\.html/);
+});
+
+void test('copy confirmation is visible on the wallet address row and clears after two seconds', async () => {
+  const result = await probe({ screen: 'payments' }, 'checkCopyFeedback()');
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('the footer update control follows its idle, checking, up-to-date and available states', async () => {
+  for (const footer of [
+    PREVIEW_FOOTER.CHECKING,
+    PREVIEW_FOOTER.CURRENT,
+    PREVIEW_FOOTER.AVAILABLE,
+  ]) {
+    const result = await probe(
+      { screen: 'settings', [PREVIEW_FOOTER.QUERY]: footer },
+      'checkFooterPinned(' + JSON.stringify(footer) + ')',
+    );
+    assert.equal(result.error, undefined, footer);
+    assert.equal(result.passed, 'yes', footer);
+  }
+  const idle = await probe({ screen: 'settings' }, 'checkFooterCheck()');
+  assert.equal(idle.error, undefined);
+  assert.equal(idle.passed, 'yes');
+});
+
+void test('the Applications prompt opens from its parameter and Not now closes it', async () => {
+  const result = await probe(
+    { screen: 'chat', [PREVIEW_PROMPT.QUERY]: PREVIEW_PROMPT.APPLICATIONS },
+    'checkApplicationsPrompt()',
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('the Applications prompt stays hidden without its parameter', async () => {
+  const result = await probe(
+    { screen: 'chat' },
+    'checkApplicationsPromptAbsent()',
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'yes');
+});
+
+async function probe(params: Record<string, string>, invoke: string) {
+  const source = await read('check-proposal.ts');
+  return probePreview({
+    root,
+    dist,
+    source,
+    invoke,
+    params,
+    width: DESKTOP.MIN_WIDTH,
+  });
+}
