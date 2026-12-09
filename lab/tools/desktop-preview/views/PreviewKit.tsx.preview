@@ -670,7 +670,6 @@ export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: 
     </span>
   );
 }
-/** Option c: no idle check icon. The footer shows only "Update to <version>" when a newer version exists. */
 export function PreviewUpdateControl({ newer, open }: { newer: string | null; open(): void }) {
   return newer ? <PreviewUpdateButton version={newer} onClick={open} /> : null;
 }
