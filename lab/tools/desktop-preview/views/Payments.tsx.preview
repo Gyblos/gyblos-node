@@ -9,7 +9,7 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
 import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
-import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
+import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, PREVIEW_OPEN_CHANNELS, type PreviewChannel, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { SellerRecovery } from './SellerRecovery';
@@ -308,10 +308,6 @@ function WalletOverview({
   );
 }
 
-type PreviewChannel = { id: string; seller: string; model: string; depositAtomic: bigint; usedAtomic: bigint; endsInMinutes: number };
-const PREVIEW_OPEN_CHANNELS: readonly PreviewChannel[] = [
-  { id: 'c1', seller: 'df01…a565', model: 'qwen3-0.6b', depositAtomic: 1_000_000n, usedAtomic: 9n, endsInMinutes: 42 },
-];
 const ATOMIC_PER_USDC = 1_000_000n;
 function usdcText(atomic: bigint) {
   const whole = atomic / ATOMIC_PER_USDC;

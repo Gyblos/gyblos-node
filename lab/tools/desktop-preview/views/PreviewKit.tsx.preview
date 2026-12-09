@@ -626,6 +626,35 @@ function PreviewUpdateDialog({
     </Modal>
   );
 }
+export type PreviewChannel = { id: string; seller: string; model: string; depositAtomic: bigint; usedAtomic: bigint; endsInMinutes: number };
+export const PREVIEW_OPEN_CHANNELS: readonly PreviewChannel[] = [
+  { id: 'c1', seller: 'df01…a565', model: 'qwen3-0.6b', depositAtomic: 1_000_000n, usedAtomic: 9n, endsInMinutes: 42 },
+];
+function PreviewStatusBalance() {
+  const held = PREVIEW_OPEN_CHANNELS.reduce((sum, item) => sum + Number(item.depositAtomic - item.usedAtomic), 0);
+  const atomic = Math.max(0, usePreviewBalance() - held);
+  const [checking, setChecking] = useState(false);
+  const refresh = () => {
+    if (checking) return;
+    setChecking(true);
+    window.setTimeout(() => {
+      setChecking(false);
+      showPreviewToast('Balances and channels updated');
+    }, 900);
+  };
+  return (
+    <>
+      <Button className="preview-status-trigger" aria-label={previewUsdc(atomic) + ' available. Open Billing'} title="Available in your wallet"
+        onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>
+        <Wallet size={13} aria-hidden="true" />
+        <span className="preview-tabular">{previewUsdc(atomic)}</span>
+      </Button>
+      <Button className="preview-status-trigger" aria-label="Refresh balances and status" title="Refresh" disabled={checking} onClick={refresh}>
+        {checking ? <PreviewInlineSpinner /> : <ArrowsClockwise size={13} aria-hidden="true" />}
+      </Button>
+    </>
+  );
+}
 export function PreviewStatusBar({ status, version }: { status: ReactNode; version: string }) {
   const available = usePreviewUpdate();
   const footer = useRef<HTMLElement>(null);
@@ -645,6 +674,7 @@ export function PreviewStatusBar({ status, version }: { status: ReactNode; versi
       <footer ref={footer} className="preview-status-bar" aria-label="App status">
         <NewerVersion.Provider value={newer}>{status}</NewerVersion.Provider>
         <span className="preview-status-end">
+          <PreviewStatusBalance />
           {newer && (
             <PreviewUpdateButton
               version={newer}
