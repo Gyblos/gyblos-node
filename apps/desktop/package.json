@@ -43,6 +43,7 @@
     "./when-exhausted": "./src/ui/when-exhausted.ts",
     "./chat-controller": "./src/ui/chat-controller.ts",
     "./stream-coalescing": "./src/ui/stream-coalescing.ts",
+    "./stream-progress": "./src/ui/stream-progress.ts",
     "./navigation-state": "./src/ui/navigation-state.ts",
     "./connection-state": "./src/ui/connection-state.ts",
     "./catalog-state": "./src/ui/catalog-state.ts",

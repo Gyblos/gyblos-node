@@ -8,7 +8,8 @@ import {
   type X402Progress,
   type X402Result,
 } from '../x402-model';
-import { coalesceDeltas, type FrameScheduler } from './stream-coalescing';
+import { type FrameScheduler } from './stream-coalescing';
+import { followStream } from './stream-progress';
 
 declare global {
   interface Window {
@@ -32,20 +33,25 @@ export function useX402() {
   const [busy, setBusy] = useState(false);
   const runs = useRef(0);
   const run = useCallback(
-    async (input: unknown, onDelta?: (text: string) => void) => {
+    async (
+      input: unknown,
+      onDelta?: (text: string, arrivedAt: number) => void,
+    ) => {
       runs.current++;
       setBusy(true);
-      let unsubscribe: (() => void) | undefined;
-      let listening = true;
-      const deltas = onDelta ? coalesceDeltas(frames, onDelta) : undefined;
+      const bridge = window.desktopX402;
+      const follow =
+        onDelta && bridge && input && typeof input === 'object' && 'id' in input
+          ? followStream(
+              bridge,
+              input.id,
+              frames,
+              () => performance.now(),
+              onDelta,
+            )
+          : undefined;
       try {
         if (!window.desktopX402) throw new Error('Buyer bridge unavailable');
-        if (deltas && input && typeof input === 'object' && 'id' in input) {
-          const id = input.id;
-          unsubscribe = window.desktopX402.onProgress((progress) => {
-            if (listening && progress.id === id) deltas.push(progress.text);
-          });
-        }
         const result = parseX402Result(await window.desktopX402.run(input));
         setState(result);
         return result;
@@ -59,9 +65,8 @@ export function useX402() {
         }));
         return null;
       } finally {
-        deltas?.flush();
-        listening = false;
-        unsubscribe?.();
+        follow?.coalescer.flush();
+        follow?.stop();
         setBusy(false);
       }
     },

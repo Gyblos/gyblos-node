@@ -270,27 +270,33 @@ export class ChatController {
       completePaidRun(session, id, done, metrics, this.activityClock),
     );
   }
-  appendBuyer(sessionId: string, id: string, text: string) {
+  appendBuyer(sessionId: string, id: string, text: string, arrivedAt?: number) {
     if (!text) return;
-    this.updatePayment(sessionId, id, (session) => ({
-      ...session,
-      messages: session.messages.map((message) =>
-        message.id === `${id}-assistant` &&
-        message.paymentMethod === PAYMENT_METHOD.USDC
-          ? {
-              ...message,
-              text: message.text + text,
-              ...(message.activity &&
-                message.activity.first === undefined && {
-                  activity: {
-                    ...message.activity,
-                    first: this.activityClock(),
-                  },
-                }),
-            }
-          : message,
-      ),
-    }));
+    this.updatePayment(
+      sessionId,
+      id,
+      (session) => ({
+        ...session,
+        messages: session.messages.map((message) =>
+          message.id === `${id}-assistant` &&
+          message.paymentMethod === PAYMENT_METHOD.USDC &&
+          message.state !== MESSAGE_STATE.COMPLETE
+            ? {
+                ...message,
+                text: message.text + text,
+                ...(message.activity &&
+                  message.activity.first === undefined && {
+                    activity: {
+                      ...message.activity,
+                      first: arrivedAt ?? this.activityClock(),
+                    },
+                  }),
+              }
+            : message,
+        ),
+      }),
+      true,
+    );
   }
   stopBuyer(sessionId: string, id: string) {
     this.updatePayment(sessionId, id, (session) =>

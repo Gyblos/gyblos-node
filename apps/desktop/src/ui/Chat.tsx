@@ -557,7 +557,8 @@ export function Chat({
             }),
             ...replacementRequest(replacementConfirmed, model),
           },
-          (text) => chat.appendBuyer(conversation, id, text),
+          (text, arrivedAt) =>
+            chat.appendBuyer(conversation, id, text, arrivedAt),
         )
         .then((result) => {
           if (result?.reply)
