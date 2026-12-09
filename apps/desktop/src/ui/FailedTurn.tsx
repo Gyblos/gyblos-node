@@ -163,7 +163,7 @@ function RecoverableTurn({
             variant={BUTTON_VARIANT.SECONDARY}
             onClick={seller ? onSellers : onReview}
           >
-            {seller ? 'Review sellers' : 'Review in Payments'}
+            {seller ? 'Review sellers' : 'Review in Billing'}
           </Button>
         ) : declined || stopped || (free && !shared) ? (
           <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onEdit}>
@@ -182,7 +182,7 @@ function RecoverableTurn({
             variant={BUTTON_VARIANT.SECONDARY}
             onClick={shared ? onConnections : onReview}
           >
-            {shared ? 'Review in Connections' : 'Review in Payments'}
+            {shared ? 'Review in API keys' : 'Review in Billing'}
           </Button>
         )}
       </div>

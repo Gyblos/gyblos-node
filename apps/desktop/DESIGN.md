@@ -1,7 +1,7 @@
 # Buyer desktop design system
 
-The buyer uses one compact visual system across Chat, Connections, Models,
-Applications, Activity, Payments and Settings. A visual state never proves a
+The buyer uses one compact visual system across Chat, Models, Plugins,
+API keys, Usage, Billing and Settings. A visual state never proves a
 payment, model or remote service is available. Render capabilities from the
 existing controllers and validated host bridges.
 
@@ -71,7 +71,7 @@ forward history; repeated selection of the current screen is inert.
 The titlebar replaces the separate native title and app header. Keep native
 macOS traffic lights or Windows/Linux caption controls; reserve their space and
 make interactive controls non-draggable. Center one route or conversation title.
-Connections uses an Info action for its context panel, distinct from the left
+API keys uses an Info action for its context panel, distinct from the left
 sidebar toggle. Startup windows retain their existing native chrome. The title
 reserves the measured leading and trailing action widths, including notices.
 
@@ -110,7 +110,7 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 ## Navigation and screens
 
-The navigation rail opens Chat, Models, Connections, Applications, Usage & payments and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist and displays the installed version. Updates use host-validated release metadata.
+The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist and displays the installed version. Updates use host-validated release metadata.
 
 Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
@@ -131,27 +131,27 @@ Reported token usage is bounded by the buyer policy. x402 cost comes from the al
 validated settlement and keeps the actual asset unit. Optional telemetry never
 changes payment decisions. Old local conversations remain readable without it.
 
-Connections gives API key and Base URL priority. Model is not a connection form
+API keys gives API key and Base URL priority. Model is not a connection form
 field. Before generation, an explicit lifetime API key spend limit is required;
 show key limit, usage and remaining using the shared form and stats primitives.
 The key cap is separate from shared-session amounts and has no automatic reset.
 An exhausted key stays visible and cannot silently receive a larger cap.
 Four named setup guides use the same key and URL; Other tools is a
 secondary action. Guide selection does not establish a connection. Use the
-existing readiness guards: missing authorization leads to Payments, unknown
+existing readiness guards: missing authorization leads to Billing, unknown
 status stays visible, and invalid/stale connections never gain copy or request
 permission through a visual state. Disconnect all tools requires confirmation
 and keeps the payment session separate. The context panel contains local access
 and fresh shared-session information.
 
 Models uses a searchable list with laboratory artwork, a filter menu and a
-network-check dialog. Artwork does not establish availability. Applications
+network-check dialog. Artwork does not establish availability. Plugins
 shows unavailable web services as such, without pretend connection actions.
 Settings holds seller and funding preferences, the buyer promo code, Appearance, developer network preferences, the visual-system preview and version information.
 An update notice sits in the status bar when a newer release exists; it opens
 the release page and never installs anything.
 
-Payments prioritizes the USDC wallet with its public address and funding
+Billing prioritizes the USDC wallet with its public address and funding
 availability. Wallet details holds backup and restore (`WalletBackup`,
 `WalletRestore`, `WalletSelector`); their dialogs show only fixed statuses and
 the host-built recovery file label (folder and file name), never a key, absolute
@@ -159,7 +159,7 @@ path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Usage & payments groups Overview, Usage, Payments and Limits. The Usage table uses archived reply measurements and local session counts.
+Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.
@@ -175,7 +175,7 @@ its container is 600 px or narrower.
 - Recorded consumption and authorization limits are not settled payments.
   Unknown or uncertain amounts remain unknown. Keep USD and USDC separate.
 - The protected desktop wallet has public metadata but no live balance source.
-  x402 uses the selected buyer role wallet, explicitly identified in Payments.
+  x402 uses the selected buyer role wallet, explicitly identified in Billing.
   Its verified per-inference receipts are separate from protected-wallet data.
   Simulated historical replies are never counted as payments.
 - Tables abbreviate references and label the column Tx hash for USDC payments. Row-level

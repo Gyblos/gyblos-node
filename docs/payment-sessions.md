@@ -193,11 +193,11 @@ its 512 KiB bound; at that limit renewal is refused.
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
 of the three modes, and **Continue limit** sets the continuation total; a change
 waits for an idle managed buyer and is refused while a paid Chat budget is
-active. **Usage & payments → Limits** shows the choice read-only. A Desktop
-turn's opening intent is not a replacement confirmation. Under `"ask"`, the
-refused turn offers **Open a channel**; its dialog is the explicit confirmation:
-the resent question carries `gyblos_replacement_confirmed: true` beside its
-armed opening intent, and the buyer honors it only for the seller of the stored
+active. **Billing → Limits** shows the choice read-only. A Desktop turn's
+opening intent is not a replacement confirmation. Under `"ask"`, the refused
+turn offers **Open a channel**; its dialog is the explicit confirmation: the
+resent question carries `gyblos_replacement_confirmed: true` beside its armed
+opening intent, and the buyer honors it only for the seller of the stored
 channel, from Desktop itself and never from a delegated API key. The command
 line has no confirmation step, so there `"ask"` refuses every same-seller
 replacement until the owner stores `"continue"`.

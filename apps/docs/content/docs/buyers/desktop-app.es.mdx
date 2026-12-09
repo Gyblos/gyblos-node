@@ -100,13 +100,13 @@ sección en tu navegador (en inglés).
 anyway**. Sin un archivo de recuperación comprobado, si el computador se pierde o se daña, la billetera y
 su dinero se pierden. Después de omitirlo, la app funciona como siempre: puedes agregar fondos y usar
 vendedores pagados. Mientras la billetera activa no tenga un archivo de recuperación comprobado,
-**Usage & payments** muestra un aviso; **Save recovery file** vuelve a la configuración y
+**Billing** muestra un aviso; **Save recovery file** vuelve a la configuración y
 **Back to Gyblos** sale de ella.
 
 **I have a recovery file** te pide su contraseña de recuperación; luego **Open recovery file and
 restore…** te deja elegir el archivo y deja activa la billetera restaurada. En un computador sin
 billetera, la app primero crea una billetera protegida y luego agrega la restaurada. El aviso en
-**Usage & payments** sigue hasta que guardes un archivo de recuperación de la billetera restaurada.
+**Billing** sigue hasta que guardes un archivo de recuperación de la billetera restaurada.
 
 En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
 está disponible. Cuando actives uno, elige **Try again**.
@@ -132,18 +132,18 @@ como completa.
 
 Si el vendedor rechaza la pregunta antes de cobrarte, elige **Edit question**. Si ya escribiste otro
 borrador, **Edit in new chat** conserva ambos textos. Si el comprador verifica que detuvo la pregunta antes de enviarla, Chat confirma que no hubo un cobro por ese turno. Una respuesta de pago interrumpida indica si el
-importe final sigue sin conocerse. Usa **Check status** o **Review in Payments** para revisar el presupuesto.
+importe final sigue sin conocerse. Usa **Check status** o **Review in Billing** para revisar el presupuesto.
 Una reserva anterior de una API key puede pausar el escritorio y las herramientas conectadas antes de enviar tu pregunta. En ese caso, Chat indica que este turno no tuvo ningún cargo y permite consultar si el registro de API keys permite nuevas solicitudes. El comprador pide a las herramientas conectadas que suspendan los reintentos automáticos mientras el registro requiere revisión. Cada herramienta controla sus propios reintentos.
-Si el canal impide el envío, abre **Usage & payments → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo.
+Si el canal impide el envío, abre **Billing → Limits → Manage chat budget** para revisar su estado o **Review sellers** para comprobar un cambio de condiciones o un reemplazo.
 
-Si la sesión ya no está activa, abre **Connections** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
+Si la sesión ya no está activa, abre **API keys** para revisar el gasto de las API keys. En respuestas de pago interrumpidas, **Check status** puede actualizar el registro local de gastos cuando hay evidencia del pago. El estado de la sesión por sí solo no confirma el cobro de una respuesta concreta.
 
 El vendedor que ejecuta el modelo puede leer tus mensajes, y también su proveedor de motor, si usa uno. No
 envíes contraseñas, llaves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).
 
 ## Usa Gyblos desde otras herramientas [#llaves-de-api]
 
-**Connections** da a tus agentes de código y programas acceso a Gyblos a través de la app, con una API key
+**API keys** da a tus agentes de código y programas acceso a Gyblos a través de la app, con una API key
 y un límite de gasto. Las herramientas usan las API OpenAI Chat Completions, OpenAI Responses y Anthropic
 Messages, y **Connect a tool** configura OpenCode, pi, Codex CLI y Claude Code por ti. El Chat tiene su
 propio presupuesto y no usa el límite de una key.
@@ -162,15 +162,15 @@ Desbloquea la billetera cada vez que abras la app, antes de pagar. Mientras est�
 tus herramientas conectadas pueden pagar, y tu mensaje no se envía. En Linux, pagar necesita GNOME
 Keyring o KWallet, igual que la billetera.
 
-Para chatear con un vendedor pagado, configura un máximo por respuesta mayor que cero. Abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red. Elige el vendedor y confirma sus tarifas, el máximo por respuesta, el depósito configurado y la duración del canal. También puedes fijar un presupuesto total del chat en **Usage & payments → Limits → Manage chat budget**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
-revises en **Usage & payments → Limits → Manage chat budget**. Detener una respuesta no prueba que no hubo cobro.
+Para chatear con un vendedor pagado, configura un máximo por respuesta mayor que cero. Abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red. Elige el vendedor y confirma sus tarifas, el máximo por respuesta, el depósito configurado y la duración del canal. También puedes fijar un presupuesto total del chat en **Billing → Limits → Manage chat budget**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
+revises en **Billing → Limits → Manage chat budget**. Detener una respuesta no prueba que no hubo cobro.
 Para la configuración de los canales detrás de las respuestas de pago (apertura automática, depósito por canal y
 qué ocurre cuando un canal se agota), consulta [Configuración de canales de pago](/es/buyers/payment-channel-settings).
 
 En **Models**, selecciona una oferta de pago y elige **Check payment channel**. **Check status** actualiza el estado del canal y de la cartera sin enviar tu borrador ni abrir un canal. Si tu perfil antiguo carece de configuración de canal, introduce primero un máximo. Desktop comprueba el canal antes de que confirmes el vendedor. Si una reserva de una clave API requiere revisión, **Check status** también comprueba si hay pruebas de liquidación definitiva. **Refresh wallet** solo actualiza los datos visibles. Al enviar, el chat vuelve a verificar el canal del vendedor de pago fijado y conserva tu borrador si el gasto está bloqueado. Si tu cartera no tiene USDC suficiente para abrir el canal, la respuesta lo indica en el chat, con el depósito necesario, tu saldo y la red: elige **Copy wallet address** para fondearla y **Refresh balance** para volver a comprobar. Cuando el saldo cubre el depósito, **Send again** envía el borrador que se conservó. Si la cartera está bloqueada, la respuesta ofrece **Unlock wallet**. Si no se puede consultar el saldo actual, la app muestra el último importe verificado y su fecha cuando están disponibles.
 
-Si el comprador local no arranca, abre **Usage & payments → Limits → Manage chat budget** y elige **Retry local buyer**. Eso solo reintenta el arranque: la
-app nunca reenvía sola un mensaje que falló. **Usage & payments → Usage** muestra el historial de uso y **Usage & payments → Payments** muestra las referencias de pago.
+Si el comprador local no arranca, abre **Billing → Limits → Manage chat budget** y elige **Retry local buyer**. Eso solo reintenta el arranque: la
+app nunca reenvía sola un mensaje que falló. **Usage** muestra el historial de uso y **Billing → History** muestra las referencias de pago.
 
 El historial conserva las respuestas parciales, el método de pago y cualquier borrador posterior. Abrir una conversación nunca vuelve a enviar la pregunta.
 
@@ -188,7 +188,7 @@ Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede 
 
 ### Recupera el depósito de un vendedor que ya no responde [#recuperar-deposito]
 
-Si un vendedor deja de responder mientras su canal aún guarda parte de tu depósito, **Usage & payments →
+Si un vendedor deja de responder mientras su canal aún guarda parte de tu depósito, **Billing →
 Overview** muestra el canal en **Seller channels**. Elige **Recover deposit** para cerrarlo tú mismo. El
 vendedor conserva lo que ganó por las respuestas que dio y puede cobrarlo durante un plazo corto, que se
 muestra como **Wait before payout**. Después de ese plazo, el resto vuelve a tu billetera.
@@ -219,7 +219,7 @@ guardado llega al comprador la próxima vez que arranca.
 Configuras la billetera la primera vez que abres la app ([Configura tu billetera y guarda tu archivo de recuperación](#primer-inicio)).
 Después empieza bloqueada cada vez, y el chat gratis no necesita desbloquearla. Para desbloquearla:
 
-1. En **Usage & payments → Overview**, elige **Details** en la fila **USDC wallet** y luego **Set up or unlock wallet**. La fila muestra el saldo de la billetera que paga.
+1. En **Billing → Overview**, elige **Details** en la fila **USDC wallet** y luego **Set up or unlock wallet**. La fila muestra el saldo de la billetera que paga.
 2. Gyblos te explica qué va a pasar antes de tocar el almacenamiento seguro de tu sistema. Elige
    **Continue** para seguir, o **Cancel** para seguir chateando sin la billetera.
 3. Después tu sistema puede pedirte acceso:
@@ -242,7 +242,7 @@ cancélalo para terminar de cerrarla.
 El comprador local paga desde una sola billetera. Cuando desbloqueas, eliges **Use wallet** o restauras
 un archivo de recuperación, la app lo pasa a la billetera activa, siempre que no haya hecho ningún pago y que ninguna clave
 API haya gastado. Si hay una respuesta en curso, el cambio espera a que reinicies la app.
-Un presupuesto de chat activo sigue activo después de reiniciar: termínalo antes en **Usage & payments →
+Un presupuesto de chat activo sigue activo después de reiniciar: termínalo antes en **Billing →
 Limits → Manage chat budget**. Después de su primer pago, sigue pagando desde esa billetera: para
 pagar, mantenla activa. Si el comprador local se reinicia mientras otra billetera está activa, no puede
 pagar.
@@ -311,8 +311,7 @@ recuperación de cada billetera con fondos mientras está activa.
 <Callout type="warn" title="Borrar gyblos-wallet borra tu billetera">
   Borrar la carpeta `gyblos-wallet` elimina para siempre las llaves de la
   billetera y los fondos que tengan. No se puede deshacer. Antes, guarda un
-  archivo de recuperación desde **Usage & payments → Overview**, o conserva la
-  carpeta.
+  archivo de recuperación desde **Billing → Overview**, o conserva la carpeta.
 </Callout>
 
 ## Ayuda [#ayuda]

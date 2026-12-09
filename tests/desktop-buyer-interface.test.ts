@@ -39,8 +39,14 @@ void test('shared exclusive selection uses native radio controls', async () => {
 void test('preview web services never claim to be connected', async () => {
   const source = await readFile('apps/desktop/src/ui/ChatTools.tsx', 'utf8');
   assert.doesNotMatch(source, /'Connected'|'Connect and enable'/);
-  assert.match(source, /Coming soon/);
+  assert.match(source, /Not connected/);
   assert.match(source, /preview/i);
+  const plugins = await readFile(
+    'apps/desktop/src/ui/Applications.tsx',
+    'utf8',
+  );
+  assert.doesNotMatch(plugins, /'Connected'|'Connect and enable'/);
+  assert.match(plugins, /Not available yet/);
 });
 
 void test('the model picker alone shows the approved chat selector caret', async () => {

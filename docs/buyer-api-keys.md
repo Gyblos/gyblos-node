@@ -26,10 +26,10 @@ its deadline waiting for an execution slot returns HTTP 504 with
 
 ## Create a key
 
-1. The app starts its own local buyer. If it is not running, open **Usage &
-   payments → Limits → Manage chat budget** and choose **Retry local buyer** or
-   **Connect a running buyer**.
-2. Open **Connections**.
+1. The app starts its own local buyer. If it is not running, open **Billing →
+   Limits → Manage chat budget** and choose **Retry local buyer** or **Connect a
+   running buyer**.
+2. Open **API keys**.
 3. Choose **Create your first API key** or **New API key**, then enter a
    **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
    allows free models only.
@@ -48,10 +48,10 @@ coding agent stores it only in that tool's private key file (below).
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
 is taken, startup fails. Free the port and choose **Retry local buyer** under
-**Usage & payments → Limits → Manage chat budget**; the app never picks another
-port. A separately running buyer that the user connects explicitly keeps its own
-Base URL. Configurations written by versions that used a changing port must be
-copied or written again once.
+**Billing → Limits → Manage chat budget**; the app never picks another port. A
+separately running buyer that the user connects explicitly keeps its own Base
+URL. Configurations written by versions that used a changing port must be copied
+or written again once.
 
 Clients send the key as a bearer token to the Base URL:
 
@@ -59,7 +59,7 @@ Clients send the key as a bearer token to the Base URL:
 curl "$BASE_URL/models" -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Replace `BASE_URL` with the Base URL shown in **Connections**, and set
+Replace `BASE_URL` with the Base URL shown in **API keys**, and set
 `GYBLOS_API_KEY` to the copied key. A client may send the same key in both
 `Authorization: Bearer` and `x-api-key`; sending two different credentials in
 one request is rejected.
@@ -72,7 +72,7 @@ its limit.
 
 ## Connect a coding agent
 
-1. In **Connections**, choose the tool under **Connect a coding tool** (or
+1. In **API keys**, choose the tool under **Connect a coding tool** (or
    **Connect a tool** in an active key's **Details**, which selects that key).
 2. Pick the key under **Choose an API key**.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
@@ -142,8 +142,8 @@ limits.
 
 ## Automatic seller selection from a checkout
 
-The desktop app sets Auto in **Usage & payments → Limits → Manage chat budget**.
-From a checkout, `pnpm buyer:auto` sets the same buyer policy. Use the same
+The desktop app sets Auto in **Billing → Limits → Manage chat budget**. From a
+checkout, `pnpm buyer:auto` sets the same buyer policy. Use the same
 `GYBLOS_HOME` as the buyer that serves your coding tool, give the maximum input
 and output prices in USDC per million tokens, then restart the buyer:
 

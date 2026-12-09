@@ -314,7 +314,7 @@ export function DesktopApp() {
     if (!automaticOffersAvailable(name, offers, !!paid)) {
       setToast(
         name === MODEL_IDS.QWEN3_0_6B
-          ? 'Only paid offers are listed. Enable paid Auto in Payments.'
+          ? 'Only paid offers are listed. Enable paid Auto in Billing.'
           : 'No free offers are listed for this model.',
       );
       if (name === MODEL_IDS.QWEN3_0_6B) navigate(UI_VIEW.PAYMENTS);
@@ -338,7 +338,7 @@ export function DesktopApp() {
         setToast(
           partial
             ? 'The catalog is partial. No verified seller in these results fits your Auto rates. Try again.'
-            : 'No listed seller fits your Auto rates and response limit. Review Payments.',
+            : 'No listed seller fits your Auto rates and response limit. Review Billing.',
         );
         return;
       }
@@ -530,20 +530,18 @@ export function DesktopApp() {
           {view === UI_VIEW.PAYMENTS && pendingBackup && (
             <BackupReminder onBackup={() => setOnboarding(true)} />
           )}
-          {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
+          {view === UI_VIEW.ACTIVITY && (
+            <Activity
+              x402={x402}
+              chat={chatController}
+              onOpenChat={(id) => {
+                chatRef.current?.openChat(id);
+                navigate(UI_VIEW.CHAT);
+              }}
+            />
+          )}
+          {view === UI_VIEW.PAYMENTS && (
             <Payments
-              key={view}
-              initialTab={view === UI_VIEW.ACTIVITY ? 'activity' : undefined}
-              usage={
-                <Activity
-                  x402={x402}
-                  chat={chatController}
-                  onOpenChat={(id) => {
-                    chatRef.current?.openChat(id);
-                    navigate(UI_VIEW.CHAT);
-                  }}
-                />
-              }
               chat={chatController}
               onOpenChat={(id) => {
                 chatRef.current?.openChat(id);

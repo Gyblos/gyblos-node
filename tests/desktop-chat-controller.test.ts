@@ -326,7 +326,7 @@ void test('failed paid sends preserve newer drafts and reject late completion', 
   const { chat } = setup();
   chat.setDraft('Original');
   chat.startPayment('Original', model, 'one');
-  chat.failPayment('a', 'one', 'Review in Payments');
+  chat.failPayment('a', 'one', 'Review in Billing');
   assert.equal(session(chat, 'a').draft, 'Original');
   assert.equal(session(chat, 'a').messages.at(-1)?.state, MESSAGE_STATE.FAILED);
   chat.startPayment('Original', model, 'two');

@@ -3,7 +3,6 @@ import {
   ChatCircle,
   GearSix,
   Heartbeat,
-  Link,
   MagnifyingGlass,
   Plus,
   SidebarSimple,
@@ -23,7 +22,6 @@ const GLYPHS = {
   [SIDEBAR_ACTION.SETTINGS]: GearSix,
   [SIDEBAR_ACTION.WALLET]: Wallet,
   [SIDEBAR_ACTION.TOOLS]: Wrench,
-  [SIDEBAR_ACTION.LINK]: Link,
   [SIDEBAR_ACTION.CHAT]: ChatCircle,
   [SIDEBAR_ACTION.SEARCH]: MagnifyingGlass,
 };
@@ -102,25 +100,6 @@ function IconParts({
         artwork={artwork}
         clear={kind === SIDEBAR_ACTION.CLEAR}
       />
-    );
-  if (kind === SIDEBAR_ACTION.LINK)
-    return (
-      <>
-        <defs>
-          <clipPath id={id + '-upper'}>
-            <polygon points="0,0 256,0 256,256" />
-          </clipPath>
-          <clipPath id={id + '-lower'}>
-            <polygon points="0,0 0,256 256,256" />
-          </clipPath>
-        </defs>
-        <g className="sidebar-link-upper">
-          <g clipPath={'url(#' + id + '-upper)'}>{artwork}</g>
-        </g>
-        <g className="sidebar-link-lower">
-          <g clipPath={'url(#' + id + '-lower)'}>{artwork}</g>
-        </g>
-      </>
     );
   if (kind === SIDEBAR_ACTION.CHAT)
     return (

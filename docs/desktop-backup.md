@@ -27,9 +27,9 @@ In short:
   replaces it. **Use wallet** switches the active address.
 - The recovery file covers the key that pays sellers: the active wallet. **Add
   funds** shows its address with or without a checked recovery file; until a
-  save or check passes for it, **Usage & payments** shows a reminder. Backup
-  status is not a spending authorization, and the wallet summary's
-  `fundingEnabled` field stays `false`.
+  save or check passes for it, **Billing** shows a reminder. Backup status is
+  not a spending authorization, and the wallet summary's `fundingEnabled` field
+  stays `false`.
 
 > **Warning:** The password is the only way to open the file. If you lose the
 > file or the password, this recovery route is gone, and nobody can recover it
@@ -37,7 +37,7 @@ In short:
 
 ## Save a recovery file
 
-1. In **Payments**, open **Wallet details** and choose **Back up wallet**. The
+1. In **Billing**, open **Wallet details** and choose **Back up wallet**. The
    **Recovery file** dialog opens on **Save recovery file**.
 2. **Save to** shows the destination folder. **Change…** opens the native save
    dialog to pick another folder or file name.

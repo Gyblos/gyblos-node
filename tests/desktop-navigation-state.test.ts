@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BILLING_TABS } from '@gyblos/desktop/catalog-state';
 import {
   back,
   createNavigation,
@@ -63,4 +64,14 @@ void test('revisiting a route preserves chronological visits instead of discardi
   const payments = navigate(createNavigation(), UI_VIEW.PAYMENTS);
   const chat = navigate(payments, UI_VIEW.CHAT);
   assert.equal(back(chat).current, UI_VIEW.PAYMENTS);
+});
+void test('billing keeps overview, history and limits; usage is its own screen', () => {
+  assert.deepEqual(
+    BILLING_TABS.map((tab) => [tab.id, tab.label]),
+    [
+      ['overview', 'Overview'],
+      ['history', 'History'],
+      ['limits', 'Limits'],
+    ],
+  );
 });

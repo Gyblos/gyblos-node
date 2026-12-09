@@ -386,8 +386,8 @@ function UsedChannelNotice({
     <Modal title="Channel balance used" close={close}>
       <div className="ui-form">
         <p>
-          This channel has used its deposit. Review its settlement in Payments
-          or check its balance again.
+          This channel has used its deposit. Review its settlement in Billing or
+          check its balance again.
         </p>
         <Button onClick={refresh}>Refresh balance</Button>
       </div>
