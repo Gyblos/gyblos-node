@@ -32,12 +32,14 @@ void test('the install location parameters and actions are named constants', () 
       OLDER: 'older',
       CURRENT: 'current',
       RUNNING: 'running',
+      RUNNING_OLDER: 'running-older',
     },
   });
   assert.deepEqual(INSTALL_ACTION, {
     NONE: 'none',
     MOVE: 'move',
     OPEN_INSTALLED: 'open-installed',
+    QUIT_OLDER_FIRST: 'quit-older-first',
   });
 });
 
@@ -88,6 +90,26 @@ void test('a copy launched from outside Applications moves only when Application
       INSTALL_ACTION.OPEN_INSTALLED,
     );
   }
+});
+
+void test('an older copy that is running is never replaced: the user quits it first', () => {
+  for (const source of [SOURCE.DISK_IMAGE, SOURCE.TRANSLOCATED, SOURCE.OTHER]) {
+    assert.equal(
+      applicationsPromptAction(source, INSTALLED.RUNNING_OLDER),
+      INSTALL_ACTION.QUIT_OLDER_FIRST,
+    );
+  }
+  assert.equal(parseInstalledCopy('running-older'), INSTALLED.RUNNING_OLDER);
+  const copy = applicationsPromptCopy(
+    SOURCE.DISK_IMAGE,
+    INSTALLED.RUNNING_OLDER,
+  );
+  assert.ok(copy);
+  assert.equal(copy.title, 'Quit the older Gyblos first');
+  assert.equal(copy.confirm, 'Got it');
+  assert.match(copy.description, /older version and it is running/);
+  assert.match(copy.description, /Quit it, then open this copy again/);
+  assert.doesNotMatch(copy.description, /Trash|Switch to its window|Open the/);
 });
 
 void test('a copy already in Applications never prompts', () => {

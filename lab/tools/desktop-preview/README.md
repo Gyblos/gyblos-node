@@ -101,15 +101,14 @@ Open `?screen=payments&review=wallet-backup&backup=needed` to inspect the
 recovery warning, or use `backup=verified` to see the green check. Both use
 synthetic wallet metadata.
 
-The status bar at the bottom of the window shows the system status summary, the
-app version and an icon-only check for updates. With `update=available`, the
-check reports a synthetic newer version as an "Update to" button; the button
-opens a dialog, and nothing is downloaded and no release page is opened.
-`footer=idle|checking|current|available` pins one footer state for review: the
-spinner, "Up to date" note, or the Update button without `update=available`.
-Clicking the check runs a synthetic 1.2 s check, then shows "Up to date" for 3
-s. Open `review=system-status` to start with the checklist open, combined with
-`node-state=error` or `backup=needed`.
+The status bar at the bottom of the window shows the system status summary and
+the app version. With `update=available`, it shows a synthetic newer version as
+an "Update to" button; the button opens a dialog, and nothing is downloaded and
+no release page is opened. Without a newer version the footer shows no update
+control: there is no idle check icon (option c of the footer decision).
+`footer=available` pins that state for review. Open `review=system-status` to
+start with the checklist open, combined with `node-state=error` or
+`backup=needed`.
 
 Add `prompt=applications` to show the Applications prompt. `source` says where
 macOS launched the copy: `disk-image` (`/Volumes/...`), `translocated` (App
@@ -117,13 +116,14 @@ Translocation), `other` (the default, any location outside Applications) or
 `applications` (no prompt). `installed` says what is already in /Applications:
 `none` (default), `older` (the move replaces it, and if the move works it goes
 to the Trash), `current` (same or newer: the prompt opens that copy and closes
-this one) or `running` (that copy is open: the prompt switches to it). For
+this one), `running` (same or newer and open: the prompt switches to it) or
+`running-older` (an older copy is open: the prompt asks the user to quit it
+first, then open this copy again; nothing is moved or quit automatically). For
 example, `?prompt=applications&source=disk-image&installed=current`. Every
 variant says that a Dock pin may keep pointing at the old copy, so the user
 drags the Applications copy onto the Dock. The mockup moves, opens and closes
 nothing. Copy actions show a visible "Copied" for 2 s, and Billing's Overview
-has one "Wallet address" row with a copy action. `icon.html` is published beside
-the mockup and shows the macOS icon proposal; it is a review page only.
+has one "Wallet address" row with a copy action.
 
 Open `?screen=chat&review=failed-turn` for an interrupted USDC answer with a
 shared-key spending record under review, an unfinished code block and a newer

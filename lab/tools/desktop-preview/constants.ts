@@ -55,8 +55,6 @@ export const PREVIEW = {
   replyDelayMs: 1400,
   balanceCheckDelayMs: 10000,
   copyFeedbackMs: 2000,
-  updateCheckMs: 1200,
-  updateCurrentMs: 3000,
   priceScale: 1_000_000,
   medianMinOffers: 3,
   title: 'Gyblos · Design preview · Example data',
@@ -66,9 +64,6 @@ export const PREVIEW = {
 
 export const PREVIEW_FOOTER = {
   QUERY: 'footer',
-  IDLE: 'idle',
-  CHECKING: 'checking',
-  CURRENT: 'current',
   AVAILABLE: 'available',
 } as const;
 export const PREVIEW_PROMPT = {
@@ -89,12 +84,14 @@ export const PREVIEW_INSTALL = {
     OLDER: 'older',
     CURRENT: 'current',
     RUNNING: 'running',
+    RUNNING_OLDER: 'running-older',
   },
 } as const;
 export const INSTALL_ACTION = {
   NONE: 'none',
   MOVE: 'move',
   OPEN_INSTALLED: 'open-installed',
+  QUIT_OLDER_FIRST: 'quit-older-first',
 } as const;
 
 export const PREVIEW_CHANNELS = {
