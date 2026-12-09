@@ -11,3 +11,4 @@ documentation and code.
 | [0003](0003-identity-sponsorship-online-check.md) | Keep identity sponsorship unwired until its online check is real.     |
 | [0004](0004-buyer-theme-surfaces.md)              | Give buyer messages and supporting labels distinct visual contrast.   |
 | [0005](0005-desktop-update-policy.md)             | The desktop host opens releases but never installs code.              |
+| [0006](0006-windows-service-supervision.md)       | Supervise the Windows seller service in a per-home child process.     |
