@@ -35,6 +35,7 @@ export const ARTIFACT_DIRECTORIES = {
 export const HOME_FILES = {
   sellerEnvironment: 'seller.env',
   serviceLog: 'service.log',
+  updateCheck: 'update-check.json',
 } as const;
 
 // File names inside one role directory.
@@ -128,6 +129,7 @@ export function homeLayout(environment: HomeEnvironment) {
     files: {
       sellerEnvironment: join(root, HOME_FILES.sellerEnvironment),
       serviceLog: join(root, HOME_FILES.serviceLog),
+      updateCheck: join(root, HOME_FILES.updateCheck),
     },
     roles: {
       buyer: join(root, ROLE_DIRECTORIES.buyer),

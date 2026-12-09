@@ -198,7 +198,7 @@ void test('npm installs are updated with npm, Windows installs with install.ps1,
     });
   assert.match(
     (await updateNotice(environment, newer, RUN_MODES.PACKAGED)) ?? '',
-    /run `npm install -g gyblos@latest`/,
+    /run `gyblos seller update`/,
   );
   assert.match(
     (await updateNotice(
@@ -206,9 +206,8 @@ void test('npm installs are updated with npm, Windows installs with install.ps1,
       newer,
       RUN_MODES.PACKAGED,
     )) ?? '',
-    /sh install\.sh update/,
+    /run `gyblos seller update`/,
   );
-  // Windows installs come from install.ps1, or from npm.
   assert.match(
     (await updateNotice(
       { GYBLOS_VERSION: '0.1.0-beta.5' },
@@ -216,11 +215,11 @@ void test('npm installs are updated with npm, Windows installs with install.ps1,
       RUN_MODES.PACKAGED,
       'win32',
     )) ?? '',
-    /-File install\.ps1 update/,
+    /run `gyblos seller update`/,
   );
   assert.match(
     (await updateNotice(environment, newer, RUN_MODES.PACKAGED, 'win32')) ?? '',
-    /npm install -g gyblos@latest/,
+    /gyblos seller service uninstall.*npm install -g gyblos@latest/,
   );
   const npx = defaultServiceSystem({
     GYBLOS_PACKAGED: '1',
