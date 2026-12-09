@@ -240,6 +240,8 @@ void test('Copy API example writes the example to the clipboard before the previ
   await run({ action: USDC_API_ACTION.COPY_EXAMPLE, id: 'preview' });
   assert.equal(writes.length, 1);
   assert.ok(writes[0]?.startsWith('curl '));
+  assert.ok(writes[0]?.includes('http://127.0.0.1:8000/v1/chat/completions'));
+  assert.ok(writes[0]?.includes('$GYBLOS_API_KEY'));
 });
 
 async function probe(params: Record<string, string>, invoke: string) {
