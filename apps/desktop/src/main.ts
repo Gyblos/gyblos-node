@@ -254,6 +254,11 @@ function registerDesktopQuit(
   );
 }
 
+function applyDockIcon() {
+  const dockIcon = dockIconFile(process.platform, app.isPackaged);
+  if (dockIcon) app.dock?.setIcon(join(__dirname, 'renderer', dockIcon));
+}
+
 async function main() {
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
@@ -290,8 +295,7 @@ async function main() {
     }),
   );
   await app.whenReady();
-  const dockIcon = dockIconFile(process.platform, app.isPackaged);
-  if (dockIcon) app.dock?.setIcon(join(__dirname, 'renderer', dockIcon));
+  applyDockIcon();
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
   const preparation = installDesktopServices(

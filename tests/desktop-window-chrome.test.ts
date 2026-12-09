@@ -32,7 +32,7 @@ void test('macOS uses the bundle Dock icon when packaged and overrides it only i
   assert.equal(dockIconFile('darwin', true), null);
   assert.equal(dockIconFile('darwin', false), DESKTOP.ICON_FILE);
 });
-void test('Windows and Linux never receive a runtime Dock icon', () => {
+void test('non-macOS platforms never receive a runtime Dock icon', () => {
   for (const platform of ['win32', 'linux', 'web', null])
     for (const packaged of [true, false])
       assert.equal(dockIconFile(platform, packaged), null);
