@@ -89,6 +89,31 @@ void test('a sealed voucher whose request is cancelled before its acknowledgemen
   assert.deepEqual(undelivered, [f.f.terms.sellerNodeId]);
 });
 
+void test('a sealed block revealed before its request is cancelled does not report its seller', async (t) => {
+  const undelivered: string[] = [];
+  const f = await blockProduct({
+    onUndelivered: (nodeId) => undelivered.push(nodeId),
+  });
+  t.after(f.close);
+  const cancel = new AbortController();
+  const deltas: string[] = [];
+  await assert.rejects(
+    f.buyer.execute(
+      await f.offers.quote(1),
+      f.offers.input,
+      cancel.signal,
+      async (text) => {
+        deltas.push(text);
+        if (text.includes('c')) cancel.abort();
+      },
+    ),
+  );
+  await f.buyer.settled();
+  await f.wire.settled();
+  assert.ok(deltas.some((text) => text.includes('cc')));
+  assert.deepEqual(undelivered, []);
+});
+
 void test('a sealed block the seller never acknowledges is charged to the delegated key', async (t) => {
   const f = await blockProduct();
   t.after(f.close);

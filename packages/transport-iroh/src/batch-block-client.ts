@@ -153,6 +153,7 @@ async function revealBlock(state: BlockReader) {
   const frame = await nextFrame(state, BATCH_SESSION_DEFAULTS.operationMs);
   reportedFailure(frame, state.binding, state.index);
   const block = await state.verifier.reveal(frame);
+  state.options.revealed?.();
   state.check();
   const response = await batchChannelResponse(state.request, {
     value: block.terminal,
