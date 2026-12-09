@@ -80,12 +80,13 @@ void test('a status bar refresh asks every subscribed buyer balance reader to re
     seen.push('second');
   };
   const stopFirst = subscribeBuyerFundingRefresh(first);
-  subscribeBuyerFundingRefresh(second);
+  const stopSecond = subscribeBuyerFundingRefresh(second);
   requestBuyerFundingRefresh();
   assert.deepEqual(seen, ['first', 'second']);
   stopFirst();
   requestBuyerFundingRefresh();
   assert.deepEqual(seen, ['first', 'second', 'second']);
+  stopSecond();
 });
 
 void test('only the long-lived balance readers follow a status bar refresh', async () => {
@@ -94,10 +95,12 @@ void test('only the long-lived balance readers follow a status bar refresh', asy
   const hook = await read('useBuyerFunding.ts');
   assert.match(hook, /\{ followRefresh = false \}/);
   assert.match(hook, /subscribeBuyerFundingRefresh\(/);
+  assert.match(hook, /createBuyerFundingReads/);
+  assert.doesNotMatch(hook, /generation\.current !== id\)\s*return null/);
   assert.match(await read('Payments.tsx'), /followRefresh: true/);
   assert.match(await read('SellerRecovery.tsx'), /followRefresh: true/);
+  assert.match(await read('Chat.tsx'), /followRefresh: true/);
   for (const path of [
-    'Chat.tsx',
     'ExhaustedTurn.tsx',
     'ShortWalletTurn.tsx',
     'PaidSellerDialog.tsx',
