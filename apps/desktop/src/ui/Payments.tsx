@@ -30,6 +30,7 @@ export function Payments(props: Props) {
     props.x402?.state.policy?.payer,
     undefined,
     tab === 'overview' || walletOpen,
+    { followRefresh: true },
   );
   return (
     <PagePanel>

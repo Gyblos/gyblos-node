@@ -35,7 +35,7 @@ without that press. On macOS, Gyblos must run from `/Applications` and that
 folder must be writable by the account; otherwise the window explains the manual
 step. Other platforms open the release page until their in-app install lands
 ([Network contact](#network-contact)); see
-[ADR 0006](adr/0006-desktop-in-app-updates.md).
+[ADR 0008](adr/0008-desktop-in-app-updates.md).
 
 ## Run locally
 
@@ -383,7 +383,12 @@ background polling.
   or reports the key. The renderer keeps the key only while it is shown and
   drops it on **Hide** or close. **Copy** sends the shown key back to a second
   action-only host call, which writes it to the clipboard only if it equals the
-  wallet's key, because the renderer has no clipboard permission.
+  wallet's key, because the renderer has no clipboard permission. The same
+  clearing path covers API key secrets. Both secret copies carry the system
+  formats that keep them out of Clipboard History and Cloud Clipboard on
+  Windows, and the host clears the clipboard 30 seconds later and when the
+  reveal closes, only while it still holds the copied secret. Public address and
+  URL copies are ordinary clipboard writes.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
@@ -605,7 +610,10 @@ pnpm desktop:package -- --target win32-x64
   the archives, version-less copies and `.sha256` files from the signed app
   without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
 - The `.dmg` holds `Gyblos.app` and an `Applications` shortcut, so a user drags
-  the app there. On macOS, `scripts/sign.ts` builds it at
+  the app there. A packaged copy launched from the image, an App Translocation
+  path or another folder also offers to move itself to `/Applications`
+  (`apps/desktop/src/install-location.ts`); the buyer docs describe that prompt.
+  On macOS, `scripts/sign.ts` builds it at
   `dist/packages/Gyblos-darwin-arm64.dmg` after the app is notarized, signs it
   with the Developer ID, notarizes and staples it, and checks it with
   `codesign`, `spctl --type open` and `stapler`. `--archive-only` releases that

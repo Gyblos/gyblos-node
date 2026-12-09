@@ -173,6 +173,17 @@ export const CHAT_STORAGE_STATE = {
 export type ChatArchiveState =
   (typeof CHAT_STORAGE_STATE)[keyof typeof CHAT_STORAGE_STATE];
 
+export const SECRET_CLIPBOARD = {
+  CLEAR_AFTER_MS: 30_000,
+  RELEASE_CHANNEL: 'desktop:secret-clipboard-release',
+  WINDOWS_FORMATS: [
+    'CanIncludeInClipboardHistory',
+    'CanUploadToCloudClipboard',
+    'ExcludeClipboardContentFromMonitorProcessing',
+  ],
+  ZERO_DWORD_BYTES: 4,
+} as const;
+
 export const DESKTOP_UPDATE = {
   CHANNEL: 'desktop:update',
   STATUS: 'status',
@@ -221,4 +232,45 @@ export const DESKTOP_UPDATE = {
   MAX_REDIRECTS: 5,
   MAX_BYTES: 262144,
   MAX_VERSION: 128,
+} as const;
+
+const APPLICATIONS_BUNDLE_NAME = 'Gyblos.app';
+
+export const INSTALL_LOCATION = {
+  PROMPT_CHANNEL: 'desktop:install-location:prompt',
+  RUN_CHANNEL: 'desktop:install-location:run',
+  BUNDLE_NAME: APPLICATIONS_BUNDLE_NAME,
+  APPLICATIONS_BUNDLE: `/Applications/${APPLICATIONS_BUNDLE_NAME}`,
+  PLUTIL: '/usr/bin/plutil',
+  PS: '/bin/ps',
+  COMMAND_TIMEOUT_MS: 2000,
+  DIAGNOSTICS: {
+    COMPONENT: 'desktop-install-location',
+    OPERATION: 'install',
+    PHASE: { PROBE: 'probe', MOVE: 'move', OPEN: 'open' },
+    CODE: {
+      PROBE_FAILED: 'INSTALL_LOCATION_PROBE_FAILED',
+      MOVE_FAILED: 'INSTALL_LOCATION_MOVE_FAILED',
+      OPEN_FAILED: 'INSTALL_LOCATION_OPEN_FAILED',
+    },
+  },
+  SOURCE: {
+    APPLICATIONS: 'applications',
+    DISK_IMAGE: 'disk-image',
+    TRANSLOCATED: 'translocated',
+    OTHER: 'other',
+  },
+  INSTALLED: {
+    NONE: 'none',
+    OLDER: 'older',
+    CURRENT: 'current',
+    RUNNING: 'running',
+    RUNNING_OLDER: 'running-older',
+  },
+  ACTION: {
+    NONE: 'none',
+    MOVE: 'move',
+    OPEN_INSTALLED: 'open-installed',
+    QUIT_OLDER_FIRST: 'quit-older-first',
+  },
 } as const;

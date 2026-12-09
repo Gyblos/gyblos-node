@@ -1,4 +1,4 @@
-# ADR 0006: Install desktop updates in place from the verified release
+# ADR 0008: Install desktop updates in place from the verified release
 
 - Status: Accepted
 - Date: 2026-12-09

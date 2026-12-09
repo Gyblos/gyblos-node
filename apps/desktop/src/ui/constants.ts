@@ -9,6 +9,12 @@ export const COPY_RESULT = {
   COPIED: 'copied',
   UNAVAILABLE: 'unavailable',
 } as const;
+export const COPY_VARIANT = {
+  ICON: 'icon',
+  TEXT: 'text',
+} as const;
+export type CopyVariant = (typeof COPY_VARIANT)[keyof typeof COPY_VARIANT];
+export const TEXT_COPY_FEEDBACK_MS = 2000;
 
 export const CHAT_PHASE = {
   CONNECTING: 'connecting',
@@ -119,6 +125,10 @@ export const MENU_GEOMETRY = {
 export const MOTION_CLEANUP_MS = 450;
 export const CONTEXT_FILTER = { ANY: 'Any context', THOUSAND: 1000 } as const;
 export const CONNECTION_BUDGET = { MAX_DAILY: 10000, CENTS: 100 } as const;
+
+export const USDC_DISPLAY = {
+  CENTS_PER_USDC: 100n,
+} as const;
 
 export const UI_VIEW = {
   CHAT: 'Chat',

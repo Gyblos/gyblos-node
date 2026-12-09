@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { commentBlocks, type CommentBlock } from './comment-blocks';
 import { addedComments, physicalLineCount } from './comment-lines';
 import { commentRanges, commentTexts, isSourceFile } from './comment-scanner';
 
@@ -25,7 +26,11 @@ const GIT_OUTPUT_BYTES = 67_108_864;
 const RENAME_FIELDS = 3;
 const CHANGE_FIELDS = 2;
 
-type SourceCommentStats = { comments: number; lines: number };
+export type SourceCommentStats = {
+  comments: number;
+  lines: number;
+  blocks: CommentBlock[];
+};
 type BudgetRecord = Record<string, number>;
 type Git = (args: string[]) => string;
 
@@ -48,17 +53,13 @@ export function renamedBaseComments(
     : [];
 }
 
-function sourceFiles(): string[] {
+function sourceFiles(root: string): string[] {
   const paths = execFileSync(
     'git',
     ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-    { cwd: ROOT, encoding: 'utf8', maxBuffer: GIT_OUTPUT_BYTES },
+    { cwd: root, encoding: 'utf8', maxBuffer: GIT_OUTPUT_BYTES },
   );
-  return paths
-    .split('\0')
-    .filter(isScannedPath)
-    .sort()
-    .map((path) => resolve(ROOT, path));
+  return paths.split('\0').filter(isScannedPath).sort();
 }
 
 export function commentBase(
@@ -129,20 +130,24 @@ async function newCommentProblems(
   return problems;
 }
 
-async function scanSourceFiles(): Promise<Map<string, SourceCommentStats>> {
-  const files = sourceFiles();
+export async function scanSourceFiles(
+  root = ROOT,
+): Promise<Map<string, SourceCommentStats>> {
+  const files = sourceFiles(root);
   const stats = new Map<string, SourceCommentStats>();
-  for (const path of files) {
+  for (const sourcePath of files) {
+    const path = resolve(root, sourcePath);
     if (
       !lstatSync(path, { throwIfNoEntry: false })?.isFile() ||
       (await realpath(path)) !== path
     )
       continue;
     const text = await readFile(path, 'utf8');
-    const ranges = commentRanges(text, path);
-    stats.set(relative(ROOT, path).split('\\').join('/'), {
+    const ranges = commentRanges(text, sourcePath);
+    stats.set(sourcePath, {
       comments: ranges.length,
       lines: physicalLineCount(text, ranges),
+      blocks: commentBlocks(text, sourcePath, ranges),
     });
   }
   return stats;
@@ -177,16 +182,38 @@ async function readBudgets(): Promise<BudgetRecord> {
   return parsed;
 }
 
+export function logicalBlockReport(stats: Map<string, SourceCommentStats>) {
+  const summary = summarize(stats);
+  return {
+    scannedFiles: summary.scanned,
+    filesWithComments: summary.files,
+    scannerComments: summary.comments,
+    physicalLines: summary.lines,
+    logicalBlocks: summary.blocks,
+    files: [...stats]
+      .filter(([, row]) => row.comments > 0)
+      .map(([path, row]) => ({
+        path,
+        comments: row.comments,
+        lines: row.lines,
+        logicalBlocks: row.blocks.length,
+        blocks: row.blocks,
+      })),
+  };
+}
+
 function summarize(stats: Map<string, SourceCommentStats>) {
   let comments = 0;
   let lines = 0;
   let files = 0;
+  let blocks = 0;
   for (const row of stats.values()) {
     comments += row.comments;
     lines += row.lines;
+    blocks += row.blocks.length;
     if (row.comments > 0) files += 1;
   }
-  return { comments, files, lines, scanned: stats.size };
+  return { comments, files, lines, scanned: stats.size, blocks };
 }
 
 async function run(): Promise<void> {
@@ -194,20 +221,30 @@ async function run(): Promise<void> {
   const stats = await scanSourceFiles();
   const summary = summarize(stats);
   if (command === 'report') {
+    const includeBlocks = process.argv.includes('--blocks');
     if (process.argv.includes('--json')) {
+      if (includeBlocks) {
+        console.log(JSON.stringify(logicalBlockReport(stats), null, 2));
+        return;
+      }
       const budgets: BudgetRecord = {};
       for (const [path, row] of stats)
         if (row.comments > 0) budgets[path] = row.comments;
       console.log(JSON.stringify(budgets, null, 2));
       return;
     }
+    const grouping = includeBlocks
+      ? `, grouped into ${summary.blocks} logical blocks`
+      : '';
     console.log(
-      `Source comments: ${summary.comments} comments in ${summary.files} files, spanning ${summary.lines} physical lines (${summary.scanned} files scanned).`,
+      `Source comments: ${summary.comments} comments in ${summary.files} files, spanning ${summary.lines} physical lines${grouping} (${summary.scanned} files scanned).`,
     );
     return;
   }
   if (command !== 'check')
-    throw new Error('Usage: comments-cli.ts check | report [--json]');
+    throw new Error(
+      'Usage: comments-cli.ts check | report [--json] [--blocks]',
+    );
 
   const budgets = await readBudgets();
   const problems: string[] = [];

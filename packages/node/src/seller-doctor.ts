@@ -365,7 +365,6 @@ export async function sellerDoctor(
     DOCTOR_CHECKS.TOKENIZER,
     await tokenizerCheck(options, config.settings?.offers),
   );
-  // One line per offer, in order.
   if (config.settings) {
     const engines: Result[] = [];
     for (const { engine } of config.settings.offers)

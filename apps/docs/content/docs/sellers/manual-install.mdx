@@ -11,6 +11,13 @@ only; the native and Windows sellers install only through the installer.
 
 - Docker with Compose v2.17 or later, on a machine that meets the [beta requirements](/en/getting-started/beta).
 - [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or later, to verify the image.
+  Install it with `brew install cosign` on macOS, `scoop install cosign` on Windows (or the release
+  binary saved as `cosign.exe` on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
+  (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
+  [cosign's releases](https://github.com/sigstore/cosign/releases/latest) checked against
+  `cosign_checksums.txt` on Fedora and RHEL, or
+  `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else; check that
+  `cosign version` reports 3 or later.
 
 ## 1. Find the current release
 
@@ -61,7 +68,7 @@ Save this as `~/gyblos-seller/compose.yaml`, with your release in the seller `im
 # URL; Ollama listens on 127.0.0.1 there and no port is published. Iroh connects outbound only.
 services:
   ollama:
-    image: ollama/ollama:0.40.0
+    image: ollama/ollama:0.40.0@sha256:1bef639749741b375e9a1eb2c1346fb57ce52f5432de1f74846e44ccc18e1687
     environment:
       OLLAMA_HOST: 127.0.0.1:11434
       OLLAMA_NO_CLOUD: '1'
