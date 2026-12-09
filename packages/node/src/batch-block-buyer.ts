@@ -85,6 +85,7 @@ function failedBlocks<Remote extends BatchDestination>(
   return async (error: unknown): Promise<never> => {
     if (callbacks.paidFinal()) {
       const { cumulativeAtomic } = buyer.snapshot();
+      options.onUndelivered?.(terms.sellerNodeId);
       throw new PaidUndeliveredError(
         error,
         terms.sellerNodeId,
@@ -156,17 +157,22 @@ function blockCallbacks<Remote extends BatchDestination>(
         return priced(request, usage);
       },
     },
-    approve: (intent, transportCheck) => {
+    approve: async (intent, transportCheck) => {
       partial = false;
-      return buyer.approveBlock(intent, intent.bill.chargedAtomic, () => {
-        check();
-        transportCheck();
-      });
+      const voucher = await buyer.approveBlock(
+        intent,
+        intent.bill.chargedAtomic,
+        () => {
+          check();
+          transportCheck();
+        },
+      );
+      paid = intent.terminal;
+      return voucher;
     },
     acknowledge: async (intent) => {
       await buyer.acknowledgeBlock(intent);
       partial = !intent.terminal;
-      paid = intent.terminal;
     },
   };
 }

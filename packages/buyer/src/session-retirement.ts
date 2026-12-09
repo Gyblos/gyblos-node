@@ -44,6 +44,15 @@ function refuseUndelivered(state: RetirementState, nodeId: string) {
   if (undeliveredOf(state).has(nodeId))
     throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
 }
+function markUndelivered(state: RetirementState, nodeId: string) {
+  const undelivered = undeliveredOf(state);
+  if (undelivered.has(nodeId)) return;
+  bounded(undelivered);
+  undelivered.add(nodeId);
+}
+export function undeliveredPort(state: RetirementState) {
+  return { onUndelivered: (nodeId: string) => markUndelivered(state, nodeId) };
+}
 function recordUndelivered(
   state: RetirementState,
   nodeId: string,
@@ -51,9 +60,7 @@ function recordUndelivered(
 ) {
   if (!(error instanceof PaidUndeliveredError) || error.nodeId !== nodeId)
     return false;
-  const undelivered = undeliveredOf(state);
-  bounded(undelivered);
-  undelivered.add(nodeId);
+  markUndelivered(state, nodeId);
   return true;
 }
 function retirementOf(state: RetirementState) {

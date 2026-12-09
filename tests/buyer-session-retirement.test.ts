@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { batchSessionPathsIn } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
@@ -220,4 +221,32 @@ void test('a seller is not selected again after a paid reveal failure', async ()
   );
   assert.equal(second?.result, 'B');
   assert.deepEqual(attempts, ['A', 'B']);
+});
+
+void test('a seller marked undelivered by a recovered sealed block is not selected again', async () => {
+  const state: retiring.RetirementState = {};
+  retiring.undeliveredPort(state).onUndelivered('A');
+  const { ports, paid } = await market(['A', 'B'], { refused: [] });
+  const routed = retiring
+    .refusals(state, SINGLE, async () => [], none)
+    .route(ports);
+  assert.equal((await run(routed))?.result, 'B');
+  assert.deepEqual(paid, ['B']);
+});
+
+void test('re-reporting an excluded seller at capacity never readmits another excluded seller', async () => {
+  const state: retiring.RetirementState = {};
+  const { onUndelivered } = retiring.undeliveredPort(state);
+  const sellers = Array.from(
+    { length: BATCH_SESSION_DEFAULTS.maxSessions },
+    (_, index) => `S${index}`,
+  );
+  for (const nodeId of sellers) onUndelivered(nodeId);
+  onUndelivered(sellers[sellers.length - 1]!);
+  const { ports, paid } = await market([sellers[0]!, 'X'], { refused: [] });
+  const routed = retiring
+    .refusals(state, SINGLE, async () => [], none)
+    .route(ports);
+  assert.equal((await run(routed))?.result, 'X');
+  assert.deepEqual(paid, ['X']);
 });
