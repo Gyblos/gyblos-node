@@ -717,7 +717,6 @@ export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: 
     </span>
   );
 }
-/** Option c: no idle check icon. The footer shows only "Update to <version>" when a newer version exists. */
 export function PreviewUpdateControl({ newer, pinned, open, download }: { newer: string | null; pinned: PreviewFooterState | null; open(): void; download: PreviewDownload }) {
   if (newer && download.phase === PREVIEW_FOOTER.DOWNLOADING)
     return <Button className="pk-update" aria-haspopup="dialog" onClick={open}>Downloading {download.percent}%</Button>;
