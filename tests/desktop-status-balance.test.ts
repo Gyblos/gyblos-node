@@ -46,10 +46,7 @@ void test('the status bar balance names unknown states instead of showing a numb
 });
 
 void test('the status bar toast reports a failed status refresh even when the balance was read', () => {
-  assert.equal(
-    statusRefreshMessage(true, true),
-    'Balances and status updated',
-  );
+  assert.equal(statusRefreshMessage(true, true), 'Balances and status updated');
   assert.equal(
     statusRefreshMessage(true, false),
     'Balance unavailable. Try again.',
@@ -95,7 +92,7 @@ void test('the footer puts balance and Refresh before the update control and the
     'apps/desktop/src/ui/StatusBalance.tsx',
     'utf8',
   );
-  assert.match(balance, /useBuyerFunding\(payer, undefined, !!payer\)/);
+  assert.match(balance, /useBuyerFunding\(payer, undefined, !!payer, false\)/);
   assert.match(balance, /aria-label="Refresh balances and status"/);
   assert.match(balance, /ArrowsClockwise/);
   assert.match(balance, /InlineSpinner/);

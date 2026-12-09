@@ -1,12 +1,20 @@
 // Discard obsolete balance reads when the selected offer or buyer changes.
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import type { BuyerFunding } from '../funding/model';
+import { subscribeBuyerFundingRefresh } from './buyer-funding-refresh';
 
 export function useBuyerFunding(
   payer?: string,
   offerId?: string,
   enabled = true,
+  followRefresh = true,
 ) {
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<{
@@ -41,6 +49,10 @@ export function useBuyerFunding(
       generation.current++;
     };
   }, [enabled, verify]);
+  useEffect(() => {
+    if (!followRefresh) return;
+    return subscribeBuyerFundingRefresh(() => setAttempt((n) => n + 1));
+  }, [followRefresh]);
   const current =
     enabled &&
     snapshot &&

@@ -1,7 +1,8 @@
 import { ArrowsClockwise, Wallet } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { statusBalanceLabel } from './status-balance';
+import { requestBuyerFundingRefresh } from './buyer-funding-refresh';
+import { statusBalanceLabel, statusRefreshMessage } from './status-balance';
 import { Button, InlineSpinner } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 
@@ -12,27 +13,27 @@ export function StatusBalance({
   notify,
 }: {
   payer?: string;
-  refreshStatus(): Promise<void>;
+  refreshStatus(): Promise<boolean>;
   onPayments(): void;
   notify(message: string): void;
 }) {
-  const funding = useBuyerFunding(payer, undefined, !!payer);
+  const observed = useBuyerFunding(payer, undefined, !!payer, false);
   const [refreshing, setRefreshing] = useState(false);
-  const label = statusBalanceLabel(funding.funding, funding.loading);
+  const busy = useRef(false);
+  const label = statusBalanceLabel(observed.funding, observed.loading);
   async function refresh() {
-    if (refreshing) return;
+    if (busy.current) return;
+    busy.current = true;
     setRefreshing(true);
     try {
-      const [, balance] = await Promise.all([
+      requestBuyerFundingRefresh();
+      const [status, verified] = await Promise.all([
         refreshStatus(),
-        funding.verify(),
+        observed.verify(),
       ]);
-      notify(
-        balance?.balanceAtomic != null
-          ? 'Balances and status updated'
-          : 'Balance unavailable. Try again.',
-      );
+      notify(statusRefreshMessage(status, verified?.balanceAtomic != null));
     } finally {
+      busy.current = false;
       setRefreshing(false);
     }
   }

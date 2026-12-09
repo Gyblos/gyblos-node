@@ -1,11 +1,13 @@
 import { USDC_ATOMIC_UNITS_PER_USDC } from '@gyblos/node/constants';
 
-import { USDC_DISPLAY } from '../constants';
+import type { BuyerFunding } from '../funding/model';
+import { USDC_DISPLAY } from './constants';
+
+const ATOMIC_DIGITS = /^\d+$/;
 
 export function statusBalanceAmount(atomic: string) {
   const { CENTS_PER_USDC } = USDC_DISPLAY;
-  const cent = USDC_ATOMIC_UNITS_PER_USDC / CENTS_PER_USDC;
-  const cents = (BigInt(atomic) + cent / 2n) / cent;
+  const cents = BigInt(atomic) / (USDC_ATOMIC_UNITS_PER_USDC / CENTS_PER_USDC);
   return (
     cents / CENTS_PER_USDC +
     '.' +
@@ -15,14 +17,22 @@ export function statusBalanceAmount(atomic: string) {
 }
 
 export function statusBalanceLabel(
-  funding: { balanceAtomic: string | null } | null,
+  funding: Pick<BuyerFunding, 'balanceAtomic'> | null,
   loading: boolean,
 ) {
-  if (funding?.balanceAtomic != null) {
-    const amount = statusBalanceAmount(funding.balanceAtomic);
+  const atomic = funding?.balanceAtomic;
+  if (atomic != null && ATOMIC_DIGITS.test(atomic)) {
+    const amount = statusBalanceAmount(atomic);
     return { text: amount, announce: amount + ' available' };
   }
   return loading
     ? { text: 'Checking balance…', announce: 'Checking balance' }
     : { text: 'Balance unavailable', announce: 'Balance unavailable' };
+}
+
+export function statusRefreshMessage(status: boolean, balance: boolean) {
+  if (!status) return 'Status could not be refreshed. Try again.';
+  return balance
+    ? 'Balances and status updated'
+    : 'Balance unavailable. Try again.';
 }
