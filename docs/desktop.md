@@ -602,7 +602,10 @@ pnpm desktop:package -- --target win32-x64
   the archives, version-less copies and `.sha256` files from the signed app
   without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
 - The `.dmg` holds `Gyblos.app` and an `Applications` shortcut, so a user drags
-  the app there. On macOS, `scripts/sign.ts` builds it at
+  the app there. A packaged copy launched from the image, an App Translocation
+  path or another folder also offers to move itself to `/Applications`
+  (`apps/desktop/src/install-location.ts`); the buyer docs describe that prompt.
+  On macOS, `scripts/sign.ts` builds it at
   `dist/packages/Gyblos-darwin-arm64.dmg` after the app is notarized, signs it
   with the Developer ID, notarizes and staples it, and checks it with
   `codesign`, `spctl --type open` and `stapler`. `--archive-only` releases that

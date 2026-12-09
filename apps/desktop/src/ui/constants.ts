@@ -9,6 +9,12 @@ export const COPY_RESULT = {
   COPIED: 'copied',
   UNAVAILABLE: 'unavailable',
 } as const;
+export const COPY_VARIANT = {
+  ICON: 'icon',
+  TEXT: 'text',
+} as const;
+export type CopyVariant = (typeof COPY_VARIANT)[keyof typeof COPY_VARIANT];
+export const TEXT_COPY_FEEDBACK_MS = 2000;
 
 export const CHAT_PHASE = {
   CONNECTING: 'connecting',

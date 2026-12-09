@@ -19,6 +19,7 @@
     "./usdc-api-client": "./src/usdc-api-client.ts",
     "./response-metrics": "./src/response-metrics.ts",
     "./window-chrome": "./src/window-chrome.ts",
+    "./install-location": "./src/install-location.ts",
     "./package-assets": "./scripts/package-assets.ts",
     "./package-signing": "./scripts/package-signing.ts",
     "./renderer-protocol": "./src/renderer-protocol.ts",
