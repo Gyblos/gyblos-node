@@ -15,14 +15,15 @@ until then they are unsigned.
 
 ## Screens
 
-| Screen           | What it does                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| Chat             | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
-| Connections      | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
-| Models           | Searchable model list with a network check against the discovery index                           |
-| Applications     | Web tools; unavailable services show as unavailable                                              |
-| Usage & payments | Overview and wallet access, chat and agent usage, payment history, and spending limits           |
-| Settings         | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
+| Screen   | What it does                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------ |
+| Chat     | Saved conversations and drafts; the composer picks model, thinking, tools and payment method     |
+| Models   | Searchable model list with a network check against the discovery index                           |
+| Plugins  | Web tools; unavailable services show as unavailable                                              |
+| API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
+| Usage    | Chat and agent usage history                                                                     |
+| Billing  | Overview and wallet access, payment history and spending limits                                  |
+| Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 
 The status bar shows **Update to** when the latest GitHub release is newer than
 the app and includes a build for this platform. Open the notice, then choose
@@ -104,14 +105,14 @@ deposit returns through the seller's close.
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
 taken, startup fails instead of choosing another port. Free the port and use
-**Retry local buyer** under **Usage & payments → Limits → Manage chat budget**.
+**Retry local buyer** under **Billing → Limits → Manage chat budget**.
 
-If the app has no connected buyer policy, **Usage & payments → Limits → Manage
-chat budget** offers **Connect a running buyer**. Enter the separately
-configured buyer's **Local buyer URL** and **Private buyer connection key**.
-Only literal `127.0.0.1` HTTP endpoints are accepted. Stop any other buyer that
-uses the same home first. The button is not available while the app already has
-a buyer policy; it does not switch an active managed buyer.
+If the app has no connected buyer policy, **Billing → Limits → Manage chat
+budget** offers **Connect a running buyer**. Enter the separately configured
+buyer's **Local buyer URL** and **Private buyer connection key**. Only literal
+`127.0.0.1` HTTP endpoints are accepted. Stop any other buyer that uses the same
+home first. The button is not available while the app already has a buyer
+policy; it does not switch an active managed buyer.
 
 Relays: the Gyblos relays need no token. Set `GYBLOS_RELAY_TOKEN` in the app's
 launch environment only for an owned relay that requires one. `GYBLOS_RELAYS`,
@@ -122,14 +123,14 @@ from that environment are passed to the managed buyer.
 
 1. Choose a paid seller in **Models** and confirm the rates, maximum per
    response, channel deposit and duration. You can set an optional total Chat
-   budget in **Usage & payments → Limits → Manage chat budget**.
+   budget in **Billing → Limits → Manage chat budget**.
 2. Write in **Chat**. Each message runs a real buyer execution. Each request
    reserves the configured maximum before it is sent, so the remaining budget
    must cover that maximum.
 3. Channel approvals accumulate for batch settlement. A zero-price offer never
    creates a transaction.
 4. Finish the session to close this desktop's permission. Confirmed payment
-   references stay in **Usage & payments → Payments**.
+   references stay in **Billing → History**.
 
 Stopping a paid question that still waits behind another request (for example an
 agent's) restores its draft unless you have typed a newer one. Desktop asks the
@@ -151,9 +152,9 @@ refreshes the observation. When an API key reservation needs review, it first
 checks for finalized evidence and reconciles the reservation when possible.
 **Refresh wallet** only updates the observation. When the key ledger needs
 review, **Connect agents → Review payments** runs the same check first and opens
-**Usage & payments** only if the review remains. Before sending to a pinned paid
-seller, Chat checks the channel again and keeps the draft if spending is
-blocked. A known short wallet does not block the send: the buyer refuses it with
+**Billing** only if the review remains. Before sending to a pinned paid seller,
+Chat checks the channel again and keeps the draft if spending is blocked. A
+known short wallet does not block the send: the buyer refuses it with
 `INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the failed turn
 shows the deposit, the balance and the network with **Copy wallet address**,
 **Refresh balance** and, once the balance covers the deposit, **Send again** for
@@ -182,13 +183,12 @@ with the same seller** (default, with a **Continue limit** of 5 USDC that must
 cover one deposit), **Ask me** or **Stop: only use my current channel** (needs
 an open channel). The buyer utility process writes it with `set-when-exhausted`
 and the app reads it back with `channel-settings` after each managed connect;
-**Usage & payments → Limits** shows it read-only. In Chat, an answer that
-continued on a new channel shows the deposit and the seller label. A never-sent
-refusal follows the current choice: Stop offers **Change setting**; Ask me
-offers **Open a channel**, whose dialog resends the question with a one-time
-replacement confirmation for the seller of the stored channel; the continue
-limit offers **Raise limit** or **Ask me**. These turns have no response
-details.
+**Billing → Limits** shows it read-only. In Chat, an answer that continued on a
+new channel shows the deposit and the seller label. A never-sent refusal follows
+the current choice: Stop offers **Change setting**; Ask me offers **Open a
+channel**, whose dialog resends the question with a one-time replacement
+confirmation for the seller of the stored channel; the continue limit offers
+**Raise limit** or **Ask me**. These turns have no response details.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
@@ -220,8 +220,8 @@ selects. Network labels (system status, the composer, the chat budget) come from
 the selected network or the policy's network. **Add funds** takes its title and
 copy from the host's funding observation, not from the switch. On Mainnet it
 shows the balance against the pilot channel maximum
-(`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Usage & payments → Overview**
-lists channels whose seller is gone under **Seller channels** from the
+(`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Billing → Overview** lists
+channels whose seller is gone under **Seller channels** from the
 `window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates
 every row, keeps **Recover** disabled until the wallet holds the SOL the
 transactions need, refreshes when a recovery dialog opens, and polls while a
@@ -280,8 +280,8 @@ content is not encrypted.
   HTTP 200 and signals the failure in its final event. For interrupted paid
   responses it can reconcile local spending records against verified payment
   evidence. When the original session is unavailable, review the payment history
-  in Payments.
-- A verified channel refusal links to Payments for channel status or to Models
+  in Billing → History.
+- A verified channel refusal links to Billing for channel status or to Models
   for changed seller terms or a replacement.
 - Earlier desktop versions may decline to load archives containing newer turn
   metadata. An unreadable archive disables saving and preserves the original
@@ -303,7 +303,7 @@ before sending the first paid message. An expired listing or a changed price
 requires a fresh selection.
 
 A zero maximum per response blocks paid chat. Raise `request.max_usdc` in the
-buyer profile and restart the buyer. If you set a chat budget in Payments, its
+buyer profile and restart the buyer. If you set a chat budget in Billing, its
 remaining amount must cover that maximum. Choosing a seller does not change
 either limit. A recorded answer approval counts toward the budget while
 settlement is pending. The buyer supplies the deposit and duration shown in the
@@ -332,14 +332,13 @@ uploaded.
 The app creates its private data folder and starts the buyer without asking for
 a folder and without touching protected custody. The wallet starts **locked**:
 no address, backup-verification claim or balance is exposed. Passive status,
-opening **Usage & payments** and quitting with an unused wallet never consult OS
+opening **Billing** and quitting with an unused wallet never consult OS
 encryption.
 
 Custody starts only on request:
 
-1. In **Usage & payments → Overview**, choose **Details** on the **USDC wallet**
-   row, then **Set up or unlock wallet**. The row shows the paying wallet's
-   balance.
+1. In **Billing → Overview**, choose **Details** on the **USDC wallet** row,
+   then **Set up or unlock wallet**. The row shows the paying wallet's balance.
 2. A native explanation appears before any secure-storage availability check,
    encryption or decryption. **Continue** permits access; **Cancel** keeps free
    chat running with the wallet locked.
@@ -361,9 +360,9 @@ background polling.
   `app.getPath('appData')/gyblos-wallet/wallet-v1`. Restored wallets get
   separate address-named stores in the wallet library, whose paths
   `@gyblos/config` owns. Only OS-encrypted private material is on disk.
-- Chat and Connections receive only the public address and status. **Copy
-  address** copies only the selected wallet's public address, through a narrow
-  host action, with or without a verified backup.
+- Chat and API keys receive only the public address and status. **Copy address**
+  copies only the selected wallet's public address, through a narrow host
+  action, with or without a verified backup.
 - **Settings → Wallet → Show private key** exports the active wallet's 64-byte
   key pair as base58, the format Phantom and Solflare import. The renderer asks
   only after a 1.5 s hold (a keyboard hold asks on release, so a held key cannot
@@ -415,12 +414,12 @@ key or password and only decides whether the gate shows, so a later launch never
 needs device approval to open the app. Funding follows `fundingAllowed`, which
 needs only an unlocked active wallet that the local buyer pays from. After a
 skip or restore, and whenever the unlocked active wallet has no checked recovery
-file, **Usage & payments** shows a reminder whose **Save recovery file** reopens
-the gate. Funding, paid sellers, paid Auto and API keys are not locked. A
-reopened gate offers **Back to Gyblos** instead of **Skip for now**. When the
-wallet later reports a verified backup, the marker becomes `verified`. On first
-run, secure storage that is unavailable or needs recovery keeps the gate open
-with **Try again**.
+file, **Billing** shows a reminder whose **Save recovery file** reopens the
+gate. Funding, paid sellers, paid Auto and API keys are not locked. A reopened
+gate offers **Back to Gyblos** instead of **Skip for now**. When the wallet
+later reports a verified backup, the marker becomes `verified`. On first run,
+secure storage that is unavailable or needs recovery keeps the gate open with
+**Try again**.
 
 Backup, verification and restore are described in
 [Desktop wallet backup and restore](desktop-backup.md).
