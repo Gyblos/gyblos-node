@@ -5,14 +5,13 @@ checks (gates), synthetic acceptance runs and operational tools. Product code
 never imports `lab/`. "Gate" is a lab word only; pull requests have required
 checks, not gates.
 
-| Path                     | Contents                                                                                                       |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                      |
-| `lab/tools`              | Identity tools: `pnpm identity:fixtures` and the authorized-only `pnpm identity:devnet-run`.                   |
-| `lab/tools`              | `pnpm lab:real-opencode`: authorized-only real-network OpenCode end-to-end against the real buyer (see below). |
-| `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                   |
-| `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).            |
-| `lab/docs`               | The pages listed below.                                                                                        |
+| Path                     | Contents                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                                                  |
+| `lab/tools`              | `pnpm identity:fixtures`; the authorized-only `pnpm identity:devnet-run` and `pnpm lab:real-opencode` real-network end-to-end (see below). |
+| `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                               |
+| `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).                                        |
+| `lab/docs`               | The pages listed below.                                                                                                                    |
 
 ## Lab pages
 
