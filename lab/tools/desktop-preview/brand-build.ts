@@ -54,9 +54,24 @@ export function transformBrand(source: string, id: string, desktop: string) {
         "{ name: UI_VIEW.ACTIVITY, label: 'Usage' }",
       ],
       [
+        "{ name: UI_VIEW.TOOLS, label: 'Applications' }",
+        "{ name: UI_VIEW.TOOLS, label: 'Plugins' }",
+      ],
+      [
         "{ name: UI_VIEW.PAYMENTS, label: 'Usage & payments' }",
         "{ name: UI_VIEW.PAYMENTS, label: 'Billing' }",
       ],
+    ]);
+  if (target === `${base}/src/ui/Applications.tsx`)
+    return replaceEach(source, [
+      ['Web services · coming soon', 'Plugins · coming soon'],
+      ['aria-label="Web applications"', 'aria-label="Plugins"'],
+    ]);
+  if (target === `${base}/src/ui/ChatTools.tsx`)
+    return replaceEach(source, [
+      ['        Applications\n', '        Plugins\n'],
+      ['aria-label="Web applications"', 'aria-label="Plugins"'],
+      ['label="Manage applications"', 'label="Manage plugins"'],
     ]);
   if (target === `${base}/src/ui/NetworkCatalog.tsx`) {
     const start = source.indexOf('export function NetworkCatalogPanel(');

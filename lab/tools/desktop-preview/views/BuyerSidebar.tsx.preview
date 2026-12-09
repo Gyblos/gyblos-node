@@ -1,7 +1,7 @@
 const RAIL = [
   { view: UI_VIEW.CHAT, label: 'Chat', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.CHAT} /> },
   { view: UI_VIEW.MODELS, label: 'Models', icon: <SidebarIcon name={UI_VIEW.MODELS} />, shortcut: PREVIEW_SHORTCUT.MODELS },
-  { view: UI_VIEW.TOOLS, label: 'Applications', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.TOOLS} /> },
+  { view: UI_VIEW.TOOLS, label: 'Plugins', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.TOOLS} /> },
   { view: UI_VIEW.CONNECT, label: 'API keys', icon: <Key size={18} /> },
   { view: UI_VIEW.ACTIVITY, label: 'Usage', icon: <ChartBar size={18} /> },
   { view: UI_VIEW.PAYMENTS, label: 'Billing', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
