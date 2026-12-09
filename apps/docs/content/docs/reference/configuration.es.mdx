@@ -185,7 +185,7 @@ host no llega al contenedor. El servicio nativo también lee solo su `seller.env
 | `GYBLOS_DISCOVERY_URL`      | Reemplaza `discovery.url`; se comprueba cuando la publicación está activa                                                                                                          |
 | `GYBLOS_OBSERVATIONS`       | `off` deja de subir observaciones de telemetría; los recibos se siguen subiendo                                                                                                    |
 | `GYBLOS_COLLECTOR_URL`      | Otro recolector de métricas (HTTPS, o HTTP en loopback); cualquier otro valor desactiva la subida                                                                                  |
-| `GYBLOS_UPDATE_CHECK`       | `0` impide que `gyblos seller status` busque una versión más nueva                                                                                                                 |
+| `GYBLOS_UPDATE_CHECK`       | `0` impide que los comandos `gyblos seller` y `gyblos buyer` y el vendedor busquen una versión más nueva                                                                           |
 | `GYBLOS_BUYER_RELAY_ONLY`   | Un ajuste del comprador; el vendedor lo ignora                                                                                                                                     |
 | `GYBLOS_RPC_URL`            | El vendedor en marcha lo ignora, porque su archivo de rol fija el RPC; lo leen la primera ejecución del instalador y [`gyblos seller rpc set`](/es/sellers/beta-guide#cambiar-rpc) |
 

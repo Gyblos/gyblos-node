@@ -719,8 +719,22 @@ Behavior worth knowing when you change the script:
 - **Update check.** Release builds set `GYBLOS_VERSION` in the image.
   `gyblos seller status` then asks GitHub for the latest release (one bounded
   HTTPS request that sends nothing about the seller) and, when it is newer, ends
-  with an `Update:` line. `GYBLOS_UPDATE_CHECK=0` turns it off. A build without
+  with an `Update:` line. Every other `gyblos seller` and `gyblos buyer` command
+  prints the same line on stderr, and the running daemon writes it to its log;
+  they ask at most once a day and keep the answer in `update-check.json` in the
+  home. `GYBLOS_UPDATE_CHECK=0` turns all of them off. A build without
   `GYBLOS_VERSION` checks nothing, and `gyblos --version` prints the version.
+- **One-command update.** `gyblos seller update` (`gyblos buyer update` for the
+  buyer) updates a native install in place. For a home installed by `install.sh`
+  or `install.ps1` it downloads the latest release's installer with its checksum
+  and signature bundle, checks the checksum and, with cosign 3 or later, the
+  signature (required with `GYBLOS_REQUIRE_SIGNATURE=1`), and runs it for the
+  same `GYBLOS_HOME` and network, unguided. It then confirms that `app/current`
+  is the new release. For an npm install on macOS or Linux it runs
+  `npm install -g gyblos@VERSION`, confirms the installed version with `npm ls`
+  and restarts an installed service. Windows locks a running npm install, so
+  there and inside the seller container it only prints the steps (for Docker,
+  `sh install.sh update` on the host).
 
 #### Image signature
 
@@ -840,14 +854,16 @@ Then run `gyblos seller init`,
 `gyblos setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`,
 `gyblos tokenizer`, `gyblos doctor` and `gyblos seller service install`, with
 the machine's own Ollama as in [Without Docker](#without-docker).
-`gyblos seller status` says to update with `npm install -g gyblos@latest` and
-then reinstall the service, so it restarts on the new code (a service from an
-nvm-managed Node follows that Node version). A service that still starts the
-seller with the removed `gyblos start` is flagged by `gyblos seller status`, and
-`gyblos seller service restart` refuses it, or a definition it cannot read, with
-`SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
-`--memory` and `--cpu`). `npx gyblos` runs commands, but the service refuses to
-run from a temporary cache (npx, pnpm dlx, bunx).
+`gyblos seller status` says to update with `gyblos seller update`, which runs
+`npm install -g gyblos@VERSION` and restarts the service on the new code (a
+service from an nvm-managed Node follows that Node version). On Windows it says
+to uninstall the service, run `npm install -g gyblos@latest` and install the
+service again, because Windows locks the running seller. A service that still
+starts the seller with the removed `gyblos start` is flagged by
+`gyblos seller status`, and `gyblos seller service restart` refuses it, or a
+definition it cannot read, with `SERVICE_OUTDATED`; reinstall it (uninstall,
+then install with the same `--memory` and `--cpu`). `npx gyblos` runs commands,
+but the service refuses to run from a temporary cache (npx, pnpm dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`
 archives of the same version.
@@ -1527,14 +1543,14 @@ and [configuration.md](configuration.md); variables take precedence over the
 file. Check a file with `pnpm gyblos config validate`. Variables used by this
 page but not listed there:
 
-| Variable                  | Meaning                                                                    |
-| ------------------------- | -------------------------------------------------------------------------- |
-| `GYBLOS_LAB_HOME`         | Lab state home (default `.local/lab`).                                     |
-| `GYBLOS_VERSION`          | Set by release builds; turns on receipt upload and the update check.       |
-| `GYBLOS_UPDATE_CHECK`     | `0` turns off the update check in `seller status`.                         |
-| `GYBLOS_COLLECTOR_URL`    | Collector base URL; https, or http on loopback only.                       |
-| `GYBLOS_OBSERVATIONS`     | `off` stops uploading telemetry observations.                              |
-| `GYBLOS_BUYER_RELAY_ONLY` | Buyer relay-only mode ([Relay-only and privacy](#relay-only-and-privacy)). |
+| Variable                  | Meaning                                                                     |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `GYBLOS_LAB_HOME`         | Lab state home (default `.local/lab`).                                      |
+| `GYBLOS_VERSION`          | Set by release builds; turns on receipt upload and the update check.        |
+| `GYBLOS_UPDATE_CHECK`     | `0` turns off the update check of the seller and buyer commands and daemon. |
+| `GYBLOS_COLLECTOR_URL`    | Collector base URL; https, or http on loopback only.                        |
+| `GYBLOS_OBSERVATIONS`     | `off` stops uploading telemetry observations.                               |
+| `GYBLOS_BUYER_RELAY_ONLY` | Buyer relay-only mode ([Relay-only and privacy](#relay-only-and-privacy)).  |
 
 Ports: the buyer endpoint listens on `127.0.0.1:4031`; the seller reaches its
 Ollama at the offer URL on loopback. The lab uses its own ports; see

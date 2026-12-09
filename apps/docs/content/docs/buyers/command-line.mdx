@@ -27,7 +27,11 @@ It works on macOS (Apple Silicon), Linux (x64 and arm64, glibc) and Windows 10/1
 own runtime: npm only installs it. The buyer keeps its data in `~/.gyblos/buyer`
 (`%USERPROFILE%\.gyblos\buyer` on Windows). `gyblos buyer --help` lists every buyer command.
 
-To update, run `npm install -g gyblos@latest`.
+To update, run `gyblos buyer update`. It installs the latest release with npm and keeps `~/.gyblos/buyer`, the
+wallet and your settings. On Windows it prints the steps instead (`npm install -g gyblos@latest`, after
+stopping a seller service if you run one), because Windows keeps the running `gyblos` locked. When a newer
+release exists, every `gyblos buyer` command ends with an `Update:` line on stderr; the check runs at most once
+a day, and `GYBLOS_UPDATE_CHECK=0` turns it off.
 
 ## Set up the buyer [#set-up]
 
