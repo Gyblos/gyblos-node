@@ -25,6 +25,7 @@
     "./status-tone": "./src/ui/status-tone.ts",
     "./status-balance": "./src/ui/status-balance.ts",
     "./buyer-funding-refresh": "./src/ui/buyer-funding-refresh.ts",
+    "./buyer-funding-reads": "./src/ui/buyer-funding-reads.ts",
     "./context-filters": "./src/ui/context-filters.ts",
     "./usage-period": "./src/ui/usage-period.ts",
     "./theme": "./src/theme.ts",

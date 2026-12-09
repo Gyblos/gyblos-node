@@ -192,6 +192,7 @@ export function Chat({
     payer,
     model.offerId,
     active && usingX402 && !!payer,
+    { followRefresh: true },
   );
   const balanceStatus = buyerBalanceStatus(
     payer ? loading : !!x402?.busy,
