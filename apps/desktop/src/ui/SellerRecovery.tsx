@@ -234,7 +234,9 @@ function SolNeeded({
   shortfall: string | null;
   payer?: string;
 }) {
-  const { funding, loading } = useBuyerFunding(payer);
+  const { funding, loading } = useBuyerFunding(payer, undefined, true, {
+    followRefresh: true,
+  });
   const step = recoveryFundingStep(funding, payer, loading, useDesktopWallet());
   return (
     <>

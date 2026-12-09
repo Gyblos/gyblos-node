@@ -14,7 +14,7 @@ export function useBuyerFunding(
   payer?: string,
   offerId?: string,
   enabled = true,
-  followRefresh = true,
+  { followRefresh = false }: { followRefresh?: boolean } = {},
 ) {
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<{

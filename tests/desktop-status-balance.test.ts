@@ -92,7 +92,7 @@ void test('only the long-lived balance readers follow a status bar refresh', asy
   const read = (path: string) =>
     readFile(`apps/desktop/src/ui/${path}`, 'utf8');
   const hook = await read('useBuyerFunding.ts');
-  assert.match(hook, /followRefresh = false,/);
+  assert.match(hook, /\{ followRefresh = false \}/);
   assert.match(hook, /subscribeBuyerFundingRefresh\(/);
   assert.match(await read('Payments.tsx'), /followRefresh: true/);
   assert.match(await read('SellerRecovery.tsx'), /followRefresh: true/);

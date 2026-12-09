@@ -1,12 +1,18 @@
-const listeners = new Set<() => void>();
+let listeners: Set<() => void> | undefined;
+
+function registry() {
+  listeners ??= new Set();
+  return listeners;
+}
 
 export function subscribeBuyerFundingRefresh(listener: () => void) {
-  listeners.add(listener);
+  const set = registry();
+  set.add(listener);
   return () => {
-    listeners.delete(listener);
+    set.delete(listener);
   };
 }
 
 export function requestBuyerFundingRefresh() {
-  for (const listener of [...listeners]) listener();
+  for (const listener of [...registry()]) listener();
 }

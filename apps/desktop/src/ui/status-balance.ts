@@ -1,11 +1,27 @@
 import { USDC_ATOMIC_UNITS_PER_USDC } from '@gyblos/node/constants';
+import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 
 import type { BuyerFunding } from '../funding/model';
 import { USDC_DISPLAY } from './constants';
 
 const ATOMIC_DIGITS = /^\d+$/;
 
-export function statusBalanceAmount(atomic: string) {
+type Balance = Pick<BuyerFunding, 'balanceAtomic'> | null;
+
+function knownAtomic(funding: Balance) {
+  const atomic = funding?.balanceAtomic;
+  return atomic != null &&
+    atomic.length <= PUBLIC_RECORD_LIMITS.maxAtomicDigits &&
+    ATOMIC_DIGITS.test(atomic)
+    ? atomic
+    : null;
+}
+
+export function statusBalanceKnown(funding: Balance) {
+  return knownAtomic(funding) !== null;
+}
+
+function statusBalanceAmount(atomic: string) {
   const { CENTS_PER_USDC } = USDC_DISPLAY;
   const cents = BigInt(atomic) / (USDC_ATOMIC_UNITS_PER_USDC / CENTS_PER_USDC);
   return (
@@ -16,12 +32,9 @@ export function statusBalanceAmount(atomic: string) {
   );
 }
 
-export function statusBalanceLabel(
-  funding: Pick<BuyerFunding, 'balanceAtomic'> | null,
-  loading: boolean,
-) {
-  const atomic = funding?.balanceAtomic;
-  if (atomic != null && ATOMIC_DIGITS.test(atomic)) {
+export function statusBalanceLabel(funding: Balance, loading: boolean) {
+  const atomic = knownAtomic(funding);
+  if (atomic !== null) {
     const amount = statusBalanceAmount(atomic);
     return { text: amount, announce: amount + ' available' };
   }
