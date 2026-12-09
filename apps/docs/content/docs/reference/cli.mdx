@@ -303,10 +303,11 @@ The installer reads these optional variables:
 | `GYBLOS_MODIFY_PATH=0`     | `install.ps1` only: don't add `gyblos` to your user `PATH`                                                                        |
 | `GYBLOS_RELEASE_URL`       | `install.ps1` only: where to download releases from; the checksum still applies                                                   |
 
-Both signature checks need cosign 3 or later: install it with `brew install cosign` on macOS,
-`apt install cosign` on Debian testing or unstable (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the release
-`.rpm` on Fedora and RHEL, or `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else, and
-check that `cosign version` reports 3 or later.
+Both signature checks need cosign 3 or later to verify. Install it with `brew install cosign` on macOS,
+`winget install Sigstore.Cosign` on Windows, `sudo apt install cosign` on Debian testing or unstable
+(Debian 13 ships 2.5.0 and Ubuntu 24.04 none), or
+`go install github.com/sigstore/cosign/v3/cmd/cosign@latest` on Fedora, RHEL and anywhere else; check
+that `cosign version` reports 3 or later.
 
 **Related:** [Configuration reference](/en/reference/configuration) ·
 [Operate and update](/en/sellers/operate) · [Troubleshooting](/en/help/troubleshooting).

@@ -705,15 +705,16 @@ Behavior worth knowing when you change the script:
   checksum and requires cosign 3 or later to verify the installer's release
   signature: unlike the packaged seller, the installer has no checksum pinned in
   advance, so it must be signed. Install it first: `brew install cosign` on
-  macOS, `apt install cosign` on Debian testing or unstable (Debian 13 ships
-  2.5.0 and Ubuntu 24.04 none), the release `.rpm` on Fedora and RHEL, or
-  `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else,
-  and check that `cosign version` reports 3 or later. An update it cannot verify
-  stops, naming the missing or too old cosign, and `GYBLOS_REQUIRE_SIGNATURE=0`
-  updates without that check. It then renames the new installer over this one
-  (or writes `install.sh` in the install directory when this one is not a
-  writable file) and runs it with the same `GYBLOS_DIR`. An installer pinning
-  the same image runs again, which completes an update that stopped halfway.
+  macOS, `winget install Sigstore.Cosign` on Windows, `sudo apt install cosign`
+  on Debian testing or unstable (Debian 13 ships 2.5.0 and Ubuntu 24.04 none),
+  or `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` on Fedora,
+  RHEL and anywhere else; check that `cosign version` reports 3 or later. An
+  update it cannot verify stops, naming the missing or too old cosign, and
+  `GYBLOS_REQUIRE_SIGNATURE=0` updates without that check. It then renames the
+  new installer over this one (or writes `install.sh` in the install directory
+  when this one is not a writable file) and runs it with the same `GYBLOS_DIR`.
+  An installer pinning the same image runs again, which completes an update that
+  stopped halfway.
 - **Publish.** `publish` and `unpublish` rewrite the installed `config.toml` in
   place (so the container's bind mount keeps working), validate it and recreate
   the seller. An invalid result or an interruption restores the file.
