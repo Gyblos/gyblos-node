@@ -22,6 +22,7 @@ export function createBuyerFundingReads<T>() {
     },
     cancel() {
       generation++;
+      newest = undefined;
     },
     newestFor(payer: string | undefined, offerId: string | undefined) {
       if (!newest || newest.payer !== payer || newest.offerId !== offerId)
