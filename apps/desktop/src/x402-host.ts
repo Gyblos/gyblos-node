@@ -28,6 +28,7 @@ import { registerFunding } from './funding/host';
 import { payerSync } from './payer-sync';
 import { DESKTOP_RECOVERY } from './recovery/constants';
 import { RecoveryPayerError } from './recovery/errors';
+import { writeClipboardText } from './secret-clipboard-electron';
 import { createUsdcApiHandlers } from './usdc-api-handlers';
 import { USDC_API } from './usdc-api-model';
 import { X402Budget } from './x402-budget';
@@ -343,17 +344,12 @@ export function registerDesktopX402(
       ),
     resolveOffer.current,
   );
-  const apiKeys = createUsdcApiHandlers(
-    client,
-    owner,
-    (text) => clipboard.writeText(text),
-    {
-      home: homedir(),
-      environment,
-      profile: app.getPath('userData'),
-      powershell: desktopPowerShell(process.env),
-    },
-  );
+  const apiKeys = createUsdcApiHandlers(client, owner, writeClipboardText, {
+    home: homedir(),
+    environment,
+    profile: app.getPath('userData'),
+    powershell: desktopPowerShell(process.env),
+  });
   ipcMain.handle(USDC_API.CHANNEL, (event, ...args: unknown[]) =>
     apiKeys.run(event, args),
   );

@@ -9,6 +9,7 @@ import { Section } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
+import { releaseSecretClipboard } from './secret-clipboard-client';
 import { TONE } from './status-tone';
 import { Button } from './UI';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
@@ -75,6 +76,7 @@ export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
   useEffect(
     () => () => {
       generation.current++;
+      void releaseSecretClipboard();
     },
     [],
   );
@@ -94,6 +96,7 @@ export function PrivateKeyReveal({ focus = false }: { focus?: boolean }) {
   const hide = () => {
     generation.current++;
     moved.current = true;
+    void releaseSecretClipboard();
     setSecret(undefined);
     setCopied(false);
     setCopyFailed(false);

@@ -99,7 +99,10 @@ that shows progress and a status line for screen readers. A click or an early
 release reveals nothing. `PrivateKeyReveal` keeps the warning beside it, asks
 the host, which shows the native confirmation, and drops the key on Hide or
 close. The warning text is `WALLET_PRIVATE_KEY.WARNING`, shared with that
-dialog.
+dialog. Secret copies, the private key and API key secrets alike, carry the
+Windows clipboard formats that keep them out of Clipboard History and Cloud
+Clipboard, and the host clears them after 30 s or when the reveal closes, only
+while the clipboard still holds that secret.
 
 Copy fields place a button labeled Copy beside the input, with a specific
 accessible name. Keep API keys masked. Host-owned API clipboard operations copy

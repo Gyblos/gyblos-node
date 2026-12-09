@@ -39,7 +39,7 @@ class UsdcApiHost {
   constructor(
     private readonly client: Client,
     private readonly owner: Owner,
-    private readonly copy: (value: string) => void,
+    private readonly copy: (value: string, secret: boolean) => void,
     private readonly files?: AgentSetupFiles,
   ) {}
   close() {
@@ -152,16 +152,20 @@ class UsdcApiHost {
     );
     if (!key || !this.state.url || !this.state.model)
       throw new Error('API key is unavailable');
-    if (input.action === USDC_API_ACTION.COPY_URL) this.copy(this.state.url);
+    if (input.action === USDC_API_ACTION.COPY_URL)
+      this.copy(this.state.url, false);
     else if (input.action === USDC_API_ACTION.COPY_KEY) {
       const secret = this.secrets.get(key.id);
       if (!secret)
         throw new Error(
           'Secret is only available in the app session that created it',
         );
-      this.copy(secret);
+      this.copy(secret, true);
     } else if (input.action === USDC_API_ACTION.COPY_EXAMPLE)
-      this.copy(apiExample({ url: this.state.url, model: this.state.model }));
+      this.copy(
+        apiExample({ url: this.state.url, model: this.state.model }),
+        false,
+      );
     else throw new Error('Unsupported key action');
     return structuredClone(this.state);
   }
@@ -271,7 +275,7 @@ class UsdcApiHost {
 export function createUsdcApiHandlers(
   client: Client,
   owner: Owner,
-  copy: (value: string) => void,
+  copy: (value: string, secret: boolean) => void,
   files?: AgentSetupFiles,
 ) {
   return new UsdcApiHost(client, owner, copy, files);
