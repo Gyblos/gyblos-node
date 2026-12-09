@@ -2,8 +2,7 @@ import type { KeyboardEvent } from 'react';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'activity', label: 'Usage' },
-  { id: 'history', label: 'Payments' },
+  { id: 'history', label: 'History' },
   { id: 'limits', label: 'Limits' },
 ] as const;
 export type Tab = (typeof TABS)[number]['id'];
@@ -25,7 +24,7 @@ export function TabBar({ tab, onTab }: { tab: Tab; onTab(tab: Tab): void }) {
     <div
       className="preview-tabs"
       role="tablist"
-      aria-label="Usage and payments sections"
+      aria-label="Billing sections"
       onKeyDown={move}
     >
       {TABS.map((item) => (

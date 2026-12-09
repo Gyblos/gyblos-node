@@ -7,6 +7,7 @@ import {
   matchesCatalog,
   MODEL_FILTER,
   MODELS,
+  TOOLS,
   UI_VIEW,
 } from '@gyblos/desktop/catalog-state';
 import {
@@ -53,11 +54,26 @@ void test('desktop buyer navigation has one stable destination per task', () => 
     [
       [UI_VIEW.CHAT, 'Chat'],
       [UI_VIEW.MODELS, 'Models'],
-      [UI_VIEW.CONNECT, 'Connections'],
-      [UI_VIEW.ACTIVITY, 'Usage & payments'],
-      [UI_VIEW.PAYMENTS, 'Usage & payments'],
-      [UI_VIEW.TOOLS, 'Applications'],
+      [UI_VIEW.TOOLS, 'Plugins'],
+      [UI_VIEW.CONNECT, 'API keys'],
+      [UI_VIEW.ACTIVITY, 'Usage'],
+      [UI_VIEW.PAYMENTS, 'Billing'],
     ],
+  );
+});
+void test('desktop plugins list Context.dev as web data, not yet available', () => {
+  assert.deepEqual(
+    TOOLS.map((tool) => [tool.id, tool.capability]),
+    [
+      ['exa', 'Search'],
+      ['firecrawl', 'Read pages'],
+      ['tinyfish', 'Browse'],
+      ['contextdev', 'Web data'],
+    ],
+  );
+  assert.equal(
+    TOOLS.find((tool) => tool.id === 'contextdev')?.docs,
+    'https://www.context.dev/',
   );
 });
 void test('desktop demo free request succeeds with no credits and a zero limit', () => {

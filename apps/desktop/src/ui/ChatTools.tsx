@@ -11,13 +11,11 @@ import { Avatar, Badge, Button, MenuItem, Note, SectionTitle } from './UI';
 export function ToolConnections() {
   return (
     <section className="tool-connections">
-      <SectionTitle trailing={<Badge>Preview</Badge>}>
-        Applications
-      </SectionTitle>
+      <SectionTitle trailing={<Badge>Preview</Badge>}>Plugins</SectionTitle>
       <p className="connections-description">
         Add search, page reading and browsing to conversations in the future.
       </p>
-      <div className="applications-grid" aria-label="Web applications">
+      <div className="applications-grid" aria-label="Plugins">
         {TOOLS.map((tool) => (
           <article className="application-card" key={tool.id}>
             <div className="application-card-heading">
@@ -109,7 +107,7 @@ export function ToolsDropdown({
             )}
             <MenuItem
               footer
-              label="Manage applications"
+              label="Manage plugins"
               onClick={() => {
                 close();
                 onBrowse();

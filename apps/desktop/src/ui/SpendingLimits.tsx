@@ -108,7 +108,7 @@ function KeyLimits({
                 </td>
                 <td className="preview-num preview-limit-action">
                   <IconButton
-                    label={'Manage ' + entry.name + ' in Connections'}
+                    label={'Manage ' + entry.name + ' in API keys'}
                     onClick={manage}
                   >
                     <ArrowUpRight size={14} />

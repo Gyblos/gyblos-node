@@ -82,6 +82,13 @@ export const TOOLS = [
     description: 'Work through a multi-step browser task.',
     docs: 'https://www.tinyfish.ai/',
   },
+  {
+    id: 'contextdev',
+    name: 'Context.dev',
+    capability: 'Web data',
+    description: 'Turn any website into clean, structured data.',
+    docs: 'https://www.context.dev/',
+  },
 ] as const;
 
 export const MOTION_VARIANT = {
@@ -222,10 +229,10 @@ export const ADDITIONAL_MODEL_ARTWORK = [
 export const MAIN_NAV = [
   { name: UI_VIEW.CHAT, label: 'Chat' },
   { name: UI_VIEW.MODELS, label: 'Models' },
-  { name: UI_VIEW.CONNECT, label: 'Connections' },
-  { name: UI_VIEW.ACTIVITY, label: 'Usage & payments' },
-  { name: UI_VIEW.PAYMENTS, label: 'Usage & payments' },
-  { name: UI_VIEW.TOOLS, label: 'Applications' },
+  { name: UI_VIEW.TOOLS, label: 'Plugins' },
+  { name: UI_VIEW.CONNECT, label: 'API keys' },
+  { name: UI_VIEW.ACTIVITY, label: 'Usage' },
+  { name: UI_VIEW.PAYMENTS, label: 'Billing' },
 ] as const;
 export const ROUTE_ORDER = [
   UI_VIEW.CHAT,
@@ -279,7 +286,6 @@ export const SIDEBAR_ACTION = {
   SETTINGS: 'settings',
   WALLET: 'wallet',
   TOOLS: 'tools',
-  LINK: 'link',
   CHAT: 'chat',
   SEARCH: 'search',
 } as const;

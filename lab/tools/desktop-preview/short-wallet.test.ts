@@ -87,7 +87,7 @@ void test('a short wallet shows the inline shortfall turn with the copy button a
   assert.match(html, /chat-page/);
   assert.doesNotMatch(
     html,
-    /aria-current="page"[^>]*aria-label="Usage &amp; payments"|aria-label="Usage &amp; payments"[^>]*aria-current="page"/,
+    /aria-current="page"[^>]*aria-label="Billing"|aria-label="Billing"[^>]*aria-current="page"/,
   );
 });
 

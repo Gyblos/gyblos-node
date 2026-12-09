@@ -182,7 +182,7 @@ function RecoverableTurn({
             variant={BUTTON_VARIANT.SECONDARY}
             onClick={shared ? onConnections : onReview}
           >
-            {shared ? 'Review in Connections' : 'Review in Payments'}
+            {shared ? 'Review in API keys' : 'Review in Payments'}
           </Button>
         )}
       </div>

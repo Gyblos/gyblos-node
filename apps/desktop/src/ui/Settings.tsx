@@ -119,7 +119,7 @@ export function Settings({
 
 function promoFailure(reason: PromoReason) {
   if (reason === PROMO_REASON.NOT_INITIALIZED)
-    return 'Start the buyer once — send a message or open Usage & payments — then try again.';
+    return 'Start the buyer once — send a message or open Billing — then try again.';
   if (reason === PROMO_REASON.REJECTED)
     return 'That code was not accepted. Check it and try again.';
   return 'Could not save the promo code.';

@@ -530,20 +530,18 @@ export function DesktopApp() {
           {view === UI_VIEW.PAYMENTS && pendingBackup && (
             <BackupReminder onBackup={() => setOnboarding(true)} />
           )}
-          {(view === UI_VIEW.PAYMENTS || view === UI_VIEW.ACTIVITY) && (
+          {view === UI_VIEW.ACTIVITY && (
+            <Activity
+              x402={x402}
+              chat={chatController}
+              onOpenChat={(id) => {
+                chatRef.current?.openChat(id);
+                navigate(UI_VIEW.CHAT);
+              }}
+            />
+          )}
+          {view === UI_VIEW.PAYMENTS && (
             <Payments
-              key={view}
-              initialTab={view === UI_VIEW.ACTIVITY ? 'activity' : undefined}
-              usage={
-                <Activity
-                  x402={x402}
-                  chat={chatController}
-                  onOpenChat={(id) => {
-                    chatRef.current?.openChat(id);
-                    navigate(UI_VIEW.CHAT);
-                  }}
-                />
-              }
               chat={chatController}
               onOpenChat={(id) => {
                 chatRef.current?.openChat(id);

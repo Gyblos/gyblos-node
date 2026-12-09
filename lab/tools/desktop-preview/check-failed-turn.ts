@@ -241,7 +241,7 @@ export async function checkFailedTurn(
         Boolean(
           document.querySelector(
             '[aria-current=page][aria-label="' +
-              (closed ? 'Usage & payments' : 'Models') +
+              (closed ? 'Billing' : 'Models') +
               '"]',
           ),
         ),
