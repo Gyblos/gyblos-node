@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { installFailureCopy, type InstallPrompt } from '../install-location';
 import { BUTTON_VARIANT } from './constants';
@@ -19,18 +19,33 @@ export function InstallLocationPrompt() {
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [open, setOpen] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
   useEffect(() => {
     const bridge = window.desktopInstall;
     if (!bridge) return;
     void bridge.prompt().then(setPrompt, () => setPrompt(null));
   }, []);
   if (!prompt || !open) return null;
-  const confirm = async () => {
+  const confirm = async (current: InstallPrompt) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setPending(true);
     const done = await window.desktopInstall
-      ?.run(prompt.action)
+      ?.run(current.action)
       .catch(() => false);
-    if (done) setOpen(false);
-    else setFailure(installFailureCopy(prompt.action));
+    if (done === true) setOpen(false);
+    else {
+      const latest = await window.desktopInstall
+        ?.prompt()
+        .catch(() => undefined);
+      if (latest !== undefined && latest?.action !== current.action) {
+        setPrompt(latest);
+        setFailure(null);
+      } else setFailure(installFailureCopy(current.action));
+    }
+    submitting.current = false;
+    setPending(false);
   };
   return (
     <Modal
@@ -45,8 +60,14 @@ export function InstallLocationPrompt() {
         </p>
       )}
       <FormActions>
-        <Button onClick={() => setOpen(false)}>Not now</Button>
-        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => void confirm()}>
+        <Button disabled={pending} onClick={() => setOpen(false)}>
+          Not now
+        </Button>
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={pending}
+          onClick={() => void confirm(prompt)}
+        >
           {prompt.confirm}
         </Button>
       </FormActions>

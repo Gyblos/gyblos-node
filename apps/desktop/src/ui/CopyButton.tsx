@@ -2,16 +2,56 @@
 import { Check, Copy } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
-import { COPY_FEEDBACK_MS, COPY_VARIANT } from '../constants';
 import {
   COPY_RESULT,
   writeClipboardText,
   type ClipboardWriter,
   type CopyResult,
 } from './clipboard';
+import {
+  COPY_VARIANT,
+  TEXT_COPY_FEEDBACK_MS,
+  type CopyVariant,
+} from './constants';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button, IconButton } from './UI';
+
+function TextCopyAction({
+  label,
+  copying,
+  result,
+  onCopy,
+}: {
+  label: string;
+  copying: boolean;
+  result: CopyResult | null;
+  onCopy(): void;
+}) {
+  const copied = result === COPY_RESULT.COPIED;
+  const failed = result === COPY_RESULT.UNAVAILABLE;
+  return (
+    <span className="ui-copy-action">
+      <Button aria-label={label} disabled={copying} onClick={onCopy}>
+        <Copy size={14} aria-hidden="true" />
+        Copy
+      </Button>
+      {copied && (
+        <span className="ui-copy-feedback" role="status">
+          <Tag tone={TONE.SUCCESS}>
+            <Check size={12} aria-hidden="true" />
+            Copied
+          </Tag>
+        </span>
+      )}
+      {failed && (
+        <span className="ui-copy-feedback" role="status">
+          <Tag tone={TONE.DANGER}>Could not copy</Tag>
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function CopyButton({
   value,
@@ -22,13 +62,16 @@ export function CopyButton({
   value: string;
   label: string;
   writeText?: ClipboardWriter['writeText'];
-  variant?: (typeof COPY_VARIANT)[keyof typeof COPY_VARIANT];
+  variant?: CopyVariant;
 }) {
   const [copying, setCopying] = useState(false);
   const [result, setResult] = useState<CopyResult | null>(null);
   useEffect(() => {
     if (variant !== COPY_VARIANT.TEXT || result === null) return;
-    const timer = window.setTimeout(() => setResult(null), COPY_FEEDBACK_MS);
+    const timer = window.setTimeout(
+      () => setResult(null),
+      TEXT_COPY_FEEDBACK_MS,
+    );
     return () => window.clearTimeout(timer);
   }, [result, variant]);
   async function copy() {
@@ -46,29 +89,12 @@ export function CopyButton({
   const failed = result === COPY_RESULT.UNAVAILABLE;
   if (variant === COPY_VARIANT.TEXT)
     return (
-      <span className="ui-copy-action">
-        <Button
-          aria-label={label}
-          disabled={copying}
-          onClick={() => void copy()}
-        >
-          <Copy size={14} aria-hidden="true" />
-          Copy
-        </Button>
-        {copied && (
-          <span className="ui-copy-feedback" role="status">
-            <Tag tone={TONE.SUCCESS}>
-              <Check size={12} aria-hidden="true" />
-              Copied
-            </Tag>
-          </span>
-        )}
-        {failed && (
-          <span className="ui-copy-feedback" role="status">
-            <Tag tone={TONE.DANGER}>Could not copy</Tag>
-          </span>
-        )}
-      </span>
+      <TextCopyAction
+        label={label}
+        copying={copying}
+        result={result}
+        onCopy={() => void copy()}
+      />
     );
   return (
     <span className="ui-copy-action">

@@ -185,13 +185,6 @@ export const DESKTOP_UPDATE = {
   MAX_VERSION: 128,
 } as const;
 
-export const COPY_FEEDBACK_MS = 2000;
-
-export const COPY_VARIANT = {
-  ICON: "icon",
-  TEXT: "text",
-} as const;
-
 export const INSTALL_LOCATION = {
   PROMPT_CHANNEL: 'desktop:install-location:prompt',
   RUN_CHANNEL: 'desktop:install-location:run',

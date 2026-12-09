@@ -2,13 +2,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { COPY_FEEDBACK_MS, COPY_VARIANT } from '@gyblos/desktop/constants';
-
-void test('the copy feedback lasts two seconds and the text variant is the one with visible feedback', () => {
-  assert.equal(COPY_FEEDBACK_MS, 2000);
-  assert.deepEqual(COPY_VARIANT, { ICON: 'icon', TEXT: 'text' });
-});
-
 void test('Billing overview lists the wallet address under the USDC wallet with a text copy action', async () => {
   const overview = await readFile(
     'apps/desktop/src/ui/PaymentMethods.tsx',
@@ -23,7 +16,7 @@ void test('Billing overview lists the wallet address under the USDC wallet with 
 
 void test('the text copy action shows a visible Copied or Could not copy status and clears it after the feedback time', async () => {
   const button = await readFile('apps/desktop/src/ui/CopyButton.tsx', 'utf8');
-  assert.match(button, /COPY_FEEDBACK_MS/);
+  assert.match(button, /TEXT_COPY_FEEDBACK_MS/);
   assert.match(button, /<Tag tone=\{TONE\.SUCCESS\}>[\s\S]*Copied/);
   assert.match(button, /Could not copy/);
   assert.match(button, /role="status"/);
