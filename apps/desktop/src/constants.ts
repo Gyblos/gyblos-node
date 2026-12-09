@@ -184,3 +184,7 @@ export const DESKTOP_UPDATE = {
   MAX_BYTES: 262144,
   MAX_VERSION: 128,
 } as const;
+
+export const USDC_DISPLAY = {
+  CENTS_PER_USDC: 100n,
+} as const;

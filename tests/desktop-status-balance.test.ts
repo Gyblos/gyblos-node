@@ -5,7 +5,7 @@ import test from 'node:test';
 import {
   statusBalanceAmount,
   statusBalanceLabel,
-} from '@gyblos/desktop/funding-model';
+} from '@gyblos/desktop/status-balance';
 
 void test('the status bar shows the wallet balance in USDC with two decimals', () => {
   assert.equal(statusBalanceAmount('2000000'), '2.00 USDC');

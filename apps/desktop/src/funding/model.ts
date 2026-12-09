@@ -6,7 +6,6 @@ import {
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
-import { USDC_ATOMIC_UNITS_PER_USDC } from '@gyblos/node/constants';
 import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import {
   isPaidChannelBlocker,
@@ -56,23 +55,6 @@ export function fundingAmount(atomic: string) {
 export function usdcDigits(atomic: string) {
   const [whole = '0', fraction = ''] = atomicToUsdc(BigInt(atomic)).split('.');
   return whole + '.' + fraction.padEnd(2, '0');
-}
-export function statusBalanceAmount(atomic: string) {
-  const cent = USDC_ATOMIC_UNITS_PER_USDC / 100n;
-  const cents = (BigInt(atomic) + cent / 2n) / cent;
-  return cents / 100n + '.' + String(cents % 100n).padStart(2, '0') + ' USDC';
-}
-export function statusBalanceLabel(
-  funding: Pick<BuyerFunding, 'balanceAtomic'> | null,
-  loading: boolean,
-) {
-  if (funding?.balanceAtomic != null) {
-    const amount = statusBalanceAmount(funding.balanceAtomic);
-    return { text: amount, announce: amount + ' available' };
-  }
-  return loading
-    ? { text: 'Checking balance…', announce: 'Checking balance' }
-    : { text: 'Balance unavailable', announce: 'Balance unavailable' };
 }
 export function shortWalletNotice(
   requiredAtomic: string,

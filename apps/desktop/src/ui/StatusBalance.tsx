@@ -1,7 +1,7 @@
 import { ArrowsClockwise, Wallet } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { statusBalanceLabel } from '../funding/model';
+import { statusBalanceLabel } from './status-balance';
 import { Button, InlineSpinner } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 
