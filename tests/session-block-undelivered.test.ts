@@ -97,8 +97,8 @@ void test('a sealed block revealed before its request is cancelled does not repo
   t.after(f.close);
   const cancel = new AbortController();
   const deltas: string[] = [];
-  await assert.rejects(
-    f.buyer.execute(
+  const error = await f.buyer
+    .execute(
       await f.offers.quote(1),
       f.offers.input,
       cancel.signal,
@@ -106,11 +106,43 @@ void test('a sealed block revealed before its request is cancelled does not repo
         deltas.push(text);
         if (text.includes('c')) cancel.abort();
       },
-    ),
-  );
+    )
+    .then(
+      () => assert.fail('the cancelled request must not succeed'),
+      (failure: unknown) => failure,
+    );
   await f.buyer.settled();
   await f.wire.settled();
   assert.ok(deltas.some((text) => text.includes('cc')));
+  assert.equal(error instanceof PaidUndeliveredError, false);
+  assert.deepEqual(undelivered, []);
+});
+
+void test('a sealed block revealed before the consumer callback fails is not paid and undelivered', async (t) => {
+  const undelivered: string[] = [];
+  const f = await blockProduct({
+    onUndelivered: (nodeId) => undelivered.push(nodeId),
+  });
+  t.after(f.close);
+  const deltas: string[] = [];
+  const error = await f.buyer
+    .execute(
+      await f.offers.quote(1),
+      f.offers.input,
+      undefined,
+      async (text) => {
+        deltas.push(text);
+        if (text.includes('c')) throw new Error('Synthetic consumer failure');
+      },
+    )
+    .then(
+      () => assert.fail('the failing consumer must not succeed'),
+      (failure: unknown) => failure,
+    );
+  await f.buyer.settled();
+  await f.wire.settled();
+  assert.ok(deltas.some((text) => text.includes('cc')));
+  assert.equal(error instanceof PaidUndeliveredError, false);
   assert.deepEqual(undelivered, []);
 });
 

@@ -83,10 +83,9 @@ function failedBlocks<Remote extends BatchDestination>(
 ) {
   const { options, terms } = context;
   return async (error: unknown): Promise<never> => {
-    if (callbacks.paidFinal()) {
+    if (callbacks.paidFinal() && !callbacks.revealedFinal()) {
       const { cumulativeAtomic } = buyer.snapshot();
-      if (!callbacks.revealedFinal())
-        options.onUndelivered?.(terms.sellerNodeId);
+      options.onUndelivered?.(terms.sellerNodeId);
       throw new PaidUndeliveredError(
         error,
         terms.sellerNodeId,
