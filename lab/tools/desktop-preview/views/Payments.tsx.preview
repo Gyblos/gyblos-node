@@ -10,7 +10,7 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
 import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
-import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, PREVIEW_EXHAUSTED_OPTIONS, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
+import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { SellerRecovery } from './SellerRecovery';
@@ -71,7 +71,7 @@ export function Payments(props: Props) {
   const requested = new URLSearchParams(location.search).get('tab');
   const [tab, setTab] = useState<Tab>(props.initialTab ?? (isTab(requested) ? requested : 'overview'));
   const [budgetOpen, setBudgetOpen] = useState(false);
-  const [channels, setChannels] = useState<readonly PreviewChannel[]>(PREVIEW_OPEN_CHANNELS);
+  const channels = PREVIEW_OPEN_CHANNELS;
   const [walletOpen, setWalletOpen] = useState(
     () => new URLSearchParams(location.search).get('review') === 'wallet-backup',
   );
@@ -83,7 +83,7 @@ export function Payments(props: Props) {
         {tab === 'overview' && <>
           <BalanceSummary channels={channels} />
           <PaidModels />
-          <OpenChannels channels={channels} onClose={(id) => setChannels(list => list.filter(item => item.id !== id))} />
+          <OpenChannels channels={channels} />
           <section className="ui-section" aria-label="Payment methods">
             <div className="ui-section-title"><h2>Payment methods</h2></div>
             <ul className="preview-method-list">
@@ -364,58 +364,99 @@ function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
     </section>
   );
 }
+const PAID_STATE = { READY: 'ready', SESSION: 'session', EXTERNAL: 'external' } as const;
+type PaidDraft = { enabled: boolean; perAnswer: string; input: string; output: string };
+const PAID_SAVED: PaidDraft = { enabled: false, perAnswer: '0.01', input: '0.50', output: '2.00' };
 function PaidModels() {
-  const [enabled, setEnabled] = useState(false);
-  const [perAnswer, setPerAnswer] = useState('0.01');
-  const [input, setInput] = useState('0.50');
-  const [output, setOutput] = useState('2.00');
-  const amount = (id: string, label: string, help: string, value: string, set: (value: string) => void) => {
-    const invalid = !!value.trim() && usdcAtomic(value) === null;
+  const fixture = new URLSearchParams(location.search).get('paid');
+  const [session, setSession] = useState(fixture === PAID_STATE.SESSION);
+  const external = fixture === PAID_STATE.EXTERNAL;
+  const [saved, setSaved] = useState<PaidDraft>(PAID_SAVED);
+  const [draft, setDraft] = useState<PaidDraft>(PAID_SAVED);
+  const [saving, setSaving] = useState(false);
+  const locked = session || external || saving;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const invalid = draft.enabled && [draft.perAnswer, draft.input, draft.output].some(value => usdcAtomic(value) === null);
+  const save = () => {
+    if (!dirty || invalid || locked) return;
+    setSaving(true);
+    window.setTimeout(() => {
+      setSaving(false);
+      setSaved(draft);
+      showPreviewToast(draft.enabled ? 'Paid models on for chat and API keys' : 'Back to free models only');
+    }, 1500);
+  };
+  const amount = (id: string, label: string, help: string, key: 'perAnswer' | 'input' | 'output') => {
+    const value = draft[key];
+    const wrong = !value.trim() || usdcAtomic(value) === null;
     return (
       <div className="preview-setting-row">
         <label htmlFor={id} className="preview-setting-copy">
           {label}
-          <small id={id + '-help'} className={invalid ? 'preview-field-error' : 'ui-help-text'}>{invalid ? 'Enter an amount with up to 6 decimals.' : help}</small>
+          <small id={id + '-help'} className={wrong ? 'preview-field-error' : 'ui-help-text'}>{wrong ? 'Enter an amount with up to 6 decimals.' : help}</small>
         </label>
         <div className="preview-setting-control">
-          <CompactAmount id={id} unit="USDC" value={value} onChange={set} parse={usdcAtomic} format={usdcText}
-            step={10_000n} invalid={invalid} describedBy={id + '-help'} />
+          <CompactAmount id={id} unit="USDC" value={value} onChange={next => setDraft({ ...draft, [key]: next })} parse={usdcAtomic} format={usdcText}
+            step={10_000n} invalid={wrong} describedBy={id + '-help'} disabled={locked} onEnter={save} />
         </div>
       </div>
     );
   };
+  const status = external ? 'Managed by your buyer' : saved.enabled ? 'On' : 'Free models only';
   return (
     <section className="ui-section" aria-label="Paid models">
       <div className="ui-section-title">
         <h2>Paid models</h2>
-        <Tag tone={enabled ? TONE.SUCCESS : TONE.NEUTRAL} dot>{enabled ? 'On' : 'Free models only'}</Tag>
+        <Tag tone={saved.enabled && !external ? TONE.SUCCESS : TONE.NEUTRAL} dot>{status}</Tag>
       </div>
       <div className="preview-settings-rows">
         <div>
           <span>
             Use paid models
-            <small className="ui-help-text">In chat and in your tools, such as OpenCode. Off: everything uses free models.</small>
+            <small className="ui-help-text">{external
+              ? 'This buyer was connected from outside the app. Change it in its own settings.'
+              : 'In chat and in your tools, such as OpenCode. Off: everything uses free models.'}</small>
           </span>
-          <Switch label="Use paid models" checked={enabled} onChange={(value) => {
-            setEnabled(value);
-            showPreviewToast(value ? 'Paid models on for chat and API keys' : 'Back to free models only');
-          }} />
+          <Switch label="Use paid models" checked={draft.enabled} onChange={(value) => { if (!locked) setDraft({ ...draft, enabled: value }); }} />
         </div>
-        {enabled && <>
-          {amount('paid-per-answer', 'Most per answer', 'One answer never costs more than this.', perAnswer, setPerAnswer)}
-          {amount('paid-input', 'Highest input price', 'Per 1M tokens you send. Pricier sellers are skipped.', input, setInput)}
-          {amount('paid-output', 'Highest output price', 'Per 1M tokens you receive. Pricier sellers are skipped.', output, setOutput)}
+        {draft.enabled && <>
+          {amount('paid-per-answer', 'Most per answer', 'One answer never costs more than this.', 'perAnswer')}
+          {amount('paid-input', 'Highest input price', 'Per 1M tokens you send. Pricier sellers are skipped.', 'input')}
+          {amount('paid-output', 'Highest output price', 'Per 1M tokens you receive. Pricier sellers are skipped.', 'output')}
         </>}
+        {(dirty || saving) && (
+          <div>
+            <span>
+              {saving ? <span className="preview-label-tip"><PreviewInlineSpinner /> Saving…</span> : 'Unsaved changes'}
+              <small className="ui-help-text">Saving restarts the buyer for a few seconds. Answers in progress finish first.</small>
+            </span>
+            <div className="preview-dirty-actions">
+              <Button disabled={saving} onClick={() => setDraft(saved)}>Cancel</Button>
+              <Button variant={BUTTON_VARIANT.PRIMARY} disabled={saving || invalid || locked} onClick={save}>Save</Button>
+            </div>
+          </div>
+        )}
       </div>
-      {!enabled && <Notice>Your API keys only reach free sellers until paid models are on.</Notice>}
+      {session && (
+        <div className="preview-settings-rows">
+          <div>
+            <span>
+              A paid chat session is open
+              <small className="ui-help-text">Finish it to change paid models. What you did not use stays in your wallet.</small>
+            </span>
+            <Button onClick={() => { setSession(false); showPreviewToast('Chat session finished'); }}>Finish session</Button>
+          </div>
+        </div>
+      )}
+      {!saved.enabled && !external && !session && <Notice>Your API keys only reach free sellers until paid models are on.</Notice>}
     </section>
   );
 }
-function OpenChannels({ channels, onClose }: { channels: readonly PreviewChannel[]; onClose(id: string): void }) {
+function OpenChannels({ channels }: { channels: readonly PreviewChannel[] }) {
   return (
     <section className="ui-section" aria-label="Open channels">
       <div className="ui-section-title"><h2>Open channels</h2></div>
-      <p className="ui-help-text">A channel holds a deposit for one seller. Close it to get back what you did not use.</p>
+      <p className="ui-help-text">A channel holds a deposit for one seller. What you do not use comes back when it ends.</p>
       <div className="preview-simple-table-region">
         <table className="preview-simple-table">
           <caption className="sr-only">Open payment channels</caption>
@@ -424,7 +465,6 @@ function OpenChannels({ channels, onClose }: { channels: readonly PreviewChannel
               <th scope="col">Seller</th>
               <th scope="col" className="preview-num">Used / deposit</th>
               <th scope="col" className="preview-num">Ends in</th>
-              <th scope="col" className="preview-num"><span className="sr-only">Action</span></th>
             </tr>
           </thead>
           <tbody>
@@ -432,14 +472,9 @@ function OpenChannels({ channels, onClose }: { channels: readonly PreviewChannel
               <th scope="row"><code>{item.seller}</code> <span className="ui-help-text">{item.model}</span></th>
               <td className="preview-num preview-tabular">{usdcText(item.usedAtomic)} / {usdcText(item.depositAtomic)} USDC</td>
               <td className="preview-num preview-tabular">{item.endsInMinutes} min</td>
-              <td className="preview-num">
-                <Button onClick={() => {
-                  onClose(item.id);
-                  showPreviewToast('Closing channel. ' + usdcText(item.depositAtomic - item.usedAtomic) + ' USDC returns to your wallet.');
-                }}>Close</Button>
-              </td>
+
             </tr>)}
-            {!channels.length && <tr><td colSpan={4}><span className="ui-help-text"><Coins size={14} /> No open channels.</span></td></tr>}
+            {!channels.length && <tr><td colSpan={3}><span className="ui-help-text"><Coins size={14} /> No open channels.</span></td></tr>}
           </tbody>
         </table>
       </div>
