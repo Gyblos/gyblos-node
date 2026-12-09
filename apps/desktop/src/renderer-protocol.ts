@@ -9,12 +9,10 @@ export const RENDERER_PROTOCOL = {
 export const RENDERER_PRIVILEGES = {
   standard: true,
   secure: true,
-  supportFetchAPI: true,
-  corsEnabled: true,
 } as const;
 
-export function rendererUrl(file: string = RENDERER_PROTOCOL.ENTRY) {
-  return `${RENDERER_PROTOCOL.SCHEME}://${RENDERER_PROTOCOL.HOST}/${file}`;
+export function rendererUrl() {
+  return `${RENDERER_PROTOCOL.SCHEME}://${RENDERER_PROTOCOL.HOST}/${RENDERER_PROTOCOL.ENTRY}`;
 }
 
 export function rendererRequestPath(url: string, root: string) {

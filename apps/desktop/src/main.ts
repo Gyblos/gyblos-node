@@ -264,10 +264,29 @@ function registerDesktopQuit(
   );
 }
 
-async function main() {
+function failProbe() {
+  process.stdout.write(`${JSON.stringify(failedProbe())}\n`);
+  app.exit(1);
+}
+
+function registerRendererScheme() {
   protocol.registerSchemesAsPrivileged([
     { scheme: RENDERER_PROTOCOL.SCHEME, privileges: RENDERER_PRIVILEGES },
   ]);
+}
+
+async function prepareRenderer(root: string) {
+  await app.whenReady();
+  protocol.handle(RENDERER_PROTOCOL.SCHEME, (request) => {
+    const path = rendererRequestPath(request.url, root);
+    return path
+      ? net.fetch(pathToFileURL(path).toString())
+      : new Response('Not found.', { status: 404 });
+  });
+}
+
+async function main() {
+  registerRendererScheme();
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
   app.setName(WALLET.APP_NAME);
@@ -284,11 +303,7 @@ async function main() {
   }
   const controller = new AbortController();
   const services = await createDesktopServices(smoke);
-  const fail = () => {
-    process.stdout.write(`${JSON.stringify(failedProbe())}\n`);
-    app.exit(1);
-  };
-  const cancelWatchdog = smoke ? armSmokeWatchdog(fail) : () => {};
+  const cancelWatchdog = smoke ? armSmokeWatchdog(failProbe) : () => {};
   registerDesktopQuit(controller, () => services);
   app.on('quit', () => {
     cancelWatchdog();
@@ -302,15 +317,8 @@ async function main() {
       process.stderr.write('Temporary desktop session cleanup failed.\n');
     }),
   );
-  await app.whenReady();
-  const rendererRoot = join(__dirname, 'renderer');
-  protocol.handle(RENDERER_PROTOCOL.SCHEME, (request) => {
-    const path = rendererRequestPath(request.url, rendererRoot);
-    return path
-      ? net.fetch(pathToFileURL(path).toString())
-      : new Response('Not found.', { status: 404 });
-  });
-  app.dock?.setIcon(join(rendererRoot, DESKTOP.ICON_FILE));
+  await prepareRenderer(join(__dirname, 'renderer'));
+  app.dock?.setIcon(join(__dirname, 'renderer', DESKTOP.ICON_FILE));
   const window = createProbeWindow();
   const loading = smoke ? null : createProbeWindow(true);
   const preparation = installDesktopServices(
@@ -324,7 +332,7 @@ async function main() {
   app.on('second-instance', () => {
     focusExistingWindow(loading && !loading.isDestroyed() ? loading : window);
   });
-  if (smoke) window.webContents.on('render-process-gone', fail);
+  if (smoke) window.webContents.on('render-process-gone', failProbe);
   let pending: Promise<ProbeResult> | undefined;
   ipcMain.handle(DESKTOP.CHANNEL, (event) => {
     if (
