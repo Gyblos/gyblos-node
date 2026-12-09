@@ -126,6 +126,13 @@ app session. The composer owns model, thinking, tools and the payment control;
 USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
 prefills the draft. Navigation and composer selection never submit a chat turn.
 
+While an answer streams, Chat shows it as plain text, so `**`, `##` and code
+fences stay literal and no syntax highlighting runs. Formatting and highlighting
+happen once, when the answer completes, and the finished answer renders exactly
+as before. Decision for the 2026-12-09 pilot: re-parsing and re-rendering the
+whole accumulated answer on every streamed delta is the freeze the desktop
+penetration test proved, so live text stays plain and the rich render runs once.
+
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown
 values stay “—”; zero is a known measurement. Buffered replies report observed
