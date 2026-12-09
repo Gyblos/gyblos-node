@@ -296,17 +296,17 @@ y Linux, `install.ps1 -Network mainnet` en Windows; mira el
 
 El instalador lee estas variables opcionales:
 
-| Variable                     | Significado                                                                                               |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `GYBLOS_MODE`                | `docker` o `native` (solo `install.sh`); por defecto, el de la instalación existente o Docker si funciona |
-| `GYBLOS_DIR`                 | Solo `install.sh`: carpeta del vendedor Docker; por defecto `~/gyblos-seller`                             |
-| `GYBLOS_HOME`                | Home del vendedor nativo; por defecto `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                      |
-| `GYBLOS_IMAGE`               | Solo `install.sh`: imagen del vendedor; por defecto, la versión fijada en el instalador                   |
-| `GYBLOS_RELAY_TOKEN`         | Solo para un relay que exige token                                                                        |
-| `GYBLOS_REQUIRE_SIGNATURE=1` | Se detiene salvo que cosign verifique la firma de la versión                                              |
-| `GYBLOS_GUIDED=0`            | Imprime los pasos para registrar y publicar en lugar de preguntar                                         |
-| `GYBLOS_MODIFY_PATH=0`       | Solo `install.ps1`: no añade `gyblos` a tu `PATH` de usuario                                              |
-| `GYBLOS_RELEASE_URL`         | Solo `install.ps1`: desde dónde descargar las versiones; el checksum se sigue aplicando                   |
+| Variable                   | Significado                                                                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GYBLOS_MODE`              | `docker` o `native` (solo `install.sh`); por defecto, el de la instalación existente o Docker si funciona                                    |
+| `GYBLOS_DIR`               | Solo `install.sh`: carpeta del vendedor Docker; por defecto `~/gyblos-seller`                                                                |
+| `GYBLOS_HOME`              | Home del vendedor nativo; por defecto `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                                                         |
+| `GYBLOS_IMAGE`             | Solo `install.sh`: imagen del vendedor; por defecto, la versión fijada en el instalador                                                      |
+| `GYBLOS_RELAY_TOKEN`       | Solo para un relay que exige token                                                                                                           |
+| `GYBLOS_REQUIRE_SIGNATURE` | `1` también se detiene salvo que cosign verifique la imagen del vendedor; `0` actualiza sin la firma del instalador, obligatoria por defecto |
+| `GYBLOS_GUIDED=0`          | Imprime los pasos para registrar y publicar en lugar de preguntar                                                                            |
+| `GYBLOS_MODIFY_PATH=0`     | Solo `install.ps1`: no añade `gyblos` a tu `PATH` de usuario                                                                                 |
+| `GYBLOS_RELEASE_URL`       | Solo `install.ps1`: desde dónde descargar las versiones; el checksum se sigue aplicando                                                      |
 
 **Relacionado:** [Referencia de configuración](/es/reference/configuration) ·
 [Operación](/es/sellers/operate) · [Solución de problemas](/es/help/troubleshooting).

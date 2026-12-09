@@ -47,6 +47,7 @@ $Program = Join-Path $env:LOCALAPPDATA 'Gyblos'
 $App = Join-Path $Program 'app'
 $BinDir = Join-Path $Program 'bin'
 $Strict = $env:GYBLOS_REQUIRE_SIGNATURE -eq '1'
+$Signature = $env:GYBLOS_REQUIRE_SIGNATURE -ne '0'
 $Guided = $env:GYBLOS_GUIDED -ne '0'
 $Self = if ($PSCommandPath) { $PSCommandPath } else { 'install.ps1' }
 $Utf8 = New-Object System.Text.UTF8Encoding $false
@@ -182,20 +183,20 @@ function Download([string]$Url, [string]$Path) {
 
 function Sha256([string]$Path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant() }
 
-function Unchecked([string]$Text) {
-  if ($Strict) { Die "$Text GYBLOS_REQUIRE_SIGNATURE=1 needs it; nothing was changed." }
+function Unchecked([string]$Text, [bool]$Required, [string]$Note = 'GYBLOS_REQUIRE_SIGNATURE=1 needs it; nothing was changed.') {
+  if ($Required) { Die "$Text $Note" }
   Say "Note: $Text"
 }
 
 # With cosign 3 or later, checks a downloaded file's release signature.
-function Verify-Signature([string]$Path, [string]$What) {
+function Verify-Signature([string]$Path, [string]$What, [bool]$Required = $false, [string]$Note = 'GYBLOS_REQUIRE_SIGNATURE=1 needs it; nothing was changed.') {
   # Windows PowerShell stops at a native command's redirected error output under 'Stop'.
   $ErrorActionPreference = 'Continue'
   $cosign = Get-Command cosign -ErrorAction SilentlyContinue
-  if (-not $cosign) { Unchecked "cosign is not installed, so the $What signature was not checked."; return }
+  if (-not $cosign) { Unchecked "cosign is not installed, so the $What signature was not checked." $Required $Note; return }
   $version = (& $cosign.Source version 2>$null | Select-String -Pattern '^GitVersion:\s*v?(\d+)\.').Matches
   if (-not $version -or [int]$version[0].Groups[1].Value -lt $CosignMajor) {
-    Unchecked "cosign $CosignMajor or later is needed to check the $What signature; it was not checked."
+    Unchecked "cosign $CosignMajor or later is needed to check the $What signature; it was not checked." $Required $Note
     return
   }
   & $cosign.Source verify-blob $Path --bundle "$Path.sigstore.json" --certificate-identity-regexp $ReleaseIdentity --certificate-oidc-issuer $ReleaseIssuer 2>$null | Out-Null
@@ -218,7 +219,7 @@ function Install-Native {
       Download "$Releases/download/v$NativeVersion/$name.tar.gz" $archive
       Download "$Releases/download/v$NativeVersion/$name.tar.gz.sigstore.json" "$archive.sigstore.json"
       if ((Sha256 $archive) -ne $NativeSha256) { Die 'The downloaded seller does not match the checksum this installer pins; nothing was changed.' }
-      Verify-Signature $archive 'seller'
+      Verify-Signature $archive 'seller' $Strict
       $unpack = Join-Path $App (".unpack-" + [Guid]::NewGuid())
       New-Item -ItemType Directory -Path $unpack | Out-Null
       & $Tar -xzf $archive -C $unpack $name
@@ -493,7 +494,7 @@ function Update-Installer {
     $downloaded = Join-Path $work 'install.ps1'
     $expected = ((Get-Content -LiteralPath "$downloaded.sha256" -Raw) -split '\s+')[0]
     if ((Sha256 $downloaded) -ne $expected) { Die 'The downloaded installer does not match its checksum; nothing was changed.' }
-    Verify-Signature $downloaded 'installer'
+    Verify-Signature $downloaded 'installer' $Signature 'The installer must carry a verified Gyblos release signature: install cosign 3 or later, or set GYBLOS_REQUIRE_SIGNATURE=0 to update without the check.'
     $latest = (Select-String -LiteralPath $downloaded -Pattern "^\`$NativeVersion = '([^']+)'$").Matches
     if (-not $latest) { Die 'The downloaded installer names no release; nothing was changed.' }
     $latest = $latest[0].Groups[1].Value

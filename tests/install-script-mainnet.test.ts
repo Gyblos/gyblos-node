@@ -265,11 +265,10 @@ void test('update runs the real new installer on a mainnet home and keeps it mai
       `${createHash('sha256').update(body).digest('hex')}  install.sh\n`,
     );
     writeFileSync(join(install.release, 'install.sh.sigstore.json'), '{}\n');
-    const result = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, [
-      '--network',
-      'mainnet',
-      'update',
-    ]);
+    const result = install.run(
+      { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_REQUIRE_SIGNATURE: '0' },
+      ['--network', 'mainnet', 'update'],
+    );
     assert.equal(result.status, 0, result.output);
     assert.match(result.stdout, /Updating to /);
     assert.match(result.stdout, /^The seller is running\./m);

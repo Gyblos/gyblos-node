@@ -121,8 +121,9 @@ sh install.sh update
 La actualización del instalador:
 
 - descarga el instalador del último release con su suma de verificación y su paquete de firma;
-- comprueba la suma y, si tienes cosign, la firma del release (`GYBLOS_REQUIRE_SIGNATURE=1` hace obligatoria la
-  comprobación de la firma);
+- comprueba la suma y exige cosign 3 o posterior para verificar la firma del instalador: se ejecuta en tu
+  máquina sin una suma fijada de antemano, así que la actualización se detiene si la firma no se puede
+  verificar. `GYBLOS_REQUIRE_SIGNATURE=0` actualiza sin esa comprobación;
 - reemplaza tu instalador por el nuevo y lo ejecuta. Si el tuyo ya fija el último release, lo vuelve a
   ejecutar, lo que también completa una actualización que se quedó a medias;
 - conserva `config.toml`, `seller.env`, las llaves y tus otros cambios en `compose.yaml`. En un vendedor Docker

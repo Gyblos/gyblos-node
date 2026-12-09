@@ -29,11 +29,14 @@ para elegir otra carpeta). Escribe `compose.yaml`, `config.toml` y un `seller.en
 Ollama, descarga `qwen3:0.6b`, crea las llaves del vendedor en un volumen de Docker, instala el tokenizador,
 ejecuta `gyblos doctor` e inicia el vendedor.
 
-El instalador fija una versión firmada de la imagen del vendedor por versión y digest. Si tienes
-[cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 o posterior, muestra
-`Verified the Gyblos release signature` antes de descargarla. Sin cosign, avisa de que omitió la comprobación.
-Para que la comprobación sea obligatoria, ejecuta `GYBLOS_REQUIRE_SIGNATURE=1 sh install.sh`: se detiene si la
-firma no se verifica. Para verificar la imagen tú mismo o escribir cada archivo a mano, consulta
+El instalador fija una versión firmada de la imagen del vendedor por versión y digest, y su propio motor
+Ollama por digest. Si tienes [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 o
+posterior, muestra `Verified the Gyblos release signature` antes de descargarla. Sin cosign, avisa de que
+omitió la comprobación de la imagen. Las actualizaciones son más estrictas: el instalador que descargan no
+tiene una suma fijada de antemano, así que `sh install.sh update` y `gyblos seller update` se detienen salvo
+que cosign 3 o posterior verifique la firma del release; `GYBLOS_REQUIRE_SIGNATURE=0` actualiza sin esa
+comprobación, y `GYBLOS_REQUIRE_SIGNATURE=1 sh install.sh` también hace obligatoria la comprobación de la
+imagen. Para verificar la imagen tú mismo o escribir cada archivo a mano, consulta
 [Instala sin el script](/es/sellers/manual-install).
 
 ### Vendedor de mainnet [#vendedor-mainnet]

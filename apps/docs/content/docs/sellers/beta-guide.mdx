@@ -29,12 +29,14 @@ another folder). It writes `compose.yaml`, `config.toml` and a private `seller.e
 downloads `qwen3:0.6b`, creates the seller keys in a Docker volume, installs the tokenizer, runs
 `gyblos doctor` and starts the seller.
 
-The installer pins one signed release of the seller image by version and digest. With
-[cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or later installed, it prints
-`Verified the Gyblos release signature` before pulling. Without cosign, it says the check was skipped.
-To make the check mandatory, run `GYBLOS_REQUIRE_SIGNATURE=1 sh install.sh`; it then stops unless the
-signature verifies. To verify the image yourself or write each file by hand, see
-[Install without the script](/en/sellers/manual-install).
+The installer pins one signed release of the seller image by version and digest, and its own Ollama
+engine by digest. With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or later
+installed, it prints `Verified the Gyblos release signature` before pulling. Without cosign, it says the
+image check was skipped. Updates are stricter: the installer they download has no checksum pinned in
+advance, so `sh install.sh update` and `gyblos seller update` stop unless cosign 3 or later verifies its
+release signature; `GYBLOS_REQUIRE_SIGNATURE=0` updates without that check, and
+`GYBLOS_REQUIRE_SIGNATURE=1 sh install.sh` also makes the image check mandatory. To verify the image
+yourself or write each file by hand, see [Install without the script](/en/sellers/manual-install).
 
 ### Mainnet seller [#mainnet-install]
 
