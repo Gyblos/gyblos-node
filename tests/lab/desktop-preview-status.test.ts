@@ -44,7 +44,7 @@ void test('the status bar shows the version and an update button only when a new
   assert.match(kit, /export function openPreviewUpdate\(/);
   assert.match(kit, /UPDATE: 'preview:update'/);
   assert.match(kit, /observeDesktopUpdates\(/);
-  assert.match(kit, /DESKTOP_UPDATE\.OPEN/);
+  assert.match(kit, /DESKTOP_UPDATE\.STATUS/);
   assert.match(kit, /useSyncExternalStore\(subscribeUpdate, readUpdate\)/);
   assert.match(kit, /stopUpdates = undefined;\n\s*availableUpdate = null;/);
   assert.match(kit, /available && available !== version/);

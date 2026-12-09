@@ -1,0 +1,11 @@
+import { PreviewCopyButton } from './PreviewKit';
+import type { ClipboardWriter } from './clipboard';
+
+export function CopyButton({ value, label, writeText }: { value: string; label: string; writeText?: ClipboardWriter['writeText'] }) {
+  return (
+    <PreviewCopyButton
+      label={label}
+      onCopy={() => (writeText ?? ((text: string) => navigator.clipboard.writeText(text)))(value).then(() => true, () => false)}
+    />
+  );
+}

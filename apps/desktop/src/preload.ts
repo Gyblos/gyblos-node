@@ -33,6 +33,7 @@ import { DESKTOP_RECOVERY } from './recovery/constants';
 import { parseStartupProgress } from './startup-progress';
 import { ONBOARDING } from './ui/constants';
 import { onboardingMarker } from './ui/onboarding-state';
+import type { DesktopUpdateAction } from './update-install';
 import {
   parseUsdcApiSecret,
   parseUsdcApiState,
@@ -240,7 +241,8 @@ contextBridge.exposeInMainWorld('desktopWallet', {
 });
 
 contextBridge.exposeInMainWorld('desktopUpdate', {
-  run: (action: unknown) => ipcRenderer.invoke(DESKTOP_UPDATE.CHANNEL, action),
+  run: (action: DesktopUpdateAction) =>
+    ipcRenderer.invoke(DESKTOP_UPDATE.CHANNEL, action),
 });
 contextBridge.exposeInMainWorld('desktopInstall', {
   prompt: async () =>
