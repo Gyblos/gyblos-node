@@ -201,10 +201,10 @@ export async function sessionProductPayments(
     },
     observeChannel,
     buyer: async () => buyerAt(paths(P2P_ROLES.BUYER)),
-    pool: async (_role: unknown, totalDepositAtomic: string) =>
+    pool: async (_role: unknown, totalDepositAtomic: string | undefined) =>
       sessions.openBatchBuyerPool({
         paths: batchPoolPathsIn(process.env),
-        totalDepositAtomic,
+        ...(totalDepositAtomic !== undefined && { totalDepositAtomic }),
         now,
         backend: async (child) => buyerAt(child),
       }),

@@ -174,10 +174,10 @@ export function httpMultiLedger(payer: KeyPairSigner) {
         payer: terms.buyer,
       };
     },
-    pool: async (_role: unknown, totalDepositAtomic: string) =>
+    pool: async (_role: unknown, totalDepositAtomic: string | undefined) =>
       openBatchBuyerPool({
         paths: batchPoolPathsIn(process.env),
-        totalDepositAtomic,
+        ...(totalDepositAtomic !== undefined && { totalDepositAtomic }),
         now: Date.now,
         backend,
       }),

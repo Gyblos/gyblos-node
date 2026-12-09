@@ -66,6 +66,7 @@
     "./buyer-funding": "./src/buyer-funding.ts",
     "./buyer-chain": "./src/buyer-chain.ts",
     "./buyer-paid-error": "./src/buyer-paid-error.ts",
+    "./buyer-wallet-check": "./src/buyer-wallet-check.ts",
     "./buyer-withdraw": "./src/buyer-withdraw.ts",
     "./buyer-withdraw-channel": "./src/buyer-withdraw-channel.ts",
     "./buyer-recovery-channels": "./src/buyer-recovery-channels.ts",

@@ -10,6 +10,7 @@ import {
   inspectBatchPool,
   inspectBatchSession,
   openBatchBuyerPool,
+  type BatchPoolOptions,
 } from '@gyblos/payments-upto/batch-session';
 
 import { batchOfferFixture } from './batch-iroh-offer';
@@ -21,8 +22,9 @@ export async function multisellerSession(
     buyerNodeId: '12'.repeat(32),
     sellers: ['34'.repeat(32), '56'.repeat(32)],
   },
-  totalDepositAtomic = '20000',
+  totalDepositAtomic: string | null = '20000',
   depositAtomic = '10000',
+  fund?: BatchPoolOptions['fund'],
 ) {
   const a = await sessionRig({
     depositAtomic,
@@ -51,7 +53,8 @@ export async function multisellerSession(
   const pool = () =>
     openBatchBuyerPool({
       paths,
-      totalDepositAtomic,
+      ...(totalDepositAtomic !== null && { totalDepositAtomic }),
+      ...(fund && { fund }),
       now: a.now,
       backend: async (child) => {
         let sellerId = '';
@@ -95,7 +98,7 @@ export async function multisellerSession(
     options: {
       policy: {
         depositAtomic,
-        totalDepositAtomic,
+        ...(totalDepositAtomic !== null && { totalDepositAtomic }),
         lifetimeMs: 3600000,
         withdrawDelaySeconds: 900,
       },
@@ -113,13 +116,15 @@ export async function multisellerSession(
 }
 
 export async function multisellerLoopback(
-  totalDepositAtomic = '20000',
+  totalDepositAtomic: string | null = '20000',
   depositAtomic?: string,
+  fund?: BatchPoolOptions['fund'],
 ) {
   const fixture = await multisellerSession(
     undefined,
     totalDepositAtomic,
     depositAtomic,
+    fund,
   );
   const wires = await Promise.all(
     fixture.rigs.map((rig, index) =>

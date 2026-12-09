@@ -43,6 +43,7 @@ export interface BatchRenewalOptions {
   totalBudgetAtomic?: string;
   switchSeller?: boolean;
   retire?: boolean;
+  pooled?: boolean;
 }
 
 export async function renewBatchSession(
@@ -75,7 +76,8 @@ export async function renewBatchSession(
     )
       return sessionFail(SESSION_CODES.BINDING);
     const absent =
-      options.totalBudgetAtomic !== undefined && !!batchOpeningAbsent(previous);
+      (options.pooled === true || options.totalBudgetAtomic !== undefined) &&
+      !!batchOpeningAbsent(previous);
     const exempt = unsigned || absent || retiring;
     if (
       !exempt &&

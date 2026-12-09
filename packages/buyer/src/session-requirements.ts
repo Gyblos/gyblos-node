@@ -106,7 +106,7 @@ export interface BuyerStartupOptions {
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (
     role: RoleConfig,
-    totalDepositAtomic: string,
+    totalDepositAtomic: string | undefined,
   ) => Promise<BatchBuyerPool>;
   batch?: (role: RoleConfig) => Promise<BuyerSessionBackend>;
   payer?: BuyerPayer;
@@ -126,7 +126,7 @@ export function sessionChains(options: BuyerStartupOptions) {
       ((role: RoleConfig) => buyerSessionChain(role, options.payer)),
     pool:
       options.pool ??
-      ((role: RoleConfig, totalDepositAtomic: string) =>
+      ((role: RoleConfig, totalDepositAtomic: string | undefined) =>
         buyerSessionPoolChain(role, totalDepositAtomic, options.payer)),
   };
 }

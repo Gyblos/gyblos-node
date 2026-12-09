@@ -17,8 +17,9 @@ export interface BatchPoolEntry {
 }
 export interface BatchPoolOptions {
   paths: BatchPoolPaths;
-  totalDepositAtomic: string;
+  totalDepositAtomic?: string;
   now: () => number;
+  fund?(terms: PaymentSessionTerms, inFlightAtomic: string): Promise<void>;
   backend(paths: BatchPaths): Promise<ReturnType<typeof openBatchBuyerBackend>>;
 }
 export interface BatchBuyerPool {
@@ -27,7 +28,10 @@ export interface BatchBuyerPool {
   begin(nodeId: string, requestId: string): Promise<void>;
   resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;
   backend(nodeId: string): Promise<ReturnType<typeof openBatchBuyerBackend>>;
-  budget(): Promise<{ committedAtomic: string; availableAtomic: string }>;
+  budget(): Promise<{
+    committedAtomic: string;
+    availableAtomic: string | null;
+  }>;
   availableBalance?(
     terms: PaymentSessionTerms,
     signal: AbortSignal,

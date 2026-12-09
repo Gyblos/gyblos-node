@@ -42,9 +42,10 @@ export interface BatchBuyerBackend {
   renew?(
     expectedChannelId: string,
     terms: PaymentSessionTerms,
-    totalBudgetAtomic: string,
+    totalBudgetAtomic: string | undefined,
     switchSeller?: boolean,
     retire?: boolean,
+    pooled?: boolean,
   ): Promise<void>;
 }
 export interface BatchSellerBackend {

@@ -33,7 +33,7 @@ import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 function budget(
   entries: PoolRow[],
-  total: string,
+  total: string | undefined,
   unfunded: ReadonlySet<string>,
 ) {
   const committed = entries.reduce(
@@ -48,10 +48,14 @@ function budget(
   );
   return {
     committedAtomic: String(committed),
-    availableAtomic: String(
-      committed >= BigInt(total) ? 0n : BigInt(total) - committed,
-    ),
+    availableAtomic:
+      total === undefined
+        ? null
+        : String(committed >= BigInt(total) ? 0n : BigInt(total) - committed),
   };
+}
+function covers(available: string | null, deposit: string) {
+  return available === null || BigInt(available) >= BigInt(deposit);
 }
 export async function inspectBatchPool(
   paths: BatchPoolOptions['paths'],
@@ -80,7 +84,7 @@ export function poolFundingPending(row: BatchPoolEntry) {
 export async function poolAllowsSellerDeposit(
   paths: BatchPoolOptions['paths'],
   sellerNodeId: string,
-  total: string,
+  total: string | undefined,
   deposit: string,
 ) {
   const entries = await inspectBatchPool(paths);
@@ -91,7 +95,8 @@ export async function poolAllowsSellerDeposit(
       .map((row) => row.terms.sellerNodeId),
   );
   const funds = budget(entries, total, unfunded);
-  if (BigInt(funds.committedAtomic) > BigInt(total)) return false;
+  if (total !== undefined && BigInt(funds.committedAtomic) > BigInt(total))
+    return false;
   const existing = entries.find(
     (row) => row.terms.sellerNodeId === sellerNodeId,
   );
@@ -101,11 +106,11 @@ export async function poolAllowsSellerDeposit(
     !existing.stored?.openingReturned
   )
     return existing.stored?.empty === true;
-  return BigInt(funds.availableAtomic) >= BigInt(deposit);
+  return covers(funds.availableAtomic, deposit);
 }
 interface PoolContext {
   options: BatchPoolOptions;
-  total: string;
+  total: string | undefined;
   unfunded: Set<string>;
   store: Awaited<ReturnType<typeof openPoolStore>>;
   rowFor(id: string): PoolRow;
@@ -120,9 +125,10 @@ async function replacePoolEntry(
   if (row.requestId || row.uncertain || !replaceableOpening(old))
     return sessionFail(SESSION_CODES.BINDING);
   if (
-    BigInt(
+    !covers(
       budget(store.read().entries, total, context.unfunded).availableAtomic,
-    ) < BigInt(checked.depositAtomic)
+      checked.depositAtomic,
+    )
   )
     throw new UnsentChannelLimitError(checked.sellerNodeId);
   if (
@@ -130,6 +136,7 @@ async function replacePoolEntry(
     checked.expiresAt <= row.terms.expiresAt
   )
     return sessionFail(SESSION_CODES.BINDING);
+  await fundDeposit(context, checked);
   await store.update((next) => {
     const replacing = next.entries.find(
       (entry) => entry.terms.sellerNodeId === checked.sellerNodeId,
@@ -144,7 +151,7 @@ async function replacePoolEntry(
   try {
     const backend = await options.backend(poolPaths(options.paths, row));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(old.channelId, checked, total);
+    await backend.renew(old.channelId, checked, total, false, false, true);
   } finally {
     await store.prepare(row);
     if (
@@ -155,6 +162,34 @@ async function replacePoolEntry(
       context.unfunded.add(checked.sellerNodeId);
   }
   return rowFor(checked.sellerNodeId);
+}
+async function inFlightAtomic(context: PoolContext, sellerNodeId: string) {
+  let total = 0n;
+  for (const row of context.store.read().entries) {
+    if (
+      row.terms.sellerNodeId === sellerNodeId ||
+      context.unfunded.has(row.terms.sellerNodeId)
+    )
+      continue;
+    const stored = row.ready
+      ? storedBatchSession(await poolChild(context.options.paths, row))
+      : undefined;
+    if (
+      !stored ||
+      (stored.snapshot.state === SESSION_STATES.OPENING &&
+        !stored.notCreated &&
+        !stored.released)
+    )
+      total += BigInt(row.terms.depositAtomic);
+  }
+  return String(total);
+}
+async function fundDeposit(context: PoolContext, terms: PaymentSessionTerms) {
+  if (!context.options.fund) return;
+  await context.options.fund(
+    terms,
+    await inFlightAtomic(context, terms.sellerNodeId),
+  );
 }
 async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
   const { options, store, total, rowFor } = context;
@@ -177,11 +212,13 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
       return sessionFail(SESSION_CODES.BINDING);
     if (
       store.read().entries.length >= BATCH_SESSION_DEFAULTS.maxSessions ||
-      BigInt(
+      !covers(
         budget(store.read().entries, total, context.unfunded).availableAtomic,
-      ) < BigInt(checked.depositAtomic)
+        checked.depositAtomic,
+      )
     )
       throw new UnsentChannelLimitError(checked.sellerNodeId);
+    await fundDeposit(context, checked);
     row = {
       terms: checked,
       legacy: false,
@@ -290,7 +327,10 @@ async function unfundedRows(
 export async function openBatchBuyerPool(
   options: BatchPoolOptions,
 ): Promise<BatchBuyerPool> {
-  const total = controlAtomic(options.totalDepositAtomic);
+  const total =
+    options.totalDepositAtomic === undefined
+      ? undefined
+      : controlAtomic(options.totalDepositAtomic);
   if (total === '0') return sessionFail();
   const store = await openPoolStore(options.paths, options.now);
   const exclusive = serial();

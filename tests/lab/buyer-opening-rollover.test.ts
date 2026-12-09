@@ -9,8 +9,14 @@ import {
 
 import { batchAbsenceRig } from '../support/batch-absence';
 
-for (const mode of ['single', 'pool', 'pool-after-publication-error']) {
+for (const mode of [
+  'single',
+  'pool',
+  'pool-after-publication-error',
+  'pool-without-total',
+]) {
   const pooled = mode !== 'single';
+  const capped = mode !== 'pool-without-total';
   void test(`a proved absent deposit can be replaced for the same seller (${mode})`, async (t) => {
     const rig = await batchAbsenceRig(t);
     const { options, financial } = rig;
@@ -35,7 +41,7 @@ for (const mode of ['single', 'pool', 'pool-after-publication-error']) {
     if (pooled) {
       const pool = await openBatchBuyerPool({
         paths: options.paths,
-        totalDepositAtomic: next.depositAtomic,
+        ...(capped && { totalDepositAtomic: next.depositAtomic }),
         now: options.now,
         backend: async () => ({
           ...backend,
@@ -59,7 +65,10 @@ for (const mode of ['single', 'pool', 'pool-after-publication-error']) {
           const entry = await pool.allocate(next);
           assert.equal(entry.stored?.snapshot.channelId, '');
         }
-        assert.equal((await pool.budget()).availableAtomic, '0');
+        assert.equal(
+          (await pool.budget()).availableAtomic,
+          capped ? '0' : null,
+        );
       } finally {
         await pool.dispose();
       }

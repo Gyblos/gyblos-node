@@ -222,7 +222,7 @@ for (const condition of ['expired', 'closed', 'catalog capacity'] as const) {
           });
         }
         assert.ok(
-          BigInt((await pool.budget()).availableAtomic) >=
+          BigInt((await pool.budget()).availableAtomic ?? '0') >=
             BigInt(fixture.a.terms.depositAtomic),
         );
       } finally {

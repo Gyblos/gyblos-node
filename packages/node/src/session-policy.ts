@@ -186,6 +186,15 @@ export function spendingAuthority(policy: DepositPolicy) {
   return policy.renewalBudgetAtomic ?? policy.depositAtomic;
 }
 
+export function poolDepositLimit(
+  policy: Pick<
+    BuyerSessionPolicy,
+    'totalDepositAtomic' | 'renewalBudgetAtomic'
+  >,
+) {
+  return policy.totalDepositAtomic ?? policy.renewalBudgetAtomic;
+}
+
 export function replacementConfigured(
   policy: Pick<BuyerSessionPolicy, 'renewalBudgetAtomic' | 'whenExhausted'>,
 ) {

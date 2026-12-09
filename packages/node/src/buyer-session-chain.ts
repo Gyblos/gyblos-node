@@ -11,6 +11,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BuyerPayer } from './buyer-payer';
+import { poolWalletFunding } from './buyer-wallet-check';
 import { roleSigner, type RoleConfig } from './roles';
 
 const filePayer: BuyerPayer = () =>
@@ -32,15 +33,24 @@ export async function buyerSessionChain(
 // Loading the catalog needs no signer; only a verified positive quote may construct a channel backend.
 export async function buyerSessionPoolChain(
   role: RoleConfig,
-  totalDepositAtomic: string,
+  totalDepositAtomic: string | undefined,
   payer: BuyerPayer = filePayer,
 ) {
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
+  const paths = batchPoolPathsIn(process.env);
   return openBatchBuyerPool({
-    paths: batchPoolPathsIn(process.env),
-    totalDepositAtomic,
+    paths,
+    ...(totalDepositAtomic !== undefined && { totalDepositAtomic }),
     now: Date.now,
+    fund: poolWalletFunding(async (terms, signal) => {
+      const backend = openBatchBuyerBackend({
+        paths: paths.legacy,
+        rpcUrl: role.rpcUrl,
+        payer: await payer(),
+      });
+      return backend.availableBalance?.(terms, signal) ?? null;
+    }),
     backend: async (paths) => {
       return openBatchBuyerBackend({
         paths,
