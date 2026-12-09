@@ -1,5 +1,0 @@
-faithful lab1 iter 1 exit 0
-faithful lab2 iter 1 exit 0
-faithful lab1 iter 2 exit 0
-faithful lab2 iter 2 exit 0
-faithful prod1 iter 1 exit 0
