@@ -346,7 +346,7 @@ export function Chat({
       x402
     ) {
       const id = current.paymentRun.id;
-      chat.stopBuyer(current.id, id);
+      chat.stopBuyer(current.id, id, () => x402.flush(id));
       void x402.stop(id);
       return;
     }

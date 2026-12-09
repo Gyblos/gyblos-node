@@ -181,7 +181,7 @@ void test('cancelling an answer keeps text buffered in the pending frame', () =>
   deltas.push('AAA ', 1);
   frames.frame();
   deltas.push('BBB ', 2);
-  chat.stopBuyer(conversation, 'run-1');
+  chat.stopBuyer(conversation, 'run-1', () => deltas.flush());
   deltas.flush();
   const answer = answerText(chat, conversation);
   assert.equal(answer.state, MESSAGE_STATE.STOPPED);
@@ -247,6 +247,8 @@ void test('the buyer stream hook follows progress through the coalescer', async 
   assert.match(source, /followStream\(/);
   assert.doesNotMatch(source, /onDelta\(progress\.text\)/);
   assert.match(source, /follow\?\.coalescer\.flush\(\)/);
+  const chat = await readFile('apps/desktop/src/ui/Chat.tsx', 'utf8');
+  assert.match(chat, /stopBuyer\(current\.id, id, \(\) => x402\.flush\(id\)\)/);
 });
 void test('only pending answers with text render as streaming', () => {
   assert.equal(

@@ -8,7 +8,7 @@ import {
   type X402Progress,
   type X402Result,
 } from '../x402-model';
-import { type FrameScheduler } from './stream-coalescing';
+import type { FrameScheduler, StreamCoalescer } from './stream-coalescing';
 import { followStream } from './stream-progress';
 
 declare global {
@@ -32,6 +32,7 @@ export function useX402() {
   }));
   const [busy, setBusy] = useState(false);
   const runs = useRef(0);
+  const coalescers = useRef(new Map<string, StreamCoalescer>());
   const run = useCallback(
     async (
       input: unknown,
@@ -40,16 +41,22 @@ export function useX402() {
       runs.current++;
       setBusy(true);
       const bridge = window.desktopX402;
+      const deltaId =
+        input && typeof input === 'object' && 'id' in input
+          ? input.id
+          : undefined;
       const follow =
-        onDelta && bridge && input && typeof input === 'object' && 'id' in input
+        onDelta && bridge && deltaId !== undefined
           ? followStream(
               bridge,
-              input.id,
+              deltaId,
               frames,
               () => performance.now(),
               onDelta,
             )
           : undefined;
+      if (follow && deltaId !== undefined)
+        coalescers.current.set(String(deltaId), follow.coalescer);
       try {
         if (!window.desktopX402) throw new Error('Buyer bridge unavailable');
         const result = parseX402Result(await window.desktopX402.run(input));
@@ -66,12 +73,16 @@ export function useX402() {
         return null;
       } finally {
         follow?.coalescer.flush();
+        if (deltaId !== undefined) coalescers.current.delete(String(deltaId));
         follow?.stop();
         setBusy(false);
       }
     },
     [],
   );
+  const flush = useCallback((id: string) => {
+    coalescers.current.get(id)?.flush();
+  }, []);
   const stop = useCallback(async (id: string) => {
     try {
       await window.desktopX402?.run({ action: X402_ACTION.STOP, id });
@@ -93,6 +104,6 @@ export function useX402() {
   useEffect(() => {
     void run({ action: X402_ACTION.STATUS });
   }, [run]);
-  return { state, busy, run, stop, refresh };
+  return { state, busy, run, stop, flush, refresh };
 }
 export type X402View = ReturnType<typeof useX402>;
