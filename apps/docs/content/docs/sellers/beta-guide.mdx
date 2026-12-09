@@ -34,11 +34,13 @@ engine by digest. With [cosign](https://docs.sigstore.dev/cosign/system_config/i
 installed, it prints `Verified the Gyblos release signature` before pulling. Without cosign, it says the
 image check was skipped. Install it with `brew install cosign` on macOS,
 `winget install Sigstore.Cosign` on Windows, `sudo apt install cosign` on Debian testing or unstable
-(Debian 13 ships 2.5.0 and Ubuntu 24.04 none), or
-`go install github.com/sigstore/cosign/v3/cmd/cosign@latest` on Fedora, RHEL and anywhere else; check
-that `cosign version` reports 3 or later. Updates are stricter: the installer they download has no
-checksum pinned in advance, so `sh install.sh update` and `gyblos seller update` stop unless cosign 3 or
-later verifies its release signature; `GYBLOS_REQUIRE_SIGNATURE=0` updates without that check, and
+(Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
+[cosign's releases](https://github.com/sigstore/cosign/releases/latest) checked against
+`cosign_checksums.txt` on Fedora and RHEL, or
+`go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else; check that `cosign version`
+reports 3 or later. Updates are stricter: the installer they download has no checksum pinned in advance,
+so `sh install.sh update` and `gyblos seller update` stop unless cosign 3 or later verifies its release
+signature; `GYBLOS_REQUIRE_SIGNATURE=0` updates without that check, and
 `GYBLOS_REQUIRE_SIGNATURE=1 sh install.sh` also makes the image check mandatory. To verify the image
 yourself or write each file by hand, see [Install without the script](/en/sellers/manual-install).
 

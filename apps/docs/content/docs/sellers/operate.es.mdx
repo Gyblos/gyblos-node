@@ -125,8 +125,10 @@ La actualización del instalador:
   máquina sin una suma fijada de antemano, así que la actualización se detiene si la firma no se puede
   verificar. Instálalo con `brew install cosign` en macOS, `winget install Sigstore.Cosign` en Windows,
   `sudo apt install cosign` en Debian testing o unstable (Debian 13 trae 2.5.0 y Ubuntu 24.04 ninguna),
-  o `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` en Fedora, RHEL y cualquier otro sitio;
-  comprueba que `cosign version` diga 3 o posterior.
+  el `.rpm` de [los releases de cosign](https://github.com/sigstore/cosign/releases/latest) comprobado
+  contra `cosign_checksums.txt` en Fedora y RHEL, o
+  `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` en cualquier otro sitio; comprueba que
+  `cosign version` diga 3 o posterior.
   `GYBLOS_REQUIRE_SIGNATURE=0` actualiza sin esa comprobación;
 - reemplaza tu instalador por el nuevo y lo ejecuta. Si el tuyo ya fija el último release, lo vuelve a
   ejecutar, lo que también completa una actualización que se quedó a medias;
