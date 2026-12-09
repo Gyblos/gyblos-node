@@ -403,6 +403,13 @@ function PaidModels() {
           {amount('paid-per-answer', 'Most per answer', 'One answer never costs more than this.', 'perAnswer')}
           {amount('paid-input', 'Highest input price', 'Per 1M tokens you send. Pricier sellers are skipped.', 'input')}
           {amount('paid-output', 'Highest output price', 'Per 1M tokens you receive. Pricier sellers are skipped.', 'output')}
+          <div>
+            <span>
+              Sellers are chosen automatically
+              <small className="ui-help-text">Chat and API keys use Auto: Gyblos picks a verified seller within these prices and tries another if one fails. In chat you can still pick a seller from the model menu.</small>
+            </span>
+            <Tag tone={TONE.INFO}>Auto</Tag>
+          </div>
         </>}
         {(dirty || saving) && (
           <div>

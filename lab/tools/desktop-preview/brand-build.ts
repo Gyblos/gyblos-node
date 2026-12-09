@@ -55,7 +55,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ],
       [
         "    docs: 'https://www.tinyfish.ai/',\n  },\n] as const;",
-        "    docs: 'https://www.tinyfish.ai/',\n  },\n  {\n    id: 'context7',\n    name: 'Context7',\n    capability: 'Library docs',\n    description: 'Current docs and examples for the libraries you code with.',\n    docs: 'https://context7.com/',\n  },\n] as const;",
+        "    docs: 'https://www.tinyfish.ai/',\n  },\n  {\n    id: 'contextdev',\n    name: 'Context.dev',\n    capability: 'Web data',\n    description: 'Turn any website into clean, structured data.',\n    docs: 'https://www.context.dev/',\n  },\n] as const;",
       ],
       [
         "{ name: UI_VIEW.TOOLS, label: 'Applications' }",
