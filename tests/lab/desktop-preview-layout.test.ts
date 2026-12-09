@@ -112,11 +112,11 @@ void test('the title bar adds a conversation menu and a details panel for the ch
   );
   assert.match(
     css,
-    /\.preview-chat-pin,\s*html \.app\.desktop-frame \.preview-chat-pin\[aria-pressed='true'\] \{\s*opacity: 1;/,
+    /html \.app\.desktop-frame \.preview-chat-more \{\s*position: absolute;[^}]*opacity: 0;/,
   );
   assert.match(
     css,
-    /html \.app\.desktop-frame \.preview-chat-pin \{\s*position: absolute;\s*right: 6px;\s*width: 20px;\s*min-width: 20px;/,
+    /\.preview-chat-row:is\(:hover, :focus-within\)\s+\.preview-chat-more,\s*html \.app\.desktop-frame \.preview-chat-more\[aria-expanded='true'\] \{\s*opacity: 1;/,
   );
   assert.match(
     css,

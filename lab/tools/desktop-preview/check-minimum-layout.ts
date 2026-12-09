@@ -90,7 +90,11 @@ export async function checkMinimumLayout() {
   });
   funding.balance = () => returning;
 
-  (await visible('button[aria-label="Usage & payments"]')).click();
+  (
+    await visible(
+      'button[aria-label="Billing"], button[aria-label="Usage & payments"]',
+    )
+  ).click();
   (await visible('#preview-tab-limits')).click();
   const track = await visible('.pk-segmented-track');
   fits(track, track.closest('section'));

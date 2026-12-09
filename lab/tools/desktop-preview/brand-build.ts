@@ -43,6 +43,40 @@ export function transformBrand(source: string, id: string, desktop: string) {
         'utf8',
       );
   }
+  if (target === `${base}/src/ui/constants.ts`)
+    return replaceEach(source, [
+      [
+        "{ name: UI_VIEW.CONNECT, label: 'Connections' }",
+        "{ name: UI_VIEW.CONNECT, label: 'API keys' }",
+      ],
+      [
+        "{ name: UI_VIEW.ACTIVITY, label: 'Usage & payments' }",
+        "{ name: UI_VIEW.ACTIVITY, label: 'Usage' }",
+      ],
+      [
+        "    docs: 'https://www.tinyfish.ai/',\n  },\n] as const;",
+        "    docs: 'https://www.tinyfish.ai/',\n  },\n  {\n    id: 'contextdev',\n    name: 'Context.dev',\n    capability: 'Web data',\n    description: 'Turn any website into clean, structured data.',\n    docs: 'https://www.context.dev/',\n  },\n] as const;",
+      ],
+      [
+        "{ name: UI_VIEW.TOOLS, label: 'Applications' }",
+        "{ name: UI_VIEW.TOOLS, label: 'Plugins' }",
+      ],
+      [
+        "{ name: UI_VIEW.PAYMENTS, label: 'Usage & payments' }",
+        "{ name: UI_VIEW.PAYMENTS, label: 'Billing' }",
+      ],
+    ]);
+  if (target === `${base}/src/ui/Applications.tsx`)
+    return replaceEach(source, [
+      ['Web services · coming soon', 'Plugins · coming soon'],
+      ['aria-label="Web applications"', 'aria-label="Plugins"'],
+    ]);
+  if (target === `${base}/src/ui/ChatTools.tsx`)
+    return replaceEach(source, [
+      ['        Applications\n', '        Plugins\n'],
+      ['aria-label="Web applications"', 'aria-label="Plugins"'],
+      ['label="Manage applications"', 'label="Manage plugins"'],
+    ]);
   if (target === `${base}/src/ui/NetworkCatalog.tsx`) {
     const start = source.indexOf('export function NetworkCatalogPanel(');
     if (start < 0) throw new Error('Missing network catalog view hook');
@@ -87,7 +121,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const start = source.indexOf('export function BuyerSidebar(');
     if (start < 0) throw new Error('Missing sidebar review hook');
     return (
-      "import { PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut } from './PreviewKit';\nimport type { ReactNode } from 'react';\n" +
+      "import { ChartBar, Key } from '@phosphor-icons/react';\nimport { PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut } from './PreviewKit';\nimport type { ReactNode } from 'react';\n" +
       source.slice(0, start) +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),

@@ -14,8 +14,17 @@ import { ScrollTable } from './ScrollTable';
 import { Badge, Button, IconButton, SearchField, StatCard, StatGrid } from './UI';
 import type { X402View } from './useX402';
 
-import { USAGE_PERIOD, previousUsageTotals, measuredMetric, usageReport, type UsageEvent, type UsagePeriod, type UsageSource } from '../../../../lab/tools/desktop-preview/usage';
-import { previewConversationRemoved } from './PreviewKit';
+import { USAGE_PERIOD, measuredMetric, usageReport, type UsageEvent, type UsageSource } from '../../../../lab/tools/desktop-preview/usage';
+import { FilterChips, previewConversationRemoved } from './PreviewKit';
+
+const DAY_MS = 86_400_000;
+const USAGE_RANGES = [
+  { value: '24h', label: '24h', days: 1 },
+  { value: '7d', label: '7d', days: 7 },
+  { value: '30d', label: '30d', days: 30 },
+  { value: 'all', label: 'All', days: 0 },
+] as const;
+type UsageRange = (typeof USAGE_RANGES)[number]['value'];
 
 const numbers = new Intl.NumberFormat();
 const dates = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
@@ -24,7 +33,7 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
   conversations: ChatSession[]; x402?: X402View; onOpenChat(id: string): void;
 }) {
   const [source, setSource] = useState<'All sources' | UsageSource>('All sources');
-  const [period, setPeriod] = useState<UsagePeriod>(USAGE_PERIOD.MONTH);
+  const [range, setRange] = useState<UsageRange>('30d');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(HISTORY.PAGE_SIZES[0]);
@@ -45,8 +54,12 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
     });
   }
   const now = Date.now();
-  const { rows, start, totals } = usageReport(events, period, now);
-  const previous = previousUsageTotals(events, period, now);
+  const days = USAGE_RANGES.find(item => item.value === range)?.days ?? 0;
+  const start = days ? now - days * DAY_MS : 0;
+  const { rows, totals } = usageReport(events.filter(event => event.at >= start), USAGE_PERIOD.ALL, now);
+  const previous = days
+    ? usageReport(events.filter(event => event.at >= start - days * DAY_MS && event.at < start), USAGE_PERIOD.ALL, start).totals
+    : null;
   const apiAvailable = true;
   const chatAvailable = x402?.state.summary.available === true;
   const count = totals.Chat + totals.API;
@@ -54,10 +67,10 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
   const filtered = rows.filter(row => (source === 'All sources' || row.source === source)
     && row.title.toLowerCase().includes(needle));
   const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / size)));
-  return <Section title="Usage history" action={<ChoiceMenu label="Usage period" options={Object.values(USAGE_PERIOD)} value={period}
-    onChange={value => {setPeriod(value); setPage(1);}} />}>
+  return <Section title="Usage history" action={<FilterChips segmented label="Usage period" options={USAGE_RANGES} value={range}
+    onChange={value => {setRange(value); setPage(1);}} />}>
     <div className="preview-usage-overview">
-      <p className="ui-help-text">{period === USAGE_PERIOD.ALL ? 'All recorded dates' : start === new Date(now).setHours(0,0,0,0) ? dates.format(now) : dates.formatRange(start, now)}</p>
+      <p className="ui-help-text">{days ? dates.formatRange(start, now) : 'All recorded dates'}</p>
       <StatGrid>
         <StatCard label="Tokens used" help="Input and output tokens across chats and API keys in the selected period." icon={Stack} {...measuredMetric(chatAvailable,
           count && !totals.measured ? null : totals.tokens,
@@ -76,7 +89,7 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
       <Button onClick={() => {void x402?.run({action: X402_ACTION.STATUS});}}>Refresh</Button>
     </div>
     <ScrollTable regionLabel="Usage history table" caption="Recorded chat replies and API requests"
-      headings={['Chat or session', 'Source', 'Requests', 'Tokens', 'Last activity', 'Details']} resetKey={[query, source, period, current, size].join('|')}>
+      headings={['Chat or session', 'Source', 'Requests', 'Tokens', 'Last activity', 'Details']} resetKey={[query, source, range, current, size].join('|')}>
       {filtered.slice((current - 1) * size, current * size).map(row => <TableRow key={row.source + row.id}>
         <th scope="row"><span className="preview-chat-title" title={row.title}>{row.title}</span></th>
         <DataCell label="Source"><Badge>{row.source}</Badge></DataCell>
