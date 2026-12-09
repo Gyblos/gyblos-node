@@ -630,8 +630,20 @@ export type PreviewChannel = { id: string; seller: string; model: string; deposi
 export const PREVIEW_OPEN_CHANNELS: readonly PreviewChannel[] = [
   { id: 'c1', seller: 'df01…a565', model: 'qwen3-0.6b', depositAtomic: 1_000_000n, usedAtomic: 9n, endsInMinutes: 42 },
 ];
+let previewChannels: readonly PreviewChannel[] = PREVIEW_OPEN_CHANNELS;
+const channelListeners = new Set<() => void>();
+export function usePreviewChannels() {
+  return useSyncExternalStore((listener) => {
+    channelListeners.add(listener);
+    return () => { channelListeners.delete(listener); };
+  }, () => previewChannels);
+}
+export function closePreviewChannel(id: string) {
+  previewChannels = previewChannels.filter((item) => item.id !== id);
+  channelListeners.forEach((listener) => listener());
+}
 function PreviewStatusBalance() {
-  const held = PREVIEW_OPEN_CHANNELS.reduce((sum, item) => sum + Number(item.depositAtomic - item.usedAtomic), 0);
+  const held = usePreviewChannels().reduce((sum, item) => sum + Number(item.depositAtomic - item.usedAtomic), 0);
   const atomic = Math.max(0, usePreviewBalance() - held);
   const [checking, setChecking] = useState(false);
   const refresh = () => {
