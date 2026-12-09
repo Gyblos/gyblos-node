@@ -223,6 +223,43 @@ void test('a seller is not selected again after a paid reveal failure', async ()
   assert.deepEqual(attempts, ['A', 'B']);
 });
 
+void test('a paid failure after a verified reveal does not exclude its seller', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports } = await market(['A', 'B'], { refused: [] });
+  const attempts: string[] = [];
+  let thrown = false;
+  const revealed = (nodeId: string) =>
+    new PaidUndeliveredError(
+      new Error(SESSION_CODES.UNVERIFIED),
+      nodeId,
+      {
+        approvedAtomic: '1',
+        cumulativeAtomic: '1',
+        depositAtomic: '2',
+      },
+      true,
+    );
+  const routed = retiring
+    .refusals(state, SINGLE, async () => [], none)
+    .route({
+      ...ports,
+      async paid(winner, signal, sending, progress) {
+        attempts.push(winner.nodeId);
+        if (winner.nodeId === 'A' && !thrown) {
+          thrown = true;
+          throw revealed(winner.nodeId);
+        }
+        return ports.paid(winner, signal, sending, progress);
+      },
+    });
+  await assert.rejects(
+    run(routed),
+    (error) => error instanceof PaidUndeliveredError,
+  );
+  assert.equal((await run(routed))?.result, 'A');
+  assert.deepEqual(attempts, ['A', 'A']);
+});
+
 void test('a seller marked undelivered by a recovered sealed block is not selected again', async () => {
   const state: retiring.RetirementState = {};
   retiring.undeliveredPort(state).onUndelivered('A');

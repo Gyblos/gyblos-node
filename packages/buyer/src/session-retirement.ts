@@ -9,6 +9,7 @@ import {
   parseBuyerRoutingPolicy,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
+import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
@@ -50,7 +51,14 @@ function markUndelivered(state: RetirementState, nodeId: string) {
   bounded(undelivered);
   undelivered.add(nodeId);
 }
-export function undeliveredPort(state: RetirementState) {
+export function undeliveredPort(
+  state: RetirementState,
+): Required<
+  Pick<
+    NonNullable<Parameters<typeof createBuyerBatchSession>[0]>,
+    'onUndelivered'
+  >
+> {
   return { onUndelivered: (nodeId: string) => markUndelivered(state, nodeId) };
 }
 function recordUndelivered(
@@ -58,7 +66,11 @@ function recordUndelivered(
   nodeId: string,
   error: unknown,
 ) {
-  if (!(error instanceof PaidUndeliveredError) || error.nodeId !== nodeId)
+  if (
+    !(error instanceof PaidUndeliveredError) ||
+    error.nodeId !== nodeId ||
+    error.revealed
+  )
     return false;
   markUndelivered(state, nodeId);
   return true;

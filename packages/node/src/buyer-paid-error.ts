@@ -34,6 +34,7 @@ export class PaidUndeliveredError extends BatchClientError {
     failure: unknown,
     readonly nodeId: string,
     readonly approval: SessionApproval,
+    readonly revealed = false,
   ) {
     const { code, remote } = batchError(failure);
     super(code, true, remote);

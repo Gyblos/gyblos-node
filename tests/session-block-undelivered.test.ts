@@ -118,31 +118,42 @@ void test('a sealed block revealed before its request is cancelled does not repo
   assert.deepEqual(undelivered, []);
 });
 
-void test('a sealed block revealed before the consumer callback fails is not paid and undelivered', async (t) => {
+void test('a sealed block revealed before the consumer callback fails is charged to the delegated key without reporting its seller', async (t) => {
   const undelivered: string[] = [];
   const f = await blockProduct({
     onUndelivered: (nodeId) => undelivered.push(nodeId),
   });
   t.after(f.close);
+  const keys = await createBuyerApiKeys({
+    files: { read: async () => undefined, write: async () => {} },
+    scope: {
+      network: f.f.terms.network,
+      mint: f.f.terms.mint,
+      payer: f.f.terms.buyer,
+    },
+  });
+  t.after(() => keys.close());
+  const key = await keys.create('Synthetic tools', '100000');
+  const op = keys.operation(key.id);
+  const quote = await f.offers.quote(1);
+  await reserveApiKey(op, quote);
   const deltas: string[] = [];
-  const error = await f.buyer
-    .execute(
-      await f.offers.quote(1),
-      f.offers.input,
-      undefined,
-      async (text) => {
+  await assert.rejects(
+    executeApiKeySession(op, quote.offer.nodeId, () =>
+      f.buyer.execute(quote, f.offers.input, undefined, async (text) => {
         deltas.push(text);
         if (text.includes('c')) throw new Error('Synthetic consumer failure');
-      },
-    )
-    .then(
-      () => assert.fail('the failing consumer must not succeed'),
-      (failure: unknown) => failure,
-    );
+      }),
+    ),
+    (error) => error instanceof PaidUndeliveredError && error.revealed,
+  );
   await f.buyer.settled();
   await f.wire.settled();
   assert.ok(deltas.some((text) => text.includes('cc')));
-  assert.equal(error instanceof PaidUndeliveredError, false);
+  const snapshot = await keys.snapshot();
+  assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
+  assert.equal(snapshot.keys[0]?.approvedAtomic, '80');
+  assert.equal(snapshot.blocked, false);
   assert.deepEqual(undelivered, []);
 });
 
