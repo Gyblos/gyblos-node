@@ -90,7 +90,7 @@ function checkAutoLimits(
 ) {
   if (autoPrices !== undefined && !policy?.autoRoutes?.length)
     throw new PaidSellerLimitError(
-      'This buyer does not support changing Auto in Payments.',
+      'This buyer does not support changing Auto in Billing.',
     );
   if (
     autoPrices &&
@@ -117,7 +117,7 @@ function assertConfigurableBudget(
       current.policy?.maxAtomic !== '0')
   )
     throw new PaidSellerLimitError(
-      'Finish the current chat budget in Payments before changing the maximum.',
+      'Finish the current chat budget in Billing before changing the maximum.',
     );
 }
 interface ManagedPorts {

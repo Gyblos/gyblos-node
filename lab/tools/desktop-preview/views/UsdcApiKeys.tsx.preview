@@ -1,4 +1,4 @@
-import { CaretDown, Check, Copy, Info, Key, LinkSimple, PlugsConnected, Plus } from '@phosphor-icons/react';
+import { CaretDown, Check, Copy, GearSix, Key, LinkSimple, PlugsConnected, Plus } from '@phosphor-icons/react';
 // Buyer-owned USDC key management uses shared forms and financial facts; no wallet keys enter the view.
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -271,7 +271,7 @@ export function UsdcApiKeys({
           <StatePanel
             title="Connect your USDC buyer"
             description="Start the local buyer to create API keys."
-            action={<Button onClick={onPayments}>Open Usage &amp; payments</Button>}
+            action={<Button onClick={onPayments}>Open Billing</Button>}
           />
         ) : (
           <>
@@ -282,11 +282,69 @@ export function UsdcApiKeys({
                 action={<Button onClick={onPayments}>Review payments</Button>}
               />
             )}
+            <section className="ui-section">
+              <div className="ui-section-title">
+                <h2>API keys</h2>
+                {newButton}
+              </div>
+              <p className="ui-help-text">One key per tool or computer. Each key has its own limit; usage and spending for every key are in Usage and Billing.</p>
+              {snapshot.keys.length > 0 && (
+                  <ScrollTable
+                    regionLabel="API key list"
+                    resetKey="keys"
+                    caption="API keys"
+                    headings={['Name', 'API key', 'State', 'Used / limit', 'Actions']}
+                  >
+                    {snapshot.keys.map((item) => (
+                      <TableRow role="row" key={item.id}>
+                        <DataCell label="Name">
+                          <div className="preview-table-identity">
+                            <strong>{item.name}</strong>
+                          </div>
+                        </DataCell>
+                        <DataCell label="API key">
+                          <KeyPreview id={item.id} name={item.name} revoked={item.revoked} />
+                        </DataCell>
+                        <DataCell label="State">
+                          <Tag tone={item.revoked ? TONE.NEUTRAL : TONE.SUCCESS} dot>{item.revoked ? 'Revoked' : 'Active'}</Tag>
+                        </DataCell>
+                        <DataCell label="Used / limit">
+                          {
+                            amount(item.spentAtomic, snapshot.scope).split(
+                              ' ',
+                            )[0]
+                          }{' '}
+                          / {amount(item.limitAtomic, snapshot.scope)}
+                        </DataCell>
+                        <DataCell label="Actions">
+                          <div className="ui-inline-actions">
+                            {!item.revoked && (
+                              <IconButton
+                                label={'Connect a tool with ' + item.name}
+                                disabled={locked}
+                                onClick={() => choose(item.id)}
+                              >
+                                <LinkSimple size={14} aria-hidden="true" />
+                              </IconButton>
+                            )}
+                            <IconButton
+                              label={'Manage ' + item.name}
+                              onClick={() => go('detail', item.id)}
+                            >
+                              <GearSix size={14} aria-hidden="true" />
+                            </IconButton>
+                          </div>
+                        </DataCell>
+                      </TableRow>
+                    ))}
+                  </ScrollTable>
+              )}
+            </section>
             <section className="ui-section" aria-labelledby="preview-tools-heading">
               <div className="preview-section-intro">
-                <h2 id="preview-tools-heading">Connect a coding tool</h2>
+                <h2 id="preview-tools-heading">Connect a tool</h2>
                 <p className="ui-help-text">
-                  Your tool sends requests to Gyblos on this computer and pays sellers in USDC, inside the key limit.
+                  Pick a tool and a key. The tool sends requests to Gyblos on this computer and pays inside that key&apos;s limit.
                 </p>
               </div>
               <div className="preview-tool-grid" role="group" aria-label="Choose a tool">
@@ -474,60 +532,6 @@ export function UsdcApiKeys({
                 )}
               </ol>
             </section>
-            <section className="ui-section">
-              <div className="ui-section-title">
-                <h2>API keys</h2>
-                {newButton}
-              </div>
-              {snapshot.keys.length > 0 && (
-                  <ScrollTable
-                    regionLabel="API key list"
-                    resetKey="keys"
-                    caption="API keys"
-                    headings={['Name', 'State', 'Used / limit', 'Actions']}
-                  >
-                    {snapshot.keys.map((item) => (
-                      <TableRow role="row" key={item.id}>
-                        <DataCell label="Name">
-                          <div className="preview-table-identity">
-                            <strong>{item.name}</strong>
-                          </div>
-                        </DataCell>
-                        <DataCell label="State">
-                          <Tag tone={item.revoked ? TONE.NEUTRAL : TONE.SUCCESS} dot>{item.revoked ? 'Revoked' : 'Active'}</Tag>
-                        </DataCell>
-                        <DataCell label="Used / limit">
-                          {
-                            amount(item.spentAtomic, snapshot.scope).split(
-                              ' ',
-                            )[0]
-                          }{' '}
-                          / {amount(item.limitAtomic, snapshot.scope)}
-                        </DataCell>
-                        <DataCell label="Actions">
-                          <div className="ui-inline-actions">
-                            {!item.revoked && (
-                              <IconButton
-                                label={'Connect a tool with ' + item.name}
-                                disabled={locked}
-                                onClick={() => choose(item.id)}
-                              >
-                                <LinkSimple size={14} aria-hidden="true" />
-                              </IconButton>
-                            )}
-                            <IconButton
-                              label={'Details for ' + item.name}
-                              onClick={() => go('detail', item.id)}
-                            >
-                              <Info size={14} aria-hidden="true" />
-                            </IconButton>
-                          </div>
-                        </DataCell>
-                      </TableRow>
-                    ))}
-                  </ScrollTable>
-              )}
-            </section>
             <MotionPresence>{view === 'new' && (
               <Modal title="Create an API key" close={close}>
                 <NewKey
@@ -607,5 +611,26 @@ export function UsdcApiKeys({
         {state.error && !connection.error && <p role="alert">{state.error}</p>}
       </div>
     </WorkspaceLayout>
+  );
+}
+
+function KeyPreview({ id, name, revoked }: { id: string; name: string; revoked: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const tail = id.replace(/[^a-z0-9]/gi, '').slice(-4);
+  return (
+    <div className="ui-inline-actions">
+      <code>gyb_••••{tail}</code>
+      {!revoked && (
+        <IconButton
+          label={copied ? 'Copied' : 'Copy API key for ' + name}
+          onClick={() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1200);
+          }}
+        >
+          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+        </IconButton>
+      )}
+    </div>
   );
 }

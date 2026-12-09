@@ -118,10 +118,6 @@ export function transformBrand(source: string, id: string, desktop: string) {
         'Unsupported payment network',
       ],
       [
-        'Connect a buyer with a USDC payment channel configured in Payments.',
-        'Connect a buyer with a USDC payment channel configured in Usage & payments.',
-      ],
-      [
         "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  );",
         "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  ).replace(/0+$/, '').replace(/\\.$/, '');",
       ],

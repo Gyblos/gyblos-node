@@ -98,23 +98,23 @@ export function paidSellerLimitNotice(
   modelId: string,
 ) {
   if (budget.blocked)
-    return 'Review the unfinished payment in Payments before sending another message.';
+    return 'Review the unfinished payment in Billing before sending another message.';
   if (!policy)
-    return 'Connect the local buyer in Payments to use a paid seller.';
+    return 'Connect the local buyer in Billing to use a paid seller.';
   if (policy.maxAtomic === '0')
     return 'Select the seller and set a maximum per response in the app.';
   if (!policy.depositAtomic || !policy.lifetimeMs || !usdcMint(policy.mint))
-    return 'Connect a buyer with a USDC payment channel configured in Payments.';
+    return 'Connect a buyer with a USDC payment channel configured in Billing.';
   if (modelId !== MODEL_IDS.QWEN3_0_6B)
     return 'This model is unavailable for paid chat because its token counts cannot be verified.';
   if (!budget.active) return undefined;
   if (budget.policy?.policyId !== policy.policyId)
-    return 'Finish the previous chat budget in Payments before using this buyer.';
+    return 'Finish the previous chat budget in Billing before using this buyer.';
   if (
     BigInt(budget.limitAtomic) - BigInt(budget.spentAtomic) <
     BigInt(policy.maxAtomic)
   )
-    return 'Increase the budget in Payments. The remaining balance must cover the per-request maximum.';
+    return 'Increase the budget in Billing. The remaining balance must cover the per-request maximum.';
   return undefined;
 }
 export class PaidSellerLimitError extends Error {}

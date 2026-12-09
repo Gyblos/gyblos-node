@@ -278,9 +278,7 @@ export function UsdcApiKeys({
           <StatePanel
             title="Connect your USDC buyer"
             description="Start the local buyer to create API keys."
-            action={
-              <Button onClick={onPayments}>Open Usage &amp; payments</Button>
-            }
+            action={<Button onClick={onPayments}>Open Billing</Button>}
           />
         ) : (
           <>

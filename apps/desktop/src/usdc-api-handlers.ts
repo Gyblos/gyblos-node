@@ -226,7 +226,7 @@ class UsdcApiHost {
               : error instanceof AgentSetupError &&
                   error.code === AGENT_SETUP_CODES.FILE
                 ? USDC_AGENT_ERRORS.FILE
-                : 'Could not confirm API key status. Check Payments and refresh before using the connection.',
+                : 'Could not confirm API key status. Check Billing and refresh before using the connection.',
       };
     } finally {
       this.busy = false;

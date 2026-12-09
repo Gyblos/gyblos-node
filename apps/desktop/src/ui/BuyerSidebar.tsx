@@ -1,5 +1,5 @@
 // Buyer navigation and local conversation history; never starts inference or payments.
-import { Plus } from '@phosphor-icons/react';
+import { ChartBar, Key, Plus } from '@phosphor-icons/react';
 
 import { CHAT_STORAGE_STATE, type ChatArchiveState } from '../constants';
 import type { ChatController } from './chat-controller';
@@ -39,7 +39,9 @@ function NavigationItem({
       onClick={() => navigate(item.name)}
     >
       {item.name === UI_VIEW.CONNECT ? (
-        <SidebarActionIcon kind={SIDEBAR_ACTION.LINK} />
+        <Key size={18} aria-hidden="true" />
+      ) : item.name === UI_VIEW.ACTIVITY ? (
+        <ChartBar size={18} aria-hidden="true" />
       ) : item.name === UI_VIEW.PAYMENTS ? (
         <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} />
       ) : item.name === UI_VIEW.TOOLS ? (
@@ -106,16 +108,14 @@ export function BuyerSidebar(props: Props) {
   return (
     <aside id="app-sidebar" className="sidebar buyer-sidebar">
       <nav aria-label="Main navigation" className="preview-rail">
-        {MAIN_NAV.filter((item) => item.name !== UI_VIEW.ACTIVITY).map(
-          (item) => (
-            <NavigationItem
-              key={item.name}
-              item={item}
-              view={props.view}
-              navigate={props.navigate}
-            />
-          ),
-        )}
+        {MAIN_NAV.map((item) => (
+          <NavigationItem
+            key={item.name}
+            item={item}
+            view={props.view}
+            navigate={props.navigate}
+          />
+        ))}
         <span className="preview-rail-spacer" />
         <IconButton
           label="Settings"

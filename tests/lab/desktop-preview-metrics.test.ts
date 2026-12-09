@@ -155,7 +155,7 @@ void test('wallet actions belong to their payment method in the preview', async 
     payments,
     /aria-label="Spending limit"[\s\S]*?onClick=\{onBudget\}/,
   );
-  assert.match(payments, /label="Spending limit · USDC"/);
+  assert.match(payments, /label="Available · USDC"/);
   assert.doesNotMatch(
     payments + (await render('X402Payments')),
     /account (budget|spending limit)/i,
@@ -213,7 +213,7 @@ void test('preview omits the free-network composer caption and retains operation
   assert.doesNotMatch(preview, /Free · Gyblos network/);
   for (const status of [
     'Generating…',
-    'Authorize in Payments',
+    'Authorize in Billing',
     "'x402'",
     'Esc to stop',
   ])

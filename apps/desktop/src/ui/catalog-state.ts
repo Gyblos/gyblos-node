@@ -18,4 +18,10 @@ export function matchesCatalog(
       model.category === filter)
   );
 }
-export { MAIN_NAV, MODEL_FILTER, MODELS, UI_VIEW } from './constants';
+export {
+  BILLING_TABS,
+  MAIN_NAV,
+  MODEL_FILTER,
+  MODELS,
+  UI_VIEW,
+} from './constants';
