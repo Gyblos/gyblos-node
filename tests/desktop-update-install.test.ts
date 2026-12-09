@@ -292,3 +292,39 @@ void test('desktop update download refuses redirects outside GitHub and oversize
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+void test('desktop update download stops reading a checksum body that is too large', async () => {
+  const dir = await scratch();
+  let cancelled = false;
+  try {
+    await assert.rejects(
+      downloadDesktopUpdate({
+        version: tag,
+        archive,
+        dir,
+        request: routes({
+          [archive.checksumUrl]: () =>
+            new Response(
+              new ReadableStream<Uint8Array>({
+                pull(controller) {
+                  controller.enqueue(new Uint8Array(2048));
+                },
+                cancel() {
+                  cancelled = true;
+                },
+              }),
+              { status: 200 },
+            ),
+        }),
+        signal: new AbortController().signal,
+        progress: () => {},
+      }),
+      (error: unknown) =>
+        error instanceof DesktopUpdateError &&
+        error.reason === DESKTOP_UPDATE.FAILURE.VERIFY,
+    );
+    assert.equal(cancelled, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

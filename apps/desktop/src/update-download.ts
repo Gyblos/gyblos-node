@@ -7,9 +7,13 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 
 import { DESKTOP_UPDATE } from './constants';
-import { DesktopUpdateError, type DesktopArchive } from './update-check';
+import {
+  DesktopUpdateError,
+  type DesktopArchive,
+  type DesktopUpdateFailure,
+} from './update-check';
 
-export interface DesktopDownloadInput {
+interface DesktopDownloadInput {
   version: string;
   archive: DesktopArchive;
   dir: string;
@@ -26,9 +30,7 @@ function trusted(href: URL) {
   return href.protocol === 'https:' && hosts.includes(href.hostname);
 }
 
-function fail(
-  reason: (typeof DESKTOP_UPDATE.FAILURE)[keyof typeof DESKTOP_UPDATE.FAILURE],
-): never {
+function fail(reason: DesktopUpdateFailure): never {
   throw new DesktopUpdateError(reason);
 }
 
@@ -70,6 +72,9 @@ async function checksum(response: Response, limit: number) {
       if (size > limit) fail(DESKTOP_UPDATE.FAILURE.VERIFY);
       chunks.push(part.value);
     }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
   } finally {
     reader.releaseLock();
   }

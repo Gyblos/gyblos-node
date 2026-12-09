@@ -14,6 +14,8 @@ import {
 } from '@gyblos/desktop/update-bundle';
 import { DesktopUpdateError } from '@gyblos/desktop/update-check';
 
+import { DESKTOP_PACKAGE } from '../apps/desktop/scripts/constants';
+
 const tag = '0.1.0-beta.18';
 const requirement =
   'anchor apple generic and identifier "com.gyblos.desktop" and certificate leaf[subject.OU] = "4C8PN44PYA"';
@@ -38,6 +40,7 @@ void test('desktop update verifies the bundle identifier, version, code requirem
       ({ file, args }) =>
         file.endsWith('codesign') &&
         args.includes('--verify') &&
+        args.includes('--deep') &&
         args.includes('-R=' + requirement) &&
         args.includes('/stage/Gyblos.app'),
     ),
@@ -216,7 +219,10 @@ void test('desktop update swaps the verified bundle into place, removes the stag
     async ({ target, stage, log, exists }) => {
       assert.equal(await readFile(join(target, 'marker'), 'utf8'), 'new');
       assert.equal(await exists(stage), false);
-      assert.ok(log.includes('--verify') && log.includes('-R=' + requirement));
+      assert.ok(
+        log.includes('--verify --deep --strict') &&
+          log.includes('-R=' + requirement),
+      );
       assert.ok(log.includes('open ' + target));
     },
   );
@@ -249,4 +255,9 @@ void test('desktop update restores the installed bundle when the swap cannot fin
       assert.ok(log.includes('open ' + target));
     },
   );
+});
+
+void test('desktop update targets the bundle identity that packaging produces', () => {
+  assert.equal(DESKTOP_UPDATE.APP_NAME, DESKTOP_PACKAGE.name + '.app');
+  assert.equal(DESKTOP_UPDATE.BUNDLE_ID, DESKTOP_PACKAGE.bundleId);
 });

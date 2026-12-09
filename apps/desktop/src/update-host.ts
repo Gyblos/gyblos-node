@@ -20,30 +20,33 @@ import {
   runDesktopCommand,
   verifyDesktopBundle,
 } from './update-bundle';
-import { checkDesktopUpdate, type DesktopUpdate } from './update-check';
+import {
+  checkDesktopUpdate,
+  noUpdate,
+  type DesktopUpdate,
+} from './update-check';
 import { downloadDesktopUpdate } from './update-download';
 import {
   createDesktopInstall,
   type DesktopInstallDeps,
-  type DesktopUpdateStatus,
+  type DesktopUpdateAction,
 } from './update-install';
 import { createDesktopUpdateReader } from './update-session';
 
-const actions: readonly unknown[] = [
+const actions: readonly DesktopUpdateAction[] = [
   DESKTOP_UPDATE.STATUS,
   DESKTOP_UPDATE.INSTALL,
   DESKTOP_UPDATE.RESTART,
   DESKTOP_UPDATE.OPEN,
 ];
 
+function isAction(value: unknown): value is DesktopUpdateAction {
+  return actions.some((action) => action === value);
+}
+
 function readRelease(current: string, signal: AbortSignal) {
   return process.env.GYBLOS_UPDATE_CHECK === '0'
-    ? Promise.resolve<DesktopUpdate>({
-        current,
-        available: null,
-        installable: false,
-        archive: null,
-      })
+    ? Promise.resolve<DesktopUpdate>(noUpdate(current))
     : checkDesktopUpdate(
         current,
         process.platform,
@@ -124,7 +127,7 @@ function senderCheck(
 }
 
 async function runAction(
-  action: unknown,
+  action: DesktopUpdateAction,
   result: DesktopUpdate,
   install: ReturnType<typeof createDesktopInstall>,
   signal: AbortSignal,
@@ -162,17 +165,11 @@ export function registerDesktopUpdate(
   ipcMain.handle(DESKTOP_UPDATE.CHANNEL, async (event, action: unknown) => {
     const validate = senderCheck(window, event, signal);
     validate();
-    if (!actions.includes(action)) throw new Error('Unsupported update action');
+    if (!isAction(action)) throw new Error('Unsupported update action');
     const result = await read();
     validate();
     await runAction(action, result, install, signal);
-    const status: DesktopUpdateStatus = {
-      current: result.current,
-      available: result.available,
-      installable: result.installable,
-      ...install.view(),
-    };
-    return status;
+    return install.status(result);
   });
   signal.addEventListener(
     'abort',

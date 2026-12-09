@@ -5,10 +5,7 @@ import { join } from 'node:path';
 import { DESKTOP_UPDATE } from './constants';
 import { DesktopUpdateError } from './update-check';
 
-export type DesktopRun = (
-  file: string,
-  args: readonly string[],
-) => Promise<string>;
+type DesktopRun = (file: string, args: readonly string[]) => Promise<string>;
 
 const TOOL_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 
@@ -17,7 +14,11 @@ export const runDesktopCommand: DesktopRun = (file, args) =>
     execFile(
       file,
       [...args],
-      { timeout: 120000, maxBuffer: 1048576, env: { PATH: TOOL_PATH } },
+      {
+        timeout: DESKTOP_UPDATE.COMMAND_TIMEOUT_MS,
+        maxBuffer: DESKTOP_UPDATE.COMMAND_MAX_BUFFER,
+        env: { PATH: TOOL_PATH },
+      },
       (error, stdout) => (error ? reject(error) : resolve(stdout)),
     );
   });
@@ -74,6 +75,7 @@ export async function verifyDesktopBundle(
       throw new DesktopUpdateError(DESKTOP_UPDATE.FAILURE.VERIFY);
     await run('/usr/bin/codesign', [
       '--verify',
+      '--deep',
       '--strict',
       '-R=' + DESKTOP_UPDATE.REQUIREMENT,
       bundle,
@@ -88,7 +90,7 @@ export async function verifyDesktopBundle(
 const HANDOFF = [
   'pid=$1; bundle=$2; target=$3; stage=$4; requirement=$5',
   'while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done',
-  'if codesign --verify --strict -R="$requirement" "$bundle" && mv "$target" "$stage/previous.app" && mv "$bundle" "$target"; then',
+  'if codesign --verify --deep --strict -R="$requirement" "$bundle" && mv "$target" "$stage/previous.app" && mv "$bundle" "$target"; then',
   '  rm -rf "$stage"',
   'else',
   '  if [ ! -e "$target" ] && [ -d "$stage/previous.app" ]; then mv "$stage/previous.app" "$target"; fi',

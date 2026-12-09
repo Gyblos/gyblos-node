@@ -4,7 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { DESKTOP_UPDATE } from '../constants';
 import type { DesktopUpdateFailure } from '../update-check';
-import type { DesktopUpdateStatus } from '../update-install';
+import type {
+  DesktopUpdateAction,
+  DesktopUpdateStatus,
+} from '../update-install';
 import { observeDesktopUpdates } from '../update-session';
 import { BUTTON_VARIANT } from './constants';
 import { FormActions } from './Form';
@@ -14,7 +17,9 @@ import { Button } from './UI';
 
 declare global {
   interface Window {
-    desktopUpdate?: { run(action: unknown): Promise<DesktopUpdateStatus> };
+    desktopUpdate?: {
+      run(action: DesktopUpdateAction): Promise<DesktopUpdateStatus>;
+    };
   }
 }
 const FAILURE_COPY: Record<DesktopUpdateFailure, string> = {
@@ -47,7 +52,7 @@ export function useDesktopUpdate() {
     }, DESKTOP_UPDATE.PROGRESS_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [phase]);
-  const act = useCallback(async (action: string) => {
+  const act = useCallback(async (action: DesktopUpdateAction) => {
     const bridge = window.desktopUpdate;
     if (!bridge) return;
     try {
@@ -84,7 +89,7 @@ function UpdateDialog({
   close,
 }: {
   update: DesktopUpdateStatus;
-  act(action: string): Promise<void>;
+  act(action: DesktopUpdateAction): Promise<void>;
   close(): void;
 }) {
   const { phase, percent, failure } = update;
@@ -152,7 +157,7 @@ export function UpdateNotice({
   setOpen,
 }: {
   update: DesktopUpdateStatus | null;
-  act(action: string): Promise<void>;
+  act(action: DesktopUpdateAction): Promise<void>;
   open: boolean;
   setOpen(value: boolean): void;
 }) {

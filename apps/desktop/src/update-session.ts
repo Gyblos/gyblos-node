@@ -1,17 +1,12 @@
 import { DESKTOP_UPDATE } from './constants';
-import type { DesktopUpdate } from './update-check';
+import { noUpdate, type DesktopUpdate } from './update-check';
 
 export function createDesktopUpdateReader(
   current: string,
   read: () => Promise<DesktopUpdate>,
   now: () => number = () => performance.now(),
 ) {
-  let latest: DesktopUpdate = {
-    current,
-    available: null,
-    installable: false,
-    archive: null,
-  };
+  let latest: DesktopUpdate = noUpdate(current);
   let checkedAt: number | undefined;
   let pending: Promise<DesktopUpdate> | undefined;
   return (): Promise<DesktopUpdate> => {

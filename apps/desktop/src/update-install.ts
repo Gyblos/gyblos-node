@@ -8,7 +8,13 @@ import {
 
 type Phase = (typeof DESKTOP_UPDATE.PHASE)[keyof typeof DESKTOP_UPDATE.PHASE];
 
-export interface DesktopInstallView {
+export type DesktopUpdateAction =
+  | typeof DESKTOP_UPDATE.STATUS
+  | typeof DESKTOP_UPDATE.INSTALL
+  | typeof DESKTOP_UPDATE.RESTART
+  | typeof DESKTOP_UPDATE.OPEN;
+
+interface DesktopInstallView {
   phase: Phase;
   percent: number;
   failure: DesktopUpdateFailure | null;
@@ -43,12 +49,25 @@ export function createDesktopInstall(deps: DesktopInstallDeps) {
     percent: 0,
     failure: null,
   };
+  let held: string | null = null;
   let staged: Staged = null;
+  let launched = false;
   const failed = (failure: DesktopUpdateFailure) => {
     view = { phase: DESKTOP_UPDATE.PHASE.FAILED, percent: 0, failure };
   };
   return {
     view: (): DesktopInstallView => ({ ...view }),
+    status(update: DesktopUpdate): DesktopUpdateStatus {
+      const holding =
+        view.phase === DESKTOP_UPDATE.PHASE.DOWNLOADING ||
+        view.phase === DESKTOP_UPDATE.PHASE.READY;
+      return {
+        current: update.current,
+        available: holding ? held : update.available,
+        installable: holding || update.installable,
+        ...view,
+      };
+    },
     async start(update: {
       available: string;
       archive: DesktopArchive;
@@ -61,15 +80,17 @@ export function createDesktopInstall(deps: DesktopInstallDeps) {
       if (!deps.inApplications())
         return failed(DESKTOP_UPDATE.FAILURE.NOT_IN_APPLICATIONS);
       if (!deps.writable()) return failed(DESKTOP_UPDATE.FAILURE.NOT_WRITABLE);
+      held = update.available;
       view = {
         phase: DESKTOP_UPDATE.PHASE.DOWNLOADING,
         percent: 0,
         failure: null,
       };
       let stage: string | null = null;
-      let step: DesktopUpdateFailure = DESKTOP_UPDATE.FAILURE.DOWNLOAD;
+      let step: DesktopUpdateFailure = DESKTOP_UPDATE.FAILURE.NOT_WRITABLE;
       try {
         stage = await deps.stage();
+        step = DESKTOP_UPDATE.FAILURE.DOWNLOAD;
         const zip = await deps.download(
           update.archive,
           update.available,
@@ -77,6 +98,7 @@ export function createDesktopInstall(deps: DesktopInstallDeps) {
             view = { ...view, percent };
           },
         );
+        view = { ...view, percent: DESKTOP_UPDATE.PROGRESS.SCALE };
         step = DESKTOP_UPDATE.FAILURE.VERIFY;
         const bundle = await deps.extract(zip, stage);
         await deps.verify(bundle, update.available);
@@ -94,6 +116,8 @@ export function createDesktopInstall(deps: DesktopInstallDeps) {
     restart(): void {
       if (view.phase !== DESKTOP_UPDATE.PHASE.READY || !staged)
         throw new Error('Update is not ready');
+      if (launched) return;
+      launched = true;
       deps.apply(staged.bundle, staged.stage);
     },
   };

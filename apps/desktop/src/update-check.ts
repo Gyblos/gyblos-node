@@ -19,6 +19,9 @@ export class DesktopUpdateError extends Error {
     super(reason);
   }
 }
+export function noUpdate(current: string): DesktopUpdate {
+  return { current, available: null, installable: false, archive: null };
+}
 const VERSION =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?$/;
 function version(text: string) {
