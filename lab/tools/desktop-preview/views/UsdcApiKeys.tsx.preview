@@ -293,15 +293,17 @@ export function UsdcApiKeys({
                     regionLabel="API key list"
                     resetKey="keys"
                     caption="API keys"
-                    headings={['Name', 'State', 'Used / limit', 'Actions']}
+                    headings={['Name', 'API key', 'State', 'Used / limit', 'Actions']}
                   >
                     {snapshot.keys.map((item) => (
                       <TableRow role="row" key={item.id}>
                         <DataCell label="Name">
                           <div className="preview-table-identity">
                             <strong>{item.name}</strong>
-                            <code className="ui-help-text" title="Only the last characters are kept. The full key is shown once, when you create it.">gyb_••••{item.id.replace(/[^a-z0-9]/gi, '').slice(-4)}</code>
                           </div>
+                        </DataCell>
+                        <DataCell label="API key">
+                          <KeyPreview id={item.id} name={item.name} revoked={item.revoked} />
                         </DataCell>
                         <DataCell label="State">
                           <Tag tone={item.revoked ? TONE.NEUTRAL : TONE.SUCCESS} dot>{item.revoked ? 'Revoked' : 'Active'}</Tag>
@@ -609,5 +611,26 @@ export function UsdcApiKeys({
         {state.error && !connection.error && <p role="alert">{state.error}</p>}
       </div>
     </WorkspaceLayout>
+  );
+}
+
+function KeyPreview({ id, name, revoked }: { id: string; name: string; revoked: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const tail = id.replace(/[^a-z0-9]/gi, '').slice(-4);
+  return (
+    <div className="ui-inline-actions">
+      <code>gyb_••••{tail}</code>
+      {!revoked && (
+        <IconButton
+          label={copied ? 'Copied' : 'Copy API key for ' + name}
+          onClick={() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1200);
+          }}
+        >
+          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+        </IconButton>
+      )}
+    </div>
   );
 }

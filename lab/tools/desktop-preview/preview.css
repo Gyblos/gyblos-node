@@ -588,3 +588,19 @@ html .app.desktop-frame .pk-chips.pk-chips-segmented button {
     animation: none;
   }
 }
+html
+  .app.desktop-frame
+  .content
+  [aria-label='API key list'][aria-label]
+  tr
+  > :nth-child(3) {
+  text-align: left;
+}
+html
+  .app.desktop-frame
+  .content
+  [aria-label='API key list']
+  tr
+  > :nth-child(4) {
+  text-align: right;
+}
