@@ -102,15 +102,15 @@ export class ChatController {
     const name = title.trim();
     if (
       !this.restoring &&
-      id === this.snapshot.activeId &&
+      this.hasSession(id) &&
       name &&
       name.length <= CHAT_STORAGE.MAX_TITLE_CHARACTERS
     )
-      this.updateActive((session) => ({ ...session, title: name }));
+      this.updateSession(id, (session) => ({ ...session, title: name }));
   }
   pinChat(id: string, pinned: boolean) {
-    if (this.restoring || id !== this.snapshot.activeId) return;
-    this.updateActive((session) => {
+    if (this.restoring || !this.hasSession(id)) return;
+    this.updateSession(id, (session) => {
       const next = { ...session };
       if (pinned) next.pinned = true;
       else delete next.pinned;
@@ -345,12 +345,21 @@ export class ChatController {
     });
   }
   private updateActive(update: (session: ChatSession) => ChatSession) {
+    this.updateSession(this.snapshot.activeId, update);
+  }
+  private updateSession(
+    id: string,
+    update: (session: ChatSession) => ChatSession,
+  ) {
     this.publish({
       ...this.snapshot,
       sessions: this.snapshot.sessions.map((item) =>
-        item.id === this.snapshot.activeId ? update(item) : item,
+        item.id === id ? update(item) : item,
       ),
     });
+  }
+  private hasSession(id: string) {
+    return this.snapshot.sessions.some((item) => item.id === id);
   }
   private publish(snapshot: ChatSnapshot) {
     this.snapshot = snapshot;

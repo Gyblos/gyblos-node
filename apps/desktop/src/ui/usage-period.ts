@@ -1,15 +1,7 @@
 import { USAGE_CALENDAR } from './constants';
+import { HISTORY_RANGE, type HistoryRange } from './history-constants';
+import { historyRangeStart } from './history-presentation';
 
-export const USAGE_PERIOD = {
-  DAY: 'Today',
-  WEEK: 'This week',
-  MONTH: 'This month',
-  HALF: 'This half-year',
-  YEAR: 'This year',
-  ALL: 'All time',
-} as const;
-
-export type UsagePeriod = (typeof USAGE_PERIOD)[keyof typeof USAGE_PERIOD];
 export type UsageSource = 'Chat' | 'API';
 export type UsageEvent = {
   id: string;
@@ -25,37 +17,6 @@ type UsageRow = Omit<UsageEvent, 'tokens'> & {
   count: number;
   measured: number;
 };
-
-function startOfPeriod(period: UsagePeriod, now: number) {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  switch (period) {
-    case USAGE_PERIOD.ALL:
-      return 0;
-    case USAGE_PERIOD.YEAR:
-      start.setMonth(0, 1);
-      break;
-    case USAGE_PERIOD.HALF:
-      start.setMonth(
-        start.getMonth() < USAGE_CALENDAR.halfYearMonths
-          ? 0
-          : USAGE_CALENDAR.halfYearMonths,
-        1,
-      );
-      break;
-    case USAGE_PERIOD.MONTH:
-      start.setDate(1);
-      break;
-    case USAGE_PERIOD.WEEK:
-      start.setDate(
-        start.getDate() -
-          ((start.getDay() + USAGE_CALENDAR.weekDays - 1) %
-            USAGE_CALENDAR.weekDays),
-      );
-      break;
-  }
-  return start.getTime();
-}
 
 function summarize(events: readonly UsageEvent[], start: number, now: number) {
   const rows = new Map<string, UsageRow>();
@@ -84,39 +45,20 @@ function summarize(events: readonly UsageEvent[], start: number, now: number) {
 
 export function usageReport(
   events: readonly UsageEvent[],
-  period: UsagePeriod,
+  range: HistoryRange,
   now: number,
 ) {
-  return summarize(events, startOfPeriod(period, now), now);
+  return summarize(events, historyRangeStart(range, now), now);
 }
 
 export function previousUsageTotals(
   events: readonly UsageEvent[],
-  period: UsagePeriod,
+  range: HistoryRange,
   now: number,
 ) {
-  if (period === USAGE_PERIOD.ALL) return null;
-  const currentStart = startOfPeriod(period, now);
-  const previousStart = startOfPeriod(period, currentStart - 1);
-  const localNow = new Date(now);
-  const localStart = new Date(currentStart);
-  const calendarDay = (date: Date) =>
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  const elapsedDays =
-    (calendarDay(localNow) - calendarDay(localStart)) / USAGE_CALENDAR.dayMs;
-  const cutoff = new Date(previousStart);
-  cutoff.setDate(cutoff.getDate() + elapsedDays);
-  cutoff.setHours(
-    localNow.getHours(),
-    localNow.getMinutes(),
-    localNow.getSeconds(),
-    localNow.getMilliseconds(),
-  );
-  return summarize(
-    events,
-    previousStart,
-    Math.min(currentStart - 1, cutoff.getTime()),
-  ).totals;
+  if (range === HISTORY_RANGE.ALL) return null;
+  const start = historyRangeStart(range, now);
+  return summarize(events, historyRangeStart(range, start), start - 1).totals;
 }
 
 export function usageChange(current: number | null, previous: number | null) {

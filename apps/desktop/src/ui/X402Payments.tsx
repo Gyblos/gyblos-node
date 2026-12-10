@@ -16,7 +16,6 @@ import {
   x402BudgetInput,
   x402PolicyExplorer,
 } from '../x402-model';
-import { AutoSellerSettings } from './AutoSellerSettings';
 import { BudgetReview } from './BudgetReview';
 import { BUTTON_VARIANT } from './constants';
 import { DataCell, DataTable } from './DataTable';
@@ -63,13 +62,6 @@ export function X402Payments({
           <Badge>{solanaClusterLabel(shownPolicy.network)}</Badge>
         )}
       </div>
-      {!!policy?.autoRoutes?.length && (
-        <AutoSellerSettings
-          key={policy.policyId}
-          buyer={buyer}
-          policy={policy}
-        />
-      )}
       {!policy && <X402Connection buyer={buyer} />}
       {activePolicy && (
         <div className="ui-form">

@@ -3,6 +3,7 @@ import {
   Check,
   FunnelSimple,
   MagnifyingGlass,
+  PushPin,
   X,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -10,6 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChatController } from './chat-controller';
 import type { ChatSession } from './chat-state';
 import { USAGE_CALENDAR } from './constants';
+import { ConversationRowMenu } from './ConversationMenu';
 import { Dropdown } from './Dropdown';
 import { Button, IconButton, MenuItem, SearchField } from './UI';
 
@@ -76,11 +78,13 @@ export function ConversationHistory({
   chatVisible,
   loading,
   open,
+  notify,
 }: {
   chat: ChatController;
   chatVisible: boolean;
   loading: boolean;
   open(id: string): void;
+  notify(message: string): void;
 }) {
   const { sessions, activeId } = useSyncExternalStore(
     chat.subscribe,
@@ -135,6 +139,8 @@ export function ConversationHistory({
           activeId,
           chatVisible,
           open,
+          chat,
+          notify,
         }}
       />
     </>
@@ -150,6 +156,8 @@ function HistoryGroups({
   activeId,
   chatVisible,
   open,
+  chat,
+  notify,
 }: {
   groups: Map<string, ChatSession[]>;
   loading: boolean;
@@ -159,6 +167,8 @@ function HistoryGroups({
   activeId: string;
   chatVisible: boolean;
   open(id: string): void;
+  chat: ChatController;
+  notify(message: string): void;
 }) {
   return (
     <div className="preview-chat-groups">
@@ -168,37 +178,19 @@ function HistoryGroups({
             <section key={key} aria-label={key}>
               <h3 className="preview-chat-group-title">{key}</h3>
               {groups.get(key)?.map((session) => (
-                <Button
+                <HistoryRow
                   key={session.id}
-                  className="ui-nav-row preview-chat-row"
-                  disabled={loading}
-                  aria-current={
-                    chatVisible && session.id === activeId ? 'page' : undefined
-                  }
-                  onClick={() => open(session.id)}
-                >
-                  <span>
-                    {session.messages.length
-                      ? session.title
-                      : session.draft.trim()}
-                  </span>
-                  {(session.run ||
-                    session.paymentRun ||
-                    unread.has(session.id)) && (
-                    <span
-                      className="preview-chat-state"
-                      data-state={
-                        session.run || session.paymentRun ? 'running' : 'unread'
-                      }
-                      role="img"
-                      aria-label={
-                        session.run || session.paymentRun
-                          ? 'Answering'
-                          : 'New answer'
-                      }
-                    />
-                  )}
-                </Button>
+                  {...{
+                    session,
+                    loading,
+                    activeId,
+                    chatVisible,
+                    unread,
+                    open,
+                    chat,
+                    notify,
+                  }}
+                />
               ))}
             </section>
           ),
@@ -213,6 +205,62 @@ function HistoryGroups({
               : 'Your conversations will appear here.'}
         </p>
       )}
+    </div>
+  );
+}
+
+function HistoryRow({
+  session,
+  loading,
+  activeId,
+  chatVisible,
+  unread,
+  open,
+  chat,
+  notify,
+}: {
+  session: ChatSession;
+  loading: boolean;
+  activeId: string;
+  chatVisible: boolean;
+  unread: ReadonlySet<string>;
+  open(id: string): void;
+  chat: ChatController;
+  notify(message: string): void;
+}) {
+  const running = !!session.run || !!session.paymentRun;
+  return (
+    <div className="preview-chat-row">
+      <Button
+        className="ui-nav-row"
+        disabled={loading}
+        aria-current={
+          chatVisible && session.id === activeId ? 'page' : undefined
+        }
+        onClick={() => open(session.id)}
+      >
+        <span>
+          {session.messages.length ? session.title : session.draft.trim()}
+        </span>
+        {(running || unread.has(session.id)) && (
+          <span
+            className="preview-chat-state"
+            data-state={running ? 'running' : 'unread'}
+            role="img"
+            aria-label={running ? 'Answering' : 'New answer'}
+          />
+        )}
+      </Button>
+      {session.pinned && (
+        <PushPin
+          className="preview-chat-pinned"
+          size={12}
+          weight="fill"
+          role="img"
+          aria-label="Pinned"
+        />
+      )}
+      <ConversationRowMenu {...{ chat, session, notify }} />
     </div>
   );
 }

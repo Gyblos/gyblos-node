@@ -308,5 +308,13 @@ El instalador lee estas variables opcionales:
 | `GYBLOS_MODIFY_PATH=0`     | Solo `install.ps1`: no añade `gyblos` a tu `PATH` de usuario                                                                                 |
 | `GYBLOS_RELEASE_URL`       | Solo `install.ps1`: desde dónde descargar las versiones; el checksum se sigue aplicando                                                      |
 
+Ambas comprobaciones de firma necesitan cosign 3 o posterior para verificar. Instálalo con
+`brew install cosign` en macOS, `scoop install cosign` en Windows (o el binario del release guardado
+como `cosign.exe` en tu `PATH`), `sudo apt install cosign` en Debian testing o unstable (Debian 13 trae
+2.5.0 y Ubuntu 24.04 ninguna), el `.rpm` de
+[los releases de cosign](https://github.com/sigstore/cosign/releases/latest) comprobado contra
+`cosign_checksums.txt` en Fedora y RHEL, o `go install github.com/sigstore/cosign/v3/cmd/cosign@latest`
+en cualquier otro sitio; comprueba que `cosign version` diga 3 o posterior.
+
 **Relacionado:** [Referencia de configuración](/es/reference/configuration) ·
 [Operación](/es/sellers/operate) · [Solución de problemas](/es/help/troubleshooting).

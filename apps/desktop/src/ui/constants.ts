@@ -9,6 +9,12 @@ export const COPY_RESULT = {
   COPIED: 'copied',
   UNAVAILABLE: 'unavailable',
 } as const;
+export const COPY_VARIANT = {
+  ICON: 'icon',
+  TEXT: 'text',
+} as const;
+export type CopyVariant = (typeof COPY_VARIANT)[keyof typeof COPY_VARIANT];
+export const TEXT_COPY_FEEDBACK_MS = 2000;
 
 export const CHAT_PHASE = {
   CONNECTING: 'connecting',
@@ -311,7 +317,6 @@ export const MODAL_ORIGIN = {
 export type ModalOrigin = (typeof MODAL_ORIGIN)[keyof typeof MODAL_ORIGIN];
 
 export const USAGE_CALENDAR = {
-  halfYearMonths: 6,
   weekDays: 7,
   dayMs: 86400000,
   percentScale: 100,
@@ -348,4 +353,17 @@ export const ONBOARDING_STAGE = {
   RESTORED: 'restored',
   UNAVAILABLE: 'unavailable',
   OPEN: 'open',
+} as const;
+
+export const PAID_MODELS_STATUS = {
+  UNAVAILABLE: 'unavailable',
+  EXTERNAL: 'external',
+  NO_DISCOVERY: 'no-discovery',
+  SESSION: 'session',
+  EDITABLE: 'editable',
+} as const;
+export const PAID_MODELS_DEFAULT = {
+  PER_ANSWER: '0.01',
+  INPUT: '0.50',
+  OUTPUT: '2.00',
 } as const;

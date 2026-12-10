@@ -47,18 +47,56 @@ export const PREVIEW = {
   platform: 'darwin',
   nodeStartupMs: 3000,
   nextVersion: '0.2.0',
-  halfYearMonths: 6,
   weekDays: 7,
   percentScale: 100,
   dayMs: 86400000,
   minuteMs: 60000,
   replyDelayMs: 1400,
   balanceCheckDelayMs: 10000,
+  copyFeedbackMs: 2000,
+  updateDownloadMs: 2400,
+  updateDownloadTickMs: 100,
+  updatePinnedPercent: 42,
   priceScale: 1_000_000,
   medianMinOffers: 3,
   title: 'Gyblos · Design preview · Example data',
   host: '127.0.0.1',
   port: 5196,
+} as const;
+
+export const PREVIEW_FOOTER = {
+  QUERY: 'footer',
+  AVAILABLE: 'available',
+  DOWNLOADING: 'downloading',
+  READY: 'ready',
+  FAILED: 'failed',
+} as const;
+export const PREVIEW_PROMPT = {
+  QUERY: 'prompt',
+  APPLICATIONS: 'applications',
+} as const;
+export const PREVIEW_INSTALL = {
+  SOURCE_QUERY: 'source',
+  INSTALLED_QUERY: 'installed',
+  SOURCE: {
+    APPLICATIONS: 'applications',
+    DISK_IMAGE: 'disk-image',
+    TRANSLOCATED: 'translocated',
+    OTHER: 'other',
+  },
+  INSTALLED: {
+    NONE: 'none',
+    OLDER: 'older',
+    CURRENT: 'current',
+    RUNNING: 'running',
+    RUNNING_OLDER: 'running-older',
+  },
+} as const;
+export const INSTALL_ACTION = {
+  NONE: 'none',
+  MOVE: 'move',
+  OPEN_INSTALLED: 'open-installed',
+  QUIT_OLDER_FIRST: 'quit-older-first',
 } as const;
 
 export const PREVIEW_CHANNELS = {

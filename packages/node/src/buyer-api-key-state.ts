@@ -42,6 +42,9 @@ function parseKey(value: unknown): BuyerKeyRecord {
     'reservedAtomic',
     'revoked',
     'digest',
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'hint')
+      ? ['hint']
+      : []),
   ]);
   const { digest, ...summary } = row;
   if (typeof digest !== 'string' || !BUYER_API_KEYS.DIGEST_PATTERN.test(digest))

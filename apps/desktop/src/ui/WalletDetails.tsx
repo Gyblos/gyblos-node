@@ -30,7 +30,7 @@ import {
   useRefreshDesktopWallet,
 } from './WalletState';
 
-async function copyAddress(address: string) {
+export async function copyAddress(address: string) {
   if (!(await window.desktopWallet?.copyAddress(address)))
     throw new Error('Address copy unavailable.');
 }

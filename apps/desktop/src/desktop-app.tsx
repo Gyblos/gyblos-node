@@ -130,7 +130,7 @@ export function DesktopApp() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.innerWidth < WORKSPACE_BREAKPOINT.SIDEBAR,
   );
-  const update = useDesktopUpdate();
+  const { update, act: actUpdate } = useDesktopUpdate();
   const version = useDesktopVersion() ?? manifest.version;
   const [updateOpen, setUpdateOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -454,6 +454,7 @@ export function DesktopApp() {
           chatRef.current?.openChat(id);
           navigate(UI_VIEW.CHAT);
         }}
+        notify={setToast}
       />
       <div id="app-workspace" className="app-body">
         <PageBody
@@ -554,6 +555,7 @@ export function DesktopApp() {
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
               onAddFunds={() => setModal(UI_DIALOG.ADD_FUNDS)}
+              notify={setToast}
             />
           )}
           {view === UI_VIEW.SETTINGS && (
@@ -583,6 +585,7 @@ export function DesktopApp() {
           />
           <UpdateNotice
             update={update}
+            act={actUpdate}
             open={updateOpen}
             setOpen={setUpdateOpen}
           />

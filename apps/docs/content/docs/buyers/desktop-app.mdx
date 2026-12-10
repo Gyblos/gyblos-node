@@ -37,6 +37,7 @@ macOS and Windows ask once before the app opens the first time. After that it op
 
 1. Open the `.dmg` and, in the window that appears, drag **Gyblos** onto the **Applications** shortcut.
 2. Eject the **Gyblos** disk in Finder, then open Gyblos from **Applications**.
+   If Gyblos asks to move itself to Applications because it was opened from the disk image or another folder, choose **Move to Applications**; it reopens from there.
 3. macOS asks whether you are sure you want to open an app downloaded from the Internet; choose **Open**.
    If it says instead that it cannot verify the developer, choose **Done**, open
    **System Settings → Privacy & Security**, choose **Open Anyway** next to the message about Gyblos, and
@@ -160,7 +161,7 @@ a channel runs out), see [Payment channel settings](/en/buyers/payment-channel-s
 In **Models**, select a paid offer and choose **Check payment channel**. **Check status** refreshes the channel and wallet without sending your draft or opening a channel. When an older buyer profile has no channel settings, enter a maximum first. Desktop then checks the channel before you confirm the seller. If an API key reservation needs review, **Check status** also checks for finalized evidence. **Refresh wallet** only refreshes the displayed data. Chat checks a pinned paid seller again when you send and keeps your draft if spending is blocked. If your wallet doesn't hold enough USDC to open the channel, the reply says so in the chat, with the deposit needed, your balance and the network: choose **Copy wallet address** to fund it and **Refresh balance** to check again. Once the balance covers the deposit, **Send again** sends your kept draft. If the wallet is locked, the reply offers **Unlock wallet** instead. If the current wallet balance is unavailable, the app shows the last verified amount and time when available.
 
 If the local buyer fails to start, open **Billing → Limits → Manage chat budget** and choose **Retry local buyer**. That retries startup only: the
-app never resends a failed message on its own. **Usage** shows your usage history, and **Billing → History** shows payment references.
+app never resends a failed message on its own. **Usage** shows your usage history, and **Billing → History** shows payment references. Both use the same range tabs: 24h, 7d, 30d (the default) or All.
 
 Conversation history keeps partial answers, the payment method, and any newer draft. Opening a conversation never sends its question again.
 
@@ -262,9 +263,14 @@ which is optional.
 ## Updates [#updates]
 
 The app checks for updates when it starts and every five minutes while it stays open. When the latest
-release is newer than your app and includes a build for your system, the status bar shows **Update to**. Open it and choose **Open download page** to see the release on GitHub; the app
-never downloads or installs anything by itself. The check sends no identity or chat content. To turn it
-off, see [Data and privacy](/en/reference/data-and-privacy#update-checks).
+release is newer than your app and includes a build for your system, the status bar shows **Update to**.
+Press it: the app downloads the update in a small window with a progress bar. Nothing is installed until
+you press **Restart app**, which closes Gyblos, replaces it in Applications and opens the new version.
+Your chats, API keys and wallet stay on this computer. Before it replaces anything, the app checks the
+download against the release's checksum and Gyblos's signature. On a Mac with Apple silicon, Gyblos must
+run from Applications; if it cannot replace itself, the window says what to do. Other systems open the
+release page on GitHub for now. The check sends no identity or chat content. To turn it off, see
+[Data and privacy](/en/reference/data-and-privacy#update-checks).
 
 ## Where the app keeps your data [#data]
 

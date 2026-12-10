@@ -75,6 +75,8 @@ export const BUYER_API_KEYS = {
   TOKEN_PREFIX: 'gyb_',
   TOKEN_BYTES: 32,
   TOKEN_PATTERN: /^gyb_[A-Za-z0-9_-]{43}$/,
+  HINT_LENGTH: 4,
+  HINT_PATTERN: /^[A-Za-z0-9_-]{4}$/,
   DIGEST_PATTERN: /^[0-9a-f]{64}$/,
   MAX_KEYS: 32,
   MAX_NAME: 64,

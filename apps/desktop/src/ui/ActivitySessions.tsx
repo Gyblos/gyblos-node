@@ -6,8 +6,9 @@ import { X402_ACTION } from '../x402-model';
 import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
 import { DataCell, TableRow } from './DataTable';
-import { HISTORY } from './history-constants';
-import { historyDate } from './history-presentation';
+import { FilterChips } from './FilterChips';
+import { HISTORY, HISTORY_RANGE, type HistoryRange } from './history-constants';
+import { HISTORY_RANGE_OPTIONS, historyDate } from './history-presentation';
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
@@ -22,10 +23,8 @@ import {
 import {
   measuredMetric,
   previousUsageTotals,
-  USAGE_PERIOD,
   usageReport,
   type UsageEvent,
-  type UsagePeriod,
   type UsageSource,
 } from './usage-period';
 import type { X402View } from './useX402';
@@ -49,7 +48,7 @@ export function ActivitySessions({
   const [source, setSource] = useState<'All sources' | UsageSource>(
     'All sources',
   );
-  const [period, setPeriod] = useState<UsagePeriod>(USAGE_PERIOD.MONTH);
+  const [range, setRange] = useState<HistoryRange>(HISTORY_RANGE.MONTH);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(HISTORY.PAGE_SIZES[0]);
@@ -86,9 +85,9 @@ export function ActivitySessions({
     });
   }
   const now = Date.now();
-  const { rows, start, totals } = usageReport(events, period, now);
-  const previous = previousUsageTotals(events, period, now);
-  const apiAvailable = period === USAGE_PERIOD.ALL;
+  const { rows, start, totals } = usageReport(events, range, now);
+  const previous = previousUsageTotals(events, range, now);
+  const apiAvailable = range === HISTORY_RANGE.ALL;
   const chatAvailable = x402?.state.summary.available === true;
   const count = totals.Chat + totals.API;
   const needle = query.trim().toLowerCase();
@@ -105,15 +104,13 @@ export function ActivitySessions({
     <Section
       title="Usage history"
       action={
-        <ChoiceMenu
+        <FilterChips
+          segmented
           label="Usage period"
-          options={Object.values(USAGE_PERIOD)}
-          value={period}
+          options={HISTORY_RANGE_OPTIONS}
+          value={range}
           onChange={(value) => {
-            const next = Object.values(USAGE_PERIOD).find(
-              (period) => period === value,
-            );
-            if (next) setPeriod(next);
+            setRange(value);
             setPage(1);
           }}
         />
@@ -121,11 +118,9 @@ export function ActivitySessions({
     >
       <div className="preview-usage-overview">
         <p className="ui-help-text">
-          {period === USAGE_PERIOD.ALL
+          {range === HISTORY_RANGE.ALL
             ? 'All recorded dates'
-            : start === new Date(now).setHours(0, 0, 0, 0)
-              ? dates.format(now)
-              : dates.format(start) + ' – ' + dates.format(now)}
+            : dates.formatRange(start, now)}
         </p>
         <StatGrid>
           <StatCard
@@ -154,7 +149,7 @@ export function ActivitySessions({
           />
           <StatCard
             label="Recorded API requests"
-            help="Select All time to see recorded API requests."
+            help="Select All to see recorded API requests."
             icon={Code}
             {...measuredMetric(apiAvailable, totals.API, previous?.API ?? null)}
           />
@@ -206,7 +201,7 @@ export function ActivitySessions({
           'Last activity',
           'Details',
         ]}
-        resetKey={[query, source, period, current, size].join('|')}
+        resetKey={[query, source, range, current, size].join('|')}
       >
         {filtered.slice((current - 1) * size, current * size).map((row) => (
           <TableRow key={row.source + row.id}>
