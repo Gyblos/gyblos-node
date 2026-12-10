@@ -76,11 +76,12 @@ export function registryReadResult(
   call: RegistryCall,
   accounts: RegistryAccount[],
   oversized: boolean,
+  genesis: string = DEVNET_GENESIS,
 ) {
   const context = { slot: REGISTRY_FIXTURE.slot };
   switch (call.method) {
     case 'getGenesisHash':
-      return DEVNET_GENESIS;
+      return genesis;
     case 'getProgramAccounts':
       return oversized ? [] : programAccounts(accounts, call.params);
     case 'getMultipleAccounts': {
