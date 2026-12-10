@@ -44,10 +44,10 @@ against its limit and two actions: **Connect a tool** (link icon) and **Manage**
 has no automatic reset and cannot be raised later; create a new key for more
 spending. A buyer holds at most 32 keys. A key whose limit is `0` shows **Free
 only**. The app never shows the full key again, and after a restart it cannot
-copy it. A key created before the hint existed shows `gyb_••••` with no
-characters after it. The secret never enters status replies, a tool's settings
-file or chat history. Connecting a coding agent stores it only in that tool's
-private key file (below).
+copy it. A key created by an earlier version shows `gyb_••••` with no characters
+after it. The secret never enters status replies, a tool's settings file or chat
+history. Connecting a coding agent stores it only in that tool's private key
+file (below).
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -77,7 +77,7 @@ its limit.
 ## Connect a coding agent
 
 1. In **API keys**, choose the tool under **Connect a tool** (or **Connect a
-   tool** in a key's **Manage** dialog, which selects that key).
+   tool** in the dialog that a key's gear button opens, which selects that key).
 2. Pick the key under **Choose an API key**.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
    Claude Code**. **Other tools** creates a key, copies it once in the **API key
@@ -238,11 +238,11 @@ has its own budget and does not consume a delegated key.
 
 The buyer saves only a digest of each delegated key and its last four characters
 as a display hint, with content-free counters and unresolved request bindings,
-in an owner-only permission ledger. Ledgers written before the hint existed
-still open; their keys show no hint. The ledger has a single-process lock and
-durable writes. It stores no prompts, responses or signed payments. After a
-restart, keys keep their limits and usage, and a configured client keeps working
-with the same key.
+in an owner-only permission ledger. Ledgers written by an earlier version still
+open; their keys show no hint. The ledger has a single-process lock and durable
+writes. It stores no prompts, responses or signed payments. After a restart,
+keys keep their limits and usage, and a configured client keeps working with the
+same key.
 
 A cancellation proven to precede financial preparation and dispatch releases its
 own reservation. An interrupted paid reservation, a failed write or an

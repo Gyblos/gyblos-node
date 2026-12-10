@@ -386,9 +386,9 @@ background polling.
   wallet's key, because the renderer has no clipboard permission. The same
   clearing path covers API key secrets. Both secret copies carry the system
   formats that keep them out of Clipboard History and Cloud Clipboard on
-  Windows, and the host clears the clipboard 30 seconds later and when the
-  reveal closes, only while it still holds the copied secret. Public address and
-  URL copies are ordinary clipboard writes.
+  Windows, and the host clears the clipboard 30 seconds later and, for a wallet
+  key, when the reveal closes, only while it still holds the copied secret.
+  Public address and URL copies are ordinary clipboard writes.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
