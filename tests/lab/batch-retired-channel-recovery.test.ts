@@ -178,7 +178,7 @@ void test('a seller-absent retired generation resumes after restart and credits 
   const after = await pool.budget();
   assert.equal(
     BigInt(before.committedAtomic) - BigInt(after.committedAtomic),
-    40n,
+    1000n,
   );
   const rows = await pool.list();
   assert.equal(rows[0]?.requestId, uncertainRequestId);

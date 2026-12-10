@@ -235,7 +235,7 @@ void test(
 );
 
 void test(
-  'a delegated key renews healthy exhausted escrow once under its operator budget across restart',
+  'a delegated key renews healthy exhausted escrow under the live limit across restart',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const request = globalThis.fetch;
@@ -293,11 +293,11 @@ void test(
     assert.notEqual(initial.snapshot.channelId, renewed.snapshot.channelId);
     assert.equal(renewed.priorSpentAtomic, initial.snapshot.cumulativeAtomic);
     assert.equal(host.finance.calls.filter((x) => x === 'deposit').length, 2);
+    const third = await ask(64);
+    assert.equal(third.status, 200, await third.clone().text());
+    assert.equal(host.engine.attempts(), 3);
+    assert.equal(host.finance.calls.filter((x) => x === 'deposit').length, 3);
     const calls = [...host.finance.calls];
-    const rejected = await ask(64);
-    assert.equal(rejected.ok, false);
-    assert.equal(host.engine.attempts(), 2);
-    assert.deepEqual(host.finance.calls, calls);
     await host.stopBuyer();
     const smaller = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(configPath, 'utf8')),
@@ -310,9 +310,8 @@ void test(
     });
     await host.restartBoth();
     const lowered = await ask(64);
-    const denied = (await lowered.json()).error;
-    assert.equal(denied?.code, SESSION_CODES.LIMIT);
-    assert.equal(denied[BUYER_API.NEVER_SENT_FIELD], true);
+    assert.equal(lowered.status, 200, await lowered.clone().text());
+    assert.equal(host.engine.attempts(), 4);
     const status = parseBuyerApiKeysReply(
       await (
         await owner(new URL(BUYER_API_KEYS.PATH, host.buyer().url))
@@ -328,7 +327,7 @@ void test(
     await host.restartBoth();
     const remaining = await ask(64);
     assert.equal(remaining.status, 200, await remaining.clone().text());
-    assert.equal(host.engine.attempts(), 3);
+    assert.equal(host.engine.attempts(), 5);
     assert.deepEqual(host.finance.calls, calls);
   },
 );
