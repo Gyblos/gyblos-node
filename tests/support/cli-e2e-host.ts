@@ -299,9 +299,9 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
           'utf8',
         )
       ).trim();
-    const start = async (args: readonly string[] = []) => {
+    const start = async (args: readonly string[] = [], root?: string) => {
       const started = track(
-        cliE2eStart(['buyer', 'start', ...args], { cwd: home.root, env }),
+        cliE2eStart(['buyer', 'start', ...args], { cwd: home.root, env, root }),
       );
       running = started;
       await until(
@@ -354,8 +354,11 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       },
       pool: () => inspectBatchPool(batchPoolPathsIn(home.environment)),
       balance: () => chain.balance(role.buyer),
-      run: (args: readonly string[], answers?: readonly string[]) =>
-        cliE2eRun(args, { cwd: home.root, env, answers }),
+      run: (
+        args: readonly string[],
+        answers?: readonly string[],
+        root?: string,
+      ) => cliE2eRun(args, { cwd: home.root, env, answers, root }),
     };
   }
 

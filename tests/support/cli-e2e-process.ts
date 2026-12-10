@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { CLI_E2E } from './cli-e2e-constants';
@@ -31,11 +32,19 @@ export function cliE2eStart(
     cwd: string;
     env: NodeJS.ProcessEnv;
     answers?: readonly string[];
+    root?: string;
   },
 ) {
   const child = spawn(
     process.execPath,
-    ['--import', import.meta.resolve('tsx'), CHILD, ...args],
+    [
+      '--import',
+      import.meta.resolve('tsx'),
+      options.root
+        ? join(options.root, 'tests/support/cli-e2e-child.ts')
+        : CHILD,
+      ...args,
+    ],
     {
       cwd: options.cwd,
       env: options.env,
@@ -106,6 +115,7 @@ export async function cliE2eRun(
     cwd: string;
     env: NodeJS.ProcessEnv;
     answers?: readonly string[];
+    root?: string;
   },
 ) {
   const started = cliE2eStart(args, {
