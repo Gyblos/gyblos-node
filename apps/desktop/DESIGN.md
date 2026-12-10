@@ -171,7 +171,7 @@ path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts.
+Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h · 7d · 30d · All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.

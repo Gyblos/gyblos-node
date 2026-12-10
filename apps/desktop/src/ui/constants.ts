@@ -317,7 +317,6 @@ export const MODAL_ORIGIN = {
 export type ModalOrigin = (typeof MODAL_ORIGIN)[keyof typeof MODAL_ORIGIN];
 
 export const USAGE_CALENDAR = {
-  halfYearMonths: 6,
   weekDays: 7,
   dayMs: 86400000,
   percentScale: 100,
