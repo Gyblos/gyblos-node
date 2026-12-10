@@ -170,20 +170,21 @@ function poolTerms<Remote extends BatchDestination>(
       state.options.now() >= existing.terms.expiresAt
     )
       await manager(state, existing).checkOpening(signal);
-    const terms = fresh
-      ? newSessionTerms(quote, state.options.policy, state.options.now())
-      : existing.terms;
-    await verifyUnsentPoolQuote(
-      quote,
-      terms,
-      state.options.endpoint.id().toString(),
-      state.options.now(),
-    );
     const retired =
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
     const renewing =
       (retired || stored?.settledPartial === true) &&
       replacementConfigured(state.options.policy);
+    const { policy } = state.options;
+    const proposed = newSessionTerms(quote, policy, state.options.now());
+    const terms = fresh ? proposed : existing.terms;
+    const quoted = renewing ? proposed : terms;
+    await verifyUnsentPoolQuote(
+      quote,
+      quoted,
+      state.options.endpoint.id().toString(),
+      state.options.now(),
+    );
     if (
       !renewing &&
       (((batchSessionTerminal(stored) || retired) && !fresh) ||
@@ -193,7 +194,7 @@ function poolTerms<Remote extends BatchDestination>(
       throw new UnsentChannelRequestError(terms.sellerNodeId, cause);
     }
     await checkPoolBudget(state.options.policy, pool, existing, terms, signal);
-    return { terms, fresh };
+    return { terms, fresh, quoted };
   });
 }
 async function execute<Remote extends BatchDestination>(
@@ -208,7 +209,7 @@ async function execute<Remote extends BatchDestination>(
     recountSessionInput(quote, input, state.options.meter).input,
   );
   await state.options.verify(quote, signal);
-  const { terms, fresh } = await poolTerms(state, quote, signal);
+  const { terms, fresh, quoted } = await poolTerms(state, quote, signal);
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
     quote,
@@ -229,7 +230,7 @@ async function execute<Remote extends BatchDestination>(
     signal.throwIfAborted();
     await verifyUnsentPoolQuote(
       quote,
-      terms,
+      quoted,
       state.options.endpoint.id().toString(),
       state.options.now(),
     );
