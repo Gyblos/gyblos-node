@@ -8,7 +8,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 const DEPOSIT = 1_000_000n;
 
 void test(
-  'with one channel by default, a buyer pinned to a second seller is refused unsent while the first channel is open',
+  'a buyer pinned to a second seller opens its own channel while the first channel stays open',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -26,22 +26,18 @@ void test(
       const secondBefore = second.generations();
 
       await buyer.start(['--seller', second.role.nodeId]);
-      const refused = await buyer.ask(
-        'synthetic question for the second seller',
-      );
-      assert.deepEqual(refused, {
-        status: 429,
-        error: 'BUYER_ROUTING_BUSY',
-        neverSent: true,
-      });
-      assert.equal(second.generations(), secondBefore);
-      assert.equal(host.chain.sent().length, sent);
+      const reply = await buyer.ask('synthetic question for the second seller');
+      assert.equal(reply.execution, 'paid');
+      assert.equal(reply.payment?.cumulativeAtomic, '8');
+      assert.equal(reply.payment?.depositAtomic, String(DEPOSIT));
+      assert.equal(second.generations(), secondBefore + 1);
+      assert.equal(host.chain.sent().length, sent + 1);
       const pool = await buyer.pool();
       assert.deepEqual(
-        pool.map((entry) => entry.terms.sellerNodeId),
-        [first.role.nodeId],
+        pool.map((entry) => entry.terms.sellerNodeId).sort(),
+        [first.role.nodeId, second.role.nodeId].sort(),
       );
-      assert.equal(await buyer.balance(), funded - DEPOSIT);
+      assert.equal(await buyer.balance(), funded - 2n * DEPOSIT);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
     } finally {
