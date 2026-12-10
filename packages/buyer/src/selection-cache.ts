@@ -28,6 +28,7 @@ export interface SnapshotCache {
   // A retiring native operation keeps its seller unavailable until actual settlement.
   retiring(nodeId: string): boolean;
   retire(nodeId: string, work: Promise<unknown>): void;
+  settled(nodeId: string, signal: AbortSignal): Promise<void>;
 }
 
 const key = (seller: { nodeId: string; owner: string }) =>
@@ -56,6 +57,18 @@ export function createSnapshotCache(): SnapshotCache {
       retiring.set(nodeId, settled);
       void settled.then(() => {
         if (retiring.get(nodeId) === settled) retiring.delete(nodeId);
+      });
+    },
+    settled(nodeId, signal) {
+      const work = retiring.get(nodeId);
+      if (!work || signal.aborted) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        const done = () => {
+          signal.removeEventListener('abort', done);
+          resolve();
+        };
+        signal.addEventListener('abort', done, { once: true });
+        void work.then(done);
       });
     },
     get(seller, now) {

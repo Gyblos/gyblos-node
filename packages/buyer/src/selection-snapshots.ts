@@ -310,6 +310,8 @@ async function snapshotBatch(
         }
         const failed = failureReporter(dependencies, seller, signal);
         try {
+          if (pinned)
+            await dependencies.snapshots?.settled(seller.nodeId, deadline);
           const remembered = await beforeSnapshot(
             seller,
             dependencies,
