@@ -97,8 +97,6 @@ void test('buyer sidecar failure reports only a static error', async () => {
 for (const reason of [
   BUYER_SIDECAR.SESSION_REQUIRED,
   BUYER_SIDECAR.DEPOSIT_MINIMUM,
-  BUYER_SIDECAR.CHANNEL_ID_RETIRED,
-  BUYER_SIDECAR.TOTAL_DEPOSIT_RETIRED,
 ])
   void test(`desktop buyer reports ${reason} without forwarding exception text`, async () => {
     const messages: unknown[] = [];

@@ -19,7 +19,6 @@ export {
   BUYER_SIDECAR,
   BUYER_SIDECAR_EXIT,
   isBuyerSessionConfigFailure,
-  type BuyerSessionConfigFailure,
 } from './buyer-api/constants';
 export interface BuyerApiPolicy {
   version: typeof BUYER_API.VERSION;

@@ -152,23 +152,3 @@ void test('a late idle reply restores the listener after actual exit when the ed
   assert.equal(restores, 1);
   await buyer.close();
 });
-for (const kind of [
-  BUYER_SIDECAR.CHANNEL_ID_RETIRED,
-  BUYER_SIDECAR.TOTAL_DEPOSIT_RETIRED,
-])
-  void test(`a buyer refused for ${kind} explains that saving settings removes it`, async () => {
-    const worker = new Worker();
-    const buyer = new ManagedBuyer(
-      () => worker,
-      () => {},
-    );
-    const opening = buyer.start('/tmp/synthetic-buyer-home');
-    worker.emit('spawn');
-    worker.emit('message', { kind });
-    await assert.rejects(opening, {
-      message:
-        'Your buyer settings include a retired channel setting. Select a paid seller and set a maximum per response to save the settings and remove it.',
-    });
-    worker.emit('exit', 1);
-    await buyer.close();
-  });

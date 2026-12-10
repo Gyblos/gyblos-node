@@ -48,8 +48,6 @@ export const BUYER_SIDECAR = {
   ERROR: 'buyer-error',
   DEPOSIT_MINIMUM: 'BUYER_SESSION_DEPOSIT_BELOW_MINIMUM',
   SESSION_REQUIRED: 'PAID_SELECTION_REQUIRES_SESSION',
-  CHANNEL_ID_RETIRED: 'BUYER_CHANNEL_ID_RETIRED',
-  TOTAL_DEPOSIT_RETIRED: 'BUYER_TOTAL_DEPOSIT_RETIRED',
   STOP: 'buyer-stop',
   RECOVER: 'recover',
   RECOVERED: 'buyer-recovered',
@@ -60,19 +58,13 @@ export const BUYER_SIDECAR_EXIT = {
   OPEN_CHANNEL_DEPOSIT: 3,
 } as const;
 
-export type BuyerSessionConfigFailure =
-  | typeof BUYER_SIDECAR.SESSION_REQUIRED
-  | typeof BUYER_SIDECAR.DEPOSIT_MINIMUM
-  | typeof BUYER_SIDECAR.CHANNEL_ID_RETIRED
-  | typeof BUYER_SIDECAR.TOTAL_DEPOSIT_RETIRED;
 export function isBuyerSessionConfigFailure(
   kind: unknown,
-): kind is BuyerSessionConfigFailure {
+): kind is
+  typeof BUYER_SIDECAR.SESSION_REQUIRED | typeof BUYER_SIDECAR.DEPOSIT_MINIMUM {
   return (
     kind === BUYER_SIDECAR.SESSION_REQUIRED ||
-    kind === BUYER_SIDECAR.DEPOSIT_MINIMUM ||
-    kind === BUYER_SIDECAR.CHANNEL_ID_RETIRED ||
-    kind === BUYER_SIDECAR.TOTAL_DEPOSIT_RETIRED
+    kind === BUYER_SIDECAR.DEPOSIT_MINIMUM
   );
 }
 

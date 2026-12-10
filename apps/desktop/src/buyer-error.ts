@@ -12,7 +12,6 @@ import {
   BUYER_SIDECAR,
   isChannelBlocker,
   type BuyerApiPolicy,
-  type BuyerSessionConfigFailure,
   type ChannelBlocker,
 } from '@gyblos/protocol/buyer-api';
 import {
@@ -27,15 +26,14 @@ import { CHAT_FAILURE } from './constants';
 
 export class BuyerSessionRequired extends Error {
   constructor(
-    reason: BuyerSessionConfigFailure = BUYER_SIDECAR.SESSION_REQUIRED,
+    reason:
+      | typeof BUYER_SIDECAR.SESSION_REQUIRED
+      | typeof BUYER_SIDECAR.DEPOSIT_MINIMUM = BUYER_SIDECAR.SESSION_REQUIRED,
   ) {
     super(
       reason === BUYER_SIDECAR.DEPOSIT_MINIMUM
         ? 'Select a paid seller and confirm its channel deposit to update the local buyer.'
-        : reason === BUYER_SIDECAR.CHANNEL_ID_RETIRED ||
-            reason === BUYER_SIDECAR.TOTAL_DEPOSIT_RETIRED
-          ? 'Your buyer settings include a retired channel setting. Select a paid seller and set a maximum per response to save the settings and remove it.'
-          : 'Select a paid seller and set a maximum per response to enable its channel.',
+        : 'Select a paid seller and set a maximum per response to enable its channel.',
     );
   }
 }
