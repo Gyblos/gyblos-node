@@ -1,0 +1,99 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import type { HomeEnvironment } from '@gyblos/config/home';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import {
+  inspectBatchPool,
+  type BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+
+import {
+  BUYER_CHANNEL_LISTING,
+  BUYER_CHANNEL_STATES,
+  type BuyerChannelState,
+} from './constants';
+
+export interface BuyerChannelRow {
+  sellerNodeId: string;
+  seller: string;
+  channelId: string;
+  state: BuyerChannelState;
+  usedAtomic: string;
+  depositAtomic: string;
+  expiresAt: number;
+  returnsAtomic: string | null;
+  legacy: boolean;
+}
+
+function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
+  const stored = entry.stored;
+  if (entry.uncertain) return BUYER_CHANNEL_STATES.UNCERTAIN;
+  if (stored?.snapshot.state === SESSION_STATES.CLOSED)
+    return BUYER_CHANNEL_STATES.CLOSED;
+  if (
+    !stored ||
+    stored.openingPending ||
+    stored.snapshot.state === SESSION_STATES.OPENING
+  )
+    return BUYER_CHANNEL_STATES.OPENING;
+  if (stored.snapshot.state === SESSION_STATES.CLOSING)
+    return BUYER_CHANNEL_STATES.RETURNING;
+  const expiresAt = entry.terms.expiresAt;
+  if (now >= expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
+    return BUYER_CHANNEL_STATES.RETURNING;
+  if (now >= expiresAt) return BUYER_CHANNEL_STATES.EXPIRED;
+  if (now >= expiresAt - BUYER_CHANNEL_LISTING.expiringMs)
+    return BUYER_CHANNEL_STATES.EXPIRING;
+  return BUYER_CHANNEL_STATES.OPEN;
+}
+
+function holdsNoChannel(entry: BatchPoolEntry) {
+  const stored = entry.stored;
+  return (
+    !entry.uncertain &&
+    (stored?.notCreated === true ||
+      stored?.released === true ||
+      stored?.empty === true)
+  );
+}
+
+function returns(entry: BatchPoolEntry, state: BuyerChannelState) {
+  if (state === BUYER_CHANNEL_STATES.UNCERTAIN) return null;
+  if (state === BUYER_CHANNEL_STATES.CLOSED && entry.refundedAtomic !== '0')
+    return entry.refundedAtomic;
+  const used = BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0');
+  return String(BigInt(entry.terms.depositAtomic) - used);
+}
+
+export function buyerChannelRows(
+  entries: readonly BatchPoolEntry[],
+  now: number,
+): BuyerChannelRow[] {
+  return entries.flatMap((entry) => {
+    if (holdsNoChannel(entry)) return [];
+    const state = channelState(entry, now);
+    return [
+      {
+        sellerNodeId: entry.terms.sellerNodeId,
+        seller: entry.terms.owner,
+        channelId: entry.stored?.snapshot.channelId ?? '',
+        state,
+        usedAtomic: entry.stored?.snapshot.cumulativeAtomic ?? '0',
+        depositAtomic: entry.terms.depositAtomic,
+        expiresAt: entry.terms.expiresAt,
+        returnsAtomic: returns(entry, state),
+        legacy: entry.legacy,
+      },
+    ];
+  });
+}
+
+export async function listBuyerChannels(
+  environment: HomeEnvironment,
+  now: number,
+) {
+  return buyerChannelRows(
+    await inspectBatchPool(batchPoolPathsIn(environment)),
+    now,
+  );
+}
