@@ -201,7 +201,7 @@ function poolTerms<Remote extends BatchDestination>(
     }
     await checkPoolBudget(state.options.policy, pool, existing, terms, signal);
     return { terms, fresh, quoted };
-  });
+  }, signal);
 }
 async function execute<Remote extends BatchDestination>(
   state: State<Remote>,

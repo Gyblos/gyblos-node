@@ -33,7 +33,7 @@ import { sessionProductPayments } from './session-product-payments';
 
 export async function sessionProductHost(
   pricing: OfferPricingKind = OFFER_PRICING_KINDS.PAID,
-  totalDepositAtomic?: string,
+  continueLimitAtomic?: string,
   conversation?: {
     meter: ChatTokenizer;
     maxTokens?: number;
@@ -181,8 +181,8 @@ export async function sessionProductHost(
     delete selection.identity;
     selection.sellers[0]!.manualTrust = true;
     selection.session = {
-      ...(totalDepositAtomic ? { totalDepositAtomic } : {}),
       depositAtomic: budget?.depositAtomic ?? '100000',
+      ...(continueLimitAtomic && { renewalBudgetAtomic: continueLimitAtomic }),
       ...(budget && { renewalBudgetAtomic: budget.renewalBudgetAtomic }),
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,

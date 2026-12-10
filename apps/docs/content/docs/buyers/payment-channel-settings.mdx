@@ -87,7 +87,7 @@ gyblos buyer when-exhausted stop
 
 `stop` writes only `when_exhausted = "stop"`. Your tools use only channels that are already open, even after a restart, and no new channel is opened. When a channel runs out, settles or expires, paid requests to that seller fail before any new deposit or answer. A `config.toml` from an older version that still has `channel_id` is refused at start with a message to remove that line. In the desktop app the turn says so and offers **Change setting**.
 
-Changing behavior never silently pins an open channel. These modes need a single-channel buyer, without a shared total across sellers.
+Changing behavior never silently pins an open channel. Each mode applies to every channel your buyer holds, one per seller. A `config.toml` from an older version that still has `total_deposit_usdc` is refused at start with a message to remove that line: your wallet balance, the continue limit and `max_channels` now bound deposits across sellers.
 
 ## Most channels open at once [#max-channels]
 

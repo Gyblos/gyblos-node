@@ -69,13 +69,12 @@ For seller fees and channel closure, see
   1–16 unfinished sessions. Verified closed journals remain available after
   leaving the active index.
 - Windows validates access to payment folders, locks and journals using ACLs.
-- A buyer holds at most 16 seller channels. Each channel runs one request at a
-  time.
-- There is no automatic top-up. A single-channel buyer can replace a verified
-  closed, expired or exhausted channel for the same seller within its configured
-  spending authority. Seller fallback is bounded: a possible paid dispatch or
-  uncertain authorization stops it. See
-  [renewal](payment-sessions.md#renewal-and-spending-authority) and
+- A buyer holds at most 16 seller channels, and at most `max_channels` (5 by
+  default) open at once. Each channel runs one request at a time.
+- There is no automatic top-up. A buyer can replace a verified closed, expired
+  or exhausted channel for the same seller within its continue limit. Seller
+  fallback is bounded: a possible paid dispatch or uncertain authorization stops
+  it. See [renewal](payment-sessions.md#renewal-and-spending-authority) and
   [buyer routing](payment-sessions.md#buyer-routing).
 - A channel that its seller settled early is retired, not reused
   ([details](payment-sessions.md#a-seller-that-settles-a-channel-early)). A

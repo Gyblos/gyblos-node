@@ -91,7 +91,6 @@ export function sessionSelection(
   getRequest: () => Context['prepared']['config']['request'],
   input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
   permission: Parameters<typeof reserveApiKey>[0],
-  router: ReturnType<typeof sessionRouter> | undefined,
   previousSeller: ReturnType<typeof makeManager>['previousSeller'],
   choice?: BuyerSellerChoice,
 ): BuyerRoutePorts<ChatResult>['select'] {
@@ -116,7 +115,7 @@ export function sessionSelection(
         buyer,
         relayOnly,
         onSellerFailure: options.onSellerFailure,
-        ...(router ? { onPinnedBusy: pinnedBusy } : {}),
+        onPinnedBusy: pinnedBusy,
       },
       excluded,
       current,
@@ -146,14 +145,12 @@ export function sessionSelection(
         return { ...winner, seller: chosen.seller };
       });
     }
-    if (router || route.pinnedNodeId)
-      return select(
-        prepared.config.discovery?.paidAuto
-          ? openDiscoveryRequest(policy, true)
-          : policy,
-        automaticPoolRoute(prepared.config, route),
-      );
-    return selectConfiguredThenOpen(prepared.config, policy, current, select);
+    return select(
+      prepared.config.discovery?.paidAuto
+        ? openDiscoveryRequest(policy, true)
+        : policy,
+      automaticPoolRoute(prepared.config, route),
+    );
   };
 }
 

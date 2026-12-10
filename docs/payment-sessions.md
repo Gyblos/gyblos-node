@@ -81,13 +81,12 @@ withdraw_delay_seconds = 900
 | Key                      | Meaning                                                                                             | Allowed values                                                                                                                                 |
 | ------------------------ | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                               |
-| `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc`                                   |
 | `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                          |
 | `max_channels`           | Most seller channels open at once                                                                   | 1 to 16; 5 when omitted                                                                                                                        |
 | `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                  |
 | `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                |
 | `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted means `"continue"` with a 5 USDC limit; explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone |
-| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc`        |
+| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`                                                    |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is short, nothing is sent to the
@@ -126,7 +125,7 @@ The header shows the session limits, similar to the following:
 ```text
 Session deposit limit: 1000000 atomic units
 Maximum per question: 10000 atomic units
-Type /settle to close the channel, or /exit to leave settlement to the seller.
+Type /settle to close all seller channels, or /exit to leave settlement to the seller.
 ```
 
 After each answer the chat prints the **approved** usage, for example
@@ -156,9 +155,8 @@ inference or changes the seller or payment roles.
 `when_exhausted` has three modes. An omitted key means `"continue"` with a 5
 USDC continuation limit; reading the file applies that default in memory without
 rewriting the file or replacing values the owner set. New profiles write the
-mode and default explicitly. Advanced shared-authority configurations that use
-`total_deposit_usdc` keep their explicit shared-budget behavior and can't use
-these three modes.
+mode and default explicitly. Every mode applies to each seller channel in the
+pool.
 
 - `"continue"` stores `continue_budget_usdc`. The amount is a lifetime total:
   earlier finalized charges plus the full deposit of the next same-seller
@@ -246,13 +244,9 @@ continues without an error, a review or another approval.
   A Gyblos seller refuses a new channel while it still holds the old one open;
   the request then fails with `BUYER_ROUTING_BUSY` and is never sent. Choose
   another seller, or wait until the seller closes the old channel.
-- **Single-channel mode:** the retired channel blocks no other seller, and
-  switching away from it needs no replacement approval. Its signed usage counts
-  as spent, so the next deposit is the remaining spending authority, up to
-  `deposit_usdc`. The wallet must fund it, because the old deposit stays locked
-  until the seller closes that channel.
-- **Several channels:** the retired channel keeps its full deposit committed
-  until a verified refund, and its seller can't be used again by this buyer.
+- **Other sellers:** the retired channel blocks no other seller. It keeps its
+  full deposit committed until a verified refund, and its seller can't be used
+  again by this buyer.
 - **A second early settlement:** a seller gets at most one replacement channel.
   If that channel is also settled early, this buyer no longer uses the seller,
   also after a restart. Auto selection skips it, and with no other seller the
@@ -275,14 +269,20 @@ charge counts and the difference returns to spending authority. An uncertain
 payment on that channel still blocks every request until it is reconciled; it is
 never retired.
 
-### Multiple sellers and shared authority
+### Multiple sellers
 
-Add `total_deposit_usdc` to the `[channels]` table to let the buyer keep
-channels with several sellers. `deposit_usdc` stays the deposit for each new
-seller channel; `total_deposit_usdc` is the authority all of them share. For
-example, a deposit of `"0.1"` and a total of `"0.2"` can fund two sellers.
-Without `total_deposit_usdc` the buyer keeps one channel; it never infers a
-larger authority from the candidate list.
+Every buyer keeps one channel per seller in a pool. `deposit_usdc` is the
+deposit for each new seller channel. Three limits bound the deposits, and the
+first one reached wins: the wallet balance (each new deposit must fit the
+balance minus deposits still in flight), the continue limit
+(`continue_budget_usdc`, which counts settled charges plus every open deposit
+across sellers) and `max_channels`. For example, a deposit of `"0.1"` and a
+continue limit of `"0.2"` can fund two sellers.
+
+A `config.toml` that still sets `total_deposit_usdc` is refused at start with
+`BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove that line; an older
+`selection.json` with a shared total is refused the same way instead of being
+migrated.
 
 - The normal selector picks the seller. Going A → B → A reuses A's original
   channel and cumulative total, also after a buyer restart.
@@ -296,25 +296,25 @@ larger authority from the candidate list.
   already has a row, including its same-seller replacement, is not new. The pool
   checks the count again inside its allocation step, so two sellers opening at
   once can't exceed it.
-- There are at most 16 channels, including retained closed ones. At most two
+- There are at most 16 rows, including retained closed ones. At most two
   requests run at once, on different sellers; each channel runs one request at a
   time.
 - Committed authority is each allocated deposit minus its verified refund, plus
   the verified charges of that channel's closed earlier generations. An idle,
   expired, opening or uncertain channel still holds its full deposit. Refunds
   are credited once and survive restarts.
-- Lowering the total below what is committed blocks new use; recovery and
-  closure under the original terms still work.
+- Lowering the continue limit below what is committed blocks new deposits;
+  recovery and closure under the original terms still work.
 - `/settle` tries every seller and reports an aggregate only when every proof
   exists. One offline seller can't fake a total or stop the others from closing.
 
 An uncertain request on any channel blocks new free and paid requests across all
-sellers until recovery resolves it. A single-seller journal from before
-`total_deposit_usdc` was set is adopted in place and counted first; it is never
-moved or overwritten. A renewed single-seller journal joins with its closed
-generations' verified charges carried as committed authority, so the shared
-total never spends that authority twice; every read cross-checks the catalog
-against the journal and fails closed on any mismatch.
+sellers until recovery resolves it. A single-seller journal from before the pool
+existed is adopted in place and counted first; it is never moved or overwritten.
+A renewed single-seller journal joins with its closed generations' verified
+charges carried as committed authority, so the continue limit never counts that
+authority twice; every read cross-checks the catalog against the journal and
+fails closed on any mismatch.
 
 ## Conversations and streaming
 
@@ -700,6 +700,12 @@ downgrade.
   buyers can pay it. Beta.12 neither settles a beta.11 seller's per-request
   claims nor withdraws a beta.11 buyer's per-request funds: settle or withdraw
   them with beta.11 before updating.
+
+- `total_deposit_usdc` is retired: every buyer keeps a channel per seller and
+  routes across sellers, bounded by the wallet balance, the continue limit and
+  `max_channels`. A buyer refuses to start while its `config.toml` still sets
+  `total_deposit_usdc`; remove the line (raise `continue_budget_usdc` if the old
+  total was higher) and start it again.
 
 - Long requests (above 128 output tokens or 64 KiB of input) need an updated
   seller. Update sellers first: an older seller refuses the long-request PREPARE

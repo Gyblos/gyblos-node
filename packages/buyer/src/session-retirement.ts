@@ -187,7 +187,7 @@ export async function journalExcluded(
   return excluded;
 }
 interface RetirementConfig {
-  session?: { totalDepositAtomic?: string };
+  session?: object;
   routing?: BuyerRoutingPolicy;
 }
 async function usableChannels(state: RetirementState) {
@@ -261,8 +261,7 @@ function fallbackCeilings<T>(
   winner: Parameters<BuyerRoutePorts<T>['paid']>[0],
   policy: Parameters<BuyerRoutePorts<T>['select']>[2],
 ) {
-  if (config.session?.totalDepositAtomic === undefined)
-    return policy.priceCeilings;
+  if (config.session === undefined) return policy.priceCeilings;
   return fallbackPriceCeilings(
     parseBuyerRoutingPolicy(config.routing),
     winner.quote.offer.prices,

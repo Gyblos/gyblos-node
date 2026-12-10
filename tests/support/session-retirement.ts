@@ -13,7 +13,7 @@ import { batchQuote } from './batch-quote';
 export const SINGLE = {};
 export const none = async () => new Set<string>();
 export const POOL = {
-  session: { totalDepositAtomic: '2' },
+  session: {},
   routing: parseBuyerRoutingPolicy({ allowPinnedFallback: true }),
 };
 export const prices = {

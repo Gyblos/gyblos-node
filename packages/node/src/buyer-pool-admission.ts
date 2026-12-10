@@ -110,13 +110,13 @@ export function createPoolAdmissions() {
       else if (observed === revision) blocked = false;
       return blocked;
     },
-    serial<T>(run: () => Promise<T>): Promise<T> {
+    serial<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       const task = queue.then(run);
       queue = task.then(
         () => {},
         () => {},
       );
-      return task;
+      return signal ? bounded(task, signal) : task;
     },
     track,
     async maintain<T>(run: () => Promise<T>): Promise<T> {

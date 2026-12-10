@@ -23,7 +23,7 @@ const filePayer: BuyerPayer = () =>
 // Loading the catalog needs no signer; only a verified positive quote may construct a channel backend.
 export async function buyerSessionPoolChain(
   role: RoleConfig,
-  totalDepositAtomic: string | undefined,
+  depositLimitAtomic: string | undefined,
   payer: BuyerPayer = filePayer,
 ) {
   if (role.role !== P2P_ROLES.BUYER)
@@ -31,7 +31,9 @@ export async function buyerSessionPoolChain(
   const paths = batchPoolPathsIn(process.env);
   return openBatchBuyerPool({
     paths,
-    ...(totalDepositAtomic !== undefined && { totalDepositAtomic }),
+    ...(depositLimitAtomic !== undefined && {
+      totalDepositAtomic: depositLimitAtomic,
+    }),
     now: Date.now,
     fund: poolWalletFunding(async (terms, signal) => {
       const backend = openBatchBuyerBackend({

@@ -360,13 +360,9 @@ void test('changing the channel setting cannot strand an active chat budget by r
   assert.equal(budgetWrites, 0);
   await buyer.close();
 });
-void test('a pooled buyer refuses the single-channel setting before stopping its listener', async () => {
+void test('a buyer without channel terms refuses the exhausted-channel setting before stopping its listener', async () => {
   const r = runtime();
-  Object.assign(r.checked, {
-    depositAtomic: '1000000',
-    totalDepositAtomic: '3000000',
-    lifetimeMs: 3600000,
-  });
+  Reflect.deleteProperty(r.checked, 'depositAtomic');
   let stopped = false;
   const buyer = automaticBuyer(
     {
@@ -387,7 +383,7 @@ void test('a pooled buyer refuses the single-channel setting before stopping its
         { mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE, budgetAtomic: '2000000' },
         r.checked.policyId,
       ),
-    /single-channel/,
+    /paid buyer managed by this app/,
   );
   assert.equal(stopped, false);
   assert.equal(r.starts(), 1);

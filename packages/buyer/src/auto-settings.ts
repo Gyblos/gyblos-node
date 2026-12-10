@@ -151,10 +151,6 @@ async function withWhenExhausted(
     throw new AutoSettingsError(
       'Set a channel policy before configuring exhausted-channel behavior.',
     );
-  if (config.session.totalDepositAtomic !== undefined)
-    throw new AutoSettingsError(
-      'Exhausted-channel behavior requires single-channel mode.',
-    );
   if (
     setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
     (!buyerAtomic(setting.budgetAtomic) ||

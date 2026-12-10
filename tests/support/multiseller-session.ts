@@ -122,7 +122,6 @@ export async function multisellerSession(
     options: {
       policy: {
         depositAtomic,
-        ...(totalDepositAtomic !== null && { totalDepositAtomic }),
         lifetimeMs: 3600000,
         withdrawDelaySeconds: 900,
       },

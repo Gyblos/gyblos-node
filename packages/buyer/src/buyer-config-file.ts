@@ -28,11 +28,18 @@ import {
 
 export { buyerConfigPaths, writeBuyerConfigDocument };
 
+const RETIRED = {
+  [BUYER_CONFIG_TOML_CODES.CHANNEL_ID_RETIRED]:
+    BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED,
+  [BUYER_CONFIG_TOML_CODES.TOTAL_DEPOSIT_RETIRED]:
+    BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED,
+} as const;
 function refuseConfig(error: unknown): never {
   throw new BuyerSelectionError(
     error instanceof BuyerConfigTomlError &&
-      error.code === BUYER_CONFIG_TOML_CODES.CHANNEL_ID_RETIRED
-      ? BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED
+      (error.code === BUYER_CONFIG_TOML_CODES.CHANNEL_ID_RETIRED ||
+        error.code === BUYER_CONFIG_TOML_CODES.TOTAL_DEPOSIT_RETIRED)
+      ? RETIRED[error.code]
       : BUYER_SELECTION_CODES.INVALID,
   );
 }

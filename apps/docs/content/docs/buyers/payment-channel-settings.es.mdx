@@ -92,7 +92,7 @@ gyblos buyer when-exhausted stop
 
 `stop` escribe solo `when_exhausted = "stop"`. Tus herramientas usan solo los canales que ya están abiertos, incluso tras reiniciar, y no se abre ningún canal nuevo. Cuando un canal se agota, se liquida o vence, las peticiones de pago a ese vendedor fallan antes de cualquier depósito o respuesta nueva. Un `config.toml` de una versión anterior que aún tenga `channel_id` se rechaza al iniciar con un mensaje para quitar esa línea. En la app de escritorio el turno lo indica y ofrece **Change setting**.
 
-Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Estos modos necesitan un comprador de un solo canal, sin un total compartido entre vendedores.
+Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Cada modo se aplica a todos los canales de tu comprador, uno por vendedor. Un `config.toml` de una versión anterior que todavía tenga `total_deposit_usdc` se rechaza al iniciar con un mensaje para quitar esa línea: el saldo de tu billetera, el límite de continuación y `max_channels` ahora limitan los depósitos entre vendedores.
 
 ## Máximo de canales abiertos a la vez [#max-channels]
 

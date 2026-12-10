@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { setBuyerWhenExhausted } from '@gyblos/buyer/auto-settings';
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
@@ -12,7 +13,7 @@ import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { sessionRig } from './support/batch-session';
-import { readBuyerConfig, writeBuyerConfig } from './support/buyer-config';
+import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
 
 void test('the Auto CLI updates only discovery and explicit tariffs and refuses malformed changes', async (t) => {
@@ -104,7 +105,7 @@ void test('when-exhausted stop stores only the mode and continue or ask replace 
   assert.equal(Object.hasOwn(asked.session, 'fundedChannelId'), false);
 });
 
-void test('when-exhausted stop needs no open channel and still refuses a total deposit setting', async (t) => {
+void test('when-exhausted stop needs no open channel and refuses a config that still sets total_deposit_usdc', async (t) => {
   const fixture = await home();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));
   await initializeBuyer(
@@ -114,20 +115,15 @@ void test('when-exhausted stop needs no open channel and still refuses a total d
   await setBuyerWhenExhausted(fixture.environment, {
     mode: CHANNEL_WHEN_EXHAUSTED.STOP,
   });
-  const before = await readBuyerConfig<ReturnType<typeof buildBuyerInit>>(
+  const text = await readFile(fixture.path, 'utf8');
+  await writeFile(
     fixture.path,
+    text.replace('lifetime_ms', 'total_deposit_usdc = "3"\nlifetime_ms'),
   );
-  const pooledSession: Record<string, unknown> = { ...before.session };
-  delete pooledSession.renewalBudgetAtomic;
-  delete pooledSession.whenExhausted;
-  await writeBuyerConfig(fixture.path, {
-    ...before,
-    session: { ...pooledSession, totalDepositAtomic: '3000000' },
-  });
   await assert.rejects(
     setBuyerWhenExhausted(fixture.environment, {
       mode: CHANNEL_WHEN_EXHAUSTED.STOP,
     }),
-    { message: /single-channel mode/ },
+    { code: BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED },
   );
 });

@@ -290,7 +290,7 @@ void test('a pooled buyer keeps its full deposit for B before migrating its lega
       environment,
       {
         ...policy,
-        totalDepositAtomic: '20000',
+        renewalBudgetAtomic: '20000',
         depositAtomic: rig.terms.depositAtomic,
       },
       { ...seller, nodeId: '56'.repeat(32) },
@@ -305,7 +305,7 @@ void test('another seller needs a full deposit of shared authority even when the
     environment,
     {
       ...policy,
-      totalDepositAtomic: '15000',
+      renewalBudgetAtomic: '15000',
       depositAtomic: rig.terms.depositAtomic,
     },
     { ...seller, nodeId: '56'.repeat(32) },
@@ -339,7 +339,7 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
       payer,
       network: DEVNET,
       mint: DEVNET_USDC,
-      totalDepositAtomic: '20000',
+      renewalBudgetAtomic: '20000',
     }),
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => '20000',
@@ -364,7 +364,7 @@ void test('a settled and spent channel of the same pooled seller cannot authoriz
   assert.deepEqual(
     await switchingCredit(
       environment,
-      { ...policy, depositAtomic: '10000', totalDepositAtomic: '10000' },
+      { ...policy, depositAtomic: '10000', renewalBudgetAtomic: '10000' },
       seller,
     ),
     { poolLimited: true },

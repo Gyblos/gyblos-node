@@ -100,16 +100,18 @@ void test('one-time migration converts every legacy field, renames the old file 
       ['when_exhausted = "stop"'],
     ],
     [
-      'neither',
+      'ask',
       {
         depositAtomic: base.session.depositAtomic,
         lifetimeMs: base.session.lifetimeMs,
-        totalDepositAtomic: '9000000',
+        whenExhausted: 'ask',
+        maxChannels: 3,
         withdrawDelaySeconds: 1800,
         automaticChannels: false,
       },
       [
-        'total_deposit_usdc = "9"',
+        'when_exhausted = "ask"',
+        'max_channels = 3',
         'withdraw_delay_seconds = 1800',
         'automatic = false',
       ],
@@ -128,11 +130,6 @@ void test('one-time migration converts every legacy field, renames the old file 
     const text = await readFile(paths.config, 'utf8');
     for (const line of expected)
       assert.ok(text.includes(line), `${label}: ${line}`);
-    assert.equal(
-      text.includes('when_exhausted'),
-      label !== 'neither',
-      `${label}: when_exhausted is written only for a chosen mode`,
-    );
     assert.deepEqual(parseBuyerConfigToml(text), doc, label);
     assert.deepEqual(await readdir(join(paths.config, '..')), [
       ROLE_FILES.buyerConfig,
