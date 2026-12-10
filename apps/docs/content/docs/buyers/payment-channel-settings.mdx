@@ -13,6 +13,7 @@ their defaults, and where you can see or change them: in the [desktop app](/en/b
 | Open channels automatically (`automatic`)      | On                          | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
 | Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC)           | Fixed at 1 USDC for new profiles                                      |
 | When a channel runs out: continue / ask / stop | Continue up to 5 USDC total | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
+| Most channels open at once (`max_channels`)    | 5                           | Not in the app yet                                                               | `max_channels` in `config.toml` (1 to 16)                             |
 
 ## Where these settings live [#config-file]
 
@@ -87,6 +88,10 @@ gyblos buyer when-exhausted stop
 `stop` writes only `when_exhausted = "stop"`. Your tools use only channels that are already open, even after a restart, and no new channel is opened. When a channel runs out, settles or expires, paid requests to that seller fail before any new deposit or answer. A `config.toml` from an older version that still has `channel_id` is refused at start with a message to remove that line. In the desktop app the turn says so and offers **Change setting**.
 
 Changing behavior never silently pins an open channel. These modes need a single-channel buyer, without a shared total across sellers.
+
+## Most channels open at once [#max-channels]
+
+Your buyer keeps one channel per seller. `max_channels` caps how many of those channels can be open at the same time: 5 by default, from 1 to 16. A channel counts until it is closed and its deposit is back, including an expired channel the buyer is still returning. When that many are open, a paid request to a seller you have no channel with stops before any deposit, with a limit refusal that names `max_channels`; requests to sellers you already have a channel with keep working, and so does replacing a channel with the same seller. Your wallet balance and the continue limit still cap the deposits themselves.
 
 ## When a channel expires [#expired]
 

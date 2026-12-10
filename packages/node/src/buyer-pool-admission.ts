@@ -1,14 +1,17 @@
 // In-process ownership for bounded seller concurrency; durable journals remain the financial authority.
 import { TRANSPORT_LIMITS } from '@gyblos/config';
-import type {
-  BatchBuyerPool,
-  BatchPoolEntry,
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import {
+  batchSessionTerminal,
+  type BatchBuyerPool,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
+  UnsentChannelCountError,
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
@@ -147,6 +150,20 @@ export async function checkPoolInterrupted(
         entry.terms.sellerNodeId,
       );
 }
+export async function checkChannelCount(
+  policy: Pick<BuyerSessionPolicy, 'maxChannels'>,
+  pool: Pick<BatchBuyerPool, 'list'>,
+  nodeId: string,
+) {
+  const entries = await pool.list();
+  if (entries.some((entry) => entry.terms.sellerNodeId === nodeId)) return;
+  const live = entries.filter(
+    (entry) =>
+      !batchSessionTerminal(entry.stored) && !entry.stored?.openingReturned,
+  ).length;
+  if (live >= (policy.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels))
+    throw new UnsentChannelCountError(nodeId);
+}
 export async function checkPoolBudget(
   policy: BuyerSessionPolicy,
   pool: BatchBuyerPool,
@@ -154,6 +171,7 @@ export async function checkPoolBudget(
   terms: BatchPoolEntry['terms'],
   signal: AbortSignal,
 ) {
+  if (!existing) await checkChannelCount(policy, pool, terms.sellerNodeId);
   const limit = poolDepositLimit(policy);
   const { committedAtomic, availableAtomic } = await pool.budget();
   if (

@@ -21,7 +21,10 @@ import {
   type ChannelWhenExhausted,
 } from './buyer-init-constants';
 
-export { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
+export {
+  UnsentChannelCountError,
+  UnsentChannelLimitError,
+} from '@gyblos/protocol/payment-session';
 
 export interface BuyerSessionPolicy {
   depositAtomic: string;
@@ -31,6 +34,7 @@ export interface BuyerSessionPolicy {
   lifetimeMs: number;
   withdrawDelaySeconds: number;
   automaticChannels?: boolean;
+  maxChannels?: number;
 }
 function checkModeCombination(
   whenExhausted: ChannelWhenExhausted | undefined,
@@ -54,6 +58,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
     const hasBudget = Object.hasOwn(value, 'renewalBudgetAtomic');
     const hasAuto = Object.hasOwn(value, 'automaticChannels');
     const hasMode = Object.hasOwn(value, 'whenExhausted');
+    const hasMax = Object.hasOwn(value, 'maxChannels');
     const row = controlObject(value, [
       'depositAtomic',
       'lifetimeMs',
@@ -62,6 +67,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       ...(optional ? ['withdrawDelaySeconds'] : []),
       ...(hasAuto ? ['automaticChannels'] : []),
       ...(hasMode ? ['whenExhausted'] : []),
+      ...(hasMax ? ['maxChannels'] : []),
     ]);
     if (hasAuto && typeof row.automaticChannels !== 'boolean') sessionFail();
     const depositAtomic = controlAtomic(row.depositAtomic);
@@ -92,6 +98,13 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       ...(hasTotal
         ? { totalDepositAtomic: positiveTotal(row.totalDepositAtomic) }
         : {}),
+      ...(hasMax && {
+        maxChannels: controlInteger(
+          row.maxChannels,
+          1,
+          BATCH_SESSION_DEFAULTS.maxSessions,
+        ),
+      }),
       lifetimeMs: controlInteger(
         row.lifetimeMs,
         BATCH_SESSION_DEFAULTS.minLifetimeMs,

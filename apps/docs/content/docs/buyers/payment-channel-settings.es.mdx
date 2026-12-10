@@ -13,6 +13,7 @@ usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlo
 | Abrir canales automáticamente (`automatic`)                 | Activado                        | **Settings → Payment channels → Open payment channels automatically**          | `--no-auto-channel` en `chat`, `start` y `free`                     |
 | Depósito por canal (`deposit_usdc`)                         | 1 USDC                          | **Settings → Payment channels → Deposit per channel** (de 0.01 a 1 USDC)       | Fijo en 1 USDC para perfiles nuevos                                 |
 | Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC en total | **Settings → Payment channels → When a channel runs out** y **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
+| Máximo de canales abiertos a la vez (`max_channels`)        | 5                               | Aún no está en la app                                                          | `max_channels` en `config.toml` (de 1 a 16)                         |
 
 ## Dónde viven estas opciones [#config-file]
 
@@ -92,6 +93,10 @@ gyblos buyer when-exhausted stop
 `stop` escribe solo `when_exhausted = "stop"`. Tus herramientas usan solo los canales que ya están abiertos, incluso tras reiniciar, y no se abre ningún canal nuevo. Cuando un canal se agota, se liquida o vence, las peticiones de pago a ese vendedor fallan antes de cualquier depósito o respuesta nueva. Un `config.toml` de una versión anterior que aún tenga `channel_id` se rechaza al iniciar con un mensaje para quitar esa línea. En la app de escritorio el turno lo indica y ofrece **Change setting**.
 
 Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Estos modos necesitan un comprador de un solo canal, sin un total compartido entre vendedores.
+
+## Máximo de canales abiertos a la vez [#max-channels]
+
+Tu comprador mantiene un canal por vendedor. `max_channels` limita cuántos de esos canales pueden estar abiertos al mismo tiempo: 5 de forma predeterminada, de 1 a 16. Un canal cuenta hasta que se cierra y su depósito vuelve, incluido un canal vencido que el comprador todavía está devolviendo. Cuando hay esa cantidad abiertos, una solicitud de pago a un vendedor con el que no tienes canal se detiene antes de cualquier depósito, con un rechazo de límite que nombra `max_channels`; las solicitudes a vendedores con los que ya tienes canal siguen funcionando, y también reemplazar un canal con el mismo vendedor. El saldo de tu billetera y el límite de continuación siguen limitando los depósitos.
 
 ## Cuando un canal vence [#expired]
 

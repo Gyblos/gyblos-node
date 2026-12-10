@@ -27,6 +27,7 @@ export const BATCH_SESSION_DEFAULTS = {
   maxOpeningConfirmMs: 120 * 1000,
   maxPendingOperations: 32,
   maxSessions: 16,
+  maxChannels: 5,
   poolBytes: 128 * 1024,
   saltBytes: 8,
   maxRequests: 128,

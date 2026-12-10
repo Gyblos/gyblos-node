@@ -83,6 +83,7 @@ withdraw_delay_seconds = 900
 | `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                               |
 | `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc`                                   |
 | `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                          |
+| `max_channels`           | Most seller channels open at once                                                                   | 1 to 16; 5 when omitted                                                                                                                        |
 | `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                  |
 | `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                |
 | `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted means `"continue"` with a 5 USDC limit; explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone |
@@ -288,6 +289,13 @@ larger authority from the candidate list.
 - All channels share the buyer wallet, buyer NodeId, network and asset. A seller
   whose owner, payment keys, network, asset or terms change can't replace its
   old channel.
+- `max_channels` (5 when omitted, at most 16) caps the channels open at once:
+  every row that isn't closed or returned counts, an expired one included until
+  its deposit is back. A new seller beyond it is refused before any deposit with
+  `PAYMENT_SESSION_LIMIT` and a detail naming `max_channels`; a seller that
+  already has a row, including its same-seller replacement, is not new. The pool
+  checks the count again inside its allocation step, so two sellers opening at
+  once can't exceed it.
 - There are at most 16 channels, including retained closed ones. At most two
   requests run at once, on different sellers; each channel runs one request at a
   time.

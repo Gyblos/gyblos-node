@@ -1,6 +1,9 @@
 import { parse, TomlError } from 'smol-toml';
 
-import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import {
+  BATCH_SESSION_DEFAULTS,
+  BUYER_SESSION_DEFAULT_POLICY,
+} from '@gyblos/config/batch-session';
 
 import {
   BUYER_CONFIG_TOML_CODES,
@@ -54,6 +57,7 @@ const CHANNEL_KEYS = [
   'when_exhausted',
   'continue_budget_usdc',
   'total_deposit_usdc',
+  'max_channels',
   'lifetime_ms',
   'withdraw_delay_seconds',
 ] as const;
@@ -176,6 +180,11 @@ function whenExhausted(value: unknown): ChannelWhenExhausted {
     if (mode === option) return option;
   return fail();
 }
+function channelCount(value: unknown): number {
+  const count = integer(value);
+  if (count < 1 || count > BATCH_SESSION_DEFAULTS.maxSessions) fail();
+  return count;
+}
 function channelsToInternal(value: unknown): Table {
   if (value && typeof value === 'object' && Object.hasOwn(value, 'channel_id'))
     throw new BuyerConfigTomlError(BUYER_CONFIG_TOML_CODES.CHANNEL_ID_RETIRED);
@@ -188,6 +197,8 @@ function channelsToInternal(value: unknown): Table {
     session.automaticChannels = flag(row.automatic);
   if (row.withdraw_delay_seconds !== undefined)
     session.withdrawDelaySeconds = integer(row.withdraw_delay_seconds);
+  if (row.max_channels !== undefined)
+    session.maxChannels = channelCount(row.max_channels);
   if (row.total_deposit_usdc !== undefined)
     session.totalDepositAtomic = usdc(row.total_deposit_usdc);
   if (row.when_exhausted !== undefined) {
