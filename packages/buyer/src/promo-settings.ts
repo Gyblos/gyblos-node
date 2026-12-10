@@ -51,7 +51,9 @@ export async function setPromoCode(
     rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
   try {
-    const document = await readBuyerConfigDocument(environment);
+    const document = await readBuyerConfigDocument(environment, {
+      removeRetired: true,
+    });
     if (!document) throw new PromoSettingsError('Missing buyer settings.');
     const next = withPromoCode(document.value, code);
     await lock.verify();

@@ -60,6 +60,7 @@ async function configureDesktopPolicy(
   );
   try {
     const document = await readBuyerConfigDocument(options.environment, {
+      removeRetired: true,
       repairLegacy: (value) =>
         value && typeof value === 'object' && !Array.isArray(value)
           ? { ...value, session: desktopSession(value) }
