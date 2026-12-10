@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { SERVICE } from '@gyblos/node-app/constants';
+import {
+  requestStop,
+  servicePipe,
+  serviceRun,
+} from '@gyblos/node-app/service-run';
+import { pipeName } from '@gyblos/node-app/service-windows';
+import { STOP_MESSAGE } from '@gyblos/runtime';
+
+async function withRoot(run: (root: string) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-service-pipe-'));
+  const cwd = process.cwd();
+  process.chdir(root);
+  try {
+    await run(root);
+  } finally {
+    process.chdir(cwd);
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function fixture(root: string) {
+  const home = join(root, 'home');
+  await mkdir(home, { mode: 0o700 });
+  await writeFile(join(home, 'seller.env'), '', { mode: 0o600 });
+  const config = join(home, 'config.toml');
+  await writeFile(config, '');
+  const program = join(root, 'seller.mjs');
+  const record = join(root, 'seller.txt');
+  await writeFile(
+    program,
+    `import { appendFileSync } from 'node:fs';\nconst work = setInterval(() => {}, 1000);\nappendFileSync(${JSON.stringify(record)}, 'started\\n');\nprocess.on('message', (message) => {\n  if (message === ${JSON.stringify(STOP_MESSAGE)}) {\n    clearInterval(work);\n    process.exit(0);\n  }\n});\n`,
+  );
+  return {
+    args: ['--home', home, '--config', config],
+    home,
+    program,
+    record,
+  };
+}
+
+async function waitForStarts(path: string, count: number) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const text = await readFile(path, 'utf8').catch(() => '');
+    if (text.split('\n').filter(Boolean).length >= count) return text;
+    await delay(25);
+  }
+  throw new Error(`${path} never recorded ${count} starts`);
+}
+
+function listen(server: Server, path: string) {
+  return new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(path, () => resolve());
+  });
+}
+
+function close(server: Server) {
+  return new Promise<void>((resolve) => server.close(() => resolve()));
+}
+
+void test(
+  'the supervisor creates a fresh pipe secret on first start and rotates it on restart',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const first = serviceRun(service.args, { program: service.program });
+      await waitForStarts(service.record, 1);
+      const firstPipe = await servicePipe(service.home);
+      assert.ok(firstPipe);
+      assert.equal(await requestStop(firstPipe), true);
+      assert.equal(await first, 0);
+
+      await rm(service.record);
+      const second = serviceRun(service.args, { program: service.program });
+      await waitForStarts(service.record, 1);
+      const secondPipe = await servicePipe(service.home);
+      assert.ok(secondPipe);
+      assert.notEqual(secondPipe, firstPipe);
+      assert.equal(await requestStop(secondPipe), true);
+      assert.equal(await second, 0);
+      const secret = (
+        await readFile(join(service.home, SERVICE.pipeFile), 'utf8')
+      ).trim();
+      assert.equal(secondPipe, pipeName(secret));
+    });
+  },
+);
+
+void test(
+  'a squatted copied pipe secret is replaced instead of reused',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
+      await writeFile(join(service.home, SERVICE.pipeFile), `${secret}\n`, {
+        mode: 0o600,
+      });
+      const squatted = createServer();
+      await listen(squatted, pipeName(secret));
+      try {
+        const running = serviceRun(service.args, { program: service.program });
+        await waitForStarts(service.record, 1);
+        const current = await servicePipe(service.home);
+        assert.ok(current);
+        assert.notEqual(current, pipeName(secret));
+        assert.equal(await requestStop(current), true);
+        assert.equal(await running, 0);
+        const log = await readFile(join(service.home, 'service.log'), 'utf8');
+        assert.equal(log.includes('already running for this home'), false);
+      } finally {
+        await close(squatted);
+      }
+    });
+  },
+);
+
+void test(
+  'a second supervisor for the same home leaves the running owner alone',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const owner = serviceRun(service.args, { program: service.program });
+      await waitForStarts(service.record, 1);
+      const ownerPipe = await servicePipe(service.home);
+      assert.ok(ownerPipe);
+      const alternate = `${ownerPipe}-second`;
+      const duplicate = serviceRun(service.args, {
+        program: service.program,
+        pipe: alternate,
+      });
+      const outcome = await Promise.race([
+        duplicate.then((code) => `exit:${code}`),
+        delay(750).then(() => 'running'),
+      ]);
+      if (outcome === 'running') {
+        assert.equal(await requestStop(alternate), true);
+        await duplicate;
+      }
+      assert.equal(outcome, 'exit:0');
+      const starts = (await readFile(service.record, 'utf8'))
+        .split('\n')
+        .filter(Boolean);
+      assert.equal(starts.length, 1);
+      assert.equal(await requestStop(ownerPipe), true);
+      assert.equal(await owner, 0);
+    });
+  },
+);
