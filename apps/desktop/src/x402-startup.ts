@@ -15,7 +15,7 @@ import {
 import { CHANNEL_DEPOSIT_RANGE_ERROR } from './funding/model';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
-import { PaidSellerLimitError } from './x402-model';
+import { paidChatSessionOpen, PaidSellerLimitError } from './x402-model';
 import { X402_ACTION } from './x402/constants';
 
 export interface ChannelTerms {
@@ -110,12 +110,7 @@ function assertConfigurableBudget(
     throw new PaidSellerLimitError(
       'Review unfinished payments before changing the maximum.',
     );
-  if (
-    current.active &&
-    (current.limitAtomic !== '0' ||
-      current.spentAtomic !== '0' ||
-      current.policy?.maxAtomic !== '0')
-  )
+  if (paidChatSessionOpen(current))
     throw new PaidSellerLimitError(
       'Finish the current chat budget in Billing before changing the maximum.',
     );

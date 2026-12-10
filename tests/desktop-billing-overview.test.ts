@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+import {
+  paidDraftFromPolicy,
+  paidModelsStatus,
+  paidSaveInput,
+  type PaidPolicy,
+} from '@gyblos/desktop/paid-models';
+import { PAID_MODELS_STATUS } from '@gyblos/desktop/ui-constants';
+import {
+  emptyX402,
+  paidChatSessionOpen,
+  parseX402Result,
+  X402_ACTION,
+} from '@gyblos/desktop/x402-model';
+
+const policy: PaidPolicy = {
+  policyId: 'policy-1',
+  maxAtomic: '10000',
+  paidAuto: true,
+  autoPrices: {
+    inputAtomicPerMtok: '500000',
+    outputAtomicPerMtok: '2000000',
+  },
+  autoRoutes: [{ id: 'route-1', modelId: 'qwen', maxTokens: 512 }],
+};
+const freePolicy: PaidPolicy = {
+  policyId: 'policy-1',
+  maxAtomic: '0',
+  paidAuto: undefined,
+  autoPrices: undefined,
+  autoRoutes: [{ id: 'route-1', modelId: 'qwen', maxTokens: 512 }],
+};
+
+void test('the switch starts from the saved buyer policy and shows the usual defaults when nothing was saved', () => {
+  assert.deepEqual(paidDraftFromPolicy(policy), {
+    enabled: true,
+    perAnswer: '0.01',
+    input: '0.5',
+    output: '2',
+  });
+  assert.deepEqual(paidDraftFromPolicy(freePolicy), {
+    enabled: false,
+    perAnswer: '0.01',
+    input: '0.50',
+    output: '2.00',
+  });
+  assert.deepEqual(paidDraftFromPolicy(null), {
+    enabled: false,
+    perAnswer: '0.01',
+    input: '0.50',
+    output: '2.00',
+  });
+});
+
+void test('saving turned-on paid models sends the maximum per response and both prices as CONFIGURE_PAID', () => {
+  const draft = {
+    enabled: true,
+    perAnswer: '0.02',
+    input: '0.50',
+    output: '2.00',
+  };
+  assert.deepEqual(paidSaveInput(freePolicy, draft), {
+    action: X402_ACTION.CONFIGURE_PAID,
+    policyId: 'policy-1',
+    maxAtomic: '20000',
+    autoPrices: {
+      inputAtomicPerMtok: '500000',
+      outputAtomicPerMtok: '2000000',
+    },
+  });
+});
+
+void test('turning paid models off sends null prices and keeps the saved maximum', () => {
+  const draft = {
+    enabled: false,
+    perAnswer: '0.01',
+    input: '0.5',
+    output: '2',
+  };
+  assert.deepEqual(paidSaveInput(policy, draft), {
+    action: X402_ACTION.CONFIGURE_PAID,
+    policyId: 'policy-1',
+    maxAtomic: '10000',
+    autoPrices: null,
+  });
+});
+
+void test('paid model drafts that cannot be saved produce no CONFIGURE_PAID input', () => {
+  const on = {
+    enabled: true,
+    perAnswer: '0.01',
+    input: '0.50',
+    output: '2.00',
+  };
+  for (const invalid of [
+    { ...on, perAnswer: '0' },
+    { ...on, perAnswer: '' },
+    { ...on, perAnswer: 'abc' },
+    { ...on, perAnswer: '1.1234567' },
+    { ...on, input: '0', output: '0' },
+    { ...on, input: '' },
+  ])
+    assert.equal(
+      paidSaveInput(freePolicy, invalid),
+      null,
+      JSON.stringify(invalid),
+    );
+  assert.equal(paidSaveInput(null, on), null);
+});
+
+void test('the paid models section reports why the switch cannot change', () => {
+  assert.equal(
+    paidModelsStatus({ policy: null, managed: true, sessionOpen: false }),
+    PAID_MODELS_STATUS.UNAVAILABLE,
+  );
+  assert.equal(
+    paidModelsStatus({ policy, managed: false, sessionOpen: false }),
+    PAID_MODELS_STATUS.EXTERNAL,
+  );
+  assert.equal(
+    paidModelsStatus({ policy, managed: true, sessionOpen: true }),
+    PAID_MODELS_STATUS.SESSION,
+  );
+  assert.equal(
+    paidModelsStatus({ policy, managed: false, sessionOpen: true }),
+    PAID_MODELS_STATUS.EXTERNAL,
+  );
+  assert.equal(
+    paidModelsStatus({ policy, managed: true, sessionOpen: false }),
+    PAID_MODELS_STATUS.EDITABLE,
+  );
+});
+
+void test('paid models stay read-only until the buyer discovers sellers openly', () => {
+  assert.equal(
+    paidModelsStatus({
+      policy: { ...policy, autoRoutes: [] },
+      managed: true,
+      sessionOpen: false,
+    }),
+    PAID_MODELS_STATUS.NO_DISCOVERY,
+  );
+});
+
+void test('an open paid chat session is the same condition the main process refuses to change', () => {
+  const session = { ...emptyX402(), active: true };
+  assert.equal(paidChatSessionOpen(emptyX402()), false);
+  assert.equal(
+    paidChatSessionOpen({
+      ...session,
+      limitAtomic: '0',
+      spentAtomic: '0',
+      policy: { maxAtomic: '0' },
+    }),
+    false,
+  );
+  assert.equal(
+    paidChatSessionOpen({
+      ...session,
+      limitAtomic: '1000000',
+      policy: { maxAtomic: '0' },
+    }),
+    true,
+  );
+  assert.equal(
+    paidChatSessionOpen({
+      ...session,
+      spentAtomic: '5',
+      policy: { maxAtomic: '0' },
+    }),
+    true,
+  );
+});
+
+void test('the buyer status reports whether the connected buyer is managed by this app', () => {
+  const summary = emptyX402();
+  assert.equal(
+    parseX402Result({ summary, policy: null, managed: true }).managed,
+    true,
+  );
+  assert.equal(
+    parseX402Result({ summary, policy: null, managed: 'yes' }).managed,
+    undefined,
+  );
+  assert.equal(parseX402Result({ summary, policy: null }).managed, undefined);
+});
+
+void test('Billing → Overview shows balances, paid models and payment methods in that order, without the old spending cards', async () => {
+  const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
+  const overview = payments.slice(
+    payments.indexOf("tab === 'overview'"),
+    payments.indexOf("tab === 'history'"),
+  );
+  const order = [
+    'BillingBalance',
+    'PaidModels',
+    'Payment methods',
+    'SellerRecovery',
+  ].map((name) => overview.indexOf(name));
+  assert.ok(
+    order.every((index) => index >= 0),
+    'every Overview section is rendered',
+  );
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  );
+  assert.doesNotMatch(overview, /SpendingOverview/);
+  assert.equal(existsSync('apps/desktop/src/ui/SpendingOverview.tsx'), false);
+});
+
+void test('the Limits tab replaces the API key table with one row that opens API keys', async () => {
+  const limits = await readFile(
+    'apps/desktop/src/ui/SpendingLimits.tsx',
+    'utf8',
+  );
+  assert.match(limits, /aria-label="API key limits"/);
+  assert.match(limits, /label="Open API keys"/);
+  assert.doesNotMatch(
+    limits,
+    /Manage keys|key-limit-table|<caption className="sr-only">API key limits/,
+  );
+});
+
+void test('paid models live only in Billing → Overview: the chat budget dialog no longer carries its own switch', async () => {
+  const x402Payments = await readFile(
+    'apps/desktop/src/ui/X402Payments.tsx',
+    'utf8',
+  );
+  assert.doesNotMatch(x402Payments, /AutoSellerSettings/);
+  assert.equal(existsSync('apps/desktop/src/ui/AutoSellerSettings.tsx'), false);
+});

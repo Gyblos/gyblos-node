@@ -554,6 +554,7 @@ export function DesktopApp() {
               onConnections={() => navigate(UI_VIEW.CONNECT)}
               onBackup={() => setModal(UI_DIALOG.BACKUP)}
               onAddFunds={() => setModal(UI_DIALOG.ADD_FUNDS)}
+              notify={setToast}
             />
           )}
           {view === UI_VIEW.SETTINGS && (

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Gauge, Key } from '@phosphor-icons/react';
+import { Gauge, Key } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
@@ -13,7 +13,7 @@ import { AmountField } from './AmountField';
 import { ChannelContinuation } from './ChannelContinuation';
 import { Modal } from './Modal';
 import { TONE, type Tone } from './status-tone';
-import { Button, IconButton } from './UI';
+import { Button } from './UI';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
 import { X402Payments } from './X402Payments';
@@ -73,58 +73,25 @@ function KeyLimits({
   const active = snapshot?.keys.filter((entry) => !entry.revoked) ?? [];
   return (
     <section className="ui-section" aria-label="API key limits">
-      <div className="ui-section-title">
-        <h2>API keys</h2>
-        <ActionButton
-          icon={<Key size={16} />}
-          label="Manage keys"
-          onClick={manage}
-        />
-      </div>
-      <p className="ui-help-text">
-        Each API key has its own lifetime spending limit.
-      </p>
-      <div className="preview-simple-table-region key-limit-table">
-        <table className="preview-simple-table">
-          <caption className="sr-only">API key limits</caption>
-          <thead>
-            <tr>
-              <th scope="col">Key</th>
-              <th scope="col" className="preview-num">
-                Used / limit
-              </th>
-              <th scope="col">
-                <span className="sr-only">Action</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {active.map((entry) => (
-              <tr key={entry.id}>
-                <th scope="row">{entry.name}</th>
-                <td className="preview-num preview-tabular">
-                  {money(BigInt(entry.spentAtomic))} /{' '}
-                  {money(BigInt(entry.limitAtomic))}
-                </td>
-                <td className="preview-num preview-limit-action">
-                  <IconButton
-                    label={'Manage ' + entry.name + ' in API keys'}
-                    onClick={manage}
-                  >
-                    <ArrowUpRight size={14} />
-                  </IconButton>
-                </td>
-              </tr>
-            ))}
-            {!active.length && (
-              <tr>
-                <td colSpan={3}>
-                  {snapshot ? 'No active API keys.' : 'Key limits unavailable.'}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            API key limits
+            <small className="ui-help-text">
+              {snapshot
+                ? (active.length === 1
+                    ? '1 active key'
+                    : active.length + ' active keys') +
+                  ', each with its own limit inside the spending limit.'
+                : 'Key limits unavailable.'}
+            </small>
+          </span>
+          <ActionButton
+            icon={<Key size={16} />}
+            label="Open API keys"
+            onClick={manage}
+          />
+        </div>
       </div>
     </section>
   );
@@ -274,7 +241,7 @@ export function SpendingLimits({
   );
 }
 
-function spendingBySource(
+export function spendingBySource(
   buyerState: X402View['state'],
   state: ReturnType<typeof useUsdcApiKeys>['state'],
 ) {

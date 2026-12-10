@@ -216,6 +216,11 @@ html
   gap: 8px;
   margin-left: auto;
 }
+.desktop-frame .ui-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .desktop-frame .preview-label-tip {
   display: inline-flex;
   align-items: center;
