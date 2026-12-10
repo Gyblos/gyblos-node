@@ -50,6 +50,7 @@ async function retiringSeller(context: test.TestContext, closingMs: number) {
   return {
     failures,
     closing,
+    closeAgain: (ms: number) => snapshots.retire(nodeId, delay(ms)),
     unpinned: () => selectVerifiedBuyerQuote(run.config, dependencies),
     pinned: () =>
       selectVerifiedBuyerQuote(
@@ -75,4 +76,10 @@ void test('a pinned seller whose earlier connection outlasts the snapshot deadli
   assert.deepEqual(seller.failures, []);
   await seller.closing;
   assert.equal((await seller.unpinned()).ok, true);
+});
+
+void test('a pinned seller waits for a second close that starts while it waits for the first', async (context) => {
+  const seller = await retiringSeller(context, 50);
+  setTimeout(() => seller.closeAgain(150), 20);
+  assert.equal((await seller.pinned()).ok, true);
 });

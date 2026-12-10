@@ -60,8 +60,11 @@ export function createSnapshotCache(): SnapshotCache {
       });
     },
     async settled(nodeId, signal) {
-      const work = retiring.get(nodeId);
-      if (work && !signal.aborted)
+      for (
+        let work = retiring.get(nodeId);
+        work && !signal.aborted;
+        work = retiring.get(nodeId)
+      )
         await new Promise<void>((resolve) => {
           const done = () => {
             signal.removeEventListener('abort', done);
