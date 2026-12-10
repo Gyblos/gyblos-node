@@ -13,8 +13,7 @@ import { BUYER_KEY_ACTION } from '@gyblos/protocol/buyer-api-keys';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const START = 1_800_000_000_000;
 
-void test('a created key stops being copyable after its copy window, even without a dismissal', async () => {
-  let now = START;
+async function openKeyHost() {
   const scope = {
     network: 'synthetic',
     mint: '1'.repeat(32),
@@ -57,7 +56,26 @@ void test('a created key stops being copyable after its copy window, even withou
     },
   );
   const event = { sender: contents, senderFrame: frame };
+  return {
+    host,
+    event,
+    policy,
+    clipboard: () => clipboard,
+    resetClipboard: () => {
+      clipboard = 'untouched';
+    },
+    close: async () => {
+      host.close();
+      await keys.close();
+    },
+  };
+}
+
+void test('a created key stops being copyable after its copy window, even without a dismissal', async () => {
+  const app = await openKeyHost();
+  const { host, event, policy } = app;
   try {
+    let now = START;
     mock.method(performance, 'now', () => now);
     const created = parseUsdcApiState(
       await host.run(event, [
@@ -75,21 +93,55 @@ void test('a created key stops being copyable after its copy window, even withou
       { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
     ]);
     assert.ok(!copied.error);
-    assert.match(clipboard, /^gyb_/);
+    assert.match(app.clipboard(), /^gyb_/);
     now += DAY_MS;
     const status = parseUsdcApiState(
       await host.run(event, [{ action: USDC_API_ACTION.STATUS }]),
     );
     assert.deepEqual(status.copyable, []);
-    clipboard = 'untouched';
+    app.resetClipboard();
     const refused = await host.run(event, [
       { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
     ]);
     assert.equal(refused.error, 'The full key can no longer be copied.');
-    assert.equal(clipboard, 'untouched');
+    assert.equal(app.clipboard(), 'untouched');
   } finally {
     mock.restoreAll();
-    host.close();
-    await keys.close();
+    await app.close();
+  }
+});
+
+void test('a created key stops being copyable when the wall clock passes its window, even if the monotonic clock has not moved', async () => {
+  const app = await openKeyHost();
+  const { host, event, policy } = app;
+  try {
+    let wall = START;
+    mock.method(performance, 'now', () => 0);
+    mock.method(Date, 'now', () => wall);
+    const created = parseUsdcApiState(
+      await host.run(event, [
+        {
+          action: USDC_API_ACTION.CREATE,
+          policyId: policy.policyId,
+          name: 'Coding tools',
+          limitAtomic: '100',
+        },
+      ]),
+    );
+    const id = created.snapshot?.keys[0]?.id;
+    assert.ok(id);
+    wall += DAY_MS;
+    const status = parseUsdcApiState(
+      await host.run(event, [{ action: USDC_API_ACTION.STATUS }]),
+    );
+    assert.deepEqual(status.copyable, []);
+    const refused = await host.run(event, [
+      { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
+    ]);
+    assert.equal(refused.error, 'The full key can no longer be copied.');
+    assert.equal(app.clipboard(), 'untouched');
+  } finally {
+    mock.restoreAll();
+    await app.close();
   }
 });

@@ -44,11 +44,11 @@ against its limit and two actions: **Connect a tool** (link icon) and **Manage**
 has no automatic reset and cannot be raised later; create a new key for more
 spending. A buyer holds at most 32 keys. A key whose limit is `0` shows **Free
 only**. The app never shows the full key again. The full key can be copied only
-in the create dialog or within 10 minutes after creation, and after a restart it
-cannot copy it. A key created by an earlier version shows `gyb_••••` with no
-characters after it. The secret never enters status replies, a tool's settings
-file or chat history. Connecting a coding agent stores it only in that tool's
-private key file (below).
+while the create dialog is open and within 10 minutes after creation. After a
+restart it cannot be copied. A key created by an earlier version shows
+`gyb_••••` with no characters after it. The secret never enters status replies,
+a tool's settings file or chat history. Connecting a coding agent stores it only
+in that tool's private key file (below).
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port

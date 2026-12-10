@@ -27,7 +27,10 @@ type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
 type Sender = { sender: unknown; senderFrame: unknown };
 class UsdcApiHost {
   private readonly secrets = new Map<string, string>();
-  private readonly creating = new Map<string, number>();
+  private readonly creating = new Map<
+    string,
+    { monotonic: number; wall: number }
+  >();
   private state = emptyUsdcApi();
   private busy = false;
   private closed = false;
@@ -79,10 +82,10 @@ class UsdcApiHost {
       throw new Error('Buyer changed');
     if (result.created) {
       this.secrets.set(result.created.id, result.created.secret);
-      this.creating.set(
-        result.created.id,
-        performance.now() + USDC_API.CREATE_COPY_MS,
-      );
+      this.creating.set(result.created.id, {
+        monotonic: performance.now() + USDC_API.CREATE_COPY_MS,
+        wall: Date.now() + USDC_API.CREATE_COPY_MS,
+      });
     }
     for (const key of result.snapshot.keys)
       if (key.revoked) {
@@ -112,7 +115,12 @@ class UsdcApiHost {
     return structuredClone(this.state);
   }
   private copyable(id: string) {
-    return (this.creating.get(id) ?? 0) > performance.now();
+    const deadline = this.creating.get(id);
+    return (
+      deadline !== undefined &&
+      deadline.monotonic > performance.now() &&
+      deadline.wall > Date.now()
+    );
   }
   private finishCreate(input: Record<string, unknown>, policyId: string) {
     if (
