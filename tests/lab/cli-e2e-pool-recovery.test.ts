@@ -18,11 +18,7 @@ type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 async function twoSellers(host: CliE2eHost) {
   const first = await host.seller();
   const second = await host.seller();
-  const buyer = await host.buyer([first, second], (config) => {
-    const { renewalBudgetAtomic, whenExhausted, ...session } = config.session!;
-    assert.ok(renewalBudgetAtomic && whenExhausted);
-    config.session = { ...session, totalDepositAtomic: '2000000' };
-  });
+  const buyer = await host.buyer([first, second]);
   return { first, second, buyer };
 }
 
