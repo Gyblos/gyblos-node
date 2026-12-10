@@ -9,6 +9,7 @@ import { BUTTON_VARIANT, PAID_MODELS_STATUS } from './constants';
 import { Notice } from './Notice';
 import {
   paidDraftFromPolicy,
+  paidModelsEditable,
   paidModelsStatus,
   paidSaveInput,
   parsePaidMaximum,
@@ -25,16 +26,16 @@ import type { X402View } from './useX402';
 
 const SAVE_ERROR =
   'Enter a positive maximum per response and at least one positive price, with up to six decimal places.';
+const CHAT_AND_TOOLS_HELP =
+  'In chat and in your tools, such as OpenCode. Off: everything uses free models.';
 const SWITCH_HELP = {
   [PAID_MODELS_STATUS.EXTERNAL]:
     'This buyer was connected from outside the app. Change it in its own settings.',
   [PAID_MODELS_STATUS.UNAVAILABLE]: 'Start the buyer to change paid models.',
   [PAID_MODELS_STATUS.NO_DISCOVERY]:
     'Paid models need open seller discovery. Until then, everything uses free models.',
-  [PAID_MODELS_STATUS.SESSION]:
-    'In chat and in your tools, such as OpenCode. Off: everything uses free models.',
-  [PAID_MODELS_STATUS.EDITABLE]:
-    'In chat and in your tools, such as OpenCode. Off: everything uses free models.',
+  [PAID_MODELS_STATUS.SESSION]: CHAT_AND_TOOLS_HELP,
+  [PAID_MODELS_STATUS.EDITABLE]: CHAT_AND_TOOLS_HELP,
 } as const;
 
 export function PaidModels({
@@ -45,10 +46,11 @@ export function PaidModels({
   notify(message: string): void;
 }) {
   const policy = buyer?.state.policy ?? null;
+  const sessionOpen = !!buyer && paidChatSessionOpen(buyer.state.summary);
   const status = paidModelsStatus({
     policy,
     managed: !!buyer?.state.managed,
-    sessionOpen: !!buyer && paidChatSessionOpen(buyer.state.summary),
+    sessionOpen,
   });
   const editor = usePaidModelsEditor({ buyer, notify, policy, status });
   const { saved, draft } = editor;
@@ -82,9 +84,7 @@ export function PaidModels({
             onEnter={() => void editor.save()}
           />
         )}
-        {status === PAID_MODELS_STATUS.SESSION && (
-          <PaidSessionRow buyer={buyer} />
-        )}
+        {sessionOpen && <PaidSessionRow buyer={buyer} />}
         {(editor.dirty || editor.saving) && (
           <PaidSaveRow
             saving={editor.saving}
@@ -126,13 +126,18 @@ function usePaidModelsEditor({
   const input = paidSaveInput(policy, draft);
   const invalid = draft.enabled && input === null;
   const dirty = edit !== null && !samePaidDraft(edit, saved);
+  const editable = paidModelsEditable({
+    status,
+    busy: !!buyer?.busy,
+    blocked: !!buyer?.state.summary.blocked,
+    saving,
+  });
   async function save() {
     if (invalid) {
       setError(SAVE_ERROR);
       return;
     }
-    if (!buyer || !dirty || !input || status !== PAID_MODELS_STATUS.EDITABLE)
-      return;
+    if (!buyer || !dirty || !input || !editable) return;
     setError('');
     setSaving(true);
     try {
@@ -157,7 +162,7 @@ function usePaidModelsEditor({
     invalid,
     saving,
     error,
-    editable: status === PAID_MODELS_STATUS.EDITABLE && !saving,
+    editable,
     change: setEdit,
     cancel() {
       setEdit(null);

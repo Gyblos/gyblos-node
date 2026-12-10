@@ -71,20 +71,20 @@ function KeyLimits({
   manage(): void;
 }) {
   const active = snapshot?.keys.filter((entry) => !entry.revoked) ?? [];
+  const summary = !snapshot
+    ? 'Key limits unavailable.'
+    : active.length === 0
+      ? 'No active API keys.'
+      : (active.length === 1
+          ? '1 active key'
+          : active.length + ' active keys') + ', each with its own limit.';
   return (
     <section className="ui-section" aria-label="API key limits">
       <div className="preview-settings-rows">
         <div>
           <span>
             API key limits
-            <small className="ui-help-text">
-              {snapshot
-                ? (active.length === 1
-                    ? '1 active key'
-                    : active.length + ' active keys') +
-                  ', each with its own limit inside the spending limit.'
-                : 'Key limits unavailable.'}
-            </small>
+            <small className="ui-help-text">{summary}</small>
           </span>
           <ActionButton
             icon={<Key size={16} />}

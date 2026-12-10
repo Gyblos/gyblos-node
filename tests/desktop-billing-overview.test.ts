@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import {
   paidDraftFromPolicy,
+  paidModelsEditable,
   paidModelsStatus,
   paidSaveInput,
   type PaidPolicy,
@@ -226,11 +227,86 @@ void test('the Limits tab replaces the API key table with one row that opens API
   );
 });
 
-void test('paid models live only in Billing → Overview: the chat budget dialog no longer carries its own switch', async () => {
+void test('the chat budget dialog no longer carries its own Auto switch', async () => {
   const x402Payments = await readFile(
     'apps/desktop/src/ui/X402Payments.tsx',
     'utf8',
   );
   assert.doesNotMatch(x402Payments, /AutoSellerSettings/);
   assert.equal(existsSync('apps/desktop/src/ui/AutoSellerSettings.tsx'), false);
+});
+
+void test('a saved zero price stays zero in the draft instead of falling back to the default', () => {
+  const draft = paidDraftFromPolicy({
+    ...policy,
+    autoPrices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '2000000' },
+  });
+  assert.equal(draft.input, '0');
+  assert.equal(draft.output, '2');
+});
+
+void test('paid model amounts ignore surrounding spaces, the same way the field validates them', () => {
+  assert.deepEqual(
+    paidSaveInput(policy, {
+      enabled: true,
+      perAnswer: ' 0.01 ',
+      input: '0.50 ',
+      output: ' 2.00',
+    }),
+    {
+      action: X402_ACTION.CONFIGURE_PAID,
+      policyId: policy.policyId,
+      maxAtomic: '10000',
+      autoPrices: {
+        inputAtomicPerMtok: '500000',
+        outputAtomicPerMtok: '2000000',
+      },
+    },
+  );
+});
+
+void test('paid models cannot change while the buyer is busy, its budget is blocked or a save is running', () => {
+  const idle = {
+    status: PAID_MODELS_STATUS.EDITABLE,
+    saving: false,
+    busy: false,
+    blocked: false,
+  };
+  assert.equal(paidModelsEditable(idle), true);
+  assert.equal(paidModelsEditable({ ...idle, busy: true }), false);
+  assert.equal(paidModelsEditable({ ...idle, blocked: true }), false);
+  assert.equal(paidModelsEditable({ ...idle, saving: true }), false);
+});
+
+void test('an open paid chat session shows its finish row even when the buyer is external', async () => {
+  const paidModels = await readFile(
+    'apps/desktop/src/ui/PaidModels.tsx',
+    'utf8',
+  );
+  assert.doesNotMatch(paidModels, /status === PAID_MODELS_STATUS\.SESSION &&/);
+  assert.match(paidModels, /\{sessionOpen && </);
+});
+
+void test('the Overview keys Paid models by policy so a restarted buyer starts from its saved values', async () => {
+  const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
+  assert.match(payments, /<PaidModels\s+key=\{/);
+});
+
+void test('the status bar follows the balance refresh that the Overview starts', async () => {
+  const statusBalance = await readFile(
+    'apps/desktop/src/ui/StatusBalance.tsx',
+    'utf8',
+  );
+  assert.match(
+    statusBalance,
+    /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,?\s*\}\s*\)/,
+  );
+});
+
+void test('the API key limits row does not claim keys share the chat spending limit', async () => {
+  const limits = await readFile(
+    'apps/desktop/src/ui/SpendingLimits.tsx',
+    'utf8',
+  );
+  assert.doesNotMatch(limits, /inside the spending limit/);
 });

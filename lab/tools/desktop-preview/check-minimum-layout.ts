@@ -157,6 +157,9 @@ export async function checkMinimumLayout() {
             throw new Error('Overlapping cells');
   }
   (await visible('#preview-tab-overview')).click();
+  const balanceCards = await visible('section[aria-label="Balance"]');
+  for (const control of Array.from(balanceCards.querySelectorAll('button')))
+    fits(control, balanceCards);
   const paid = await visible('section[aria-label="Paid models"]');
   await document.fonts.ready;
   fits(paid.querySelector('[role="switch"]'), paid);

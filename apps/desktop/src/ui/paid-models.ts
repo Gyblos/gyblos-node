@@ -18,7 +18,7 @@ export interface PaidDraft {
   input: string;
   output: string;
 }
-export interface PaidSaveInput {
+interface PaidSaveInput {
   action: typeof X402_ACTION.CONFIGURE_PAID;
   policyId: string;
   maxAtomic: string;
@@ -31,21 +31,21 @@ export type PaidModelsStatus =
   (typeof PAID_MODELS_STATUS)[keyof typeof PAID_MODELS_STATUS];
 
 export function paidDraftFromPolicy(policy: PaidPolicy | null): PaidDraft {
-  const saved = (atomic: string | undefined, fallback: string) =>
-    atomic !== undefined && BigInt(atomic) > 0n
-      ? atomicToUsdc(BigInt(atomic))
-      : fallback;
+  const prices = policy?.autoPrices;
+  const priced =
+    !!prices &&
+    (BigInt(prices.inputAtomicPerMtok) > 0n ||
+      BigInt(prices.outputAtomicPerMtok) > 0n);
+  const price = (atomic: string | undefined, fallback: string) =>
+    priced && atomic !== undefined ? atomicToUsdc(BigInt(atomic)) : fallback;
   return {
     enabled: policy?.paidAuto === true,
-    perAnswer: saved(policy?.maxAtomic, PAID_MODELS_DEFAULT.PER_ANSWER),
-    input: saved(
-      policy?.autoPrices?.inputAtomicPerMtok,
-      PAID_MODELS_DEFAULT.INPUT,
-    ),
-    output: saved(
-      policy?.autoPrices?.outputAtomicPerMtok,
-      PAID_MODELS_DEFAULT.OUTPUT,
-    ),
+    perAnswer:
+      policy?.maxAtomic !== undefined && BigInt(policy.maxAtomic) > 0n
+        ? atomicToUsdc(BigInt(policy.maxAtomic))
+        : PAID_MODELS_DEFAULT.PER_ANSWER,
+    input: price(prices?.inputAtomicPerMtok, PAID_MODELS_DEFAULT.INPUT),
+    output: price(prices?.outputAtomicPerMtok, PAID_MODELS_DEFAULT.OUTPUT),
   };
 }
 export function samePaidDraft(left: PaidDraft, right: PaidDraft) {
@@ -69,9 +69,9 @@ export function paidSaveInput(
       autoPrices: null,
     };
   try {
-    const maxAtomic = usdcToAtomic(draft.perAnswer);
-    const input = pricePerMtokToAtomicPerMtok(draft.input);
-    const output = pricePerMtokToAtomicPerMtok(draft.output);
+    const maxAtomic = usdcToAtomic(draft.perAnswer.trim());
+    const input = pricePerMtokToAtomicPerMtok(draft.input.trim());
+    const output = pricePerMtokToAtomicPerMtok(draft.output.trim());
     if (maxAtomic === 0n || (input === 0n && output === 0n)) return null;
     return {
       action: X402_ACTION.CONFIGURE_PAID,
@@ -100,6 +100,19 @@ export function paidModelsStatus({
   if (sessionOpen) return PAID_MODELS_STATUS.SESSION;
   if (!policy.autoRoutes?.length) return PAID_MODELS_STATUS.NO_DISCOVERY;
   return PAID_MODELS_STATUS.EDITABLE;
+}
+export function paidModelsEditable({
+  status,
+  busy,
+  blocked,
+  saving,
+}: {
+  status: PaidModelsStatus;
+  busy: boolean;
+  blocked: boolean;
+  saving: boolean;
+}) {
+  return status === PAID_MODELS_STATUS.EDITABLE && !busy && !blocked && !saving;
 }
 export function parsePaidMaximum(value: string) {
   try {

@@ -59,7 +59,11 @@ export function Payments(props: Props) {
               notify={props.notify}
               onAddFunds={props.onAddFunds}
             />
-            <PaidModels buyer={props.x402} notify={props.notify} />
+            <PaidModels
+              key={props.x402?.state.policy?.policyId}
+              buyer={props.x402}
+              notify={props.notify}
+            />
             <section className="ui-section" aria-label="Payment methods">
               <div className="ui-section-title">
                 <h2>Payment methods</h2>
