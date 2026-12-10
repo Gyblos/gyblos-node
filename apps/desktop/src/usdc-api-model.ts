@@ -1,5 +1,3 @@
-// Validates ordinary delegated-key metadata separately from an explicit one-key reveal.
-// Routine status replies never carry operator or delegated credentials.
 import { LOCALHOST, ROUTES } from '@gyblos/config';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
@@ -17,6 +15,7 @@ import {
 } from './agent-setup-model';
 import { usdcMint } from './network/model';
 import { x402ShortAmount } from './x402-model';
+import { USDC_API } from './x402/constants';
 
 export {
   USDC_AGENT_ERRORS,
@@ -129,23 +128,8 @@ export function usdcApiKeyBadge(state: UsdcApiState, key: BuyerApiKeySummary) {
           : 'Active';
 }
 
-export interface UsdcApiSecret {
-  id: string;
-  policyId: string;
-  secret: string;
-}
-export function parseUsdcApiSecret(value: unknown): UsdcApiSecret {
-  const row = keyObject(value, ['id', 'policyId', 'secret']);
-  if (
-    typeof row.id !== 'string' ||
-    !BUYER_API.POLICY_PATTERN.test(row.id) ||
-    typeof row.policyId !== 'string' ||
-    !BUYER_API.POLICY_PATTERN.test(row.policyId) ||
-    typeof row.secret !== 'string' ||
-    !BUYER_API_KEYS.TOKEN_PATTERN.test(row.secret)
-  )
-    throw new Error('API key is unavailable');
-  return { id: row.id, policyId: row.policyId, secret: row.secret };
+export function usdcApiKeyPreview(key: BuyerApiKeySummary) {
+  return BUYER_API_KEYS.TOKEN_PREFIX + USDC_API.KEY_MASK + (key.hint ?? '');
 }
 export function usdcApiKeyListDetail(
   state: UsdcApiState,

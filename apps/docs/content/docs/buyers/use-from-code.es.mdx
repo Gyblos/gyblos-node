@@ -58,16 +58,20 @@ Auto vuelva a usar solo ofertas gratis, desmarca **Allow paid offers in Auto** y
 2. Elige **Create your first API key** o **New API key**, escribe un **Name** y un **Limit for this key**, y elige **Create API key**. El
    límite es el total que puede gastar esta key, en USDC de la red elegida: USDC de prueba en Testnet y USDC
    real en Mainnet. Nunca se reinicia y no se puede subir después. Un límite de `0` permite solo modelos gratis.
-3. Para OpenCode, Codex CLI, pi o Claude Code, sigue con
-   [Conecta un agente de código](#conectar-un-agente-de-codigo). Para otras herramientas, elige
-   **Other tools** y después **Copy API key** y **Copy Base URL**. La app mantiene la key oculta en
-   pantalla; pégala directamente en tu herramienta. Una key copiada se borra del portapapeles a los
-   30 segundos y no aparece en el Historial del portapapeles ni en Cloud Clipboard de Windows.
+3. El diálogo **API key created** muestra la key enmascarada. Elige **Copy API key** ahora: es la única vez
+   que se copia la key completa. Para OpenCode, Codex CLI, pi o Claude Code, elige **Connect a tool** y sigue
+   con [Conecta un agente de código](#conectar-un-agente-de-codigo). Para otras herramientas, elige
+   **Other tools** en **Connect a tool**, después **Create an API key** y **Copy API key** en el diálogo que
+   se abre, y luego **Copy Base URL**. Pega la key directamente en tu herramienta. Una key copiada se borra
+   del portapapeles a los 30 segundos y no aparece en el Historial del portapapeles ni en Cloud Clipboard de
+   Windows.
 
-Solo puedes copiar una key en la sesión de la app que la creó. Después de reiniciar, una herramienta que
-ya tiene la key sigue funcionando, pero la app no puede volver a copiarla. La key nunca aparece en el
-archivo de configuración de una herramienta ni en el historial del chat. **Revoke key** detiene las
-solicitudes nuevas con esa key y borra sus archivos de key; lo que ya gastó queda registrado.
+La app nunca vuelve a mostrar la key completa. La key completa solo se puede copiar mientras su diálogo de creación está abierto y dentro de los 10 minutos posteriores a crearla. Una key aparece como vista enmascarada, `gyb_••••abcd`, con
+sus últimos cuatro caracteres. Las keys creadas con una versión anterior muestran `gyb_••••` y siguen
+funcionando. Después de reiniciar, una herramienta que ya tiene la key sigue funcionando, pero la app no
+puede volver a copiarla. La key nunca aparece en el archivo de configuración de una herramienta ni en el
+historial del chat. **Revoke key**, en el diálogo que abre el botón de engranaje (**Manage**) de la key, detiene las solicitudes nuevas con
+esa key y borra sus archivos de key; lo que ya gastó queda registrado.
 
 El comprador gestionado por la app conserva su Base URL al reiniciar. Un comprador conectado por separado puede usar otra URL. Después de reiniciar, elige otra vez **Copy Base URL**
 y, si cambió, actualiza tu herramienta o elige **Connect again**.
@@ -76,8 +80,8 @@ y, si cambió, actualiza tu herramienta o elige **Connect again**.
 
 La app conecta OpenCode, Codex CLI, pi y Claude Code por ti, con todos los modelos que puede usar:
 
-1. En **API keys**, elige la herramienta en **Connect a coding tool**, o elige **Connect a tool** en
-   **Details** de una key activa.
+1. En **API keys**, elige la herramienta en **Connect a tool**, o elige **Connect a tool** en el diálogo que abre
+   el botón de engranaje (**Manage**) de una key.
 2. En **Choose an API key**, elige la key que usará la herramienta.
 3. Elige **Connect OpenCode**, **Connect Codex**, **Connect Pi** o **Connect Claude Code**.
 

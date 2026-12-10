@@ -149,7 +149,9 @@ show key limit, usage and remaining using the shared form and stats primitives.
 The key cap is separate from shared-session amounts and has no automatic reset.
 An exhausted key stays visible and cannot silently receive a larger cap.
 Four named setup guides use the same key and URL; Other tools is a
-secondary action. Guide selection does not establish a connection. Use the
+secondary action that creates a key. The full API key can be copied only while
+its create dialog is open and within 10 minutes after creation; the table and the dialog
+from a key's gear button show the masked preview, with no copy or reveal action. Guide selection does not establish a connection. Use the
 existing readiness guards: missing authorization leads to Billing, unknown
 status stays visible, and invalid/stale connections never gain copy or request
 permission through a visual state. Disconnect all tools requires confirmation

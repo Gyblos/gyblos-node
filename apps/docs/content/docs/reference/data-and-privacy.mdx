@@ -36,7 +36,8 @@ A development build from a source checkout uploads no receipts or observations u
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
   that requires one. Neither is uploaded to Gyblos. When the desktop app connects a coding tool, it saves
   that tool's Gyblos API key in a private key file in its data folder that only your account can read; the
-  tool's settings point to the file and never contain the key, and revoking the key deletes the file.
+  tool's settings point to the file and never contain the key, and revoking the key deletes the file. The
+  buyer stores a digest of each Gyblos API key and its last four characters for display, never the full key.
 - **Prompts and answers, to Gyblos.** Receipts, observations, local telemetry files and diagnostic logs
   carry no message text. The metrics collector refuses any upload with a field it does not expect, such
   as a prompt.

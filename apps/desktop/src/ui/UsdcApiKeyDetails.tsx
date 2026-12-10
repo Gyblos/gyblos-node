@@ -152,7 +152,6 @@ export function UsdcApiKeyDetails({
   const key = state.snapshot?.keys.find((key) => key.id === id);
   if (!key || !state.url || !scope) return null;
   const known = !state.error && !state.snapshot?.blocked;
-  const available = known && !key.revoked && state.copyable.includes(key.id);
   return (
     <section className="ui-section" aria-label="USDC API connection">
       <KeySummary
@@ -161,16 +160,12 @@ export function UsdcApiKeyDetails({
         known={known}
         status={usdcApiKeyBadge(state, key)}
       />
-      <UsdcApiKeyField
-        key={id + state.policyId}
-        api={api}
-        id={id}
-        available={available}
-      />
-      {!state.copyable.includes(key.id) && !key.revoked && (
+      <UsdcApiKeyField keyStatus={key} />
+      {!key.revoked && (
         <p className="ui-help-text">
-          The secret is available only in the app session that created it. A key
-          already saved in your tool keeps its original limit after restart.
+          The full key is copied only when the key is created. After a restart,
+          a key already connected to a tool keeps working, but a key that is not
+          connected cannot be copied or connected again.
         </p>
       )}
       <CopyField

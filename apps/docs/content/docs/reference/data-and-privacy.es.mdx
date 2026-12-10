@@ -37,7 +37,8 @@ definas `GYBLOS_COLLECTOR_URL`.
   relay que lo exija. Ninguna se sube a Gyblos. Cuando la app de escritorio conecta una herramienta de
   código, guarda la API key de Gyblos de esa herramienta en un archivo de key privado en su carpeta de
   datos que solo tu cuenta puede leer; la configuración de la herramienta apunta al archivo y nunca contiene
-  la key, y revocar la key borra el archivo.
+  la key, y revocar la key borra el archivo. El comprador guarda un digest de cada API key de Gyblos y sus
+  últimos cuatro caracteres para mostrarla, nunca la key completa.
 - **Prompts y respuestas, hacia Gyblos.** Los recibos, las observaciones, los archivos locales de
   telemetría y los logs de diagnóstico no llevan texto de mensajes. El recolector de métricas rechaza
   cualquier envío con un campo que no espera, como un prompt.

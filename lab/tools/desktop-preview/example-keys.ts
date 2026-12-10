@@ -9,6 +9,7 @@ export function exampleKeys(empty: boolean) {
     approvedAtomic: '0',
     reservedAtomic: '0',
     revoked: false,
+    hint: 'x7Qp',
   };
   return empty
     ? []
@@ -17,6 +18,7 @@ export function exampleKeys(empty: boolean) {
         {
           ...sampleKey,
           id: '00000000-0000-4000-8000-000000000003',
+          hint: 'k2Ms',
           name: 'Research',
           limitAtomic: '50000',
           spentAtomic: '0',
@@ -25,6 +27,7 @@ export function exampleKeys(empty: boolean) {
         {
           ...sampleKey,
           id: '00000000-0000-4000-8000-000000000004',
+          hint: 'Lw9d',
           name: 'Old laptop',
           limitAtomic: '20000',
           spentAtomic: '4000',
