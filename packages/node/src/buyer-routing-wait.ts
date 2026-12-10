@@ -12,10 +12,12 @@ import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { bounded } from './buyer-operation';
 import { PaidBuyerError } from './buyer-paid-error';
+import { deferBusy, type DeferringRequest } from './buyer-routing-defer';
 import {
   waitForRemoteSeller,
   type BuyerWaitScope,
   type createBuyerQueue,
+  type createIdleWaiters,
 } from './buyer-routing-queue';
 import type { BuyerRouteSelection } from './buyer-routing-reference';
 import { PAID_BUYER_CODES } from './constants';
@@ -25,11 +27,13 @@ export interface RouteCore {
     policy: BuyerRoutingPolicy;
     pinnedNodeId?: string;
     unresolved(): Promise<boolean>;
+    noCandidates?(error: unknown): boolean;
   };
   owners: Map<string, symbol>;
   queue: ReturnType<typeof createBuyerQueue>;
+  idlers: ReturnType<typeof createIdleWaiters>;
 }
-export interface RouteRequest extends BuyerRouteSelection {
+export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   ports: { sellerWait?(waiting: boolean): void };
   excluded: Set<string>;
   owner: symbol;
@@ -104,4 +108,39 @@ export function occupied(
 ) {
   const owner = state.owners.get(nodeId);
   return owner !== undefined && owner !== request.owner;
+}
+export async function idle(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const observe =
+    request.kind === undefined ? request.ports.sellerWait : undefined;
+  observe?.(true);
+  try {
+    await state.idlers.idle(nodeId, request.owner, signal);
+  } finally {
+    observe?.(false);
+  }
+  if (await bounded(unresolved(state), signal))
+    throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+  request.pinnedNodeId = nodeId;
+  request.waitingFor = nodeId;
+}
+export function deferLocal(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+  reference: TokenPricesV2 | undefined,
+) {
+  const reroute = () => fallback(state, request, nodeId, reference);
+  if (
+    !state.options.noCandidates ||
+    state.options.policy.onBusy !== BUYER_BUSY_POLICIES.REROUTE
+  ) {
+    reroute();
+    return false;
+  }
+  return deferBusy(request, nodeId, reroute);
 }

@@ -14,6 +14,7 @@ import type {
 import { sessionFail } from '@gyblos/protocol/payment-session';
 
 import { connectFreeControl } from './control';
+import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { verifiedSeller } from './selection';
@@ -75,6 +76,7 @@ export function sessionRouter(
     pinnedNodeId: prepared.config.pinnedNodeId,
     priceCeilings: prepared.config.request.priceCeilings,
     unresolved,
+    noCandidates: (error) => error instanceof FreeSelectionFailure,
     reference: async (nodeId, signal, scope) => {
       const seller = prepared.config.sellers.find(
         (seller) => seller.nodeId === nodeId,

@@ -17,6 +17,7 @@ export interface BuyerQuoteDependencies<T> {
   enter(): () => void;
   // Local-only, fail closed; unresolved signed payments block both modes, including after discard.
   unresolved(): Promise<boolean>;
+  retry?(nodeId: string): boolean;
   // This trusted port verifies identity, signatures, correlation, freshness and buyer policy.
   select(
     excluded: ReadonlySet<string>,
@@ -67,7 +68,8 @@ export async function executeBuyerQuote<T>(
         signal,
       );
       signal.throwIfAborted();
-      if (excluded.has(winner.nodeId)) break;
+      if (excluded.has(winner.nodeId) && !dependencies.retry?.(winner.nodeId))
+        break;
       excluded.add(winner.nodeId);
       const kind = buyerQuoteKind(winner.quote);
       const free = kind === OFFER_PRICING_KINDS.FREE;
