@@ -26,7 +26,6 @@ import {
 import {
   createBuyerQueue,
   createQuoteQueue,
-  waitForRemoteSeller,
   type BuyerWaitScope,
 } from './buyer-routing-queue';
 import {
@@ -35,6 +34,13 @@ import {
   type BuyerRouteScope,
   type BuyerRouteSelection,
 } from './buyer-routing-reference';
+import {
+  busy,
+  fallback,
+  occupied,
+  unresolved,
+  waitForSeller,
+} from './buyer-routing-wait';
 import { PAID_BUYER_CODES } from './constants';
 
 export type { BuyerRouteScope, BuyerRouteSelection };
@@ -95,70 +101,6 @@ interface Request<T> extends BuyerRouteSelection {
   scope?: BuyerRouteScope;
   wait?: BuyerWaitScope;
   kind?: OfferPricingKind;
-}
-function busy(): never {
-  throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
-}
-function fallback<T>(
-  state: State,
-  request: Request<T>,
-  nodeId: string,
-  reference: TokenPricesV2 | undefined,
-) {
-  const policy = state.options.policy;
-  if (
-    policy.onBusy !== BUYER_BUSY_POLICIES.REROUTE ||
-    (state.options.pinnedNodeId === nodeId && !policy.allowPinnedFallback)
-  )
-    return busy();
-  const limits = fallbackPriceCeilings(
-    policy,
-    reference,
-    request.priceCeilings,
-  );
-  if (!limits || request.excluded.has(nodeId)) return busy();
-  request.priceCeilings = limits;
-  request.excluded.add(nodeId);
-  request.pinnedNodeId = undefined;
-}
-async function unresolved(state: State) {
-  try {
-    const blocked = await state.options.unresolved();
-    if (blocked)
-      state.queue.cancel(new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED));
-    return blocked;
-  } catch (error) {
-    state.queue.cancel(new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED));
-    throw error;
-  }
-}
-async function waitForSeller<T>(
-  state: State,
-  request: Request<T>,
-  nodeId: string,
-  signal: AbortSignal,
-  remote = false,
-) {
-  request.wait ??= state.queue.scope(signal, state.options.policy.queueWaitMs);
-  request.pinnedNodeId = nodeId;
-  request.waitingFor = nodeId;
-  if (remote) state.queue.release(nodeId, request.owner);
-  const observe =
-    request.kind === undefined ? request.ports.sellerWait : undefined;
-  observe?.(true);
-  try {
-    await state.queue.acquire(nodeId, request.owner, request.wait.signal);
-    if (remote) await waitForRemoteSeller(request.wait.signal);
-    if (await bounded(unresolved(state), request.wait.signal))
-      throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
-    request.wait.signal.throwIfAborted();
-  } finally {
-    observe?.(false);
-  }
-}
-function occupied<T>(state: State, request: Request<T>, nodeId: string) {
-  const owner = state.owners.get(nodeId);
-  return owner !== undefined && owner !== request.owner;
 }
 async function select<T>(
   state: State,
