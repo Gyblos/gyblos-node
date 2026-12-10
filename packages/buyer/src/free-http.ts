@@ -13,17 +13,13 @@ import {
   ROUTES,
   TRANSPORT_LIMITS,
 } from '@gyblos/config';
-import type {
-  BuyerApiKeyOperation,
-  BuyerApiKeys,
-} from '@gyblos/node/buyer-api-keys';
+import type { BuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   FREE_EXECUTION,
   OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
-import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
@@ -59,18 +55,16 @@ import { UnsentAdmissionTimeout } from './free-chat-error';
 import {
   executeFreeSse,
   type ChatExecutors,
-  type ChatResult,
   type ChatStreamFormat,
   type FreeChatExecutor,
   type FreeChatStreamExecutor,
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
-import { type RoutedModel } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
-  personalized,
+  maskedExecutors,
   personalMask,
   type PersonalIdentity,
   type PersonalMask,
@@ -198,7 +192,7 @@ async function serveChat(
       !(await desktopOpening(process.env).armed(route.openingIntent))
     )
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
-    const run = stopping(personalized(scoped, mask), input.stop);
+    const run = stopping(maskedExecutors(scoped, mask), input.stop);
     const routed = {
       ...route,
       progress: lifecycle.progress,

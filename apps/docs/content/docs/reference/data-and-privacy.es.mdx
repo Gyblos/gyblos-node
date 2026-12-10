@@ -74,11 +74,12 @@ mensaje de sistema y en los turnos. Antes de que un pedido salga de tu equipo, e
 - tu nombre de usuario donde aparece dentro de una ruta, por `user`;
 - el nombre de tu equipo, cuando es lo bastante largo para identificarlo, por `user-host`.
 
-Los devuelve en la respuesta, incluidos el texto en streaming y los argumentos de las tool calls, para
+Los devuelve en la respuesta, incluidos el texto en streaming y los argumentos de las llamadas a herramientas, para
 que tus herramientas sigan leyendo y escribiendo las rutas reales. Todo pedido pasa por aquí —el chat de
 la app de escritorio, el comprador de línea de comandos y una herramienta de código con una API key de
-Gyblos— y no tiene ajuste: está siempre activo. El mapeo vive en la memoria del comprador en ejecución y
-nunca llega a un vendedor, un recibo, una observación, un journal ni un registro de diagnóstico.
+Gyblos— y no tiene ajuste: está siempre activo mientras el comprador pueda leer tu carpeta y tu nombre de
+usuario. El mapeo vive en la memoria del comprador en ejecución y nunca llega a un vendedor, un recibo, una
+observación, un journal ni un registro de diagnóstico.
 
 El nombre de usuario se reemplaza solo dentro de una ruta, así que las palabras normales de tu pedido
 quedan intactas, y un nombre de equipo corto se deja como está. Nada de lo demás que escribas se

@@ -155,10 +155,21 @@ For seller fees and channel closure, see
   not covered by the offline suite.
 - One relay (`na1`) exists.
 - `@number0/iroh` 1.1.0 has no Intel Mac build and no DHT, pkarr or gossip API.
-- The buyer masks the local home folder, the user name inside a path and a host
-  name of at least six characters. A user name outside a path, a shorter host
-  name, a tool definition's description or schema, and any personal detail typed
-  in a prompt still reach the seller and its engine provider.
+- The buyer masks the local home folder (when it is at least four characters),
+  the user name inside a path (however short, so a one-letter account rewrites
+  every one-letter segment) and a host name of at least six characters that
+  carries a dot, a hyphen or a digit. A user name outside a path, a host name
+  that reads as an ordinary word (`ubuntu`, `laptop`), a tool definition's
+  description or schema, and any personal detail typed in a prompt still reach
+  the seller and its engine provider.
+- The mask matches the literal path, its forward-slash form and the
+  backslash-doubled form a tool call's JSON carries. Other encodings — an
+  escaped `\/Users\/...`, percent-encoding, or the Windows `\\?\` prefix — pass
+  through unmasked. A machine named `localhost` is not masked because it
+  identifies nobody.
+- The mask needs the home folder and the user name. When the operating system
+  reports neither, the buyer sends the conversation unchanged instead of
+  rewriting text it cannot restore.
 
 ## Admission limits and abuse
 

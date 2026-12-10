@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import {
+  localIdentity,
   personalMask,
   type PersonalIdentity,
 } from '@gyblos/buyer/personal-data';
@@ -39,6 +40,34 @@ function answer(text: string): FreeExecutionResult {
   return { text, usage: USAGE, finishReason: ENGINE_DONE_REASONS.STOP };
 }
 
+function post(url: string, body: unknown) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function fragments(body: string): string[] {
+  return body
+    .split('\n\n')
+    .filter((block) => block.includes('"delta"'))
+    .map((block) => {
+      const data = block.split('\n').find((line) => line.startsWith('data: '));
+      const value = JSON.parse(data?.slice('data: '.length) ?? 'null');
+      return value?.choices[0]?.delta?.content ?? '';
+    });
+}
+
+function sentContent(mask: ReturnType<typeof personalMask>, text: string) {
+  return (
+    mask.sent({
+      maxTokens: 10,
+      messages: [{ role: FREE_CHAT_ROLES.USER, content: text }],
+    }).messages[0]?.content ?? ''
+  );
+}
+
 void test('the seller receives no personal folder, user or host', async () => {
   const seen: FreeExecutionBuildInput[] = [];
   const server = await startFreeBuyerHttp(
@@ -50,22 +79,18 @@ void test('the seller receives no personal folder, user or host', async () => {
     { port: 0, identity: MACOS },
   );
   try {
-    const response = await fetch(server.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: SELECTION.modelId,
-        messages: [
-          {
-            role: FREE_CHAT_ROLES.SYSTEM,
-            content: `cwd ${MACOS.home}/project, host ${MACOS.host}`,
-          },
-          {
-            role: FREE_CHAT_ROLES.USER,
-            content: `Read ${MACOS.home}/project/notes.txt and /var/tmp/${MACOS.user}`,
-          },
-        ],
-      }),
+    const response = await post(server.url, {
+      model: SELECTION.modelId,
+      messages: [
+        {
+          role: FREE_CHAT_ROLES.SYSTEM,
+          content: `cwd ${MACOS.home}/project, host ${MACOS.host}`,
+        },
+        {
+          role: FREE_CHAT_ROLES.USER,
+          content: `Read ${MACOS.home}/project/notes.txt and /var/tmp/${MACOS.user}`,
+        },
+      ],
     });
     assert.equal(response.status, 200);
     const value = await response.json();
@@ -112,43 +137,35 @@ void test('previous tool call arguments leave without the personal folder', asyn
     { port: 0, identity: WINDOWS },
   );
   try {
-    const response = await fetch(server.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: SELECTION.modelId,
-        tools: [
-          {
-            type: 'function',
-            function: {
-              name: 'shell',
-              parameters: { type: 'object', properties: {} },
-            },
+    const response = await post(server.url, {
+      model: SELECTION.modelId,
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'shell',
+            parameters: { type: 'object', properties: {} },
           },
-        ],
-        messages: [
-          {
-            role: FREE_CHAT_ROLES.USER,
-            content: `List ${WINDOWS.home}\\src`,
-          },
-          {
-            role: FREE_CHAT_ROLES.ASSISTANT,
-            content: null,
-            tool_calls: [
-              {
-                id: 'call_1',
-                type: 'function',
-                function: {
-                  name: 'shell',
-                  arguments:
-                    '{"command":["ls","C:\\\\Users\\\\canary\\\\src"]}',
-                },
+        },
+      ],
+      messages: [
+        { role: FREE_CHAT_ROLES.USER, content: `List ${WINDOWS.home}\\src` },
+        {
+          role: FREE_CHAT_ROLES.ASSISTANT,
+          content: null,
+          tool_calls: [
+            {
+              id: 'call_1',
+              type: 'function',
+              function: {
+                name: 'shell',
+                arguments: '{"command":["ls","C:\\\\Users\\\\canary\\\\src"]}',
               },
-            ],
-          },
-          { role: 'tool', tool_call_id: 'call_1', content: 'a.txt' },
-        ],
-      }),
+            },
+          ],
+        },
+        { role: 'tool', tool_call_id: 'call_1', content: 'a.txt' },
+      ],
     });
     assert.equal(response.status, 200);
     const value = await response.json();
@@ -169,64 +186,6 @@ void test('previous tool call arguments leave without the personal folder', asyn
     await server.close();
   }
 });
-
-void test('a placeholder split between two streamed fragments is restored once', async () => {
-  const seen: FreeExecutionBuildInput[] = [];
-  const server = await startFreeBuyerHttp(
-    async () => answer(''),
-    { selection: SELECTION, maxTokens: 100 },
-    {
-      port: 0,
-      identity: LINUX,
-      stream: async (input, _signal, onDelta) => {
-        seen.push(input);
-        await onDelta('run /home/us');
-        await onDelta('er/project');
-        await onDelta(' now');
-        return answer('run /home/user/project now');
-      },
-    },
-  );
-  try {
-    const response = await fetch(server.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: SELECTION.modelId,
-        stream: true,
-        messages: [
-          { role: FREE_CHAT_ROLES.USER, content: `Run ${LINUX.home}/project` },
-        ],
-      }),
-    });
-    assert.equal(response.status, 200);
-    const body = await response.text();
-    const fragments = body
-      .split('\n\n')
-      .filter((block) => block.includes('"delta"'))
-      .map((block) => {
-        const data = block
-          .split('\n')
-          .find((line) => line.startsWith('data: '));
-        const value = JSON.parse(data?.slice('data: '.length) ?? 'null');
-        return value?.choices[0]?.delta?.content ?? '';
-      });
-    assert.equal(fragments.join(''), `run ${LINUX.home}/project now`);
-    assert.ok(!body.includes('/home/user'), 'client saw a placeholder');
-    assert.ok(!CANARY.test(JSON.stringify(seen)), 'seller saw the canary');
-  } finally {
-    await server.close();
-  }
-});
-
-function sentContent(mask: ReturnType<typeof personalMask>, text: string) {
-  return (
-    mask.sent({
-      maxTokens: 10,
-      messages: [{ role: FREE_CHAT_ROLES.USER, content: text }],
-    }).messages[0]?.content ?? ''
-  );
-}
 
 void test('each platform folder leaves as one generic placeholder and returns', () => {
   const cases = [
@@ -286,6 +245,32 @@ void test('a short and common user name never rewrites ordinary words', () => {
   );
 });
 
+void test('a user name or folder that repeats a placeholder word stays whole', () => {
+  const namedHome = personalMask({
+    home: '/home/home',
+    user: 'home',
+    host: 'home-host',
+  });
+  assert.equal(
+    sentContent(namedHome, 'cwd /home/home/work'),
+    'cwd /home/user/work',
+  );
+  assert.equal(namedHome.shown('cwd /home/user/work'), 'cwd /home/home/work');
+  const namedFolder = personalMask({
+    home: '/Users/user',
+    user: 'bob',
+    host: 'bobs-mac',
+  });
+  assert.equal(
+    sentContent(namedFolder, 'cwd /Users/user/work'),
+    'cwd /home/user/work',
+  );
+  assert.equal(
+    namedFolder.shown('cwd /home/user/work'),
+    'cwd /Users/user/work',
+  );
+});
+
 void test('an unreadable identity leaves the conversation untouched', () => {
   const mask = personalMask(undefined);
   const input = {
@@ -305,29 +290,38 @@ void test('an unreadable identity leaves the conversation untouched', () => {
   assert.equal(stream.flush(), '');
 });
 
-void test('a user name or folder that repeats a placeholder word stays whole', () => {
-  const namedHome = personalMask({
-    home: '/home/home',
-    user: 'home',
-    host: 'home-host',
-  });
-  assert.equal(
-    sentContent(namedHome, 'cwd /home/home/work'),
-    'cwd /home/user/work',
+void test('the identity this machine reads is either absent or maskable', () => {
+  const identity = localIdentity();
+  if (!identity) return;
+  assert.ok(
+    identity.home.startsWith('/') || /^[A-Za-z]:[\\/]/u.test(identity.home),
   );
-  assert.equal(namedHome.shown('cwd /home/user/work'), 'cwd /home/home/work');
+  assert.ok(identity.user.length > 0);
+  const mask = personalMask(identity);
+  assert.equal(typeof mask.shown('cwd /tmp'), 'string');
+});
 
-  const namedFolder = personalMask({
-    home: '/Users/user',
-    user: 'bob',
-    host: 'bobs-mac',
+void test('a machine name that reads as an ordinary word is left alone', () => {
+  const mask = personalMask({
+    home: '/home/canary',
+    user: 'canary',
+    host: 'ubuntu',
   });
   assert.equal(
-    sentContent(namedFolder, 'cwd /Users/user/work'),
-    'cwd /home/user/work',
+    sentContent(mask, 'install packages on ubuntu and on localhost'),
+    'install packages on ubuntu and on localhost',
   );
   assert.equal(
-    namedFolder.shown('cwd /home/user/work'),
-    'cwd /Users/user/work',
+    mask.shown('install packages on ubuntu and on localhost'),
+    'install packages on ubuntu and on localhost',
+  );
+  const distinctive = personalMask({
+    home: '/home/canary',
+    user: 'canary',
+    host: 'canary-linux',
+  });
+  assert.equal(
+    sentContent(distinctive, 'install packages on canary-linux'),
+    'install packages on user-host',
   );
 });

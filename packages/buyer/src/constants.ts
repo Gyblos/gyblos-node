@@ -161,13 +161,16 @@ export const FREE_BUYER = {
   headerMs: 10000,
   headers: 16384,
 } as const;
-export const PERSONAL_TEXT = {
+export const PERSONAL_PLACEHOLDERS = {
   POSIX_HOME: '/home/user',
   WINDOWS_HOME: 'C:\\Users\\user',
   USER: 'user',
   HOST: 'user-host',
+} as const;
+export const PERSONAL_MASK = {
   minHomeCharacters: 4,
   minHostCharacters: 6,
+  hostShape: /[.\d-]/u,
 } as const;
 
 export const FREE_BUYER_CODES = {

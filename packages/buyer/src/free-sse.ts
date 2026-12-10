@@ -91,10 +91,10 @@ export type FreeChatExecutor = (
   model?: RoutedModel,
   permission?: BuyerApiKeyOperation,
 ) => Promise<ChatResult>;
-export interface ChatExecutors {
+export type ChatExecutors = {
   execute: FreeChatExecutor;
   stream?: FreeChatStreamExecutor;
-}
+};
 function active(response: ServerResponse, signal: AbortSignal) {
   if (signal.aborted || response.destroyed || response.writableEnded)
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);

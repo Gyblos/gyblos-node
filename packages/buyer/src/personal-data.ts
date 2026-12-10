@@ -3,7 +3,7 @@ import { homedir, hostname as machineName, userInfo } from 'node:os';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { ToolCall, ToolChatMessage } from '@gyblos/protocol/tools';
 
-import { PERSONAL_TEXT } from './constants';
+import { PERSONAL_MASK, PERSONAL_PLACEHOLDERS } from './constants';
 import type { ChatExecutors, ChatResult, FreeChatExecutor } from './free-sse';
 
 export interface PersonalIdentity {
@@ -87,11 +87,15 @@ function pathPatterns(from: string, to: string): PathPattern[] {
   }));
 }
 
-function nameReplacements(from: string, to: string): Replacement[] {
-  return pathPatterns(from, to).flatMap(({ pattern, text }) => [
+function nameReplacements(pairs: readonly PathPattern[]): Replacement[] {
+  return pairs.flatMap(({ pattern, text }) => [
     literal(pattern, text),
     literal(escaped(pattern), escaped(text)),
   ]);
+}
+
+function literalForms(pairs: readonly PathPattern[]): string[] {
+  return unique(pairs.flatMap(({ pattern }) => [pattern, escaped(pattern)]));
 }
 
 function ordered(replacements: readonly Replacement[]): Replacement[] {
@@ -108,11 +112,13 @@ function ordered(replacements: readonly Replacement[]): Replacement[] {
 }
 
 function hostRules(host: string, placeholder: string): NameRules {
-  if (host.length < PERSONAL_TEXT.minHostCharacters) return {};
   const label = host.split('.')[0] ?? '';
   const names = unique([host, label]).filter(
-    (name) => name.length >= PERSONAL_TEXT.minHostCharacters,
+    (name) =>
+      name.length >= PERSONAL_MASK.minHostCharacters &&
+      PERSONAL_MASK.hostShape.test(name),
   );
+  if (!names.length) return {};
   const match = new RegExp(
     `(?<![A-Za-z0-9.-])(?:${names.map(escapePattern).join('|')})(?![A-Za-z0-9.-])`,
     'giu',
@@ -131,33 +137,37 @@ function userRules(user: string, placeholder: string): NameRules {
   };
 }
 
+const withoutTrailingSeparator = (folder: string) =>
+  folder.replace(/[/\\]+$/u, '');
+
 function identityRules(identity: PersonalIdentity): Rules {
-  const placeholder = DRIVE.test(identity.home)
-    ? PERSONAL_TEXT.WINDOWS_HOME
-    : PERSONAL_TEXT.POSIX_HOME;
-  const home =
-    identity.home.length >= PERSONAL_TEXT.minHomeCharacters
-      ? nameReplacements(identity.home, placeholder)
+  const real = withoutTrailingSeparator(identity.home);
+  const placeholder = DRIVE.test(real)
+    ? PERSONAL_PLACEHOLDERS.WINDOWS_HOME
+    : PERSONAL_PLACEHOLDERS.POSIX_HOME;
+  const forward =
+    real.length >= PERSONAL_MASK.minHomeCharacters
+      ? pathPatterns(real, placeholder)
       : [];
-  const back = home.length ? nameReplacements(placeholder, identity.home) : [];
-  const host = hostRules(identity.host, PERSONAL_TEXT.HOST);
-  const user = userRules(identity.user, PERSONAL_TEXT.USER);
-  const placeholders = back.length
-    ? unique([placeholder, slashed(placeholder)])
-    : [];
+  const reversed = forward.length ? pathPatterns(placeholder, real) : [];
+  const home = nameReplacements(forward);
+  const back = nameReplacements(reversed);
+  const host = hostRules(identity.host, PERSONAL_PLACEHOLDERS.HOST);
+  const user = userRules(identity.user, PERSONAL_PLACEHOLDERS.USER);
+  const placeholders = literalForms(reversed);
   return {
     home: ordered(home),
     back: ordered(back),
     host,
     user,
     placeholders,
-    paths: home.length ? unique([identity.home, slashed(identity.home)]) : [],
+    paths: literalForms(forward),
     guards: unique([
       ...placeholders,
       ...(user.plain
-        ? [`/${PERSONAL_TEXT.USER}`, `\\${PERSONAL_TEXT.USER}`]
+        ? [`/${PERSONAL_PLACEHOLDERS.USER}`, `\\${PERSONAL_PLACEHOLDERS.USER}`]
         : []),
-      ...(host.plain ? [PERSONAL_TEXT.HOST] : []),
+      ...(host.plain ? [PERSONAL_PLACEHOLDERS.HOST] : []),
     ]),
   };
 }
@@ -204,14 +214,12 @@ function shownText(text: string, rules: Rules): string {
 
 function heldLength(text: string, guards: readonly string[]): number {
   if (!guards.length) return 0;
-  const longest = Math.max(...guards.map((guard) => guard.length)) - 1;
+  const lower = text.toLowerCase();
+  const lowered = guards.map((guard) => guard.toLowerCase());
+  const longest = Math.max(...lowered.map((guard) => guard.length));
   for (let length = Math.min(text.length, longest); length > 0; length -= 1) {
-    const tail = text.slice(text.length - length).toLowerCase();
-    const opening = guards.some((guard) => {
-      const lower = guard.toLowerCase();
-      return lower.length > tail.length && lower.startsWith(tail);
-    });
-    if (opening) return length;
+    const tail = lower.slice(lower.length - length);
+    if (lowered.some((guard) => guard.startsWith(tail))) return length;
   }
   return 0;
 }
@@ -264,7 +272,7 @@ function maskedRules(rules: Rules): PersonalMask {
   };
 }
 
-export function personalized(
+export function maskedExecutors(
   scope: ChatExecutors,
   mask: PersonalMask,
 ): ChatExecutors {
@@ -295,7 +303,7 @@ export function personalized(
   if (!inner) return { execute };
   return {
     execute,
-    stream: async (input, signal, onDelta, model) => {
+    stream: async (input, signal, onDelta, model, permission) => {
       const channel = mask.stream();
       let digest: string | undefined;
       const result = await inner(
@@ -307,6 +315,7 @@ export function personalized(
           if (shown) await onDelta(shown, digest);
         },
         model,
+        permission,
       );
       const tail = channel.flush();
       if (tail) await onDelta(tail, digest);

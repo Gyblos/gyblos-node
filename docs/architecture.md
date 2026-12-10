@@ -179,10 +179,9 @@ A request flows like this:
 2. It asks candidates for signed quotes over the control channel and picks one
    ([Seller selection](#seller-selection)). A zero-price quote takes the free
    channel; a paid quote uses a reusable payment session.
-3. `packages/buyer/src/personal-data.ts` replaces the local home folder, the
-   user name inside paths and an identifying host name with generic ones before
-   the request leaves, and restores them in the answer and its tool calls for
-   the local client.
+3. Before a request leaves, the buyer replaces the local home folder, the user
+   name inside paths and an identifying host name with generic ones, and
+   restores them in the answer and its tool calls for the local client.
 4. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
 5. The buyer recounts usage for models with a pinned tokenizer. For other models
