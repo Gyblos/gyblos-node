@@ -23,7 +23,10 @@ import {
   MPL_CORE_ASSET_V1_KEY,
   PROGRAMS,
 } from '@gyblos/identity/constants';
-import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
+import {
+  DEVNET_IDENTITY_REGISTRY,
+  type IdentityRegistry,
+} from '@gyblos/identity/registry';
 import { controlHex } from '@gyblos/protocol/control-validation';
 import type { Signer } from '@gyblos/protocol/signing';
 
@@ -47,10 +50,14 @@ export interface RegistryClaim {
 function addressBytes(value: Address) {
   return new Uint8Array(getAddressEncoder().encode(value));
 }
-function agentBytes(owner: Address, asset: Address) {
+function agentBytes(
+  owner: Address,
+  asset: Address,
+  registry: IdentityRegistry,
+) {
   return concatBytes([
     ACCOUNT_DISCRIMINATORS.agent,
-    addressBytes(DEVNET_IDENTITY_REGISTRY.collection),
+    addressBytes(registry.collection),
     addressBytes(owner),
     addressBytes(owner),
     addressBytes(asset),
@@ -69,6 +76,7 @@ function agentBytes(owner: Address, asset: Address) {
 export async function registryClaim(
   subject: RegistrySubject,
   sequence: bigint,
+  registry: IdentityRegistry = DEVNET_IDENTITY_REGISTRY,
 ): Promise<RegistryClaim> {
   const nodeId = controlHex(subject.nodeId);
   const asset = (await generateKeyPairSigner()).address;
@@ -77,16 +85,16 @@ export async function registryClaim(
       address: getAddressDecoder().decode(Buffer.from(nodeId, 'hex')),
       signDetached: (message) => subject.nodeSigner(Uint8Array.from(message)),
     },
-    { asset, owner: subject.owner, sequence },
+    { asset, owner: subject.owner, sequence, program: registry.program },
   );
   return {
     nodeId,
     sequence,
     accounts: [
       {
-        address: await findAgentAddress(asset),
-        owner: DEVNET_IDENTITY_REGISTRY.program,
-        data: agentBytes(subject.owner, asset),
+        address: await findAgentAddress(asset, registry.program),
+        owner: registry.program,
+        data: agentBytes(subject.owner, asset, registry),
       },
       {
         address: asset,
@@ -98,8 +106,12 @@ export async function registryClaim(
         ]),
       },
       {
-        address: await findMetadataAddress(asset, METADATA_KEYS.nodeId),
-        owner: DEVNET_IDENTITY_REGISTRY.program,
+        address: await findMetadataAddress(
+          asset,
+          METADATA_KEYS.nodeId,
+          registry.program,
+        ),
+        owner: registry.program,
         data: concatBytes([
           ACCOUNT_DISCRIMINATORS.metadata,
           addressBytes(asset),
