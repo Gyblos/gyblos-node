@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
@@ -83,17 +85,14 @@ for (const [reason, refusal] of REFUSALS) {
   });
 }
 
-class NoSeller extends Error {}
-
-void test('an unpinned request waits for a busy seller with an open channel instead of ending on an exhausted one', async (t) => {
+void test('an unpinned request refused for the shared budget while its first seller is busy ends with that refusal', async (t) => {
   const { quote } = await batchQuote();
   const router = createBuyerRouter({
     policy: parseBuyerRoutingPolicy(undefined),
     priceCeilings: prices,
     unresolved: async () => false,
     reference: async () => quote.offer.prices,
-    noCandidates: (error) =>
-      error instanceof NoSeller || noCandidateLeft(error),
+    noCandidates: noCandidateLeft,
   });
   t.after(() => router.close());
   const paid: string[] = [];
@@ -102,25 +101,23 @@ void test('an unpinned request waits for a busy seller with an open channel inst
     async select(excluded, _signal, policy) {
       const nodeId =
         policy.pinnedNodeId ?? ['B', 'A'].find((id) => !excluded.has(id));
-      if (!nodeId || excluded.has(nodeId)) throw new NoSeller();
+      if (!nodeId || excluded.has(nodeId))
+        throw new FreeSelectionFailure({
+          ok: false,
+          code: BUYER_SELECTION_CODES.NO_OFFER,
+        });
       return { nodeId, quote };
     },
-    async paid(winner, _signal, sending) {
+    async paid(winner) {
       paid.push(winner.nodeId);
-      if (winner.nodeId === 'A')
-        throw new UnsentSellerChoiceError(
-          SESSION_CODES.REPLACEMENT_REQUIRED,
-          'A',
-        );
-      if (paid.length === 1) throw new UnsentSellerBusyError('B', true);
-      sending?.();
-      return 'B';
+      if (winner.nodeId === 'A') throw new UnsentChannelLimitError('A');
+      throw new UnsentSellerBusyError('B', true);
     },
   };
-  const routed = retiring
-    .refusals({}, POOL, async () => ['A', 'B'], none)
-    .route(ports);
-  const done = await router.execute(routed, AbortSignal.timeout(5000));
-  assert.equal(done.result, 'B');
-  assert.deepEqual(paid, ['B', 'A', 'B']);
+  const routed = retiring.refusals({}, POOL, async () => [], none).route(ports);
+  await assert.rejects(
+    router.execute(routed, AbortSignal.timeout(1000)),
+    (error) => error instanceof UnsentChannelLimitError,
+  );
+  assert.deepEqual(paid, ['B', 'A']);
 });

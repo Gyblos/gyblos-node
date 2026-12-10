@@ -18,7 +18,6 @@ import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { verifiedSeller } from './selection';
-import { unsentRefusal } from './usable-channel-choice';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 export interface RequestScope extends BuyerRouteScope {
@@ -66,7 +65,7 @@ export function referencePrices(
     : undefined;
 }
 export function noCandidateLeft(error: unknown) {
-  return error instanceof FreeSelectionFailure || unsentRefusal(error);
+  return error instanceof FreeSelectionFailure;
 }
 export function sessionRouter(
   context: Context,

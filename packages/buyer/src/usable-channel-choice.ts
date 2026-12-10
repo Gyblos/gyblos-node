@@ -15,15 +15,6 @@ export function sellerRefusal(error: unknown, nodeId: string) {
       error.nodeId === nodeId)
   );
 }
-export function unsentRefusal(error: unknown) {
-  if (error instanceof InsufficientWalletBalanceError) return true;
-  return (
-    (error instanceof UnsentChannelLimitError ||
-      error instanceof UnsentSellerChoiceError) &&
-    error.nodeId !== undefined &&
-    sellerRefusal(error, error.nodeId)
-  );
-}
 export function picker<T>(
   select: BuyerRoutePorts<T>['select'],
   excluded: ReadonlySet<string>,

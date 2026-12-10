@@ -619,12 +619,7 @@ Rerouting rules:
   cancellation or deadline instead of failing. The same applies when the seller
   answers busy before anything is sent, because it serves other buyers or its
   expired channel is being returned: with no other seller, the request asks it
-  again every 2 seconds until its own cancellation or deadline. Another seller
-  that refuses before anything is sent, because its channel is exhausted, the
-  wallet can't fund its deposit, or the continue limit or open-channel cap is
-  reached, doesn't end the request: it tries any remaining seller, then returns
-  to the busy one. If that seller stays busy until the deadline, the request
-  ends with a timeout rather than that refusal.
+  again every 2 seconds until its own cancellation or deadline.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible
