@@ -21,7 +21,7 @@ until then they are unsigned.
 | Models   | Searchable model list with a network check against the discovery index                           |
 | Plugins  | Web tools; unavailable services show as unavailable                                              |
 | API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
-| Usage    | Chat and agent usage history                                                                     |
+| Usage    | Chat and agent usage history; pick 24h, 7d, 30d or All                                           |
 | Billing  | Overview and wallet access, payment history and spending limits                                  |
 | Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 

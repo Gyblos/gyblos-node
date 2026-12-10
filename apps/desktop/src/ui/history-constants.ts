@@ -3,10 +3,11 @@ export const HISTORY_METHOD = {
   ALL: 'All methods',
   USDC: 'USDC',
 } as const;
-export const HISTORY_PERIOD = {
-  WEEK: 'Last 7 days',
-  MONTH: 'Last 30 days',
-  ALL: 'All time',
+export const HISTORY_RANGE = {
+  DAY: '24h',
+  WEEK: '7d',
+  MONTH: '30d',
+  ALL: 'All',
 } as const;
 export const HISTORY_SOURCE = {
   ALL: 'All usage',
@@ -33,10 +34,15 @@ export const HISTORY = {
   REFERENCE_SUFFIX: 4,
   REFERENCE_LENGTH: 14,
 } as const;
+export const HISTORY_RANGE_DAYS = {
+  [HISTORY_RANGE.DAY]: 1,
+  [HISTORY_RANGE.WEEK]: HISTORY.WEEK_DAYS,
+  [HISTORY_RANGE.MONTH]: HISTORY.MONTH_DAYS,
+  [HISTORY_RANGE.ALL]: null,
+} as const;
 export type HistoryMethod =
   (typeof HISTORY_METHOD)[keyof typeof HISTORY_METHOD];
-export type HistoryPeriod =
-  (typeof HISTORY_PERIOD)[keyof typeof HISTORY_PERIOD];
+export type HistoryRange = (typeof HISTORY_RANGE)[keyof typeof HISTORY_RANGE];
 export type HistorySource =
   (typeof HISTORY_SOURCE)[keyof typeof HISTORY_SOURCE];
 export type FinancialTone =

@@ -6,25 +6,16 @@ import { PAYMENT_METHOD } from '../constants';
 import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
 import { DataCell, TableRow } from './DataTable';
-import { HISTORY } from './history-constants';
-import { historyDate } from './history-presentation';
+import { HISTORY, HISTORY_RANGE, type HistoryRange } from './history-constants';
+import { historyDate, historyRangeStart } from './history-presentation';
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
 import { Badge, Button, IconButton, SearchField, StatCard, StatGrid } from './UI';
 import type { X402View } from './useX402';
 
-import { USAGE_PERIOD, measuredMetric, usageReport, type UsageEvent, type UsageSource } from '../../../../lab/tools/desktop-preview/usage';
+import { measuredMetric, previousUsageTotals, usageReport, type UsageEvent, type UsageSource } from '../../../../lab/tools/desktop-preview/usage';
 import { FilterChips, previewConversationRemoved } from './PreviewKit';
-
-const DAY_MS = 86_400_000;
-const USAGE_RANGES = [
-  { value: '24h', label: '24h', days: 1 },
-  { value: '7d', label: '7d', days: 7 },
-  { value: '30d', label: '30d', days: 30 },
-  { value: 'all', label: 'All', days: 0 },
-] as const;
-type UsageRange = (typeof USAGE_RANGES)[number]['value'];
 
 const numbers = new Intl.NumberFormat();
 const dates = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
@@ -33,7 +24,7 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
   conversations: ChatSession[]; x402?: X402View; onOpenChat(id: string): void;
 }) {
   const [source, setSource] = useState<'All sources' | UsageSource>('All sources');
-  const [range, setRange] = useState<UsageRange>('30d');
+  const [range, setRange] = useState<HistoryRange>(HISTORY_RANGE.MONTH);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(HISTORY.PAGE_SIZES[0]);
@@ -54,12 +45,9 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
     });
   }
   const now = Date.now();
-  const days = USAGE_RANGES.find(item => item.value === range)?.days ?? 0;
-  const start = days ? now - days * DAY_MS : 0;
-  const { rows, totals } = usageReport(events.filter(event => event.at >= start), USAGE_PERIOD.ALL, now);
-  const previous = days
-    ? usageReport(events.filter(event => event.at >= start - days * DAY_MS && event.at < start), USAGE_PERIOD.ALL, start).totals
-    : null;
+  const start = historyRangeStart(range, now);
+  const { rows, totals } = usageReport(events, range, now);
+  const previous = previousUsageTotals(events, range, now);
   const apiAvailable = true;
   const chatAvailable = x402?.state.summary.available === true;
   const count = totals.Chat + totals.API;
@@ -67,10 +55,10 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
   const filtered = rows.filter(row => (source === 'All sources' || row.source === source)
     && row.title.toLowerCase().includes(needle));
   const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / size)));
-  return <Section title="Usage history" action={<FilterChips segmented label="Usage period" options={USAGE_RANGES} value={range}
+  return <Section title="Usage history" action={<FilterChips segmented label="Usage period" options={Object.values(HISTORY_RANGE).map(value => ({value, label: value}))} value={range}
     onChange={value => {setRange(value); setPage(1);}} />}>
     <div className="preview-usage-overview">
-      <p className="ui-help-text">{days ? dates.formatRange(start, now) : 'All recorded dates'}</p>
+      <p className="ui-help-text">{range === HISTORY_RANGE.ALL ? 'All recorded dates' : dates.formatRange(start, now)}</p>
       <StatGrid>
         <StatCard label="Tokens used" help="Input and output tokens across chats and API keys in the selected period." icon={Stack} {...measuredMetric(chatAvailable,
           count && !totals.measured ? null : totals.tokens,

@@ -30,6 +30,7 @@
     "./buyer-funding-reads": "./src/ui/buyer-funding-reads.ts",
     "./context-filters": "./src/ui/context-filters.ts",
     "./usage-period": "./src/ui/usage-period.ts",
+    "./history-constants": "./src/ui/history-constants.ts",
     "./theme": "./src/theme.ts",
     "./modal-model": "./src/ui/modal-model.ts",
     "./x402-budget": "./src/x402-budget.ts",

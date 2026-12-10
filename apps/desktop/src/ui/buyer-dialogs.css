@@ -217,6 +217,18 @@ html .app.desktop-frame .pk-chips button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
+html .app.desktop-frame .pk-chips.pk-chips-segmented {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+}
+html .app.desktop-frame .pk-chips.pk-chips-segmented button {
+  height: 24px;
+  border-radius: calc(var(--radius-control) - 3px);
+}
 .desktop-frame .pk-count {
   min-width: 18px;
   padding: 0 5px;

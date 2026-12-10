@@ -4,8 +4,8 @@ import { useState, useSyncExternalStore } from 'react';
 import { x402Amount, x402Asset, x402PolicyExplorer, type X402Record } from '../x402-model';
 import type { ChatController } from './chat-controller';
 import { DataCell, TableRow } from './DataTable';
-import { HISTORY, HISTORY_METHOD, HISTORY_PERIOD, type HistoryMethod, type HistoryPeriod } from './history-constants';
-import { historyDate, shortReference } from './history-presentation';
+import { HISTORY, HISTORY_METHOD, HISTORY_RANGE, type HistoryMethod, type HistoryRange } from './history-constants';
+import { historyDate, historyRangeStart, shortReference } from './history-presentation';
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
@@ -25,14 +25,14 @@ export function SpendingHistory({ buyer, chat, onChat }: {
   const conversations = new Map(sessions.flatMap(session => session.messages.map(message => [message.id, session] as const)));
   const [method, setMethod] = useState<HistoryMethod>(HISTORY_METHOD.ALL);
   const [source, setSource] = useState<'All sources' | Source>('All sources');
-  const [period, setPeriod] = useState<HistoryPeriod>(HISTORY_PERIOD.MONTH);
+  const [period, setPeriod] = useState<HistoryRange>(HISTORY_RANGE.MONTH);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(HISTORY.PAGE_SIZES[0]);
   const rows: Row[] = [];
   for (const record of buyer?.state.summary.records ?? []) {
     rows.push({ id: 'usdc-' + record.id, at: record.at, method: 'USDC', record, source: 'Chat' });
   }
-  const after = period === HISTORY_PERIOD.ALL ? 0 : Date.now() - HISTORY.DAY_MS * (period === HISTORY_PERIOD.WEEK ? HISTORY.WEEK_DAYS : HISTORY.MONTH_DAYS);
+  const after = historyRangeStart(period, Date.now());
   const scoped = rows.filter(row => row.at >= after && (method === HISTORY_METHOD.ALL || method === row.method));
   const sources = [
     { value: 'All sources' as const, label: 'All', count: scoped.length },
@@ -46,7 +46,7 @@ export function SpendingHistory({ buyer, chat, onChat }: {
     <div className="ui-toolbar preview-history-filters">
       <FilterChips label="Usage source" value={source} options={sources} onChange={v => {setSource(v); setPage(1);}} />
       <ChoiceMenu label="Payment method" value={method} options={Object.values(HISTORY_METHOD)} onChange={v => {setMethod(v); setPage(1);}} />
-      <ChoiceMenu label="Period" value={period} options={Object.values(HISTORY_PERIOD)} onChange={v => {setPeriod(v); setPage(1);}} />
+      <FilterChips segmented label="Period" value={period} options={Object.values(HISTORY_RANGE).map(value => ({value, label: value}))} onChange={v => {setPeriod(v); setPage(1);}} />
     </div>
     {buyer && !buyer.state.summary.available && <p role="status">USDC history unavailable.</p>}
     <ScrollTable caption="Payment history" regionLabel="Payment history table" headings={['Date', 'Source', 'Method', 'Amount', 'Status', 'Payment ID', 'Details']} resetKey={[source, method, period, current, size].join('|')}>

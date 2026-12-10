@@ -7,13 +7,13 @@ import { FilterChips } from './FilterChips';
 import {
   HISTORY,
   HISTORY_METHOD,
-  HISTORY_PERIOD,
+  HISTORY_RANGE,
   HISTORY_SOURCE,
   type HistoryMethod,
-  type HistoryPeriod,
+  type HistoryRange,
   type HistorySource,
 } from './history-constants';
-import { referenceHeading } from './history-presentation';
+import { historyRangeStart, referenceHeading } from './history-presentation';
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
@@ -32,18 +32,11 @@ function sourceFilter(source: HistorySource) {
 function historyRows(
   { buyer }: Props,
   method: HistoryMethod,
-  period: HistoryPeriod,
+  period: HistoryRange,
 ) {
   const now = Date.now();
   const rows: Entry[] = [];
-  const after =
-    period === HISTORY_PERIOD.ALL
-      ? 0
-      : now -
-        HISTORY.DAY_MS *
-          (period === HISTORY_PERIOD.WEEK
-            ? HISTORY.WEEK_DAYS
-            : HISTORY.MONTH_DAYS);
+  const after = historyRangeStart(period, now);
   if (buyer?.state.summary.available) {
     for (const record of buyer.state.summary.records)
       if (
@@ -113,10 +106,10 @@ function HistoryFilters({
   rows: Entry[];
   source: HistorySource;
   method: HistoryMethod;
-  period: HistoryPeriod;
+  period: HistoryRange;
   setSource(v: HistorySource): void;
   setMethod(v: HistoryMethod): void;
-  setPeriod(v: HistoryPeriod): void;
+  setPeriod(v: HistoryRange): void;
 }) {
   return (
     <div className="ui-toolbar preview-history-filters">
@@ -141,10 +134,14 @@ function HistoryFilters({
         options={Object.values(HISTORY_METHOD)}
         onChange={setMethod}
       />
-      <ChoiceMenu
+      <FilterChips
+        segmented
         label="Period"
         value={period}
-        options={Object.values(HISTORY_PERIOD)}
+        options={Object.values(HISTORY_RANGE).map((value) => ({
+          value,
+          label: value,
+        }))}
         onChange={setPeriod}
       />
     </div>
@@ -201,7 +198,7 @@ function HistoryTable({
 
 function useHistoryFilters(props: Props) {
   const [method, updateMethod] = useState<HistoryMethod>(HISTORY_METHOD.ALL);
-  const [period, updatePeriod] = useState<HistoryPeriod>(HISTORY_PERIOD.MONTH);
+  const [period, updatePeriod] = useState<HistoryRange>(HISTORY_RANGE.MONTH);
   const [source, updateSource] = useState<HistorySource>(HISTORY_SOURCE.ALL);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(HISTORY.PAGE_SIZES[0]);
@@ -229,7 +226,7 @@ function useHistoryFilters(props: Props) {
       updateMethod(value);
       setPage(1);
     },
-    setPeriod(value: HistoryPeriod) {
+    setPeriod(value: HistoryRange) {
       updatePeriod(value);
       setPage(1);
     },
