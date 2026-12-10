@@ -78,16 +78,15 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-| Key                      | Meaning                                                                                             | Allowed values                                                                                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                           |
-| `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc` or `channel_id`                               |
-| `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                                      |
-| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                              |
-| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                            |
-| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted means `"continue"` with a 5 USDC limit; explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` with `channel_id` |
-| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc` or `channel_id`    |
-| `channel_id`             | Existing-channel-only: use only this already funded channel                                         | Only with `"stop"`; when set, a channel address, and not together with `total_deposit_usdc` or `continue_budget_usdc`                                      |
+| Key                      | Meaning                                                                                             | Allowed values                                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                               |
+| `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc`                                   |
+| `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                          |
+| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                  |
+| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted means `"continue"` with a 5 USDC limit; explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone |
+| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc`        |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is short, nothing is sent to the
@@ -180,10 +179,11 @@ these three modes.
   authorization before a later request funds it. An owner-approved switch to
   another seller keeps one deposit as its lifetime total: earlier charges plus
   the new deposit stay within `deposit_usdc`. Uncertain payments still block.
-- `"stop"` stores `channel_id` for an already open channel. Every client uses
-  only that channel until it runs out, settles, expires or can't be verified;
-  then requests fail before any deposit or dispatch, including for the same
-  seller.
+- `"stop"` stores no channel. Every client uses only channels that are still
+  open; a seller without one, or whose channel runs out, settles, expires or
+  can't be verified, refuses requests before any deposit or dispatch. A
+  `config.toml` that still names `channel_id` is refused at start with a message
+  to remove it.
 
 Changing away from continuation never silently pins an open channel. `"ask"`
 contains no hidden channel restriction, and `"stop"` is written only by an

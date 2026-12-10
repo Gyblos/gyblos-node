@@ -5,7 +5,6 @@ import { gyblosFeeTreasury } from '@gyblos/config/chain';
 import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
-  controlAddress,
   controlAtomic,
   controlInteger,
   controlObject,
@@ -28,7 +27,6 @@ export interface BuyerSessionPolicy {
   depositAtomic: string;
   totalDepositAtomic?: string;
   renewalBudgetAtomic?: string;
-  fundedChannelId?: string;
   whenExhausted?: ChannelWhenExhausted;
   lifetimeMs: number;
   withdrawDelaySeconds: number;
@@ -37,16 +35,14 @@ export interface BuyerSessionPolicy {
 function checkModeCombination(
   whenExhausted: ChannelWhenExhausted | undefined,
   renewalBudgetAtomic: string | undefined,
-  hasFunded: boolean,
   hasTotal: boolean,
 ) {
   if (
     (whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
-      (renewalBudgetAtomic === undefined || hasFunded)) ||
-    (whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK &&
-      (renewalBudgetAtomic !== undefined || hasFunded || hasTotal)) ||
-    (whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP &&
-      (!hasFunded || renewalBudgetAtomic !== undefined || hasTotal))
+      renewalBudgetAtomic === undefined) ||
+    ((whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+      whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP) &&
+      (renewalBudgetAtomic !== undefined || hasTotal))
   )
     sessionFail();
 }
@@ -56,7 +52,6 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
     const optional = Object.hasOwn(value, 'withdrawDelaySeconds');
     const hasTotal = Object.hasOwn(value, 'totalDepositAtomic');
     const hasBudget = Object.hasOwn(value, 'renewalBudgetAtomic');
-    const hasFunded = Object.hasOwn(value, 'fundedChannelId');
     const hasAuto = Object.hasOwn(value, 'automaticChannels');
     const hasMode = Object.hasOwn(value, 'whenExhausted');
     const row = controlObject(value, [
@@ -65,7 +60,6 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       ...(hasTotal ? ['totalDepositAtomic'] : []),
       ...(hasBudget ? ['renewalBudgetAtomic'] : []),
       ...(optional ? ['withdrawDelaySeconds'] : []),
-      ...(hasFunded ? ['fundedChannelId'] : []),
       ...(hasAuto ? ['automaticChannels'] : []),
       ...(hasMode ? ['whenExhausted'] : []),
     ]);
@@ -80,14 +74,8 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
         )
       : undefined;
     if (hasMode && !whenExhausted) sessionFail();
-    checkModeCombination(
-      whenExhausted,
-      renewalBudgetAtomic,
-      hasFunded,
-      hasTotal,
-    );
+    checkModeCombination(whenExhausted, renewalBudgetAtomic, hasTotal);
     if (
-      (hasFunded && (hasBudget || hasTotal)) ||
       (renewalBudgetAtomic !== undefined &&
         (hasTotal || BigInt(renewalBudgetAtomic) < BigInt(depositAtomic))) ||
       depositAtomic === '0' ||
@@ -100,9 +88,6 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
         ? row.automaticChannels === true
         : BATCH_SESSION_DEFAULTS.automaticChannels,
       ...(renewalBudgetAtomic && { renewalBudgetAtomic }),
-      ...(hasFunded && {
-        fundedChannelId: controlAddress(row.fundedChannelId),
-      }),
       ...(whenExhausted && { whenExhausted }),
       ...(hasTotal
         ? { totalDepositAtomic: positiveTotal(row.totalDepositAtomic) }
@@ -182,6 +167,11 @@ type DepositPolicy = Pick<
   BuyerSessionPolicy,
   'depositAtomic' | 'renewalBudgetAtomic' | 'whenExhausted'
 >;
+export function opensNoChannel(
+  policy: Pick<BuyerSessionPolicy, 'whenExhausted'>,
+) {
+  return policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP;
+}
 export function spendingAuthority(policy: DepositPolicy) {
   return policy.renewalBudgetAtomic ?? policy.depositAtomic;
 }
@@ -243,7 +233,7 @@ export function checkChannelAuthority(
 ) {
   if (
     BigInt(terms.depositAtomic) > BigInt(policy.depositAtomic) ||
-    (!policy.fundedChannelId &&
+    (policy.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.STOP &&
       policy.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.ASK &&
       BigInt(priorSpent) + BigInt(terms.depositAtomic) >
         BigInt(spendingAuthority(policy))) ||

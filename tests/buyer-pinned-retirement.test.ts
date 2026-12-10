@@ -13,6 +13,7 @@ import type { RetirementState } from '@gyblos/buyer/session-retirement';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { SELLER_BADGES, SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import type { BuyerRouteSelection } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
@@ -312,7 +313,7 @@ void test('a channel retired in memory for a previous seller is never reported a
   }
 });
 
-void test('a funded pinned channel retired in memory is refused as closed instead of replacement', async () => {
+void test('a stop-mode pinned channel retired in memory is refused as closed instead of replacement', async () => {
   const rig = await sessionRig();
   try {
     await rig.open();
@@ -321,7 +322,12 @@ void test('a funded pinned channel retired in memory is refused as closed instea
     const base = pinnedConfig(rig);
     const config: BuyerSelectionConfig = {
       ...base,
-      session: { ...base.session!, fundedChannelId: channelId },
+      session: {
+        depositAtomic: base.session!.depositAtomic,
+        lifetimeMs: base.session!.lifetimeMs,
+        withdrawDelaySeconds: base.session!.withdrawDelaySeconds,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+      },
     };
     const state: RetirementState = {};
     await retire(state, rig.terms.sellerNodeId, channelId);

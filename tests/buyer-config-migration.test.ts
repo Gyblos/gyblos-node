@@ -208,10 +208,6 @@ void test('when_exhausted names only the modes this release stores', async () =>
     () => parseBuyerConfigToml(withMode('when_exhausted = "continue"')),
     { name: 'BuyerConfigTomlError' },
   );
-  assert.throws(
-    () => parseBuyerConfigToml(withMode('when_exhausted = "stop"')),
-    { name: 'BuyerConfigTomlError' },
-  );
   assert.doesNotThrow(() =>
     parseBuyerConfigToml(withMode('when_exhausted = "ask"')),
   );
@@ -221,9 +217,7 @@ void test('when_exhausted names only the modes this release stores', async () =>
     ),
   );
   assert.doesNotThrow(() =>
-    parseBuyerConfigToml(
-      withMode(`when_exhausted = "stop"\nchannel_id = "${owner}"`),
-    ),
+    parseBuyerConfigToml(withMode('when_exhausted = "stop"')),
   );
 });
 

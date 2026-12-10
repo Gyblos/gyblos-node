@@ -57,7 +57,7 @@ void test('the Auto CLI updates only discovery and explicit tariffs and refuses 
   assert.deepEqual((await read()).discovery, before.discovery);
 });
 
-void test('when-exhausted stop pins the open channel and continue replaces the pin without silent pinning', async (t) => {
+void test('when-exhausted stop stores only the mode and continue or ask replace it', async (t) => {
   const rig = await sessionRig({ sellerNodeId });
   t.after(rig.dispose);
   const environment = { GYBLOS_HOME: rig.root };
@@ -80,7 +80,6 @@ void test('when-exhausted stop pins the open channel and continue replaces the p
     ...before,
     session: {
       ...withoutContinuation,
-      fundedChannelId: channelId,
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
     },
   });
@@ -105,19 +104,16 @@ void test('when-exhausted stop pins the open channel and continue replaces the p
   assert.equal(Object.hasOwn(asked.session, 'fundedChannelId'), false);
 });
 
-void test('when-exhausted stop requires an open unexpired channel and single-channel mode', async (t) => {
+void test('when-exhausted stop needs no open channel and still refuses a total deposit setting', async (t) => {
   const fixture = await home();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));
   await initializeBuyer(
     { ...answers(), maxUsdc: '0.01' },
     { environment: fixture.environment, prepareRole: async () => role() },
   );
-  await assert.rejects(
-    setBuyerWhenExhausted(fixture.environment, {
-      mode: CHANNEL_WHEN_EXHAUSTED.STOP,
-    }),
-    { message: /open, unexpired funded channel/ },
-  );
+  await setBuyerWhenExhausted(fixture.environment, {
+    mode: CHANNEL_WHEN_EXHAUSTED.STOP,
+  });
   const before = await readBuyerConfig<ReturnType<typeof buildBuyerInit>>(
     fixture.path,
   );

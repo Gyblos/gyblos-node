@@ -201,7 +201,6 @@ void test('the Desktop worker setting boundary rejects malformed mode payloads',
     {
       whenExhausted: 'continue',
       continueBudgetAtomic: '5000000',
-      channelId: null,
     },
   );
 });

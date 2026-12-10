@@ -1100,15 +1100,15 @@ deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
 (omitted for none), `[channels]` accepts `automatic`, `total_deposit_usdc`,
-`when_exhausted`, `continue_budget_usdc` and `channel_id`, a seller accepts
-`manual_trust` and a signed `withdrawal`, `[discovery]` accepts `base_url`,
-`open` and `paid_auto`, `[identity]` accepts `reuse_ms`, `[[models]]` accepts
-`aliases` and `max_tokens`, and the file accepts an optional `promo_code`. Root
-keys come before the first table, so `pinned_node_id`, `quote_window_ms`,
-`failover` and `promo_code` stay above `[request]`. `when_exhausted` is
-`"continue"` with `continue_budget_usdc` (automatic same-seller replacement up
-to that lifetime total), `"ask"` alone (one owner confirmation per replacement),
-or `"stop"` with `channel_id` (only that existing channel). An omitted key means
+`when_exhausted` and `continue_budget_usdc`, a seller accepts `manual_trust` and
+a signed `withdrawal`, `[discovery]` accepts `base_url`, `open` and `paid_auto`,
+`[identity]` accepts `reuse_ms`, `[[models]]` accepts `aliases` and
+`max_tokens`, and the file accepts an optional `promo_code`. Root keys come
+before the first table, so `pinned_node_id`, `quote_window_ms`, `failover` and
+`promo_code` stay above `[request]`. `when_exhausted` is `"continue"` with
+`continue_budget_usdc` (automatic same-seller replacement up to that lifetime
+total), `"ask"` alone (one owner confirmation per replacement), or `"stop"`
+alone (only channels already open; no new deposit). An omitted key means
 `"continue"` with a 5 USDC limit when the file is read, without rewriting the
 file. `routing` optionally configures busy-seller handling.
 

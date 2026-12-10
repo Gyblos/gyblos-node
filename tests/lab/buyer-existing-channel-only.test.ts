@@ -48,7 +48,7 @@ async function strictChannel(t: TestContext) {
       ),
     ),
   );
-  assert.equal(saved.session?.fundedChannelId, channelId);
+  assert.equal(saved.session?.whenExhausted, CHANNEL_WHEN_EXHAUSTED.STOP);
   await host.restartBuyer();
   const deposits = () =>
     host.finance.calls.filter((call) => call === 'deposit').length;

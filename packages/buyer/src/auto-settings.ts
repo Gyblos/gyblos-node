@@ -137,27 +137,6 @@ async function withChannelTerms(
   return next;
 }
 
-async function storedOpenChannel(environment: HomeEnvironment) {
-  const stored = await inspectBatchSession(
-    batchSessionPathsIn(environment, P2P_ROLES.BUYER),
-  ).catch(() => undefined);
-  if (
-    !stored ||
-    stored.notCreated ||
-    stored.openingReturned ||
-    stored.openingPending ||
-    stored.pending ||
-    stored.recoverable ||
-    stored.snapshot.state !== SESSION_STATES.OPEN ||
-    !stored.snapshot.channelId ||
-    Date.now() >= stored.terms.expiresAt
-  )
-    throw new AutoSettingsError(
-      'Existing-channel-only mode needs an open, unexpired funded channel.',
-    );
-  return stored.snapshot.channelId;
-}
-
 export type BuyerWhenExhaustedSetting =
   | { mode: typeof CHANNEL_WHEN_EXHAUSTED.CONTINUE; budgetAtomic: string }
   | { mode: typeof CHANNEL_WHEN_EXHAUSTED.ASK }
@@ -166,7 +145,6 @@ export type BuyerWhenExhaustedSetting =
 async function withWhenExhausted(
   value: unknown,
   setting: BuyerWhenExhaustedSetting,
-  environment: HomeEnvironment,
 ) {
   const config = parseBuyerSelectionConfig(value);
   if (!config.session)
@@ -189,12 +167,9 @@ async function withWhenExhausted(
   const raw = record(value);
   const session = record(raw.session);
   delete session.renewalBudgetAtomic;
-  delete session.fundedChannelId;
   session.whenExhausted = setting.mode;
   if (setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE)
     session.renewalBudgetAtomic = setting.budgetAtomic;
-  if (setting.mode === CHANNEL_WHEN_EXHAUSTED.STOP)
-    session.fundedChannelId = await storedOpenChannel(environment);
   const next = { ...raw, session };
   parseBuyerSelectionConfig(next);
   return next;
@@ -228,7 +203,7 @@ export function setBuyerWhenExhausted(
   setting: BuyerWhenExhaustedSetting,
 ) {
   return updateStoppedBuyer(environment, (raw) =>
-    withWhenExhausted(raw, setting, environment),
+    withWhenExhausted(raw, setting),
   );
 }
 

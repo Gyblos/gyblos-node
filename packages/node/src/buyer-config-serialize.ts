@@ -50,9 +50,8 @@ function channelsFromInternal(value: unknown): Table {
   } else if (row.renewalBudgetAtomic !== undefined) {
     out.when_exhausted = CHANNEL_WHEN_EXHAUSTED.CONTINUE;
     out.continue_budget_usdc = usdcOut(row.renewalBudgetAtomic);
-  } else if (row.fundedChannelId !== undefined) {
+  } else if (row.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP) {
     out.when_exhausted = CHANNEL_WHEN_EXHAUSTED.STOP;
-    out.channel_id = row.fundedChannelId;
   }
   if (row.totalDepositAtomic !== undefined)
     out.total_deposit_usdc = usdcOut(row.totalDepositAtomic);

@@ -10,10 +10,12 @@ import {
 } from '@gyblos/node/buyer-config-file';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import {
+  BuyerConfigTomlError,
   parseBuyerConfigToml,
   record,
   withExhaustedChannelPolicy,
 } from '@gyblos/node/buyer-config-toml';
+import { BUYER_CONFIG_TOML_CODES } from '@gyblos/node/buyer-init-constants';
 import { assertRoleHome } from '@gyblos/node/home';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -25,6 +27,15 @@ import {
 } from './selection-config';
 
 export { buyerConfigPaths, writeBuyerConfigDocument };
+
+function refuseConfig(error: unknown): never {
+  throw new BuyerSelectionError(
+    error instanceof BuyerConfigTomlError &&
+      error.code === BUYER_CONFIG_TOML_CODES.CHANNEL_ID_RETIRED
+      ? BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED
+      : BUYER_SELECTION_CODES.INVALID,
+  );
+}
 
 export interface BuyerConfigReadOptions {
   repairLegacy?: (value: unknown) => unknown;
@@ -96,14 +107,12 @@ async function migrateBuyerConfig(
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   });
   if (legacy === undefined)
-    return readBuyerConfigFile(environment).catch(() => {
-      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-    });
+    return readBuyerConfigFile(environment).catch(refuseConfig);
   let value: unknown;
   try {
     value = legacyChannelPolicy(JSON.parse(legacy));
-  } catch {
-    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+  } catch (error) {
+    refuseConfig(error);
   }
   const repaired = options.repairLegacy ? options.repairLegacy(value) : value;
   const expected = parseBuyerSelectionConfig(repaired);
@@ -120,16 +129,12 @@ async function migrateBuyerConfig(
       exclusive: true,
     });
   } catch {
-    const existing = await readBuyerConfigFile(environment).catch(() => {
-      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-    });
+    const existing = await readBuyerConfigFile(environment).catch(refuseConfig);
     if (!existing) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
     await retireLegacyConfig(paths.legacy, paths.migrated);
     return existing;
   }
-  const written = await readBuyerConfigFile(environment).catch(() => {
-    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  });
+  const written = await readBuyerConfigFile(environment).catch(refuseConfig);
   if (!written) throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
   await retireLegacyConfig(paths.legacy, paths.migrated);
   return written;
@@ -139,9 +144,7 @@ export async function readBuyerConfigDocument(
   environment: HomeEnvironment,
   options: BuyerConfigReadOptions = {},
 ): Promise<ConfigDocument | undefined> {
-  const current = await readBuyerConfigFile(environment).catch(() => {
-    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
-  });
+  const current = await readBuyerConfigFile(environment).catch(refuseConfig);
   if (current) return current;
   return migrateBuyerConfig(environment, options);
 }

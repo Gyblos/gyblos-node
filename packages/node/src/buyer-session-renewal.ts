@@ -37,6 +37,7 @@ import { checkWalletBalance } from './buyer-wallet-check';
 import { getBackend } from './session-backend';
 import {
   newSessionTerms,
+  opensNoChannel,
   replacementConfigured,
   replacementNeedsConsent,
   replacementSpendingAuthority,
@@ -147,7 +148,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (!known && snapshot.channelId)
     await options.checkReusableChannel?.(quote, signal);
   const retired = known || retiredChannel(options, opened);
-  if (options.policy.fundedChannelId)
+  if (opensNoChannel(options.policy))
     throw new UnsentSellerChoiceError(
       SESSION_CODES.REPLACEMENT_REQUIRED,
       quote.offer.nodeId,

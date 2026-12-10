@@ -112,7 +112,8 @@ async function selectionConfig() {
     if (
       error instanceof BuyerSelectionError &&
       (error.code === BUYER_SELECTION_CODES.SESSION_REQUIRED ||
-        error.code === BUYER_SELECTION_CODES.DEPOSIT_MINIMUM)
+        error.code === BUYER_SELECTION_CODES.DEPOSIT_MINIMUM ||
+        error.code === BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED)
     )
       return refuse(error.code);
     return refuse(FREE_BUYER_STARTUP.SELECTION_INVALID);

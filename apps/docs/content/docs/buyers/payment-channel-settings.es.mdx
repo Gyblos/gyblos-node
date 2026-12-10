@@ -29,7 +29,7 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` con `channel_id`. Cuando falta la clave, el comprador la trata como `"continue"` con un límite de 5 USDC sin reescribir el archivo. Los montos son cadenas
+`when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` solo. Cuando falta la clave, el comprador la trata como `"continue"` con un límite de 5 USDC sin reescribir el archivo. Los montos son cadenas
 decimales en USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
@@ -89,9 +89,9 @@ gyblos buyer when-exhausted stop
 
 `ask` escribe solo `when_exhausted = "ask"`. Un reemplazo necesario se detiene antes de cualquier depósito o respuesta con un rechazo tipado de "confirmar reemplazo". En la app de escritorio el turno ofrece **Open a channel**: confirma el depósito en el diálogo y la app vuelve a enviar la pregunta, con permiso para abrir exactamente un canal nuevo con el mismo vendedor. **Cancel** no abre nada. La línea de comandos no tiene paso de confirmación, así que ahí `ask` rechaza todo reemplazo: ejecuta `gyblos buyer when-exhausted continue <total USDC>` para permitir más depósitos. Las claves API entregadas a herramientas de código no pueden confirmar. Con `ask`, un cambio a otro vendedor que apruebas puede gastar como máximo un depósito en total, contando los cobros anteriores.
 
-`stop` escribe `when_exhausted = "stop"` y `channel_id` del canal abierto actual. Tus herramientas usan solo ese canal, incluso tras reiniciar. Cuando se agota, se liquida o vence, las peticiones de pago fallan antes de cualquier depósito o respuesta nueva, aunque sea el mismo vendedor. En la app de escritorio el turno lo indica y ofrece **Change setting**.
+`stop` escribe solo `when_exhausted = "stop"`. Tus herramientas usan solo los canales que ya están abiertos, incluso tras reiniciar, y no se abre ningún canal nuevo. Cuando un canal se agota, se liquida o vence, las peticiones de pago a ese vendedor fallan antes de cualquier depósito o respuesta nueva. Un `config.toml` de una versión anterior que aún tenga `channel_id` se rechaza al iniciar con un mensaje para quitar esa línea. En la app de escritorio el turno lo indica y ofrece **Change setting**.
 
-Cambiar a `ask` o `continue` quita cualquier restricción de canal guardada. Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Estos modos necesitan un comprador de un solo canal, sin un total compartido entre vendedores.
+Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Estos modos necesitan un comprador de un solo canal, sin un total compartido entre vendedores.
 
 ## Relacionado
 

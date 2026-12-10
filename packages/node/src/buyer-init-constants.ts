@@ -2,6 +2,7 @@
 export const BUYER_SELECTION_FILE = { maxBytes: 65_536 } as const;
 export const BUYER_CONFIG_TOML_CODES = {
   INVALID: 'INVALID_BUYER_CONFIG_TOML',
+  CHANNEL_ID_RETIRED: 'BUYER_CONFIG_CHANNEL_ID_RETIRED',
 } as const;
 export const BUYER_CONFIG_VERSION = 1;
 export const CHANNEL_WHEN_EXHAUSTED = {

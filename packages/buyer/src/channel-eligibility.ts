@@ -9,6 +9,7 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { bounded } from '@gyblos/node/buyer-operation';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import {
+  opensNoChannel,
   remainingDepositAuthority,
   replacementNeedsConsent,
   type BuyerSessionPolicy,
@@ -93,7 +94,6 @@ interface Selection {
     BuyerSessionPolicy,
     | 'depositAtomic'
     | 'renewalBudgetAtomic'
-    | 'fundedChannelId'
     | 'automaticChannels'
     | 'whenExhausted'
   >;
@@ -127,7 +127,7 @@ function missingChannel(
     replacementNeedsConsent(selection.renewalPolicy) &&
     !selection.replacementConfirmed;
   return unavailable(
-    selection.renewalPolicy?.fundedChannelId ||
+    (selection.renewalPolicy && opensNoChannel(selection.renewalPolicy)) ||
       selection.renewalPolicy?.automaticChannels === false ||
       staged
       ? SESSION_CODES.REPLACEMENT_REQUIRED
@@ -139,23 +139,6 @@ function switchingChannel(stored: BatchStoredSession, selection: Selection) {
     return unavailable(SESSION_CODES.CLOSED);
   return unavailable(
     selection.replacementAuthorized ? null : SESSION_CODES.REPLACEMENT_REQUIRED,
-  );
-}
-function outsideFundedChannel(
-  stored: BatchStoredSession,
-  selection: Selection,
-): PaidChannelEligibility | undefined {
-  const funded = selection.renewalPolicy?.fundedChannelId;
-  if (
-    !funded ||
-    (stored.terms.sellerNodeId === selection.nodeId &&
-      stored.snapshot.channelId === funded)
-  )
-    return undefined;
-  return unavailable(
-    stored.openingPending
-      ? SESSION_CODES.STATUS_UNKNOWN
-      : SESSION_CODES.REPLACEMENT_REQUIRED,
   );
 }
 function blocksPoolRequest(
@@ -278,7 +261,7 @@ function unopened(
     retiredSeller(stored, selection.nodeId)
   )
     return unavailable(SESSION_CODES.CLOSED);
-  if (selection.renewalPolicy?.fundedChannelId)
+  if (selection.renewalPolicy && opensNoChannel(selection.renewalPolicy))
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
   if (switching) return unavailable(null);
   return selection.renewalPolicy
@@ -354,8 +337,12 @@ export async function paidChannelEligibility(
     if (now() >= terms.expiresAt) return unavailable(SESSION_CODES.EXPIRED);
     if (!snapshot.channelId || (stored.openingPending && switching))
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
-    const pinned = outsideFundedChannel(stored, selection);
-    if (pinned) return pinned;
+    if (
+      switching &&
+      selection.renewalPolicy &&
+      opensNoChannel(selection.renewalPolicy)
+    )
+      return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
     const current = await bounded(
       observe(paths, terms, snapshot.channelId, signal),
       signal,

@@ -54,6 +54,7 @@ import { getBackend, type BuyerSessionBackend } from './session-backend';
 import {
   checkChannelAuthority,
   newSessionTerms,
+  opensNoChannel,
   parseBuyerSessionPolicy,
   replacementConfigured,
   replacementSpendingAuthority,
@@ -122,7 +123,7 @@ async function openCurrent<Remote extends BatchDestination>(
 ): Promise<Current<Remote>> {
   const options = state.options;
   const stored = await bounded(options.inspect(), signal);
-  checkFundedChannel(options.policy.fundedChannelId, stored, quote);
+  checkFundedChannel(opensNoChannel(options.policy), stored, quote);
   if (stored?.notCreated || stored?.openingReturned) {
     if (!quote) return sessionFail(SESSION_CODES.CLOSED);
     return replaceReturned(state, quote, stored, signal, start, extended, () =>

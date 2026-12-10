@@ -57,7 +57,6 @@ export async function channelSettingsJson(environment: HomeEnvironment) {
     return JSON.stringify({
       whenExhausted: session.whenExhausted ?? null,
       continueBudgetAtomic: session.renewalBudgetAtomic ?? null,
-      channelId: session.fundedChannelId ?? null,
     });
   } catch {
     return undefined;

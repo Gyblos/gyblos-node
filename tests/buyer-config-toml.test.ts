@@ -95,10 +95,9 @@ void test('one-time migration converts every legacy field, renames the old file 
       {
         depositAtomic: base.session.depositAtomic,
         lifetimeMs: base.session.lifetimeMs,
-        fundedChannelId: owner,
         whenExhausted: 'stop',
       },
-      ['when_exhausted = "stop"', `channel_id = "${owner}"`],
+      ['when_exhausted = "stop"'],
     ],
     [
       'neither',
