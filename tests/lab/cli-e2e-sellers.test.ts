@@ -47,19 +47,14 @@ void test(
 );
 
 void test(
-  'with a shared total, each seller gets its own deposit and later requests reuse an open channel',
+  'with the default continue limit, each seller gets its own deposit and later requests reuse an open channel',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
     try {
       const first = await host.seller();
       const second = await host.seller();
-      const buyer = await host.buyer([first, second], (config) => {
-        const { renewalBudgetAtomic, whenExhausted, ...session } =
-          config.session!;
-        assert.ok(renewalBudgetAtomic && whenExhausted);
-        config.session = { ...session, totalDepositAtomic: '2000000' };
-      });
+      const buyer = await host.buyer([first, second]);
       const funded = await buyer.balance();
       for (const seller of [first, second]) {
         await buyer.start(['--seller', seller.role.nodeId]);
