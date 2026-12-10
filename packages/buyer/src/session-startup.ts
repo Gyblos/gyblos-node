@@ -17,11 +17,7 @@ import {
 } from './session-requirements';
 import * as retiring from './session-retirement';
 import { routeScope, sessionRouter } from './session-routing';
-import {
-  executeSingleRoute,
-  sessionPorts,
-  sessionSelection,
-} from './session-startup-ports';
+import { sessionPorts, sessionSelection } from './session-startup-ports';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
@@ -69,18 +65,9 @@ function sessionExecutor(
       long,
       select,
     });
-    const routed = await (
-      !model?.sellerChoice
-        ? router.execute(ports, signal, routeScope(request))
-        : executeSingleRoute(
-            ports,
-            context.dependencies,
-            manager.unresolved,
-            request,
-            config.pinnedNodeId,
-            signal,
-          )
-    ).catch(long.fail((error) => retries.selectionError(error, unfit)));
+    const routed = await router
+      .execute(ports, signal, routeScope(request))
+      .catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
   };
 }

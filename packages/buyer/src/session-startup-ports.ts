@@ -153,32 +153,6 @@ export function sessionSelection(
   };
 }
 
-export function executeSingleRoute(
-  ports: BuyerRoutePorts<ChatResult>,
-  dependencies: Context['dependencies'],
-  unresolved: ReturnType<typeof makeManager>['unresolved'],
-  request: Context['prepared']['config']['request'],
-  pinnedNodeId: string | undefined,
-  signal: AbortSignal,
-) {
-  return executeBuyerQuote(
-    {
-      ...ports,
-      free: (winner, current) => ports.free(winner, current),
-      paid: (winner, current, progress) =>
-        ports.paid(winner, current, progress, progress),
-      enter: dependencies.enter ?? (() => () => {}),
-      unresolved,
-      select: (excluded, current) =>
-        ports.select(excluded, current, {
-          pinnedNodeId,
-          priceCeilings: request.priceCeilings,
-        }),
-    },
-    signal,
-  );
-}
-
 type PaidManager = Pick<
   ReturnType<typeof makeManager>,
   'preflight' | 'checkChannel' | 'execute'
