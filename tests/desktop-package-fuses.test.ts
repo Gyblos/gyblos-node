@@ -69,7 +69,7 @@ void test(
       });
       assert.deepEqual(
         JSON.parse(await readFile(fixture.packagerOptions, 'utf8')),
-        { asar: { unpack: '**/node_modules/@number0/**' } },
+        { asar: { unpack: '**/node_modules/@number0/**/*.node' } },
       );
     } finally {
       await rm(root, { recursive: true, force: true });

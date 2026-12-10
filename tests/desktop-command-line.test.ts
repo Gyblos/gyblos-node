@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   DESKTOP_SWITCHES,
   refusalMessage,
+  refusedSwitch,
   unexpectedSwitch,
 } from '@gyblos/desktop/command-line';
 
@@ -31,6 +32,23 @@ void test('Chromium single-hyphen switch aliases are refused too', () => {
   );
 });
 
+void test('whitespace-padded switches and Windows slash switches are refused', () => {
+  assert.equal(
+    unexpectedSwitch([' --remote-debugging-port=9561']),
+    '--remote-debugging-port=9561',
+  );
+  assert.equal(unexpectedSwitch(['\t--inspect=9333']), '--inspect=9333');
+  assert.equal(
+    unexpectedSwitch(['/remote-debugging-port=9222'], 'win32'),
+    '/remote-debugging-port=9222',
+  );
+  assert.equal(unexpectedSwitch(['/opt/Gyblos/gyblos-desktop'], 'linux'), null);
+  assert.equal(
+    unexpectedSwitch(['C:\\Gyblos\\gyblos-desktop.exe'], 'win32'),
+    null,
+  );
+});
+
 void test('the switches the app itself uses are accepted', () => {
   for (const allowed of DESKTOP_SWITCHES)
     assert.equal(unexpectedSwitch([allowed]), null);
@@ -53,6 +71,12 @@ void test('bare separators and positional arguments are accepted, since the laun
     null,
   );
   assert.equal(unexpectedSwitch(['/opt/Gyblos/gyblos-desktop', '-']), null);
+});
+
+void test('development builds pass switches through and packaged builds refuse them', () => {
+  assert.equal(refusedSwitch(['--inspect=9333'], false), null);
+  assert.equal(refusedSwitch(['--inspect=9333'], true), '--inspect=9333');
+  assert.equal(refusedSwitch(['--smoke'], true), null);
 });
 
 void test('the refusal names the switch, what it accepts, and never echoes control characters', () => {

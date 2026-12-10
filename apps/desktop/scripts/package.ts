@@ -112,7 +112,7 @@ async function packageApp() {
     ...(target.platform !== 'linux'
       ? { icon: resolve('resources/gyblos') }
       : {}),
-    asar: { unpack: '**/node_modules/@number0/**' },
+    asar: { unpack: '**/node_modules/@number0/**/*.node' },
     overwrite: true,
     prune: false,
   });

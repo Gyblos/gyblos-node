@@ -635,10 +635,11 @@ pnpm desktop:package -- --target win32-x64
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).
-- The packaged app is one ASAR archive; only the pinned Iroh binding
-  (`**/node_modules/@number0/**`) is unpacked beside it, because a native module
-  cannot be loaded from inside the archive. The renderer, preload and workers
-  are read from the archive.
+- The packaged app is one ASAR archive; only the pinned Iroh native module
+  (`**/node_modules/@number0/**/*.node`) is unpacked beside it, because a native
+  module cannot be loaded from inside the archive. Its JavaScript loader and the
+  renderer, preload and workers stay inside the archive, where the integrity
+  fuse covers them.
 - Packaging flips Electron's fuses on the packaged binary, so it cannot run as
   Node (`RunAsNode`, `EnableNodeOptionsEnvironmentVariable`,
   `EnableNodeCliInspectArguments` off), loads only `app.asar`
@@ -648,10 +649,16 @@ pnpm desktop:package -- --target win32-x64
   digest is written by the packager on macOS and Windows; Electron does not
   enforce it on Linux.
 - The packaged executable accepts `--smoke` and needs no installed Node or
-  workspace links. Any other `--switch`, such as `--remote-debugging-port` or
-  `--inspect`, is refused with a message naming it before a window opens. A
-  local user who can start the binary with arguments is already the same user,
-  so this is defence in depth, not a privilege boundary.
+  workspace links. In a packaged build any other switch, such as
+  `--remote-debugging-port`, `--inspect` or `--no-sandbox`, is refused with a
+  message naming it before a window opens. That includes Chromium's
+  single-hyphen spellings, and on Windows its `/switch` form; whitespace around
+  an argument is trimmed the way Chromium trims it. Run from a checkout
+  (`pnpm desktop:start`) the app still passes switches through for development.
+  A local user who can start the binary with arguments is already the same user,
+  so this is defence in depth, not a privilege boundary. A Linux launch that
+  needs Electron's sandbox disabled should install the `.deb`, which makes
+  `chrome-sandbox` setuid root, rather than pass `--no-sandbox`.
 
 `.github/workflows/desktop-packages.yml` runs by hand, on pull requests that
 change `apps/desktop/scripts/` or the workflow, and from
