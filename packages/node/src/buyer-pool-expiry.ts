@@ -33,6 +33,12 @@ interface ExpiryPorts {
   operationMs: number;
 }
 
+type ExpiryCatalog = typeof BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
+interface ExpiryFailure {
+  phase: ExpiryCatalog['phases'][keyof ExpiryCatalog['phases']];
+  code: ExpiryCatalog['codes'][keyof ExpiryCatalog['codes']];
+}
+
 function expiredOpen(entry: BatchPoolEntry, now: number) {
   const stored = entry.stored;
   return (
@@ -56,6 +62,11 @@ async function returnOne(
   signal: AbortSignal,
 ) {
   const id = entry.terms.sellerNodeId;
+  const { phases, codes } = BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
+  let failure: ExpiryFailure = {
+    phase: phases.RECONCILE,
+    code: codes.RECONCILE_FAILED,
+  };
   let lease: ReturnType<ExpiryPorts['admission']['enter']>;
   try {
     lease = ports.admission.enter(id, '');
@@ -84,6 +95,7 @@ async function returnOne(
         current.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs
     )
       return;
+    failure = { phase: phases.WITHDRAW, code: codes.WITHDRAW_FAILED };
     const cached = ports.managers.get(id);
     ports.managers.delete(id);
     await cached?.close();
@@ -97,17 +109,15 @@ async function returnOne(
     if (result?.settlement)
       await ports.admission.serial(() => ports.resolve(id));
   } catch {
-    const { component, operation, phase, code } =
-      BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
     createDiagnostics({
-      component,
-      operation,
-      phases: [phase],
-      codes: [code],
+      component: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.component,
+      operation: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.operation,
+      phases: Object.values(phases),
+      codes: Object.values(codes),
       sink: ports.options.diagnostics,
     })
       .start()
-      .report({ phase, code });
+      .report(failure);
   } finally {
     ports.admission.leave(id, lease);
   }
