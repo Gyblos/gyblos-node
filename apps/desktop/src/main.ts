@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -20,6 +20,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
+import { refusalMessage, refusedSwitch } from './command-line';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
 import { registerInstallLocation } from './install-location-host';
 import { networkFailure } from './network/diagnostics';
@@ -304,8 +305,19 @@ async function prepareRenderer(root: string) {
   });
 }
 
-async function main() {
+function bootstrapDesktop() {
+  const refused = refusedSwitch(process.argv.slice(1), app.isPackaged);
+  if (refused) {
+    writeSync(2, `${refusalMessage(refused)}\n`);
+    app.exit(1);
+    return false;
+  }
   registerRendererScheme();
+  return true;
+}
+
+async function main() {
+  if (!bootstrapDesktop()) return;
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
   app.setName(WALLET.APP_NAME);
