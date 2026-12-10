@@ -21,7 +21,9 @@ export function StatusBalance({
   onPayments(): void;
   notify(message: string): void;
 }) {
-  const observed = useBuyerFunding(payer, undefined, !!payer);
+  const observed = useBuyerFunding(payer, undefined, !!payer, {
+    followRefresh: true,
+  });
   const [refreshing, setRefreshing] = useState(false);
   const busy = useRef(false);
   const label = statusBalanceLabel(observed.funding, observed.loading);

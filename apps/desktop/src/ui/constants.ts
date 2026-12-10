@@ -354,3 +354,16 @@ export const ONBOARDING_STAGE = {
   UNAVAILABLE: 'unavailable',
   OPEN: 'open',
 } as const;
+
+export const PAID_MODELS_STATUS = {
+  UNAVAILABLE: 'unavailable',
+  EXTERNAL: 'external',
+  NO_DISCOVERY: 'no-discovery',
+  SESSION: 'session',
+  EDITABLE: 'editable',
+} as const;
+export const PAID_MODELS_DEFAULT = {
+  PER_ANSWER: '0.01',
+  INPUT: '0.50',
+  OUTPUT: '2.00',
+} as const;
