@@ -182,7 +182,9 @@ export async function checkChannelCount(
 ) {
   const live = (await pool.list()).filter(
     (entry) =>
-      !batchSessionTerminal(entry.stored) && !entry.stored?.openingReturned,
+      !batchSessionTerminal(entry.stored) &&
+      !(entry.stored?.empty && entry.requestId === null && !entry.uncertain) &&
+      !entry.stored?.openingReturned,
   );
   if (live.some((entry) => entry.terms.sellerNodeId === nodeId)) return;
   if (live.length >= (policy.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels))

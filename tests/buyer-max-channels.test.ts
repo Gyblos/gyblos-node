@@ -138,3 +138,38 @@ void test('a max_channels refusal is an unsent limit that names the setting', ()
   assert.equal(view?.status, HTTP_STATUS.serviceUnavailable);
   assert.match(String(view?.detail), /max_channels/);
 });
+
+void test('an opening that failed before any deposit does not count toward max_channels', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  let failing = true;
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: POLICY,
+    pool: async () => {
+      const pool = await f.options.pool();
+      return {
+        ...pool,
+        backend: async (id) => {
+          const backend = await pool.backend(id);
+          return {
+            ...backend,
+            create: async (terms) => {
+              if (failing) throw new Error('synthetic create failure');
+              return backend.create(terms);
+            },
+          };
+        },
+      };
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await assert.rejects(
+    buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal),
+  );
+  failing = false;
+  assert.equal((await inspectBatchPool(f.paths)).length, 1);
+  await buyer.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
+  assert.deepEqual(f.b.calls, ['deposit']);
+});
