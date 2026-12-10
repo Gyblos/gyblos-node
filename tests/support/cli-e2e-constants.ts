@@ -1,0 +1,19 @@
+export const CLI_E2E_ENV = {
+  addresses: 'CLI_E2E_ADDRESSES_FILE',
+  buyerPort: 'CLI_E2E_BUYER_PORT',
+  terminal: 'CLI_E2E_TERMINAL',
+} as const;
+
+export const CLI_E2E = {
+  externalBlocked: 'cli-e2e: external fetch blocked',
+  stepMs: 60_000,
+  hostMs: 300_000,
+  caseMs: 180_000,
+  readyMs: 60_000,
+  pollMs: 50,
+  killMs: 10_000,
+  outputBytes: 1_048_576,
+  buyerTokens: 10_000_000n,
+  sellerLamports: 200_000_000n,
+  buyerLamports: 50_000_000n,
+} as const;

@@ -21,14 +21,21 @@ until then they are unsigned.
 | Models   | Searchable model list with a network check against the discovery index                           |
 | Plugins  | Web tools; unavailable services show as unavailable                                              |
 | API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
-| Usage    | Chat and agent usage history                                                                     |
+| Usage    | Chat and agent usage history; pick 24h, 7d, 30d or All                                           |
 | Billing  | Overview and wallet access, payment history and spending limits                                  |
 | Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 
 The status bar shows **Update to** when the latest GitHub release is newer than
-the app and includes a build for this platform. Open the notice, then choose
-**Open download page** to view the release on GitHub
-([Network contact](#network-contact)).
+the app and includes a build for this platform. Pressing it opens a small window
+that downloads the update with a progress bar. **Restart app** then installs it
+and reopens Gyblos. The archive must match the release's `.sha256` file, and on
+macOS the new bundle must carry the Developer ID team `4C8PN44PYA` and pass
+Gatekeeper before it replaces `/Applications/Gyblos.app`. Nothing is installed
+without that press. On macOS, Gyblos must run from `/Applications` and that
+folder must be writable by the account; otherwise the window explains the manual
+step. Other platforms open the release page until their in-app install lands
+([Network contact](#network-contact)); see
+[ADR 0008](adr/0008-desktop-in-app-updates.md).
 
 ## Run locally
 
@@ -313,15 +320,16 @@ confirmation.
 
 The renderer has no network access. The host process makes these contacts:
 
-| Destination                                   | When                                                                                                     | How to turn it off                                                     |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `api.github.com` latest release               | At start and at most every 5 minutes, to show the update notice. It never downloads or installs anything | `GYBLOS_UPDATE_CHECK=0`                                                |
-| Discovery index (`/v1/models`, `/v1/sellers`) | Model network checks and exact-ID lookups                                                                |                                                                        |
-| Gyblos relays and sellers                     | While the local buyer runs                                                                               | Stop the buyer                                                         |
-| Metrics collector                             | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does  | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
-| Solana devnet RPC                             | On Testnet: the buyer's payment and identity checks                                                      |                                                                        |
-| Solana mainnet RPC (`MAINNET_RPC_URL`)        | On Mainnet: the buyer's payment and identity checks                                                      |                                                                        |
-| Solana explorer (`explorer.solana.com`)       | Only when you open a payment reference; Testnet links add `?cluster=devnet`                              |                                                                        |
+| Destination                                                                              | When                                                                                                         | How to turn it off                                                     |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `api.github.com` latest release                                                          | At start and at most every 5 minutes, to show the update notice. It downloads nothing                        | `GYBLOS_UPDATE_CHECK=0`                                                |
+| `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com` | Only when you press **Update** on macOS: the release archive and its `.sha256`, and no other redirect target | `GYBLOS_UPDATE_CHECK=0`                                                |
+| Discovery index (`/v1/models`, `/v1/sellers`)                                            | Model network checks and exact-ID lookups                                                                    |                                                                        |
+| Gyblos relays and sellers                                                                | While the local buyer runs                                                                                   | Stop the buyer                                                         |
+| Metrics collector                                                                        | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does      | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
+| Solana devnet RPC                                                                        | On Testnet: the buyer's payment and identity checks                                                          |                                                                        |
+| Solana mainnet RPC (`MAINNET_RPC_URL`)                                                   | On Mainnet: the buyer's payment and identity checks                                                          |                                                                        |
+| Solana explorer (`explorer.solana.com`)                                                  | Only when you open a payment reference; Testnet links add `?cluster=devnet`                                  |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector
 address. See [receipts](receipts.md) and [telemetry](telemetry.md) for what is
@@ -602,13 +610,16 @@ pnpm desktop:package -- --target win32-x64
   the archives, version-less copies and `.sha256` files from the signed app
   without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
 - The `.dmg` holds `Gyblos.app` and an `Applications` shortcut, so a user drags
-  the app there. On macOS, `scripts/sign.ts` builds it at
+  the app there. A packaged copy launched from the image, an App Translocation
+  path or another folder also offers to move itself to `/Applications`
+  (`apps/desktop/src/install-location.ts`); the buyer docs describe that prompt.
+  On macOS, `scripts/sign.ts` builds it at
   `dist/packages/Gyblos-darwin-arm64.dmg` after the app is notarized, signs it
   with the Developer ID, notarizes and staples it, and checks it with
   `codesign`, `spctl --type open` and `stapler`. `--archive-only` releases that
   signed image; without one it builds an unsigned image from the app, and a full
   package run removes any earlier signed image. The `.zip` stays because the
-  app's update check looks for the versioned `.zip` on macOS.
+  in-app update downloads the versioned `.zip` on macOS.
 - With `GYBLOS_MACOS_SIGN_IDENTITY` and the three `GYBLOS_MACOS_NOTARY_*`
   variables, `scripts/sign.ts` signs every binary in the app with that Developer
   ID through `@electron/osx-sign`, with the hardened runtime and
@@ -696,9 +707,9 @@ packages first; its signing jobs then wait for any approval the
 `desktop-signing` environment requires before they sign and notarize. Until it
 finishes, or if it fails, those links fail and running apps show no update
 notice, because the notice needs the latest release to carry the app's build.
-Approve it promptly and re-run it if it fails. There is no automatic updater,
-and until signing is set up Windows SmartScreen and macOS Gatekeeper ask once
-before the first start.
+Approve it promptly and re-run it if it fails. The app installs an update only
+when the buyer presses Update, and until signing is set up Windows SmartScreen
+and macOS Gatekeeper ask once before the first start.
 
 ## Limits
 

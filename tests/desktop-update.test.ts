@@ -91,7 +91,12 @@ void test('desktop finds the newest release for its platform when the release li
   for (const [platform, arch] of targets)
     assert.deepEqual(
       await checkDesktopUpdate('0.1.0-beta.14', platform, arch, read),
-      { current: '0.1.0-beta.14', available: '0.1.0-beta.15' },
+      {
+        current: '0.1.0-beta.14',
+        available: '0.1.0-beta.15',
+        installable: false,
+        archive: null,
+      },
     );
   for (const [version, platform, arch] of [
     ['0.1.0-beta.15', 'darwin', 'arm64'],
@@ -117,7 +122,12 @@ void test('desktop reports newer beta with a matching desktop asset, without fol
       return Response.json(release());
     },
   );
-  assert.deepEqual(result, { current, available: '0.1.0-beta.12' });
+  assert.deepEqual(result, {
+    current,
+    available: '0.1.0-beta.12',
+    installable: false,
+    archive: null,
+  });
   assert.equal(reads, 1);
 });
 void test('desktop ignores older, draft, incomplete and malformed releases but recognizes stable precedence', async () => {

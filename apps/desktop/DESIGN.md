@@ -104,6 +104,8 @@ Windows clipboard formats that keep them out of Clipboard History and Cloud
 Clipboard, and the host clears them after 30 s or when the reveal closes, only
 while the clipboard still holds that secret.
 
+The update download shows the native `progress` element with the `pk-progress` class, a percentage line and no buttons until it is ready. "Restart app" is the only action once the update is verified.
+
 Copy fields place a button labeled Copy beside the input, with a specific
 accessible name. Keep API keys masked. Host-owned API clipboard operations copy
 the current connection without requiring disclosure. Model names stay visible
@@ -169,7 +171,7 @@ path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts.
+Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h · 7d · 30d · All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.

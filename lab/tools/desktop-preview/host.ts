@@ -2,6 +2,7 @@
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { modelArtwork } from '@gyblos/desktop/announced-models';
+import { apiExample } from '@gyblos/desktop/api-example';
 import {
   projectChatArchive,
   type ChatArchiveSave,
@@ -359,6 +360,10 @@ export function createPreviewHost(search: string) {
         await navigator.clipboard.writeText('PREVIEW_ONLY_NOT_A_VALID_API_KEY');
       if (request.action === USDC_API_ACTION.COPY_URL)
         await navigator.clipboard.writeText('http://127.0.0.1:8000/v1');
+      if (request.action === USDC_API_ACTION.COPY_EXAMPLE)
+        await navigator.clipboard.writeText(
+          apiExample({ url: 'http://127.0.0.1:8000/v1', model }),
+        );
       if (request.action === USDC_API_ACTION.WRITE_AGENT) {
         const tool =
           Object.values(AGENT_TOOLS).find((tool) => tool === request.tool) ??

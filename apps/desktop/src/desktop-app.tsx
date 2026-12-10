@@ -130,7 +130,7 @@ export function DesktopApp() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.innerWidth < WORKSPACE_BREAKPOINT.SIDEBAR,
   );
-  const update = useDesktopUpdate();
+  const { update, act: actUpdate } = useDesktopUpdate();
   const version = useDesktopVersion() ?? manifest.version;
   const [updateOpen, setUpdateOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -583,6 +583,7 @@ export function DesktopApp() {
           />
           <UpdateNotice
             update={update}
+            act={actUpdate}
             open={updateOpen}
             setOpen={setUpdateOpen}
           />

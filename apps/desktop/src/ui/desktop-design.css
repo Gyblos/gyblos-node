@@ -1343,6 +1343,28 @@ html .app.desktop-frame .content .ui-table-region td .ui-inline-actions {
   justify-content: flex-end;
   gap: 8px;
 }
+.desktop-frame .wallet-address-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 16px 14px;
+}
+.desktop-frame .wallet-address-row > .ui-icon-tile {
+  visibility: hidden;
+}
+.desktop-frame .wallet-address-row .ui-copy-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.desktop-frame .ui-copy-feedback {
+  display: inline-flex;
+  align-items: center;
+}
+.desktop-frame .ui-copy-feedback svg {
+  margin-right: 4px;
+}
 @container (max-width: 520px) {
   .desktop-frame .preview-method-row {
     grid-template-columns: auto minmax(0, 1fr);

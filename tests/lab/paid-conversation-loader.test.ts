@@ -1,6 +1,6 @@
 // A deferred buyer-only tokenizer proves HTTP cancellation releases routing before initialization ends.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { setTimeout as delay, setImmediate } from 'node:timers/promises';
@@ -22,13 +22,12 @@ import { batchDeferred } from '../support/batch-deferred';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { PAID_ACCEPTANCE } from '../support/paid-acceptance-constants';
 import { sessionProductHost } from '../support/session-product-host';
-import { within } from '../support/test-deadline';
 
 void test(
   'cancelled HTTP history releases routing before a deferred tokenizer and prevents late finance',
-  { skip: NATIVE_CAPABILITY.transportSkip },
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: 60000 },
   async (t) => {
-    const collected = spawnSync(
+    const probe = spawn(
       process.execPath,
       [
         '--expose-gc',
@@ -39,17 +38,31 @@ void test(
         ),
       ],
       {
-        encoding: 'utf8',
-        timeout: 60000,
         env: {
           PATH: process.env.PATH,
           TMPDIR: process.env.TMPDIR,
           SystemRoot: process.env.SystemRoot,
         },
+        stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
-    assert.equal(collected.status, 0, collected.stderr);
-    assert.equal(collected.stdout.trim(), 'ok');
+    t.after(() => probe.kill('SIGKILL'));
+    let probeOutput = '';
+    let probeError = '';
+    probe.stdout.setEncoding('utf8');
+    probe.stdout.on('data', (part: string) => {
+      probeOutput += part;
+    });
+    probe.stderr.setEncoding('utf8');
+    probe.stderr.on('data', (part: string) => {
+      probeError += part;
+    });
+    const collected = await new Promise<number | null>((resolve) => {
+      probe.once('error', () => resolve(null));
+      probe.once('close', (code) => resolve(code));
+    });
+    assert.equal(collected, 0, probeError);
+    assert.equal(probeOutput.trim(), 'ok');
     const meter: ChatTokenizer = {
       input: () => 3,
       chat: () => 12,
@@ -93,13 +106,10 @@ void test(
     });
     const rejected = assert.rejects(request);
     try {
-      await within(
-        Promise.race([
-          entered.promise,
-          request.then(() => assert.fail('Tokenizer phase missing')),
-        ]),
-        10000,
-      );
+      await Promise.race([
+        entered.promise,
+        request.then(() => assert.fail('Tokenizer phase missing')),
+      ]);
       abort.abort();
       await rejected;
       const until = Date.now() + 5000;

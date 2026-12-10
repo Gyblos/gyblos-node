@@ -11,10 +11,12 @@ import {
   DESKTOP,
   DESKTOP_UPDATE,
   DESKTOP_VERSION,
+  INSTALL_LOCATION,
   SECRET_CLIPBOARD,
   STARTUP_PROGRESS,
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
+import { parseInstallPrompt } from './install-location';
 import { parseDesktopNetwork } from './network-model';
 import { DESKTOP_NETWORK } from './network/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
@@ -31,6 +33,7 @@ import { DESKTOP_RECOVERY } from './recovery/constants';
 import { parseStartupProgress } from './startup-progress';
 import { ONBOARDING } from './ui/constants';
 import { onboardingMarker } from './ui/onboarding-state';
+import type { DesktopUpdateAction } from './update-install';
 import {
   parseUsdcApiSecret,
   parseUsdcApiState,
@@ -238,5 +241,14 @@ contextBridge.exposeInMainWorld('desktopWallet', {
 });
 
 contextBridge.exposeInMainWorld('desktopUpdate', {
-  run: (action: unknown) => ipcRenderer.invoke(DESKTOP_UPDATE.CHANNEL, action),
+  run: (action: DesktopUpdateAction) =>
+    ipcRenderer.invoke(DESKTOP_UPDATE.CHANNEL, action),
+});
+contextBridge.exposeInMainWorld('desktopInstall', {
+  prompt: async () =>
+    parseInstallPrompt(
+      await ipcRenderer.invoke(INSTALL_LOCATION.PROMPT_CHANNEL),
+    ),
+  run: async (action: unknown) =>
+    (await ipcRenderer.invoke(INSTALL_LOCATION.RUN_CHANNEL, action)) === true,
 });

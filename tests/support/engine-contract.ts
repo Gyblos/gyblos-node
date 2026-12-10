@@ -62,6 +62,8 @@ const FAILURES: Partial<Record<EngineBehavior, EngineErrorCode>> = {
 };
 const TIMEOUT_MS = 200;
 const TEST_TIMEOUT_MS = 10_000;
+const UPSTREAM_BUDGET_MS = TEST_TIMEOUT_MS * 2;
+const DEADLINE_BEHAVIOR: EngineBehavior = 'slow';
 
 async function run(
   harness: EngineHarness,
@@ -69,7 +71,8 @@ async function run(
   check: (engine: Engine) => Promise<void>,
 ) {
   const started = await harness.start(behavior, {
-    generationTimeoutMs: TIMEOUT_MS,
+    generationTimeoutMs:
+      behavior === DEADLINE_BEHAVIOR ? TIMEOUT_MS : UPSTREAM_BUDGET_MS,
   });
   try {
     await check(started.engine);

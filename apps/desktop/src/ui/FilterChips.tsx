@@ -3,15 +3,17 @@ import type { KeyboardEvent } from 'react';
 export type FilterOption<T extends string> = {
   value: T;
   label: string;
-  count: number;
+  count?: number;
 };
 export function FilterChips<T extends string>({
   label,
   options,
   value,
   onChange,
+  segmented = false,
 }: {
   label: string;
+  segmented?: boolean;
   options: readonly FilterOption<T>[];
   value: T;
   onChange(value: T): void;
@@ -35,7 +37,7 @@ export function FilterChips<T extends string>({
   };
   return (
     <div
-      className="pk-chips"
+      className={segmented ? 'pk-chips pk-chips-segmented' : 'pk-chips'}
       role="radiogroup"
       aria-label={label}
       onKeyDown={move}
@@ -51,7 +53,9 @@ export function FilterChips<T extends string>({
           onClick={() => onChange(option.value)}
         >
           {option.label}
-          <span className="pk-count">{option.count}</span>
+          {option.count !== undefined && (
+            <span className="pk-count">{option.count}</span>
+          )}
         </button>
       ))}
     </div>

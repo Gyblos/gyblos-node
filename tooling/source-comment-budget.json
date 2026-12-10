@@ -65,7 +65,7 @@
   "apps/desktop/src/ui/Applications.tsx": 1,
   "apps/desktop/src/ui/BuyerFunding.tsx": 1,
   "apps/desktop/src/ui/BuyerSidebar.tsx": 1,
-  "apps/desktop/src/ui/Chat.tsx": 2,
+  "apps/desktop/src/ui/Chat.tsx": 1,
   "apps/desktop/src/ui/ChatAnswer.tsx": 2,
   "apps/desktop/src/ui/ChatComposer.tsx": 1,
   "apps/desktop/src/ui/ChatMessageParts.tsx": 1,

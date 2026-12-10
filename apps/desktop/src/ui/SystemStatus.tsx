@@ -10,7 +10,7 @@ import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 
 import { networkStatus } from '../network-view';
 import { LOCAL_NODE_STATE, type LocalNodeState } from '../node-status';
-import type { DesktopUpdate } from '../update-check';
+import type { DesktopUpdateStatus } from '../update-install';
 import { WALLET_STATUS } from '../wallet/model';
 import { LOCAL_NODE_LABELS } from './constants';
 import { useDesktopNetwork } from './DesktopNetworkState';
@@ -54,7 +54,7 @@ export function SystemStatus({
   state: LocalNodeState;
   onRetry(): void;
   onPayments(): void;
-  update: DesktopUpdate | null;
+  update: DesktopUpdateStatus | null;
   onUpdate(): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -205,7 +205,7 @@ function summarizeStatus(
 }
 
 function updateCheck(
-  update: DesktopUpdate | null,
+  update: DesktopUpdateStatus | null,
   open: () => void,
 ): StatusCheck {
   return {

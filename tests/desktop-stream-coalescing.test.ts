@@ -247,7 +247,7 @@ void test('the buyer stream hook follows progress through the coalescer', async 
   assert.match(source, /followStream\(/);
   assert.doesNotMatch(source, /onDelta\(progress\.text\)/);
   assert.match(source, /follow\?\.coalescer\.flush\(\)/);
-  const chat = await readFile('apps/desktop/src/ui/Chat.tsx', 'utf8');
+  const chat = await readFile('apps/desktop/src/ui/useChatStop.ts', 'utf8');
   assert.match(chat, /stopBuyer\(current\.id, id, \(\) => x402\.flush\(id\)\)/);
 });
 void test('only pending answers with text render as streaming', () => {
