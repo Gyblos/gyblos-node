@@ -190,6 +190,19 @@ export async function checkChannelCount(
   if (live.length >= (policy.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels))
     throw new UnsentChannelCountError(nodeId);
 }
+export async function sellerRow(
+  pool: Pick<BatchBuyerPool, 'list'>,
+  nodeId: string,
+  managers: Map<string, { close(): Promise<void> }>,
+) {
+  const row = (await pool.list()).find(
+    (entry) => entry.terms.sellerNodeId === nodeId,
+  );
+  if (row) return row;
+  const cached = managers.get(nodeId);
+  managers.delete(nodeId);
+  await cached?.close();
+}
 export async function countedPool(
   options: { policy: Pick<BuyerSessionPolicy, 'maxChannels'> },
   pool: Promise<BatchBuyerPool>,

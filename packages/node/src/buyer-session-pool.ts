@@ -36,6 +36,7 @@ import {
   countedPool,
   createPoolAdmissions,
   poolChannelBackend,
+  sellerRow,
   type PoolLease,
 } from './buyer-pool-admission';
 import { startExpiryCheck, type ExpiryOptions } from './buyer-pool-expiry';
@@ -162,9 +163,7 @@ function poolTerms<Remote extends BatchDestination>(
     if (await unresolved(state)) return sessionFail(SESSION_CODES.UNVERIFIED);
     signal.throwIfAborted();
     const pool = await catalog(state);
-    const existing = (await pool.list()).find(
-      (entry) => entry.terms.sellerNodeId === quote.offer.nodeId,
-    );
+    const existing = await sellerRow(pool, quote.offer.nodeId, state.managers);
     const stored = existing?.stored;
     const retired =
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;

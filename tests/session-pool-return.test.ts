@@ -3,16 +3,21 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import type { BuyerSessionPolicy } from '@gyblos/node/session-policy';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchPool,
+  type BatchBuyerPool,
+} from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { slotId } from './support/pool-slots';
 
 const POLICY: BuyerSessionPolicy = {
   depositAtomic: '10000',
@@ -127,4 +132,41 @@ void test('paid channel eligibility treats a returned pooled seller as new under
     (await decide(CHANNEL_WHEN_EXHAUSTED.STOP)).blocker,
     SESSION_CODES.CLOSED,
   );
+});
+
+void test('a seller whose freed row is taken again opens a new channel instead of reusing its closed session', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  let pool: BatchBuyerPool | undefined;
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: { ...POLICY, renewalBudgetAtomic: '1000000' },
+    pool: async () => (pool = await f.options.pool()),
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  const [a, b] = f.offers;
+  await buyer.execute(await a!.quote(1), a!.input, signal);
+  await f.a.seller().close();
+  await buyer.reconcile(signal);
+  for (let index = 0; index < BATCH_SESSION_DEFAULTS.maxSessions - 1; index++)
+    await pool!.allocate({ ...f.a.terms, sellerNodeId: slotId(index) });
+  await buyer.execute(await b!.quote(2), b!.input, signal);
+  const freed = await inspectBatchPool(f.paths);
+  assert.equal(
+    freed.some((row) => row.terms.sellerNodeId === f.a.terms.sellerNodeId),
+    false,
+  );
+  await f.b.seller().close();
+  await buyer.reconcile(signal);
+  f.a.time(f.a.now() + 1);
+  await assert.rejects(buyer.execute(await a!.quote(3), a!.input, signal), {
+    code: SESSION_CODES.BINDING,
+  });
+  const row = (await inspectBatchPool(f.paths)).find(
+    (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
+  )!;
+  assert.ok(row.terms.expiresAt > f.a.terms.expiresAt);
+  assert.equal(row.stored?.snapshot.channelId, '');
+  assert.equal(row.uncertain, false);
 });
