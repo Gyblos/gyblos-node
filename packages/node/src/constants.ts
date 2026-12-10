@@ -477,6 +477,13 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
 } as const;
 
+export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'return-expired',
+  phase: 'reconcile',
+  code: 'EXPIRED_CHANNEL_RECONCILE_FAILED',
+} as const;
+
 export const BUYER_KEY_LEDGER_DIAGNOSTICS = {
   component: 'buyer-key-ledger',
   operation: 'persist',

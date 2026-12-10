@@ -39,6 +39,7 @@ import {
   poolChannelBackend,
   type PoolLease,
 } from './buyer-pool-admission';
+import { startExpiryCheck } from './buyer-pool-expiry';
 import { summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
@@ -63,6 +64,7 @@ interface State<Remote extends BatchDestination> {
   admission: ReturnType<typeof createPoolAdmissions>;
   closing?: Promise<void>;
   operationMs: number;
+  expiry?: ReturnType<typeof startExpiryCheck>;
 }
 function catalog<Remote extends BatchDestination>(state: State<Remote>) {
   if (!state.pool) {
@@ -336,6 +338,7 @@ async function run<Remote extends BatchDestination>(
   );
 }
 async function close<Remote extends BatchDestination>(state: State<Remote>) {
+  state.expiry?.stop();
   state.lifetime.abort();
   await state.admission.drain();
   await Promise.allSettled(
@@ -357,7 +360,21 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       BATCH_SESSION_DEFAULTS.operationMs,
     ),
   };
+  const expiry = startExpiryCheck(
+    {
+      inspect: options.inspect,
+      admission: state.admission,
+      host: (entry) => manager(state, entry),
+      resolve: async (id) => (await catalog(state)).resolve(id),
+      now: options.now,
+      operationMs: state.operationMs,
+      diagnostics: options.diagnostics,
+    },
+    state.lifetime.signal,
+  );
+  state.expiry = expiry;
   return {
+    returnExpired: expiry.run,
     busyNodeIds: () => new Set(state.admission.leases.keys()),
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (

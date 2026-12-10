@@ -12,6 +12,7 @@ export const BATCH_SESSION_DEFAULTS = {
   idleMs: 10 * 60 * 1000,
   minSettlementAtomic: '10000',
   pollMs: 15 * 1000,
+  expiredCheckMs: 60 * 1000,
   openingRecheckMs: [0, 1000, 3000],
   operationMs: OPERATION_MS,
   // After this seller sent a deposit, how long it keeps looking for the channel a slow RPC has not
