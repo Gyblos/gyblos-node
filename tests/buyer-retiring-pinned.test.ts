@@ -26,19 +26,31 @@ async function retiringSeller(context: test.TestContext, closingMs: number) {
   const run = await selectionFixture();
   context.after(() => run.wire.close());
   const snapshots = createSnapshotCache();
+  const failures: unknown[] = [];
   const dependencies = {
     ...run.dependencies,
     snapshots,
     snapshotMs: 300,
     connect: async () => run.client,
+    verifyIdentity: async (_seller: unknown, signal?: AbortSignal) => {
+      signal?.throwIfAborted();
+      return true;
+    },
+    onSellerFailure: (failure: unknown) => {
+      failures.push(failure);
+    },
   };
   const nodeId = run.config.sellers[0]!.nodeId;
   assert.equal(
     (await selectVerifiedBuyerQuote(run.config, dependencies)).ok,
     true,
   );
-  snapshots.retire(nodeId, delay(closingMs));
+  const closing = delay(closingMs);
+  snapshots.retire(nodeId, closing);
   return {
+    failures,
+    closing,
+    unpinned: () => selectVerifiedBuyerQuote(run.config, dependencies),
     pinned: () =>
       selectVerifiedBuyerQuote(
         { ...run.config, pinnedNodeId: nodeId },
@@ -55,4 +67,12 @@ void test('a pinned seller whose earlier connection is still closing is selected
 void test('a pinned seller whose earlier connection outlasts the snapshot deadline is still refused', async (context) => {
   const seller = await retiringSeller(context, 2000);
   assert.equal((await seller.pinned()).ok, false);
+});
+
+void test('a pinned seller whose earlier connection outlasts the snapshot deadline is not put in cooldown', async (context) => {
+  const seller = await retiringSeller(context, 600);
+  assert.equal((await seller.pinned()).ok, false);
+  assert.deepEqual(seller.failures, []);
+  await seller.closing;
+  assert.equal((await seller.unpinned()).ok, true);
 });

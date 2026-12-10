@@ -25,6 +25,7 @@ import {
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
+import { settledValues } from './selection-settled';
 import type { LocalSellerStats } from './selection-stats';
 import {
   sellerFailureCode as failureCode,
@@ -101,12 +102,6 @@ export function recordQuote(
     observedWaitMs: prior?.observedWaitMs ?? null,
   });
   return cooldownUntil;
-}
-function settledValues<T>(outcomes: PromiseSettledResult<T>[]) {
-  return outcomes.map((outcome) => {
-    if (outcome.status === 'rejected') throw outcome.reason;
-    return outcome.value;
-  });
 }
 
 // Skip only unpinned cooldowns that outlast the snapshot; recheck expiry afterward.
@@ -310,8 +305,12 @@ async function snapshotBatch(
         }
         const failed = failureReporter(dependencies, seller, signal);
         try {
-          if (pinned)
-            await dependencies.snapshots?.settled(seller.nodeId, deadline);
+          if (
+            pinned &&
+            (await dependencies.snapshots?.settled(seller.nodeId, deadline)) ===
+              false
+          )
+            return undefined;
           const remembered = await beforeSnapshot(
             seller,
             dependencies,
