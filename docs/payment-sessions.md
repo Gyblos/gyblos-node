@@ -183,7 +183,9 @@ pool.
   open; a seller without one, or whose channel runs out, settles, expires or
   can't be verified, refuses requests before any deposit or dispatch. A
   `config.toml` that still names `channel_id` is refused at start with a message
-  to remove it.
+  to remove it. Any buyer settings command (`gyblos buyer when-exhausted`,
+  `max-channels`, `auto` or `code`) and a desktop save of the paid maximum
+  rewrite the file without it.
 
 Changing away from continuation never silently pins an open channel. `"ask"`
 contains no hidden channel restriction, and `"stop"` is written only by an
@@ -292,7 +294,9 @@ its refund credited, a third seller can open.
 A `config.toml` that still sets `total_deposit_usdc` is refused at start with
 `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove that line; an older
 `selection.json` with a shared total is refused the same way instead of being
-migrated.
+migrated. Any buyer settings save (the `gyblos buyer` settings commands, or the
+desktop paid maximum) removes the retired key, or migrates the older file
+without it, and keeps every other setting.
 
 - The normal selector picks the seller. Going A → B → A reuses A's original
   channel and cumulative total, also after a buyer restart.
@@ -759,8 +763,9 @@ downgrade.
 - `total_deposit_usdc` is retired: every buyer keeps a channel per seller and
   routes across sellers, bounded by the wallet balance, the continue limit and
   `max_channels`. A buyer refuses to start while its `config.toml` still sets
-  `total_deposit_usdc`; remove the line (raise `continue_budget_usdc` if the old
-  total was higher) and start it again.
+  `total_deposit_usdc`; remove the line, or run any buyer settings command,
+  which rewrites the file without it (raise `continue_budget_usdc` if the old
+  total was higher), and start it again.
 - The continue limit counts the live amount instead of lifetime spending. The
   catalog and journal formats are unchanged; upgrading only frees room, because
   closed channels whose refund is credited stop counting. After the buyer frees

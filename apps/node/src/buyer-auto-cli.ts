@@ -84,7 +84,9 @@ async function configure(args: string[], mode: SettingsCommand) {
     rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
   try {
-    const document = await readBuyerConfigDocument(process.env);
+    const document = await readBuyerConfigDocument(process.env, {
+      removeRetired: true,
+    });
     if (!document) throw new AutoSettingsError('Missing buyer settings.');
     const next = update(document.value);
     await lock.verify();

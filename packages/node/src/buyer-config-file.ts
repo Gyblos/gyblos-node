@@ -11,6 +11,7 @@ import { serializeBuyerConfigDocument } from './buyer-config-serialize';
 import {
   BuyerConfigTomlError,
   parseBuyerConfigToml,
+  type BuyerConfigParseOptions,
 } from './buyer-config-toml';
 import { BUYER_SELECTION_FILE } from './buyer-init-constants';
 
@@ -60,11 +61,12 @@ export async function readBuyerLegacyConfigText(
 
 export async function readBuyerConfigFile(
   environment: HomeEnvironment,
+  options: BuyerConfigParseOptions = {},
 ): Promise<{ path: string; value: Record<string, unknown> } | undefined> {
   const paths = buyerConfigPaths(environment);
   const text = await readBuyerConfigText(paths.config);
   if (text === undefined) return undefined;
-  return { path: paths.config, value: parseBuyerConfigToml(text) };
+  return { path: paths.config, value: parseBuyerConfigToml(text, options) };
 }
 
 export async function writeBuyerConfigDocument(

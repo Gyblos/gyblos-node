@@ -60,6 +60,10 @@ const CHANNEL_KEYS = [
   'lifetime_ms',
   'withdraw_delay_seconds',
 ] as const;
+const RETIRED_CHANNEL_KEYS = {
+  CHANNEL_ID: 'channel_id',
+  TOTAL_DEPOSIT: 'total_deposit_usdc',
+} as const;
 const SELLER_KEYS = [
   'owner',
   'node_id',
@@ -185,12 +189,16 @@ function channelCount(value: unknown): number {
   return count;
 }
 function channelsToInternal(value: unknown): Table {
-  if (value && typeof value === 'object' && Object.hasOwn(value, 'channel_id'))
+  if (
+    value &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, RETIRED_CHANNEL_KEYS.CHANNEL_ID)
+  )
     throw new BuyerConfigTomlError(BUYER_CONFIG_TOML_CODES.CHANNEL_ID_RETIRED);
   if (
     value &&
     typeof value === 'object' &&
-    Object.hasOwn(value, 'total_deposit_usdc')
+    Object.hasOwn(value, RETIRED_CHANNEL_KEYS.TOTAL_DEPOSIT)
   )
     throw new BuyerConfigTomlError(
       BUYER_CONFIG_TOML_CODES.TOTAL_DEPOSIT_RETIRED,
@@ -215,6 +223,24 @@ function channelsToInternal(value: unknown): Table {
     } else if (row.continue_budget_usdc !== undefined) fail();
   } else if (row.continue_budget_usdc !== undefined) fail();
   return withExhaustedChannelPolicy(session);
+}
+export interface BuyerConfigParseOptions {
+  removeRetired?: boolean;
+}
+function withoutRetiredChannelKeys(document: unknown): unknown {
+  const root = record(document);
+  if (root.channels === undefined) return root;
+  const channels = { ...record(root.channels) };
+  for (const key of Object.values(RETIRED_CHANNEL_KEYS)) delete channels[key];
+  return { ...root, channels };
+}
+export function withoutRetiredSessionFields(session: Table): Table {
+  const {
+    fundedChannelId: _channel,
+    totalDepositAtomic: _total,
+    ...rest
+  } = session;
+  return rest;
 }
 export function withExhaustedChannelPolicy(session: Table): Table {
   if (session.fundedChannelId !== undefined)
@@ -329,7 +355,10 @@ function toInternal(document: unknown): Table {
   };
 }
 
-export function parseBuyerConfigToml(source: string): Table {
+export function parseBuyerConfigToml(
+  source: string,
+  options: BuyerConfigParseOptions = {},
+): Table {
   let document: unknown;
   try {
     document = parse(source, {
@@ -341,5 +370,7 @@ export function parseBuyerConfigToml(source: string): Table {
     if (!(error instanceof TomlError)) throw error;
     fail();
   }
-  return toInternal(document);
+  return toInternal(
+    options.removeRetired ? withoutRetiredChannelKeys(document) : document,
+  );
 }

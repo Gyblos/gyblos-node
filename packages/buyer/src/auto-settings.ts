@@ -179,7 +179,9 @@ function updateStoppedBuyer(
       const { exists } = await checkBuyerInit(environment);
       if (!exists)
         throw new AutoSettingsError('Run `gyblos buyer init` first.');
-      const document = await readBuyerConfigDocument(environment);
+      const document = await readBuyerConfigDocument(environment, {
+        removeRetired: true,
+      });
       if (!document) throw new AutoSettingsError('Missing buyer settings.');
       const next = await update(document.value);
       await lock.verify();

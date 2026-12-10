@@ -1119,8 +1119,9 @@ stay within that limit), `"ask"` alone (one owner confirmation per replacement),
 or `"stop"` alone (only channels already open; no new deposit). An omitted key
 means `"continue"` with a 5 USDC limit when the file is read, without rewriting
 the file. A `[channels]` table that still sets `total_deposit_usdc` or
-`channel_id` is refused at start with a message to remove that line. `routing`
-optionally configures busy-seller handling.
+`channel_id` is refused at start with a message to remove that line; any buyer
+settings command rewrites the file without it. `routing` optionally configures
+busy-seller handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in

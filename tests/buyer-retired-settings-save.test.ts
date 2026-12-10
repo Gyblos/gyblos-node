@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import test, { type TestContext } from 'node:test';
+
+import {
+  setBuyerChannelTerms,
+  setBuyerMaxChannels,
+  setBuyerWhenExhausted,
+} from '@gyblos/buyer/auto-settings';
+import {
+  buyerConfigPaths,
+  loadBuyerSelectionConfig,
+} from '@gyblos/buyer/buyer-config-file';
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
+import { prepareDesktopBuyer } from '@gyblos/buyer/desktop-startup';
+import { setPromoCode } from '@gyblos/buyer/promo-settings';
+import { FILE_MODES } from '@gyblos/config';
+import {
+  buildBuyerInit,
+  initializeBuyer,
+  type BuyerInitAnswers,
+} from '@gyblos/node/buyer-init';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+
+import { readBuyerConfig } from './support/buyer-config';
+import {
+  legacyDocument,
+  legacyHome,
+  promoCode,
+} from './support/buyer-config-fixtures';
+import { answers, home, owner, role } from './support/buyer-init';
+
+type Config = ReturnType<typeof buildBuyerInit>;
+
+const RETIRED = [
+  {
+    key: 'channel_id',
+    line: `channel_id = "${owner}"`,
+    code: BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED,
+  },
+  {
+    key: 'total_deposit_usdc',
+    line: 'total_deposit_usdc = "2"',
+    code: BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED,
+  },
+] as const;
+
+async function retiredHome(
+  t: TestContext,
+  line: string,
+  input: BuyerInitAnswers = { ...answers(), maxUsdc: '0.01' },
+) {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(input, {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  });
+  const clean = await readBuyerConfig<Config>(fixture.path);
+  const text = await readFile(fixture.path, 'utf8');
+  await writeFile(
+    fixture.path,
+    text.replace('lifetime_ms', `${line}\nlifetime_ms`),
+    { mode: FILE_MODES.privateFile },
+  );
+  return { ...fixture, clean };
+}
+
+async function saved(path: string, key: string) {
+  assert.doesNotMatch(await readFile(path, 'utf8'), new RegExp(key));
+  return readBuyerConfig<Config>(path);
+}
+
+for (const retired of RETIRED) {
+  void test(`buyer start still refuses ${retired.key} and every settings save removes it`, async (t) => {
+    const stop = await retiredHome(t, retired.line);
+    await assert.rejects(loadBuyerSelectionConfig(stop.environment), {
+      code: retired.code,
+    });
+    await setBuyerWhenExhausted(stop.environment, {
+      mode: CHANNEL_WHEN_EXHAUSTED.STOP,
+    });
+    const withoutContinuation: Record<string, unknown> = {
+      ...stop.clean.session,
+    };
+    delete withoutContinuation.renewalBudgetAtomic;
+    assert.deepEqual(await saved(stop.path, retired.key), {
+      ...stop.clean,
+      session: {
+        ...withoutContinuation,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+      },
+    });
+    await loadBuyerSelectionConfig(stop.environment);
+
+    const channels = await retiredHome(t, retired.line);
+    await setBuyerMaxChannels(channels.environment, 3);
+    assert.deepEqual(await saved(channels.path, retired.key), {
+      ...channels.clean,
+      session: { ...channels.clean.session, maxChannels: 3 },
+    });
+
+    const terms = await retiredHome(t, retired.line);
+    await setBuyerChannelTerms(terms.environment, {
+      automatic: false,
+      depositAtomic: terms.clean.session.depositAtomic,
+    });
+    assert.deepEqual(await saved(terms.path, retired.key), {
+      ...terms.clean,
+      session: { ...terms.clean.session, automaticChannels: false },
+    });
+
+    const promo = await retiredHome(t, retired.line);
+    await setPromoCode(promo.environment, null);
+    assert.deepEqual(await saved(promo.path, retired.key), promo.clean);
+
+    const desktop = await retiredHome(t, retired.line);
+    await prepareDesktopBuyer(
+      { environment: desktop.environment, prepareRole: async () => role() },
+      '20000',
+    );
+    assert.deepEqual(await saved(desktop.path, retired.key), {
+      ...desktop.clean,
+      request: { ...desktop.clean.request, maxAtomic: '20000' },
+    });
+  });
+
+  void test(`the gyblos buyer settings commands save over ${retired.key}`, async (t) => {
+    const run = (environment: Record<string, string>, ...args: string[]) =>
+      spawnSync(
+        process.execPath,
+        ['--import', 'tsx', 'apps/node/src/bin.ts', 'buyer', ...args],
+        { env: { ...process.env, ...environment }, encoding: 'utf8' },
+      );
+    const exhausted = await retiredHome(t, retired.line);
+    const ask = run(exhausted.environment, 'when-exhausted', 'ask');
+    assert.equal(ask.status, 0, ask.stderr);
+    assert.equal(
+      (await saved(exhausted.path, retired.key)).session.whenExhausted,
+      CHANNEL_WHEN_EXHAUSTED.ASK,
+    );
+    const auto = await retiredHome(t, retired.line, {
+      ...answers(),
+      sellerNodeId: '',
+      sellerOwner: '',
+      maxUsdc: '0.01',
+    });
+    const off = run(auto.environment, 'auto', 'off');
+    assert.equal(off.status, 0, off.stderr);
+    assert.deepEqual(await saved(auto.path, retired.key), auto.clean);
+  });
+}
+
+void test('a settings save migrates an older selection.json without its retired channel fields', async (t) => {
+  const base = buildBuyerInit({ ...answers(), maxUsdc: '0.01' });
+  for (const retired of [
+    { fundedChannelId: owner },
+    { totalDepositAtomic: '2000000' },
+  ]) {
+    const fixture = await legacyHome();
+    t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+    const paths = buyerConfigPaths(fixture.environment);
+    const session = {
+      depositAtomic: base.session.depositAtomic,
+      lifetimeMs: base.session.lifetimeMs,
+    };
+    await writeFile(
+      paths.legacy,
+      JSON.stringify(
+        legacyDocument(base, { ...session, ...retired }, await promoCode()),
+      ),
+      { mode: FILE_MODES.privateFile },
+    );
+    await setBuyerMaxChannels(fixture.environment, 2);
+    const config = await loadBuyerSelectionConfig(fixture.environment);
+    assert.equal(config?.session?.maxChannels, 2);
+    const text = await readFile(paths.config, 'utf8');
+    assert.doesNotMatch(text, /channel_id|total_deposit/);
+  }
+});

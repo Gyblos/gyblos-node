@@ -4,6 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { setBuyerWhenExhausted } from '@gyblos/buyer/auto-settings';
+import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
@@ -105,7 +106,7 @@ void test('when-exhausted stop stores only the mode and continue or ask replace 
   assert.equal(Object.hasOwn(asked.session, 'fundedChannelId'), false);
 });
 
-void test('when-exhausted stop needs no open channel and refuses a config that still sets total_deposit_usdc', async (t) => {
+void test('when-exhausted stop needs no open channel and removes total_deposit_usdc from the config', async (t) => {
   const fixture = await home();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));
   await initializeBuyer(
@@ -120,10 +121,11 @@ void test('when-exhausted stop needs no open channel and refuses a config that s
     fixture.path,
     text.replace('lifetime_ms', 'total_deposit_usdc = "3"\nlifetime_ms'),
   );
-  await assert.rejects(
-    setBuyerWhenExhausted(fixture.environment, {
-      mode: CHANNEL_WHEN_EXHAUSTED.STOP,
-    }),
-    { code: BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED },
-  );
+  await assert.rejects(loadBuyerSelectionConfig(fixture.environment), {
+    code: BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED,
+  });
+  await setBuyerWhenExhausted(fixture.environment, {
+    mode: CHANNEL_WHEN_EXHAUSTED.STOP,
+  });
+  assert.equal(await readFile(fixture.path, 'utf8'), text);
 });
