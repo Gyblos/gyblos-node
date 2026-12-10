@@ -454,6 +454,7 @@ export function DesktopApp() {
           chatRef.current?.openChat(id);
           navigate(UI_VIEW.CHAT);
         }}
+        notify={setToast}
       />
       <div id="app-workspace" className="app-body">
         <PageBody
