@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import {
+  paidChannelEligibility,
+  poolChannelSeller,
+} from '@gyblos/buyer/channel-eligibility';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
@@ -232,4 +235,51 @@ void test('a confirmed seller whose freed row is taken again opens a new channel
   )!;
   assert.ok(row.terms.expiresAt > f.a.terms.expiresAt);
   assert.equal(row.stored?.snapshot.channelId, '');
+});
+
+void test('paid channel eligibility asks before a seller whose freed row would be taken again, and honors the confirmation', async (t) => {
+  const { f } = await freedSeller(t);
+  const environment = { GYBLOS_HOME: join(f.a.root, 'multi') };
+  const decide = async (
+    whenExhausted: BuyerSessionPolicy['whenExhausted'],
+    replacementConfirmed = false,
+  ) =>
+    (
+      await paidChannelEligibility(
+        environment,
+        {
+          payer: f.a.terms.buyer,
+          network: f.a.terms.network,
+          mint: f.a.terms.mint,
+          nodeId: f.a.terms.sellerNodeId,
+          owner: f.a.terms.owner,
+          maxAtomic: '100',
+          replacementConfirmed,
+          renewalPolicy: {
+            depositAtomic: POLICY.depositAtomic,
+            whenExhausted,
+            ...(whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE && {
+              renewalBudgetAtomic: POLICY.renewalBudgetAtomic,
+            }),
+          },
+        },
+        f.a.now,
+        async () => SESSION_STATES.CLOSED,
+        new AbortController().signal,
+      )
+    ).blocker;
+  assert.equal(await decide(CHANNEL_WHEN_EXHAUSTED.CONTINUE), null);
+  assert.equal(
+    await decide(CHANNEL_WHEN_EXHAUSTED.STOP),
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+  assert.equal(
+    await poolChannelSeller(environment, f.a.terms.sellerNodeId),
+    f.a.terms.sellerNodeId,
+  );
+  assert.equal(
+    await decide(CHANNEL_WHEN_EXHAUSTED.ASK),
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+  assert.equal(await decide(CHANNEL_WHEN_EXHAUSTED.ASK, true), null);
 });
