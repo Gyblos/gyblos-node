@@ -12,8 +12,7 @@ import { parseArgs } from 'node:util';
 import { homeLayout } from '@gyblos/config/home';
 import { STOP_MESSAGE } from '@gyblos/runtime';
 import {
-  acquireProcessLock,
-  processLockHeld,
+  tryAcquireProcessLock,
   writePrivateFile,
   type ProcessLock,
 } from '@gyblos/runtime/private-file';
@@ -72,16 +71,6 @@ async function rotateServicePipe(home: string) {
     SERVICE.pipeSecretBytes * 2 + 1,
   );
   return pipeName(secret);
-}
-
-async function serviceLock(home: string) {
-  const path = join(home, SERVICE.serviceLockFile);
-  try {
-    return await acquireProcessLock(path);
-  } catch (error) {
-    if (await processLockHeld(path)) return undefined;
-    throw error;
-  }
 }
 
 export async function stopWindowsService(home: string) {
@@ -240,7 +229,9 @@ export async function serviceRun(
   };
   let lock: ProcessLock | undefined;
   try {
-    lock = await serviceLock(values.home);
+    lock = await tryAcquireProcessLock(
+      join(values.home, SERVICE.serviceLockFile),
+    );
     if (!lock) {
       note('already running for this home');
       return EXIT.ok;

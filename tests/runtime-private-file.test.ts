@@ -22,8 +22,8 @@ import {
   acquireProcessLock,
   ensurePrivateDirectory,
   PrivateFileError,
-  processLockHeld,
   readPrivateFile,
+  tryAcquireProcessLock,
   writePrivateFile,
   writePrivateFileOnce,
 } from '@gyblos/runtime/private-file';
@@ -116,12 +116,12 @@ void test('a held process lock refuses a second holder and is released only by i
     await ensurePrivateDirectory(root);
     const path = join(root, 'ledger.lock');
     const lock = await acquireProcessLock(path);
-    assert.equal(await processLockHeld(path), true);
+    assert.equal(await tryAcquireProcessLock(path), undefined);
     await assert.rejects(acquireProcessLock(path), refused);
     await lock.verify();
     await lock.release();
-    assert.equal(await processLockHeld(path), false);
-    const again = await acquireProcessLock(path);
+    const again = await tryAcquireProcessLock(path);
+    assert.ok(again);
     await again.release();
   }));
 
@@ -145,7 +145,6 @@ void test('only a lock whose owner process is gone is taken over', () =>
     await writeFile(path, JSON.stringify({ pid: dead, host: hostname() }), {
       mode: 0o600,
     });
-    assert.equal(await processLockHeld(path), false);
     const lock = await acquireProcessLock(path);
     await lock.verify();
     await lock.release();

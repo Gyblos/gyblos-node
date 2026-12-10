@@ -23,6 +23,7 @@ import { promisify } from 'node:util';
 import { SERVICE_KINDS } from '@gyblos/node-app/constants';
 import { DEFAULT_MEMORY_MAX, servicePlan } from '@gyblos/node-app/service';
 import {
+  servicePipe,
   stopWindowsService,
   windowsServiceRunning,
 } from '@gyblos/node-app/service-run';
@@ -103,28 +104,42 @@ void test(
       const args = /<Arguments>(.*)<\/Arguments>/
         .exec(plan.contents)![1]!
         .replaceAll('&amp;', '&');
-      const supervisor = spawn(
-        command.replace('%SystemRoot%', SYSTEM_ROOT),
-        [args],
-        {
-          cwd: home,
-          env: { ...process.env, USERPROFILE: account },
-          stdio: 'ignore',
-          windowsVerbatimArguments: true,
-        },
-      );
-      const exited = once(supervisor, 'exit');
-      let running = false;
-      for (let attempt = 0; attempt < 120 && !running; attempt++) {
-        running = await windowsServiceRunning(home);
-        if (!running) await delay(250);
-      }
-      assert.ok(
-        running,
-        `the supervisor never answered on its pipe: ${await readFile(join(home, 'service.log'), 'utf8').catch(() => 'no service.log')}`,
-      );
+      const start = async () => {
+        const supervisor = spawn(
+          command.replace('%SystemRoot%', SYSTEM_ROOT),
+          [args],
+          {
+            cwd: home,
+            env: { ...process.env, USERPROFILE: account },
+            stdio: 'ignore',
+            windowsVerbatimArguments: true,
+          },
+        );
+        const exited = once(supervisor, 'exit');
+        let running = false;
+        for (let attempt = 0; attempt < 120 && !running; attempt++) {
+          running = await windowsServiceRunning(home);
+          if (!running) await delay(250);
+        }
+        assert.ok(
+          running,
+          `the supervisor never answered on its pipe: ${await readFile(join(home, 'service.log'), 'utf8').catch(() => 'no service.log')}`,
+        );
+        return exited;
+      };
+      const firstExited = await start();
+      const firstPipe = await servicePipe(home);
+      assert.ok(firstPipe);
       assert.equal(await stopWindowsService(home), true);
-      await exited;
+      await firstExited;
+      assert.equal(await windowsServiceRunning(home), false);
+
+      const secondExited = await start();
+      const secondPipe = await servicePipe(home);
+      assert.ok(secondPipe);
+      assert.notEqual(secondPipe, firstPipe);
+      assert.equal(await stopWindowsService(home), true);
+      await secondExited;
       assert.equal(await windowsServiceRunning(home), false);
       const log = await readFile(join(home, 'service.log'), 'utf8');
       for (const text of [

@@ -349,14 +349,10 @@ async function ownerAt(path: string): Promise<LockOwner | undefined> {
   return fail();
 }
 
-export async function processLockHeld(path: string) {
-  try {
-    const inspected = await lstat(path);
-    const owner = await ownerAt(path);
-    return owner !== undefined && !(await stale(owner, inspected));
-  } catch {
-    return false;
-  }
+async function processLockHeld(path: string) {
+  const inspected = await lstat(path);
+  const owner = await ownerAt(path);
+  return owner !== undefined && !(await stale(owner, inspected));
 }
 
 // Replaces a dead owner's lock. Takeovers are serialized by an exclusive guard file, and the file
@@ -472,4 +468,13 @@ export function acquireProcessLock(
     HELD.delete(key);
     throw error;
   });
+}
+
+export async function tryAcquireProcessLock(path: string) {
+  try {
+    return await acquireProcessLock(path);
+  } catch (error) {
+    if (await processLockHeld(path).catch(() => false)) return undefined;
+    throw error;
+  }
 }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,6 +16,7 @@ import {
 } from '@gyblos/node-app/service-run';
 import { pipeName } from '@gyblos/node-app/service-windows';
 import { STOP_MESSAGE } from '@gyblos/runtime';
+import { PROCESS_LOCK } from '@gyblos/runtime/constants';
 
 async function withRoot(run: (root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-service-pipe-'));
@@ -74,6 +76,12 @@ void test(
   async () => {
     await withRoot(async (root) => {
       const service = await fixture(root);
+      const dead = spawnSync(process.execPath, ['-e', '']).pid;
+      await writeFile(
+        join(service.home, SERVICE.serviceLockFile),
+        JSON.stringify({ pid: dead, host: hostname() }),
+        { mode: 0o600 },
+      );
       const first = serviceRun(service.args, { program: service.program });
       await waitForStarts(service.record, 1);
       const firstPipe = await servicePipe(service.home);
@@ -93,6 +101,8 @@ void test(
         await readFile(join(service.home, SERVICE.pipeFile), 'utf8')
       ).trim();
       assert.equal(secondPipe, pipeName(secret));
+      const log = await readFile(join(service.home, 'service.log'), 'utf8');
+      assert.equal(log.includes('could not release the service lock'), false);
     });
   },
 );
@@ -185,6 +195,44 @@ void test(
       } finally {
         await close(claimed);
       }
+    });
+  },
+);
+
+void test(
+  'a lock state that cannot be judged fails closed instead of weakening ownership',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const dead = spawnSync(process.execPath, ['-e', '']).pid;
+      const lock = join(service.home, SERVICE.serviceLockFile);
+      await writeFile(lock, JSON.stringify({ pid: dead, host: hostname() }), {
+        mode: 0o600,
+      });
+      await writeFile(`${lock}${PROCESS_LOCK.guardSuffix}`, '', {
+        mode: 0o600,
+      });
+      const pipe = pipeName(
+        randomBytes(SERVICE.pipeSecretBytes).toString('hex'),
+      );
+      const attempt = serviceRun(service.args, {
+        program: service.program,
+        pipe,
+      });
+      const outcome = await Promise.race([
+        attempt.then((code) => `exit:${code}`),
+        delay(750).then(() => 'running'),
+      ]);
+      if (outcome === 'running') {
+        assert.equal(await requestStop(pipe), true);
+        await attempt;
+      }
+      assert.equal(outcome, 'exit:1');
+      assert.equal(
+        await readFile(service.record, 'utf8').catch(() => undefined),
+        undefined,
+      );
     });
   },
 );
