@@ -104,6 +104,7 @@ void test(
       const args = /<Arguments>(.*)<\/Arguments>/
         .exec(plan.contents)![1]!
         .replaceAll('&amp;', '&');
+      let starts = 0;
       const start = async () => {
         const supervisor = spawn(
           command.replace('%SystemRoot%', SYSTEM_ROOT),
@@ -116,16 +117,17 @@ void test(
           },
         );
         const exited = once(supervisor, 'exit');
-        let running = false;
-        for (let attempt = 0; attempt < 120 && !running; attempt++) {
-          running = await windowsServiceRunning(home);
-          if (!running) await delay(250);
+        starts += 1;
+        let log = '';
+        for (let attempt = 0; attempt < 120; attempt++) {
+          log = await readFile(join(home, 'service.log'), 'utf8').catch(
+            () => '',
+          );
+          if (log.split('gyblos service: started').length - 1 >= starts)
+            return exited;
+          await delay(250);
         }
-        assert.ok(
-          running,
-          `the supervisor never answered on its pipe: ${await readFile(join(home, 'service.log'), 'utf8').catch(() => 'no service.log')}`,
-        );
-        return exited;
+        assert.fail(`the supervisor never started: ${log}`);
       };
       const firstExited = await start();
       const firstPipe = await servicePipe(home);
