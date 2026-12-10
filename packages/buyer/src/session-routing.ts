@@ -121,5 +121,5 @@ export function sessionRouter(
   });
 }
 export function pinnedBusy(nodeId: string): never {
-  throw new UnsentSellerBusyError(nodeId);
+  throw new UnsentSellerBusyError(nodeId, true);
 }

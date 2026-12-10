@@ -114,11 +114,13 @@ export async function idle(
   request: RouteRequest,
   nodeId: string,
   signal: AbortSignal,
+  remote = false,
 ) {
   const observe =
     request.kind === undefined ? request.ports.sellerWait : undefined;
   observe?.(true);
   try {
+    if (remote) await waitForRemoteSeller(signal);
     await state.idlers.idle(nodeId, request.owner, signal);
   } finally {
     observe?.(false);
@@ -133,6 +135,7 @@ export function deferLocal(
   request: RouteRequest,
   nodeId: string,
   reference: TokenPricesV2 | undefined,
+  remote = false,
 ) {
   const reroute = () => fallback(state, request, nodeId, reference);
   if (
@@ -142,5 +145,5 @@ export function deferLocal(
     reroute();
     return false;
   }
-  return deferBusy(request, nodeId, reroute);
+  return deferBusy(request, nodeId, reroute, remote);
 }

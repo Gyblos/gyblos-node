@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import {
   createBuyerRouter,
+  UnsentSellerBusyError,
   type BuyerRoutePorts,
 } from '@gyblos/node/buyer-routing';
 
@@ -99,4 +101,103 @@ void test('a request waiting for the only busy seller ends with its own cancella
   release.resolve();
   await first;
   assert.deepEqual(host.order, ['first']);
+});
+
+function remoteBusy(
+  host: Awaited<ReturnType<typeof soleSeller>>,
+  busyAnswers: number,
+  waitable = true,
+) {
+  const base = host.ports('after busy');
+  const state = { calls: 0 };
+  const ports = {
+    ...base,
+    paid: async (
+      winner: BuyerQuoteWinner,
+      signal: AbortSignal,
+      sending?: () => void,
+    ): Promise<string | undefined> => {
+      state.calls++;
+      if (state.calls <= busyAnswers)
+        throw new UnsentSellerBusyError(winner.nodeId, waitable);
+      return base.paid(winner, signal, sending);
+    },
+  } satisfies BuyerRoutePorts<string>;
+  return { ports, state };
+}
+
+for (const pinned of [false, true])
+  void test(`a request to the ${pinned ? 'pinned' : 'only'} seller that answers busy before payment waits for it under reroute`, async (t) => {
+    const host = await soleSeller(pinned);
+    t.after(host.close);
+    const { ports, state } = remoteBusy(host, 1);
+    const done = await host.router.execute(ports, AbortSignal.timeout(5000));
+    assert.equal(done.result, 'after busy');
+    assert.equal(state.calls, 2);
+  });
+
+void test('a request waiting for the only seller that keeps answering busy ends with its own cancellation', async (t) => {
+  const host = await soleSeller();
+  t.after(host.close);
+  const { ports, state } = remoteBusy(host, Number.POSITIVE_INFINITY);
+  const abort = new AbortController();
+  const waiting = host.router.execute(ports, abort.signal);
+  await new Promise((done) => setTimeout(done, 50));
+  const reason = new Error('cancelled by its caller');
+  abort.abort(reason);
+  await assert.rejects(waiting, (error) => error === reason);
+  assert.ok(state.calls >= 1);
+  assert.deepEqual(host.order, []);
+});
+
+void test('a sole seller that can never take the request still ends busy without waiting', async (t) => {
+  const host = await soleSeller();
+  t.after(host.close);
+  const { ports, state } = remoteBusy(host, 1, false);
+  await assert.rejects(
+    host.router.execute(ports, AbortSignal.timeout(5000)),
+    (error) => error instanceof NoSeller,
+  );
+  assert.equal(state.calls, 1);
+});
+
+void test('a seller that answers busy before payment is still rerouted when another seller is available', async (t) => {
+  const source = await multisellerSession();
+  t.after(source.close);
+  const first = await source.offers[0]!.quote(1);
+  const second = await source.offers[1]!.quote(2);
+  const router = createBuyerRouter({
+    now: source.a.now,
+    policy: parseBuyerRoutingPolicy(undefined),
+    priceCeilings: {
+      inputAtomicPerMtok: '9000000',
+      outputAtomicPerMtok: '9000000',
+    },
+    unresolved: async () => false,
+    reference: async () => first.offer.prices,
+    noCandidates: (error) => error instanceof NoSeller,
+  });
+  t.after(() => router.close());
+  const called: string[] = [];
+  const done = await router.execute(
+    {
+      select: async (excluded) => {
+        for (const quote of [first, second])
+          if (!excluded.has(quote.offer.nodeId))
+            return { nodeId: quote.offer.nodeId, quote };
+        throw new NoSeller();
+      },
+      free: async () => assert.fail('priced quotes only'),
+      paid: async (winner, _signal, sending) => {
+        called.push(winner.nodeId);
+        if (winner.nodeId === first.offer.nodeId)
+          throw new UnsentSellerBusyError(winner.nodeId, true);
+        sending?.();
+        return 'rerouted';
+      },
+    },
+    AbortSignal.timeout(5000),
+  );
+  assert.equal(done.result, 'rerouted');
+  assert.deepEqual(called, [first.offer.nodeId, second.offer.nodeId]);
 });

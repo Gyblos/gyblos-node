@@ -160,20 +160,23 @@ async function select<T>(
       ) {
         checking.throwIfAborted();
         resumeDeferred(request, deferred);
-        await idle(state, request, deferred.nodeId, signal);
+        await idle(state, request, deferred.nodeId, signal, deferred.remote);
         continue;
       }
       if (!(error instanceof UnsentSellerBusyError)) throw error;
       checking.throwIfAborted();
-      if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
+      if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT) {
         await waitForSeller(state, request, error.nodeId, signal, true);
-      else
-        fallback(
-          state,
-          request,
-          error.nodeId,
-          await state.options.reference(error.nodeId, signal, request.scope),
-        );
+        continue;
+      }
+      const reference = await state.options.reference(
+        error.nodeId,
+        signal,
+        request.scope,
+      );
+      if (!error.waitable) fallback(state, request, error.nodeId, reference);
+      else if (deferLocal(state, request, error.nodeId, reference, true))
+        await idle(state, request, error.nodeId, signal, true);
     }
   }
 }
@@ -283,8 +286,14 @@ async function attempt<T>(
     signal.throwIfAborted();
     if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
       return await refreshWaiting(state, request, winner, signal, true);
-    fallback(state, request, winner.nodeId, prices);
-    return undefined;
+    if (!error.waitable) {
+      fallback(state, request, winner.nodeId, prices);
+      return undefined;
+    }
+    if (!deferLocal(state, request, winner.nodeId, prices, true))
+      return undefined;
+    await idle(state, request, winner.nodeId, signal, true);
+    return await retrySeller(state, request, winner, signal);
   } finally {
     state.references.clear(winner.nodeId, request.owner);
     state.queue.release(winner.nodeId, request.owner);

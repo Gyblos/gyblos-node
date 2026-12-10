@@ -5,6 +5,7 @@ import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 export interface DeferredSeller {
   nodeId: string;
   priceCeilings: TokenPricesV2;
+  remote?: boolean;
 }
 export interface DeferringRequest {
   excluded: Set<string>;
@@ -17,6 +18,7 @@ export function deferBusy(
   request: DeferringRequest,
   nodeId: string,
   reroute: () => void,
+  remote = false,
 ) {
   const priceCeilings = request.priceCeilings;
   try {
@@ -29,7 +31,7 @@ export function deferBusy(
       return true;
     throw error;
   }
-  request.deferred = { nodeId, priceCeilings };
+  request.deferred = { nodeId, priceCeilings, ...(remote && { remote }) };
   return false;
 }
 

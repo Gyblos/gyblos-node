@@ -322,7 +322,7 @@ async function run<Remote extends BatchDestination>(
               (error.code === SESSION_CODES.BUSY ||
                 error.code === PAID_EXECUTION_CODES.BUSY)
             )
-              throw new UnsentSellerBusyError(id);
+              throw new UnsentSellerBusyError(id, true);
             throw error;
           }
           state.admission.uncertain();

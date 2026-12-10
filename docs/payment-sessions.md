@@ -607,8 +607,10 @@ Rerouting rules:
   valid. When the seller is busy with this buyer's own other request and
   `reroute` finds no other seller, or the reference is expired or missing, or a
   pinned seller can't fall back, the request waits for that seller until its own
-  cancellation or deadline instead of failing. A seller busy with other buyers
-  still returns busy.
+  cancellation or deadline instead of failing. The same applies when the seller
+  answers busy before anything is sent, because it serves other buyers or its
+  expired channel is being returned: with no other seller, the request asks it
+  again every 2 seconds until its own cancellation or deadline.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible

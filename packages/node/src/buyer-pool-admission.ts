@@ -103,7 +103,7 @@ export function createPoolAdmissions() {
       ownsRequest(leases.get(seller), id),
     enter(id: string, requestId: string) {
       if (closing || maintenance) return forbid();
-      if (expiries.has(id)) throw new UnsentSellerBusyError(id);
+      if (expiries.has(id)) throw new UnsentSellerBusyError(id, true);
       if (leases.has(id) || leases.size >= TRANSPORT_LIMITS.maxConcurrent)
         return forbid();
       const lease = createLease(requestId);
