@@ -32,7 +32,6 @@ import {
   delegatedFreeResends,
   openDiscoveryRequest,
   selectAffordableAutoQuote,
-  selectConfiguredThenOpen,
 } from './quote-selection';
 import {
   fittingSelect,
@@ -45,7 +44,7 @@ import {
   type BuyerStartupOptions,
 } from './session-requirements';
 import * as retiring from './session-retirement';
-import { pinnedBusy, sessionRouter } from './session-routing';
+import { pinnedBusy } from './session-routing';
 import {
   channelSelector,
   prepareChosenSeller,

@@ -70,7 +70,7 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
   if (code === CHAT_FAILURE.KEY_REVIEW)
     return 'An API key reservation needs review. Desktop and connected tools are paused until its spending status is confirmed.';
   if (code === BUYER_ROUTING_CODES.BUSY)
-    return 'The selected seller or channel is busy. If your buyer uses one channel, settle the existing channel before switching sellers.';
+    return 'The selected seller or channel is busy.';
   if (code === SESSION_CODES.REQUEST_DECLINED)
     return 'The seller declined this request before charging you. You can send another message using this channel.';
   if (code === SESSION_CODES.OPENING_RETURNED)
