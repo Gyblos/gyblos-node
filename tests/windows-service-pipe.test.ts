@@ -159,3 +159,32 @@ void test(
     });
   },
 );
+
+void test(
+  'a claimed control pipe is a startup failure, not another supervisor',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
+      const claimed = createServer();
+      await listen(claimed, pipeName(secret));
+      try {
+        const code = await serviceRun(service.args, {
+          program: service.program,
+          pipe: pipeName(secret),
+        });
+        assert.equal(code, 1);
+        assert.equal(
+          await readFile(service.record, 'utf8').catch(() => undefined),
+          undefined,
+        );
+        const log = await readFile(join(service.home, 'service.log'), 'utf8');
+        assert.ok(log.includes('could not claim the service pipe'));
+        assert.equal(log.includes('already running for this home'), false);
+      } finally {
+        await close(claimed);
+      }
+    });
+  },
+);

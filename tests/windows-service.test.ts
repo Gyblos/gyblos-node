@@ -27,7 +27,7 @@ import {
   servicePipe,
   serviceRun,
 } from '@gyblos/node-app/service-run';
-import { taskName } from '@gyblos/node-app/service-windows';
+import { pipeName, taskName } from '@gyblos/node-app/service-windows';
 import { STOP_MESSAGE } from '@gyblos/runtime';
 
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
@@ -155,10 +155,9 @@ void test('tasks are per account, whatever the case of its home; the pipe name i
   const home = await mkdtemp(join(tmpdir(), 'gyblos-pipe-'));
   try {
     assert.equal(await servicePipe(home), undefined);
-    const pipe = await servicePipe(home, true);
-    assert.match(pipe ?? '', /^\\\\\.\\pipe\\gyblos-seller-[0-9a-f]{32}$/);
-    assert.equal(await servicePipe(home), pipe);
-    assert.equal(await servicePipe(home, true), pipe);
+    const secret = 'a'.repeat(32);
+    await writeFile(join(home, 'service-pipe'), `${secret}\n`);
+    assert.equal(await servicePipe(home), pipeName(secret));
     await writeFile(join(home, 'service-pipe'), 'not-a-secret\n');
     assert.equal(await servicePipe(home), undefined);
   } finally {

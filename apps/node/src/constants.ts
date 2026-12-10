@@ -92,6 +92,7 @@ export const SERVICE = {
   taskHashCharacters: 16,
   // <home>/service-pipe: the random part of the supervisor's pipe name, 32 hex characters.
   pipeFile: 'service-pipe',
+  serviceLockFile: 'service-supervisor.lock',
   pipeSecretBytes: 16,
 } as const;
 

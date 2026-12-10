@@ -2,7 +2,7 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { closeSync, openSync, writeSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,12 @@ import { parseArgs } from 'node:util';
 
 import { homeLayout } from '@gyblos/config/home';
 import { STOP_MESSAGE } from '@gyblos/runtime';
+import {
+  acquireProcessLock,
+  processLockHeld,
+  writePrivateFile,
+  type ProcessLock,
+} from '@gyblos/runtime/private-file';
 
 import { EXIT, SERVICE } from './constants';
 import { readEnvironmentFile } from './service-environment';
@@ -47,20 +53,35 @@ const SECRET = /^[0-9a-f]{32}$/;
 // Resending the stop reaches a daemon still starting, which listens only once it has started.
 const STOP_RESEND_MS = 2000;
 
-// The supervisor's pipe for this home, from <home>/service-pipe; with `create`, the secret is made when
-// missing (by `gyblos seller service install`). Undefined when there is none.
-export async function servicePipe(home: string, create = false) {
+export async function servicePipe(home: string) {
   const file = join(home, SERVICE.pipeFile);
   try {
     const secret = (await readFile(file, 'utf8')).trim();
     return SECRET.test(secret) ? pipeName(secret) : undefined;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    if (!create) return undefined;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
   }
+}
+
+async function rotateServicePipe(home: string) {
   const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
-  await writeFile(file, `${secret}\n`, { flag: 'wx', mode: SERVICE.logMode });
+  await writePrivateFile(
+    join(home, SERVICE.pipeFile),
+    `${secret}\n`,
+    SERVICE.pipeSecretBytes * 2 + 1,
+  );
   return pipeName(secret);
+}
+
+async function serviceLock(home: string) {
+  const path = join(home, SERVICE.serviceLockFile);
+  try {
+    return await acquireProcessLock(path);
+  } catch (error) {
+    if (await processLockHeld(path)) return undefined;
+    throw error;
+  }
 }
 
 export async function stopWindowsService(home: string) {
@@ -217,12 +238,14 @@ export async function serviceRun(
     if (open)
       writeSync(log, `${new Date().toISOString()} gyblos service: ${text}\n`);
   };
+  let lock: ProcessLock | undefined;
   try {
-    const path = pipe ?? (await servicePipe(values.home));
-    if (!path) {
-      note('no service pipe in the home; run `gyblos seller service install`');
-      return EXIT.failure;
+    lock = await serviceLock(values.home);
+    if (!lock) {
+      note('already running for this home');
+      return EXIT.ok;
     }
+    const path = pipe ?? (await rotateServicePipe(values.home));
     const environment = await readEnvironmentFile(
       layout.files.sellerEnvironment,
     );
@@ -244,8 +267,8 @@ export async function serviceRun(
     const server = createServer();
     const close = stopServer(server, supervisor);
     if (!(await listen(server, path))) {
-      note('already running for this home');
-      return EXIT.ok;
+      note('could not claim the service pipe');
+      return EXIT.failure;
     }
     note('started');
     const code = await supervisor.run();
@@ -257,6 +280,13 @@ export async function serviceRun(
     note(`could not run the seller: ${(error as Error).message}`);
     return EXIT.failure;
   } finally {
+    if (lock) {
+      try {
+        await lock.release();
+      } catch {
+        note('could not release the service lock');
+      }
+    }
     open = false;
     closeSync(log);
   }

@@ -349,6 +349,16 @@ async function ownerAt(path: string): Promise<LockOwner | undefined> {
   return fail();
 }
 
+export async function processLockHeld(path: string) {
+  try {
+    const inspected = await lstat(path);
+    const owner = await ownerAt(path);
+    return owner !== undefined && !(await stale(owner, inspected));
+  } catch {
+    return false;
+  }
+}
+
 // Replaces a dead owner's lock. Takeovers are serialized by an exclusive guard file, and the file
 // moved aside must be the one judged dead, so a fresh lock is never removed; anything else, and a
 // guard left by a crash mid-takeover, is refused until removed by hand.

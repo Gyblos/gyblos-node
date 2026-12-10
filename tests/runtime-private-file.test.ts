@@ -22,6 +22,7 @@ import {
   acquireProcessLock,
   ensurePrivateDirectory,
   PrivateFileError,
+  processLockHeld,
   readPrivateFile,
   writePrivateFile,
   writePrivateFileOnce,
@@ -115,9 +116,11 @@ void test('a held process lock refuses a second holder and is released only by i
     await ensurePrivateDirectory(root);
     const path = join(root, 'ledger.lock');
     const lock = await acquireProcessLock(path);
+    assert.equal(await processLockHeld(path), true);
     await assert.rejects(acquireProcessLock(path), refused);
     await lock.verify();
     await lock.release();
+    assert.equal(await processLockHeld(path), false);
     const again = await acquireProcessLock(path);
     await again.release();
   }));
@@ -142,6 +145,7 @@ void test('only a lock whose owner process is gone is taken over', () =>
     await writeFile(path, JSON.stringify({ pid: dead, host: hostname() }), {
       mode: 0o600,
     });
+    assert.equal(await processLockHeld(path), false);
     const lock = await acquireProcessLock(path);
     await lock.verify();
     await lock.release();

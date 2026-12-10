@@ -46,7 +46,7 @@ import {
   waitForTaskStop,
   windowsTaskRunning,
 } from './service-restart';
-import { servicePipe, stopWindowsService } from './service-run';
+import { stopWindowsService } from './service-run';
 import { installedTaskHome, taskName } from './service-windows';
 import { requireCurrentService } from './status-system';
 
@@ -293,9 +293,6 @@ async function install(
       : plan.contents,
     { flag: 'wx', mode: SERVICE.unitMode },
   );
-  // The supervisor's pipe secret, kept in the private home.
-  if (input.kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await servicePipe(input.home, true);
   await runAll(plan.enable, system, output);
   output.stdout(`Installed and started: ${plan.path}\n`);
   for (const note of plan.notes) output.stdout(`Note: ${note}\n`);

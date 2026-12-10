@@ -23,7 +23,6 @@ import { promisify } from 'node:util';
 import { SERVICE_KINDS } from '@gyblos/node-app/constants';
 import { DEFAULT_MEMORY_MAX, servicePlan } from '@gyblos/node-app/service';
 import {
-  servicePipe,
   stopWindowsService,
   windowsServiceRunning,
 } from '@gyblos/node-app/service-run';
@@ -95,12 +94,10 @@ void test(
         await run(schtasks, ['/Delete', '/TN', name, '/F']);
       }
 
-      // `gyblos seller service install` writes the task's script and the pipe's secret before starting it.
       for (const extra of plan.extra ?? []) {
         await mkdir(dirname(extra.path), { recursive: true });
         await writeFile(extra.path, extra.contents);
       }
-      await servicePipe(home, true);
       // The task's action, exactly as Task Scheduler would start it.
       const command = /<Command>(.*)<\/Command>/.exec(plan.contents)![1]!;
       const args = /<Arguments>(.*)<\/Arguments>/
