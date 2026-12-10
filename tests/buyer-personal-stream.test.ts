@@ -59,6 +59,20 @@ void test('a fragment that ends a placeholder is never split from its start', as
   );
 });
 
+void test('a fragment holding only the end of a placeholder keeps the host', async () => {
+  assert.equal(
+    await streamed(['run /home', '/user', '/project', ' on user-host'], LINUX),
+    `run ${LINUX.home}/project on ${LINUX.host}`,
+  );
+});
+
+void test('a fragment cut inside a longer word restores nothing', async () => {
+  assert.equal(
+    await streamed(['see /', 'var/tmp/useruser-host now'], LINUX),
+    'see /var/tmp/useruser-host now',
+  );
+});
+
 function streamedText(
   mask: ReturnType<typeof personalMask>,
   text: string,
