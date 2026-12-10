@@ -33,9 +33,10 @@ import {
 import { UnsentOpeningError } from './buyer-opening-retry';
 import { bounded, disposeWhenReady } from './buyer-operation';
 import {
-  checkChannelCount,
+  allocateFunded,
   checkPoolBudget,
   checkPoolInterrupted,
+  countedPool,
   createPoolAdmissions,
   poolChannelBackend,
   type PoolLease,
@@ -246,9 +247,8 @@ async function execute<Remote extends BatchDestination>(
       state.options.endpoint.id().toString(),
       state.options.now(),
     );
-    const pool = await catalog(state);
-    await checkChannelCount(state.options.policy, pool, terms.sellerNodeId);
-    const entry = await authority.start(() => pool.allocate(terms));
+    const pool = await countedPool(state.options, catalog(state), terms);
+    const entry = await authority.start(() => allocateFunded(pool, terms));
     signal.throwIfAborted();
     await pool.begin(terms.sellerNodeId, quote.offer.requestId);
     lease.registered = true;

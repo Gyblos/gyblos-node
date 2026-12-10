@@ -7,6 +7,7 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { multisellerLoopback } from './support/multiseller-session';
@@ -102,4 +103,34 @@ void test('an expired channel its seller leaves open is withdrawn by the buyer a
   const [after] = await inspectBatchPool(f.paths);
   assert.equal(after?.uncertain, false);
   assert.equal(after?.requestId, null);
+});
+
+void test('a failed withdrawal of an expired channel is reported in the withdraw phase', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const records: DiagnosticRecord[] = [];
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '30000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+    diagnostics: (record) => records.push(record),
+    withdrawExpired: async () => {
+      throw new Error('synthetic withdraw failure');
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  const [row] = await inspectBatchPool(f.paths);
+  assert.ok(row);
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [{ phase: 'withdraw', code: 'EXPIRED_CHANNEL_WITHDRAW_FAILED' }],
+  );
+  assert.equal(JSON.stringify(records).includes('synthetic'), false);
 });

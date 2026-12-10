@@ -1,9 +1,6 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
-import {
-  batchPoolPathsIn,
-  batchSessionPathsIn,
-} from '@gyblos/config/home-payments';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
   fallbackPriceCeilings,
   parseBuyerRoutingPolicy,
@@ -16,10 +13,8 @@ import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   BATCH_CHANNEL_STATUS,
   inspectBatchPool,
-  inspectBatchSession,
   poolFundingPending,
 } from '@gyblos/payments-upto/batch-session';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,

@@ -505,6 +505,7 @@
   "tests/lab/batch-pool-recovery-channel.test.ts": 1632420500,
   "tests/lab/batch-pool-recovery-refusal.test.ts": 2982227000,
   "tests/lab/batch-pool-recovery.test.ts": 2990729000,
+  "tests/lab/batch-pool-withdraw-renewal.test.ts": 1664190875,
   "tests/lab/batch-recovery-cli.test.ts": 1659826500,
   "tests/lab/batch-recovery-crash.test.ts": 14083713000,
   "tests/lab/batch-recovery-failures.test.ts": 2145379000,
