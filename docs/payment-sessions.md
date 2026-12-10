@@ -223,9 +223,8 @@ pnpm gyblos buyer when-exhausted ask
 pnpm gyblos buyer when-exhausted stop
 ```
 
-`stop` requires an open, unexpired channel in the local journal. `ask` and
-`continue` remove any stored channel restriction; `stop` and `continue` remove
-each other's value, so exactly one mode is stored.
+`stop` uses only channels that are already open and opens no new one. `stop` and
+`continue` remove each other's value, so exactly one mode is stored.
 
 ### A seller that settles a channel early
 
