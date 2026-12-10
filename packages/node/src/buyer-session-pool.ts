@@ -15,7 +15,6 @@ import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
-  UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 import {
   BatchClientError,
@@ -26,11 +25,9 @@ import {
   channelTurnAuthority,
   prepareOpening,
   UnsentChannelRequestError,
-  UnsentSellerChoiceError,
   verifyUnsentPoolQuote,
   type PreparedChannel,
 } from './buyer-channel-prepare';
-import { UnsentOpeningError } from './buyer-opening-retry';
 import { bounded, disposeWhenReady } from './buyer-operation';
 import {
   allocateFunded,
@@ -302,29 +299,20 @@ async function run<Remote extends BatchDestination>(
         lease.running = false;
         if (lease.registered) {
           if (
-            (error instanceof UnsentOpeningError ||
-              ((error instanceof UnsentSellerChoiceError ||
-                error instanceof UnsentChannelRequestError ||
-                error instanceof UnsentChannelLimitError ||
-                error instanceof UnsentSellerBusyError) &&
-                error.nodeId === id)) &&
             !lease.sent &&
             (await state.admission.serial(async () =>
               (await catalog(state)).resolve(id, lease.requestId),
             ))
-          )
+          ) {
+            if (
+              error instanceof BatchClientError &&
+              error.remote &&
+              (error.code === SESSION_CODES.BUSY ||
+                error.code === PAID_EXECUTION_CODES.BUSY)
+            )
+              throw new UnsentSellerBusyError(id);
             throw error;
-          if (
-            !lease.sent &&
-            error instanceof BatchClientError &&
-            error.remote &&
-            (error.code === SESSION_CODES.BUSY ||
-              error.code === PAID_EXECUTION_CODES.BUSY) &&
-            (await state.admission.serial(async () =>
-              (await catalog(state)).resolve(id, lease.requestId),
-            ))
-          )
-            throw new UnsentSellerBusyError(id);
+          }
           state.admission.uncertain();
           await state.admission
             .serial(async () => {
