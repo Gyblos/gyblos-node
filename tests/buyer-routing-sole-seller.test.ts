@@ -201,3 +201,45 @@ void test('a seller that answers busy before payment is still rerouted when anot
   assert.equal(done.result, 'rerouted');
   assert.deepEqual(called, [first.offer.nodeId, second.offer.nodeId]);
 });
+
+void test('a request deferred by two busy sellers retries the first one when it frees up', async (t) => {
+  const source = await multisellerSession();
+  t.after(source.close);
+  const first = await source.offers[0]!.quote(1);
+  const second = await source.offers[1]!.quote(2);
+  const router = createBuyerRouter({
+    now: source.a.now,
+    policy: parseBuyerRoutingPolicy(undefined),
+    priceCeilings: {
+      inputAtomicPerMtok: '9000000',
+      outputAtomicPerMtok: '9000000',
+    },
+    unresolved: async () => false,
+    reference: async () => first.offer.prices,
+    noCandidates: (error) => error instanceof NoSeller,
+  });
+  t.after(() => router.close());
+  const called: string[] = [];
+  const done = await router.execute(
+    {
+      select: async (excluded) => {
+        for (const quote of [first, second])
+          if (!excluded.has(quote.offer.nodeId))
+            return { nodeId: quote.offer.nodeId, quote };
+        throw new NoSeller();
+      },
+      free: async () => assert.fail('priced quotes only'),
+      paid: async (winner, _signal, sending) => {
+        const name = winner.nodeId === first.offer.nodeId ? 'A' : 'B';
+        called.push(name);
+        if (name === 'B' || called.length === 1)
+          throw new UnsentSellerBusyError(winner.nodeId, true);
+        sending?.();
+        return 'A';
+      },
+    },
+    AbortSignal.timeout(8000),
+  );
+  assert.equal(done.result, 'A');
+  assert.deepEqual(called, ['A', 'B', 'A']);
+});

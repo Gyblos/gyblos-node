@@ -10,7 +10,7 @@ export interface DeferredSeller {
 export interface DeferringRequest {
   excluded: Set<string>;
   priceCeilings: TokenPricesV2;
-  deferred?: DeferredSeller;
+  deferred?: DeferredSeller[];
   retrying?: string;
 }
 
@@ -31,7 +31,10 @@ export function deferBusy(
       return true;
     throw error;
   }
-  request.deferred = { nodeId, priceCeilings, ...(remote && { remote }) };
+  request.deferred = [
+    ...(request.deferred ?? []).filter((entry) => entry.nodeId !== nodeId),
+    { nodeId, priceCeilings, ...(remote && { remote }) },
+  ];
   return false;
 }
 
@@ -39,7 +42,7 @@ export function resumeDeferred(
   request: DeferringRequest,
   deferred: DeferredSeller,
 ) {
-  request.deferred = undefined;
+  request.deferred = request.deferred?.filter((entry) => entry !== deferred);
   request.excluded.delete(deferred.nodeId);
   request.priceCeilings = deferred.priceCeilings;
   request.retrying = deferred.nodeId;

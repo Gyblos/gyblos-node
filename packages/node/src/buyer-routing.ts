@@ -152,7 +152,7 @@ async function select<T>(
     try {
       return await bounded(running, checking);
     } catch (error) {
-      const deferred = request.deferred;
+      const deferred = request.deferred?.[0];
       if (
         deferred &&
         !(error instanceof UnsentSellerBusyError) &&
