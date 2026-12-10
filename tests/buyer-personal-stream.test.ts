@@ -90,6 +90,9 @@ void test('every split of an answer restores the whole path', () => {
       text: '{"command":["ls","C:\\\\Users\\\\user\\\\src"]}',
     },
     { identity: LINUX, text: '/var/tmp/useruser-host' },
+    { identity: LINUX, text: '/home/user-backup' },
+    { identity: LINUX, text: 'copy /home/user to /home/user-old' },
+    { identity: WINDOWS, text: 'C:\\Users\\user-old\\src' },
     { identity: WINDOWS, text: 'xC:\\Users\\useruser-host' },
     {
       identity: { home: '/Users/user', user: 'bob', host: 'bobs-mac' },

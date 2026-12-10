@@ -1,19 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { PERSONAL_MASK, PERSONAL_PLACEHOLDERS } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import {
-  localIdentity,
-  personalMask,
-  type PersonalIdentity,
-} from '@gyblos/buyer/personal-data';
+import { localIdentity, personalMask } from '@gyblos/buyer/personal-data';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import {
   answer,
-  fragments,
   LINUX,
   MACOS,
   post,
@@ -264,8 +260,13 @@ void test('the folder this machine reads never leaves unmasked', () => {
     return;
   }
   const content = sentContent(mask, `cwd ${identity.home}/project`);
-  assert.ok(!content.includes(identity.home), `sent ${content}`);
-  assert.equal(mask.shown(content), `cwd ${identity.home}/project`);
+  const generic =
+    identity.home === PERSONAL_PLACEHOLDERS.POSIX_HOME ||
+    identity.home === PERSONAL_PLACEHOLDERS.WINDOWS_HOME ||
+    identity.home.length < PERSONAL_MASK.minHomeCharacters;
+  assert.equal(content.includes(identity.home), generic, `sent ${content}`);
+  if (!generic)
+    assert.equal(mask.shown(content), `cwd ${identity.home}/project`);
 });
 
 void test('a machine name that reads as an ordinary word is left alone', () => {

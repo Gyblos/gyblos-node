@@ -220,18 +220,48 @@ function settlingTail(text: string, guards: readonly string[]): number {
   return hold;
 }
 
+function insideGuard(
+  lower: string,
+  guards: readonly string[],
+  cut: number,
+): number {
+  for (const guard of guards) {
+    const start = lower.lastIndexOf(guard, cut - 1);
+    if (start >= 0 && start < cut && start + guard.length > cut) return start;
+  }
+  return -1;
+}
+
+function straddled(
+  lower: string,
+  guards: readonly string[],
+  hold: number,
+): number {
+  let cut = lower.length - hold;
+  for (let pass = 0; pass <= lower.length && cut > 0; pass += 1) {
+    const start = insideGuard(lower, guards, cut);
+    if (start < 0) break;
+    cut = start;
+  }
+  return lower.length - cut;
+}
+
 function heldLength(text: string, guards: readonly string[]): number {
   if (!guards.length) return 0;
   const lower = text.toLowerCase();
   const lowered = guards.map((guard) => guard.toLowerCase());
   const longest = Math.max(...lowered.map((guard) => guard.length));
-  const settled = (hold: number) =>
-    hold + settlingTail(lower.slice(0, lower.length - hold), lowered);
+  let hold = 0;
   for (let length = Math.min(text.length, longest); length > 0; length -= 1) {
     const tail = lower.slice(lower.length - length);
-    if (lowered.some((guard) => guard.startsWith(tail))) return settled(length);
+    if (lowered.some((guard) => guard.startsWith(tail))) {
+      hold = length;
+      break;
+    }
   }
-  return settled(0);
+  const settled =
+    hold + settlingTail(lower.slice(0, lower.length - hold), lowered);
+  return straddled(lower, lowered, settled);
 }
 
 function textStream(rules: Rules): PersonalStream {

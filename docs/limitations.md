@@ -158,7 +158,7 @@ For seller fees and channel closure, see
 - The buyer masks the local home folder (when it is at least four characters),
   the user name inside a path (however short, so a one-letter account rewrites
   every one-letter segment) and a host name of at least six characters that
-  carries a dot, a hyphen or a digit, so `ubuntu`, `localhost` and an all-letter
+  carries a dot, a hyphen or a digit, so `ubuntu` and an all-letter
   `raspberrypi` stay as they are. A user name outside a path, a host name
   without one of those marks, a tool definition's description or schema, and any
   personal detail typed in a prompt still reach the seller and its engine
