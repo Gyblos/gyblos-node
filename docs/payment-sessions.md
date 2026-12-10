@@ -289,13 +289,14 @@ migrated.
 - All channels share the buyer wallet, buyer NodeId, network and asset. A seller
   whose owner, payment keys, network, asset or terms change can't replace its
   old channel.
-- `max_channels` (5 when omitted, at most 16) caps the channels open at once:
-  every row that isn't closed or returned counts, an expired one included until
-  its deposit is back. A new seller beyond it is refused before any deposit with
-  `PAYMENT_SESSION_LIMIT` and a detail naming `max_channels`; a seller that
-  already has a row, including its same-seller replacement, is not new. The pool
-  checks the count again inside its allocation step, so two sellers opening at
-  once can't exceed it.
+- `max_channels` (5 when omitted, at most 16; set it with
+  `pnpm gyblos buyer max-channels <1-16>` while the buyer is stopped) caps the
+  channels open at once: every row that isn't closed or returned counts, an
+  expired one included until its deposit is back. A new seller beyond it is
+  refused before any deposit with `PAYMENT_SESSION_LIMIT` and a detail naming
+  `max_channels`; a seller that already has a row, including its same-seller
+  replacement, is not new. The pool checks the count again inside its allocation
+  step, so two sellers opening at once can't exceed it.
 - There are at most 16 rows, including retained closed ones. At most two
   requests run at once, on different sellers; each channel runs one request at a
   time.

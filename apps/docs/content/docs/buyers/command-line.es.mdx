@@ -173,6 +173,16 @@ actual; cuando se agota, las peticiones de pago fallan antes de cualquier depós
 claves API no pueden confirmar reemplazos ni cambiar esta configuración. Consulta
 [Configuración de canales de pago](/es/buyers/payment-channel-settings) para ver todas las opciones de canal y sus valores predeterminados.
 
+## Limita cuántos canales hay abiertos a la vez [#max-channels]
+
+```sh
+gyblos buyer max-channels 3
+```
+
+Ejecuta el comando con el comprador detenido. Guarda `max_channels`, de 1 a 16 (5 de forma predeterminada): cuando
+hay esa cantidad de canales abiertos, una petición de pago a un vendedor con el que no tienes canal se detiene antes
+de cualquier depósito. Consulta [Configuración de canales de pago](/es/buyers/payment-channel-settings#max-channels).
+
 ## Recupera un depósito [#withdraw]
 
 ```sh

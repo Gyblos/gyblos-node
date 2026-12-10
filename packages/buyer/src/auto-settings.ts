@@ -203,6 +203,33 @@ export function setBuyerWhenExhausted(
   );
 }
 
+export const MAX_CHANNELS_USAGE = `Usage: gyblos buyer max-channels <1-${BATCH_SESSION_DEFAULTS.maxSessions}>`;
+async function withMaxChannels(value: unknown, count: number) {
+  if (
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > BATCH_SESSION_DEFAULTS.maxSessions
+  )
+    throw new AutoSettingsError(MAX_CHANNELS_USAGE);
+  if (!parseBuyerSelectionConfig(value).session)
+    throw new AutoSettingsError(
+      'Set a channel policy before limiting open channels.',
+    );
+  const raw = record(value);
+  const next = {
+    ...raw,
+    session: { ...record(raw.session), maxChannels: count },
+  };
+  parseBuyerSelectionConfig(next);
+  return next;
+}
+export function setBuyerMaxChannels(
+  environment: HomeEnvironment,
+  count: number,
+) {
+  return updateStoppedBuyer(environment, (raw) => withMaxChannels(raw, count));
+}
+
 export function setBuyerChannelTerms(
   environment: HomeEnvironment,
   terms: BuyerChannelTerms,
