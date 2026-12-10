@@ -7,10 +7,10 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import { X402_ACTION, x402Amount, x402BudgetInput } from '../x402-model';
 import { BUTTON_VARIANT } from './constants';
-import { FormActions, FormField, FormInput } from './Form';
+import { FormActions, FormField, FormInput, ValueField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
-import { CompactAmount } from './PreviewKit';
+import { CompactAmount, PreviewCopyButton } from './PreviewKit';
 import { Button } from './UI';
 import type { X402View } from './useX402';
 
@@ -126,6 +126,12 @@ function AccountBudgetForm({ buyer, policy, onSaved }: {
         setError(failure instanceof Error ? failure.message : 'Enter a valid amount.');
       }
     }}>
+      <ValueField label="Paying wallet" value={policy.payer}>
+        <PreviewCopyButton
+          label="Copy paying wallet address"
+          onCopy={() => navigator.clipboard.writeText(policy.payer).then(() => true, () => false)}
+        />
+      </ValueField>
       <FormField htmlFor="account-budget" label="Spending limit · USDC">
         <CompactAmount id="account-budget" unit="USDC" value={amount} onChange={setAmount} placeholder="No limit"
           parse={value => budgetAtomic(value, policy)} format={value => x402Amount(String(value), policy)}

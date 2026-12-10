@@ -5,6 +5,7 @@ import { CompatibilityView } from './compatibility-view';
 import { STARTUP_WINDOW } from './constants';
 import { DesktopApp } from './desktop-app';
 import { DesktopNetworkProvider } from './ui/DesktopNetworkState';
+import { InstallLocationPrompt } from './ui/InstallLocationPrompt';
 import { restoreInterfaceFont } from './ui/interface-font';
 import { StartupSplash } from './ui/StartupSplash';
 import { DesktopWalletProvider } from './ui/WalletState';
@@ -24,6 +25,7 @@ createRoot(root).render(
     <DesktopWalletProvider>
       <DesktopNetworkProvider>
         <DesktopApp />
+        <InstallLocationPrompt />
       </DesktopNetworkProvider>
     </DesktopWalletProvider>
   ),

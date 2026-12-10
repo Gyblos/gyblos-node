@@ -1343,6 +1343,28 @@ html .app.desktop-frame .content .ui-table-region td .ui-inline-actions {
   justify-content: flex-end;
   gap: 8px;
 }
+.desktop-frame .wallet-address-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 16px 14px;
+}
+.desktop-frame .wallet-address-row > .ui-icon-tile {
+  visibility: hidden;
+}
+.desktop-frame .wallet-address-row .ui-copy-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.desktop-frame .ui-copy-feedback {
+  display: inline-flex;
+  align-items: center;
+}
+.desktop-frame .ui-copy-feedback svg {
+  margin-right: 4px;
+}
 @container (max-width: 520px) {
   .desktop-frame .preview-method-row {
     grid-template-columns: auto minmax(0, 1fr);
@@ -1770,14 +1792,10 @@ html .app.desktop-frame {
 }
 html .app.desktop-frame > .ui-window-chrome {
   border-bottom: 0;
-  background: linear-gradient(
-    to right,
-    var(--pk-rail) 0,
-    var(--pk-rail) var(--navigation-rail-width),
-    var(--line) var(--navigation-rail-width),
-    var(--line) calc(var(--navigation-rail-width) + 1px),
-    var(--pk-side) calc(var(--navigation-rail-width) + 1px)
-  );
+  background: var(--pk-rail);
+}
+html .app.desktop-frame .preview-conversation-panel {
+  --seller-menu-width: 200px;
 }
 html .app.desktop-frame > .app-body {
   overflow: hidden;
@@ -2653,9 +2671,37 @@ html
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.desktop-frame .preview-chat-row:is(:hover, :focus-within) .preview-chat-pin,
-html .app.desktop-frame .preview-chat-pin[aria-pressed='true'] {
+html .app.desktop-frame .preview-chat-more {
+  position: absolute;
+  right: 4px;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  opacity: 0;
+}
+html
+  .app.desktop-frame
+  .preview-chat-row:is(:hover, :focus-within)
+  .preview-chat-more,
+html .app.desktop-frame .preview-chat-more[aria-expanded='true'] {
   opacity: 1;
+}
+html .app.desktop-frame .preview-chat-pinned {
+  position: absolute;
+  right: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+html
+  .app.desktop-frame
+  .preview-chat-row:is(:hover, :focus-within)
+  .preview-chat-pinned,
+html
+  .app.desktop-frame
+  .preview-chat-row:has([aria-expanded='true'])
+  .preview-chat-pinned {
+  opacity: 0;
 }
 .desktop-frame .preview-chat-state {
   flex: none;

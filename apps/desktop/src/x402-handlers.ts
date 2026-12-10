@@ -277,6 +277,7 @@ async function buyerStatus(
   return {
     ...(channels && { channels }),
     ...(client.canCheckChannels() && { canCheckChannels: true as const }),
+    ...(client.managed() && { managed: true as const }),
     summary: await budget.summary(),
     policy: client.policy(),
   };

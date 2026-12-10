@@ -37,7 +37,8 @@ definas `GYBLOS_COLLECTOR_URL`.
   relay que lo exija. Ninguna se sube a Gyblos. Cuando la app de escritorio conecta una herramienta de
   código, guarda la API key de Gyblos de esa herramienta en un archivo de key privado en su carpeta de
   datos que solo tu cuenta puede leer; la configuración de la herramienta apunta al archivo y nunca contiene
-  la key, y revocar la key borra el archivo.
+  la key, y revocar la key borra el archivo. El comprador guarda un digest de cada API key de Gyblos y sus
+  últimos cuatro caracteres para mostrarla, nunca la key completa.
 - **Prompts y respuestas, hacia Gyblos.** Los recibos, las observaciones, los archivos locales de
   telemetría y los logs de diagnóstico no llevan texto de mensajes. El recolector de métricas rechaza
   cualquier envío con un campo que no espera, como un prompt.
@@ -64,6 +65,30 @@ No envíes contraseñas, llaves ni otros secretos a ningún modelo.
 La app de escritorio guarda tus conversaciones y borradores en su propia carpeta de tu equipo. No se
 sincronizan con ningún lugar y la app no las cifra por separado: protégelas como cualquier otro archivo
 de tu cuenta.
+
+## Tu carpeta, tu usuario y tu equipo [#tu-carpeta]
+
+Las herramientas de código nombran su carpeta de trabajo, tu nombre de usuario y a veces el equipo en el
+mensaje de sistema y en los turnos. Antes de que un pedido salga de tu equipo, el comprador reemplaza:
+
+- tu carpeta personal por una genérica: `/home/user`, o `C:\Users\user` en Windows;
+- tu nombre de usuario donde aparece dentro de una ruta, por `user`;
+- el nombre de tu equipo, cuando parece uno de verdad, por `user-host`.
+
+Los devuelve en la respuesta, incluidos el texto en streaming y los argumentos de las llamadas a herramientas, para
+que tus herramientas sigan leyendo y escribiendo las rutas reales. Todo pedido pasa por aquí —el chat de
+la app de escritorio, el comprador de línea de comandos y una herramienta de código con una API key de
+Gyblos— y no tiene ajuste: está siempre activo mientras el comprador pueda leer tu carpeta y tu nombre de
+usuario. El mapeo vive en la memoria del comprador en ejecución y nunca llega a un vendedor, un recibo, una
+observación, un journal ni un registro de diagnóstico.
+
+El nombre de usuario se reemplaza solo dentro de una ruta, y solo como un segmento completo, así que las
+palabras normales de tu pedido quedan intactas y un nombre dentro de un nombre de archivo más largo se
+conserva; el nombre del equipo se reemplaza solo cuando tiene al menos seis caracteres y lleva un punto,
+un guion o un dígito. Restaurar también reescribe un `/home/user` o un `/user` literal de una respuesta,
+porque el comprador no puede distinguirlo de su propio marcador. Nada de lo demás que escribas se
+reescribe: un nombre, una dirección o un secreto que escribas los siguen leyendo el vendedor y el
+proveedor de su motor.
 
 ## Recibos [#recibos]
 
@@ -361,7 +386,9 @@ predeterminada: mainnet cuando mainnet ya está abierta en el explorador, y devn
 ## Búsqueda de actualizaciones [#búsqueda-de-actualizaciones]
 
 - **App de escritorio:** al iniciar y cada cinco minutos, pregunta a la API de GitHub por la última
-  versión de escritorio. No envía identidad ni contenido de chats, y nunca descarga ni instala nada.
+  versión de escritorio. No envía identidad ni contenido de chats. Al pulsar **Update**, descarga el archivo
+  de la versión y su suma de verificación desde los servidores de GitHub, y instala solo después de pulsar
+  **Restart app**.
 - **Comandos del vendedor y del comprador:** en una versión publicada, `gyblos seller status` pregunta a la
   API de GitHub por la última versión. Los demás comandos `gyblos seller` y `gyblos buyer` y el vendedor en
   ejecución preguntan como mucho una vez al día y guardan la respuesta en `update-check.json` en la carpeta

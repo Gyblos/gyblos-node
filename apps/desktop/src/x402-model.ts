@@ -61,6 +61,19 @@ export interface X402Summary {
   spentAtomic: string;
   records: X402Record[];
 }
+export function paidChatSessionOpen(summary: {
+  active: boolean;
+  limitAtomic: string;
+  spentAtomic: string;
+  policy?: { maxAtomic: string } | null;
+}) {
+  return (
+    summary.active &&
+    (summary.limitAtomic !== '0' ||
+      summary.spentAtomic !== '0' ||
+      summary.policy?.maxAtomic !== '0')
+  );
+}
 export function emptyX402(): X402Summary {
   return {
     available: true,
@@ -285,13 +298,6 @@ export function x402Amount(
     String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')
   );
 }
-export function x402StatAmount(
-  atomic: string,
-  policy: Pick<BuyerApiPolicy, 'mint'>,
-) {
-  if (!usdcMint(policy.mint)) return atomic + ' ' + x402Asset(policy);
-  return x402ShortAmount(atomic, policy) + ' USDC';
-}
 export function x402ShortAmount(
   atomic: string,
   policy: Pick<BuyerApiPolicy, 'mint'>,
@@ -322,6 +328,7 @@ export interface X402Result {
   failureReason?: ChatFailureReason;
   seller?: string;
   canCheckChannels?: true;
+  managed?: true;
   channels?: ChannelSettings;
   summary: X402Summary;
   policy: BuyerApiPolicy | null;
@@ -351,6 +358,7 @@ export function parseX402Result(input: unknown): X402Result {
   const result: X402Result = {
     ...(channels && { channels }),
     ...(value.canCheckChannels === true && { canCheckChannels: true }),
+    ...(value.managed === true && { managed: true }),
     summary: parseX402Summary(value.summary),
     policy: value.policy === null ? null : x402Policy(value.policy),
   };

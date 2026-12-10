@@ -11,7 +11,7 @@ import { BUTTON_VARIANT, UI_VIEW } from './constants';
 import { CopyField, FormActions } from './Form';
 import { Facts, Pair } from './Management';
 import { Modal } from './Modal';
-import { PREVIEW_COPY, showPreviewToast, usePreviewSetting } from './PreviewKit';
+import { PREVIEW_COPY, PreviewCopyButton, showPreviewToast, usePreviewSetting } from './PreviewKit';
 import { Badge, Button } from './UI';
 import type { useUsdcApiKeys } from './useUsdcApiKeys';
 
@@ -97,6 +97,10 @@ export function RevokeConfirmation({
     </Modal>
   );
 }
+const copied = async (pending: ReturnType<Controller['run']>) => {
+  const result = await pending;
+  return Boolean(result && !result.error);
+};
 function KeyActions({
   api,
   id,
@@ -111,14 +115,11 @@ function KeyActions({
   const { busy, run } = api;
   return (
     <FormActions align="start">
-      <Button
+      <PreviewCopyButton
+        label="Copy API example"
         disabled={busy || !known || revoked}
-        onClick={() => {
-          void run({ action: USDC_API_ACTION.COPY_EXAMPLE, id });
-        }}
-      >
-        Copy API example
-      </Button>
+        onCopy={() => copied(run({ action: USDC_API_ACTION.COPY_EXAMPLE, id }))}
+      />
     </FormActions>
   );
 }
@@ -159,9 +160,7 @@ export function UsdcApiKeyDetails({
         value="Key saved in your tool"
         actionLabel="Copy API key"
         disabled={busy || !available}
-        onCopy={() => {
-          void run({ action: USDC_API_ACTION.COPY_KEY, id });
-        }}
+        onCopy={() => copied(run({ action: USDC_API_ACTION.COPY_KEY, id }))}
       />
       {!state.copyable.includes(key.id) && !key.revoked && (
         <p className="ui-help-text">
@@ -175,9 +174,7 @@ export function UsdcApiKeyDetails({
         value={state.url}
         actionLabel="Copy Base URL"
         disabled={busy || !known || key.revoked}
-        onCopy={() => {
-          void run({ action: USDC_API_ACTION.COPY_URL, id });
-        }}
+        onCopy={() => copied(run({ action: USDC_API_ACTION.COPY_URL, id }))}
       />
 
       <KeyActions api={api} id={id} known={known} revoked={key.revoked} />

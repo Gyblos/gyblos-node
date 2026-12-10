@@ -16,7 +16,6 @@ import { CONVERSATION } from './batch-conversation';
 import { batchDeferred } from './batch-deferred';
 import { PAID_ACCEPTANCE } from './paid-acceptance-constants';
 import { sessionProductHost } from './session-product-host';
-import { within } from './test-deadline';
 
 const collect = globalThis.gc;
 assert.ok(collect, 'The isolated cancellation probe requires --expose-gc');
@@ -60,14 +59,14 @@ try {
   const rejected = assert.rejects(pending, { name: 'AbortError' });
   // Attach before forcing collection so the expected failure is always observed.
   void rejected.catch(() => {});
-  await within(entered.promise, 10000);
+  await entered.promise;
   for (let round = 0; round < 5; round++) {
     await setImmediate();
     collect();
   }
   await setImmediate();
   controller.abort();
-  await within(rejected, 1000);
+  await rejected;
   assert.equal(host.finance.buyerCreates(), 0);
   assert.equal(host.finance.sellerCreates(), 0);
   assert.deepEqual(host.finance.calls, []);

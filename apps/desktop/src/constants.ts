@@ -187,11 +187,90 @@ export const SECRET_CLIPBOARD = {
 export const DESKTOP_UPDATE = {
   CHANNEL: 'desktop:update',
   STATUS: 'status',
+  INSTALL: 'install',
+  RESTART: 'restart',
   OPEN: 'open',
+  PHASE: {
+    IDLE: 'idle',
+    DOWNLOADING: 'downloading',
+    READY: 'ready',
+    FAILED: 'failed',
+  },
+  FAILURE: {
+    DOWNLOAD: 'download',
+    VERIFY: 'verify',
+    NOT_IN_APPLICATIONS: 'not-in-applications',
+    NOT_WRITABLE: 'not-writable',
+  },
   LATEST: 'https://api.github.com/repos/Gyblos/gyblos-node/releases/latest',
   PAGE: 'https://github.com/Gyblos/gyblos-node/releases/tag/v',
+  ASSET_BASE: 'https://github.com/Gyblos/gyblos-node/releases/download/v',
+  ASSET_HOSTS: [
+    'github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
+  ],
+  APPLICATIONS: '/Applications',
+  APP_NAME: 'Gyblos.app',
+  APP_PATH: '/Applications/Gyblos.app',
+  BUNDLE_ID: 'com.gyblos.desktop',
+  REQUIREMENT:
+    'anchor apple generic and identifier "com.gyblos.desktop" and certificate leaf[subject.OU] = "4C8PN44PYA"',
   CHECK_INTERVAL_MS: 300000,
+  PROGRESS_INTERVAL_MS: 250,
   TIMEOUT_MS: 3000,
+  DOWNLOAD_TIMEOUT_MS: 900000,
+  COMMAND_TIMEOUT_MS: 120000,
+  COMMAND_MAX_BUFFER: 1048576,
+  CHECKSUM_MAX_BYTES: 1024,
+  PROGRESS: {
+    SCALE: 100,
+    BEFORE_DONE: 99,
+  },
+  REDIRECT_STATUS: [301, 302, 303, 307, 308],
+  MAX_ARCHIVE_BYTES: 536870912,
+  MAX_REDIRECTS: 5,
   MAX_BYTES: 262144,
   MAX_VERSION: 128,
+} as const;
+
+const APPLICATIONS_BUNDLE_NAME = 'Gyblos.app';
+
+export const INSTALL_LOCATION = {
+  PROMPT_CHANNEL: 'desktop:install-location:prompt',
+  RUN_CHANNEL: 'desktop:install-location:run',
+  BUNDLE_NAME: APPLICATIONS_BUNDLE_NAME,
+  APPLICATIONS_BUNDLE: `/Applications/${APPLICATIONS_BUNDLE_NAME}`,
+  PLUTIL: '/usr/bin/plutil',
+  PS: '/bin/ps',
+  COMMAND_TIMEOUT_MS: 2000,
+  DIAGNOSTICS: {
+    COMPONENT: 'desktop-install-location',
+    OPERATION: 'install',
+    PHASE: { PROBE: 'probe', MOVE: 'move', OPEN: 'open' },
+    CODE: {
+      PROBE_FAILED: 'INSTALL_LOCATION_PROBE_FAILED',
+      MOVE_FAILED: 'INSTALL_LOCATION_MOVE_FAILED',
+      OPEN_FAILED: 'INSTALL_LOCATION_OPEN_FAILED',
+    },
+  },
+  SOURCE: {
+    APPLICATIONS: 'applications',
+    DISK_IMAGE: 'disk-image',
+    TRANSLOCATED: 'translocated',
+    OTHER: 'other',
+  },
+  INSTALLED: {
+    NONE: 'none',
+    OLDER: 'older',
+    CURRENT: 'current',
+    RUNNING: 'running',
+    RUNNING_OLDER: 'running-older',
+  },
+  ACTION: {
+    NONE: 'none',
+    MOVE: 'move',
+    OPEN_INSTALLED: 'open-installed',
+    QUIT_OLDER_FIRST: 'quit-older-first',
+  },
 } as const;

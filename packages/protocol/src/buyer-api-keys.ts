@@ -41,6 +41,7 @@ export interface BuyerApiKeySummary {
   approvedAtomic: string;
   reservedAtomic: string;
   revoked: boolean;
+  hint?: string;
 }
 export interface BuyerApiKeysSnapshot {
   version: typeof BUYER_API_KEYS.VERSION;
@@ -80,8 +81,14 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     'approvedAtomic',
     'reservedAtomic',
     'revoked',
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'hint')
+      ? ['hint']
+      : []),
   ]);
   if (
+    (row.hint !== undefined &&
+      (typeof row.hint !== 'string' ||
+        !BUYER_API_KEYS.HINT_PATTERN.test(row.hint))) ||
     typeof row.id !== 'string' ||
     !BUYER_API.POLICY_PATTERN.test(row.id) ||
     typeof row.name !== 'string' ||
@@ -108,6 +115,7 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
     approvedAtomic: row.approvedAtomic,
     reservedAtomic: row.reservedAtomic,
     revoked: row.revoked,
+    ...(row.hint !== undefined && { hint: row.hint }),
   };
 }
 export function parseBuyerApiKeysSnapshot(
