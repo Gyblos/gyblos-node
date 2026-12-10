@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 
 import {
@@ -67,7 +67,7 @@ async function retiredHome(
     text.replace('lifetime_ms', `${line}\nlifetime_ms`),
     { mode: FILE_MODES.privateFile },
   );
-  return { ...fixture, clean };
+  return { ...fixture, clean, text };
 }
 
 async function saved(path: string, key: string) {
@@ -167,6 +167,20 @@ for (const retired of RETIRED) {
     assert.doesNotMatch(clean.stdout, /retired/);
   });
 
+  void test(`an ordinary desktop start removes ${retired.key} and keeps every other setting`, async (t) => {
+    const desktop = await retiredHome(t, retired.line);
+    await assert.rejects(loadBuyerSelectionConfig(desktop.environment), {
+      code: retired.code,
+    });
+    await prepareDesktopBuyer({
+      environment: desktop.environment,
+      prepareRole: async () => assert.fail('The buyer home already exists'),
+    });
+    assert.equal(await readFile(desktop.path, 'utf8'), desktop.text);
+    assert.deepEqual(await saved(desktop.path, retired.key), desktop.clean);
+    await loadBuyerSelectionConfig(desktop.environment);
+  });
+
   void test(`a settings save reports that it removed ${retired.key}`, async (t) => {
     const channels = await retiredHome(t, retired.line);
     assert.deepEqual(await setBuyerMaxChannels(channels.environment, 3), [
@@ -206,6 +220,64 @@ void test('a settings save migrates an older selection.json without its retired 
     const text = await readFile(paths.config, 'utf8');
     assert.doesNotMatch(text, /channel_id|total_deposit/);
   }
+});
+
+void test('an ordinary desktop start migrates an older selection.json without its retired channel fields', async (t) => {
+  const base = buildBuyerInit({ ...answers(), maxUsdc: '0.01' });
+  for (const retired of [
+    { fundedChannelId: owner },
+    { totalDepositAtomic: '2000000' },
+  ]) {
+    const fixture = await legacyHome();
+    t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+    const paths = buyerConfigPaths(fixture.environment);
+    const session = {
+      depositAtomic: base.session.depositAtomic,
+      lifetimeMs: base.session.lifetimeMs,
+    };
+    const code = await promoCode();
+    await writeFile(
+      paths.legacy,
+      JSON.stringify(legacyDocument(base, { ...session, ...retired }, code)),
+      { mode: FILE_MODES.privateFile },
+    );
+    await prepareDesktopBuyer({
+      environment: fixture.environment,
+      prepareRole: async () => assert.fail('The buyer home already exists'),
+    });
+    assert.doesNotMatch(
+      await readFile(paths.config, 'utf8'),
+      /channel_id|total_deposit/,
+    );
+    const other = await legacyHome();
+    t.after(() => rm(other.directory, { recursive: true, force: true }));
+    await writeFile(
+      buyerConfigPaths(other.environment).legacy,
+      JSON.stringify(legacyDocument(base, session, code)),
+      { mode: FILE_MODES.privateFile },
+    );
+    assert.deepEqual(
+      await loadBuyerSelectionConfig(fixture.environment),
+      await loadBuyerSelectionConfig(other.environment),
+    );
+  }
+});
+
+void test('an ordinary desktop start leaves settings without retired keys untouched', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(answers(), {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  });
+  const text = await readFile(fixture.path, 'utf8');
+  const before = await stat(fixture.path);
+  await prepareDesktopBuyer({
+    environment: fixture.environment,
+    prepareRole: async () => assert.fail('The buyer home already exists'),
+  });
+  assert.equal(await readFile(fixture.path, 'utf8'), text);
+  assert.equal((await stat(fixture.path)).mtimeMs, before.mtimeMs);
 });
 
 void test('a settings command that fails leaves an older selection.json unmigrated', async (t) => {

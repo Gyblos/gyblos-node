@@ -107,6 +107,22 @@ async function configureDesktopPolicy(
     await lock.release();
   }
 }
+async function removeRetiredSettings(options: BuyerInitOptions) {
+  const lock = await acquireProcessLock(
+    rolePathIn(options.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
+  );
+  try {
+    const document = await readBuyerConfigDocument(options.environment, {
+      removeRetired: true,
+    }).catch(() => undefined);
+    if (!document || document.removed.length === 0) return;
+    await lock.verify();
+    options.signal?.throwIfAborted();
+    await writeBuyerConfigDocument(document.path, document.value);
+  } finally {
+    await lock.release();
+  }
+}
 export async function prepareDesktopBuyer(
   options: BuyerInitOptions,
   maximum?: string,
@@ -120,6 +136,7 @@ export async function prepareDesktopBuyer(
     await initializeBuyer(buyerInitDefaults(options.network), options);
   if (maximum !== undefined)
     await configureDesktopPolicy(options, maximum, autoPrices);
+  else await removeRetiredSettings(options);
 }
 
 // The caller owns transport creation. Ordinary starts preserve existing settings.
