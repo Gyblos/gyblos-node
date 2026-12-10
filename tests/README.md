@@ -106,6 +106,15 @@ program and registry accounts read-only from public devnet. Its ledger stays in
 the ignored lab home (`.local/lab/identity-validator/` by default). Without the
 binary, or when devnet is unreachable, the four cases skip with a reason.
 
+## Opt-in single-slot migration
+
+`tests/lab/cli-e2e-pool-migration.test.ts` writes single-slot buyer journals
+with a develop-era buyer, then adopts them with the current one. Export a commit
+from before the per-seller pool that already has the CLI end-to-end harness
+(`git archive <commit> | tar -x -C <dir>`), run
+`pnpm install --frozen-lockfile --offline` in `<dir>`, and set
+`CLI_E2E_LEGACY_ROOT=<dir>`. Without it the cases skip with a reason.
+
 ## Fixtures policy
 
 - `fixtures/finalized-payment-pair.json`: selected public metadata of one real

@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
 import { PORTS } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { isMain } from '@gyblos/runtime';
 
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
@@ -36,6 +38,24 @@ async function main() {
   if (port)
     Object.defineProperty(PORTS, 'buyerProxy', {
       value: Number(port),
+      enumerable: true,
+    });
+  const clock = process.env[CLI_E2E_ENV.clock];
+  if (clock) {
+    const real = Date.now.bind(Date);
+    let offset = 0;
+    const refresh = () => {
+      const value = Number(readFileSync(clock, 'utf8'));
+      if (Number.isSafeInteger(value)) offset = value;
+    };
+    refresh();
+    setInterval(refresh, CLI_E2E.pollMs).unref();
+    Date.now = () => real() + offset;
+  }
+  const expiredCheckMs = process.env[CLI_E2E_ENV.expiredCheckMs];
+  if (expiredCheckMs)
+    Object.defineProperty(BATCH_SESSION_DEFAULTS, 'expiredCheckMs', {
+      value: Number(expiredCheckMs),
       enumerable: true,
     });
   if (process.env[CLI_E2E_ENV.terminal] === '1')

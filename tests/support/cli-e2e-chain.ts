@@ -78,9 +78,9 @@ function json(value: unknown) {
   );
 }
 
-export async function cliE2eChain() {
+export async function cliE2eChain(now = Date.now) {
   const vm = await nativeVm(
-    () => Math.floor(Date.now() / 1000) * 1000,
+    () => Math.floor(now() / 1000) * 1000,
     SOLANA_MAINNET_CAIP2,
     { treasury: MAINNET_GYBLOS_TREASURY, usdc: true },
   );
@@ -89,7 +89,8 @@ export async function cliE2eChain() {
   const failures: string[] = [];
   const errors: string[] = [];
   const context = () => ({ slot: vm.slot() });
-  const sync = () => vm.time(Math.floor(Date.now() / 1000));
+  const sync = () => vm.time(Math.floor(now() / 1000));
+  let beforeSend = async () => {};
   const tokenParsed = (
     owner: string,
     data: string,
@@ -289,6 +290,7 @@ export async function cliE2eChain() {
       }
     },
     sendTransaction: async (params) => {
+      await beforeSend();
       sync();
       const wire = text(params[0]);
       try {
@@ -386,6 +388,8 @@ export async function cliE2eChain() {
       ]);
     },
     balance: (owner: string) => vm.balance(owner),
+    sync,
+    beforeSend: (hook: () => Promise<void>) => (beforeSend = hook),
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
