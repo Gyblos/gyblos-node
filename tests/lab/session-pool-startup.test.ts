@@ -32,7 +32,7 @@ void test(
         output += text;
       },
     });
-    assert.match(output, /Total deposit authority: 200000/);
+    assert.match(output, /close all seller channels/);
     assert.match(output, /Approved this question/);
     await host.restartBuyer();
     questions = 0;
