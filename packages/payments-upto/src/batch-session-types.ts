@@ -47,6 +47,7 @@ export interface BatchBuyerBackend {
     retire?: boolean,
     pooled?: boolean,
   ): Promise<void>;
+  admitRenewal?(terms: PaymentSessionTerms, spentAtomic: string): Promise<void>;
 }
 export interface BatchSellerBackend {
   inspect(): Promise<BatchStoredSession | undefined>;

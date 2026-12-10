@@ -12,6 +12,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { checkWalletBalance } from './buyer-wallet-check';
+import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
 
 export interface PoolLease {
@@ -153,4 +154,21 @@ export async function checkPoolBudget(
     !!existing.stored?.openingReturned
   )
     await checkWalletBalance(pool, terms, signal);
+}
+export async function poolChannelBackend(
+  pool: BatchBuyerPool,
+  id: string,
+): Promise<BuyerSessionBackend> {
+  const backend = await pool.backend(id);
+  return {
+    inspect: backend.inspect.bind(backend),
+    create: backend.create.bind(backend),
+    observe: backend.observe.bind(backend),
+    availableBalance: backend.availableBalance?.bind(backend),
+    admitRenewal: (terms, spent) => pool.admitRenewal(id, terms, spent),
+    renew: (channelId, terms, _total, switchSeller, retire) =>
+      switchSeller
+        ? sessionFail(SESSION_CODES.BINDING)
+        : pool.renew(id, channelId, terms, retire === true),
+  };
 }

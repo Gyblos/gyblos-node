@@ -338,6 +338,8 @@ async function checkWallet<Remote extends BatchDestination>(
       : BigInt(previous.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))
     throw new UnsentChannelLimitError(next.sellerNodeId);
+  if (!unknownAllowed)
+    await backend?.admitRenewal?.(next, snapshot.cumulativeAtomic);
 }
 
 export async function replaceReturned<Remote extends BatchDestination>(

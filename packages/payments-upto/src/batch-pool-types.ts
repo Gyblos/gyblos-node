@@ -25,6 +25,17 @@ export interface BatchPoolOptions {
 export interface BatchBuyerPool {
   list(): Promise<BatchPoolEntry[]>;
   allocate(terms: PaymentSessionTerms): Promise<BatchPoolEntry>;
+  renew(
+    nodeId: string,
+    expectedChannelId: string,
+    terms: PaymentSessionTerms,
+    retire: boolean,
+  ): Promise<void>;
+  admitRenewal(
+    nodeId: string,
+    terms: PaymentSessionTerms,
+    spentAtomic: string,
+  ): Promise<void>;
   begin(nodeId: string, requestId: string): Promise<void>;
   resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;
   backend(nodeId: string): Promise<ReturnType<typeof openBatchBuyerBackend>>;

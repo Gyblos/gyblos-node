@@ -34,6 +34,7 @@ import { bounded, disposeWhenReady } from './buyer-operation';
 import {
   checkPoolBudget,
   createPoolAdmissions,
+  poolChannelBackend,
   type PoolLease,
 } from './buyer-pool-admission';
 import { UnsentSellerBusyError } from './buyer-routing';
@@ -41,7 +42,7 @@ import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
-import { newSessionTerms } from './session-policy';
+import { newSessionTerms, replacementConfigured } from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<
   BuyerSessionOptions<Remote>,
@@ -93,15 +94,7 @@ function manager<Remote extends BatchDestination>(
         (await (await catalog(state)).list()).find(
           (entry) => entry.terms.sellerNodeId === id,
         )?.stored,
-      backend: async () => {
-        const backend = await (await catalog(state)).backend(id);
-        // Individual rollover cannot replace a child behind the catalog's shared budget.
-        return {
-          inspect: backend.inspect.bind(backend),
-          create: backend.create.bind(backend),
-          observe: backend.observe.bind(backend),
-        };
-      },
+      backend: async () => poolChannelBackend(await catalog(state), id),
     });
     state.managers.set(id, found);
   }
@@ -187,9 +180,15 @@ function poolTerms<Remote extends BatchDestination>(
     );
     const retired =
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
+    const renewing =
+      !fresh &&
+      !retired &&
+      stored?.settledPartial === true &&
+      replacementConfigured(state.options.policy);
     if (
-      ((batchSessionTerminal(stored) || retired) && !fresh) ||
-      (state.options.now() >= terms.expiresAt && !stored?.openingPending)
+      !renewing &&
+      (((batchSessionTerminal(stored) || retired) && !fresh) ||
+        (state.options.now() >= terms.expiresAt && !stored?.openingPending))
     ) {
       const cause = new PaymentSessionError(SESSION_CODES.CLOSED);
       throw new UnsentChannelRequestError(terms.sellerNodeId, cause);

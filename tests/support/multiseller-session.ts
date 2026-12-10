@@ -10,6 +10,7 @@ import {
   inspectBatchPool,
   inspectBatchSession,
   openBatchBuyerPool,
+  renewBatchSession,
   type BatchPoolOptions,
 } from '@gyblos/payments-upto/batch-session';
 
@@ -74,6 +75,29 @@ export async function multisellerSession(
               );
             return createBatchBuyer({ ...a.buyerOptions, terms, paths: child });
           },
+          renew: (
+            expectedChannelId,
+            terms,
+            totalBudgetAtomic,
+            switchSeller,
+            retire,
+            pooled,
+          ) =>
+            renewBatchSession({
+              paths: child,
+              expectedChannelId,
+              terms,
+              totalBudgetAtomic,
+              switchSeller,
+              retire,
+              pooled,
+              now: a.now,
+              observe: (id) =>
+                (terms.sellerNodeId === a.terms.sellerNodeId
+                  ? a
+                  : b
+                ).sellerOptions.observe(id),
+            }),
           observe: (id) => {
             observations.set(sellerId, (observations.get(sellerId) ?? 0) + 1);
             if (stalled === sellerId) return new Promise(() => {});

@@ -230,6 +230,8 @@ function quoteStartup(desktop: boolean) {
               financialCreations++;
               return unexpected();
             },
+            renew: unexpected,
+            admitRenewal: unexpected,
             begin: unexpected,
             resolve: unexpected,
             backend: unexpected,

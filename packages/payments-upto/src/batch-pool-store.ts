@@ -206,6 +206,10 @@ function refundedConsistent(record: BatchRecord, row: PoolRow) {
       record.settlement?.refundedAtomic === row.refundedAtomic)
   );
 }
+export function withPrior(entry: PoolRow, prior: bigint) {
+  if (prior > 0n) entry.priorSpentAtomic = String(prior);
+  else delete entry.priorSpentAtomic;
+}
 export async function poolChild(paths: BatchPoolPaths, row: PoolRow) {
   const record = await readBatchRecord(poolPaths(paths, row));
   if (
@@ -237,7 +241,9 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
     // A crash before the child rotated leaves the original proof intact. Restore its row.
     if (
       row.replacing === found.channelId &&
-      replaceableOpening(found) &&
+      (replaceableOpening(found) ||
+        (found.state === SESSION_STATES.CLOSED && found.settlement !== null) ||
+        found.state === SESSION_STATES.OPEN) &&
       canonicalJson(found.terms) !== canonicalJson(row.terms) &&
       sameBatchParties(found.terms, row.terms)
     )
@@ -324,6 +330,7 @@ export async function openPoolStore(
       if (previous) {
         entry.terms = previous.terms;
         entry.refundedAtomic = previous.settlement?.refundedAtomic ?? '0';
+        withPrior(entry, priorBatchSpent(previous));
       }
     });
   };
