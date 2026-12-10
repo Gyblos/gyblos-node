@@ -43,7 +43,7 @@ void test('a renewed single channel is listed and withdrawn alone, after its fir
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(first!.channelId, renewed, '2000');
+  await backend.renew(first!.channelId, renewed);
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({
@@ -130,7 +130,7 @@ void test('an earlier settled renewal does not block reconciling a retired credi
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(first.channelId, renewed, '2000', false, false);
+  await backend.renew(first.channelId, renewed, false, false);
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({
@@ -187,7 +187,7 @@ void test('an earlier settled renewal does not block reconciling a retired credi
     ...rig.financial.terms,
     expiresAt: rig.financial.terms.expiresAt + 7_200_000,
   };
-  await backend.renew(second.channelId, third, '2000', false, true);
+  await backend.renew(second.channelId, third, false, true);
   const journal = await rig.read();
   assert.equal(journal.history.length, 2);
   const retiredChannelId = journal.history[1].channelId;

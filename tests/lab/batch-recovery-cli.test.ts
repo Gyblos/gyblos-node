@@ -186,7 +186,7 @@ void test('buyer withdrawal CLI reaches a renewed replacement through the pool p
     now: () => now,
   });
   assert.ok(backend.renew);
-  await backend.renew(first.channelId, renewed, '2000');
+  await backend.renew(first.channelId, renewed);
   const buyer = await backend.create(renewed);
   const replacementOpening = JSON.parse(await buyer.open());
   const replacementSigned = await rig.vm.signer.signTransaction(

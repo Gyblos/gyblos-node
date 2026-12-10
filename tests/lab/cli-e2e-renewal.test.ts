@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config';
@@ -94,7 +95,7 @@ void test(
 );
 
 void test(
-  'after /settle in gyblos buyer chat the closed channel is not replaced: the next request is refused unsent',
+  'stop mode: after /settle in gyblos buyer chat the closed channel is not replaced and the next request is refused unsent',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -122,6 +123,14 @@ void test(
       assert.equal(await buyer.balance(), funded - 8n);
       const sent = host.chain.sent().length;
       const generations = seller.generations();
+      const config = await readFile(buyer.configPath, 'utf8');
+      assert.match(config, /when_exhausted = "continue"/);
+      await writeFile(
+        buyer.configPath,
+        config
+          .replace('when_exhausted = "continue"', 'when_exhausted = "stop"')
+          .replace(/continue_budget_usdc = .*\n/, ''),
+      );
 
       await buyer.start();
       const refused = await buyer.ask('synthetic question after settle');
