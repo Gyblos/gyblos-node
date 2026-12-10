@@ -54,14 +54,15 @@ release the deposit reservation. Recovery independently verifies the original
 opening and final token transfers, checks the charge against the buyer's
 cumulative authorization and checks charge plus refund against the deposit. Only
 then does it persist `closed`, clear uncertainty and credit the verified refund
-in the catalog. For a retired generation, the signed watermark remains spent
-until that proof; the proven settled charge then replaces it, so only the
-difference returns to spending authority. A seller close is reconciled without
-sending another buyer transaction. Finalized evidence outside the normal
-settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
-the observation boundary. Missing evidence keeps the channel blocked. A crash
-between settling a retired generation and crediting it in the catalog leaves the
-buyer blocked until `gyblos buyer withdraw` runs again.
+in the catalog. For a retired generation, the full deposit counts against the
+continue limit and the signed watermark stays recorded until that proof; the
+proven settled charge then replaces the watermark in the catalog and the retired
+deposit stops counting. A seller close is reconciled without sending another
+buyer transaction. Finalized evidence outside the normal settle/distribute shape
+stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at the observation boundary.
+Missing evidence keeps the channel blocked. A crash between settling a retired
+generation and crediting it in the catalog leaves the buyer blocked until
+`gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable
@@ -77,6 +78,13 @@ catalog-level failure and a local diagnostic record; when no journal hint
 reconciled a channel or named its own failure, the catalog refusal propagates
 instead. Channel discovery from the wallet alone (a home that lost every
 journal) is not part of recovery.
+
+The catalog keeps at most 16 rows. A row whose channel is closed with its refund
+credited, or whose opening never funded a deposit, can be freed for another
+seller ([details](payment-sessions.md#multiple-sellers)). Its journal stays
+under `batch-channels/<nodeId>`, unchanged and outside the catalog. It holds
+nothing to recover, so withdrawal reads it only as a fallback hint, and the
+buyer adds its row back when that seller returns.
 
 ### An expired opening that never created a channel
 
