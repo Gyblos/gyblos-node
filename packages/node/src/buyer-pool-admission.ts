@@ -19,6 +19,7 @@ import {
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { bounded } from './buyer-operation';
+import { UnsentSellerBusyError } from './buyer-paid-error';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
@@ -56,9 +57,34 @@ function forbid(): never {
 function ownsRequest(lease: PoolLease | undefined, id: string | null) {
   return !!lease?.registered && lease.running && lease.requestId === id;
 }
+function abortUnsent(leases: Map<string, PoolLease>) {
+  for (const lease of leases.values())
+    if (!lease.sent)
+      lease.controller.abort(new PaymentSessionError(SESSION_CODES.UNVERIFIED));
+}
+function createExpiries() {
+  const expiring = new Set<string>();
+  const pending = new Set<Promise<unknown>>();
+  return {
+    has: (id: string) => expiring.has(id),
+    async run(id: string, run: () => Promise<void>) {
+      if (expiring.has(id)) return;
+      expiring.add(id);
+      try {
+        await trackOperation(pending, Promise.resolve().then(run));
+      } finally {
+        expiring.delete(id);
+      }
+    },
+    async settled() {
+      while (pending.size) await Promise.allSettled([...pending]);
+    },
+  };
+}
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
   const pending = new Set<Promise<unknown>>();
+  const expiries = createExpiries();
   let queue = Promise.resolve();
   let blocked = false;
   let revision = 0;
@@ -67,11 +93,7 @@ export function createPoolAdmissions() {
   const uncertain = () => {
     revision++;
     blocked = true;
-    for (const lease of leases.values())
-      if (!lease.sent)
-        lease.controller.abort(
-          new PaymentSessionError(SESSION_CODES.UNVERIFIED),
-        );
+    abortUnsent(leases);
   };
   const track = <T>(operation: Promise<T>) =>
     trackOperation(pending, operation);
@@ -80,12 +102,9 @@ export function createPoolAdmissions() {
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id),
     enter(id: string, requestId: string) {
-      if (
-        closing ||
-        maintenance ||
-        leases.has(id) ||
-        leases.size >= TRANSPORT_LIMITS.maxConcurrent
-      )
+      if (closing || maintenance) return forbid();
+      if (expiries.has(id)) throw new UnsentSellerBusyError(id);
+      if (leases.has(id) || leases.size >= TRANSPORT_LIMITS.maxConcurrent)
         return forbid();
       const lease = createLease(requestId);
       leases.set(id, lease);
@@ -94,6 +113,10 @@ export function createPoolAdmissions() {
     leave(id: string, lease: PoolLease) {
       if (leases.get(id) === lease) leases.delete(id);
     },
+    expire: (id: string, run: () => Promise<void>) =>
+      closing || maintenance || leases.has(id)
+        ? Promise.resolve()
+        : expiries.run(id, run),
     beforeExecute(id: string) {
       const lease = leases.get(id);
       if (!lease || !lease.registered || !lease.running || blocked || closing)
@@ -124,6 +147,7 @@ export function createPoolAdmissions() {
       if (closing || maintenance || leases.size) return forbid();
       maintenance = true;
       try {
+        await expiries.settled();
         return await track(Promise.resolve().then(run));
       } finally {
         maintenance = false;

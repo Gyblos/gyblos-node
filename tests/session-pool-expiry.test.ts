@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   createBatchBuyer,
@@ -199,4 +200,46 @@ void test('an adopted single-slot channel its seller leaves open is withdrawn af
   f.a.time(f.a.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
   await buyer.returnExpired(signal);
   assert.deepEqual(withdrawn, [true]);
+});
+
+void test('a running expiry withdrawal makes a request to that seller wait as busy and settlement wait instead of failing', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '30000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+    withdrawExpired: async () => {
+      started.resolve();
+      await release.promise;
+      return undefined;
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  const [row] = await inspectBatchPool(f.paths);
+  assert.ok(row);
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  const expiring = buyer.returnExpired(signal);
+  await started.promise;
+  const quote = await f.offers[0]!.quote(2);
+  const request = await Promise.allSettled([
+    buyer.execute(quote, f.offers[0]!.input, signal),
+  ]);
+  const settling = Promise.allSettled([buyer.settle(signal)]);
+  release.resolve();
+  await expiring;
+  const [settled] = await settling;
+  assert.equal(settled?.status, 'fulfilled');
+  assert.equal(request[0]?.status, 'rejected');
+  assert.ok(
+    request[0]?.status === 'rejected' &&
+      request[0].reason instanceof UnsentSellerBusyError,
+  );
 });

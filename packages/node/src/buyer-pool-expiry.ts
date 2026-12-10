@@ -66,12 +66,6 @@ async function returnOne(
     phase: phases.RECONCILE,
     code: codes.RECONCILE_FAILED,
   };
-  let lease: ReturnType<ExpiryPorts['admission']['enter']>;
-  try {
-    lease = ports.admission.enter(id, '');
-  } catch {
-    return;
-  }
   try {
     const current = (await ports.options.inspect()).find(
       (row) => row.terms.sellerNodeId === id,
@@ -117,15 +111,16 @@ async function returnOne(
     })
       .start()
       .report(failure);
-  } finally {
-    ports.admission.leave(id, lease);
   }
 }
 
 async function returnExpiredChannels(ports: ExpiryPorts, signal: AbortSignal) {
   const now = ports.options.now();
   for (const entry of await bounded(ports.options.inspect(), signal))
-    if (expiredOpen(entry, now)) await returnOne(ports, entry, signal);
+    if (expiredOpen(entry, now))
+      await ports.admission.expire(entry.terms.sellerNodeId, () =>
+        returnOne(ports, entry, signal),
+      );
 }
 export function startExpiryCheck(ports: ExpiryPorts, lifetime: AbortSignal) {
   const run = (signal: AbortSignal) =>
