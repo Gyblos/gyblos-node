@@ -8,21 +8,21 @@
     "preview": "next dev preview --hostname 127.0.0.1 --port 4194"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.110",
-    "@ai-sdk/google": "^4.0.128",
-    "@ai-sdk/openai": "^4.0.125",
-    "@ai-sdk/react": "^4.0.188",
+    "@ai-sdk/anthropic": "^4.0.115",
+    "@ai-sdk/google": "^4.0.133",
+    "@ai-sdk/openai": "^4.0.130",
+    "@ai-sdk/react": "^4.0.196",
     "@internationalized/date": "^3.12.4",
     "@remixicon/react": "4.9.0",
     "@tanstack/react-table": "^8.21.3",
-    "ai": "^7.0.183",
+    "ai": "^7.1.1",
     "motion": "^12.43.0",
-    "next": "16.4.6",
+    "next": "16.5.0",
     "react": "19.3.1",
-    "react-aria-components": "1.22.1",
+    "react-aria-components": "1.23.0",
     "react-dom": "19.3.1",
-    "recharts": "3.11.1",
-    "tailwind-merge": "3.7.1",
+    "recharts": "3.11.3",
+    "tailwind-merge": "3.7.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -30,8 +30,8 @@
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "boardui": "0.5.9",
-    "postcss": "8.5.33",
+    "boardui": "0.5.12",
+    "postcss": "8.5.34",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }
