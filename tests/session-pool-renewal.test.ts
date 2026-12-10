@@ -64,8 +64,13 @@ void test('the shared pool limit refuses a renewal before any deposit or catalog
   await assert.rejects(ask(), { code: SESSION_CODES.LIMIT });
   assert.deepEqual(f.a.calls, calls);
   assert.equal(offer.generations(), 1);
+  const after = await inspectBatchPool(f.paths);
   assert.deepEqual(
-    (await inspectBatchPool(f.paths)).map((row) => row.terms),
+    after.map((row) => row.terms),
     before.map((row) => row.terms),
+  );
+  assert.deepEqual(
+    after.map((row) => [row.requestId, row.uncertain]),
+    before.map(() => [null, false]),
   );
 });

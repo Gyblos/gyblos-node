@@ -15,6 +15,7 @@ import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
+  UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 import {
   BatchClientError,
@@ -181,7 +182,6 @@ function poolTerms<Remote extends BatchDestination>(
     const retired =
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
     const renewing =
-      !fresh &&
       !retired &&
       stored?.settledPartial === true &&
       replacementConfigured(state.options.policy);
@@ -324,6 +324,7 @@ async function run<Remote extends BatchDestination>(
             (error instanceof UnsentOpeningError ||
               ((error instanceof UnsentSellerChoiceError ||
                 error instanceof UnsentChannelRequestError ||
+                error instanceof UnsentChannelLimitError ||
                 error instanceof UnsentSellerBusyError) &&
                 error.nodeId === id)) &&
             !lease.sent &&
