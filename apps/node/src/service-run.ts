@@ -63,14 +63,22 @@ export async function servicePipe(home: string) {
   }
 }
 
-async function rotateServicePipe(home: string) {
+interface ControlPipe {
+  path: string;
+  secret?: string;
+}
+
+function newServicePipe() {
   const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
+  return { secret, path: pipeName(secret) };
+}
+
+async function publishServicePipe(home: string, secret: string) {
   await writePrivateFile(
     join(home, SERVICE.pipeFile),
     `${secret}\n`,
     SERVICE.pipeSecretBytes * 2 + 1,
   );
-  return pipeName(secret);
 }
 
 export async function stopWindowsService(home: string) {
@@ -236,7 +244,7 @@ export async function serviceRun(
       note('already running for this home');
       return EXIT.ok;
     }
-    const path = pipe ?? (await rotateServicePipe(values.home));
+    const control: ControlPipe = pipe ? { path: pipe } : newServicePipe();
     const environment = await readEnvironmentFile(
       layout.files.sellerEnvironment,
     );
@@ -257,9 +265,17 @@ export async function serviceRun(
     );
     const server = createServer();
     const close = stopServer(server, supervisor);
-    if (!(await listen(server, path))) {
+    if (!(await listen(server, control.path))) {
       note('could not claim the service pipe');
       return EXIT.failure;
+    }
+    if (control.secret) {
+      try {
+        await publishServicePipe(values.home, control.secret);
+      } catch (error) {
+        close();
+        throw error;
+      }
     }
     note('started');
     const code = await supervisor.run();

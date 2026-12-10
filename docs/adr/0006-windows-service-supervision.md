@@ -29,16 +29,16 @@ second supervisor that finds a live lock owner exits; a stale lock is taken over
 only when its recorded owner on this host is dead, and a lock state the
 process-lock primitive cannot judge fails startup instead of weakening
 ownership. The pipe name carries a random secret kept in the private home. On
-every start the supervisor writes a fresh random secret atomically there before
-listening. A name recorded while an earlier supervisor ran therefore does not
-name the next supervisor's pipe, and precreating it does not deny startup.
-`EADDRINUSE` on the fresh pipe is a startup failure, not proof that another
-supervisor owns the home. After the pipe exists, its name can be enumerated
-locally; write access is the operating-system named-pipe DACL boundary. The
-platform default grants full control to the creator owner, LocalSystem and
-administrators, so an unprivileged non-owner cannot write the stop request.
-LocalSystem and administrators are trusted and outside that
-unprivileged-local-account boundary.
+every start the supervisor chooses a fresh random secret and atomically
+publishes it there once the pipe listens. A name recorded while an earlier
+supervisor ran therefore does not name the next supervisor's pipe, and
+precreating it does not deny startup. `EADDRINUSE` on the fresh pipe is a
+startup failure, not proof that another supervisor owns the home. After the pipe
+exists, its name can be enumerated locally; write access is the operating-system
+named-pipe DACL boundary. The platform default grants full control to the
+creator owner, LocalSystem and administrators, so an unprivileged non-owner
+cannot write the stop request. LocalSystem and administrators are trusted and
+outside that unprivileged-local-account boundary.
 
 ## Consequences
 
