@@ -208,7 +208,7 @@ async function heldExpiry(t: { after(run: () => Promise<void>): void }) {
   t.after(f.close);
   const started = batchDeferred<void>();
   const release = batchDeferred<void>();
-  t.after(() => release.resolve());
+  t.after(async () => release.resolve());
   const buyer = createBuyerSessionPool({
     ...f.options,
     policy: {
