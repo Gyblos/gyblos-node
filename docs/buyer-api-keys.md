@@ -142,7 +142,7 @@ limits.
 
 ## Automatic seller selection from a checkout
 
-The desktop app sets Auto in **Billing → Limits → Manage chat budget**. From a
+The desktop app sets Auto in **Billing → Overview → Paid models**. From a
 checkout, `pnpm buyer:auto` sets the same buyer policy. Use the same
 `GYBLOS_HOME` as the buyer that serves your coding tool, give the maximum input
 and output prices in USDC per million tokens, then restart the buyer:
