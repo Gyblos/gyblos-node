@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { poolWalletFunding } from '@gyblos/node/buyer-wallet-check';
 import type { BatchPoolOptions } from '@gyblos/payments-upto/batch-session';
@@ -74,4 +75,35 @@ void test('the seller whose opening failed can open again within the limits it s
     buyer.execute(await f.offers[1]!.quote(3), f.offers[1]!.input, signal),
   );
   assert.deepEqual(f.b.calls, []);
+});
+
+void test('a deposit the wallet cannot fund is refused with the wallet shortfall, not as unavailable', async (t) => {
+  const f = await multisellerLoopback(
+    null,
+    undefined,
+    poolWalletFunding(async () => '5000'),
+  );
+  t.after(f.close);
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '50000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+  });
+  t.after(buyer.close);
+  await assert.rejects(
+    buyer.execute(
+      await f.offers[0]!.quote(1),
+      f.offers[0]!.input,
+      new AbortController().signal,
+    ),
+    (error) => {
+      assert.ok(error instanceof InsufficientWalletBalanceError);
+      assert.equal(error.shortfall.balance_atomic, '5000');
+      return true;
+    },
+  );
+  assert.deepEqual(f.a.calls, []);
 });

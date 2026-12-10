@@ -10,12 +10,13 @@ import {
   SESSION_CODES,
   sessionFail,
   UnsentChannelLimitError,
+  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { bounded } from './buyer-operation';
-import { checkWalletBalance } from './buyer-wallet-check';
+import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
 
@@ -173,6 +174,12 @@ export async function checkPoolBudget(
   )
     await checkWalletBalance(pool, terms, signal);
 }
+export function allocateFunded(
+  pool: BatchBuyerPool,
+  terms: PaymentSessionTerms,
+) {
+  return walletRefusal(() => pool.allocate(terms));
+}
 export async function poolChannelBackend(
   pool: BatchBuyerPool,
   id: string,
@@ -187,6 +194,8 @@ export async function poolChannelBackend(
     renew: (channelId, terms, _total, switchSeller, retire) =>
       switchSeller
         ? sessionFail(SESSION_CODES.BINDING)
-        : pool.renew(id, channelId, terms, retire === true),
+        : walletRefusal(() =>
+            pool.renew(id, channelId, terms, retire === true),
+          ),
   };
 }
