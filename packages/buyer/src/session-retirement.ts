@@ -23,6 +23,11 @@ import {
 import { observeChannelAt, type ObserveChannel } from './channel-eligibility';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
+import {
+  picker,
+  sellerRefusal,
+  withUsableChannel,
+} from './usable-channel-choice';
 
 export class RetiredSellerChannel extends Error {
   constructor(readonly nodeId: string) {
@@ -206,17 +211,19 @@ async function preferred<T>(
   usable: () => Promise<string[]>,
   ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
 ) {
-  const pick = (route: typeof policy) =>
-    select(excluded, signal, route).catch(() => {
-      signal.throwIfAborted();
-      return undefined;
-    });
-  for (const nodeId of await usable().catch(() => [])) {
-    if (excluded.has(nodeId)) continue;
-    const found = await pick({ ...policy, pinnedNodeId: nodeId });
-    if (found?.nodeId === nodeId) return found;
-  }
-  return pick(
+  const found = await withUsableChannel(
+    select,
+    usable,
+    excluded,
+    signal,
+    policy,
+  );
+  if (found) return found;
+  return picker(
+    select,
+    excluded,
+    signal,
+  )(
     policy.pinnedNodeId && excluded.has(policy.pinnedNodeId)
       ? { ...policy, pinnedNodeId: undefined }
       : policy,
@@ -263,6 +270,36 @@ function fallbackCeilings<T>(
     policy.priceCeilings,
   );
 }
+async function alternative<T>(
+  select: BuyerRoutePorts<T>['select'],
+  usable: () => Promise<string[]>,
+  config: RetirementConfig,
+  softPin: boolean,
+  choice: {
+    policy: Parameters<BuyerRoutePorts<T>['select']>[2];
+    avoid: ReadonlySet<string>;
+    winner: Parameters<BuyerRoutePorts<T>['paid']>[0];
+    signal: AbortSignal;
+    open: boolean;
+  },
+) {
+  const { policy, winner, open } = choice;
+  if (
+    policy.pinnedNodeId === winner.nodeId &&
+    !softPin &&
+    !(open && policy.waitingFor === winner.nodeId)
+  )
+    return undefined;
+  const priceCeilings = fallbackCeilings(config, winner, policy);
+  if (!priceCeilings) return undefined;
+  return (open ? withUsableChannel : preferred)(
+    select,
+    usable,
+    choice.avoid,
+    choice.signal,
+    { ...policy, priceCeilings },
+  );
+}
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
@@ -283,17 +320,16 @@ export function refusals(
       const another = async (
         winner: Parameters<typeof ports.paid>[0],
         signal: AbortSignal,
-      ) => {
-        if (!policy || (policy.pinnedNodeId === winner.nodeId && !softPin))
-          return undefined;
-        const priceCeilings = fallbackCeilings(config, winner, policy);
-        if (!priceCeilings) return undefined;
-        const avoid = new Set([...tried, ...(await omitted())]);
-        return preferred(ports.select, usable, avoid, signal, {
-          ...policy,
-          priceCeilings,
+        open = false,
+      ) =>
+        policy &&
+        alternative(ports.select, usable, config, softPin, {
+          policy,
+          avoid: new Set([...tried, ...(await omitted())]),
+          winner,
+          signal,
+          open,
         });
-      };
       return {
         ...ports,
         takeRefusal() {
@@ -324,13 +360,16 @@ export function refusals(
             return await ports.paid(winner, signal, sending, progress);
           } catch (error) {
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
+            const open = sellerRefusal(error, winner.nodeId);
             if (
-              !(error instanceof RetiredSellerChannel) ||
-              error.nodeId !== winner.nodeId
+              !open &&
+              (!(error instanceof RetiredSellerChannel) ||
+                error.nodeId !== winner.nodeId)
             )
               throw error;
+            next = await another(winner, signal, open);
+            if (!next && open) throw error;
           }
-          next = await another(winner, signal);
           if (!next) return ports.paid(winner, signal, sending, progress);
           refused = true;
           return undefined;
