@@ -20,6 +20,7 @@ export const BUYER_COMMANDS = {
   AGENT: 'agent',
   WITHDRAW: 'withdraw',
   SELLERS: 'sellers',
+  CHANNELS: 'channels',
   CODE: 'code',
   UPDATE: 'update',
 } as const;
