@@ -234,3 +234,31 @@ void test('a settings command that fails leaves an older selection.json unmigrat
   await assert.rejects(readFile(paths.config, 'utf8'), { code: 'ENOENT' });
   assert.equal(await readFile(paths.legacy, 'utf8'), legacy);
 });
+
+void test('a desktop paid maximum that fails leaves an older selection.json unmigrated', async (t) => {
+  const base = buildBuyerInit({ ...answers(), maxUsdc: '0.01' });
+  const fixture = await legacyHome();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  const paths = buyerConfigPaths(fixture.environment);
+  const legacy = JSON.stringify(
+    legacyDocument(
+      base,
+      {
+        depositAtomic: base.session.depositAtomic,
+        lifetimeMs: base.session.lifetimeMs,
+        totalDepositAtomic: '2000000',
+      },
+      await promoCode(),
+    ),
+  );
+  await writeFile(paths.legacy, legacy, { mode: FILE_MODES.privateFile });
+  await assert.rejects(
+    prepareDesktopBuyer(
+      { environment: fixture.environment, prepareRole: async () => role() },
+      '20000',
+      null,
+    ),
+  );
+  await assert.rejects(readFile(paths.config, 'utf8'), { code: 'ENOENT' });
+  assert.equal(await readFile(paths.legacy, 'utf8'), legacy);
+});

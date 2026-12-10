@@ -50,6 +50,37 @@ function desktopSession(raw: object) {
   }
   return session;
 }
+function desktopPolicy(
+  raw: unknown,
+  maximum: string,
+  autoPrices: TokenPricesV2 | null | undefined,
+) {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !('request' in raw) ||
+    !raw.request ||
+    typeof raw.request !== 'object' ||
+    !('maxAtomic' in raw.request)
+  )
+    throw new Error('Invalid buyer configuration');
+  controlAtomic(raw.request.maxAtomic);
+  const updated = {
+    ...raw,
+    request: { ...raw.request, maxAtomic: maximum },
+    session: desktopSession(raw),
+  };
+  const next =
+    autoPrices === undefined ? updated : withAutoPrices(updated, autoPrices);
+  const config = parseBuyerSelectionConfig(next);
+  if (
+    autoPrices &&
+    config.session &&
+    BigInt(maximum) > BigInt(config.session.depositAtomic)
+  )
+    throw new Error('The maximum per response exceeds the channel deposit.');
+  return next;
+}
 async function configureDesktopPolicy(
   options: BuyerInitOptions,
   maximum: string,
@@ -65,33 +96,10 @@ async function configureDesktopPolicy(
         value && typeof value === 'object' && !Array.isArray(value)
           ? { ...value, session: desktopSession(value) }
           : value,
+      validate: (value) => desktopPolicy(value, maximum, autoPrices),
     });
     if (!document) throw new Error('Missing buyer configuration');
-    const raw: unknown = document.value;
-    if (
-      !raw ||
-      typeof raw !== 'object' ||
-      !('request' in raw) ||
-      !raw.request ||
-      typeof raw.request !== 'object' ||
-      !('maxAtomic' in raw.request)
-    )
-      throw new Error('Invalid buyer configuration');
-    controlAtomic(raw.request.maxAtomic);
-    const updated = {
-      ...raw,
-      request: { ...raw.request, maxAtomic: maximum },
-      session: desktopSession(raw),
-    };
-    const next =
-      autoPrices === undefined ? updated : withAutoPrices(updated, autoPrices);
-    const config = parseBuyerSelectionConfig(next);
-    if (
-      autoPrices &&
-      config.session &&
-      BigInt(maximum) > BigInt(config.session.depositAtomic)
-    )
-      throw new Error('The maximum per response exceeds the channel deposit.');
+    const next = desktopPolicy(document.value, maximum, autoPrices);
     await lock.verify();
     options.signal?.throwIfAborted();
     await writeBuyerConfigDocument(document.path, next);
