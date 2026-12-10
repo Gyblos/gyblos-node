@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import type { BuyerExecutionFactory } from '@gyblos/buyer/free-startup';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { createControlQuote } from '@gyblos/core/control-quotes';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import { FREE_CHAT_ROLES, P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { batchDeferred } from './support/batch-deferred';
 import { controlFixture } from './support/control-fixture';
@@ -124,11 +125,15 @@ void test('a desktop request for a chosen seller waits behind a routed request o
         },
       },
     },
-    role: { role: 'buyer', buyer: quote.offer.buyer, mint: quote.offer.mint },
+    role: {
+      role: P2P_ROLES.BUYER,
+      buyer: quote.offer.buyer,
+      mint: quote.offer.mint,
+    },
     dependencies: {},
     endpoint: { id: () => ({ toString: () => quote.offer.buyerNodeId }) },
     relayOnly: false,
-  });
+  } as unknown as Parameters<BuyerExecutionFactory>[0]);
   t.after(async () => {
     finish.resolve();
     await runtime.close();

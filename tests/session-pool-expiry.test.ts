@@ -14,6 +14,7 @@ import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
+import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
 
 async function expiredPool(t: { after(run: () => Promise<void>): void }) {
@@ -205,8 +206,8 @@ void test('an adopted single-slot channel its seller leaves open is withdrawn af
 void test('a running expiry withdrawal makes a request to that seller wait as busy and settlement wait instead of failing', async (t) => {
   const f = await multisellerLoopback(null);
   t.after(f.close);
-  const started = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
+  const started = batchDeferred<void>();
+  const release = batchDeferred<void>();
   const buyer = createBuyerSessionPool({
     ...f.options,
     policy: {
