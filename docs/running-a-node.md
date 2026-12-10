@@ -1114,13 +1114,13 @@ accepts `manual_trust` and a signed `withdrawal`, `[discovery]` accepts
 optional `promo_code`. Root keys come before the first table, so
 `pinned_node_id`, `quote_window_ms`, `failover` and `promo_code` stay above
 `[request]`. `when_exhausted` is `"continue"` with `continue_budget_usdc`
-(automatic same-seller replacement up to that lifetime total), `"ask"` alone
-(one owner confirmation per replacement), or `"stop"` alone (only channels
-already open; no new deposit). An omitted key means `"continue"` with a 5 USDC
-limit when the file is read, without rewriting the file. A `[channels]` table
-that still sets `total_deposit_usdc` or `channel_id` is refused at start with a
-message to remove that line. `routing` optionally configures busy-seller
-handling.
+(automatic same-seller replacement while the deposits of channels still open
+stay within that limit), `"ask"` alone (one owner confirmation per replacement),
+or `"stop"` alone (only channels already open; no new deposit). An omitted key
+means `"continue"` with a 5 USDC limit when the file is read, without rewriting
+the file. A `[channels]` table that still sets `total_deposit_usdc` or
+`channel_id` is refused at start with a message to remove that line. `routing`
+optionally configures busy-seller handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
