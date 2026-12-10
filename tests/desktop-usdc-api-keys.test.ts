@@ -12,6 +12,7 @@ import {
   USDC_API_ACTION,
   usdcApiAmount,
   usdcApiKeyListDetail,
+  usdcApiKeyPreview,
 } from '@gyblos/desktop/usdc-api-model';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
@@ -246,6 +247,102 @@ void test('a created secret stays copyable when the buyer moves its unused keys 
     await keys.close();
   }
 });
+void test('the key list shows the stored four-character hint, or a masked placeholder without digits for a key without one', () => {
+  const key = {
+    id: '00000000-0000-4000-8000-000000000001',
+    name: 'Coding tools',
+    limitAtomic: '100',
+    spentAtomic: '0',
+    settledAtomic: '0',
+    approvedAtomic: '0',
+    reservedAtomic: '0',
+    revoked: false,
+    hint: 'Ab9_',
+  };
+  assert.equal(usdcApiKeyPreview(key), 'gyb_••••Ab9_');
+  const { hint: _hint, ...older } = key;
+  assert.equal(usdcApiKeyPreview(older), 'gyb_••••');
+});
+void test('a created key is copyable only during its creation step and the full key never reaches the renderer state', async () => {
+  const scope = {
+    network: 'synthetic',
+    mint: '1'.repeat(32),
+    payer: '2'.repeat(32),
+  };
+  const keys = await createBuyerApiKeys({
+    files: { read: async () => undefined, write: async () => {} },
+    scope,
+  });
+  const policy: BuyerApiPolicy = {
+    version: 1,
+    policyId: '00000000-0000-4000-8000-000000000001',
+    model: 'synthetic-model',
+    maxTokens: 128,
+    maxAtomic: '1000',
+    ...scope,
+  };
+  const contents = {};
+  const frame = {};
+  let clipboard = 'untouched';
+  const host = createUsdcApiHandlers(
+    {
+      policy: () => policy,
+      manageApiKeys: async (command) => {
+        const created =
+          command?.action === BUYER_KEY_ACTION.CREATE
+            ? await keys.create(command.name, command.limitAtomic)
+            : undefined;
+        return {
+          snapshot: await keys.snapshot(),
+          created,
+          url: 'http://127.0.0.1:8000/v1',
+          model: policy.model,
+        };
+      },
+    },
+    { contents, mainFrame: () => frame, destroyed: () => false },
+    (text) => {
+      clipboard = text;
+    },
+  );
+  const event = { sender: contents, senderFrame: frame };
+  try {
+    assert.equal('reveal' in host, false);
+    const created = parseUsdcApiState(
+      await host.run(event, [
+        {
+          action: USDC_API_ACTION.CREATE,
+          policyId: policy.policyId,
+          name: 'Coding tools',
+          limitAtomic: '100',
+        },
+      ]),
+    );
+    const id = created.snapshot?.keys[0]?.id;
+    assert.ok(id);
+    assert.equal(created.snapshot?.keys[0]?.hint?.length, 4);
+    assert.doesNotMatch(JSON.stringify(created), /gyb_|digest|secret/);
+    const finished = parseUsdcApiState(
+      await host.run(event, [
+        {
+          action: USDC_API_ACTION.FINISH_CREATE,
+          policyId: policy.policyId,
+          id,
+        },
+      ]),
+    );
+    assert.deepEqual(finished.copyable, []);
+    const refused = await host.run(event, [
+      { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
+    ]);
+    assert.ok(refused.error);
+    assert.equal(clipboard, 'untouched');
+  } finally {
+    host.close();
+    await keys.close();
+  }
+});
+
 void test('API key table amounts use compact exact decimals without trimming atomic units', () => {
   const scope = { network: DEVNET, mint: DEVNET_USDC, payer: 'synthetic' };
   assert.equal(usdcApiAmount('2000', scope), '0.002 USDC');

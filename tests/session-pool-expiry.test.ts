@@ -5,8 +5,12 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  createBatchBuyer,
+  inspectBatchPool,
+} from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { multisellerLoopback } from './support/multiseller-session';
@@ -102,4 +106,97 @@ void test('an expired channel its seller leaves open is withdrawn by the buyer a
   const [after] = await inspectBatchPool(f.paths);
   assert.equal(after?.uncertain, false);
   assert.equal(after?.requestId, null);
+});
+
+void test('a failed withdrawal of an expired channel is reported in the withdraw phase', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const records: DiagnosticRecord[] = [];
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '30000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+    diagnostics: (record) => records.push(record),
+    withdrawExpired: async () => {
+      throw new Error('synthetic withdraw failure');
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  const [row] = await inspectBatchPool(f.paths);
+  assert.ok(row);
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [{ phase: 'withdraw', code: 'EXPIRED_CHANNEL_WITHDRAW_FAILED' }],
+  );
+  assert.equal(JSON.stringify(records).includes('synthetic'), false);
+});
+
+async function adoptedPool(
+  t: { after(run: () => Promise<void>): void },
+  withdrawn: boolean[],
+) {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const legacy = await createBatchBuyer({
+    ...f.a.buyerOptions,
+    paths: f.paths.legacy,
+  });
+  const seller = f.a.seller();
+  await seller.open(await legacy.open());
+  await legacy.openingRecovery?.claim();
+  const request = f.a.request(1);
+  await legacy.begin(request);
+  await seller.reserve(request, f.a.terms.buyerNodeId);
+  const bill = await seller.finish(request.requestId, '40');
+  await seller.accept(
+    bill,
+    await legacy.approve(bill, '40'),
+    f.a.terms.buyerNodeId,
+  );
+  await legacy.acknowledge(request.requestId);
+  await legacy.dispose();
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '30000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+    withdrawExpired: async (entry) => {
+      withdrawn.push(entry.legacy);
+      return undefined;
+    },
+  });
+  t.after(buyer.close);
+  return { f, buyer, signal: new AbortController().signal };
+}
+
+void test('an adopted single-slot channel the seller closed after expiry is recorded and its refund credited', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(t, []);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  const [after] = await inspectBatchPool(f.paths, { includeLegacy: true });
+  assert.equal(after?.legacy, true);
+  assert.equal(after?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(
+    after?.refundedAtomic,
+    String(BigInt(f.a.terms.depositAtomic) - 40n),
+  );
+});
+
+void test('an adopted single-slot channel its seller leaves open is withdrawn after the courtesy delay', async (t) => {
+  const withdrawn: boolean[] = [];
+  const { f, buyer, signal } = await adoptedPool(t, withdrawn);
+  f.a.time(f.a.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(withdrawn, [true]);
 });

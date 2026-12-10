@@ -22,12 +22,8 @@ const CONTINUE: BuyerSessionPolicy = {
   withdrawDelaySeconds: 900,
 };
 
-void test('the pool limit is the configured total, else the continue limit, else only the wallet', () => {
+void test('the pool limit is the continue limit, else only the wallet', () => {
   assert.equal(poolDepositLimit(CONTINUE), '20000');
-  assert.equal(
-    poolDepositLimit({ ...CONTINUE, totalDepositAtomic: '30000' }),
-    '30000',
-  );
   assert.equal(poolDepositLimit({}), undefined);
 });
 

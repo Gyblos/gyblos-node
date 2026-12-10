@@ -1,14 +1,10 @@
-// Main-frame owner actions; delegated secrets stay in host memory until an explicit copy or reveal.
 import {
   AGENT_SETUP_CODES,
   AGENT_TOOLS,
   AgentSetupError,
 } from '@gyblos/node/agent-setup';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
-import {
-  keyObject,
-  parseBuyerApiKeyCommand,
-} from '@gyblos/protocol/buyer-api-keys';
+import { parseBuyerApiKeyCommand } from '@gyblos/protocol/buyer-api-keys';
 
 import { readAgentKey, removeAgentKeys } from './agent-key-files';
 import {
@@ -20,11 +16,10 @@ import { apiExample } from './api-example';
 import {
   emptyUsdcApi,
   USDC_API_ACTION,
-  type UsdcApiSecret,
   type UsdcApiState,
 } from './usdc-api-model';
 import type { X402Client } from './x402-client';
-import { USDC_AGENT_ERRORS } from './x402/constants';
+import { USDC_AGENT_ERRORS, USDC_API } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
@@ -32,6 +27,10 @@ type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
 type Sender = { sender: unknown; senderFrame: unknown };
 class UsdcApiHost {
   private readonly secrets = new Map<string, string>();
+  private readonly creating = new Map<
+    string,
+    { monotonic: number; wall: number }
+  >();
   private state = emptyUsdcApi();
   private busy = false;
   private closed = false;
@@ -45,41 +44,7 @@ class UsdcApiHost {
   close() {
     this.closed = true;
     this.secrets.clear();
-  }
-  async reveal(
-    event: Sender,
-    args: readonly unknown[],
-  ): Promise<UsdcApiSecret> {
-    const input = keyObject(this.request(event, args), ['id', 'policyId']);
-    const policy = this.current();
-    if (
-      !policy ||
-      this.busy ||
-      input.policyId !== policy.policyId ||
-      typeof input.id !== 'string' ||
-      !BUYER_API.POLICY_PATTERN.test(input.id)
-    )
-      throw new Error('API key is unavailable');
-    this.busy = true;
-    try {
-      await this.refresh();
-      this.request(event, args); // Navigation or shutdown while refreshing revokes this read too.
-      if (
-        this.current()?.policyId !== input.policyId ||
-        this.state.snapshot?.blocked ||
-        !this.state.snapshot?.keys.some(
-          (key) => key.id === input.id && !key.revoked,
-        )
-      )
-        throw new Error('API key is unavailable');
-      const secret = this.secrets.get(input.id);
-      if (!secret) throw new Error('API key is unavailable');
-      return { id: input.id, policyId: policy.policyId, secret };
-    } catch {
-      throw new Error('API key is unavailable');
-    } finally {
-      this.busy = false;
-    }
+    this.creating.clear();
   }
   private current() {
     const policy = this.client.policy();
@@ -95,8 +60,10 @@ class UsdcApiHost {
         this.binding &&
         (policy.network !== this.binding.network ||
           policy.mint !== this.binding.mint)
-      )
+      ) {
         this.secrets.clear();
+        this.creating.clear();
+      }
       this.state = emptyUsdcApi();
       this.binding = policy ?? this.binding;
     }
@@ -113,10 +80,18 @@ class UsdcApiHost {
       this.binding.payer !== result.snapshot.scope.payer
     )
       throw new Error('Buyer changed');
-    if (result.created)
+    if (result.created) {
       this.secrets.set(result.created.id, result.created.secret);
+      this.creating.set(result.created.id, {
+        monotonic: performance.now() + USDC_API.CREATE_COPY_MS,
+        wall: Date.now() + USDC_API.CREATE_COPY_MS,
+      });
+    }
     for (const key of result.snapshot.keys)
-      if (key.revoked) this.secrets.delete(key.id);
+      if (key.revoked) {
+        this.secrets.delete(key.id);
+        this.creating.delete(key.id);
+      }
     const revoked = new Set(
       result.snapshot.keys.filter((key) => key.revoked).map((key) => key.id),
     );
@@ -130,12 +105,35 @@ class UsdcApiHost {
       url: result.url,
       model: result.model,
       copyable: result.snapshot.keys
-        .filter((key) => !key.revoked && this.secrets.has(key.id))
+        .filter((key) => !key.revoked && this.copyable(key.id))
         .map((key) => key.id),
       error: null,
       ...(this.state.policyId === this.binding.policyId && this.state.setup
         ? { setup: this.state.setup }
         : {}),
+    };
+    return structuredClone(this.state);
+  }
+  private copyable(id: string) {
+    const deadline = this.creating.get(id);
+    return (
+      deadline !== undefined &&
+      deadline.monotonic > performance.now() &&
+      deadline.wall > Date.now()
+    );
+  }
+  private finishCreate(input: Record<string, unknown>, policyId: string) {
+    if (
+      input.policyId !== policyId ||
+      Object.keys(input).sort().join(',') !== 'action,id,policyId' ||
+      typeof input.id !== 'string' ||
+      !BUYER_API.POLICY_PATTERN.test(input.id)
+    )
+      return { ...structuredClone(this.state), error: 'Invalid key action' };
+    this.creating.delete(input.id);
+    this.state = {
+      ...this.state,
+      copyable: this.state.copyable.filter((id) => id !== input.id),
     };
     return structuredClone(this.state);
   }
@@ -156,10 +154,11 @@ class UsdcApiHost {
       this.copy(this.state.url, false);
     else if (input.action === USDC_API_ACTION.COPY_KEY) {
       const secret = this.secrets.get(key.id);
-      if (!secret)
-        throw new Error(
-          'Secret is only available in the app session that created it',
-        );
+      if (!secret || !this.copyable(key.id))
+        return {
+          ...structuredClone(this.state),
+          error: 'The full key can no longer be copied.',
+        };
       this.copy(secret, true);
     } else if (input.action === USDC_API_ACTION.COPY_EXAMPLE)
       this.copy(
@@ -187,6 +186,8 @@ class UsdcApiHost {
     const input = this.request(event, args);
     const policy = this.current();
     if (!policy) return emptyUsdcApi();
+    if (input.action === USDC_API_ACTION.FINISH_CREATE)
+      return this.finishCreate(input, policy.policyId);
     if (this.busy)
       return {
         ...structuredClone(this.state),

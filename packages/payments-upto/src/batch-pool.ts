@@ -32,10 +32,9 @@ import type {
   BatchBuyerPool,
   BatchPoolEntry,
   BatchPoolOptions,
-  PoolRow,
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
-import { sameBatchParties } from './batch-session-history';
+import { emptyPreparation } from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
@@ -74,7 +73,10 @@ export async function poolAllowsSellerDeposit(
   if (entries.some(poolFundingPending)) return false;
   const unfunded = new Set(
     entries
-      .filter((row) => row.stored?.notCreated)
+      .filter(
+        (row) =>
+          row.stored?.notCreated || row.stored?.empty || row.stored?.released,
+      )
       .map((row) => row.terms.sellerNodeId),
   );
   const funds = budget(entries, total, unfunded);
@@ -99,6 +101,16 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
     .entries.find((entry) => entry.terms.sellerNodeId === checked.sellerNodeId);
   if (row && canonicalJson(row.terms) !== canonicalJson(checked)) {
     row = await replacePoolEntry(context, row, checked);
+  } else if (row && context.unfunded.has(checked.sellerNodeId)) {
+    if (
+      !covers(
+        budget(store.read().entries, total, context.unfunded).availableAtomic,
+        checked.depositAtomic,
+      )
+    )
+      throw new UnsentChannelLimitError(checked.sellerNodeId);
+    await fundDeposit(context, checked);
+    context.unfunded.delete(checked.sellerNodeId);
   }
   if (!row) {
     const first = store.read().entries[0]?.terms;
@@ -195,7 +207,7 @@ async function resolve(
     !row.uncertain &&
     (!closed || row.refundedAtomic === record.settlement!.refundedAtomic)
   ) {
-    if (notCreated) context.unfunded.add(id);
+    if (holdsNoDeposit(record)) context.unfunded.add(id);
     return true;
   }
   await store.update((next) => {
@@ -206,8 +218,15 @@ async function resolve(
     current.uncertain = false;
     if (closed) current.refundedAtomic = record.settlement!.refundedAtomic;
   });
-  if (notCreated) context.unfunded.add(id);
+  if (holdsNoDeposit(record)) context.unfunded.add(id);
   return true;
+}
+function holdsNoDeposit(record: Awaited<ReturnType<typeof poolChild>>) {
+  return (
+    batchOpeningAbsent(record) !== undefined ||
+    emptyPreparation(record) ||
+    record.released === true
+  );
 }
 async function unfundedRows(
   paths: BatchPoolOptions['paths'],
@@ -216,7 +235,7 @@ async function unfundedRows(
   const unfunded = new Set<string>();
   try {
     for (const row of store.read().entries)
-      if (batchOpeningAbsent(await poolChild(paths, row)))
+      if (holdsNoDeposit(await poolChild(paths, row)))
         unfunded.add(row.terms.sellerNodeId);
   } catch (error) {
     await store.dispose();

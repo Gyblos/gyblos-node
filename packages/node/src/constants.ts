@@ -480,8 +480,11 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
 export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'return-expired',
-  phase: 'reconcile',
-  code: 'EXPIRED_CHANNEL_RECONCILE_FAILED',
+  phases: { RECONCILE: 'reconcile', WITHDRAW: 'withdraw' },
+  codes: {
+    RECONCILE_FAILED: 'EXPIRED_CHANNEL_RECONCILE_FAILED',
+    WITHDRAW_FAILED: 'EXPIRED_CHANNEL_WITHDRAW_FAILED',
+  },
 } as const;
 
 export const BUYER_CHANNEL_STATES = {

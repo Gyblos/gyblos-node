@@ -203,7 +203,6 @@ async function paidRig(t: test.TestContext) {
       () => preparedTimed.config.request,
       input,
       undefined,
-      undefined,
       async () => undefined,
       choice,
     );

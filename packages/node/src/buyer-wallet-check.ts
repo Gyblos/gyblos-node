@@ -2,6 +2,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { BatchPoolOptions } from '@gyblos/payments-upto/batch-session';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   sessionFail,
   type PaymentSessionTerms,
@@ -63,4 +64,17 @@ export function poolWalletFunding(
         deposit_address: terms.buyer,
       });
   };
+}
+
+export async function walletRefusal<T>(run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (error) {
+    if (
+      error instanceof PaymentSessionError &&
+      error.cause instanceof InsufficientWalletBalanceError
+    )
+      throw error.cause;
+    throw error;
+  }
 }

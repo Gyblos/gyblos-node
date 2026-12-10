@@ -53,8 +53,7 @@ function channelsFromInternal(value: unknown): Table {
   } else if (row.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP) {
     out.when_exhausted = CHANNEL_WHEN_EXHAUSTED.STOP;
   }
-  if (row.totalDepositAtomic !== undefined)
-    out.total_deposit_usdc = usdcOut(row.totalDepositAtomic);
+  if (row.maxChannels !== undefined) out.max_channels = row.maxChannels;
   out.lifetime_ms = row.lifetimeMs;
   if (row.withdrawDelaySeconds !== undefined)
     out.withdraw_delay_seconds = row.withdrawDelaySeconds;

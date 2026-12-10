@@ -53,7 +53,7 @@ const role={role:'buyer',buyer:quote.offer.buyer,mint:quote.offer.mint};
 const custom={modelId:'synthetic-custom',variant:null,quantization:null};
 if(scenario.startsWith('session-')) {
   config.session={depositAtomic:'100',lifetimeMs:600000,withdrawDelaySeconds:BATCH_SESSION_DEFAULTS.withdrawDelaySeconds};
-  if(scenario.endsWith('-pool')) config.session.totalDepositAtomic='200';
+  if(scenario.endsWith('-pool')) Object.assign(config.session,{renewalBudgetAtomic:'200',whenExhausted:'continue'});
   if(scenario.includes('model')) config.request.selection=custom;
   if(scenario.includes('deposit')) config.session.depositAtomic='50';
   if(scenario.includes('context')) input.maxTokens=quote.offer.maxTokens;

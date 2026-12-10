@@ -124,7 +124,10 @@ void test('the footer puts balance and Refresh before the update control and the
     'apps/desktop/src/ui/StatusBalance.tsx',
     'utf8',
   );
-  assert.match(balance, /useBuyerFunding\(payer, undefined, !!payer\)/);
+  assert.match(
+    balance,
+    /useBuyerFunding\(payer, undefined, !!payer, \{\s*followRefresh: true,?\s*\}\)/,
+  );
   assert.match(balance, /aria-label="Refresh balances and status"/);
   assert.match(balance, /ArrowsClockwise/);
   assert.match(balance, /InlineSpinner/);

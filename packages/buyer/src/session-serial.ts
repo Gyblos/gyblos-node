@@ -1,7 +1,3 @@
-import type { BuyerExecutionFactory } from './free-startup';
-
-type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
-
 export function executionSlots(limit: number) {
   let active = 0;
   const waiting = new Set<() => void>();
@@ -31,9 +27,4 @@ export function executionSlots(limit: number) {
       else active--;
     }
   };
-}
-
-export function singleSessionExecutor(execute: Execute): Execute {
-  const schedule = executionSlots(1);
-  return (...args) => schedule(args[1], () => execute(...args));
 }

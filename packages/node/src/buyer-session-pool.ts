@@ -15,7 +15,6 @@ import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
-  UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 import {
   BatchClientError,
@@ -26,15 +25,15 @@ import {
   channelTurnAuthority,
   prepareOpening,
   UnsentChannelRequestError,
-  UnsentSellerChoiceError,
   verifyUnsentPoolQuote,
   type PreparedChannel,
 } from './buyer-channel-prepare';
-import { UnsentOpeningError } from './buyer-opening-retry';
 import { bounded, disposeWhenReady } from './buyer-operation';
 import {
+  allocateFunded,
   checkPoolBudget,
   checkPoolInterrupted,
+  countedPool,
   createPoolAdmissions,
   poolChannelBackend,
   type PoolLease,
@@ -200,7 +199,7 @@ function poolTerms<Remote extends BatchDestination>(
     }
     await checkPoolBudget(state.options.policy, pool, existing, terms, signal);
     return { terms, fresh, quoted };
-  });
+  }, signal);
 }
 async function execute<Remote extends BatchDestination>(
   state: State<Remote>,
@@ -245,8 +244,8 @@ async function execute<Remote extends BatchDestination>(
       state.options.endpoint.id().toString(),
       state.options.now(),
     );
-    const pool = await catalog(state);
-    const entry = await authority.start(() => pool.allocate(terms));
+    const pool = await countedPool(state.options, catalog(state), terms);
+    const entry = await authority.start(() => allocateFunded(pool, terms));
     signal.throwIfAborted();
     await pool.begin(terms.sellerNodeId, quote.offer.requestId);
     lease.registered = true;
@@ -301,29 +300,20 @@ async function run<Remote extends BatchDestination>(
         lease.running = false;
         if (lease.registered) {
           if (
-            (error instanceof UnsentOpeningError ||
-              ((error instanceof UnsentSellerChoiceError ||
-                error instanceof UnsentChannelRequestError ||
-                error instanceof UnsentChannelLimitError ||
-                error instanceof UnsentSellerBusyError) &&
-                error.nodeId === id)) &&
             !lease.sent &&
             (await state.admission.serial(async () =>
               (await catalog(state)).resolve(id, lease.requestId),
             ))
-          )
+          ) {
+            if (
+              error instanceof BatchClientError &&
+              error.remote &&
+              (error.code === SESSION_CODES.BUSY ||
+                error.code === PAID_EXECUTION_CODES.BUSY)
+            )
+              throw new UnsentSellerBusyError(id);
             throw error;
-          if (
-            !lease.sent &&
-            error instanceof BatchClientError &&
-            error.remote &&
-            (error.code === SESSION_CODES.BUSY ||
-              error.code === PAID_EXECUTION_CODES.BUSY) &&
-            (await state.admission.serial(async () =>
-              (await catalog(state)).resolve(id, lease.requestId),
-            ))
-          )
-            throw new UnsentSellerBusyError(id);
+          }
           state.admission.uncertain();
           await state.admission
             .serial(async () => {

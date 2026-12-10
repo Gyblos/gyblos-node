@@ -8,6 +8,8 @@ import type {
 } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
+import { SYNTHETIC_IDENTITY } from './personal-identity';
+
 export const MODEL = 'qwen3-0.6b';
 export const SELECTION = { modelId: MODEL, variant: null, quantization: null };
 export const TEXT: FreeExecutionResult = {
@@ -88,6 +90,7 @@ export async function host(
     { selection: SELECTION, maxTokens: 100, tools },
     {
       port: 0,
+      identity: SYNTHETIC_IDENTITY,
       stream: async (input, _signal, onDelta) => {
         seen.push(input);
         if (typeof result === 'function') return result(onDelta);

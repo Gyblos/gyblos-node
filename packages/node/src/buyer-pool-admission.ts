@@ -1,21 +1,25 @@
 // In-process ownership for bounded seller concurrency; durable journals remain the financial authority.
 import { TRANSPORT_LIMITS } from '@gyblos/config';
-import type {
-  BatchBuyerPool,
-  BatchPoolEntry,
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import {
+  batchSessionTerminal,
+  type BatchBuyerPool,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
+  UnsentChannelCountError,
   UnsentChannelLimitError,
+  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { bounded } from './buyer-operation';
-import { checkWalletBalance } from './buyer-wallet-check';
+import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
 
@@ -107,13 +111,13 @@ export function createPoolAdmissions() {
       else if (observed === revision) blocked = false;
       return blocked;
     },
-    serial<T>(run: () => Promise<T>): Promise<T> {
+    serial<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       const task = queue.then(run);
       queue = task.then(
         () => {},
         () => {},
       );
-      return task;
+      return signal ? bounded(task, signal) : task;
     },
     track,
     async maintain<T>(run: () => Promise<T>): Promise<T> {
@@ -147,6 +151,29 @@ export async function checkPoolInterrupted(
         entry.terms.sellerNodeId,
       );
 }
+export async function checkChannelCount(
+  policy: Pick<BuyerSessionPolicy, 'maxChannels'>,
+  pool: Pick<BatchBuyerPool, 'list'>,
+  nodeId: string,
+) {
+  const entries = await pool.list();
+  if (entries.some((entry) => entry.terms.sellerNodeId === nodeId)) return;
+  const live = entries.filter(
+    (entry) =>
+      !batchSessionTerminal(entry.stored) && !entry.stored?.openingReturned,
+  ).length;
+  if (live >= (policy.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels))
+    throw new UnsentChannelCountError(nodeId);
+}
+export async function countedPool(
+  options: { policy: Pick<BuyerSessionPolicy, 'maxChannels'> },
+  pool: Promise<BatchBuyerPool>,
+  terms: Pick<PaymentSessionTerms, 'sellerNodeId'>,
+) {
+  const ready = await pool;
+  await checkChannelCount(options.policy, ready, terms.sellerNodeId);
+  return ready;
+}
 export async function checkPoolBudget(
   policy: BuyerSessionPolicy,
   pool: BatchBuyerPool,
@@ -154,6 +181,7 @@ export async function checkPoolBudget(
   terms: BatchPoolEntry['terms'],
   signal: AbortSignal,
 ) {
+  if (!existing) await checkChannelCount(policy, pool, terms.sellerNodeId);
   const limit = poolDepositLimit(policy);
   const { committedAtomic, availableAtomic } = await pool.budget();
   if (
@@ -173,6 +201,12 @@ export async function checkPoolBudget(
   )
     await checkWalletBalance(pool, terms, signal);
 }
+export function allocateFunded(
+  pool: BatchBuyerPool,
+  terms: PaymentSessionTerms,
+) {
+  return walletRefusal(() => pool.allocate(terms));
+}
 export async function poolChannelBackend(
   pool: BatchBuyerPool,
   id: string,
@@ -187,6 +221,8 @@ export async function poolChannelBackend(
     renew: (channelId, terms, _total, switchSeller, retire) =>
       switchSeller
         ? sessionFail(SESSION_CODES.BINDING)
-        : pool.renew(id, channelId, terms, retire === true),
+        : walletRefusal(() =>
+            pool.renew(id, channelId, terms, retire === true),
+          ),
   };
 }

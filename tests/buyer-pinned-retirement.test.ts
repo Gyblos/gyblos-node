@@ -250,7 +250,6 @@ void test('a soft pool pin never reads the channel retirement or the journal', a
     const config = pinnedConfig(rig);
     const soft = {
       ...config,
-      session: { ...config.session!, totalDepositAtomic: '2000' },
       routing: parseBuyerRoutingPolicy({ allowPinnedFallback: true }),
     };
     const state: RetirementState = {};

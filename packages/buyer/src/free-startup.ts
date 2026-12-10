@@ -113,7 +113,8 @@ async function selectionConfig() {
       error instanceof BuyerSelectionError &&
       (error.code === BUYER_SELECTION_CODES.SESSION_REQUIRED ||
         error.code === BUYER_SELECTION_CODES.DEPOSIT_MINIMUM ||
-        error.code === BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED)
+        error.code === BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED ||
+        error.code === BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED)
     )
       return refuse(error.code);
     return refuse(FREE_BUYER_STARTUP.SELECTION_INVALID);
@@ -201,10 +202,7 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
-        parallel:
-          execution && !session?.totalDepositAtomic
-            ? 1
-            : TRANSPORT_LIMITS.maxConcurrent,
+        parallel: TRANSPORT_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         selection: request.selection,
         maxTokens: request.maxTokens,

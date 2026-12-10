@@ -14,8 +14,6 @@ export function refusedInChat(
   return (
     automatic &&
     funding.channelBlocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
-    funding.switchingAtomic === undefined &&
-    funding.replacementAtomic === undefined &&
     (channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
       channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP)
   );

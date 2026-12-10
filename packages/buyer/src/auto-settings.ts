@@ -1,6 +1,5 @@
 import {
   batchPoolPathsIn,
-  batchSessionPathsIn,
   ROLE_FILES,
   rolePathIn,
   type HomeEnvironment,
@@ -13,10 +12,7 @@ import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
-import {
-  inspectBatchPool,
-  inspectBatchSession,
-} from '@gyblos/payments-upto/batch-session';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { buyerAtomic } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
@@ -151,10 +147,6 @@ async function withWhenExhausted(
     throw new AutoSettingsError(
       'Set a channel policy before configuring exhausted-channel behavior.',
     );
-  if (config.session.totalDepositAtomic !== undefined)
-    throw new AutoSettingsError(
-      'Exhausted-channel behavior requires single-channel mode.',
-    );
   if (
     setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
     (!buyerAtomic(setting.budgetAtomic) ||
@@ -205,6 +197,33 @@ export function setBuyerWhenExhausted(
   return updateStoppedBuyer(environment, (raw) =>
     withWhenExhausted(raw, setting),
   );
+}
+
+export const MAX_CHANNELS_USAGE = `Usage: gyblos buyer max-channels <1-${BATCH_SESSION_DEFAULTS.maxSessions}>`;
+async function withMaxChannels(value: unknown, count: number) {
+  if (
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > BATCH_SESSION_DEFAULTS.maxSessions
+  )
+    throw new AutoSettingsError(MAX_CHANNELS_USAGE);
+  if (!parseBuyerSelectionConfig(value).session)
+    throw new AutoSettingsError(
+      'Set a channel policy before limiting open channels.',
+    );
+  const raw = record(value);
+  const next = {
+    ...raw,
+    session: { ...record(raw.session), maxChannels: count },
+  };
+  parseBuyerSelectionConfig(next);
+  return next;
+}
+export function setBuyerMaxChannels(
+  environment: HomeEnvironment,
+  count: number,
+) {
+  return updateStoppedBuyer(environment, (raw) => withMaxChannels(raw, count));
 }
 
 export function setBuyerChannelTerms(

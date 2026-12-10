@@ -37,9 +37,10 @@ void test('Payments exposes the wallet directly and Activity lists usage without
   assert.doesNotMatch(await view('Activity'), /<HistorySummary|<X402History/);
 });
 
-void test('usage periods filter requests before grouping and keep unknown tokens distinct from zero', async () => {
-  const { usageReport, USAGE_PERIOD } =
-    await import('../../lab/tools/desktop-preview/usage');
+void test('usage ranges roll back from now and keep unknown tokens distinct from zero', async () => {
+  const { usageReport } = await import('../../lab/tools/desktop-preview/usage');
+  const { HISTORY_RANGE } = await import('@gyblos/desktop/history-constants');
+  const day = 86_400_000;
   const now = new Date(2026, 10, 18, 12).getTime();
   const chat = {
     id: 'a',
@@ -52,49 +53,99 @@ void test('usage periods filter requests before grouping and keep unknown tokens
   const events = [
     chat,
     api,
-    { ...chat, at: new Date(2026, 10, 1).getTime(), tokens: 8 },
-    { ...chat, at: new Date(2026, 6, 1).getTime(), tokens: 50 },
-    { ...chat, at: new Date(2026, 5, 30).getTime(), tokens: 40 },
+    { ...chat, at: now - 23 * 3_600_000, tokens: 8 },
+    { ...chat, at: now - 25 * 3_600_000, tokens: 50 },
+    { ...chat, at: now - 29 * day, tokens: 40 },
+    { ...chat, at: now - 31 * day, tokens: 100 },
   ];
-  const report = (period: (typeof USAGE_PERIOD)[keyof typeof USAGE_PERIOD]) =>
-    usageReport(events, period, now);
-  assert.deepEqual(report(USAGE_PERIOD.DAY).totals, {
-    Chat: 1,
+  const report = (range: (typeof HISTORY_RANGE)[keyof typeof HISTORY_RANGE]) =>
+    usageReport(events, range, now);
+  assert.deepEqual(report(HISTORY_RANGE.DAY).totals, {
+    Chat: 2,
     API: 1,
-    tokens: 12,
-    measured: 1,
+    tokens: 20,
+    measured: 2,
   });
   assert.equal(
-    report(USAGE_PERIOD.MONTH).rows.find((row) => row.id === chat.id)?.count,
+    report(HISTORY_RANGE.DAY).rows.find((row) => row.id === chat.id)?.count,
     2,
   );
-  assert.equal(report(USAGE_PERIOD.HALF).totals.tokens, 70);
-  assert.equal(report(USAGE_PERIOD.YEAR).totals.tokens, 110);
+  assert.equal(report(HISTORY_RANGE.MONTH).totals.tokens, 110);
+  assert.equal(report(HISTORY_RANGE.ALL).totals.tokens, 210);
   assert.equal(
-    usageReport([{ ...api, tokens: 0 }], USAGE_PERIOD.DAY, now).totals.measured,
+    usageReport([{ ...api, tokens: 0 }], HISTORY_RANGE.DAY, now).totals
+      .measured,
     1,
   );
 });
 
-void test('usage cards compare the elapsed part of the previous calendar period', async () => {
-  const { previousUsageTotals, usageChange, USAGE_PERIOD } =
+void test('usage windows include their first millisecond and exclude the one before', async () => {
+  const { previousUsageTotals, usageReport } =
     await import('../../lab/tools/desktop-preview/usage');
-  const at = (month: number, day: number) =>
-    new Date(2026, month - 1, day, 12).getTime();
-  const events = [at(10, 1), at(10, 18), at(10, 19), at(11, 1)].map((time) => ({
+  const { HISTORY_RANGE } = await import('@gyblos/desktop/history-constants');
+  const day = 86_400_000;
+  const now = new Date(2026, 10, 18, 12).getTime();
+  const event = (at: number) => ({
     id: 'example',
     source: 'Chat' as const,
     title: 'Chat',
-    at: time,
+    at,
+    tokens: 1,
+  });
+  const events = [
+    now,
+    now - 7 * day,
+    now - 7 * day - 1,
+    now - 14 * day,
+    now - 14 * day - 1,
+    now + 1,
+  ].map(event);
+  assert.equal(usageReport(events, HISTORY_RANGE.WEEK, now).totals.Chat, 2);
+  assert.equal(previousUsageTotals(events, HISTORY_RANGE.WEEK, now)?.Chat, 2);
+});
+
+void test('usage cards compare the previous window of the same length', async () => {
+  const { previousUsageTotals, usageChange } =
+    await import('../../lab/tools/desktop-preview/usage');
+  const { HISTORY_RANGE } = await import('@gyblos/desktop/history-constants');
+  const day = 86_400_000;
+  const now = new Date(2026, 10, 18, 12).getTime();
+  const events = [1, 8, 10, 13, 15].map((days) => ({
+    id: 'example',
+    source: 'Chat' as const,
+    title: 'Chat',
+    at: now - days * day,
     tokens: 12,
   }));
-  assert.equal(
-    previousUsageTotals(events, USAGE_PERIOD.MONTH, at(11, 18))?.tokens,
-    24,
-  );
-  assert.equal(previousUsageTotals(events, USAGE_PERIOD.ALL, at(11, 18)), null);
+  assert.deepEqual(previousUsageTotals(events, HISTORY_RANGE.WEEK, now), {
+    Chat: 3,
+    API: 0,
+    tokens: 36,
+    measured: 3,
+  });
+  assert.equal(previousUsageTotals(events, HISTORY_RANGE.ALL, now), null);
   assert.equal(usageChange(36, 24), 50);
   assert.equal(usageChange(50, 0), null);
+});
+
+void test('Usage and Billing history switch ranges with the same segmented tabs', async () => {
+  for (const name of ['ActivitySessions', 'SpendingHistory']) {
+    const source = await readFile(
+      'apps/desktop/src/ui/' + name + '.tsx',
+      'utf8',
+    );
+    assert.match(
+      source,
+      /<FilterChips\s+segmented\s+label="(?:Usage period|Period)"/,
+      name,
+    );
+    assert.match(source, /HISTORY_RANGE/, name);
+    assert.doesNotMatch(
+      source,
+      /This month|Last 30 days|<ChoiceMenu[^>]*label="(?:Usage period|Period)"/,
+      name,
+    );
+  }
 });
 
 void test('Activity and payments render the shared metric cards', async () => {
@@ -120,7 +171,9 @@ void test('Payments presents three spending metrics and shows the wallet address
   );
   assert.ok(view);
   assert.doesNotMatch(view, /ui-wallet-overview|Wallet address · Solana/);
-  assert.match(view, /<code title=\{address\}>/);
+  assert.doesNotMatch(view, /<code title=\{address\}>/);
+  assert.match(view, /<ValueField label="Wallet address" value=\{address\}>/);
+  assert.equal(view.match(/label="Wallet address"/g)?.length, 1);
   assert.equal(view.match(/<StatCard\b/g)?.length, 3);
 });
 
@@ -205,11 +258,12 @@ void test('preview omits the free-network composer caption and retains operation
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const chat = await readFile(
-    new URL('../../apps/desktop/src/ui/Chat.tsx', import.meta.url),
+    new URL('../../apps/desktop/src/ui/ChatModelControls.tsx', import.meta.url),
     'utf8',
   );
   const preview =
-    transformBrand(chat, '/desktop/src/ui/Chat.tsx', '/desktop') ?? chat;
+    transformBrand(chat, '/desktop/src/ui/ChatModelControls.tsx', '/desktop') ??
+    chat;
   assert.doesNotMatch(preview, /Free · Gyblos network/);
   for (const status of [
     'Generating…',
@@ -347,7 +401,7 @@ void test('preview Connections leads with a tool grid and an inline setup guide'
     /useEffect\(\(\) => setKeyCopied\(false\), \[guideKey\?\.id, tool\]\)/,
     'the copy step is redone after picking another key or tool',
   );
-  const chat = 'apps/desktop/src/ui/Chat.tsx';
+  const chat = 'apps/desktop/src/ui/ChatEmptyState.tsx';
   const source = await readFile(chat, 'utf8');
   const rendered = transformBrand(source, chat, 'apps/desktop') ?? source;
   assert.ok(

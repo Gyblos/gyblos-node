@@ -1,4 +1,5 @@
 import { BUYER_COMMANDS, BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
 type BuyerCommand = (typeof BUYER_COMMANDS)[keyof typeof BUYER_COMMANDS];
 type BuyerRoute = (args: readonly string[]) => Promise<unknown>;
@@ -16,6 +17,7 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.SETUP}      (prepares the pinned tokenizer)
        gyblos buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off
        gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop
+       gyblos buyer ${BUYER_COMMANDS.MAX_CHANNELS} <1-${BATCH_SESSION_DEFAULTS.maxSessions}>   (most seller channels open at once)
        gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes]   (withdraws from closed payment channels; asks first on mainnet)
        gyblos buyer ${BUYER_COMMANDS.SELLERS} [--model <id>] [--json]   (lists sellers with model, price, free/paid and status)
@@ -47,6 +49,11 @@ export const BUYER_ROUTES: BuyerRoutes = {
     (await import('./buyer-auto-cli')).main(
       [...args],
       BUYER_COMMANDS.WHEN_EXHAUSTED,
+    ),
+  [BUYER_COMMANDS.MAX_CHANNELS]: async (args) =>
+    (await import('./buyer-auto-cli')).main(
+      [...args],
+      BUYER_COMMANDS.MAX_CHANNELS,
     ),
   [BUYER_COMMANDS.AGENT]: async (args) =>
     (await import('./buyer-agent-cli')).main([...args]),

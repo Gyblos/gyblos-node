@@ -704,12 +704,19 @@ Behavior worth knowing when you change the script:
   `install.sh`, `install.sh.sha256` and `install.sh.sigstore.json`, checks the
   checksum and requires cosign 3 or later to verify the installer's release
   signature: unlike the packaged seller, the installer has no checksum pinned in
-  advance, so it must be signed. An update it cannot verify stops, naming the
-  missing or too old cosign, and `GYBLOS_REQUIRE_SIGNATURE=0` updates without
-  that check. It then renames the new installer over this one (or writes
-  `install.sh` in the install directory when this one is not a writable file)
-  and runs it with the same `GYBLOS_DIR`. An installer pinning the same image
-  runs again, which completes an update that stopped halfway.
+  advance, so it must be signed. Install it with `brew install cosign` on macOS,
+  `scoop install cosign` on Windows (or the release binary saved as `cosign.exe`
+  on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
+  (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
+  [cosign's releases](https://github.com/sigstore/cosign/releases/latest)
+  checked against `cosign_checksums.txt` on Fedora and RHEL, or
+  `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else;
+  check that `cosign version` reports 3 or later. An update it cannot verify
+  stops, naming the missing or too old cosign, and `GYBLOS_REQUIRE_SIGNATURE=0`
+  updates without that check. It then renames the new installer over this one
+  (or writes `install.sh` in the install directory when this one is not a
+  writable file) and runs it with the same `GYBLOS_DIR`. An installer pinning
+  the same image runs again, which completes an update that stopped halfway.
 - **Publish.** `publish` and `unpublish` rewrite the installed `config.toml` in
   place (so the container's bind mount keeps working), validate it and recreate
   the seller. An invalid result or an interruption restores the file.
@@ -731,14 +738,14 @@ Behavior worth knowing when you change the script:
   buyer) updates a native install in place. For a home installed by `install.sh`
   or `install.ps1` it downloads the latest release's installer with its checksum
   and signature bundle, checks the checksum, requires cosign 3 or later to
-  verify the signature, and runs it for the same `GYBLOS_HOME` and network,
-  unguided. It refuses an installer it cannot verify unless
-  `GYBLOS_REQUIRE_SIGNATURE=0`. It then confirms that `app/current` is the new
-  release. For an npm install on macOS or Linux it runs
-  `npm install -g gyblos@VERSION`, confirms the installed version with `npm ls`
-  and restarts an installed service. Windows locks a running npm install, so
-  there and inside the seller container it only prints the steps (for Docker,
-  `sh install.sh update` on the host).
+  verify the signature (install it as the Update bullet above explains), and
+  runs it for the same `GYBLOS_HOME` and network, unguided. It refuses an
+  installer it cannot verify unless `GYBLOS_REQUIRE_SIGNATURE=0`. It then
+  confirms that `app/current` is the new release. For an npm install on macOS or
+  Linux it runs `npm install -g gyblos@VERSION`, confirms the installed version
+  with `npm ls` and restarts an installed service. Windows locks a running npm
+  install, so there and inside the seller container it only prints the steps
+  (for Docker, `sh install.sh update` on the host).
 
 #### Image signature
 
@@ -1099,18 +1106,21 @@ deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
-(omitted for none), `[channels]` accepts `automatic`, `total_deposit_usdc`,
-`when_exhausted` and `continue_budget_usdc`, a seller accepts `manual_trust` and
-a signed `withdrawal`, `[discovery]` accepts `base_url`, `open` and `paid_auto`,
-`[identity]` accepts `reuse_ms`, `[[models]]` accepts `aliases` and
-`max_tokens`, and the file accepts an optional `promo_code`. Root keys come
-before the first table, so `pinned_node_id`, `quote_window_ms`, `failover` and
-`promo_code` stay above `[request]`. `when_exhausted` is `"continue"` with
-`continue_budget_usdc` (automatic same-seller replacement up to that lifetime
-total), `"ask"` alone (one owner confirmation per replacement), or `"stop"`
-alone (only channels already open; no new deposit). An omitted key means
-`"continue"` with a 5 USDC limit when the file is read, without rewriting the
-file. `routing` optionally configures busy-seller handling.
+(omitted for none), `[channels]` accepts `automatic`, `when_exhausted`,
+`continue_budget_usdc` and `max_channels` (1 to 16, 5 when omitted), a seller
+accepts `manual_trust` and a signed `withdrawal`, `[discovery]` accepts
+`base_url`, `open` and `paid_auto`, `[identity]` accepts `reuse_ms`,
+`[[models]]` accepts `aliases` and `max_tokens`, and the file accepts an
+optional `promo_code`. Root keys come before the first table, so
+`pinned_node_id`, `quote_window_ms`, `failover` and `promo_code` stay above
+`[request]`. `when_exhausted` is `"continue"` with `continue_budget_usdc`
+(automatic same-seller replacement up to that lifetime total), `"ask"` alone
+(one owner confirmation per replacement), or `"stop"` alone (only channels
+already open; no new deposit). An omitted key means `"continue"` with a 5 USDC
+limit when the file is read, without rewriting the file. A `[channels]` table
+that still sets `total_deposit_usdc` or `channel_id` is refused at start with a
+message to remove that line. `routing` optionally configures busy-seller
+handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in

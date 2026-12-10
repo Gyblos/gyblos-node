@@ -1,6 +1,9 @@
 import { parse, TomlError } from 'smol-toml';
 
-import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
+import {
+  BATCH_SESSION_DEFAULTS,
+  BUYER_SESSION_DEFAULT_POLICY,
+} from '@gyblos/config/batch-session';
 
 import {
   BUYER_CONFIG_TOML_CODES,
@@ -53,7 +56,7 @@ const CHANNEL_KEYS = [
   'deposit_usdc',
   'when_exhausted',
   'continue_budget_usdc',
-  'total_deposit_usdc',
+  'max_channels',
   'lifetime_ms',
   'withdraw_delay_seconds',
 ] as const;
@@ -176,9 +179,22 @@ function whenExhausted(value: unknown): ChannelWhenExhausted {
     if (mode === option) return option;
   return fail();
 }
+function channelCount(value: unknown): number {
+  const count = integer(value);
+  if (count < 1 || count > BATCH_SESSION_DEFAULTS.maxSessions) fail();
+  return count;
+}
 function channelsToInternal(value: unknown): Table {
   if (value && typeof value === 'object' && Object.hasOwn(value, 'channel_id'))
     throw new BuyerConfigTomlError(BUYER_CONFIG_TOML_CODES.CHANNEL_ID_RETIRED);
+  if (
+    value &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'total_deposit_usdc')
+  )
+    throw new BuyerConfigTomlError(
+      BUYER_CONFIG_TOML_CODES.TOTAL_DEPOSIT_RETIRED,
+    );
   const row = table(value, CHANNEL_KEYS);
   const session: Table = {
     depositAtomic: usdc(row.deposit_usdc),
@@ -188,34 +204,26 @@ function channelsToInternal(value: unknown): Table {
     session.automaticChannels = flag(row.automatic);
   if (row.withdraw_delay_seconds !== undefined)
     session.withdrawDelaySeconds = integer(row.withdraw_delay_seconds);
-  if (row.total_deposit_usdc !== undefined)
-    session.totalDepositAtomic = usdc(row.total_deposit_usdc);
+  if (row.max_channels !== undefined)
+    session.maxChannels = channelCount(row.max_channels);
   if (row.when_exhausted !== undefined) {
     const mode = whenExhausted(row.when_exhausted);
     session.whenExhausted = mode;
     if (mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE) {
-      if (
-        row.continue_budget_usdc === undefined ||
-        row.total_deposit_usdc !== undefined
-      )
-        fail();
+      if (row.continue_budget_usdc === undefined) fail();
       session.renewalBudgetAtomic = usdc(row.continue_budget_usdc);
-    } else if (
-      row.continue_budget_usdc !== undefined ||
-      row.total_deposit_usdc !== undefined
-    )
-      fail();
+    } else if (row.continue_budget_usdc !== undefined) fail();
   } else if (row.continue_budget_usdc !== undefined) fail();
   return withExhaustedChannelPolicy(session);
 }
 export function withExhaustedChannelPolicy(session: Table): Table {
   if (session.fundedChannelId !== undefined)
     throw new BuyerConfigTomlError(BUYER_CONFIG_TOML_CODES.CHANNEL_ID_RETIRED);
-  if (
-    session.whenExhausted !== undefined ||
-    session.totalDepositAtomic !== undefined
-  )
-    return session;
+  if (session.totalDepositAtomic !== undefined)
+    throw new BuyerConfigTomlError(
+      BUYER_CONFIG_TOML_CODES.TOTAL_DEPOSIT_RETIRED,
+    );
+  if (session.whenExhausted !== undefined) return session;
   return {
     ...session,
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
