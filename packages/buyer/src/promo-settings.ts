@@ -53,11 +53,13 @@ export async function setPromoCode(
   try {
     const document = await readBuyerConfigDocument(environment, {
       removeRetired: true,
+      validate: (value) => withPromoCode(value, code),
     });
     if (!document) throw new PromoSettingsError('Missing buyer settings.');
     const next = withPromoCode(document.value, code);
     await lock.verify();
     await writeBuyerConfigDocument(document.path, next);
+    return document.removed;
   } finally {
     await lock.release();
   }

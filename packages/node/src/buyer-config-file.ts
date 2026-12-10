@@ -10,10 +10,13 @@ import {
 import { serializeBuyerConfigDocument } from './buyer-config-serialize';
 import {
   BuyerConfigTomlError,
-  parseBuyerConfigToml,
+  parseBuyerConfigTomlDocument,
   type BuyerConfigParseOptions,
 } from './buyer-config-toml';
-import { BUYER_SELECTION_FILE } from './buyer-init-constants';
+import {
+  BUYER_SELECTION_FILE,
+  type RetiredChannelKey,
+} from './buyer-init-constants';
 
 export function buyerConfigPaths(environment: HomeEnvironment) {
   return {
@@ -62,11 +65,21 @@ export async function readBuyerLegacyConfigText(
 export async function readBuyerConfigFile(
   environment: HomeEnvironment,
   options: BuyerConfigParseOptions = {},
-): Promise<{ path: string; value: Record<string, unknown> } | undefined> {
+): Promise<
+  | {
+      path: string;
+      value: Record<string, unknown>;
+      removed: RetiredChannelKey[];
+    }
+  | undefined
+> {
   const paths = buyerConfigPaths(environment);
   const text = await readBuyerConfigText(paths.config);
   if (text === undefined) return undefined;
-  return { path: paths.config, value: parseBuyerConfigToml(text, options) };
+  return {
+    path: paths.config,
+    ...parseBuyerConfigTomlDocument(text, options),
+  };
 }
 
 export async function writeBuyerConfigDocument(

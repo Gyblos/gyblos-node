@@ -20,6 +20,8 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
+import { reportRetiredSettings } from './buyer-retired-notice';
+
 function autoUpdate(args: string[]) {
   const disable = args.length === 1 && args[0] === 'off';
   if (!disable && args.length !== 2)
@@ -68,12 +70,12 @@ const FAILURES: Record<SettingsCommand, string> = {
 };
 async function configure(args: string[], mode: SettingsCommand) {
   if (mode === BUYER_COMMANDS.MAX_CHANNELS) {
-    await maxChannelsUpdate(args);
+    reportRetiredSettings(await maxChannelsUpdate(args));
     console.log('Most channels open at once saved.');
     return;
   }
   if (mode === BUYER_COMMANDS.WHEN_EXHAUSTED) {
-    await whenExhaustedUpdate(args);
+    reportRetiredSettings(await whenExhaustedUpdate(args));
     console.log('Exhausted-channel behavior saved.');
     return;
   }
@@ -86,11 +88,13 @@ async function configure(args: string[], mode: SettingsCommand) {
   try {
     const document = await readBuyerConfigDocument(process.env, {
       removeRetired: true,
+      validate: update,
     });
     if (!document) throw new AutoSettingsError('Missing buyer settings.');
     const next = update(document.value);
     await lock.verify();
     await writeBuyerConfigDocument(document.path, next);
+    reportRetiredSettings(document.removed);
     console.log('Auto settings saved. Restart the buyer to apply them.');
   } finally {
     await lock.release();

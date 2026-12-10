@@ -38,11 +38,14 @@ const RETIRED = [
     key: 'channel_id',
     line: `channel_id = "${owner}"`,
     code: BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED,
+    notice: /^Removed the retired channel_id setting\.$/m,
   },
   {
     key: 'total_deposit_usdc',
     line: 'total_deposit_usdc = "2"',
     code: BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED,
+    notice:
+      /^Removed the retired total_deposit_usdc setting\. The continue limit \(continue_budget_usdc, default 5 USDC\) now bounds open deposits\.$/m,
   },
 ] as const;
 
@@ -136,6 +139,7 @@ for (const retired of RETIRED) {
     const exhausted = await retiredHome(t, retired.line);
     const ask = run(exhausted.environment, 'when-exhausted', 'ask');
     assert.equal(ask.status, 0, ask.stderr);
+    assert.match(ask.stdout, retired.notice);
     assert.equal(
       (await saved(exhausted.path, retired.key)).session.whenExhausted,
       CHANNEL_WHEN_EXHAUSTED.ASK,
@@ -148,7 +152,31 @@ for (const retired of RETIRED) {
     });
     const off = run(auto.environment, 'auto', 'off');
     assert.equal(off.status, 0, off.stderr);
+    assert.match(off.stdout, retired.notice);
     assert.deepEqual(await saved(auto.path, retired.key), auto.clean);
+    const channels = await retiredHome(t, retired.line);
+    const most = run(channels.environment, 'max-channels', '2');
+    assert.equal(most.status, 0, most.stderr);
+    assert.match(most.stdout, retired.notice);
+    const promo = await retiredHome(t, retired.line);
+    const code = run(promo.environment, 'code', 'off');
+    assert.equal(code.status, 0, code.stderr);
+    assert.match(code.stdout, retired.notice);
+    const clean = run(channels.environment, 'max-channels', '3');
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.doesNotMatch(clean.stdout, /retired/);
+  });
+
+  void test(`a settings save reports that it removed ${retired.key}`, async (t) => {
+    const channels = await retiredHome(t, retired.line);
+    assert.deepEqual(await setBuyerMaxChannels(channels.environment, 3), [
+      retired.key,
+    ]);
+    assert.deepEqual(await setBuyerMaxChannels(channels.environment, 4), []);
+    const promo = await retiredHome(t, retired.line);
+    assert.deepEqual(await setPromoCode(promo.environment, null), [
+      retired.key,
+    ]);
   });
 }
 
@@ -178,4 +206,31 @@ void test('a settings save migrates an older selection.json without its retired 
     const text = await readFile(paths.config, 'utf8');
     assert.doesNotMatch(text, /channel_id|total_deposit/);
   }
+});
+
+void test('a settings command that fails leaves an older selection.json unmigrated', async (t) => {
+  const base = buildBuyerInit({ ...answers(), maxUsdc: '0.01' });
+  const fixture = await legacyHome();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  const paths = buyerConfigPaths(fixture.environment);
+  const legacy = JSON.stringify(
+    legacyDocument(
+      base,
+      {
+        depositAtomic: base.session.depositAtomic,
+        lifetimeMs: base.session.lifetimeMs,
+        totalDepositAtomic: '2000000',
+      },
+      await promoCode(),
+    ),
+  );
+  await writeFile(paths.legacy, legacy, { mode: FILE_MODES.privateFile });
+  await assert.rejects(
+    setBuyerWhenExhausted(fixture.environment, {
+      mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      budgetAtomic: '1',
+    }),
+  );
+  await assert.rejects(readFile(paths.config, 'utf8'), { code: 'ENOENT' });
+  assert.equal(await readFile(paths.legacy, 'utf8'), legacy);
 });

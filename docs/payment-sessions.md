@@ -296,7 +296,13 @@ A `config.toml` that still sets `total_deposit_usdc` is refused at start with
 `selection.json` with a shared total is refused the same way instead of being
 migrated. Any buyer settings save (the `gyblos buyer` settings commands, or the
 desktop paid maximum) removes the retired key, or migrates the older file
-without it, and keeps every other setting.
+without it, and keeps every other setting. A settings command that fails changes
+neither file. The command prints one line per removed key; for
+`total_deposit_usdc` it says that the continue limit (`continue_budget_usdc`, 5
+USDC by default) now bounds open deposits. If the old total was lower than that
+limit, the buyer can now hold more in open channels than before; lower
+`continue_budget_usdc` with `gyblos buyer when-exhausted continue <total USDC>`
+to keep the old cap.
 
 - The normal selector picks the seller. Going A → B → A reuses A's original
   channel and cumulative total, also after a buyer restart.
