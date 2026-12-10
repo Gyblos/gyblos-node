@@ -98,6 +98,8 @@ Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Cada modo
 
 Tu comprador mantiene un canal por vendedor. `max_channels` limita cuántos de esos canales pueden estar abiertos al mismo tiempo: 5 de forma predeterminada, de 1 a 16. Un canal cuenta hasta que se cierra y su depósito vuelve, incluido un canal vencido que el comprador todavía está devolviendo. Cuando hay esa cantidad abiertos, una solicitud de pago a un vendedor con el que no tienes canal se detiene antes de cualquier depósito, con un rechazo de límite que nombra `max_channels`; las solicitudes a vendedores con los que ya tienes canal siguen funcionando, y también reemplazar un canal con el mismo vendedor. El saldo de tu billetera y el límite de continuación siguen limitando los depósitos.
 
+Cuando el vendedor que Gyblos elige para una solicitud no puede atenderla antes de que se envíe nada (su canal se agotó con `ask` o `stop`, tu billetera no alcanza para un depósito nuevo, o se llegó al límite de continuación o a `max_channels`), la solicitud pasa a otro vendedor con el que ya tienes un canal abierto, si cabe en el mismo límite de precio. Una solicitud fijada a un vendedor mantiene el rechazo. Cuando dos de tus solicitudes quieren el mismo vendedor y ningún otro vendedor sirve, la segunda espera su turno en lugar de fallar.
+
 En la línea de comandos, ejecuta `gyblos buyer max-channels <1-16>` con el comprador detenido; escribe `max_channels` en `config.toml`. La app de escritorio todavía no tiene un control para esto.
 
 ## Cuando un canal vence [#expired]

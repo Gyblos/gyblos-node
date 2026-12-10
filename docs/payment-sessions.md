@@ -298,7 +298,16 @@ migrated.
   step, so two sellers opening at once can't exceed it.
 - There are at most 16 rows, including retained closed ones. At most two
   requests run at once, on different sellers; each channel runs one request at a
-  time.
+  time. When the buyer's other request holds the chosen seller and no other
+  seller qualifies, the new request waits for that seller instead of failing,
+  until its own cancellation or deadline.
+- When the chosen seller refuses before anything is sent, because its channel
+  ran out under `ask` or `stop` (`PAYMENT_SESSION_REPLACEMENT_REQUIRED`), the
+  wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
+  limit or `max_channels` is reached (`PAYMENT_SESSION_LIMIT`), an unpinned
+  request moves to another seller that already holds a usable open channel under
+  the same price limit. With no such seller, or for a pinned request, the
+  refusal stands.
 - Committed authority is each allocated deposit minus its verified refund, plus
   the verified charges of that channel's closed earlier generations. An idle,
   expired, opening or uncertain channel still holds its full deposit. Refunds
@@ -562,7 +571,11 @@ Rerouting rules:
   conversation: selection skips it before anything is sent and looks for a
   replacement under the same price limit, in every `onBusy` mode.
 - A busy local seller's active quote is the price reference while it stays
-  valid. An expired or missing reference returns busy instead of rerouting.
+  valid. When the seller is busy with this buyer's own other request and
+  `reroute` finds no other seller, or the reference is expired or missing, or a
+  pinned seller can't fall back, the request waits for that seller until its own
+  cancellation or deadline instead of failing. A seller busy with other buyers
+  still returns busy.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible

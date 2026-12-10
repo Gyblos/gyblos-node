@@ -93,6 +93,8 @@ Changing behavior never silently pins an open channel. Each mode applies to ever
 
 Your buyer keeps one channel per seller. `max_channels` caps how many of those channels can be open at the same time: 5 by default, from 1 to 16. A channel counts until it is closed and its deposit is back, including an expired channel the buyer is still returning. When that many are open, a paid request to a seller you have no channel with stops before any deposit, with a limit refusal that names `max_channels`; requests to sellers you already have a channel with keep working, and so does replacing a channel with the same seller. Your wallet balance and the continue limit still cap the deposits themselves.
 
+When the seller Gyblos picks for a request can't take it before anything is sent (its channel ran out under `ask` or `stop`, your wallet can't fund a new deposit, or the continue limit or `max_channels` is reached), the request moves to another seller you already have an open channel with, if one fits the same price limit. A request pinned to one seller keeps the refusal. When two of your requests want the same seller and no other seller fits, the second one waits its turn instead of failing.
+
 With the command line, run `gyblos buyer max-channels <1-16>` with the buyer stopped; it writes `max_channels` in `config.toml`. The desktop app has no control for it yet.
 
 ## When a channel expires [#expired]
