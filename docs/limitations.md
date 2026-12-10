@@ -158,17 +158,18 @@ For seller fees and channel closure, see
 - The buyer masks the local home folder (when it is at least four characters),
   the user name inside a path (however short, so a one-letter account rewrites
   every one-letter segment) and a host name of at least six characters that
-  carries a dot, a hyphen or a digit. A user name outside a path, a host name
-  that reads as an ordinary word (`ubuntu`, `laptop`), a tool definition's
-  description or schema, and any personal detail typed in a prompt still reach
-  the seller and its engine provider.
+  carries a dot, a hyphen or a digit, so `ubuntu`, `localhost` and an all-letter
+  `raspberrypi` stay as they are. A user name outside a path, a host name
+  without one of those marks, a tool definition's description or schema, and any
+  personal detail typed in a prompt still reach the seller and its engine
+  provider.
 - The mask matches the literal path, its forward-slash form and the
   backslash-doubled form a tool call's JSON carries. Other encodings — an
   escaped `\/Users\/...`, percent-encoding, or the Windows `\\?\` prefix — pass
   through unmasked. A machine named `localhost` is not masked because it
   identifies nobody.
 - The mask needs the home folder and the user name. When the operating system
-  reports neither, the buyer sends the conversation unchanged instead of
+  cannot report both, the buyer sends the conversation unchanged instead of
   rewriting text it cannot restore.
 
 ## Admission limits and abuse

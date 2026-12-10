@@ -6,52 +6,17 @@ import {
   personalMask,
   type PersonalIdentity,
 } from '@gyblos/buyer/personal-data';
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+
 import {
-  ENGINE_DONE_REASONS,
-  FREE_CHAT_ROLES,
-} from '@gyblos/protocol/constants';
-import type { FreeExecutionResult } from '@gyblos/protocol/free-execution';
-
-const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
-const USAGE = { inputTokens: 4, outputTokens: 2 };
-const LINUX: PersonalIdentity = {
-  home: '/home/canary',
-  user: 'canary',
-  host: 'canary-linux',
-};
-const MACOS: PersonalIdentity = {
-  home: '/Users/canary',
-  user: 'canary',
-  host: 'canary-mac.local',
-};
-const WINDOWS: PersonalIdentity = {
-  home: 'C:\\Users\\canary',
-  user: 'canary',
-  host: 'CANARY-PC',
-};
-
-function answer(text: string): FreeExecutionResult {
-  return { text, usage: USAGE, finishReason: ENGINE_DONE_REASONS.STOP };
-}
-
-function post(url: string, body: unknown) {
-  return fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
-
-function fragments(body: string): string[] {
-  return body
-    .split('\n\n')
-    .filter((block) => block.includes('"delta"'))
-    .map((block) => {
-      const data = block.split('\n').find((line) => line.startsWith('data: '));
-      const value = JSON.parse(data?.slice('data: '.length) ?? 'null');
-      return value?.choices[0]?.delta?.content ?? '';
-    });
-}
+  answer,
+  fragments,
+  LINUX,
+  MACOS,
+  post,
+  SELECTION,
+  WINDOWS,
+} from './support/personal-fixtures';
 
 async function streamed(body: unknown, identity: PersonalIdentity) {
   const server = await startFreeBuyerHttp(
@@ -124,6 +89,12 @@ void test('every split of an answer restores the whole path', () => {
       identity: WINDOWS,
       text: '{"command":["ls","C:\\\\Users\\\\user\\\\src"]}',
     },
+    { identity: LINUX, text: '/var/tmp/useruser-host' },
+    { identity: WINDOWS, text: 'xC:\\Users\\useruser-host' },
+    {
+      identity: { home: '/Users/user', user: 'bob', host: 'bobs-mac' },
+      text: 'a /Users/user/x and /home/user',
+    },
   ];
   for (const { identity, text } of samples) {
     const mask = personalMask(identity);
@@ -137,6 +108,12 @@ void test('every split of an answer restores the whole path', () => {
     for (let at = 1; at < text.length - 1; at += 1)
       assert.equal(
         streamedText(mask, text, [at, at + 1]),
+        expected,
+        `${text} at ${at}`,
+      );
+    for (let at = 1; at < text.length - 2; at += 1)
+      assert.equal(
+        streamedText(mask, text, [at, at + 1, at + 2]),
         expected,
         `${text} at ${at}`,
       );

@@ -164,6 +164,7 @@ function identityRules(identity: PersonalIdentity): Rules {
     paths: literalForms(forward),
     guards: unique([
       ...placeholders,
+      ...literalForms(forward),
       ...(user.plain
         ? [`/${PERSONAL_PLACEHOLDERS.USER}`, `\\${PERSONAL_PLACEHOLDERS.USER}`]
         : []),
@@ -212,16 +213,25 @@ function shownText(text: string, rules: Rules): string {
   });
 }
 
+function settlingTail(text: string, guards: readonly string[]): number {
+  let hold = 0;
+  for (const guard of guards)
+    if (text.endsWith(guard)) hold = Math.max(hold, guard.length);
+  return hold;
+}
+
 function heldLength(text: string, guards: readonly string[]): number {
   if (!guards.length) return 0;
   const lower = text.toLowerCase();
   const lowered = guards.map((guard) => guard.toLowerCase());
   const longest = Math.max(...lowered.map((guard) => guard.length));
+  const settled = (hold: number) =>
+    hold + settlingTail(lower.slice(0, lower.length - hold), lowered);
   for (let length = Math.min(text.length, longest); length > 0; length -= 1) {
     const tail = lower.slice(lower.length - length);
-    if (lowered.some((guard) => guard.startsWith(tail))) return length;
+    if (lowered.some((guard) => guard.startsWith(tail))) return settled(length);
   }
-  return 0;
+  return settled(0);
 }
 
 function textStream(rules: Rules): PersonalStream {

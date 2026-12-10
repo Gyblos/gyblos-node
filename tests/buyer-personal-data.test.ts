@@ -7,57 +7,22 @@ import {
   personalMask,
   type PersonalIdentity,
 } from '@gyblos/buyer/personal-data';
-import {
-  ENGINE_DONE_REASONS,
-  FREE_CHAT_ROLES,
-} from '@gyblos/protocol/constants';
-import type {
-  FreeExecutionBuildInput,
-  FreeExecutionResult,
-} from '@gyblos/protocol/free-execution';
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
-const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
-const USAGE = { inputTokens: 4, outputTokens: 2 };
-const MACOS: PersonalIdentity = {
-  home: '/Users/canary',
-  user: 'canary',
-  host: 'canary-mac.local',
-};
-const LINUX: PersonalIdentity = {
-  home: '/home/canary',
-  user: 'canary',
-  host: 'canary-linux',
-};
-const WINDOWS: PersonalIdentity = {
-  home: 'C:\\Users\\canary',
-  user: 'canary',
-  host: 'CANARY-PC',
-};
+import {
+  answer,
+  fragments,
+  LINUX,
+  MACOS,
+  post,
+  SELECTION,
+  USAGE,
+  WINDOWS,
+} from './support/personal-fixtures';
+
 const CANARY = /canary/iu;
-
-function answer(text: string): FreeExecutionResult {
-  return { text, usage: USAGE, finishReason: ENGINE_DONE_REASONS.STOP };
-}
-
-function post(url: string, body: unknown) {
-  return fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
-
-function fragments(body: string): string[] {
-  return body
-    .split('\n\n')
-    .filter((block) => block.includes('"delta"'))
-    .map((block) => {
-      const data = block.split('\n').find((line) => line.startsWith('data: '));
-      const value = JSON.parse(data?.slice('data: '.length) ?? 'null');
-      return value?.choices[0]?.delta?.content ?? '';
-    });
-}
 
 function sentContent(mask: ReturnType<typeof personalMask>, text: string) {
   return (
@@ -290,15 +255,17 @@ void test('an unreadable identity leaves the conversation untouched', () => {
   assert.equal(stream.flush(), '');
 });
 
-void test('the identity this machine reads is either absent or maskable', () => {
+void test('the folder this machine reads never leaves unmasked', () => {
   const identity = localIdentity();
-  if (!identity) return;
-  assert.ok(
-    identity.home.startsWith('/') || /^[A-Za-z]:[\\/]/u.test(identity.home),
-  );
-  assert.ok(identity.user.length > 0);
   const mask = personalMask(identity);
-  assert.equal(typeof mask.shown('cwd /tmp'), 'string');
+  if (!identity) {
+    assert.equal(mask.shown('/home/user/x'), '/home/user/x');
+    assert.equal(sentContent(mask, 'cwd /home/user'), 'cwd /home/user');
+    return;
+  }
+  const content = sentContent(mask, `cwd ${identity.home}/project`);
+  assert.ok(!content.includes(identity.home), `sent ${content}`);
+  assert.equal(mask.shown(content), `cwd ${identity.home}/project`);
 });
 
 void test('a machine name that reads as an ordinary word is left alone', () => {

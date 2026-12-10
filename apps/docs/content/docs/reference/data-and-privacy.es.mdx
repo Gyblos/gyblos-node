@@ -72,7 +72,7 @@ mensaje de sistema y en los turnos. Antes de que un pedido salga de tu equipo, e
 
 - tu carpeta personal por una genérica: `/home/user`, o `C:\Users\user` en Windows;
 - tu nombre de usuario donde aparece dentro de una ruta, por `user`;
-- el nombre de tu equipo, cuando es lo bastante largo para identificarlo, por `user-host`.
+- el nombre de tu equipo, cuando parece uno de verdad, por `user-host`.
 
 Los devuelve en la respuesta, incluidos el texto en streaming y los argumentos de las llamadas a herramientas, para
 que tus herramientas sigan leyendo y escribiendo las rutas reales. Todo pedido pasa por aquí —el chat de
@@ -82,9 +82,9 @@ usuario. El mapeo vive en la memoria del comprador en ejecución y nunca llega a
 observación, un journal ni un registro de diagnóstico.
 
 El nombre de usuario se reemplaza solo dentro de una ruta, así que las palabras normales de tu pedido
-quedan intactas, y un nombre de equipo corto se deja como está. Nada de lo demás que escribas se
-reescribe: un nombre, una dirección o un secreto que escribas los siguen leyendo el vendedor y el
-proveedor de su motor.
+quedan intactas; el nombre del equipo se reemplaza solo cuando tiene al menos seis caracteres y lleva un
+punto, un guion o un dígito. Nada de lo demás que escribas se reescribe: un nombre, una dirección o un
+secreto que escribas los siguen leyendo el vendedor y el proveedor de su motor.
 
 ## Recibos [#recibos]
 
