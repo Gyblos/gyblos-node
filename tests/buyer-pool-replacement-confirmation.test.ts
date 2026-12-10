@@ -43,3 +43,22 @@ void test('an Ask confirmation counts for the seller whose pool channel it repla
   assert.equal(await confirm(f.a.terms.sellerNodeId), true);
   assert.equal(await confirm(f.b.terms.sellerNodeId), false);
 });
+
+void test('a seller id that names no readable pool channel leaves an Ask confirmation unconfirmed without throwing', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const environment = { GYBLOS_HOME: join(f.a.root, 'multi') };
+  const intent = randomUUID();
+  for (const nodeId of ['not-hex', '../escape'])
+    assert.equal(
+      await replacementConfirmedFor(
+        true,
+        false,
+        intent,
+        nodeId,
+        () => poolChannelSeller(environment, nodeId),
+        async (id) => id === intent,
+      ),
+      false,
+    );
+});

@@ -51,11 +51,15 @@ export async function poolChannelSeller(
   nodeId: string,
 ) {
   const pool = batchPoolPathsIn(environment);
-  const entries = await inspectBatchPool(pool, { includeLegacy: true });
-  return entries.some((entry) => entry.terms.sellerNodeId === nodeId) ||
-    (await priorChannel(pool, nodeId))
-    ? nodeId
-    : undefined;
+  try {
+    const entries = await inspectBatchPool(pool, { includeLegacy: true });
+    return entries.some((entry) => entry.terms.sellerNodeId === nodeId) ||
+      (await priorChannel(pool, nodeId))
+      ? nodeId
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 export async function replacementConfirmedFor(
   confirmed: boolean,
