@@ -20,7 +20,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { loadRole } from './roles';
-import { remainingDepositAuthority } from './session-policy';
+import { poolDepositLimit } from './session-policy';
 
 export {
   buyerSolBalance,
@@ -44,56 +44,14 @@ export async function switchingCredit(
   policy: BuyerApiPolicy,
   seller: BuyerSellerChoice,
 ) {
-  const pool = batchPoolPathsIn(environment);
-  if (policy.totalDepositAtomic && policy.depositAtomic) {
-    const allowed = await poolAllowsSellerDeposit(
-      pool,
-      seller.nodeId,
-      policy.totalDepositAtomic,
-      policy.depositAtomic,
-    );
-    return allowed ? null : { poolLimited: true as const };
-  }
-  if ((await inspectBatchPool(pool, { includeLegacy: false })).length)
-    return null;
-  const root = await inspectBatchSession(pool.legacy);
-  if (
-    !root ||
-    root.terms.sellerNodeId === seller.nodeId ||
-    !policy.depositAtomic ||
-    root.openingPending
-  )
-    return null;
-  if (
-    root.pending ||
-    root.recoverable ||
-    root.terms.buyer !== policy.payer ||
-    root.terms.network !== policy.network ||
-    root.terms.mint !== policy.mint ||
-    root.snapshot.reservedAtomic !== '0'
-  )
-    return null;
-  const funded =
-    !!root.snapshot.channelId && root.snapshot.state === SESSION_STATES.OPEN;
-  if (!funded && !root.archivedProof && !root.empty) return null;
-  const spent = BigInt(root.snapshot.cumulativeAtomic);
-  const authority = remainingDepositAuthority(
-    {
-      depositAtomic: policy.depositAtomic,
-      renewalBudgetAtomic: policy.renewalBudgetAtomic,
-    },
-    root.priorSpentAtomic,
-    root.snapshot.cumulativeAtomic,
+  if (!policy.depositAtomic) return null;
+  const allowed = await poolAllowsSellerDeposit(
+    batchPoolPathsIn(environment),
+    seller.nodeId,
+    poolDepositLimit(policy),
+    policy.depositAtomic,
   );
-  if (authority < 0n) return null;
-  const replacementAtomic = String(authority);
-  if (
-    !funded ||
-    authority < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) ||
-    authority > BigInt(root.terms.depositAtomic) - spent
-  )
-    return { replacementAtomic };
-  return { switchingAtomic: replacementAtomic };
+  return allowed ? null : { poolLimited: true as const };
 }
 
 export async function reviewDesktopCharge(

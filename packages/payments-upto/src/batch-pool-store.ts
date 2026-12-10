@@ -161,7 +161,8 @@ async function readPoolState(
             ready: true,
             uncertain:
               !batchOpeningAbsent(legacy) &&
-              (legacy.state === SESSION_STATES.OPENING ||
+              ((legacy.state === SESSION_STATES.OPENING &&
+                (legacy.hints !== null || legacy.opening !== null)) ||
                 (legacy.opening !== null &&
                   Object.keys(legacy.requests).length === 0) ||
                 pending !== undefined),

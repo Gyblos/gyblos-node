@@ -201,7 +201,6 @@ export async function sessionProductHost(
         observeSettlement: finance.observeSettlement,
         observeChannel: finance.observeChannel,
         channelClock: () => Date.now() + clockOffset,
-        batch: finance.buyer,
         pool: finance.pool,
       });
       return buyer;

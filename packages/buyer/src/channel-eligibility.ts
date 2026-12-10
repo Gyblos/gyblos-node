@@ -109,7 +109,13 @@ function unavailable(
 function retiredSeller(stored: BatchStoredSession | undefined, nodeId: string) {
   return stored?.retiredSellerNodeIds?.includes(nodeId) === true;
 }
-function missingChannel(selection: Selection, stored?: BatchStoredSession) {
+function missingChannel(
+  selection: Selection,
+  stored: BatchStoredSession | undefined,
+  others: Awaited<ReturnType<typeof inspectBatchPool>>,
+) {
+  if (retiredSeller(others.find((row) => row.legacy)?.stored, selection.nodeId))
+    return unavailable(SESSION_CODES.CLOSED);
   if (
     stored?.terms.sellerNodeId !== selection.nodeId &&
     retiredSeller(stored, selection.nodeId)
@@ -298,7 +304,7 @@ export async function paidChannelEligibility(
   const pool = batchPoolPathsIn(environment);
   try {
     const entries = await bounded(
-      inspectBatchPool(pool, { includeLegacy: false }),
+      inspectBatchPool(pool, { includeLegacy: true }),
       signal,
     );
     if (entries.some((row) => blocksPoolRequest(row, selection)))
@@ -316,7 +322,7 @@ export async function paidChannelEligibility(
     if (stored?.openingReturned)
       return unavailable(SESSION_CODES.OPENING_RETURNED);
     if (!stored || stored.empty || stored.notCreated)
-      return missingChannel(selection, stored);
+      return missingChannel(selection, stored, matching ? [] : entries);
     const { terms, snapshot } = stored;
     if (
       terms.network !== selection.network ||

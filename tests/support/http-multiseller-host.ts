@@ -232,10 +232,6 @@ export async function httpMultisellerHost(
         pool: ledger.pool,
         observeChannel: ledger.observeChannel,
         observeSettlement: ledger.observe,
-        batch:
-          totalAtomic === null
-            ? ledger.single
-            : async () => assert.fail('single-seller backend forbidden'),
       });
     };
     await start();

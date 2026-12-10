@@ -30,7 +30,7 @@ import {
   type PreparedChannel,
 } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
-import { bounded } from './buyer-operation';
+import { bounded, disposeWhenReady } from './buyer-operation';
 import {
   checkPoolBudget,
   createPoolAdmissions,
@@ -68,7 +68,7 @@ function catalog<Remote extends BatchDestination>(state: State<Remote>) {
       if (state.pool === current) state.pool = undefined;
     });
   }
-  return state.pool;
+  return bounded(state.pool, state.lifetime.signal);
 }
 function manager<Remote extends BatchDestination>(
   state: State<Remote>,
@@ -364,7 +364,7 @@ async function close<Remote extends BatchDestination>(state: State<Remote>) {
   await Promise.allSettled(
     [...state.managers.values()].map((host) => host.close()),
   );
-  await (await state.pool?.catch(() => undefined))?.dispose();
+  await disposeWhenReady(state.pool);
 }
 export function createBuyerSessionPool<Remote extends BatchDestination>(
   options: Options<Remote>,

@@ -7,10 +7,7 @@ import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerPayer } from '@gyblos/node/buyer-payer';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
-import {
-  buyerSessionChain,
-  buyerSessionPoolChain,
-} from '@gyblos/node/buyer-session-chain';
+import { buyerSessionPoolChain } from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { rolePath, type RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
@@ -108,7 +105,6 @@ export interface BuyerStartupOptions {
     role: RoleConfig,
     totalDepositAtomic: string | undefined,
   ) => Promise<BatchBuyerPool>;
-  batch?: (role: RoleConfig) => Promise<BuyerSessionBackend>;
   payer?: BuyerPayer;
   bind?: typeof bindEndpoint;
   port?: number;
@@ -121,9 +117,6 @@ export interface BuyerStartupOptions {
 
 export function sessionChains(options: BuyerStartupOptions) {
   return {
-    batch:
-      options.batch ??
-      ((role: RoleConfig) => buyerSessionChain(role, options.payer)),
     pool:
       options.pool ??
       ((role: RoleConfig, totalDepositAtomic: string | undefined) =>

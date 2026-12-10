@@ -111,7 +111,7 @@ void test(
       startBuyer({
         port: 0,
         meter: async () => assert.fail('must not load financial meter'),
-        batch: async () => assert.fail('must not construct financial backend'),
+        pool: async () => assert.fail('must not construct financial backend'),
       }),
       { code: NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE },
     );

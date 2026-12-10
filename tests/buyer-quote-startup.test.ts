@@ -219,18 +219,22 @@ function quoteStartup(desktop: boolean) {
             throw new Error('synthetic tokenizer unavailable');
           return { input: () => 4, chat: () => 4, count: () => 2 };
         },
-        batch: async () => {
+        pool: async () => {
           paymentPreparations++;
           beganChain();
           await chainReleased;
           finishedChain();
           return {
-            create: async () => {
+            list: async () => [],
+            allocate: async () => {
               financialCreations++;
               return unexpected();
             },
-            inspect: async () => undefined,
-            observe: async () => undefined,
+            begin: unexpected,
+            resolve: unexpected,
+            backend: unexpected,
+            budget: unexpected,
+            dispose: async () => undefined,
           };
         },
       });

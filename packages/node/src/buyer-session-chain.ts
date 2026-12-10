@@ -1,8 +1,5 @@
 // Lazy role-to-batch adapter composition; only a selected priced quote reaches the buyer's signing key.
-import {
-  batchPoolPathsIn,
-  batchSessionPathsIn,
-} from '@gyblos/config/home-payments';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
@@ -16,19 +13,6 @@ import { roleSigner, type RoleConfig } from './roles';
 
 const filePayer: BuyerPayer = () =>
   roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER);
-
-export async function buyerSessionChain(
-  role: RoleConfig,
-  payer: BuyerPayer = filePayer,
-) {
-  if (role.role !== P2P_ROLES.BUYER)
-    return sessionFail(SESSION_CODES.UNAVAILABLE);
-  return openBatchBuyerBackend({
-    rpcUrl: role.rpcUrl,
-    payer: await payer(),
-    paths: batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-  });
-}
 
 // Loading the catalog needs no signer; only a verified positive quote may construct a channel backend.
 export async function buyerSessionPoolChain(
