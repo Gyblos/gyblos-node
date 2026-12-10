@@ -9,9 +9,9 @@
 The Windows seller service is a per-account scheduled task started at logon.
 That task can start a command, but it does not own the seller-specific
 environment file, child output log, bounded restart behavior or graceful stop
-ordering. The service also needs a control path whose initial name an
-unprivileged local account cannot predict before the first listen and whose stop
-writes are restricted to trusted local principals.
+ordering. The service also needs a control path whose name an unprivileged
+local account cannot predict before each supervisor listen and whose stop writes
+are restricted to trusted local principals.
 
 ## Decision
 
@@ -24,29 +24,33 @@ service manager start limit does.
 
 A `stop` request through the supervisor's named pipe asks the daemon to stop
 like a first Ctrl-C and kills it only after the stop timeout. One supervisor
-owns a home: a second supervisor finds the pipe taken and exits. The pipe name
-carries a random secret kept in the private home. Before the first listen, that
-anti-squatting entropy makes it impractical for another unprivileged local
-account to compute the name and claim the pipe. After the pipe exists, its name
-can be enumerated locally; write access is the operating-system named-pipe DACL
-boundary. The platform default grants full control to the creator owner,
-LocalSystem and administrators, so an unprivileged non-owner cannot write the
-stop request. LocalSystem and administrators are trusted and outside that
-unprivileged-local-account boundary.
+owns a home: it holds a process lock in the private home for its lifetime. A
+second supervisor that finds a live lock owner exits; a stale lock is taken
+over only when its recorded owner on this host is dead. The pipe name carries a
+random secret kept in the private home. On every start the supervisor writes a
+fresh random secret atomically there before listening. A name recorded while an
+earlier supervisor ran therefore does not name the next supervisor's pipe, and
+precreating it does not deny startup. `EADDRINUSE` on the fresh pipe is a
+startup failure, not proof that another supervisor owns the home. After the
+pipe exists, its name can be enumerated locally; write access is the
+operating-system named-pipe DACL boundary. The platform default grants full
+control to the creator owner, LocalSystem and administrators, so an
+unprivileged non-owner cannot write the stop request. LocalSystem and
+administrators are trusted and outside that unprivileged-local-account
+boundary.
 
 ## Consequences
 
-Changes to the Windows service must preserve the per-home pipe ownership,
-private pre-start pipe-name entropy, restrictive write DACL, bounded restart
-behavior, service log ownership and graceful-stop ordering. Because the pipe
-name is persistent and enumerable while the pipe exists, this entropy does not
-prevent a local account from precreating that name before a later supervisor
-start; that restart-squatting denial of service is outside the boundary this
-design provides and requires a separate product change. Renaming the seller
-command does not change that supervision contract.
+Changes to the Windows service must preserve per-home ownership through the
+private process lock, private per-start pipe-name entropy, the restrictive
+write DACL, bounded restart behavior, service log ownership and graceful-stop
+ordering. A recorded pipe name can still be precreated after its supervisor
+exits, but it is then stale and must never be reused for a later start.
+Renaming the seller command does not change that supervision contract.
 
 ## References
 
 - [Windows service supervisor](../../apps/node/src/service-run.ts)
 - [Windows service registration](../../apps/node/src/service-windows.ts)
+- [Private process locks](../../packages/runtime/src/private-file.ts)
 - [Seller daemon startup](../../apps/node/src/daemon.ts)
