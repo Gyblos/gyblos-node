@@ -1,4 +1,3 @@
-// Composes the per-seller buyer channel pool; all financial state stays in the adapter.
 import type { AsyncLocalStorage } from 'node:async_hooks';
 
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';

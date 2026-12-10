@@ -1,4 +1,3 @@
-// A pool without a configured total is bounded by what the wallet can fund; all keys and records are synthetic.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';

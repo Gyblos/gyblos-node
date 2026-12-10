@@ -1,4 +1,3 @@
-// A default profile (continue limit, no configured total) runs one channel per seller; all keys are synthetic.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
