@@ -350,6 +350,7 @@ export function createPreviewHost(search: string) {
             approvedAtomic: '0',
             reservedAtomic: '0',
             revoked: false,
+            hint: 'Nw2e',
           },
         ];
       if (request.action === USDC_API_ACTION.REVOKE)
