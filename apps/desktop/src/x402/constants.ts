@@ -72,9 +72,9 @@ export function buyerStartupAction(action: unknown) {
 
 export const USDC_API = {
   CHANNEL: 'desktop:usdc-api-keys',
-  REVEAL_CHANNEL: 'desktop:usdc-api-key-reveal',
   POLL_MS: 3000,
   DEFAULT_LIMIT: '0.01',
+  KEY_MASK: '••••',
 } as const;
 export const USDC_AGENT_SETUP = {
   maxPathCharacters: 4096,
@@ -94,6 +94,7 @@ export const USDC_API_ACTION = {
   COPY_KEY: 'copy-key',
   COPY_URL: 'copy-url',
   COPY_EXAMPLE: 'copy-example',
+  FINISH_CREATE: 'finish-create',
   WRITE_AGENT: 'write-agent',
   CHECK_PAYMENTS: 'check-payments',
 } as const;

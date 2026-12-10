@@ -1,8 +1,7 @@
 import {
   CaretDown,
   Check,
-  Copy,
-  Info,
+  GearSix,
   Key,
   LinkSimple,
   PlugsConnected,
@@ -17,6 +16,7 @@ import {
 } from '@gyblos/node/agent-setup-constants';
 import {
   BUYER_API_KEYS,
+  type BuyerApiKeySummary,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
 
@@ -26,6 +26,7 @@ import {
   usdcApiAmount as amount,
   USDC_API,
   USDC_API_ACTION,
+  usdcApiKeyPreview,
 } from '../usdc-api-model';
 import { x402Asset, x402BudgetInput } from '../x402-model';
 import { AmountEditor } from './AmountEditor';
@@ -45,7 +46,6 @@ import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Badge, Button, IconButton, MenuItem } from './UI';
 import { UsdcApiKeyDetails } from './UsdcApiKeyDetails';
-import { UsdcApiKeyField } from './UsdcApiKeyField';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { WorkspaceLayout } from './WorkspaceLayout';
 
@@ -173,7 +173,7 @@ const TOOL_CHOICES = [
   AGENT_TOOLS.PI,
   'other',
 ] as const;
-type KeyView = 'list' | 'detail' | 'new';
+type KeyView = 'list' | 'detail' | 'new' | 'created';
 export function UsdcApiKeys({
   onPayments,
   contextOpen,
@@ -184,7 +184,7 @@ export function UsdcApiKeys({
   onCloseContext: () => void;
 }) {
   const api = useUsdcApiKeys();
-  const { state, run, busy } = api;
+  const { state, run, busy, dismissCreated } = api;
   const snapshot = state.snapshot;
   const [view, setView] = useState<KeyView>('list');
   const [id, setId] = useState('');
@@ -203,13 +203,17 @@ export function UsdcApiKeys({
   const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
   const guideKey = active.find((item) => item.id === guideId) ?? active[0];
   const locked = busy || !!state.error || !!snapshot?.blocked;
-  const ready = !!snapshot && !snapshot.blocked && !state.error;
   const connectLocked =
     busy ||
     !!snapshot?.blocked ||
     (!!state.error && state.error !== connection.error);
   useEffect(() => setConfigured(new Set()), [state.policyId, guideKey?.id]);
   useEffect(() => setConnection({}), [tool, state.policyId, guideKey?.id]);
+  useEffect(() => {
+    if (view !== 'created') return;
+    const createdId = id;
+    return () => void dismissCreated(createdId);
+  }, [view, id, dismissCreated]);
   const go = (next: KeyView, keyId: string) => {
     setId(keyId);
     setView(next);
@@ -301,15 +305,83 @@ export function UsdcApiKeys({
                 }
               />
             )}
+            <section className="ui-section">
+              <div className="ui-section-title">
+                <h2>API keys</h2>
+                {newButton}
+              </div>
+              <p className="ui-help-text">
+                One key per tool or computer. Each key has its own limit; usage
+                and spending for every key are in Usage and Billing.
+              </p>
+              {snapshot.keys.length > 0 && (
+                <ScrollTable
+                  regionLabel="API key list"
+                  resetKey="keys"
+                  caption="API keys"
+                  headings={[
+                    'Name',
+                    'API key',
+                    'State',
+                    'Used / limit',
+                    'Actions',
+                  ]}
+                >
+                  {snapshot.keys.map((item) => (
+                    <TableRow role="row" key={item.id}>
+                      <DataCell label="Name">
+                        <div className="preview-table-identity">
+                          <strong>{item.name}</strong>
+                        </div>
+                      </DataCell>
+                      <DataCell label="API key">
+                        <code>{usdcApiKeyPreview(item)}</code>
+                      </DataCell>
+                      <DataCell label="State">
+                        <Tag
+                          tone={item.revoked ? TONE.NEUTRAL : TONE.SUCCESS}
+                          dot
+                        >
+                          {item.revoked ? 'Revoked' : 'Active'}
+                        </Tag>
+                      </DataCell>
+                      <DataCell label="Used / limit">
+                        {amount(item.spentAtomic, snapshot.scope).split(' ')[0]}{' '}
+                        / {amount(item.limitAtomic, snapshot.scope)}
+                      </DataCell>
+                      <DataCell label="Actions">
+                        <div className="ui-inline-actions">
+                          {!item.revoked && (
+                            <IconButton
+                              label={'Connect a tool with ' + item.name}
+                              disabled={locked}
+                              onClick={() => choose(item.id)}
+                            >
+                              <LinkSimple size={14} aria-hidden="true" />
+                            </IconButton>
+                          )}
+                          <IconButton
+                            label={'Manage ' + item.name}
+                            onClick={() => go('detail', item.id)}
+                          >
+                            <GearSix size={14} aria-hidden="true" />
+                          </IconButton>
+                        </div>
+                      </DataCell>
+                    </TableRow>
+                  ))}
+                </ScrollTable>
+              )}
+            </section>
             <section
               className="ui-section"
               aria-labelledby="preview-tools-heading"
             >
               <div className="preview-section-intro">
-                <h2 id="preview-tools-heading">Connect a coding tool</h2>
+                <h2 id="preview-tools-heading">Connect a tool</h2>
                 <p className="ui-help-text">
-                  Your tool sends requests to Gyblos on this computer and pays
-                  sellers in USDC, inside the key limit.
+                  Pick a tool and a key. The tool sends requests to Gyblos on
+                  this computer and pays inside that key&apos;s limit.
                 </p>
               </div>
               <div
@@ -335,7 +407,7 @@ export function UsdcApiKeys({
                       }
                       dot={configured.has(choice)}
                     >
-                      {configured.has(choice) ? 'Configured' : 'Setup guide'}
+                      {configured.has(choice) ? 'Configured' : 'Not set up'}
                     </Tag>
                   </button>
                 ))}
@@ -368,55 +440,80 @@ export function UsdcApiKeys({
                 className="preview-steps"
                 aria-label={'Steps to connect ' + toolNames[tool]}
               >
-                <li data-done={!!guideKey}>
-                  {done(!!guideKey, <Key size={14} />)}
-                  <div>
-                    <strong>Choose an API key</strong>
-                    <small>Each key has its own USDC limit.</small>
-                    {guideKey ? (
-                      <div className="preview-guide-key">
-                        <Dropdown
-                          label={`API key: ${guideKey.name}`}
-                          className="preview-guide-key-trigger"
-                          trigger={
-                            <>
-                              <Key size={14} aria-hidden="true" />
-                              <span>{guideKey.name}</span>
-                              <CaretDown size={12} aria-hidden="true" />
-                            </>
-                          }
-                        >
-                          {(close) =>
-                            active.map((item) => (
-                              <MenuItem
-                                key={item.id}
-                                role="menuitemradio"
-                                checked={item.id === guideKey.id}
-                                label={item.name}
-                                detail={`${amount(item.spentAtomic, snapshot.scope).split(' ')[0]} / ${amount(item.limitAtomic, snapshot.scope)} used`}
-                                trailing={
-                                  item.id === guideKey.id ? (
-                                    <Check size={14} aria-hidden="true" />
-                                  ) : undefined
-                                }
-                                onClick={() => {
-                                  setGuideId(item.id);
-                                  close();
-                                }}
-                              />
-                            ))
-                          }
-                        </Dropdown>
-                        <span className="ui-help-text">
-                          {
-                            amount(guideKey.spentAtomic, snapshot.scope).split(
-                              ' ',
-                            )[0]
-                          }{' '}
-                          / {amount(guideKey.limitAtomic, snapshot.scope)} used
-                        </span>
-                      </div>
-                    ) : (
+                {agent ? (
+                  <li data-done={!!guideKey}>
+                    {done(!!guideKey, <Key size={14} />)}
+                    <div>
+                      <strong>Choose an API key</strong>
+                      <small>Each key has its own USDC limit.</small>
+                      {guideKey ? (
+                        <div className="preview-guide-key">
+                          <Dropdown
+                            label={`API key: ${guideKey.name}`}
+                            className="preview-guide-key-trigger"
+                            trigger={
+                              <>
+                                <Key size={14} aria-hidden="true" />
+                                <span>{guideKey.name}</span>
+                                <CaretDown size={12} aria-hidden="true" />
+                              </>
+                            }
+                          >
+                            {(close) =>
+                              active.map((item) => (
+                                <MenuItem
+                                  key={item.id}
+                                  role="menuitemradio"
+                                  checked={item.id === guideKey.id}
+                                  label={item.name}
+                                  detail={`${amount(item.spentAtomic, snapshot.scope).split(' ')[0]} / ${amount(item.limitAtomic, snapshot.scope)} used`}
+                                  trailing={
+                                    item.id === guideKey.id ? (
+                                      <Check size={14} aria-hidden="true" />
+                                    ) : undefined
+                                  }
+                                  onClick={() => {
+                                    setGuideId(item.id);
+                                    close();
+                                  }}
+                                />
+                              ))
+                            }
+                          </Dropdown>
+                          <span className="ui-help-text">
+                            {
+                              amount(
+                                guideKey.spentAtomic,
+                                snapshot.scope,
+                              ).split(' ')[0]
+                            }{' '}
+                            / {amount(guideKey.limitAtomic, snapshot.scope)}{' '}
+                            used
+                          </span>
+                        </div>
+                      ) : (
+                        <FormActions align="start">
+                          <Button
+                            variant={BUTTON_VARIANT.PRIMARY}
+                            disabled={newDisabled}
+                            onClick={() => setView('new')}
+                          >
+                            <Plus size={16} />
+                            Create an API key
+                          </Button>
+                        </FormActions>
+                      )}
+                    </div>
+                  </li>
+                ) : (
+                  <li>
+                    {done(false, <Key size={14} />)}
+                    <div>
+                      <strong>Create an API key</strong>
+                      <small>
+                        Copy the full key when it is created. It is not shown
+                        again.
+                      </small>
                       <FormActions align="start">
                         <Button
                           variant={BUTTON_VARIANT.PRIMARY}
@@ -427,9 +524,9 @@ export function UsdcApiKeys({
                           Create an API key
                         </Button>
                       </FormActions>
-                    )}
-                  </div>
-                </li>
+                    </div>
+                  </li>
+                )}
                 {agent && (
                   <li data-done={!!connection.setup}>
                     {done(!!connection.setup, <PlugsConnected size={14} />)}
@@ -485,27 +582,6 @@ export function UsdcApiKeys({
                   </li>
                 )}
                 {!agent && (
-                  <li>
-                    {done(false, <Copy size={14} />)}
-                    <div>
-                      <strong>Copy the API key</strong>
-                      <small>
-                        Paste it where your tool asks for an API key.
-                      </small>
-                      {guideKey && (
-                        <UsdcApiKeyField
-                          key={guideKey.id}
-                          api={api}
-                          id={guideKey.id}
-                          available={
-                            ready && state.copyable.includes(guideKey.id)
-                          }
-                        />
-                      )}
-                    </div>
-                  </li>
-                )}
-                {!agent && (
                   <li data-done={configured.has('other')}>
                     {done(
                       configured.has('other'),
@@ -536,61 +612,6 @@ export function UsdcApiKeys({
                 )}
               </ol>
             </section>
-            <section className="ui-section">
-              <div className="ui-section-title">
-                <h2>API keys</h2>
-                {newButton}
-              </div>
-              {snapshot.keys.length > 0 && (
-                <ScrollTable
-                  regionLabel="API key list"
-                  resetKey="keys"
-                  caption="API keys"
-                  headings={['Name', 'State', 'Used / limit', 'Actions']}
-                >
-                  {snapshot.keys.map((item) => (
-                    <TableRow role="row" key={item.id}>
-                      <DataCell label="Name">
-                        <div className="preview-table-identity">
-                          <strong>{item.name}</strong>
-                        </div>
-                      </DataCell>
-                      <DataCell label="State">
-                        <Tag
-                          tone={item.revoked ? TONE.NEUTRAL : TONE.SUCCESS}
-                          dot
-                        >
-                          {item.revoked ? 'Revoked' : 'Active'}
-                        </Tag>
-                      </DataCell>
-                      <DataCell label="Used / limit">
-                        {amount(item.spentAtomic, snapshot.scope).split(' ')[0]}{' '}
-                        / {amount(item.limitAtomic, snapshot.scope)}
-                      </DataCell>
-                      <DataCell label="Actions">
-                        <div className="ui-inline-actions">
-                          {!item.revoked && (
-                            <IconButton
-                              label={'Connect a tool with ' + item.name}
-                              disabled={locked}
-                              onClick={() => choose(item.id)}
-                            >
-                              <LinkSimple size={14} aria-hidden="true" />
-                            </IconButton>
-                          )}
-                          <IconButton
-                            label={'Details for ' + item.name}
-                            onClick={() => go('detail', item.id)}
-                          >
-                            <Info size={14} aria-hidden="true" />
-                          </IconButton>
-                        </div>
-                      </DataCell>
-                    </TableRow>
-                  ))}
-                </ScrollTable>
-              )}
-            </section>
             <MotionPresence>
               {view === 'new' && (
                 <Modal title="Create an API key" close={close}>
@@ -609,9 +630,25 @@ export function UsdcApiKeys({
                               (old) => old.id === candidate.id,
                             ),
                         );
-                        if (created && !result?.error) go('detail', created.id);
+                        if (created && !result?.error) {
+                          setGuideId(created.id);
+                          go('created', created.id);
+                        }
                       });
                     }}
+                  />
+                </Modal>
+              )}
+            </MotionPresence>
+            <MotionPresence>
+              {key && view === 'created' && (
+                <Modal title="API key created" close={close}>
+                  <KeyCreated
+                    api={api}
+                    keyStatus={key}
+                    locked={locked}
+                    onConnect={() => choose(key.id)}
+                    onDone={close}
                   />
                 </Modal>
               )}
@@ -632,5 +669,50 @@ export function UsdcApiKeys({
         {state.error && !connection.error && <p role="alert">{state.error}</p>}
       </div>
     </WorkspaceLayout>
+  );
+}
+
+function KeyCreated({
+  api,
+  keyStatus,
+  locked,
+  onConnect,
+  onDone,
+}: {
+  api: ReturnType<typeof useUsdcApiKeys>;
+  keyStatus: BuyerApiKeySummary;
+  locked: boolean;
+  onConnect: () => void;
+  onDone: () => void;
+}) {
+  const { state, run, busy } = api;
+  return (
+    <>
+      <p className="ui-help-text">
+        Copy the full key now. Gyblos keeps only its last four characters and
+        cannot show the full key again.
+      </p>
+      <CopyField
+        id="usdc-created-key"
+        label="API key"
+        value={usdcApiKeyPreview(keyStatus)}
+        actionLabel="Copy API key"
+        disabled={busy || !state.copyable.includes(keyStatus.id)}
+        onCopy={() => {
+          void run({ action: USDC_API_ACTION.COPY_KEY, id: keyStatus.id });
+        }}
+      />
+      <FormActions>
+        <Button onClick={onDone}>Done</Button>
+        <Button
+          variant={BUTTON_VARIANT.PRIMARY}
+          disabled={locked}
+          onClick={onConnect}
+        >
+          <PlugsConnected size={16} aria-hidden="true" />
+          Connect a tool
+        </Button>
+      </FormActions>
+    </>
   );
 }

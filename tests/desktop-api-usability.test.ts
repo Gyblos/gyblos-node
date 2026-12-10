@@ -10,7 +10,6 @@ import {
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
 import {
   emptyUsdcApi,
-  parseUsdcApiSecret,
   USDC_API_ACTION,
   usdcApiKeyBadge,
 } from '@gyblos/desktop/usdc-api-model';
@@ -100,26 +99,13 @@ void test('a zero-budget key is labelled free-only while revoked and uncertain s
     'Revoked',
   );
 });
-void test('revealing a key is explicit, main-frame scoped, transient and unavailable after revocation', async (t) => {
+void test('the owner handler exposes no reveal path and a copied key leaves no secret in the status', async (t) => {
   const fixture = await desktopAgentFixture();
   t.after(() => fixture.close());
-  const input = { id: fixture.id, policyId: fixture.client.policy()!.policyId };
-  const reveal = await fixture.host.reveal(fixture.event, [input]);
-  assert.equal(reveal.id, fixture.id);
-  assert.equal(reveal.policyId, input.policyId);
-  assert.match(reveal.secret, /^gyb_/);
+  assert.equal('reveal' in fixture.host, false);
   const state = await fixture.run(USDC_API_ACTION.COPY_URL);
-  assert.ok(!JSON.stringify(state).includes(reveal.secret));
-  await assert.rejects(
-    fixture.host.reveal({ ...fixture.event, senderFrame: {} }, [input]),
-  );
-  await assert.rejects(
-    fixture.host.reveal(fixture.event, [{ ...input, secret: 'injected' }]),
-  );
-  await fixture.run(USDC_API_ACTION.REVOKE);
-  await assert.rejects(fixture.host.reveal(fixture.event, [input]));
-  fixture.host.close();
-  await assert.rejects(fixture.host.reveal(fixture.event, [input]));
+  assert.equal(state.error, null);
+  assert.doesNotMatch(JSON.stringify(state), /gyb_/);
 });
 
 void test('HTTP and streaming failures reach the desktop as static guidance with one prompt attempt', async () => {
@@ -344,23 +330,6 @@ for (const [code, neverSent, reason] of [
     }
   });
 }
-void test('secret replies reject extra fields and a navigation during refresh prevents a late reveal', async (t) => {
-  const fixture = await desktopAgentFixture();
-  t.after(() => fixture.close());
-  const input = { id: fixture.id, policyId: fixture.client.policy()!.policyId };
-  const secret = await fixture.host.reveal(fixture.event, [input]);
-  assert.deepEqual(parseUsdcApiSecret(secret), secret);
-  assert.throws(() => parseUsdcApiSecret({ ...secret, other: 'extra' }));
-  assert.throws(() => parseUsdcApiSecret({ ...secret, secret: 'invalid' }));
-  const manage = fixture.client.manageApiKeys.bind(fixture.client);
-  fixture.client.manageApiKeys = async (...args) => {
-    const result = await manage(...args);
-    fixture.event.senderFrame = {};
-    return result;
-  };
-  await assert.rejects(fixture.host.reveal(fixture.event, [input]));
-});
-
 void test('Desktop preserves explicit delivery certainty only for bound buyer pre-dispatch failures', () => {
   for (const code of [
     SESSION_CODES.CLOSED,
