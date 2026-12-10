@@ -19,7 +19,6 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { DESKTOP_PACKAGE } from './constants';
-import { applyDesktopFuses } from './fuses';
 import { stageDesktopAssets } from './package-assets';
 import { macDiskImage } from './package-image';
 import {
@@ -117,6 +116,7 @@ async function packageApp() {
     prune: false,
   });
   if (!packaged) throw new Error('Electron packager produced no package.');
+  const { applyDesktopFuses } = await import('./fuses');
   await applyDesktopFuses(packagedBinary(packaged, target));
   return packaged;
 }

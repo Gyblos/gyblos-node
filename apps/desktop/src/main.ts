@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -308,7 +308,7 @@ async function prepareRenderer(root: string) {
 function bootstrapDesktop() {
   const refused = refusedSwitch(process.argv.slice(1), app.isPackaged);
   if (refused) {
-    process.stderr.write(`${refusalMessage(refused)}\n`);
+    writeSync(2, `${refusalMessage(refused)}\n`);
     app.exit(1);
     return false;
   }

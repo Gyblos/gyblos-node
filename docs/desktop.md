@@ -653,12 +653,15 @@ pnpm desktop:package -- --target win32-x64
   `--remote-debugging-port`, `--inspect` or `--no-sandbox`, is refused with a
   message naming it before a window opens. That includes Chromium's
   single-hyphen spellings, and on Windows its `/switch` form; whitespace around
-  an argument is trimmed the way Chromium trims it. Run from a checkout
-  (`pnpm desktop:start`) the app still passes switches through for development.
-  A local user who can start the binary with arguments is already the same user,
-  so this is defence in depth, not a privilege boundary. A Linux launch that
-  needs Electron's sandbox disabled should install the `.deb`, which makes
-  `chrome-sandbox` setuid root, rather than pass `--no-sandbox`.
+  an argument is trimmed the way Chromium trims it. The one exception is the
+  macOS process serial (`-psn_0_12345`) Finder passes when it opens the app from
+  the bundle; it is not a Chromium switch and refusing it would break that
+  launch. Run from a checkout (`pnpm desktop:start`) the app still passes
+  switches through for development. A local user who can start the binary with
+  arguments is already the same user, so this is defence in depth, not a
+  privilege boundary. A Linux launch that needs Electron's sandbox disabled
+  should install the `.deb`, which makes `chrome-sandbox` setuid root, rather
+  than pass `--no-sandbox`.
 
 `.github/workflows/desktop-packages.yml` runs by hand, on pull requests that
 change `apps/desktop/scripts/` or the workflow, and from
