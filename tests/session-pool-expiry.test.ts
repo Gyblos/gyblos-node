@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -63,4 +66,40 @@ void test('an unexpired channel is never touched by the expiry check', async (t)
   assert.equal(f.observations.get(f.a.terms.sellerNodeId) ?? 0, observed);
   const [after] = await inspectBatchPool(f.paths);
   assert.equal(after?.stored?.snapshot.state, SESSION_STATES.OPEN);
+});
+
+void test('an expired channel its seller leaves open is withdrawn by the buyer after the courtesy delay, with its journal released', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const calls: string[] = [];
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '30000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+    withdrawExpired: async (entry) => {
+      const lock = await acquireProcessLock(
+        batchPoolChannelPaths(f.paths, entry.terms.sellerNodeId).lock,
+      );
+      await lock.release();
+      calls.push(entry.terms.sellerNodeId);
+      return undefined;
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  const [row] = await inspectBatchPool(f.paths);
+  assert.ok(row);
+  f.a.time(row.terms.expiresAt + 1);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(calls, []);
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(calls, [f.a.terms.sellerNodeId]);
+  const [after] = await inspectBatchPool(f.paths);
+  assert.equal(after?.uncertain, false);
+  assert.equal(after?.requestId, null);
 });

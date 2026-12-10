@@ -322,6 +322,7 @@ export function makeManager(
     ...common,
     inspect: inspectPool,
     pool: () => chains.pool(role, poolDepositLimit(policy)),
+    withdrawExpired: chains.withdraw(role),
   });
   state.activeRequest = manager.ownsRequest;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);

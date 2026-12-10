@@ -93,6 +93,10 @@ gyblos buyer when-exhausted stop
 
 Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Estos modos necesitan un comprador de un solo canal, sin un total compartido entre vendedores.
 
+## Cuando un canal vence [#expired]
+
+Mientras el comprador está corriendo, revisa cada minuto los canales vencidos. Si el vendedor ya cerró uno, el comprador registra el reembolso y ese depósito deja de contar para tu límite, sin que hagas nada. Si el vendedor todavía no lo cerró diez minutos después de vencer, el comprador lo cierra por su cuenta: pide el cierre, espera el periodo de gracia del canal (15 minutos por defecto) y recupera la parte no gastada, pagando las comisiones de red. Nunca toca un canal con una petición en curso o un pago incierto, y las peticiones a otros vendedores siguen funcionando mientras tanto.
+
 ## Relacionado
 
 - [App de escritorio](/es/buyers/desktop-app)

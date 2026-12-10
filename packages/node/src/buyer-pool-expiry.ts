@@ -1,5 +1,8 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
+import type {
+  BatchPoolEntry,
+  BatchRecoveryResult,
+} from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import {
   createDiagnostics,
@@ -10,26 +13,36 @@ import { bounded } from './buyer-operation';
 import type { createPoolAdmissions } from './buyer-pool-admission';
 import { BUYER_EXPIRED_CHANNEL_DIAGNOSTICS } from './constants';
 
-interface ExpiryPorts {
+export interface ExpiryOptions {
   inspect(): Promise<BatchPoolEntry[]>;
+  now(): number;
+  diagnostics?: DiagnosticSink;
+  withdrawExpired?(
+    entry: BatchPoolEntry,
+    signal: AbortSignal,
+  ): Promise<BatchRecoveryResult | undefined>;
+}
+interface ExpiryPorts {
+  options: ExpiryOptions;
   admission: ReturnType<typeof createPoolAdmissions>;
+  managers: Map<string, { close(): Promise<void> }>;
   host(entry: BatchPoolEntry): {
     reconcile(signal: AbortSignal): Promise<unknown>;
   };
   resolve(nodeId: string): Promise<boolean>;
-  now(): number;
   operationMs: number;
-  diagnostics?: DiagnosticSink;
 }
 
 function expiredOpen(entry: BatchPoolEntry, now: number) {
   const stored = entry.stored;
   return (
     stored !== undefined &&
+    !entry.legacy &&
     !stored.notCreated &&
     !stored.pending &&
     !stored.openingPending &&
-    stored.snapshot.state === SESSION_STATES.OPEN &&
+    (stored.snapshot.state === SESSION_STATES.OPEN ||
+      stored.snapshot.state === SESSION_STATES.CLOSING) &&
     stored.snapshot.channelId !== '' &&
     entry.requestId === null &&
     !entry.uncertain &&
@@ -50,12 +63,39 @@ async function returnOne(
     return;
   }
   try {
-    const peer = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(ports.operationMs),
-    ]);
-    const settled = await bounded(ports.host(entry).reconcile(peer), peer);
-    if (settled) await ports.admission.serial(() => ports.resolve(id));
+    const current = (await ports.options.inspect()).find(
+      (row) => row.terms.sellerNodeId === id,
+    );
+    if (!current || !expiredOpen(current, ports.options.now())) return;
+    if (
+      current.stored?.snapshot.state === SESSION_STATES.OPEN &&
+      (await ports
+        .host(current)
+        .reconcile(
+          AbortSignal.any([signal, AbortSignal.timeout(ports.operationMs)]),
+        ))
+    ) {
+      await ports.admission.serial(() => ports.resolve(id));
+      return;
+    }
+    if (
+      !ports.options.withdrawExpired ||
+      ports.options.now() <
+        current.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs
+    )
+      return;
+    const cached = ports.managers.get(id);
+    ports.managers.delete(id);
+    await cached?.close();
+    const result = await ports.options.withdrawExpired(
+      current,
+      AbortSignal.any([
+        signal,
+        AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openMs),
+      ]),
+    );
+    if (result?.settlement)
+      await ports.admission.serial(() => ports.resolve(id));
   } catch {
     const { component, operation, phase, code } =
       BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
@@ -64,7 +104,7 @@ async function returnOne(
       operation,
       phases: [phase],
       codes: [code],
-      sink: ports.diagnostics,
+      sink: ports.options.diagnostics,
     })
       .start()
       .report({ phase, code });
@@ -74,8 +114,8 @@ async function returnOne(
 }
 
 async function returnExpiredChannels(ports: ExpiryPorts, signal: AbortSignal) {
-  const now = ports.now();
-  for (const entry of await bounded(ports.inspect(), signal))
+  const now = ports.options.now();
+  for (const entry of await bounded(ports.options.inspect(), signal))
     if (expiredOpen(entry, now)) await returnOne(ports, entry, signal);
 }
 export function startExpiryCheck(ports: ExpiryPorts, lifetime: AbortSignal) {

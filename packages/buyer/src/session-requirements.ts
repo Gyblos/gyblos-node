@@ -7,7 +7,10 @@ import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerPayer } from '@gyblos/node/buyer-payer';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
-import { buyerSessionPoolChain } from '@gyblos/node/buyer-session-chain';
+import {
+  buyerExpiredWithdraw,
+  buyerSessionPoolChain,
+} from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { rolePath, type RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
@@ -121,6 +124,8 @@ export function sessionChains(options: BuyerStartupOptions) {
       options.pool ??
       ((role: RoleConfig, totalDepositAtomic: string | undefined) =>
         buyerSessionPoolChain(role, totalDepositAtomic, options.payer)),
+    withdraw: (role: RoleConfig) =>
+      options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),
   };
 }
 

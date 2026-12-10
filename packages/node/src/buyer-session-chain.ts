@@ -1,8 +1,14 @@
 // Lazy role-to-batch adapter composition; only a selected priced quote reaches the buyer's signing key.
-import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { chainForMint } from '@gyblos/config/chain';
+import {
+  batchPoolChannelPaths,
+  batchPoolPathsIn,
+} from '@gyblos/config/home-payments';
 import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
+  recoverBatchBuyer,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
@@ -43,4 +49,21 @@ export async function buyerSessionPoolChain(
       });
     },
   });
+}
+
+export function buyerExpiredWithdraw(
+  role: RoleConfig,
+  payer: BuyerPayer = filePayer,
+) {
+  return async (entry: BatchPoolEntry, signal: AbortSignal) =>
+    recoverBatchBuyer({
+      paths: batchPoolChannelPaths(
+        batchPoolPathsIn(process.env),
+        entry.terms.sellerNodeId,
+      ),
+      payer: await payer(),
+      rpcUrl: role.rpcUrl,
+      policy: { network: chainForMint(role.mint).caip2, mint: role.mint },
+      signal,
+    });
 }

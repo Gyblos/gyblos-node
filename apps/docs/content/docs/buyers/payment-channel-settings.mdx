@@ -88,6 +88,10 @@ gyblos buyer when-exhausted stop
 
 Changing behavior never silently pins an open channel. These modes need a single-channel buyer, without a shared total across sellers.
 
+## When a channel expires [#expired]
+
+While the buyer is running, it checks expired channels every minute. When the seller has already closed one, the buyer records the refund and that deposit stops counting against your limit, with nothing for you to do. If the seller still hasn't closed it ten minutes after it expired, the buyer closes it on its own: it requests the close, waits out the channel's grace period (15 minutes by default) and gets the unspent part back, paying the network fees. A channel with a request in flight or an uncertain payment is never touched, and requests to other sellers continue meanwhile.
+
 ## Related
 
 - [Desktop app](/en/buyers/desktop-app)
