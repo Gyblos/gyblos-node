@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import * as retiring from '@gyblos/buyer/session-retirement';
+import { noCandidateLeft } from '@gyblos/buyer/session-routing';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  createBuyerRouter,
+  UnsentSellerBusyError,
+  type BuyerRoutePorts,
+} from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   SESSION_CODES,
@@ -10,7 +17,8 @@ import {
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
-import { market, none, POOL, run } from './support/session-retirement';
+import { batchQuote } from './support/batch-quote';
+import { market, none, POOL, prices, run } from './support/session-retirement';
 
 const REFUSALS = [
   [
@@ -74,3 +82,45 @@ for (const [reason, refusal] of REFUSALS) {
     assert.deepEqual(paid, ['A']);
   });
 }
+
+class NoSeller extends Error {}
+
+void test('an unpinned request waits for a busy seller with an open channel instead of ending on an exhausted one', async (t) => {
+  const { quote } = await batchQuote();
+  const router = createBuyerRouter({
+    policy: parseBuyerRoutingPolicy(undefined),
+    priceCeilings: prices,
+    unresolved: async () => false,
+    reference: async () => quote.offer.prices,
+    noCandidates: (error) =>
+      error instanceof NoSeller || noCandidateLeft(error),
+  });
+  t.after(() => router.close());
+  const paid: string[] = [];
+  const ports: BuyerRoutePorts<string> = {
+    free: async () => assert.fail('free route'),
+    async select(excluded, _signal, policy) {
+      const nodeId =
+        policy.pinnedNodeId ?? ['B', 'A'].find((id) => !excluded.has(id));
+      if (!nodeId || excluded.has(nodeId)) throw new NoSeller();
+      return { nodeId, quote };
+    },
+    async paid(winner, _signal, sending) {
+      paid.push(winner.nodeId);
+      if (winner.nodeId === 'A')
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.REPLACEMENT_REQUIRED,
+          'A',
+        );
+      if (paid.length === 1) throw new UnsentSellerBusyError('B', true);
+      sending?.();
+      return 'B';
+    },
+  };
+  const routed = retiring
+    .refusals({}, POOL, async () => ['A', 'B'], none)
+    .route(ports);
+  const done = await router.execute(routed, AbortSignal.timeout(5000));
+  assert.equal(done.result, 'B');
+  assert.deepEqual(paid, ['B', 'A', 'B']);
+});

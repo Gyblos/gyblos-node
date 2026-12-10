@@ -18,6 +18,7 @@ import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { verifiedSeller } from './selection';
+import { unsentRefusal } from './usable-channel-choice';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 export interface RequestScope extends BuyerRouteScope {
@@ -64,6 +65,9 @@ export function referencePrices(
       }
     : undefined;
 }
+export function noCandidateLeft(error: unknown) {
+  return error instanceof FreeSelectionFailure || unsentRefusal(error);
+}
 export function sessionRouter(
   context: Context,
   unresolved: () => Promise<boolean>,
@@ -76,7 +80,7 @@ export function sessionRouter(
     pinnedNodeId: prepared.config.pinnedNodeId,
     priceCeilings: prepared.config.request.priceCeilings,
     unresolved,
-    noCandidates: (error) => error instanceof FreeSelectionFailure,
+    noCandidates: noCandidateLeft,
     reference: async (nodeId, signal, scope) => {
       const seller = prepared.config.sellers.find(
         (seller) => seller.nodeId === nodeId,

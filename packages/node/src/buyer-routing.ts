@@ -279,8 +279,14 @@ async function attempt<T>(
       error.nodeId !== winner.nodeId
     ) {
       const current = request.wait?.signal ?? signal;
-      await bounded(unresolved(state), current);
+      const blocked = await bounded(unresolved(state), current);
       current.throwIfAborted();
+      if (
+        !blocked &&
+        request.deferred?.length &&
+        state.options.noCandidates?.(error)
+      )
+        return undefined;
       throw error;
     }
     signal.throwIfAborted();
