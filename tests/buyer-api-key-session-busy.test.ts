@@ -215,20 +215,21 @@ for (const condition of ['expired', 'closed', 'catalog capacity'] as const) {
     const signal = new AbortController().signal;
     if (condition === 'catalog capacity') {
       const pool = await fixture.options.pool();
-      try {
-        for (let i = 0; i < BATCH_SESSION_DEFAULTS.maxSessions; i++) {
-          await pool.allocate({
-            ...fixture.a.terms,
-            sellerNodeId: i.toString(16).padStart(64, '0'),
-          });
-        }
-        assert.ok(
-          BigInt((await pool.budget()).availableAtomic ?? '0') >=
-            BigInt(fixture.a.terms.depositAtomic),
-        );
-      } finally {
-        await pool.dispose();
+      await host.close();
+      host = createBuyerSessionPool({
+        ...fixture.options,
+        pool: async () => pool,
+      });
+      for (let i = 0; i < BATCH_SESSION_DEFAULTS.maxSessions; i++) {
+        await pool.allocate({
+          ...fixture.a.terms,
+          sellerNodeId: i.toString(16).padStart(64, '0'),
+        });
       }
+      assert.ok(
+        BigInt((await pool.budget()).availableAtomic ?? '0') >=
+          BigInt(fixture.a.terms.depositAtomic),
+      );
     } else {
       await host.execute(await offers.quote(1), offers.input, signal);
       if (condition === 'expired') fixture.a.time(fixture.a.terms.expiresAt);
