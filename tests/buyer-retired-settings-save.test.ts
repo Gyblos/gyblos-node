@@ -15,13 +15,15 @@ import {
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { prepareDesktopBuyer } from '@gyblos/buyer/desktop-startup';
 import { setPromoCode } from '@gyblos/buyer/promo-settings';
-import { FILE_MODES } from '@gyblos/config';
+import { FILE_MODES, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import {
   buildBuyerInit,
   initializeBuyer,
   type BuyerInitAnswers,
 } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { readBuyerConfig } from './support/buyer-config';
 import {
@@ -333,4 +335,23 @@ void test('a desktop paid maximum that fails leaves an older selection.json unmi
   );
   await assert.rejects(readFile(paths.config, 'utf8'), { code: 'ENOENT' });
   assert.equal(await readFile(paths.legacy, 'utf8'), legacy);
+});
+
+void test('an ordinary desktop start without retired settings does not wait for a settings command holding the lock', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  const options = {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  };
+  await initializeBuyer({ ...answers(), maxUsdc: '0.01' }, options);
+  const lock = await acquireProcessLock(
+    rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
+  );
+  try {
+    await prepareDesktopBuyer(options);
+  } finally {
+    await lock.release();
+  }
+  assert.ok(await loadBuyerSelectionConfig(fixture.environment));
 });
