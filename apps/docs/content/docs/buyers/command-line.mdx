@@ -168,6 +168,27 @@ has no confirmation step, so run `when-exhausted continue` to allow another depo
 deposit or answer. API keys can't confirm replacements or change this setting. See
 [Payment channel settings](/en/buyers/payment-channel-settings) for all channel options and their defaults.
 
+## List payment channels [#channels]
+
+```sh
+gyblos buyer channels [--json]
+```
+
+Lists every payment channel your buyer holds, one row per seller: NodeId, owner, state, USDC used of the
+deposit, when the channel ends and how much returns to your wallet. It only reads; it works whether the buyer is
+running or stopped and never changes a channel. `--json` prints the same listing as JSON for scripts, with
+amounts in atomic units (millionths of a USDC) and the end time in milliseconds.
+
+| State       | Meaning                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `opening`   | The deposit is being opened and is not confirmed yet.                                                        |
+| `open`      | Ready for paid answers.                                                                                      |
+| `expiring`  | Ends within 10 minutes.                                                                                      |
+| `expired`   | Ended; the seller normally closes it and the unused deposit returns to your wallet.                          |
+| `returning` | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close. |
+| `closed`    | Closed; the amount shown has returned to your wallet.                                                        |
+| `uncertain` | A paid request's outcome is not known yet; new requests wait until it is resolved. Its return is `unknown`.  |
+
 ## Recover a deposit [#withdraw]
 
 ```sh

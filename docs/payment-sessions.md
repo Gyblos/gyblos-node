@@ -658,6 +658,19 @@ Shutting down the buyer or seller, an HTTP disconnect or switching from seller A
 to B doesn't close a channel by itself. A seller that stays offline through the
 whole forced-close grace can lose signed earnings it never claimed.
 
+`gyblos buyer channels [--json]` lists every channel in the buyer pool with its
+seller, used and deposit amounts, end time, state and what returns to the wallet
+([command line](https://docs.gyblos.com/en/buyers/command-line#channels)).
+`listBuyerChannels` in `@gyblos/node/buyer-channels` owns the listing, so the
+desktop app can reuse it. It reads the pool catalog and child journals through
+`inspectBatchPool`, without taking the pool or channel locks, so it works with
+the buyer running or stopped. The state is derived, never stored: an uncertain
+row is `uncertain` with an unknown return; a closing channel, or an open one
+more than `expiredWithdrawAfterMs` past its expiry, is `returning`; an open one
+past expiry is `expired`; one within `BUYER_CHANNEL_LISTING.expiringMs` (10
+minutes) of expiry is `expiring`. Rows that never funded a channel (proved not
+created, released or empty) are left out unless uncertain.
+
 ## Failure and persistence boundaries
 
 - Journals are private (0700 directories, 0600 files), size-bounded, atomically
