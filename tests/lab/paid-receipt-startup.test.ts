@@ -8,6 +8,7 @@ import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 import { OFFER_PRICING_KINDS, P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { blockTestMeter } from '../support/batch-block-product';
+import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { sessionProductHost } from '../support/session-product-host';
 
@@ -33,10 +34,7 @@ void test(
     assert.deepEqual(host.finance.calls, ['deposit']);
     assert.equal(host.engine.attempts(), 1);
     const record: unknown = JSON.parse(
-      await readFile(
-        batchSessionPathsIn(process.env, P2P_ROLES.BUYER).state,
-        'utf8',
-      ),
+      await readFile((await buyerChannelPaths()).state, 'utf8'),
     );
     assert.ok(
       record && typeof record === 'object' && 'blocks' in record,

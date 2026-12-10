@@ -11,6 +11,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { acceptanceWait } from '../support/acceptance-wait';
+import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
 import { HTTP_MULTI_METHODS } from '../support/http-multiseller-constants';
 import { httpMultisellerHost } from '../support/http-multiseller-host';
 import { httpMultiText } from '../support/http-multiseller-http';
@@ -73,9 +74,7 @@ void test(
       async () => (await a.health()).cancellations === 1,
       host.signal,
     );
-    const record = await inspectBatchSession(
-      batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-    );
+    const record = await buyerChannel();
     assert.ok(record?.snapshot.channelId);
     const { channelId, cumulativeAtomic } = record.snapshot;
     assert.ok(BigInt(cumulativeAtomic) > 0n);

@@ -20,6 +20,7 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
 import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { buyerClient } from '../support/session-product-client';
@@ -36,9 +37,7 @@ for (const expired of [false, true])
       const { ask, owner } = await buyerClient(host, request);
       const first = await ask(64);
       assert.equal(first.status, 200, await first.clone().text());
-      const existing = await inspectBatchSession(
-        batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-      );
+      const existing = await buyerChannel();
       assert.ok(existing?.snapshot.channelId);
       const { channelId, cumulativeAtomic } = existing.snapshot;
       if (expired)
@@ -90,9 +89,7 @@ void test(
     const { ask, owner } = await buyerClient(host, request);
     const first = await ask(64);
     assert.equal(first.status, 200, await first.clone().text());
-    const existing = await inspectBatchSession(
-      batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-    );
+    const existing = await buyerChannel();
     assert.ok(existing?.snapshot.channelId);
     const original = host.finance.observeChannel;
     host.finance.observeChannel = async (...args) => {
@@ -138,9 +135,7 @@ void test(
     const first = await buyerClient(host, request);
     const accepted = await first.ask(64);
     assert.equal(accepted.status, 200, await accepted.clone().text());
-    const stored = await inspectBatchSession(
-      batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-    );
+    const stored = await buyerChannel();
     assert.ok(stored && BigInt(stored.snapshot.cumulativeAtomic) > 0n);
     const path = rolePathIn(
       process.env,
@@ -254,10 +249,9 @@ void test(
     );
     t.after(host.close);
     const { ask, owner } = await buyerClient(host, request, '50000');
-    const paths = batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
     const first = await ask(64);
     assert.equal(first.status, 200, await first.clone().text());
-    const initial = await inspectBatchSession(paths);
+    const initial = await buyerChannel();
     assert.ok(initial?.snapshot.channelId);
     const configPath = rolePathIn(
       process.env,
@@ -295,7 +289,7 @@ void test(
     await host.restartBoth();
     const second = await ask(64);
     assert.equal(second.status, 200, await second.clone().text());
-    const renewed = await inspectBatchSession(paths);
+    const renewed = await buyerChannel();
     assert.ok(renewed?.snapshot.channelId);
     assert.notEqual(initial.snapshot.channelId, renewed.snapshot.channelId);
     assert.equal(renewed.priorSpentAtomic, initial.snapshot.cumulativeAtomic);
@@ -372,8 +366,7 @@ void test(
     );
     const stale = await ask(64);
     assert.equal(stale.ok, false);
-    const paths = batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
-    const stored = await inspectBatchSession(paths);
+    const stored = await buyerChannel();
     assert.equal(stored?.empty, true);
     assert.equal((await stale.json()).error[BUYER_API.NEVER_SENT_FIELD], true);
     assert.equal(host.engine.attempts(), 1);

@@ -16,6 +16,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
@@ -32,9 +33,7 @@ async function strictChannel(t: TestContext) {
   const opened = await first.ask(64, deadline());
   assert.equal(opened.status, 200, await opened.clone().text());
   await opened.arrayBuffer();
-  const stored = await inspectBatchSession(
-    batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-  );
+  const stored = await buyerChannel();
   const channelId = stored?.snapshot.channelId;
   assert.ok(channelId);
   await host.stopBuyer();

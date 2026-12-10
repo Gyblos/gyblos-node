@@ -7,6 +7,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
 import { httpMultisellerHost } from '../support/http-multiseller-host';
 import {
   httpMultiAnswer,
@@ -30,8 +31,7 @@ void test(
       (await list(query)).filter((row) => row.nodeId === listed);
     const { ask } = await buyerClient(host, request, '100000');
     httpMultiAnswer(await httpMultiChat(host), 0);
-    const read = () =>
-      inspectBatchSession(batchSessionPathsIn(process.env, P2P_ROLES.BUYER));
+    const read = () => buyerChannel();
     const original = await read();
     assert.ok(original?.snapshot.channelId);
     const before = [...host.ledger.calls];
