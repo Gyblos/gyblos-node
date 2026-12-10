@@ -13,7 +13,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
 
-void test('pool persists two seller allocations, reuses A, and refuses an over-budget third seller before backend creation', async (t) => {
+void test('pool persists two seller allocations, reuses A, refuses an over-budget third seller before backend creation, and frees never-signed reservations on reopen', async (t) => {
   const rig = await sessionRig();
   t.after(rig.dispose);
   let constructed = 0;
@@ -49,8 +49,13 @@ void test('pool persists two seller allocations, reuses A, and refuses an over-b
   pool = await openBatchBuyerPool(options);
   assert.equal((await pool.list()).length, 2);
   assert.deepEqual(await pool.budget(), {
-    committedAtomic: '2000',
-    availableAtomic: '0',
+    committedAtomic: '0',
+    availableAtomic: '2000',
+  });
+  assert.deepEqual(await pool.allocate(rig.terms), a);
+  assert.deepEqual(await pool.budget(), {
+    committedAtomic: '1000',
+    availableAtomic: '1000',
   });
 });
 

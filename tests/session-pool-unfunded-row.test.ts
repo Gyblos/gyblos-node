@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { poolWalletFunding } from '@gyblos/node/buyer-wallet-check';
+import type { BatchPoolOptions } from '@gyblos/payments-upto/batch-session';
+
+import { multisellerLoopback } from './support/multiseller-session';
+
+async function failingFirstOpening(
+  t: { after(run: () => Promise<void>): void },
+  renewalBudgetAtomic: string,
+  fund?: BatchPoolOptions['fund'],
+) {
+  const f = await multisellerLoopback(null, undefined, fund);
+  t.after(f.close);
+  let failing = true;
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    pool: async () => {
+      const pool = await f.options.pool();
+      return {
+        ...pool,
+        backend: async (id) => {
+          const backend = await pool.backend(id);
+          return {
+            ...backend,
+            create: async (terms) => {
+              if (failing) throw new Error('synthetic create failure');
+              return backend.create(terms);
+            },
+          };
+        },
+      };
+    },
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic,
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await assert.rejects(
+    buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal),
+  );
+  failing = false;
+  assert.deepEqual(f.a.calls, []);
+  return { f, buyer, signal };
+}
+
+void test('an opening that failed before any deposit holds no wallet funds for the next seller', async (t) => {
+  const { f, buyer, signal } = await failingFirstOpening(
+    t,
+    '50000',
+    poolWalletFunding(async () => '15000'),
+  );
+  await buyer.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
+  assert.deepEqual(f.b.calls, ['deposit']);
+});
+
+void test('an opening that failed before any deposit holds none of the continue limit', async (t) => {
+  const { f, buyer, signal } = await failingFirstOpening(t, '10000');
+  await buyer.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
+  assert.deepEqual(f.b.calls, ['deposit']);
+});
+
+void test('the seller whose opening failed can open again within the limits it shares', async (t) => {
+  const { f, buyer, signal } = await failingFirstOpening(t, '10000');
+  await buyer.execute(await f.offers[0]!.quote(2), f.offers[0]!.input, signal);
+  assert.deepEqual(f.a.calls, ['deposit']);
+  await assert.rejects(
+    buyer.execute(await f.offers[1]!.quote(3), f.offers[1]!.input, signal),
+  );
+  assert.deepEqual(f.b.calls, []);
+});
