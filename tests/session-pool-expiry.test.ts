@@ -203,11 +203,12 @@ void test('an adopted single-slot channel its seller leaves open is withdrawn af
   assert.deepEqual(withdrawn, [true]);
 });
 
-void test('a running expiry withdrawal makes a request to that seller wait as busy and settlement wait instead of failing', async (t) => {
+async function heldExpiry(t: { after(run: () => Promise<void>): void }) {
   const f = await multisellerLoopback(null);
   t.after(f.close);
   const started = batchDeferred<void>();
   const release = batchDeferred<void>();
+  t.after(() => release.resolve());
   const buyer = createBuyerSessionPool({
     ...f.options,
     policy: {
@@ -229,6 +230,11 @@ void test('a running expiry withdrawal makes a request to that seller wait as bu
   f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
   const expiring = buyer.returnExpired(signal);
   await started.promise;
+  return { f, buyer, signal, release, expiring };
+}
+
+void test('a running expiry withdrawal makes a request to that seller wait as busy and settlement wait instead of failing', async (t) => {
+  const { f, buyer, signal, release, expiring } = await heldExpiry(t);
   const quote = await f.offers[0]!.quote(2);
   const request = await Promise.allSettled([
     buyer.execute(quote, f.offers[0]!.input, signal),
@@ -243,4 +249,27 @@ void test('a running expiry withdrawal makes a request to that seller wait as bu
     request[0]?.status === 'rejected' &&
       request[0].reason instanceof UnsentSellerBusyError,
   );
+});
+
+void test('settlement waiting for a running expiry ends at its own deadline and refuses other sellers as busy', async (t) => {
+  const { f, buyer, signal, release, expiring } = await heldExpiry(t);
+  const held = setTimeout(() => release.resolve(), 1500);
+  t.after(() => clearTimeout(held));
+  const started = Date.now();
+  const settling = Promise.allSettled([buyer.settle(AbortSignal.timeout(200))]);
+  const other = await Promise.allSettled([
+    buyer.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
+  ]);
+  const [settled] = await settling;
+  assert.equal(settled?.status, 'rejected');
+  assert.ok(Date.now() - started < 1000);
+  assert.ok(
+    other[0]?.status === 'rejected' &&
+      other[0].reason instanceof UnsentSellerBusyError &&
+      other[0].reason.waitable,
+  );
+  assert.deepEqual(f.b.calls, []);
+  release.resolve();
+  await expiring;
+  await buyer.settle(signal);
 });

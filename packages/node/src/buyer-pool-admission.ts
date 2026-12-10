@@ -102,8 +102,9 @@ export function createPoolAdmissions() {
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id),
     enter(id: string, requestId: string) {
-      if (closing || maintenance) return forbid();
-      if (expiries.has(id)) throw new UnsentSellerBusyError(id, true);
+      if (closing) return forbid();
+      if (maintenance || expiries.has(id))
+        throw new UnsentSellerBusyError(id, true);
       if (leases.has(id) || leases.size >= TRANSPORT_LIMITS.maxConcurrent)
         return forbid();
       const lease = createLease(requestId);
@@ -143,11 +144,11 @@ export function createPoolAdmissions() {
       return signal ? bounded(task, signal) : task;
     },
     track,
-    async maintain<T>(run: () => Promise<T>): Promise<T> {
+    async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
       if (closing || maintenance || leases.size) return forbid();
       maintenance = true;
       try {
-        await expiries.settled();
+        await bounded(expiries.settled(), signal);
         return await track(Promise.resolve().then(run));
       } finally {
         maintenance = false;

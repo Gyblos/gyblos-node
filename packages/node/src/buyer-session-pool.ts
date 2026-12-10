@@ -390,9 +390,9 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       onDelta?: (text: string) => Promise<void>,
     ) => run(state, quote, input, signal, onDelta),
     reconcile: (signal: AbortSignal) =>
-      state.admission.maintain(() => summarize(state, signal, false)),
+      state.admission.maintain(() => summarize(state, signal, false), signal),
     settle: (signal: AbortSignal) =>
-      state.admission.maintain(() => summarize(state, signal, true)),
+      state.admission.maintain(() => summarize(state, signal, true), signal),
     close: () => (state.closing ??= close(state)),
   };
 }
