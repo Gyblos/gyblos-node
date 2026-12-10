@@ -19,7 +19,7 @@ import {
   type UsdcApiState,
 } from './usdc-api-model';
 import type { X402Client } from './x402-client';
-import { USDC_AGENT_ERRORS } from './x402/constants';
+import { USDC_AGENT_ERRORS, USDC_API } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
@@ -27,7 +27,7 @@ type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
 type Sender = { sender: unknown; senderFrame: unknown };
 class UsdcApiHost {
   private readonly secrets = new Map<string, string>();
-  private readonly creating = new Set<string>();
+  private readonly creating = new Map<string, number>();
   private state = emptyUsdcApi();
   private busy = false;
   private closed = false;
@@ -79,7 +79,10 @@ class UsdcApiHost {
       throw new Error('Buyer changed');
     if (result.created) {
       this.secrets.set(result.created.id, result.created.secret);
-      this.creating.add(result.created.id);
+      this.creating.set(
+        result.created.id,
+        Date.now() + USDC_API.CREATE_COPY_MS,
+      );
     }
     for (const key of result.snapshot.keys)
       if (key.revoked) {
@@ -99,7 +102,7 @@ class UsdcApiHost {
       url: result.url,
       model: result.model,
       copyable: result.snapshot.keys
-        .filter((key) => !key.revoked && this.creating.has(key.id))
+        .filter((key) => !key.revoked && this.copyable(key.id))
         .map((key) => key.id),
       error: null,
       ...(this.state.policyId === this.binding.policyId && this.state.setup
@@ -107,6 +110,9 @@ class UsdcApiHost {
         : {}),
     };
     return structuredClone(this.state);
+  }
+  private copyable(id: string) {
+    return (this.creating.get(id) ?? 0) > Date.now();
   }
   private finishCreate(input: Record<string, unknown>, policyId: string) {
     if (
@@ -140,7 +146,7 @@ class UsdcApiHost {
       this.copy(this.state.url, false);
     else if (input.action === USDC_API_ACTION.COPY_KEY) {
       const secret = this.secrets.get(key.id);
-      if (!secret || !this.creating.has(key.id))
+      if (!secret || !this.copyable(key.id))
         throw new Error('The full key is copied only during its creation step');
       this.copy(secret, true);
     } else if (input.action === USDC_API_ACTION.COPY_EXAMPLE)

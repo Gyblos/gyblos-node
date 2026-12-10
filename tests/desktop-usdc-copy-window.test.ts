@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test, { mock } from 'node:test';
+
+import { createUsdcApiHandlers } from '@gyblos/desktop/usdc-api-handlers';
+import {
+  parseUsdcApiState,
+  USDC_API_ACTION,
+} from '@gyblos/desktop/usdc-api-model';
+import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_KEY_ACTION } from '@gyblos/protocol/buyer-api-keys';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const START = 1_800_000_000_000;
+
+void test('a created key stops being copyable after its copy window, even without a dismissal', async () => {
+  let now = START;
+  mock.method(Date, 'now', () => now);
+  const scope = {
+    network: 'synthetic',
+    mint: '1'.repeat(32),
+    payer: '2'.repeat(32),
+  };
+  const keys = await createBuyerApiKeys({
+    files: { read: async () => undefined, write: async () => {} },
+    scope,
+  });
+  const policy: BuyerApiPolicy = {
+    version: 1,
+    policyId: '00000000-0000-4000-8000-000000000002',
+    model: 'synthetic-model',
+    maxTokens: 128,
+    maxAtomic: '1000',
+    ...scope,
+  };
+  const contents = {};
+  const frame = {};
+  let clipboard = 'untouched';
+  const host = createUsdcApiHandlers(
+    {
+      policy: () => policy,
+      manageApiKeys: async (command) => {
+        const created =
+          command?.action === BUYER_KEY_ACTION.CREATE
+            ? await keys.create(command.name, command.limitAtomic)
+            : undefined;
+        return {
+          snapshot: await keys.snapshot(),
+          created,
+          url: 'http://127.0.0.1:8000/v1',
+          model: policy.model,
+        };
+      },
+    },
+    { contents, mainFrame: () => frame, destroyed: () => false },
+    (text) => {
+      clipboard = text;
+    },
+  );
+  const event = { sender: contents, senderFrame: frame };
+  try {
+    const created = parseUsdcApiState(
+      await host.run(event, [
+        {
+          action: USDC_API_ACTION.CREATE,
+          policyId: policy.policyId,
+          name: 'Coding tools',
+          limitAtomic: '100',
+        },
+      ]),
+    );
+    const id = created.snapshot?.keys[0]?.id;
+    assert.ok(id);
+    const copied = await host.run(event, [
+      { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
+    ]);
+    assert.ok(!copied.error);
+    assert.match(clipboard, /^gyb_/);
+    now += DAY_MS;
+    const status = parseUsdcApiState(
+      await host.run(event, [{ action: USDC_API_ACTION.STATUS }]),
+    );
+    assert.deepEqual(status.copyable, []);
+    clipboard = 'untouched';
+    const refused = await host.run(event, [
+      { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
+    ]);
+    assert.ok(refused.error);
+    assert.equal(clipboard, 'untouched');
+  } finally {
+    mock.restoreAll();
+    host.close();
+    await keys.close();
+  }
+});

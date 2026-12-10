@@ -75,6 +75,7 @@ export const USDC_API = {
   POLL_MS: 3000,
   DEFAULT_LIMIT: '0.01',
   KEY_MASK: '••••',
+  CREATE_COPY_MS: 10 * 60 * 1000,
 } as const;
 export const USDC_AGENT_SETUP = {
   maxPathCharacters: 4096,

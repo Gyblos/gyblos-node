@@ -161,10 +161,13 @@ export function UsdcApiKeyDetails({
         status={usdcApiKeyBadge(state, key)}
       />
       <UsdcApiKeyField keyStatus={key} />
-      <p className="ui-help-text">
-        The full key is shown only once, when the key is created. Tools already
-        connected with it keep using it after a restart.
-      </p>
+      {!state.copyable.includes(key.id) && !key.revoked && (
+        <p className="ui-help-text">
+          The full key is copied only when the key is created. A key already
+          saved in a connected tool keeps working after a restart. Otherwise,
+          create a new key.
+        </p>
+      )}
       <CopyField
         id="usdc-tool-url"
         label="Base URL"

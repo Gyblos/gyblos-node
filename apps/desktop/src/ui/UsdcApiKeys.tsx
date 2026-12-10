@@ -689,8 +689,8 @@ function KeyCreated({
   return (
     <>
       <p className="ui-help-text">
-        Copy the full key now. Gyblos keeps only its last four characters and
-        cannot show the full key again.
+        Copy the full key now. It can be copied only while this dialog is open.
+        Gyblos keeps only its last four characters.
       </p>
       <CopyField
         id="usdc-created-key"
