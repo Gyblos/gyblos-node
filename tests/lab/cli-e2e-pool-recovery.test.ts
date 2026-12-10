@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
+import { cliE2eSendGate } from '../support/cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import { cliE2eHost, type CliE2eHost } from '../support/cli-e2e-host';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
@@ -135,6 +136,44 @@ void test(
         'buyer close request',
       );
       await host.advance((channel.terms.withdrawDelaySeconds + 10) * 1000);
+      const closed = await refunded(buyer, first);
+      assert.equal(closed.refundedAtomic, String(DEPOSIT));
+      assert.equal(closed.uncertain, false);
+      assert.equal(host.chain.sent().length, sent + 2);
+      assert.equal(await buyer.balance(), funded - DEPOSIT);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a buyer killed while its forced close of an expired channel lands resumes the withdrawal after restart without a second close',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost({
+      [CLI_E2E_ENV.expiredCheckMs]: EXPIRED_CHECK_MS,
+    });
+    try {
+      const { first, second, buyer, funded, channel } =
+        await expiredFirstChannel(host);
+      const sent = host.chain.sent().length;
+      const gate = cliE2eSendGate();
+      host.chain.beforeSend(gate.hook);
+      await host.advance(BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+      await gate.arrived;
+      assert.equal((await buyer.current().stop('SIGKILL')).signal, 'SIGKILL');
+      gate.release();
+      await cliE2eUntil(
+        async () => (host.chain.sent().length === sent + 1 ? true : undefined),
+        () => undefined,
+        'close request landed',
+      );
+      await host.advance((channel.terms.withdrawDelaySeconds + 10) * 1000);
+
+      await buyer.start(['--seller', second.role.nodeId]);
       const closed = await refunded(buyer, first);
       assert.equal(closed.refundedAtomic, String(DEPOSIT));
       assert.equal(closed.uncertain, false);

@@ -20,13 +20,14 @@ export async function cliE2eClock(directory: string) {
   };
 }
 
-export function cliE2eSendGate() {
+export function cliE2eSendGate(skip = 0) {
   const arrival = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let open = false;
+  let passed = 0;
   return {
     hook: async () => {
-      if (open) return;
+      if (open || passed++ < skip) return;
       arrival.resolve();
       await release.promise;
     },
