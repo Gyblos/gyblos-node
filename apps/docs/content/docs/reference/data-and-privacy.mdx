@@ -79,10 +79,12 @@ buyer and a coding tool on a Gyblos API key — and it has no setting: it is alw
 read your folder and user name. The mapping stays in the memory of the running buyer and never reaches a
 seller, a receipt, an observation, a journal or a diagnostic log.
 
-A user name is replaced only inside a path, so ordinary words in your prompt are left alone; a machine
-name is replaced only when it is at least six characters long and carries a dot, a hyphen or a digit.
-Nothing else you write is rewritten: a name, an address or a secret you type still reach the seller and
-its engine provider.
+A user name is replaced only inside a path, and only as a whole segment, so ordinary words in your prompt
+are left alone and a name inside a longer file name stays; a machine name is replaced only when it is at
+least six characters long and carries a dot, a hyphen or a digit. Restoring also rewrites a literal
+`/home/user` or `/user` in an answer, because the buyer cannot tell it from its own placeholder. Nothing
+else you write is rewritten: a name, an address or a secret you type still reach the seller and its
+engine provider.
 
 ## Receipts [#receipts]
 

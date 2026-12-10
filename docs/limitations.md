@@ -168,6 +168,10 @@ For seller fees and channel closure, see
   escaped `\/Users\/...`, percent-encoding, or the Windows `\\?\` prefix — pass
   through unmasked. A machine named `localhost` is not masked because it
   identifies nobody.
+- Restoring rewrites any `/home/user` or `/user` the model writes on its own,
+  not only the placeholders the buyer inserted, because the two are
+  indistinguishable. The user-name rule matches a complete path segment, so
+  `/tmp/ana.log` and `/srv/ana-1/x` keep the name.
 - The mask needs the home folder and the user name. When the operating system
   cannot report both, the buyer sends the conversation unchanged instead of
   rewriting text it cannot restore.
