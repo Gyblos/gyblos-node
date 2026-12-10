@@ -70,14 +70,18 @@ export async function sellerReplacementAuthorized(
   if (delegated) return false;
   return intent ? armed(intent) : paidAuto;
 }
+async function priorChannel(pool: BatchPoolPaths, nodeId: string) {
+  const prior = await inspectBatchSession(batchPoolChannelPaths(pool, nodeId));
+  return prior?.snapshot.state === SESSION_STATES.CLOSED;
+}
 export async function poolChannelSeller(
   environment: HomeEnvironment,
   nodeId: string,
 ) {
-  const entries = await inspectBatchPool(batchPoolPathsIn(environment), {
-    includeLegacy: true,
-  });
-  return entries.some((entry) => entry.terms.sellerNodeId === nodeId)
+  const pool = batchPoolPathsIn(environment);
+  const entries = await inspectBatchPool(pool, { includeLegacy: true });
+  return entries.some((entry) => entry.terms.sellerNodeId === nodeId) ||
+    (await priorChannel(pool, nodeId))
     ? nodeId
     : undefined;
 }
@@ -122,10 +126,11 @@ function unavailable(
 function retiredSeller(stored: BatchStoredSession | undefined, nodeId: string) {
   return stored?.retiredSellerNodeIds?.includes(nodeId) === true;
 }
-function missingChannel(
+async function missingChannel(
   selection: Selection,
   stored: BatchStoredSession | undefined,
   others: Awaited<ReturnType<typeof inspectBatchPool>>,
+  returning: () => Promise<boolean>,
 ) {
   if (retiredSeller(others.find((row) => row.legacy)?.stored, selection.nodeId))
     return unavailable(SESSION_CODES.CLOSED);
@@ -135,10 +140,10 @@ function missingChannel(
   )
     return unavailable(SESSION_CODES.CLOSED);
   const staged =
-    stored?.priorSpentAtomic !== undefined &&
     !!selection.renewalPolicy &&
     replacementNeedsConsent(selection.renewalPolicy) &&
-    !selection.replacementConfirmed;
+    !selection.replacementConfirmed &&
+    (stored?.priorSpentAtomic !== undefined || (await returning()));
   return unavailable(
     (selection.renewalPolicy && opensNoChannel(selection.renewalPolicy)) ||
       selection.renewalPolicy?.automaticChannels === false ||
@@ -328,7 +333,14 @@ export async function paidChannelEligibility(
     if (stored?.openingReturned)
       return unavailable(SESSION_CODES.OPENING_RETURNED);
     if (!stored || stored.empty || stored.notCreated)
-      return missingChannel(selection, stored, matching ? [] : entries);
+      return missingChannel(
+        selection,
+        stored,
+        matching ? [] : entries,
+        async () =>
+          !matching &&
+          (await bounded(priorChannel(pool, selection.nodeId), signal)),
+      );
     const { terms, snapshot } = stored;
     if (
       terms.network !== selection.network ||
