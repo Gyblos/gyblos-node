@@ -7,16 +7,15 @@ import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
+import { buyerChannel } from '../support/buyer-channel';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';

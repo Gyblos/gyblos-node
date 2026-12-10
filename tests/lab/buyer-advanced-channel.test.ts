@@ -7,17 +7,14 @@ import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
-import {
-  BATCH_CHANNEL_STATUS,
-  inspectBatchSession,
-} from '@gyblos/payments-upto/batch-session';
+import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -76,19 +73,11 @@ void test(
         [b!.role.nodeId, 'deposit'],
       ],
     );
-    const stored = await buyerChannel();
+    const stored = await buyerChannel(b!.role.nodeId);
     assert.equal(stored?.terms.sellerNodeId, b!.role.nodeId);
-    assert.equal(
-      stored?.priorSpentAtomic,
-      first.stored.snapshot.cumulativeAtomic,
-    );
-    const record = JSON.parse(
-      await readFile((await buyerChannelPaths()).state, 'utf8'),
-    );
-    assert.equal(record.history.length, 1);
-    assert.equal(record.history[0].channelId, first.channelId);
-    assert.equal(record.history[0].retired, true);
-    assert.equal(record.history[0].settlement, null);
+    assert.equal(stored?.priorSpentAtomic, undefined);
+    const retired = await buyerChannel(a!.role.nodeId);
+    assert.equal(retired?.snapshot.channelId, first.channelId);
     httpMultiAnswer(await httpMultiChat(host), 1);
     assert.equal(host.ledger.calls.length, 2);
     assert.equal((await a!.health()).generations, 1);

@@ -2,21 +2,15 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
-import { batchSessionPathsIn } from '@gyblos/config';
 import { bounded } from '@gyblos/node/buyer-operation';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   BUYER_KEY_CODES,
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
-import {
-  ENGINE_DONE_REASONS,
-  MODEL_IDS,
-  P2P_ROLES,
-} from '@gyblos/protocol/constants';
+import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 import {
   controlAtomic,
   controlObject,
@@ -28,7 +22,7 @@ import {
   type SessionCode,
 } from '@gyblos/protocol/payment-session';
 
-import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
+import { buyerChannel } from '../support/buyer-channel';
 import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { HTTP_MULTI } from '../support/http-multiseller-constants';
 import { httpMultiHttpObservation } from '../support/http-multiseller-http';

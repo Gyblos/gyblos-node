@@ -1,13 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { batchSessionPathsIn } from '@gyblos/config';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
-
-import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
+import { buyerChannel } from '../support/buyer-channel';
 import { httpMultisellerHost } from '../support/http-multiseller-host';
 import {
   httpMultiAnswer,
@@ -17,7 +11,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { buyerClient } from '../support/session-product-client';
 
 void test(
-  'delegated paid Auto preserves the current channel while owner Auto switches to the sole available seller',
+  'delegated paid Auto opens a channel with the sole available seller and keeps the current channel open',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const request = globalThis.fetch;
@@ -31,30 +25,29 @@ void test(
       (await list(query)).filter((row) => row.nodeId === listed);
     const { ask } = await buyerClient(host, request, '100000');
     httpMultiAnswer(await httpMultiChat(host), 0);
-    const read = () => buyerChannel();
-    const original = await read();
+    const original = await buyerChannel(a.role.nodeId);
     assert.ok(original?.snapshot.channelId);
-    const before = [...host.ledger.calls];
     listed = b.role.nodeId;
-    const refused = await ask(64);
-    const reply = await refused.json();
-    assert.equal(reply.error?.code, SESSION_CODES.REPLACEMENT_REQUIRED);
-    assert.equal(reply.error[BUYER_API.NEVER_SENT_FIELD], true);
-    assert.deepEqual((await read())?.snapshot, original.snapshot);
-    assert.deepEqual(host.ledger.calls, before);
-    assert.equal((await b.health()).generations, 0);
-    const switched = await httpMultiChat(host);
-    assert.equal(switched.response.status, 200);
-    httpMultiAnswer(switched, 1);
+    const delegated = await ask(64);
+    assert.equal(delegated.status, 200, await delegated.clone().text());
+    await delegated.arrayBuffer();
     assert.deepEqual(
       host.ledger.calls.map((call) => [call.seller, call.type]),
       [
         [a.role.nodeId, 'deposit'],
-        [a.role.nodeId, 'refund'],
         [b.role.nodeId, 'deposit'],
       ],
     );
-    assert.ok(host.ledger.settled.has(original.snapshot.channelId));
-    assert.equal((await read())?.terms.sellerNodeId, b.role.nodeId);
+    assert.deepEqual(
+      (await buyerChannel(a.role.nodeId))?.snapshot.channelId,
+      original.snapshot.channelId,
+    );
+    assert.equal(host.ledger.settled.has(original.snapshot.channelId), false);
+    httpMultiAnswer(await httpMultiChat(host), 1);
+    assert.equal(host.ledger.calls.length, 2);
+    assert.equal(
+      (await buyerChannel(b.role.nodeId))?.terms.sellerNodeId,
+      b.role.nodeId,
+    );
   },
 );
