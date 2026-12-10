@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
 
-import type { ObserveChannel } from '@gyblos/buyer/channel-eligibility';
+import type { ObserveChannel } from '@gyblos/buyer/channel-observer';
 import {
   batchPoolPathsIn,
   batchSessionPathsIn,

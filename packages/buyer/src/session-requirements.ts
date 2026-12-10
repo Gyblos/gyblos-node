@@ -100,7 +100,7 @@ export async function endpointToken() {
 export interface BuyerStartupOptions {
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
-  observeChannel?: import('./channel-eligibility').ObserveChannel;
+  observeChannel?: import('./channel-observer').ObserveChannel;
   desktopChosenPrices?: boolean;
   preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;

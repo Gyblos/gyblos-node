@@ -20,7 +20,7 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
-import { observeChannelAt, type ObserveChannel } from './channel-eligibility';
+import { observeChannelAt, type ObserveChannel } from './channel-observer';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
 import {
