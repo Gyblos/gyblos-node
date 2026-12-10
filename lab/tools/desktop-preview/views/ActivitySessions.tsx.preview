@@ -7,7 +7,7 @@ import type { ChatSession } from './chat-state';
 import { CHAT_ROLE } from './constants';
 import { DataCell, TableRow } from './DataTable';
 import { HISTORY, HISTORY_RANGE, type HistoryRange } from './history-constants';
-import { historyDate, historyRangeStart } from './history-presentation';
+import { HISTORY_RANGE_OPTIONS, historyDate, historyRangeStart } from './history-presentation';
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
@@ -55,7 +55,7 @@ export function ActivitySessions({ conversations, x402, onOpenChat }: {
   const filtered = rows.filter(row => (source === 'All sources' || row.source === source)
     && row.title.toLowerCase().includes(needle));
   const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / size)));
-  return <Section title="Usage history" action={<FilterChips segmented label="Usage period" options={Object.values(HISTORY_RANGE).map(value => ({value, label: value}))} value={range}
+  return <Section title="Usage history" action={<FilterChips segmented label="Usage period" options={HISTORY_RANGE_OPTIONS} value={range}
     onChange={value => {setRange(value); setPage(1);}} />}>
     <div className="preview-usage-overview">
       <p className="ui-help-text">{range === HISTORY_RANGE.ALL ? 'All recorded dates' : dates.formatRange(start, now)}</p>

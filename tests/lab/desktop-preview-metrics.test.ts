@@ -79,6 +79,31 @@ void test('usage ranges roll back from now and keep unknown tokens distinct from
   );
 });
 
+void test('usage windows include their first millisecond and exclude the one before', async () => {
+  const { previousUsageTotals, usageReport } =
+    await import('../../lab/tools/desktop-preview/usage');
+  const { HISTORY_RANGE } = await import('@gyblos/desktop/history-constants');
+  const day = 86_400_000;
+  const now = new Date(2026, 10, 18, 12).getTime();
+  const event = (at: number) => ({
+    id: 'example',
+    source: 'Chat' as const,
+    title: 'Chat',
+    at,
+    tokens: 1,
+  });
+  const events = [
+    now,
+    now - 7 * day,
+    now - 7 * day - 1,
+    now - 14 * day,
+    now - 14 * day - 1,
+    now + 1,
+  ].map(event);
+  assert.equal(usageReport(events, HISTORY_RANGE.WEEK, now).totals.Chat, 2);
+  assert.equal(previousUsageTotals(events, HISTORY_RANGE.WEEK, now)?.Chat, 2);
+});
+
 void test('usage cards compare the previous window of the same length', async () => {
   const { previousUsageTotals, usageChange } =
     await import('../../lab/tools/desktop-preview/usage');
@@ -109,7 +134,11 @@ void test('Usage and Billing history switch ranges with the same segmented tabs'
       'apps/desktop/src/ui/' + name + '.tsx',
       'utf8',
     );
-    assert.match(source, /<FilterChips[\s\S]*?segmented/, name);
+    assert.match(
+      source,
+      /<FilterChips\s+segmented\s+label="(?:Usage period|Period)"/,
+      name,
+    );
     assert.match(source, /HISTORY_RANGE/, name);
     assert.doesNotMatch(
       source,

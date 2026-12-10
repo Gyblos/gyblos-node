@@ -8,7 +8,7 @@ import { CHAT_ROLE } from './constants';
 import { DataCell, TableRow } from './DataTable';
 import { FilterChips } from './FilterChips';
 import { HISTORY, HISTORY_RANGE, type HistoryRange } from './history-constants';
-import { historyDate } from './history-presentation';
+import { HISTORY_RANGE_OPTIONS, historyDate } from './history-presentation';
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
@@ -107,10 +107,7 @@ export function ActivitySessions({
         <FilterChips
           segmented
           label="Usage period"
-          options={Object.values(HISTORY_RANGE).map((value) => ({
-            value,
-            label: value,
-          }))}
+          options={HISTORY_RANGE_OPTIONS}
           value={range}
           onChange={(value) => {
             setRange(value);

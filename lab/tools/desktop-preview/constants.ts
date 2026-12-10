@@ -47,7 +47,6 @@ export const PREVIEW = {
   platform: 'darwin',
   nodeStartupMs: 3000,
   nextVersion: '0.2.0',
-  halfYearMonths: 6,
   weekDays: 7,
   percentScale: 100,
   dayMs: 86400000,

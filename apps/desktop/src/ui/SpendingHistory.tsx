@@ -13,7 +13,11 @@ import {
   type HistoryRange,
   type HistorySource,
 } from './history-constants';
-import { historyRangeStart, referenceHeading } from './history-presentation';
+import {
+  HISTORY_RANGE_OPTIONS,
+  historyRangeStart,
+  referenceHeading,
+} from './history-presentation';
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
@@ -138,10 +142,7 @@ function HistoryFilters({
         segmented
         label="Period"
         value={period}
-        options={Object.values(HISTORY_RANGE).map((value) => ({
-          value,
-          label: value,
-        }))}
+        options={HISTORY_RANGE_OPTIONS}
         onChange={setPeriod}
       />
     </div>

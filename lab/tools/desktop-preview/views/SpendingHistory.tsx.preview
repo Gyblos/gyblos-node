@@ -5,7 +5,7 @@ import { x402Amount, x402Asset, x402PolicyExplorer, type X402Record } from '../x
 import type { ChatController } from './chat-controller';
 import { DataCell, TableRow } from './DataTable';
 import { HISTORY, HISTORY_METHOD, HISTORY_RANGE, type HistoryMethod, type HistoryRange } from './history-constants';
-import { historyDate, historyRangeStart, shortReference } from './history-presentation';
+import { HISTORY_RANGE_OPTIONS, historyDate, historyRangeStart, shortReference } from './history-presentation';
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
@@ -46,7 +46,7 @@ export function SpendingHistory({ buyer, chat, onChat }: {
     <div className="ui-toolbar preview-history-filters">
       <FilterChips label="Usage source" value={source} options={sources} onChange={v => {setSource(v); setPage(1);}} />
       <ChoiceMenu label="Payment method" value={method} options={Object.values(HISTORY_METHOD)} onChange={v => {setMethod(v); setPage(1);}} />
-      <FilterChips segmented label="Period" value={period} options={Object.values(HISTORY_RANGE).map(value => ({value, label: value}))} onChange={v => {setPeriod(v); setPage(1);}} />
+      <FilterChips segmented label="Period" value={period} options={HISTORY_RANGE_OPTIONS} onChange={v => {setPeriod(v); setPage(1);}} />
     </div>
     {buyer && !buyer.state.summary.available && <p role="status">USDC history unavailable.</p>}
     <ScrollTable caption="Payment history" regionLabel="Payment history table" headings={['Date', 'Source', 'Method', 'Amount', 'Status', 'Payment ID', 'Details']} resetKey={[source, method, period, current, size].join('|')}>
