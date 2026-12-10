@@ -532,6 +532,7 @@
   "tests/lab/channel-crash-native.test.ts": 13874039500,
   "tests/lab/cli-e2e-lifecycle.test.ts": 12717914250,
   "tests/lab/cli-e2e-paid.test.ts": 22531957250,
+  "tests/lab/cli-e2e-pool.test.ts": 93457234459,
   "tests/lab/cli-e2e-renewal.test.ts": 11180086375,
   "tests/lab/cli-e2e-sellers.test.ts": 23912216583,
   "tests/lab/collector-acceptance.test.ts": 1264382500,
