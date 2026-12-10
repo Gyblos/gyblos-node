@@ -637,8 +637,8 @@ pnpm desktop:package -- --target win32-x64
   restricted (Ubuntu 24.04).
 - The packaged app is one ASAR archive; only the pinned Iroh binding
   (`**/node_modules/@number0/**`) is unpacked beside it, because a native module
-  cannot be loaded from inside the archive. The renderer, preload, workers and
-  dock artwork are read from the archive.
+  cannot be loaded from inside the archive. The renderer, preload and workers
+  are read from the archive.
 - Packaging flips Electron's fuses on the packaged binary, so it cannot run as
   Node (`RunAsNode`, `EnableNodeOptionsEnvironmentVariable`,
   `EnableNodeCliInspectArguments` off), loads only `app.asar`
