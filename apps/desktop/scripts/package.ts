@@ -19,12 +19,14 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { DESKTOP_PACKAGE } from './constants';
+import { applyDesktopFuses } from './fuses';
 import { stageDesktopAssets } from './package-assets';
 import { macDiskImage } from './package-image';
 import {
   appName,
   chosenTarget,
   packagedApp,
+  packagedBinary,
   packagedImage,
 } from './package-target';
 
@@ -110,11 +112,12 @@ async function packageApp() {
     ...(target.platform !== 'linux'
       ? { icon: resolve('resources/gyblos') }
       : {}),
-    asar: false,
+    asar: { unpack: '**/node_modules/@number0/**' },
     overwrite: true,
     prune: false,
   });
   if (!packaged) throw new Error('Electron packager produced no package.');
+  await applyDesktopFuses(packagedBinary(packaged, target));
   return packaged;
 }
 

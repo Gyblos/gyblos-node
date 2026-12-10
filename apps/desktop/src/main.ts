@@ -20,6 +20,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
+import { refusalMessage, unexpectedSwitch } from './command-line';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
 import { registerInstallLocation } from './install-location-host';
 import { networkFailure } from './network/diagnostics';
@@ -304,7 +305,16 @@ async function prepareRenderer(root: string) {
   });
 }
 
+function refuseSwitches() {
+  const refused = unexpectedSwitch(process.argv.slice(1));
+  if (!refused) return false;
+  process.stderr.write(`${refusalMessage(refused)}\n`);
+  app.exit(1);
+  return true;
+}
+
 async function main() {
+  if (refuseSwitches()) return;
   registerRendererScheme();
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;

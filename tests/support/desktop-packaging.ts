@@ -40,13 +40,16 @@ export async function syntheticDesktopPackaging(root: string) {
     await writeFile(join(root, 'dist', name), 'module.exports = {};');
   const fake = join(root, 'packager.mjs');
   const packagerLoaded = join(root, 'packager-loaded');
+  const packagerOptions = join(root, 'packager-options.json');
   const signingLog = join(root, 'signing.log');
+  const fusesLog = join(root, 'fuses.log');
   await writeFile(
     fake,
     `import {cp,mkdir,rm,writeFile} from 'node:fs/promises';
     import {join} from 'node:path';
     await writeFile(${JSON.stringify(packagerLoaded)},'');
     export async function packager(options) {
+      await writeFile(${JSON.stringify(packagerOptions)},JSON.stringify({asar:options.asar}));
       const out=join(options.out,options.name+'-'+options.platform+'-'+options.arch);
       await rm(out,{recursive:true,force:true});
       await mkdir(join(out,'resources'),{recursive:true});
@@ -76,6 +79,17 @@ export async function syntheticDesktopPackaging(root: string) {
       await appendFile(${JSON.stringify(signingLog)},'notarize '+JSON.stringify(options)+'\\n');
     }`,
   );
+  const fuses = join(root, 'fuses.mjs');
+  await writeFile(
+    fuses,
+    `import {appendFile} from 'node:fs/promises';
+    export const FuseV1Options={RunAsNode:0,EnableCookieEncryption:1,EnableNodeOptionsEnvironmentVariable:2,EnableNodeCliInspectArguments:3,EnableEmbeddedAsarIntegrityValidation:4,OnlyLoadAppFromAsar:5,LoadBrowserProcessSpecificV8Snapshot:6,GrantFileProtocolExtraPrivileges:7,WasmTrapHandlers:8};
+    export const FuseVersion={V1:'1'};
+    export async function flipFuses(binary,config){
+      await appendFile(${JSON.stringify(fusesLog)},JSON.stringify({binary,config})+'\\n');
+      return 0;
+    }`,
+  );
   const hook = join(root, 'hooks.mjs');
   await writeFile(
     hook,
@@ -83,6 +97,7 @@ export async function syntheticDesktopPackaging(root: string) {
     import {pathToFileURL} from 'node:url';
     const files=${JSON.stringify({
       '@electron/packager': fake,
+      '@electron/fuses': fuses,
       '@electron/osx-sign': osxSign,
       '@electron/notarize': notarize,
       '@number0/iroh': join(sdk, 'index.cjs'),
@@ -133,7 +148,9 @@ export async function syntheticDesktopPackaging(root: string) {
     renderer,
     archive: join(root, 'dist/release/gyblos-desktop-0.1.0-win32-x64.zip'),
     packagerLoaded,
+    packagerOptions,
     signingLog,
+    fusesLog,
     build: (env: Record<string, string> = {}) => script('package', [], env),
     sign: (env: Record<string, string>) => script('sign', [], env),
     signMac: (env: Record<string, string>) =>
