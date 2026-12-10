@@ -156,6 +156,7 @@ export class BuyerApiKeys {
         approvedAtomic: '0',
         reservedAtomic: '0',
         revoked: false,
+        hint: secret.slice(-BUYER_API_KEYS.HINT_LENGTH),
       });
       await this.save({
         ...this.state,
