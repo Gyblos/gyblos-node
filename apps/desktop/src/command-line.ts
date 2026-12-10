@@ -1,8 +1,7 @@
-import { DESKTOP } from './constants';
+import { DESKTOP, WINDOW_PLATFORM } from './constants';
 
 const SWITCH_PREFIXES = ['-', '--'];
 const WINDOWS_SWITCH_PREFIX = '/';
-const WINDOWS = 'win32';
 const MAX_ECHO = 80;
 const PROCESS_SERIAL = /^-psn_[0-9_]+$/;
 
@@ -10,7 +9,7 @@ export const DESKTOP_SWITCHES = [DESKTOP.SMOKE_FLAG] as const;
 
 function isSwitch(argument: string, platform: string) {
   const prefixes =
-    platform === WINDOWS
+    platform === WINDOW_PLATFORM.WINDOWS
       ? [...SWITCH_PREFIXES, WINDOWS_SWITCH_PREFIX]
       : SWITCH_PREFIXES;
   return prefixes.some(
