@@ -33,6 +33,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS, P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { cliE2eChain } from './cli-e2e-chain';
+import { cliE2eClock } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import {
   cliE2eEnvironment,
@@ -90,12 +91,15 @@ function sellerConfig(
   ].join('\n');
 }
 
-export async function cliE2eHost() {
+export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
   const signal = AbortSignal.timeout(CLI_E2E.hostMs);
   const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
-  const chain = await cliE2eChain();
-  const index = await httpMultiIndex(SOLANA_NETWORKS.MAINNET);
+  const clockHome = await createAcceptanceWorkspace();
+  workspaces.push(clockHome);
+  const clock = await cliE2eClock(clockHome.root);
+  const chain = await cliE2eChain(clock.now);
+  const index = await httpMultiIndex(SOLANA_NETWORKS.MAINNET, clock.now);
   const registry = await createAcceptanceRegistry(
     signal,
     MAINNET_IDENTITY_REGISTRY,
@@ -128,6 +132,8 @@ export async function cliE2eHost() {
       GYBLOS_RELAY_ONLY: '0',
       GYBLOS_IROH_BIND: `${LOCALHOST}:${await freePort()}`,
       [CLI_E2E_ENV.addresses]: addresses,
+      [CLI_E2E_ENV.clock]: clock.path,
+      ...extra,
     });
     const setup = await cliE2eRun(
       ['setup', '--role', P2P_ROLES.SELLER, '--mint', MAINNET_USDC],
@@ -227,6 +233,8 @@ export async function cliE2eHost() {
       GYBLOS_RPC_URL: chain.url,
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.terminal]: '1',
+      [CLI_E2E_ENV.clock]: clock.path,
+      ...extra,
     });
     const first = sellers[0]!;
     const answers = [
@@ -372,6 +380,10 @@ export async function cliE2eHost() {
     seller,
     buyer,
     close,
+    advance: async (ms: number) => {
+      await clock.advance(ms);
+      chain.sync();
+    },
     externalBlocked: () =>
       processes.some((started) =>
         started.stderr().includes(CLI_E2E.externalBlocked),

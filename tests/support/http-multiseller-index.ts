@@ -10,12 +10,15 @@ import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 
 import { HTTP_MULTI } from './http-multiseller-constants';
 
-export async function httpMultiIndex(network?: SolanaNetwork) {
+export async function httpMultiIndex(
+  network?: SolanaNetwork,
+  now: () => number = Date.now,
+) {
   const nodeIds = new Set<string>();
   const storage = createMemoryStorage();
   const app = createDiscoveryIndex({
     storage,
-    now: Date.now,
+    now,
     development: true,
     publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds },
     ...(network && { network }),
