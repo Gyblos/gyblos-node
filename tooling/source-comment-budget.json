@@ -584,7 +584,7 @@
   "packages/buyer/src/free-chat.ts": 11,
   "packages/buyer/src/free-context.ts": 12,
   "packages/buyer/src/free-execution.ts": 31,
-  "packages/buyer/src/free-http.ts": 6,
+  "packages/buyer/src/free-http.ts": 4,
   "packages/buyer/src/free-memory.ts": 13,
   "packages/buyer/src/free-parallel.ts": 13,
   "packages/buyer/src/free-receipt-runtime.ts": 3,

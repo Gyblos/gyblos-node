@@ -179,12 +179,15 @@ A request flows like this:
 2. It asks candidates for signed quotes over the control channel and picks one
    ([Seller selection](#seller-selection)). A zero-price quote takes the free
    channel; a paid quote uses a reusable payment session.
-3. The seller admits the request, generates within the permit and measures what
+3. Before a request leaves, the buyer replaces the local home folder, the user
+   name inside paths and an identifying host name with generic ones, and
+   restores them in the answer and its tool calls for the local client.
+4. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
-4. The buyer recounts usage for models with a pinned tokenizer. For other models
+5. The buyer recounts usage for models with a pinned tokenizer. For other models
    it checks the provider's declared usage against byte-based bounds before
    approving a charge.
-5. Both sides write signed receipts locally; release builds upload them to the
+6. Both sides write signed receipts locally; release builds upload them to the
    metrics collector ([receipts.md](receipts.md)).
 
 ## Seller execution policies

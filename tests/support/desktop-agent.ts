@@ -14,6 +14,7 @@ import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 
 import { devnetClient } from './desktop-network';
+import { SYNTHETIC_IDENTITY } from './personal-identity';
 
 export async function desktopAgentFixture(
   options: { models?: () => Promise<Response>; inference?: boolean } = {},
@@ -74,6 +75,7 @@ export async function desktopAgentFixture(
       port: 0,
       token,
       apiKeys: keys,
+      identity: SYNTHETIC_IDENTITY,
       desktopPolicy: { ...scope, maxAtomic: '0' },
     },
   );
