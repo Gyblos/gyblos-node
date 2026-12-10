@@ -161,35 +161,30 @@ export function check<
     return result;
   };
 }
-function singleJournal(environment: HomeEnvironment = process.env) {
-  return inspectBatchSession(
-    batchSessionPathsIn(environment, P2P_ROLES.BUYER),
-  ).catch(() => undefined);
+function poolChannels(environment: HomeEnvironment = process.env) {
+  return inspectBatchPool(batchPoolPathsIn(environment)).catch(() => []);
 }
 async function storedChannel(nodeId: string) {
-  const pool = await inspectBatchPool(batchPoolPathsIn(process.env), {
-    includeLegacy: false,
-  });
-  const stored = pool.length
-    ? pool.find((row) => row.terms.sellerNodeId === nodeId)?.stored
-    : await singleJournal();
-  return stored?.terms.sellerNodeId === nodeId && stored.snapshot.channelId
-    ? stored.snapshot.channelId
-    : undefined;
+  const stored = (await poolChannels()).find(
+    (row) => row.terms.sellerNodeId === nodeId,
+  )?.stored;
+  return stored?.snapshot.channelId || undefined;
 }
 export async function journalExcluded(
   state: RetirementState,
   environment: HomeEnvironment = process.env,
 ) {
-  const stored = await singleJournal(environment);
-  const channelId = stored?.snapshot.channelId;
-  return new Set(
-    (stored?.retiredSellerNodeIds ?? []).filter(
-      (nodeId) =>
+  const excluded = new Set<string>();
+  for (const { stored } of await poolChannels(environment)) {
+    const channelId = stored?.snapshot.channelId;
+    for (const nodeId of stored?.retiredSellerNodeIds ?? [])
+      if (
         nodeId !== stored?.terms.sellerNodeId ||
-        (!!channelId && retirementOf(state).channels.has(channelId)),
-    ),
-  );
+        (!!channelId && retirementOf(state).channels.has(channelId))
+      )
+        excluded.add(nodeId);
+  }
+  return excluded;
 }
 interface RetirementConfig {
   session?: { totalDepositAtomic?: string };

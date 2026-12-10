@@ -272,11 +272,9 @@ function unopened(
   stored: BatchStoredSession,
   selection: Selection,
   switching: boolean,
-  entries: readonly unknown[],
 ): PaidChannelEligibility {
   if (
     current === SESSION_STATES.CLOSED ||
-    entries.length ||
     retiredSeller(stored, selection.nodeId)
   )
     return unavailable(SESSION_CODES.CLOSED);
@@ -363,7 +361,7 @@ export async function paidChannelEligibility(
       signal,
     );
     if (current !== SESSION_STATES.OPEN)
-      return unopened(current, stored, selection, switching, entries);
+      return unopened(current, stored, selection, switching);
     if (now() >= terms.expiresAt) return unavailable(SESSION_CODES.EXPIRED);
     if (switching) return switchingChannel(stored, selection);
     return selectedChannel(stored, selection);

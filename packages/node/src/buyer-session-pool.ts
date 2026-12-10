@@ -182,8 +182,7 @@ function poolTerms<Remote extends BatchDestination>(
     const retired =
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
     const renewing =
-      !retired &&
-      stored?.settledPartial === true &&
+      (retired || stored?.settledPartial === true) &&
       replacementConfigured(state.options.policy);
     if (
       !renewing &&
