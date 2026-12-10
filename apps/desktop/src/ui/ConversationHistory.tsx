@@ -256,6 +256,7 @@ function HistoryRow({
           className="preview-chat-pinned"
           size={12}
           weight="fill"
+          role="img"
           aria-label="Pinned"
         />
       )}

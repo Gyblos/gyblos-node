@@ -62,3 +62,12 @@ void test('the lab keeps no copy of the product chat menu and title bar rules', 
     /\.app\.desktop-frame\.desktop-frame > \.ui-window-chrome \{/,
   );
 });
+
+void test('pin, rename and delete leave the chats alone when the id is unknown', () => {
+  const chat = new ChatController('first', () => 123);
+  const before = chat.getSnapshot();
+  chat.pinChat('missing', true);
+  chat.renameChat('missing', 'Renamed');
+  chat.deleteChat('missing', 'replacement');
+  assert.equal(chat.getSnapshot(), before);
+});

@@ -18,6 +18,7 @@ import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Button, MenuItem } from './UI';
 
+const RENAME_INPUT_ID = 'preview-conversation-name';
 const CONVERSATION_DIALOG = { RENAME: 'rename', DELETE: 'delete' } as const;
 type ConversationDialog =
   (typeof CONVERSATION_DIALOG)[keyof typeof CONVERSATION_DIALOG];
@@ -83,7 +84,7 @@ function ConversationMenuHost({
   const [name, setName] = useState('');
   useEffect(() => {
     if (dialog === CONVERSATION_DIALOG.RENAME)
-      document.getElementById('preview-conversation-name')?.focus();
+      document.getElementById(RENAME_INPUT_ID)?.focus();
   }, [dialog]);
   if (!session.messages.length) return null;
   const busy = !!session.run || !!session.paymentRun;
@@ -285,9 +286,9 @@ function RenameDialog({
           close();
         }}
       >
-        <FormField label="Name" htmlFor="preview-conversation-name">
+        <FormField label="Name" htmlFor={RENAME_INPUT_ID}>
           <FormInput
-            id="preview-conversation-name"
+            id={RENAME_INPUT_ID}
             value={name}
             maxLength={80}
             autoFocus
