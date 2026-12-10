@@ -224,13 +224,11 @@ export async function checkPoolBudget(
   const limit = poolDepositLimit(policy);
   const { committedAtomic, availableAtomic } = await pool.budget();
   if (
-    (limit !== undefined && BigInt(committedAtomic) > BigInt(limit)) ||
-    (!existing &&
-      ((availableAtomic !== null &&
-        BigInt(availableAtomic) < BigInt(terms.depositAtomic)) ||
-        (limit !== undefined &&
-          BigInt(committedAtomic) + BigInt(terms.depositAtomic) >
-            BigInt(limit))))
+    !existing &&
+    ((availableAtomic !== null &&
+      BigInt(availableAtomic) < BigInt(terms.depositAtomic)) ||
+      (limit !== undefined &&
+        BigInt(committedAtomic) + BigInt(terms.depositAtomic) > BigInt(limit)))
   )
     throw new UnsentChannelLimitError(terms.sellerNodeId);
   if (

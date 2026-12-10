@@ -107,3 +107,27 @@ void test('a deposit the wallet cannot fund is refused with the wallet shortfall
   );
   assert.deepEqual(f.a.calls, []);
 });
+
+void test('lowering the continue limit below what is committed still serves the open channels', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const policy = {
+    ...f.options.policy,
+    renewalBudgetAtomic: '20000',
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  };
+  const first = createBuyerSessionPool({ ...f.options, policy });
+  const signal = new AbortController().signal;
+  await first.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  await first.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
+  await first.close();
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: { ...policy, renewalBudgetAtomic: '10000' },
+  });
+  t.after(buyer.close);
+  await buyer.execute(await f.offers[0]!.quote(3), f.offers[0]!.input, signal);
+  await buyer.execute(await f.offers[1]!.quote(4), f.offers[1]!.input, signal);
+  assert.deepEqual(f.a.calls, ['deposit']);
+  assert.deepEqual(f.b.calls, ['deposit']);
+});
