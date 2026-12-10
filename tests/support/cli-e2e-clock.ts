@@ -21,20 +21,22 @@ export async function cliE2eClock(directory: string) {
 }
 
 export function cliE2eSendGate(skip = 0) {
-  const arrival = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
+  let arrive = () => {};
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  const released = new Promise<void>((resolve) => (release = resolve));
   let open = false;
   let passed = 0;
   return {
     hook: async () => {
       if (open || passed++ < skip) return;
-      arrival.resolve();
-      await release.promise;
+      arrive();
+      await released;
     },
-    arrived: arrival.promise,
+    arrived,
     release() {
       open = true;
-      release.resolve();
+      release();
     },
   };
 }
