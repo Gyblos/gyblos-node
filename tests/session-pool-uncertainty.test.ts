@@ -121,3 +121,41 @@ void test('one stalled seller cannot consume the closure opportunity of another 
   assert.equal(fixture.offers[0]!.generations(), 1);
   assert.equal(fixture.offers[1]!.generations(), 1);
 });
+
+void test('a request that fails before its execution is dispatched leaves the pool resolved and the channel usable', async (t) => {
+  const fixture = await multisellerLoopback(null);
+  t.after(fixture.close);
+  const signal = new AbortController().signal;
+  const offer = fixture.offers[0]!;
+  const first = createBuyerSessionPool(fixture.options);
+  await first.execute(await offer.quote(1), offer.input, signal);
+  await first.close();
+  const [opened] = await inspectBatchPool(fixture.paths);
+  let failing = true;
+  const buyer = createBuyerSessionPool({
+    ...fixture.options,
+    endpoint: {
+      ...fixture.options.endpoint,
+      connect: async (destination, alpn) => {
+        if (failing) throw new Error('synthetic connection refused');
+        return fixture.options.endpoint.connect(destination, alpn);
+      },
+    },
+  });
+  t.after(buyer.close);
+  await assert.rejects(
+    buyer.execute(await offer.quote(2), offer.input, signal),
+  );
+  failing = false;
+  const [after] = await inspectBatchPool(fixture.paths);
+  assert.equal(after?.uncertain, false);
+  assert.equal(after?.requestId, null);
+  assert.equal(await buyer.unresolved(), false);
+  await buyer.execute(await offer.quote(3), offer.input, signal);
+  const [served] = await inspectBatchPool(fixture.paths);
+  assert.equal(
+    served?.stored?.snapshot.channelId,
+    opened?.stored?.snapshot.channelId,
+  );
+  assert.deepEqual(fixture.a.calls, ['deposit']);
+});

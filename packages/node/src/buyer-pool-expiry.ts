@@ -43,7 +43,6 @@ function expiredOpen(entry: BatchPoolEntry, now: number) {
   const stored = entry.stored;
   return (
     stored !== undefined &&
-    !entry.legacy &&
     !stored.notCreated &&
     !stored.pending &&
     !stored.openingPending &&

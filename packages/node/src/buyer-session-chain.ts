@@ -59,10 +59,12 @@ export function buyerExpiredWithdraw(
 ) {
   return async (entry: BatchPoolEntry, signal: AbortSignal) =>
     recoverBatchBuyer({
-      paths: batchPoolChannelPaths(
-        batchPoolPathsIn(process.env),
-        entry.terms.sellerNodeId,
-      ),
+      paths: entry.legacy
+        ? batchPoolPathsIn(process.env).legacy
+        : batchPoolChannelPaths(
+            batchPoolPathsIn(process.env),
+            entry.terms.sellerNodeId,
+          ),
       payer: await payer(),
       rpcUrl: role.rpcUrl,
       policy: { network: chainForMint(role.mint).caip2, mint: role.mint },

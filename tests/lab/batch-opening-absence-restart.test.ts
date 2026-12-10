@@ -110,7 +110,7 @@ void test('competing recovery cannot release the same reservation twice', async 
   assert.equal(rig.signs(), 0);
   assert.equal(rig.financial.vm.sends(), 0);
 });
-void test('releasing an unfunded opening preserves a different seller reservation and refuses its original slot', async (t) => {
+void test('releasing an unfunded opening preserves a different seller reservation, refuses its original slot, and frees the unsigned reservation on restart', async (t) => {
   const rig = await batchAbsenceRig(t);
   rig.financial.vm.expire();
   await rig.recover();
@@ -154,8 +154,8 @@ void test('releasing an unfunded opening preserves a different seller reservatio
   const restored = await openBatchBuyerPool(options);
   try {
     assert.deepEqual(await restored.budget(), {
-      committedAtomic: '1000',
-      availableAtomic: '0',
+      committedAtomic: '0',
+      availableAtomic: '1000',
     });
   } finally {
     await restored.dispose();
