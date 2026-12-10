@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
-import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';

@@ -375,7 +375,6 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
   );
   return {
     returnExpired: state.expiry.run,
-    busyNodeIds: () => new Set(state.admission.leases.keys()),
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (
       input: FreeExecutionBuildInput,
