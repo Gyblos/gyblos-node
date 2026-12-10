@@ -4,6 +4,7 @@ import type {
   BatchBuyerPool,
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -11,6 +12,9 @@ import {
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
+import { buyerQuestionDigest } from './batch-block-buyer';
+import { UnsentSellerChoiceError } from './buyer-channel-prepare';
+import { bounded } from './buyer-operation';
 import { checkWalletBalance } from './buyer-wallet-check';
 import type { BuyerSessionBackend } from './session-backend';
 import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
@@ -129,6 +133,20 @@ export function createPoolAdmissions() {
   };
 }
 
+export async function checkPoolInterrupted(
+  entries: Promise<BatchPoolEntry[]>,
+  input: FreeExecutionBuildInput,
+  keyId: string | undefined,
+  signal: AbortSignal,
+) {
+  const digest = buyerQuestionDigest(input.messages, keyId);
+  for (const entry of await bounded(entries, signal))
+    if (entry.stored?.interruptedQuestions?.includes(digest))
+      throw new UnsentSellerChoiceError(
+        SESSION_CODES.STATUS_UNKNOWN,
+        entry.terms.sellerNodeId,
+      );
+}
 export async function checkPoolBudget(
   policy: BuyerSessionPolicy,
   pool: BatchBuyerPool,

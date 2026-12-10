@@ -34,10 +34,12 @@ import { UnsentOpeningError } from './buyer-opening-retry';
 import { bounded, disposeWhenReady } from './buyer-operation';
 import {
   checkPoolBudget,
+  checkPoolInterrupted,
   createPoolAdmissions,
   poolChannelBackend,
   type PoolLease,
 } from './buyer-pool-admission';
+import { summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   createBuyerSessionManager,
@@ -209,6 +211,12 @@ async function execute<Remote extends BatchDestination>(
     recountSessionInput(quote, input, state.options.meter).input,
   );
   await state.options.verify(quote, signal);
+  await checkPoolInterrupted(
+    state.options.inspect(),
+    input,
+    state.options.credentialId?.(quote.offer.requestId),
+    signal,
+  );
   const { terms, fresh, quoted } = await poolTerms(state, quote, signal);
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
@@ -251,53 +259,22 @@ async function execute<Remote extends BatchDestination>(
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return result;
 }
-async function summarize<Remote extends BatchDestination>(
+function summarize<Remote extends BatchDestination>(
   state: State<Remote>,
   signal: AbortSignal,
   close: boolean,
 ) {
-  if ((await state.options.inspect()).length === 0) return undefined;
-  const pool = await catalog(state);
-  let charged = 0n;
-  let refunded = 0n;
-  let complete = true;
-  const entries = await pool.list();
-  const overall = AbortSignal.any([
+  return summarizePool(
+    {
+      inspect: state.options.inspect,
+      pool: () => catalog(state),
+      host: (entry) => manager(state, entry),
+      lifetime: state.lifetime.signal,
+      operationMs: state.operationMs,
+    },
     signal,
-    state.lifetime.signal,
-    AbortSignal.timeout(state.operationMs),
-  ]);
-  const sliceMs = Math.max(
-    1,
-    Math.floor(state.operationMs / Math.max(1, entries.length)),
+    close,
   );
-  for (const entry of entries) {
-    if (entry.stored?.notCreated) {
-      await pool.resolve(entry.terms.sellerNodeId);
-      continue;
-    }
-    try {
-      overall.throwIfAborted();
-      const host = manager(state, entry);
-      const peer = AbortSignal.any([overall, AbortSignal.timeout(sliceMs)]);
-      const result = await bounded(
-        close ? host.settle(peer) : host.reconcile(peer),
-        peer,
-      );
-      if (!result) {
-        complete = false;
-        continue;
-      }
-      await pool.resolve(entry.terms.sellerNodeId);
-      charged += BigInt(result.chargedAtomic);
-      refunded += BigInt(result.refundedAtomic);
-    } catch {
-      complete = false;
-    }
-  }
-  return complete
-    ? { chargedAtomic: String(charged), refundedAtomic: String(refunded) }
-    : undefined;
 }
 async function run<Remote extends BatchDestination>(
   state: State<Remote>,
@@ -383,6 +360,11 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
   return {
     busyNodeIds: () => new Set(state.admission.leases.keys()),
     checkBeforeExternalExecution: state.admission.check,
+    checkInterruptedQuestion: (
+      input: FreeExecutionBuildInput,
+      keyId: string | undefined,
+      signal: AbortSignal,
+    ) => checkPoolInterrupted(options.inspect(), input, keyId, signal),
     ownsRequest: state.admission.ownsRequest,
     unresolved: () => state.admission.serial(() => unresolved(state)),
     execute: (
