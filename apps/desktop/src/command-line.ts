@@ -1,17 +1,25 @@
 import { DESKTOP } from './constants';
 
-const SWITCH_PREFIX = '--';
+const SWITCH_PREFIX = '-';
 const MAX_ECHO = 80;
+const PROCESS_SERIAL = /^-psn_[0-9_]+$/;
 
 export const DESKTOP_SWITCHES = [DESKTOP.SMOKE_FLAG] as const;
+
+function isSwitch(argument: string) {
+  return (
+    argument.startsWith(SWITCH_PREFIX) &&
+    argument.slice(SWITCH_PREFIX.length).replace(/^-+/, '').length > 0
+  );
+}
 
 export function unexpectedSwitch(argv: readonly string[]): string | null {
   return (
     argv.filter(
       (argument) =>
-        argument.startsWith(SWITCH_PREFIX) &&
-        argument.length > SWITCH_PREFIX.length &&
-        !DESKTOP_SWITCHES.some((allowed) => allowed === argument),
+        isSwitch(argument) &&
+        !DESKTOP_SWITCHES.some((allowed) => allowed === argument) &&
+        !PROCESS_SERIAL.test(argument),
     )[0] ?? null
   );
 }

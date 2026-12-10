@@ -305,17 +305,19 @@ async function prepareRenderer(root: string) {
   });
 }
 
-function refuseSwitches() {
+function bootstrapDesktop() {
   const refused = unexpectedSwitch(process.argv.slice(1));
-  if (!refused) return false;
-  process.stderr.write(`${refusalMessage(refused)}\n`);
-  app.exit(1);
+  if (refused) {
+    process.stderr.write(`${refusalMessage(refused)}\n`);
+    app.exit(1);
+    return false;
+  }
+  registerRendererScheme();
   return true;
 }
 
 async function main() {
-  if (refuseSwitches()) return;
-  registerRendererScheme();
+  if (!bootstrapDesktop()) return;
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
   let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
   app.setName(WALLET.APP_NAME);

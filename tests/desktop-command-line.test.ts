@@ -19,13 +19,30 @@ void test('an unexpected debugging switch is refused', () => {
   assert.equal(unexpectedSwitch(['--inspect-brk']), '--inspect-brk');
 });
 
+void test('Chromium single-hyphen switch aliases are refused too', () => {
+  assert.equal(
+    unexpectedSwitch(['-remote-debugging-port=9333']),
+    '-remote-debugging-port=9333',
+  );
+  assert.equal(unexpectedSwitch(['-inspect=9334']), '-inspect=9334');
+  assert.equal(
+    unexpectedSwitch(['-allow-file-access-from-files']),
+    '-allow-file-access-from-files',
+  );
+});
+
 void test('the switches the app itself uses are accepted', () => {
   for (const allowed of DESKTOP_SWITCHES)
     assert.equal(unexpectedSwitch([allowed]), null);
   assert.equal(unexpectedSwitch(['--smoke']), null);
 });
 
-void test('payloads, file arguments and the executable path are not switches', () => {
+void test('the macOS process serial number is accepted so Finder can open the app', () => {
+  assert.equal(unexpectedSwitch(['-psn_0_12345']), null);
+  assert.equal(unexpectedSwitch(['-psn_123456789']), null);
+});
+
+void test('bare separators and positional arguments are accepted, since the launcher passes file URLs', () => {
   assert.equal(unexpectedSwitch([]), null);
   assert.equal(
     unexpectedSwitch(['/opt/Gyblos/gyblos-desktop', '--smoke', '--', 'file']),
@@ -35,6 +52,7 @@ void test('payloads, file arguments and the executable path are not switches', (
     unexpectedSwitch(['/opt/Gyblos/gyblos-desktop', 'file:///tmp/a.html']),
     null,
   );
+  assert.equal(unexpectedSwitch(['/opt/Gyblos/gyblos-desktop', '-']), null);
 });
 
 void test('the refusal names the switch, what it accepts, and never echoes control characters', () => {
