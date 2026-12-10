@@ -34,7 +34,8 @@ export function paidDraftFromPolicy(policy: PaidPolicy | null): PaidDraft {
   const prices = policy?.autoPrices;
   const priced =
     !!prices &&
-    (BigInt(prices.inputAtomicPerMtok) > 0n ||
+    (policy?.paidAuto === true ||
+      BigInt(prices.inputAtomicPerMtok) > 0n ||
       BigInt(prices.outputAtomicPerMtok) > 0n);
   const price = (atomic: string | undefined, fallback: string) =>
     priced && atomic !== undefined ? atomicToUsdc(BigInt(atomic)) : fallback;

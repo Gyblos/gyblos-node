@@ -310,3 +310,12 @@ void test('the API key limits row does not claim keys share the chat spending li
   );
   assert.doesNotMatch(limits, /inside the spending limit/);
 });
+
+void test('saved zero prices with paid models on stay zero instead of showing the defaults', () => {
+  const draft = paidDraftFromPolicy({
+    ...policy,
+    autoPrices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+  });
+  assert.equal(draft.input, '0');
+  assert.equal(draft.output, '0');
+});
