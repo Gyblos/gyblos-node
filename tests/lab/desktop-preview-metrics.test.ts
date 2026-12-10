@@ -207,11 +207,12 @@ void test('preview omits the free-network composer caption and retains operation
   const { transformBrand } =
     await import('../../lab/tools/desktop-preview/brand-build');
   const chat = await readFile(
-    new URL('../../apps/desktop/src/ui/Chat.tsx', import.meta.url),
+    new URL('../../apps/desktop/src/ui/ChatModelControls.tsx', import.meta.url),
     'utf8',
   );
   const preview =
-    transformBrand(chat, '/desktop/src/ui/Chat.tsx', '/desktop') ?? chat;
+    transformBrand(chat, '/desktop/src/ui/ChatModelControls.tsx', '/desktop') ??
+    chat;
   assert.doesNotMatch(preview, /Free · Gyblos network/);
   for (const status of [
     'Generating…',
@@ -349,7 +350,7 @@ void test('preview Connections leads with a tool grid and an inline setup guide'
     /useEffect\(\(\) => setKeyCopied\(false\), \[guideKey\?\.id, tool\]\)/,
     'the copy step is redone after picking another key or tool',
   );
-  const chat = 'apps/desktop/src/ui/Chat.tsx';
+  const chat = 'apps/desktop/src/ui/ChatEmptyState.tsx';
   const source = await readFile(chat, 'utf8');
   const rendered = transformBrand(source, chat, 'apps/desktop') ?? source;
   assert.ok(
