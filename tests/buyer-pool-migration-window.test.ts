@@ -84,7 +84,6 @@ void test('a staged single-slot replacement that was never signed blocks no sell
     terms: { ...rig.terms, expiresAt: rig.terms.expiresAt + 1 },
     now: rig.now,
     observe: async () => assert.fail('a retired channel is not observed'),
-    totalBudgetAtomic: '20000',
     retire: true,
   });
   assert.equal(await decide(rig, OTHER), null);

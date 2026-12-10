@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
@@ -16,38 +17,50 @@ void test('pooled insufficient reserve does not close, renew or execute an unacc
   const fixture = await multisellerLoopback();
   t.after(fixture.close);
   let renewals = 0;
-  const host = createBuyerSessionPool({
-    ...fixture.options,
-    pool: async () => {
-      const pool = await fixture.options.pool();
-      return {
-        ...pool,
-        backend: async (id) => {
-          const backend = await pool.backend(id);
-          const original: BatchBuyerBackend = {
-            ...backend,
-            create(terms) {
-              assert.equal(
-                this,
-                original,
-                'the financial port keeps its receiver',
-              );
-              return backend.create(terms);
-            },
-            renew: async () => {
-              renewals++;
-              return sessionFail(SESSION_CODES.UNAVAILABLE);
-            },
-          };
-          return original;
-        },
-      };
-    },
-  });
-  t.after(host.close);
+  const open = (depositAtomic: string) =>
+    createBuyerSessionPool({
+      ...fixture.options,
+      policy: {
+        ...fixture.options.policy,
+        depositAtomic,
+        renewalBudgetAtomic: '20000',
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      },
+      pool: async () => {
+        const pool = await fixture.options.pool();
+        return {
+          ...pool,
+          backend: async (id) => {
+            const backend = await pool.backend(id);
+            const original: BatchBuyerBackend = {
+              ...backend,
+              availableBalance: async () => '1000000',
+              create(terms) {
+                assert.equal(
+                  this,
+                  original,
+                  'the financial port keeps its receiver',
+                );
+                return backend.create(terms);
+              },
+              renew: async () => {
+                renewals++;
+                return sessionFail(SESSION_CODES.UNAVAILABLE);
+              },
+            };
+            return original;
+          },
+        };
+      },
+    });
+  let host = open(fixture.options.policy.depositAtomic);
+  t.after(() => host.close());
   const offers = fixture.offers[0]!;
   const signal = new AbortController().signal;
-  await host.execute(await offers.quote(1), offers.input, signal);
+  for (const each of fixture.offers)
+    await host.execute(await each.quote(1), each.input, signal);
+  await host.close();
+  host = open('15000');
   await assert.rejects(
     host.execute(
       await offers.quote(2, { maxAtomic: '9980' }),

@@ -34,7 +34,7 @@ export interface BatchBuyerPool {
   admitRenewal(
     nodeId: string,
     terms: PaymentSessionTerms,
-    spentAtomic: string,
+    retire: boolean,
   ): Promise<void>;
   begin(nodeId: string, requestId: string): Promise<void>;
   resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;

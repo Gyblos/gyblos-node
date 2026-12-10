@@ -84,6 +84,20 @@ void test('a closed channel no longer counts toward max_channels', async (t) => 
   assert.deepEqual(f.b.calls, ['deposit']);
 });
 
+void test('a seller whose channel closed counts as new toward max_channels when it returns', async (t) => {
+  const { f, buyer, signal } = await pool(t);
+  await buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  await buyer.settle(signal);
+  await buyer.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
+  const calls = [...f.a.calls];
+  f.a.time(f.a.now() + 1);
+  await assert.rejects(
+    buyer.execute(await f.offers[0]!.quote(3), f.offers[0]!.input, signal),
+    channelCount,
+  );
+  assert.deepEqual(f.a.calls, calls);
+});
+
 void test('max_channels defaults to 5 and accepts 1 to 16', () => {
   const base = { depositAtomic: '10000', lifetimeMs: 3600000 };
   assert.equal(BATCH_SESSION_DEFAULTS.maxChannels, 5);

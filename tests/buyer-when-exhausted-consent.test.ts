@@ -111,7 +111,6 @@ void test('an unfunded staged replacement in Ask mode is not funded by a request
     terms: { ...f.a.terms, expiresAt: f.a.terms.expiresAt + 1 },
     now: f.a.now,
     observe: async () => assert.fail('a retired channel is not observed'),
-    totalBudgetAtomic: '20000',
     retire: true,
   });
   f.a.time(f.a.now() + 1);
@@ -260,41 +259,6 @@ void test('an approved seller switch after earlier continuations still replaces 
   await assert.rejects(
     host.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
     { message: 'switch renewal reached' },
-  );
-});
-
-void test('in Ask mode an approved seller switch keeps one deposit as its total authority', async (t) => {
-  const f = await multisellerLoopback();
-  t.after(f.close);
-  const inspect = async () => {
-    const stored = await inspectBatchSession(f.a.buyerOptions.paths);
-    return stored && { ...stored, priorSpentAtomic: '15000' };
-  };
-  const host = createBuyerSessionManager({
-    ...f.options,
-    policy: {
-      depositAtomic: '10000',
-      whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
-      lifetimeMs: 3600000,
-      withdrawDelaySeconds: 900,
-    },
-    switchingAllowed: async () => true,
-    replacementAllowed: async () => false,
-    inspect,
-    backend: async () => ({
-      inspect,
-      create: async () => f.a.buyer,
-      observe: f.a.sellerOptions.observe,
-      availableBalance: async () => '20000',
-      renew: async () => assert.fail('an Ask switch past one deposit'),
-    }),
-  });
-  t.after(host.close);
-  const signal = new AbortController().signal;
-  await host.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
-  await assert.rejects(
-    host.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal),
-    { code: SESSION_CODES.LIMIT },
   );
 });
 

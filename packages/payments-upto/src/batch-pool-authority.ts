@@ -8,6 +8,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
+import { budget, covers, noteLive, type PoolLive } from './batch-pool-live';
 import {
   openPoolStore,
   poolChild,
@@ -17,41 +18,23 @@ import {
 import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { sameBatchParties } from './batch-session-history';
+import { emptyPreparation } from './batch-session-opening-release';
 import { storedBatchSession } from './batch-session-state';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
-export function budget(
-  entries: PoolRow[],
-  total: string | undefined,
-  unfunded: ReadonlySet<string>,
-) {
-  const committed = entries.reduce(
-    (sum, entry) =>
-      sum +
-      BigInt(entry.terms.depositAtomic) -
-      (unfunded.has(entry.terms.sellerNodeId)
-        ? BigInt(entry.terms.depositAtomic)
-        : BigInt(entry.refundedAtomic)) +
-      BigInt(entry.priorSpentAtomic ?? '0'),
-    0n,
-  );
-  return {
-    committedAtomic: String(committed),
-    availableAtomic:
-      total === undefined
-        ? null
-        : String(committed >= BigInt(total) ? 0n : BigInt(total) - committed),
-  };
-}
-export function covers(available: string | null, deposit: string) {
-  return available === null || BigInt(available) >= BigInt(deposit);
-}
 export interface PoolContext {
   options: BatchPoolOptions;
   total: string | undefined;
-  unfunded: Set<string>;
+  live: PoolLive;
+  backends: Map<string, ReturnType<BatchPoolOptions['backend']>>;
   store: Awaited<ReturnType<typeof openPoolStore>>;
   rowFor(id: string): PoolRow;
+}
+export async function refreshLive(context: PoolContext, id: string) {
+  noteLive(
+    context.live,
+    await poolChild(context.options.paths, context.rowFor(id)),
+  );
 }
 export async function replacePoolEntry(
   context: PoolContext,
@@ -64,7 +47,7 @@ export async function replacePoolEntry(
     return sessionFail(SESSION_CODES.BINDING);
   if (
     !covers(
-      budget(store.read().entries, total, context.unfunded).availableAtomic,
+      budget(store.read().entries, total, context.live).availableAtomic,
       checked.depositAtomic,
     )
   )
@@ -84,20 +67,18 @@ export async function replacePoolEntry(
     replacing.replacing = old.channelId;
     replacing.refundedAtomic = '0';
   });
-  context.unfunded.delete(checked.sellerNodeId);
+  context.live.unfunded.delete(checked.sellerNodeId);
   row = rowFor(checked.sellerNodeId);
   try {
     const backend = await options.backend(poolPaths(options.paths, row));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(old.channelId, checked, total, false, false, true);
+    await backend.renew(old.channelId, checked, false, false, true);
   } finally {
     await store.prepare(row);
-    if (
-      batchOpeningAbsent(
-        await poolChild(options.paths, rowFor(checked.sellerNodeId)),
-      )
-    )
-      context.unfunded.add(checked.sellerNodeId);
+    const record = await poolChild(options.paths, rowFor(checked.sellerNodeId));
+    if (batchOpeningAbsent(record))
+      context.live.unfunded.add(checked.sellerNodeId);
+    noteLive(context.live, record);
   }
   return rowFor(checked.sellerNodeId);
 }
@@ -106,7 +87,7 @@ async function inFlightAtomic(context: PoolContext, sellerNodeId: string) {
   for (const row of context.store.read().entries) {
     if (
       row.terms.sellerNodeId === sellerNodeId ||
-      context.unfunded.has(row.terms.sellerNodeId)
+      context.live.unfunded.has(row.terms.sellerNodeId)
     )
       continue;
     const stored = row.ready
@@ -140,25 +121,33 @@ function renewalSpent(
   if (retire) return BigInt(record.cumulativeAtomic);
   if (record.state === SESSION_STATES.CLOSED && record.settlement)
     return BigInt(record.settlement.chargedAtomic);
+  if (emptyPreparation(record)) return 0n;
   return sessionFail(SESSION_CODES.UNVERIFIED);
 }
 function checkRenewalLimit(
   context: PoolContext,
   id: string,
-  prior: bigint,
+  retire: boolean,
   depositAtomic: string,
 ) {
+  if (context.total === undefined) return;
+  const entries = context.store.read().entries;
   const others = budget(
-    context.store
-      .read()
-      .entries.filter((entry) => entry.terms.sellerNodeId !== id),
+    entries.filter((entry) => entry.terms.sellerNodeId !== id),
     context.total,
-    context.unfunded,
+    context.live,
   );
+  const row = entries.find((entry) => entry.terms.sellerNodeId === id);
+  const retiring =
+    retire && row && !context.live.unfunded.has(id)
+      ? BigInt(row.terms.depositAtomic)
+      : 0n;
   if (
-    context.total !== undefined &&
-    BigInt(others.committedAtomic) + prior + BigInt(depositAtomic) >
-      BigInt(context.total)
+    BigInt(others.committedAtomic) +
+      (context.live.retired.get(id) ?? 0n) +
+      retiring +
+      BigInt(depositAtomic) >
+    BigInt(context.total)
   )
     throw new UnsentChannelLimitError(id);
 }
@@ -166,11 +155,10 @@ export async function admitRenewal(
   context: PoolContext,
   id: string,
   terms: PaymentSessionTerms,
-  spentAtomic: string,
+  retire: boolean,
 ) {
-  const row = context.rowFor(id);
-  const prior = BigInt(row.priorSpentAtomic ?? '0') + BigInt(spentAtomic);
-  checkRenewalLimit(context, id, prior, termsFor(terms).depositAtomic);
+  context.rowFor(id);
+  checkRenewalLimit(context, id, retire, termsFor(terms).depositAtomic);
 }
 export async function renewPoolEntry(
   context: PoolContext,
@@ -205,28 +193,31 @@ export async function renewPoolEntry(
   )
     return sessionFail(SESSION_CODES.BINDING);
   const prior = BigInt(row.priorSpentAtomic ?? '0') + renewalSpent(old, retire);
-  checkRenewalLimit(context, id, prior, checked.depositAtomic);
+  checkRenewalLimit(context, id, retire, checked.depositAtomic);
   await fundDeposit(context, checked);
   await store.update((next) => {
     const entry = next.entries.find((each) => each.terms.sellerNodeId === id)!;
     entry.terms = checked;
     entry.ready = false;
-    entry.replacing = old.channelId;
+    if (old.channelId) entry.replacing = old.channelId;
     entry.refundedAtomic = '0';
     entry.requestId = null;
     entry.uncertain = false;
     withPrior(entry, prior);
   });
-  context.unfunded.delete(id);
+  context.live.unfunded.delete(id);
   let failure: unknown;
   try {
     const backend = await options.backend(poolPaths(options.paths, rowFor(id)));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(old.channelId, checked, undefined, false, retire, true);
+    await backend.renew(old.channelId, checked, false, retire, true);
   } catch (error) {
     failure = error;
   }
   await store.prepare(rowFor(id)).catch((error: unknown) => {
+    if (failure === undefined) throw error;
+  });
+  await refreshLive(context, id).catch((error: unknown) => {
     if (failure === undefined) throw error;
   });
   if (unsent && rowFor(id).ready)

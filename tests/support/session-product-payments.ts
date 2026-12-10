@@ -20,6 +20,8 @@ import type {
 import * as sessions from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
+  PaymentSessionError,
+  SESSION_CODES,
   SESSION_STATES,
   type PaymentSessionTerms,
   type SessionSettlement,
@@ -70,23 +72,18 @@ export async function sessionProductPayments(
     inspect: () => sessions.inspectBatchSession(child),
     availableBalance: async () => walletBalance,
     observe,
-    renew: (
-      expectedChannelId,
-      terms,
-      totalBudgetAtomic,
-      switchSeller,
-      retire,
-    ) =>
-      sessions.renewBatchSession({
-        paths: child,
-        expectedChannelId,
-        terms,
-        totalBudgetAtomic,
-        switchSeller,
-        retire,
-        now,
-        observe,
-      }),
+    renew: (expectedChannelId, terms, switchSeller, retire, pooled) =>
+      switchSeller
+        ? Promise.reject(new PaymentSessionError(SESSION_CODES.BINDING))
+        : sessions.renewBatchSession({
+            paths: child,
+            expectedChannelId,
+            terms,
+            retire,
+            pooled,
+            now,
+            observe,
+          }),
     create: async (terms) => {
       buyerCreates++;
       return sessions.createBatchBuyer({

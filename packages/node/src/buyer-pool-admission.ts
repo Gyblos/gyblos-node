@@ -156,22 +156,22 @@ export async function checkChannelCount(
   pool: Pick<BatchBuyerPool, 'list'>,
   nodeId: string,
 ) {
-  const entries = await pool.list();
-  if (entries.some((entry) => entry.terms.sellerNodeId === nodeId)) return;
-  const live = entries.filter(
+  const live = (await pool.list()).filter(
     (entry) =>
       !batchSessionTerminal(entry.stored) && !entry.stored?.openingReturned,
-  ).length;
-  if (live >= (policy.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels))
+  );
+  if (live.some((entry) => entry.terms.sellerNodeId === nodeId)) return;
+  if (live.length >= (policy.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels))
     throw new UnsentChannelCountError(nodeId);
 }
 export async function countedPool(
   options: { policy: Pick<BuyerSessionPolicy, 'maxChannels'> },
   pool: Promise<BatchBuyerPool>,
   terms: Pick<PaymentSessionTerms, 'sellerNodeId'>,
+  fresh: boolean,
 ) {
   const ready = await pool;
-  await checkChannelCount(options.policy, ready, terms.sellerNodeId);
+  if (fresh) await checkChannelCount(options.policy, ready, terms.sellerNodeId);
   return ready;
 }
 export async function checkPoolBudget(
@@ -217,8 +217,8 @@ export async function poolChannelBackend(
     create: backend.create.bind(backend),
     observe: backend.observe.bind(backend),
     availableBalance: backend.availableBalance?.bind(backend),
-    admitRenewal: (terms, spent) => pool.admitRenewal(id, terms, spent),
-    renew: (channelId, terms, _total, switchSeller, retire) =>
+    admitRenewal: (terms, retire) => pool.admitRenewal(id, terms, retire),
+    renew: (channelId, terms, switchSeller, retire) =>
       switchSeller
         ? sessionFail(SESSION_CODES.BINDING)
         : walletRefusal(() =>

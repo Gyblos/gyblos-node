@@ -40,7 +40,6 @@ async function openGeneration(uncertain = false, declined = false) {
         },
         now: rig.now,
         observe: async () => assert.fail('a retired channel is not observed'),
-        totalBudgetAtomic: '1000',
         retire: true,
       },
     };
@@ -49,39 +48,22 @@ async function openGeneration(uncertain = false, declined = false) {
   }
 }
 
-void test('a retired open generation counts its signed usage as spent and lets the buyer stay or switch sellers', async () => {
-  for (const switchSeller of [false, true]) {
-    const { previous, options } = await openGeneration();
-    await assert.rejects(renewBatchSession({ ...options, retire: false }), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
-    await assert.rejects(
-      renewBatchSession({
-        ...options,
-        terms: { ...options.terms, depositAtomic: '961' },
-      }),
-      { code: SESSION_CODES.LIMIT },
-    );
-    assert.equal(await readFile(options.paths.state, 'utf8'), previous);
-    const terms = switchSeller
-      ? {
-          ...options.terms,
-          sellerNodeId: 'ab'.repeat(32),
-          owner: options.terms.authorizer,
-          payTo: options.terms.authorizer,
-        }
-      : options.terms;
-    await renewBatchSession({ ...options, terms, switchSeller });
-    await renewBatchSession({ ...options, terms, switchSeller });
-    const stored = await inspectBatchSession(options.paths);
-    assert.deepEqual(stored?.terms, terms);
-    assert.equal(stored?.snapshot.state, SESSION_STATES.OPENING);
-    assert.equal(stored?.priorSpentAtomic, '40');
-    const record = JSON.parse(await readFile(options.paths.state, 'utf8'));
-    assert.deepEqual(record.history, [
-      { ...JSON.parse(previous), retired: true },
-    ]);
-  }
+void test('a retired open generation counts its signed usage as spent and lets the buyer stay with the seller', async () => {
+  const { previous, options } = await openGeneration();
+  await assert.rejects(renewBatchSession({ ...options, retire: false }), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
+  assert.equal(await readFile(options.paths.state, 'utf8'), previous);
+  await renewBatchSession(options);
+  await renewBatchSession(options);
+  const stored = await inspectBatchSession(options.paths);
+  assert.deepEqual(stored?.terms, options.terms);
+  assert.equal(stored?.snapshot.state, SESSION_STATES.OPENING);
+  assert.equal(stored?.priorSpentAtomic, '40');
+  const record = JSON.parse(await readFile(options.paths.state, 'utf8'));
+  assert.deepEqual(record.history, [
+    { ...JSON.parse(previous), retired: true },
+  ]);
 });
 
 void test('an uncertain request keeps its open generation from being retired', async () => {
@@ -100,7 +82,7 @@ void test('a verified no-charge refusal does not keep its open generation from b
   assert.equal(stored?.snapshot.state, SESSION_STATES.OPENING);
 });
 
-async function withRetiredSeller(sellerNodeId?: string) {
+async function withRetiredSeller() {
   const { previous, options } = await openGeneration();
   const record = JSON.parse(previous);
   const retired = structuredClone(record);
@@ -111,14 +93,13 @@ async function withRetiredSeller(sellerNodeId?: string) {
   retired.retired = true;
   retired.terms = {
     ...record.terms,
-    ...(sellerNodeId && { sellerNodeId }),
     expiresAt: record.terms.expiresAt - 1,
   };
   await writeFile(
     options.paths.state,
     JSON.stringify({ ...record, version: 3, history: [retired] }),
   );
-  return { ...options, totalBudgetAtomic: '10000' };
+  return options;
 }
 
 void test('a funded generation of a seller that was already retired cannot be retired into another deposit for it', async () => {
@@ -128,19 +109,6 @@ void test('a funded generation of a seller that was already retired cannot be re
     code: SESSION_CODES.LIMIT,
   });
   assert.equal(await readFile(options.paths.state, 'utf8'), journal);
-});
-
-void test('switching back to a retired seller is refused before any new channel', async () => {
-  const other = 'ab'.repeat(32);
-  const options = await withRetiredSeller(other);
-  await assert.rejects(
-    renewBatchSession({
-      ...options,
-      terms: { ...options.terms, sellerNodeId: other },
-      switchSeller: true,
-    }),
-    { code: SESSION_CODES.LIMIT },
-  );
 });
 
 void test('an unsettled retired generation reserves journal space for its withdrawal progress', async () => {

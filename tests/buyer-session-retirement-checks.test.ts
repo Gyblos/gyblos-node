@@ -144,7 +144,6 @@ void test('a seller whose first replacement is still unfunded stays selectable u
     },
     now: rig.now,
     observe: async () => assert.fail('a retired channel is not observed'),
-    totalBudgetAtomic: '1000',
     retire: true,
   });
   const environment = { GYBLOS_HOME: rig.root };

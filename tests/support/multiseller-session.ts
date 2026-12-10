@@ -13,6 +13,10 @@ import {
   renewBatchSession,
   type BatchPoolOptions,
 } from '@gyblos/payments-upto/batch-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 
 import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
@@ -51,10 +55,10 @@ export async function multisellerSession(
   let prepared = 0;
   let stalled: string | undefined;
   const observations = new Map<string, number>();
-  const pool = () =>
+  const pool = (total = totalDepositAtomic) =>
     openBatchBuyerPool({
       paths,
-      ...(totalDepositAtomic !== null && { totalDepositAtomic }),
+      ...(total !== null && { totalDepositAtomic: total }),
       ...(fund && { fund }),
       now: a.now,
       backend: async (child) => {
@@ -75,29 +79,22 @@ export async function multisellerSession(
               );
             return createBatchBuyer({ ...a.buyerOptions, terms, paths: child });
           },
-          renew: (
-            expectedChannelId,
-            terms,
-            totalBudgetAtomic,
-            switchSeller,
-            retire,
-            pooled,
-          ) =>
-            renewBatchSession({
-              paths: child,
-              expectedChannelId,
-              terms,
-              totalBudgetAtomic,
-              switchSeller,
-              retire,
-              pooled,
-              now: a.now,
-              observe: (id) =>
-                (terms.sellerNodeId === a.terms.sellerNodeId
-                  ? a
-                  : b
-                ).sellerOptions.observe(id),
-            }),
+          renew: (expectedChannelId, terms, switchSeller, retire, pooled) =>
+            switchSeller
+              ? Promise.reject(new PaymentSessionError(SESSION_CODES.BINDING))
+              : renewBatchSession({
+                  paths: child,
+                  expectedChannelId,
+                  terms,
+                  retire,
+                  pooled,
+                  now: a.now,
+                  observe: (id) =>
+                    (terms.sellerNodeId === a.terms.sellerNodeId
+                      ? a
+                      : b
+                    ).sellerOptions.observe(id),
+                }),
           observe: (id) => {
             observations.set(sellerId, (observations.get(sellerId) ?? 0) + 1);
             if (stalled === sellerId) return new Promise(() => {});

@@ -62,6 +62,56 @@ void test('the continue limit caps charges plus every open deposit across seller
   assert.deepEqual(f.b.calls, []);
 });
 
+void test('a channel closed and returned stops counting, so a limit of one deposit opens the next seller', async (t) => {
+  const { f, buyer, signal } = await defaultPool(t, {
+    ...CONTINUE,
+    renewalBudgetAtomic: '10000',
+  });
+  await buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  await buyer.settle(signal);
+  await buyer.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+  assert.deepEqual(f.b.calls, ['deposit']);
+});
+
+void test('a same-seller continuation keeps its full deposit when the limit is one deposit', async (t) => {
+  const f = await multisellerLoopback('10000');
+  t.after(f.close);
+  const renewed: string[] = [];
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    pool: async () => {
+      const pool = await f.options.pool();
+      return {
+        ...pool,
+        renew: async (_id, _channel, terms) => {
+          renewed.push(terms.depositAtomic);
+          throw new Error('renewal reached');
+        },
+        backend: async (id) => ({
+          ...(await pool.backend(id)),
+          availableBalance: async () => '1000000',
+        }),
+      };
+    },
+    policy: { ...CONTINUE, renewalBudgetAtomic: '10000' },
+  });
+  t.after(buyer.close);
+  const offer = f.offers[0]!;
+  const signal = new AbortController().signal;
+  await buyer.execute(await offer.quote(1), offer.input, signal);
+  f.a.time(f.a.now() + 1);
+  await assert.rejects(
+    buyer.execute(
+      await offer.quote(2, { maxAtomic: '9980' }),
+      offer.input,
+      signal,
+    ),
+    { message: 'renewal reached' },
+  );
+  assert.deepEqual(renewed, ['10000']);
+});
+
 void test('pool funding refuses a deposit the wallet cannot cover after earlier deposits still in flight', async (t) => {
   const f = await multisellerLoopback(null);
   t.after(f.close);

@@ -64,20 +64,92 @@ void test('a settled pool channel renews in its own slot and keeps its charge as
   await renew();
 });
 
-void test('the shared limit and the wallet refuse a renewal before the catalog or channel changes', async (t) => {
-  let walletEmpty = false;
-  for (const total of ['20000', '40000']) {
-    const { f, pool, rows, renew } = await settled(t, total, async (terms) => {
-      if (walletEmpty) throw new UnsentChannelLimitError(terms.sellerNodeId);
-    });
-    walletEmpty = total === '40000';
-    await assert.rejects(renew(), UnsentChannelLimitError);
+void test('the live limit and the wallet refuse a renewal before the catalog or channel changes', async (t) => {
+  let empty = false;
+  for (const wallet of [false, true]) {
+    empty = false;
+    const { f, pool, rows, row, next } = await settled(
+      t,
+      '40000',
+      async (terms) => {
+        if (empty) throw new UnsentChannelLimitError(terms.sellerNodeId);
+      },
+    );
+    empty = wallet;
+    await pool.dispose();
+    const lowered = await f.options.pool(wallet ? '40000' : '19999');
+    t.after(() => lowered.dispose());
+    await assert.rejects(
+      lowered.renew(
+        row.terms.sellerNodeId,
+        row.stored!.snapshot.channelId!,
+        next,
+        false,
+      ),
+      UnsentChannelLimitError,
+    );
     assert.deepEqual(
-      (await pool.list()).map((entry) => [entry.terms, entry.stored?.snapshot]),
+      (await lowered.list()).map((entry) => [
+        entry.terms,
+        entry.stored?.snapshot,
+      ]),
       rows.map((entry) => [entry.terms, entry.stored?.snapshot]),
     );
     assert.deepEqual(f.a.calls, ['deposit', 'refund']);
   }
+});
+
+void test('a renewal fits when the other sellers live deposits plus the new deposit stay within the limit', async (t) => {
+  const { pool, row, next, renew } = await settled(t, '20000');
+  assert.deepEqual(await pool.budget(), {
+    committedAtomic: '10000',
+    availableAtomic: '10000',
+  });
+  await renew();
+  const after = (await pool.list()).find(
+    (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
+  )!;
+  assert.deepEqual(after.terms, next);
+  assert.deepEqual(await pool.budget(), {
+    committedAtomic: '20000',
+    availableAtomic: '0',
+  });
+});
+
+void test('a retiring renewal counts the old deposit, and the retired deposit stays counted until its settlement is recorded', async (t) => {
+  const { f, pool, rows, row, next } = await settled(t, '20000');
+  const b = rows.find(
+    (entry) => entry.terms.sellerNodeId === f.b.terms.sellerNodeId,
+  )!;
+  const retireB = (target: typeof pool) =>
+    target.renew(
+      b.terms.sellerNodeId,
+      b.stored!.snapshot.channelId!,
+      { ...b.terms, expiresAt: b.terms.expiresAt + 1 },
+      true,
+    );
+  await pool.dispose();
+  const tight = await f.options.pool('19999');
+  await assert.rejects(retireB(tight), UnsentChannelLimitError);
+  await tight.dispose();
+  const exact = await f.options.pool('20000');
+  await retireB(exact);
+  await exact.dispose();
+  const reopened = await f.options.pool('19999');
+  t.after(() => reopened.dispose());
+  assert.deepEqual(await reopened.budget(), {
+    committedAtomic: '10000',
+    availableAtomic: '9999',
+  });
+  await assert.rejects(
+    reopened.renew(
+      row.terms.sellerNodeId,
+      row.stored!.snapshot.channelId!,
+      next,
+      false,
+    ),
+    UnsentChannelLimitError,
+  );
 });
 
 void test('a renewal that fails before the channel rotates restores the original row', async (t) => {

@@ -169,19 +169,11 @@ function positiveTotal(value: unknown) {
   return total;
 }
 
-type DepositPolicy = Pick<
-  BuyerSessionPolicy,
-  'depositAtomic' | 'renewalBudgetAtomic' | 'whenExhausted'
->;
 export function opensNoChannel(
   policy: Pick<BuyerSessionPolicy, 'whenExhausted'>,
 ) {
   return policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP;
 }
-export function spendingAuthority(policy: DepositPolicy) {
-  return policy.renewalBudgetAtomic ?? policy.depositAtomic;
-}
-
 export function poolDepositLimit(
   policy: Pick<BuyerSessionPolicy, 'renewalBudgetAtomic'>,
 ) {
@@ -206,79 +198,18 @@ export function replacementNeedsConsent(
   );
 }
 
-export function sellerSwitchPolicy<P extends DepositPolicy>(
-  policy: P,
-  switching: boolean,
-): P {
-  return switching && policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
-    ? { ...policy, whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE }
-    : policy;
-}
-
-export function replacementSpendingAuthority(
-  policy: DepositPolicy,
-  priorSpentAtomic: string,
-  spent: string,
-) {
-  return policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
-    ? String(
-        BigInt(priorSpentAtomic) + BigInt(spent) + BigInt(policy.depositAtomic),
-      )
-    : spendingAuthority(policy);
-}
-
 export function checkChannelAuthority(
   policy: BuyerSessionPolicy,
   terms: PaymentSessionTerms,
-  priorSpent: string,
   now: number,
   nodeId: string,
 ) {
   if (
     BigInt(terms.depositAtomic) > BigInt(policy.depositAtomic) ||
-    (policy.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.STOP &&
-      policy.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.ASK &&
-      BigInt(priorSpent) + BigInt(terms.depositAtomic) >
-        BigInt(spendingAuthority(policy))) ||
     terms.withdrawDelaySeconds > policy.withdrawDelaySeconds ||
     terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
     terms.treasury !== gyblosFeeTreasury(terms.network) ||
     terms.expiresAt - now > policy.lifetimeMs
   )
     throw new UnsentChannelLimitError(nodeId);
-}
-
-export function remainingDepositAuthority(
-  policy: DepositPolicy,
-  priorSpentAtomic: string | undefined,
-  spent: string,
-) {
-  if (policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK)
-    return BigInt(policy.depositAtomic);
-  const cap = BigInt(policy.depositAtomic);
-  const available =
-    BigInt(spendingAuthority(policy)) -
-    BigInt(priorSpentAtomic ?? '0') -
-    BigInt(spent);
-  return available < cap ? available : cap;
-}
-
-export function replacementTerms(
-  policy: BuyerSessionPolicy,
-  now: () => number,
-  quote: SignedOfferV2,
-  priorSpentAtomic?: string,
-) {
-  return (spent: string) => {
-    return newSessionTerms(
-      quote,
-      {
-        ...policy,
-        depositAtomic: String(
-          remainingDepositAuthority(policy, priorSpentAtomic, spent),
-        ),
-      },
-      now(),
-    );
-  };
 }
