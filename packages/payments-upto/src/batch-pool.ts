@@ -32,10 +32,8 @@ import type {
   BatchBuyerPool,
   BatchPoolEntry,
   BatchPoolOptions,
-  PoolRow,
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
-import { sameBatchParties } from './batch-session-history';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';

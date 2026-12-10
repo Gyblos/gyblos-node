@@ -179,7 +179,7 @@ export async function renewPoolEntry(
   terms: PaymentSessionTerms,
   retire: boolean,
 ) {
-  const { options, store, total, rowFor } = context;
+  const { options, store, rowFor } = context;
   const checked = termsFor(terms);
   const row = rowFor(id);
   const old = await poolChild(options.paths, row);

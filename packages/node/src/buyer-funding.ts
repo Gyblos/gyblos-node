@@ -1,5 +1,4 @@
 // Read-only desktop funding observations use the active buyer role, never the wallet selector.
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { chainForMint } from '@gyblos/config/chain';
 import { type HomeEnvironment } from '@gyblos/config/home';
 import {
@@ -8,8 +7,6 @@ import {
 } from '@gyblos/config/home-payments';
 import {
   finalizedRequestCharge,
-  inspectBatchPool,
-  inspectBatchSession,
   poolAllowsSellerDeposit,
 } from '@gyblos/payments-upto/batch-session';
 import type {
@@ -17,7 +14,6 @@ import type {
   BuyerSellerChoice,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { loadRole } from './roles';
 import { poolDepositLimit } from './session-policy';
