@@ -210,7 +210,13 @@ export async function countedPool(
   fresh: boolean,
 ) {
   const ready = await pool;
-  if (fresh) await checkChannelCount(options.policy, ready, terms.sellerNodeId);
+  const row = fresh
+    ? undefined
+    : (await ready.list()).find(
+        (entry) => entry.terms.sellerNodeId === terms.sellerNodeId,
+      );
+  if (fresh || row?.stored?.empty)
+    await checkChannelCount(options.policy, ready, terms.sellerNodeId);
   return ready;
 }
 export async function checkPoolBudget(
@@ -220,7 +226,8 @@ export async function checkPoolBudget(
   terms: BatchPoolEntry['terms'],
   signal: AbortSignal,
 ) {
-  if (!existing) await checkChannelCount(policy, pool, terms.sellerNodeId);
+  if (!existing || existing.stored?.empty)
+    await checkChannelCount(policy, pool, terms.sellerNodeId);
   const limit = poolDepositLimit(policy);
   const { committedAtomic, availableAtomic } = await pool.budget();
   if (

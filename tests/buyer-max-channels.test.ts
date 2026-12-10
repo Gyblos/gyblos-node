@@ -139,10 +139,10 @@ void test('a max_channels refusal is an unsent limit that names the setting', ()
   assert.match(String(view?.detail), /max_channels/);
 });
 
-void test('an opening that failed before any deposit does not count toward max_channels', async (t) => {
+async function failingOpening(t: { after(run: () => Promise<void>): void }) {
   const f = await multisellerLoopback(null);
   t.after(f.close);
-  let failing = true;
+  const state = { failing: true };
   const buyer = createBuyerSessionPool({
     ...f.options,
     policy: POLICY,
@@ -155,7 +155,7 @@ void test('an opening that failed before any deposit does not count toward max_c
           return {
             ...backend,
             create: async (terms) => {
-              if (failing) throw new Error('synthetic create failure');
+              if (state.failing) throw new Error('synthetic create failure');
               return backend.create(terms);
             },
           };
@@ -168,8 +168,25 @@ void test('an opening that failed before any deposit does not count toward max_c
   await assert.rejects(
     buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal),
   );
-  failing = false;
+  state.failing = false;
+  return { f, buyer, signal };
+}
+
+void test('an opening that failed before any deposit does not count toward max_channels', async (t) => {
+  const { f, buyer, signal } = await failingOpening(t);
   assert.equal((await inspectBatchPool(f.paths)).length, 1);
   await buyer.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
+  assert.deepEqual(f.b.calls, ['deposit']);
+});
+
+void test('a seller whose unfunded reservation was left out returns refused once max_channels is reached', async (t) => {
+  const { f, buyer, signal } = await failingOpening(t);
+  await buyer.execute(await f.offers[1]!.quote(2), f.offers[1]!.input, signal);
+  const calls = [...f.a.calls];
+  await assert.rejects(
+    buyer.execute(await f.offers[0]!.quote(3), f.offers[0]!.input, signal),
+    channelCount,
+  );
+  assert.deepEqual(f.a.calls, calls);
   assert.deepEqual(f.b.calls, ['deposit']);
 });
