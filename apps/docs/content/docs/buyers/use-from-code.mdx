@@ -297,11 +297,12 @@ the new seller has nothing cached. A name the app can't use gets a 404 that list
 
 What happens when a seller fails depends on how far the answer got:
 
-| When the seller fails                                                       | What happens                                                                                             |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Before any text reached your tool                                           | Gyblos sends the request to another seller of the same model, at most three in total, within 180 seconds |
-| After text reached your tool                                                | The request ends with an error; the answer is not restarted elsewhere                                    |
-| The seller itself answers with an error (busy, daily limit, engine failure) | The request ends with that error                                                                         |
+| When the seller fails                                                 | What happens                                                                                                                                                    |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before any text reached your tool                                     | Gyblos sends the request to another seller of the same model, at most three in total, within 180 seconds                                                        |
+| After text reached your tool                                          | The request ends with an error; the answer is not restarted elsewhere                                                                                           |
+| The seller answers busy before any text was sent                      | Gyblos tries another seller of the same model; with none, it asks the same seller again every 2 seconds until your request is cancelled or reaches its deadline |
+| The seller itself answers with an error (daily limit, engine failure) | The request ends with that error                                                                                                                                |
 
 When your agent sends several requests together, the buyer can hold four at a time. Requests wait for an execution slot within their original deadline. Cancelling a queued request removes it before the buyer contacts a seller. A full queue returns HTTP 429. If a seller is renewing its catalog, the buyer can wait for the renewal during the same request.
 
