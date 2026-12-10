@@ -18,6 +18,7 @@ import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { sameBatchParties } from './batch-session-history';
 import { storedBatchSession } from './batch-session-state';
+import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export function budget(
   entries: PoolRow[],
@@ -194,6 +195,9 @@ export async function renewPoolEntry(
     Object.keys(old.pending).length === 0;
   if (
     ((row.requestId !== null || row.uncertain) && !unsent) ||
+    old.state === SESSION_STATES.CLOSING ||
+    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) ||
+    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) ||
     old.channelId !== expectedChannelId ||
     checked.sellerNodeId !== row.terms.sellerNodeId ||
     !sameBatchParties(row.terms, checked) ||
