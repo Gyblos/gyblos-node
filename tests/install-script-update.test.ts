@@ -43,7 +43,7 @@ async function updating(
 void test('update checks the latest installer, puts it in place and runs it for this install', async () => {
   const { install, body } = await updating();
   try {
-    const result = install.run({}, ['update']);
+    const result = install.run({ GYBLOS_REQUIRE_SIGNATURE: '0' }, ['update']);
     assert.equal(result.status, 0, result.output);
     assert.deepEqual(install.downloads(), [
       `${DOWNLOAD}/install.sh`,
@@ -108,6 +108,37 @@ void test('update verifies the installer signature with cosign and stops when it
   }
 });
 
+void test('update refuses an installer whose signature it cannot verify unless GYBLOS_REQUIRE_SIGNATURE=0', async () => {
+  const refused = await updating();
+  try {
+    const result = refused.install.run({}, ['update']);
+    assert.equal(result.status, 1, result.output);
+    assert.match(
+      result.stderr,
+      /cosign is not installed, so the installer signature was not checked/,
+    );
+    assert.match(result.stderr, /GYBLOS_REQUIRE_SIGNATURE=0/);
+    assert.equal(readFileSync(refused.install.script, 'utf8'), refused.before);
+    assert.doesNotMatch(result.stdout, /NEW INSTALLER/);
+  } finally {
+    await refused.install.cleanup();
+  }
+  const allowed = await updating();
+  try {
+    const result = allowed.install.run({ GYBLOS_REQUIRE_SIGNATURE: '0' }, [
+      'update',
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(
+      result.stdout,
+      /cosign is not installed, so the installer signature was not checked/,
+    );
+    assert.match(result.stdout, /^NEW INSTALLER ran for /m);
+  } finally {
+    await allowed.install.cleanup();
+  }
+});
+
 void test('a checksum mismatch, a strict run without cosign or a failed download changes nothing', async () => {
   for (const [options, env, pattern] of [
     [
@@ -118,7 +149,7 @@ void test('a checksum mismatch, a strict run without cosign or a failed download
     [
       {},
       { GYBLOS_REQUIRE_SIGNATURE: '1' },
-      /GYBLOS_REQUIRE_SIGNATURE=1 requires a verified Gyblos release signature/,
+      /The installer must carry a verified Gyblos release signature/,
     ],
     [
       {},
@@ -148,7 +179,11 @@ void test('an installer for the same release runs again, which completes an upda
   const same = await updating({ image });
   try {
     const result = same.install.run(
-      { GYBLOS_RELAY_TOKEN: 'x'.repeat(40), GYBLOS_GUIDED: '0' },
+      {
+        GYBLOS_RELAY_TOKEN: 'x'.repeat(40),
+        GYBLOS_GUIDED: '0',
+        GYBLOS_REQUIRE_SIGNATURE: '0',
+      },
       ['update'],
     );
     assert.equal(result.status, 0, result.output);
@@ -186,7 +221,11 @@ void test('a missing install or extra arguments run nothing', async () => {
 void test('update passes --network mainnet to the installer it runs', async () => {
   const { install } = await updating();
   try {
-    const result = install.run({}, ['--network', 'mainnet', 'update']);
+    const result = install.run({ GYBLOS_REQUIRE_SIGNATURE: '0' }, [
+      '--network',
+      'mainnet',
+      'update',
+    ]);
     assert.equal(result.status, 0, result.output);
     assert.match(
       result.stdout,
@@ -203,7 +242,10 @@ void test('update passes --network mainnet to the installer it runs', async () =
 void test('update with cosign older than 3 notes the skipped check instead of failing', async () => {
   const { install, body } = await updating({ cosign: true });
   try {
-    const result = install.run({ FAKE_COSIGN_VERSION: '2.4.1' }, ['update']);
+    const result = install.run(
+      { FAKE_COSIGN_VERSION: '2.4.1', GYBLOS_REQUIRE_SIGNATURE: '0' },
+      ['update'],
+    );
     assert.equal(result.status, 0, result.output);
     assert.match(
       result.stdout,
@@ -220,7 +262,7 @@ void test('an installer that cannot be replaced leaves the new one in the instal
   const { install, body, before } = await updating();
   try {
     chmodSync(install.script, 0o444);
-    const result = install.run({}, ['update']);
+    const result = install.run({ GYBLOS_REQUIRE_SIGNATURE: '0' }, ['update']);
     assert.equal(result.status, 0, result.output);
     assert.equal(readFileSync(install.script, 'utf8'), before);
     assert.equal(

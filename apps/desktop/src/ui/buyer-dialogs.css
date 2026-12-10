@@ -108,6 +108,11 @@ html .app.desktop-frame .pk-update {
 html .app.desktop-frame .pk-update:hover {
   background: color-mix(in srgb, var(--pk-info) 26%, transparent);
 }
+.desktop-frame .pk-progress {
+  width: 100%;
+  margin: 8px 0;
+  accent-color: var(--focus);
+}
 .preview-version {
   font-family: var(--font-mono);
   font-size: 11px;

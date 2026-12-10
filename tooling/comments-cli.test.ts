@@ -1,4 +1,14 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { addedComments, physicalLineCount } from './comment-lines';
@@ -7,7 +17,34 @@ import {
   changedSources,
   commentBase,
   renamedBaseComments,
+  scanSourceFiles,
 } from './comments-cli';
+
+void test(
+  'scanner paths keep POSIX backslashes distinct',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const root = realpathSync(
+      mkdtempSync(join(tmpdir(), 'gyblos-comment-paths-')),
+    );
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      mkdirSync(join(root, 'tests/collision/a'), { recursive: true });
+      writeFileSync(join(root, 'tests/collision/a/b.ts'), '// nested\n');
+      writeFileSync(join(root, 'tests/collision/a\\b.ts'), '// posix\n');
+      execFileSync('git', ['add', '.'], { cwd: root });
+      const stats = await scanSourceFiles(root);
+      assert.deepEqual([...stats.keys()].sort(), [
+        'tests/collision/a/b.ts',
+        'tests/collision/a\\b.ts',
+      ]);
+      assert.equal(stats.get('tests/collision/a/b.ts')?.comments, 1);
+      assert.equal(stats.get('tests/collision/a\\b.ts')?.comments, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 void test('Python string prefixes keep embedded hashes inside the string', () => {
   for (const prefix of ['', 'r', 'b', 'f', 'fr']) {

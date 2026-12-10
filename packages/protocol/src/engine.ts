@@ -1,6 +1,6 @@
 // Owns the SDK-independent Engine port, its uniform failure and the domain usage contract.
 // It must not know wallets, engine implementations or transport.
-//
+
 // Engine.generate settles in this order of precedence:
 // 1. an aborted caller signal rejects with signal.reason, never an EngineError;
 // 2. a failing onText or onFragment callback rejects with that callback's own error;

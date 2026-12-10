@@ -604,6 +604,47 @@ html .app.desktop-frame .pk-chips.pk-chips-segmented button {
     animation: none;
   }
 }
+.pk-copy-action,
+.preview-update-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+html .app.desktop-frame .pk-copy {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  gap: 6px;
+}
+.pk-copy:hover {
+  background: var(--raised);
+}
+.pk-copy:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.pk-copy-feedback {
+  display: inline-flex;
+  align-items: center;
+}
+.pk-copy-feedback svg {
+  margin-right: 4px;
+}
+.pk-progress {
+  width: 100%;
+  margin: 8px 0;
+  accent-color: var(--focus);
+}
+.preview-method-address {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 16px 14px;
+}
+.preview-method-address > .ui-icon-tile {
+  visibility: hidden;
+}
 html
   .app.desktop-frame
   .content
