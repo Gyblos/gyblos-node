@@ -33,6 +33,7 @@ import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
+import { emptyPreparation } from './batch-session-opening-release';
 import {
   priorBatchSpent,
   readBatchRecord,
@@ -244,6 +245,14 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
       (replaceableOpening(found) ||
         (found.state === SESSION_STATES.CLOSED && found.settlement !== null) ||
         found.state === SESSION_STATES.OPEN) &&
+      canonicalJson(found.terms) !== canonicalJson(row.terms) &&
+      sameBatchParties(found.terms, row.terms)
+    )
+      return found;
+    if (
+      row.replacing === undefined &&
+      !row.legacy &&
+      emptyPreparation(found) &&
       canonicalJson(found.terms) !== canonicalJson(row.terms) &&
       sameBatchParties(found.terms, row.terms)
     )

@@ -12,30 +12,34 @@ async function exhaustedPool(
   t: { after(run: () => Promise<void>): void },
   renewalBudgetAtomic: string,
   both = false,
+  renewalDeposit = '10000',
 ) {
   const f = await multisellerLoopback(renewalBudgetAtomic);
   t.after(f.close);
-  const host = createBuyerSessionPool({
-    ...f.options,
-    pool: async () => {
-      const pool = await f.options.pool();
-      return {
-        ...pool,
-        backend: async (id) => ({
-          ...(await pool.backend(id)),
-          availableBalance: async () => '1000000',
-        }),
-      };
-    },
-    policy: {
-      depositAtomic: f.options.policy.depositAtomic,
-      lifetimeMs: f.options.policy.lifetimeMs,
-      withdrawDelaySeconds: f.options.policy.withdrawDelaySeconds,
-      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-      renewalBudgetAtomic,
-    },
+  const policy = (depositAtomic: string) => ({
+    depositAtomic,
+    lifetimeMs: f.options.policy.lifetimeMs,
+    withdrawDelaySeconds: f.options.policy.withdrawDelaySeconds,
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    renewalBudgetAtomic,
   });
-  t.after(host.close);
+  const open = (depositAtomic: string) =>
+    createBuyerSessionPool({
+      ...f.options,
+      pool: async () => {
+        const pool = await f.options.pool();
+        return {
+          ...pool,
+          backend: async (id) => ({
+            ...(await pool.backend(id)),
+            availableBalance: async () => '1000000',
+          }),
+        };
+      },
+      policy: policy(depositAtomic),
+    });
+  let host = open(f.options.policy.depositAtomic);
+  t.after(() => host.close());
   const offer = f.offers[0]!;
   for (const each of both ? f.offers : [offer])
     await host.execute(
@@ -43,6 +47,10 @@ async function exhaustedPool(
       each.input,
       AbortSignal.timeout(10_000),
     );
+  if (renewalDeposit !== f.options.policy.depositAtomic) {
+    await host.close();
+    host = open(renewalDeposit);
+  }
   const [first] = (await inspectBatchPool(f.paths)).filter(
     (row) => row.terms.sellerNodeId === f.a.terms.sellerNodeId,
   );
@@ -57,8 +65,8 @@ async function exhaustedPool(
   return { f, offer, first, ask };
 }
 
-void test('the shared pool limit refuses a renewal before any deposit or catalog change', async (t) => {
-  const { f, offer, ask } = await exhaustedPool(t, '20000', true);
+void test('the live limit refuses a renewal whose new deposit plus the other sellers live deposits exceeds it, before any deposit or catalog change', async (t) => {
+  const { f, offer, ask } = await exhaustedPool(t, '20000', true, '10001');
   const before = await inspectBatchPool(f.paths);
   const calls = [...f.a.calls];
   await assert.rejects(ask(), { code: SESSION_CODES.LIMIT });

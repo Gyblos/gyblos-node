@@ -231,7 +231,7 @@ void test('a refused catalog still recovers a retired generation when the curren
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await backend.renew(retired.channelId, renewed, false, true);
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({
@@ -318,7 +318,7 @@ void test('a retired credit is not skipped when the same run publishes the catal
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await backend.renew(retired.channelId, renewed, false, true);
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({

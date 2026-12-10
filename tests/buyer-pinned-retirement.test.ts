@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
@@ -170,23 +171,29 @@ void test('a pin the journal records as retired is refused as closed instead of 
     await rig.serve(1, '40');
     const channelId = rig.buyer.snapshot().channelId!;
     await rig.dispose();
+    const next = {
+      ...rig.terms,
+      depositAtomic: '960',
+      expiresAt: rig.terms.expiresAt + 1,
+    };
     await renewBatchSession({
       paths: rig.buyerOptions.paths,
       expectedChannelId: channelId,
-      terms: {
-        ...rig.terms,
-        sellerNodeId: 'ab'.repeat(32),
-        owner: rig.terms.authorizer,
-        payTo: rig.terms.authorizer,
-        depositAtomic: '960',
-        expiresAt: rig.terms.expiresAt + 1,
-      },
+      terms: next,
       now: rig.now,
       observe: async () => assert.fail('a retired channel is not observed'),
-      totalBudgetAtomic: '1000',
       retire: true,
-      switchSeller: true,
     });
+    const journal = JSON.parse(
+      await readFile(rig.buyerOptions.paths.state, 'utf8'),
+    );
+    journal.terms = {
+      ...next,
+      sellerNodeId: 'ab'.repeat(32),
+      owner: rig.terms.authorizer,
+      payTo: rig.terms.authorizer,
+    };
+    await writeFile(rig.buyerOptions.paths.state, JSON.stringify(journal));
     const config = pinnedConfig(rig);
     for (const code of [
       SELLER_SELECTION_CODES.PINNED_REJECTED,

@@ -73,7 +73,7 @@ for (const mode of [
         await pool.dispose();
       }
     } else {
-      await backend.renew!(id, next, next.depositAtomic);
+      await backend.renew!(id, next, false, false, true);
     }
     const restored = await backend.inspect();
     assert.deepEqual(restored?.terms, next);

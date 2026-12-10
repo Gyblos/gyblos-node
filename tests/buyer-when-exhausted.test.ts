@@ -14,10 +14,7 @@ import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
-import {
-  parseBuyerSessionPolicy,
-  replacementTerms,
-} from '@gyblos/node/session-policy';
+import { parseBuyerSessionPolicy } from '@gyblos/node/session-policy';
 import {
   createBatchBuyer,
   inspectBatchSession,
@@ -78,33 +75,6 @@ void test('an unknown when_exhausted mode is invalid rather than ignored', () =>
   );
 });
 
-void test('ask mode prices one confirmed replacement as a fresh per-channel deposit', async () => {
-  const policy = parseBuyerSessionPolicy({
-    depositAtomic: '10000',
-    lifetimeMs: 3600000,
-    whenExhausted: 'ask',
-  });
-  const rig = await sessionRig({ depositAtomic: '10000' });
-  try {
-    const quote = {
-      offer: {
-        ...rig.terms,
-        nodeId: rig.terms.sellerNodeId,
-        maxAtomic: '10000',
-      },
-    };
-    const terms = replacementTerms(
-      policy,
-      rig.now,
-      quote as never,
-      '4000',
-    )('5000');
-    assert.equal(terms.depositAtomic, '10000');
-  } finally {
-    await rig.dispose();
-  }
-});
-
 void test('ask mode requires one explicit replacement authorization and reports the full replacement deposit', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
@@ -139,29 +109,31 @@ void test('ask mode requires one explicit replacement authorization and reports 
   assert.equal(confirmed.renewalDepositAtomic, '10000');
 });
 
-void test('reaching the continuation limit is a typed limit refusal before replacement', async (t) => {
+void test('the continuation limit counts only live deposits and refuses a renewal that does not fit', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   await rig.open();
   for (let index = 1; index <= 30; index++) await rig.serve(index, '200');
-  const result = await paidChannelEligibility(
-    { GYBLOS_HOME: rig.root },
-    {
-      payer: rig.terms.buyer,
-      network: rig.terms.network,
-      mint: rig.terms.mint,
-      nodeId: rig.terms.sellerNodeId,
-      owner: rig.terms.owner,
-      maxAtomic: '10000',
-      renewalPolicy: {
-        depositAtomic: '10000',
-        renewalBudgetAtomic: '15000',
+  const decide = (renewalBudgetAtomic: string) =>
+    paidChannelEligibility(
+      { GYBLOS_HOME: rig.root },
+      {
+        payer: rig.terms.buyer,
+        network: rig.terms.network,
+        mint: rig.terms.mint,
+        nodeId: rig.terms.sellerNodeId,
+        owner: rig.terms.owner,
+        maxAtomic: '10000',
+        renewalPolicy: { depositAtomic: '10000', renewalBudgetAtomic },
       },
-    },
-    rig.now,
-    async () => SESSION_STATES.OPEN,
-    new AbortController().signal,
-  );
+      rig.now,
+      async () => SESSION_STATES.OPEN,
+      new AbortController().signal,
+    );
+  const fits = await decide('15000');
+  assert.equal(fits.blocker, null);
+  assert.equal(fits.renewalDepositAtomic, '10000');
+  const result = await decide('9999');
   assert.equal(result.blocker, SESSION_CODES.LIMIT);
   assert.equal(result.renewalDepositAtomic, undefined);
 });

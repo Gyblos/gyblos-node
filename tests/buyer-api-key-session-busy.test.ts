@@ -9,6 +9,7 @@ import {
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
@@ -196,7 +197,7 @@ void test('a generic busy-shaped failure cannot release a delegated paid reserva
 for (const condition of ['expired', 'closed', 'catalog capacity'] as const) {
   void test(`pooled channel rejection (${condition}) releases only the new API-key request`, async (t) => {
     const fixture = await multisellerLoopback('1000000');
-    const host = createBuyerSessionPool(fixture.options);
+    let host = createBuyerSessionPool(fixture.options);
     const keys = await createBuyerApiKeys({
       files: { read: async () => undefined, write: async () => {} },
       scope: {
@@ -234,6 +235,14 @@ for (const condition of ['expired', 'closed', 'catalog capacity'] as const) {
       else {
         await fixture.a.seller().close();
         await host.reconcile(signal);
+        await host.close();
+        host = createBuyerSessionPool({
+          ...fixture.options,
+          policy: {
+            ...fixture.options.policy,
+            whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+          },
+        });
       }
     }
     const key = await keys.create('Synthetic caller', '1000');

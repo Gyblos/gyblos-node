@@ -150,14 +150,13 @@ void test('a channel whose treasury is not its network fee treasury is never use
   };
   const now = signed.offer.issuedAt;
   const terms = sessionTerms(signed, policy, now);
-  checkChannelAuthority(policy, terms, '0', now, signed.offer.nodeId);
+  checkChannelAuthority(policy, terms, now, signed.offer.nodeId);
   for (const changed of [
     { ...terms, network: SOLANA_TESTNET_CAIP2 },
     { ...terms, treasury: terms.payTo },
   ])
     assert.throws(
-      () =>
-        checkChannelAuthority(policy, changed, '0', now, signed.offer.nodeId),
+      () => checkChannelAuthority(policy, changed, now, signed.offer.nodeId),
       (error) => error instanceof UnsentChannelLimitError,
     );
 });

@@ -112,6 +112,45 @@ void test(
 );
 
 void test(
+  'continue mode: a seller whose expired channel was returned is used again and opens a new channel',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost({
+      [CLI_E2E_ENV.expiredCheckMs]: EXPIRED_CHECK_MS,
+    });
+    try {
+      const { first, buyer, funded, channel } = await expiredFirstChannel(host);
+      assert.match(buyer.configText, /when_exhausted = "continue"/);
+      await publish(host, first);
+      await refunded(buyer, first);
+      assert.equal((await buyer.current().stop()).code, 0);
+      const sent = host.chain.sent().length;
+
+      await buyer.start(['--seller', first.role.nodeId]);
+      const reply = await buyer.ask(
+        'synthetic question for the returning seller',
+      );
+      assert.equal(reply.execution, 'paid');
+      assert.equal(reply.payment?.cumulativeAtomic, String(CHARGE));
+      assert.equal(reply.payment?.depositAtomic, String(DEPOSIT));
+      const returned = await row(buyer, first);
+      assert.equal(returned?.stored?.snapshot.state, 'open');
+      assert.notEqual(
+        returned.stored.snapshot.channelId,
+        channel.stored?.snapshot.channelId,
+      );
+      assert.equal((await buyer.pool()).length, 2);
+      assert.equal(host.chain.sent().length, sent + 1);
+      assert.equal(await buyer.balance(), funded - CHARGE - DEPOSIT - DEPOSIT);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
   'an expired channel its seller leaves open is withdrawn by the running buyer and the refund returns to the wallet',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {

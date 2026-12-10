@@ -7,10 +7,10 @@ import {
 } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { bounded } from '@gyblos/node/buyer-operation';
+import { returnableSeller } from '@gyblos/node/buyer-pool-return';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import {
   opensNoChannel,
-  remainingDepositAuthority,
   replacementNeedsConsent,
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
@@ -20,6 +20,7 @@ import {
   inspectBatchPool,
   inspectBatchSession,
   poolFundingPending,
+  poolRenewalFits,
   type BatchStoredSession,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
@@ -111,6 +112,7 @@ interface Selection {
   pinnedNodeId?: string;
   credentialBlocked?: boolean;
   activeRequest?(id: string, sellerNodeId: string): boolean;
+  renewalFits?: boolean;
 }
 function unavailable(
   blocker: PaidChannelBlocker | null,
@@ -183,6 +185,21 @@ function remainingChannel(
     channelId: snapshot.channelId ?? undefined,
   };
 }
+function closedChannel(
+  stored: BatchStoredSession,
+  matching: Awaited<ReturnType<typeof inspectBatchPool>>[number] | undefined,
+  selection: Selection,
+) {
+  const policy = selection.renewalPolicy;
+  if (!stored.archivedProof) return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+  if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
+    return unavailable(SESSION_CODES.CLOSED);
+  return unavailable(
+    replacementNeedsConsent(policy) && !selection.replacementConfirmed
+      ? SESSION_CODES.REPLACEMENT_REQUIRED
+      : null,
+  );
+}
 function selectedChannel(
   stored: BatchStoredSession,
   selection: Selection,
@@ -203,15 +220,9 @@ function selectedChannel(
     snapshot.state === SESSION_STATES.OPEN &&
     snapshot.reservedAtomic === '0'
   ) {
-    const deposit = remainingDepositAuthority(
-      selection.renewalPolicy,
-      stored.priorSpentAtomic,
-      snapshot.cumulativeAtomic,
-    );
-    const usable =
-      !stored.renewalLimitReached &&
-      deposit >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
-    if (!usable) return unavailable(SESSION_CODES.LIMIT);
+    const deposit = selection.renewalPolicy.depositAtomic;
+    if (stored.renewalLimitReached || selection.renewalFits === false)
+      return unavailable(SESSION_CODES.LIMIT);
     if (
       replacementNeedsConsent(selection.renewalPolicy) &&
       !selection.replacementConfirmed
@@ -220,7 +231,7 @@ function selectedChannel(
     return {
       ...result,
       blocker: null,
-      renewalDepositAtomic: String(deposit),
+      renewalDepositAtomic: deposit,
     };
   }
   return result;
@@ -229,25 +240,17 @@ function settledReplacement(
   stored: BatchStoredSession,
   policy: NonNullable<Selection['renewalPolicy']>,
   replacementConfirmed = false,
+  renewalFits = true,
 ): PaidChannelEligibility {
-  const deposit = remainingDepositAuthority(
-    policy,
-    stored.priorSpentAtomic,
-    stored.snapshot.cumulativeAtomic,
-  );
   if (retiredSeller(stored, stored.terms.sellerNodeId))
     return unavailable(SESSION_CODES.CLOSED);
   const continuing =
     policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
     policy.renewalBudgetAtomic !== undefined;
-  if (
-    stored.renewalLimitReached ||
-    (continuing && deposit < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic))
-  )
+  if (stored.renewalLimitReached || (continuing && !renewalFits))
     return unavailable(SESSION_CODES.LIMIT);
   if (
     !stored.snapshot.channelId ||
-    deposit < BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) ||
     (replacementNeedsConsent(policy) && !replacementConfirmed)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
@@ -255,7 +258,7 @@ function settledReplacement(
     blocker: null,
     channelRemainingAtomic: '0',
     channelId: stored.snapshot.channelId,
-    renewalDepositAtomic: String(deposit),
+    renewalDepositAtomic: policy.depositAtomic,
   };
 }
 function unopened(
@@ -280,8 +283,19 @@ function unopened(
         stored,
         selection.renewalPolicy,
         selection.replacementConfirmed === true,
+        selection.renewalFits,
       )
     : unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+}
+function renewalFits(pool: BatchPoolPaths, selection: Selection) {
+  const policy = selection.renewalPolicy;
+  if (!policy) return Promise.resolve(true);
+  return poolRenewalFits(
+    pool,
+    selection.nodeId,
+    policy.renewalBudgetAtomic,
+    policy.depositAtomic,
+  );
 }
 export async function paidChannelEligibility(
   environment: HomeEnvironment,
@@ -336,15 +350,12 @@ export async function paidChannelEligibility(
         stored,
         selection.renewalPolicy,
         selection.replacementConfirmed === true,
+        await renewalFits(pool, selection),
       );
     if (stored.pending || stored.recoverable)
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     if (snapshot.state === SESSION_STATES.CLOSED)
-      return unavailable(
-        stored.archivedProof
-          ? SESSION_CODES.CLOSED
-          : SESSION_CODES.STATUS_UNKNOWN,
-      );
+      return closedChannel(stored, matching, selection);
     if (now() >= terms.expiresAt) return unavailable(SESSION_CODES.EXPIRED);
     if (!snapshot.channelId || (stored.openingPending && switching))
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
@@ -359,10 +370,18 @@ export async function paidChannelEligibility(
       signal,
     );
     if (current !== SESSION_STATES.OPEN)
-      return unopened(current, stored, selection, switching);
+      return unopened(
+        current,
+        stored,
+        { ...selection, renewalFits: await renewalFits(pool, selection) },
+        switching,
+      );
     if (now() >= terms.expiresAt) return unavailable(SESSION_CODES.EXPIRED);
     if (switching) return switchingChannel(stored, selection);
-    return selectedChannel(stored, selection);
+    return selectedChannel(stored, {
+      ...selection,
+      renewalFits: await renewalFits(pool, selection),
+    });
   } catch {
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);
   }

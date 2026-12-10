@@ -1,0 +1,143 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+  sessionFail,
+  UnsentChannelLimitError,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
+
+import { replaceableOpening } from './batch-opening-proof';
+import type { PoolContext } from './batch-pool-authority';
+import {
+  budget,
+  covers,
+  forgetLive,
+  holdsNoDeposit,
+  noteLive,
+  returnedRow,
+} from './batch-pool-live';
+import { poolChild, withPrior } from './batch-pool-store';
+import type { PoolRecord, PoolRow } from './batch-pool-types';
+import { sameBatchParties } from './batch-session-history';
+import { emptyPreparation } from './batch-session-opening-release';
+import {
+  inspectBatchSession,
+  priorBatchSpent,
+  readBatchRecord,
+  storedBatchSession,
+} from './batch-session-state';
+import type { BatchRecord } from './batch-session-types';
+import { BATCH_BUYER_CHECKPOINTS } from './constants';
+
+function settled(record: BatchRecord) {
+  const stored = storedBatchSession(record);
+  return (
+    !stored.pending &&
+    !stored.recoverable &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
+    !(record.history ?? []).some((entry) => entry.retired)
+  );
+}
+export function unfundedReplaceable(record: BatchRecord) {
+  return emptyPreparation(record) || replaceableOpening(record);
+}
+async function freeable(context: PoolContext, row: PoolRow) {
+  if (
+    row.legacy ||
+    !row.ready ||
+    row.replacing !== undefined ||
+    row.requestId !== null ||
+    row.uncertain
+  )
+    return false;
+  const record = await poolChild(context.options.paths, row);
+  if (!settled(record)) return false;
+  return (
+    returnedRow(row, context.live) ||
+    (context.live.unfunded.has(row.terms.sellerNodeId) &&
+      unfundedReplaceable(record))
+  );
+}
+async function freeableRow(context: PoolContext) {
+  let chosen: PoolRow | undefined;
+  for (const row of context.store.read().entries)
+    if (
+      (!chosen || row.terms.expiresAt < chosen.terms.expiresAt) &&
+      (await freeable(context, row))
+    )
+      chosen = row;
+  return chosen?.terms.sellerNodeId;
+}
+export async function slotFor(context: PoolContext, nodeId: string) {
+  if (context.store.read().entries.length < BATCH_SESSION_DEFAULTS.maxSessions)
+    return undefined;
+  const freed = await freeableRow(context);
+  if (!freed) throw new UnsentChannelLimitError(nodeId);
+  return freed;
+}
+export async function addRow(
+  context: PoolContext,
+  row: PoolRow,
+  freed: string | undefined,
+) {
+  await context.store.update((next: PoolRecord) => {
+    if (freed !== undefined)
+      next.entries = next.entries.filter(
+        (entry) => entry.terms.sellerNodeId !== freed,
+      );
+    next.entries.push(row);
+  });
+  if (freed === undefined) return;
+  forgetLive(context.live, freed);
+  context.backends.delete(freed);
+}
+export async function readoptRow(
+  context: PoolContext,
+  checked: PaymentSessionTerms,
+) {
+  const id = checked.sellerNodeId;
+  const paths = batchPoolChannelPaths(context.options.paths, id);
+  const record = await readBatchRecord(paths);
+  if (!record) return undefined;
+  const closed =
+    record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+  if ((record.history ?? []).some((entry) => entry.retired))
+    throw new UnsentChannelLimitError(id);
+  if (!(closed || unfundedReplaceable(record)) || !settled(record))
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  if (
+    !sameBatchParties(record.terms, checked) ||
+    checked.expiresAt <= record.terms.expiresAt
+  )
+    return sessionFail(SESSION_CODES.BINDING);
+  if (
+    !emptyPreparation(record) &&
+    (await inspectBatchSession(paths))?.renewalLimitReached
+  )
+    throw new UnsentChannelLimitError(id);
+  if (
+    !covers(
+      budget(context.store.read().entries, context.total, context.live)
+        .availableAtomic,
+      checked.depositAtomic,
+    )
+  )
+    throw new UnsentChannelLimitError(id);
+  const freed = await slotFor(context, id);
+  const row: PoolRow = {
+    terms: record.terms,
+    legacy: false,
+    ready: true,
+    requestId: null,
+    uncertain: false,
+    refundedAtomic: closed ? record.settlement!.refundedAtomic : '0',
+  };
+  withPrior(row, priorBatchSpent(record));
+  await addRow(context, row, freed);
+  if (holdsNoDeposit(record)) context.live.unfunded.add(id);
+  noteLive(context.live, record);
+  return context.rowFor(id);
+}

@@ -276,7 +276,7 @@ void test('a catalog gap beyond the retired watermark is refused instead of cred
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await backend.renew(retired.channelId, renewed, false, true);
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({

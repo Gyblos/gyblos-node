@@ -39,6 +39,7 @@ import {
   type PoolLease,
 } from './buyer-pool-admission';
 import { startExpiryCheck, type ExpiryOptions } from './buyer-pool-expiry';
+import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
 import { summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
@@ -165,8 +166,15 @@ function poolTerms<Remote extends BatchDestination>(
       (entry) => entry.terms.sellerNodeId === quote.offer.nodeId,
     );
     const stored = existing?.stored;
+    const retired =
+      state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
     const fresh =
-      !existing || !!stored?.notCreated || !!stored?.openingReturned;
+      !existing ||
+      !!stored?.notCreated ||
+      !!stored?.openingReturned ||
+      (!retired &&
+        returnableSeller(existing) &&
+        (await admitReturningSeller(state.options, quote, state.managers)));
     if (
       existing &&
       stored?.openingPending &&
@@ -174,8 +182,6 @@ function poolTerms<Remote extends BatchDestination>(
       state.options.now() >= existing.terms.expiresAt
     )
       await manager(state, existing).checkOpening(signal);
-    const retired =
-      state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
     const renewing =
       (retired || stored?.settledPartial === true) &&
       replacementConfigured(state.options.policy);
@@ -197,7 +203,13 @@ function poolTerms<Remote extends BatchDestination>(
       const cause = new PaymentSessionError(SESSION_CODES.CLOSED);
       throw new UnsentChannelRequestError(terms.sellerNodeId, cause);
     }
-    await checkPoolBudget(state.options.policy, pool, existing, terms, signal);
+    await checkPoolBudget(
+      state.options.policy,
+      pool,
+      fresh ? undefined : existing,
+      terms,
+      signal,
+    );
     return { terms, fresh, quoted };
   }, signal);
 }
@@ -244,7 +256,7 @@ async function execute<Remote extends BatchDestination>(
       state.options.endpoint.id().toString(),
       state.options.now(),
     );
-    const pool = await countedPool(state.options, catalog(state), terms);
+    const pool = await countedPool(state.options, catalog(state), terms, fresh);
     const entry = await authority.start(() => allocateFunded(pool, terms));
     signal.throwIfAborted();
     await pool.begin(terms.sellerNodeId, quote.offer.requestId);
