@@ -325,17 +325,3 @@ void test('Settings explains an open-channel deposit refusal instead of a startu
   assert.equal(channelTermsRefusal(1), undefined);
   assert.equal(channelTermsRefusal(null), undefined);
 });
-
-void test('a known short seller switch still blocks before sending, as on develop', () => {
-  const policy = { payer, maxAtomic: '10000', depositAtomic: '1000000' };
-  const short = {
-    network: DEVNET,
-    payer,
-    channelRemainingAtomic: null,
-    faucetAvailable: true,
-    balanceAtomic: '5000',
-    replacementAtomic: '20000',
-  };
-  assert.equal(knownShortRenewal([short]), true);
-  assert.ok(pinnedFundingNotice(short, policy));
-});

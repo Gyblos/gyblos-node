@@ -28,7 +28,7 @@ import {
   DESKTOP_ACTIVITY,
   PAYMENT_METHOD,
 } from '../constants';
-import { pinnedFundingNotice, type ReplacementTerms } from '../funding/model';
+import { pinnedFundingNotice } from '../funding/model';
 import { chatPaymentLabel } from '../network-view';
 import {
   buyerBalanceStatus,
@@ -103,7 +103,6 @@ type Props = {
   models: readonly ModelOption[];
   onSelectModel: (id: string) => void;
   confirmedPolicy?: string;
-  replacement?: ReplacementTerms;
   onDefaultModel?: () => void;
   autoModels?: readonly string[];
   onAutoModel?: (name: string) => void;
@@ -162,7 +161,6 @@ export function Chat({
   models,
   onSelectModel,
   confirmedPolicy,
-  replacement,
   onDefaultModel,
   autoModels,
   onAutoModel,
@@ -277,7 +275,7 @@ export function Chat({
   const channelNotice = pinnedPaid
     ? loading
       ? 'Checking finalized channel status…'
-      : pinnedFundingNotice(funding, policy, replacement, channels)
+      : pinnedFundingNotice(funding, policy, channels)
     : undefined;
   const verification = useRef<symbol | null>(null);
   useLayoutEffect(
@@ -289,7 +287,6 @@ export function Chat({
       activeId,
       model,
       confirmedPolicy,
-      replacement,
       session.draftRevision,
       loadingHistory,
       online,
@@ -525,8 +522,7 @@ export function Chat({
         const observation = await verify();
         if (verification.current !== token) return;
         verification.current = null;
-        if (pinnedFundingNotice(observation, policy, replacement, channels))
-          return;
+        if (pinnedFundingNotice(observation, policy, channels)) return;
       }
       prepareChatSend();
       const id = crypto.randomUUID();

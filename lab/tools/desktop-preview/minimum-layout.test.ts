@@ -274,13 +274,12 @@ for (const [description, input, output, affordable, partial, evidence] of [
     'free',
   ],
 ] as const)
-  void test(`the desktop Auto picker ${description} with verified switching credit`, async () => {
+  void test(`the desktop Auto picker ${description} with verified channel funds`, async () => {
     const args = [
       MODEL_IDS.QWEN3_0_6B,
       input,
       output,
       affordable,
-      SESSION_CODES.REPLACEMENT_REQUIRED,
       X402_ACTION.SEND,
       partial,
       evidence,
