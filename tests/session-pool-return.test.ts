@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import type { BuyerSessionPolicy } from '@gyblos/node/session-policy';
 import {
@@ -134,16 +135,20 @@ void test('paid channel eligibility treats a returned pooled seller as new under
   );
 });
 
-void test('a seller whose freed row is taken again opens a new channel instead of reusing its closed session', async (t) => {
+async function freedSeller(
+  t: { after(run: () => Promise<void>): void },
+  restart?: Pick<BuyerSessionPolicy, 'whenExhausted'>,
+  replacementAllowed?: () => Promise<boolean>,
+) {
   const f = await multisellerLoopback(null);
   t.after(f.close);
   let pool: BatchBuyerPool | undefined;
-  const buyer = createBuyerSessionPool({
+  let buyer = createBuyerSessionPool({
     ...f.options,
     policy: { ...POLICY, renewalBudgetAtomic: '1000000' },
     pool: async () => (pool = await f.options.pool()),
   });
-  t.after(buyer.close);
+  t.after(() => buyer.close());
   const signal = new AbortController().signal;
   const [a, b] = f.offers;
   await buyer.execute(await a!.quote(1), a!.input, signal);
@@ -159,14 +164,72 @@ void test('a seller whose freed row is taken again opens a new channel instead o
   );
   await f.b.seller().close();
   await buyer.reconcile(signal);
+  if (restart) {
+    await buyer.close();
+    buyer = createBuyerSessionPool({
+      ...f.options,
+      policy: {
+        depositAtomic: POLICY.depositAtomic,
+        lifetimeMs: POLICY.lifetimeMs,
+        withdrawDelaySeconds: POLICY.withdrawDelaySeconds,
+        whenExhausted: restart.whenExhausted,
+      },
+      replacementAllowed,
+    });
+  }
   f.a.time(f.a.now() + 1);
-  await assert.rejects(buyer.execute(await a!.quote(3), a!.input, signal), {
-    code: SESSION_CODES.BINDING,
-  });
+  const calls = [...f.a.calls];
+  const ask = async () => buyer.execute(await a!.quote(3), a!.input, signal);
+  return { f, ask, calls };
+}
+
+void test('a seller whose freed row is taken again opens a new channel instead of reusing its closed session', async (t) => {
+  const { f, ask } = await freedSeller(t);
+  await assert.rejects(ask(), { code: SESSION_CODES.BINDING });
   const row = (await inspectBatchPool(f.paths)).find(
     (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
   )!;
   assert.ok(row.terms.expiresAt > f.a.terms.expiresAt);
   assert.equal(row.stored?.snapshot.channelId, '');
   assert.equal(row.uncertain, false);
+});
+
+void test('a seller whose freed row is taken again opens nothing under stop', async (t) => {
+  const { f, ask, calls } = await freedSeller(t, {
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+  });
+  const prepared = f.prepared();
+  await assert.rejects(ask(), (error: unknown) => {
+    assert.ok(error instanceof UnsentSellerChoiceError);
+    assert.equal(error.code, SESSION_CODES.REPLACEMENT_REQUIRED);
+    return true;
+  });
+  assert.deepEqual(f.a.calls, calls);
+  assert.equal(f.prepared(), prepared);
+});
+
+void test('a seller whose freed row is taken again needs the owner confirmation under ask', async (t) => {
+  const { f, ask, calls } = await freedSeller(t, {
+    whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
+  });
+  await assert.rejects(ask(), (error: unknown) => {
+    assert.ok(error instanceof UnsentSellerChoiceError);
+    assert.equal(error.code, SESSION_CODES.REPLACEMENT_REQUIRED);
+    return true;
+  });
+  assert.deepEqual(f.a.calls, calls);
+});
+
+void test('a confirmed seller whose freed row is taken again opens a new channel under ask', async (t) => {
+  const { f, ask } = await freedSeller(
+    t,
+    { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK },
+    async () => true,
+  );
+  await assert.rejects(ask(), { code: SESSION_CODES.BINDING });
+  const row = (await inspectBatchPool(f.paths)).find(
+    (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
+  )!;
+  assert.ok(row.terms.expiresAt > f.a.terms.expiresAt);
+  assert.equal(row.stored?.snapshot.channelId, '');
 });
