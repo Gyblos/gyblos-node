@@ -81,7 +81,7 @@ class UsdcApiHost {
       this.secrets.set(result.created.id, result.created.secret);
       this.creating.set(
         result.created.id,
-        Date.now() + USDC_API.CREATE_COPY_MS,
+        performance.now() + USDC_API.CREATE_COPY_MS,
       );
     }
     for (const key of result.snapshot.keys)
@@ -112,7 +112,7 @@ class UsdcApiHost {
     return structuredClone(this.state);
   }
   private copyable(id: string) {
-    return (this.creating.get(id) ?? 0) > Date.now();
+    return (this.creating.get(id) ?? 0) > performance.now();
   }
   private finishCreate(input: Record<string, unknown>, policyId: string) {
     if (
@@ -147,7 +147,10 @@ class UsdcApiHost {
     else if (input.action === USDC_API_ACTION.COPY_KEY) {
       const secret = this.secrets.get(key.id);
       if (!secret || !this.copyable(key.id))
-        throw new Error('The full key is copied only during its creation step');
+        return {
+          ...structuredClone(this.state),
+          error: 'The full key can no longer be copied.',
+        };
       this.copy(secret, true);
     } else if (input.action === USDC_API_ACTION.COPY_EXAMPLE)
       this.copy(

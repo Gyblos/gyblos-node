@@ -689,8 +689,9 @@ function KeyCreated({
   return (
     <>
       <p className="ui-help-text">
-        Copy the full key now. It can be copied only while this dialog is open.
-        Gyblos keeps only its last four characters.
+        Copy the full key now. It can be copied only while this dialog is open,
+        and for 10 minutes after creation. The key record keeps only a digest
+        and the last four characters.
       </p>
       <CopyField
         id="usdc-created-key"

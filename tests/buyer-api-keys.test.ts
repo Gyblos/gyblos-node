@@ -8,11 +8,7 @@ import { test } from 'node:test';
 import { buyerApiKeyPathsIn } from '@gyblos/config/home';
 import { openBuyerApiKeys } from '@gyblos/node/buyer-api-key-storage';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import {
-  BUYER_API_KEYS,
-  BUYER_KEY_CHARGE,
-  parseBuyerApiKeysSnapshot,
-} from '@gyblos/protocol/buyer-api-keys';
+import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
 
 const scope = {
   network: 'synthetic-network',

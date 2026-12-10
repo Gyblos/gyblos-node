@@ -161,11 +161,11 @@ export function UsdcApiKeyDetails({
         status={usdcApiKeyBadge(state, key)}
       />
       <UsdcApiKeyField keyStatus={key} />
-      {!state.copyable.includes(key.id) && !key.revoked && (
+      {!key.revoked && (
         <p className="ui-help-text">
-          The full key is copied only when the key is created. A key already
-          saved in a connected tool keeps working after a restart. Otherwise,
-          create a new key.
+          The full key is copied only when the key is created. After a restart,
+          a key already connected to a tool keeps working, but a key that is not
+          connected cannot be copied or connected again.
         </p>
       )}
       <CopyField

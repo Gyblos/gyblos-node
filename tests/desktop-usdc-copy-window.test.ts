@@ -15,7 +15,6 @@ const START = 1_800_000_000_000;
 
 void test('a created key stops being copyable after its copy window, even without a dismissal', async () => {
   let now = START;
-  mock.method(Date, 'now', () => now);
   const scope = {
     network: 'synthetic',
     mint: '1'.repeat(32),
@@ -59,6 +58,7 @@ void test('a created key stops being copyable after its copy window, even withou
   );
   const event = { sender: contents, senderFrame: frame };
   try {
+    mock.method(performance, 'now', () => now);
     const created = parseUsdcApiState(
       await host.run(event, [
         {
@@ -85,7 +85,7 @@ void test('a created key stops being copyable after its copy window, even withou
     const refused = await host.run(event, [
       { action: USDC_API_ACTION.COPY_KEY, policyId: policy.policyId, id },
     ]);
-    assert.ok(refused.error);
+    assert.equal(refused.error, 'The full key can no longer be copied.');
     assert.equal(clipboard, 'untouched');
   } finally {
     mock.restoreAll();
