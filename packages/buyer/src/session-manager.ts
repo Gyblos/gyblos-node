@@ -30,6 +30,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import { reserveApiKey } from './api-key-execution';
 import {
   paidChannelEligibility,
+  poolChannelSeller,
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
@@ -231,7 +232,7 @@ function checkSelectedChannel(
       delegated,
       intent,
       quote.offer.nodeId,
-      async () => undefined,
+      () => poolChannelSeller(process.env, quote.offer.nodeId),
     );
     const result = await paidChannelEligibility(
       process.env,

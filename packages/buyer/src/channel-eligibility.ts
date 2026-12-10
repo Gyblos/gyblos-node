@@ -69,6 +69,17 @@ export async function sellerReplacementAuthorized(
   if (delegated) return false;
   return intent ? armed(intent) : paidAuto;
 }
+export async function poolChannelSeller(
+  environment: HomeEnvironment,
+  nodeId: string,
+) {
+  const entries = await inspectBatchPool(batchPoolPathsIn(environment), {
+    includeLegacy: true,
+  });
+  return entries.some((entry) => entry.terms.sellerNodeId === nodeId)
+    ? nodeId
+    : undefined;
+}
 export async function replacementConfirmedFor(
   confirmed: boolean,
   delegated: boolean,
