@@ -165,10 +165,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Desktop buyer API key files.** Component `desktop-usdc-api`, operation
   `agent-key-file`. A failed save of a new key's file records one
   `USDC_API_KEY_FILE_STORE_FAILED` (`warn`) in phase `store`, when a create,
-  revoke or connect command runs. A failed removal of a revoked key's file, or
-  of the previous file a tool replaces on connect, records one
-  `USDC_API_KEY_FILE_REMOVE_FAILED` (`error`) in phase `remove`, when a create,
-  revoke or connect command runs. Records carry no key, path or error text.
+  revoke or connect command runs. A failed removal of a revoked key's file
+  records one `USDC_API_KEY_FILE_REMOVE_FAILED` (`error`) in phase `remove`,
+  when a create or revoke command runs. A failed removal of the previous file a
+  tool replaces records the same code in phase `remove` when a connect command
+  runs. Records carry no key, path or error text.
 
 - **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in

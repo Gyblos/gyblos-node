@@ -120,10 +120,10 @@ and writes a copy for each tool you connect, pointing that tool at it:
   no key file, such as a key created by an earlier version that was never
   connected, is refused until you create a new key. If the key file cannot be
   saved when the key is created, the app keeps a notice until the file is saved.
-  Status refreshes do not retry the save; connecting the key to a tool saves it
-  again while the app stays open. A restart before that may leave the key
-  without a file, so Gyblos may be unable to connect it. Connecting a tool also
-  writes that tool's own file, which works after a restart.
+  Status refreshes do not retry the save. Creating, revoking or connecting the
+  key saves it again while the app stays open. A restart before that may leave
+  the key without a file, so Gyblos may be unable to connect it. Connecting a
+  tool also writes that tool's own file, which works after a restart.
 - The renderer receives only file paths (settings, key file, backup and Codex
   profiles) and, for Claude Code, the exact `claude --settings "<file>"`
   command.

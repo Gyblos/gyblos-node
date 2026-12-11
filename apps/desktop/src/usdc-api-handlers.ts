@@ -319,13 +319,13 @@ class UsdcApiHost {
       this.secrets.get(input.id) ??
       (await readAgentKey(this.files.profile, input.id).catch(() => undefined));
     if (!secret) throw new AgentKeyError('KEY_MISSING');
-    const { preview: setup, complete } = await connectAgent(
+    const { preview: setup, previousRemoved } = await connectAgent(
       tool,
       endpoint,
       { id: input.id, secret },
       this.files,
     );
-    if (!complete)
+    if (!previousRemoved)
       this.report(
         USDC_API_DIAGNOSTIC_PHASES.REMOVE,
         USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED,

@@ -41,15 +41,10 @@ async function keyFiles(profile: string) {
     },
   );
   return names.flatMap((name) => {
+    const temporary = TEMPORARY_SUFFIX.test(name);
     const parsed = keyName(name.replace(TEMPORARY_SUFFIX, ''));
     return parsed
-      ? [
-          {
-            ...parsed,
-            temporary: TEMPORARY_SUFFIX.test(name),
-            path: join(directory, name),
-          },
-        ]
+      ? [{ ...parsed, temporary, path: join(directory, name) }]
       : [];
   });
 }
