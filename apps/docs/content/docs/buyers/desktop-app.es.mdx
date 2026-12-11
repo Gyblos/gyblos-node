@@ -187,6 +187,28 @@ dirección solo USDC en Solana: otros tokens u otras redes no se pueden recupera
 
 Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Guarda en una billetera de mainnet solo lo que necesitas.
 
+### Canales [#canales]
+
+**Billing → Channels** muestra cada canal de pago de tu comprador, uno por vendedor: el vendedor (su id
+abre la página del vendedor en el Explorer), el modelo que ofrece, cuánto usaste del depósito, cuándo
+termina el canal y su estado: **Opening**, **Open**, **Ends soon**, **Returns … soon**, **Returning …**,
+**Returned …** o **Closed · all used**, y **Checking last payment** mientras el comprador confirma un pago
+incierto con ese vendedor. Los estados en curso muestran un pequeño indicador de progreso. La línea sobre la
+tabla cuenta los canales en uso frente a **Most channels open at once** y lo que guardan para los
+vendedores. Los canales devueltos siguen en la lista 24 horas; **See all channels in the Explorer** abre la
+página de tu billetera con el historial completo.
+
+Elige **Close** en un canal abierto para liquidarlo ahora: el diálogo muestra lo que gastaste y lo que vuelve,
+y **Close channel** le pide al vendedor que liquide. Cuando lo hace, la app muestra
+**Channel closed · … USDC back to your wallet**. Si el vendedor no responde, tu billetera cierra el canal en
+la cadena y el resto de tu depósito vuelve tras el periodo de gracia del canal, que se muestra como
+**No answer · … back in about 15 min**. Consulta
+[Cerrar un canal](/es/buyers/payment-channel-settings#close-a-channel).
+
+Devolver un depósito requiere un poco de SOL para la comisión de red. Si tu billetera tiene menos, el canal
+muestra **Needs SOL to return …** y **Recover**: agrega SOL con **Add SOL**, o elige **Try again** para
+reintentar antes. Sin que hagas nada, el comprador reintenta solo cuando llega el SOL.
+
 ### Recupera el depósito de un vendedor que ya no responde [#recuperar-deposito]
 
 Si un vendedor deja de responder mientras su canal aún guarda parte de tu depósito, **Billing →
@@ -324,6 +346,7 @@ recuperación de cada billetera con fondos mientras está activa.
 
 ## Ayuda [#ayuda]
 
-Consulta [Solución de problemas](/es/help/troubleshooting#escritorio-y-comprador-local), o escribe en el
+Para reportar un error, elige el ícono de GitHub en la barra de estado: abre un reporte nuevo con la
+versión de tu app ya completada. Consulta [Solución de problemas](/es/help/troubleshooting#escritorio-y-comprador-local), o escribe en el
 [Telegram de Gyblos](https://t.me/gyblos). El grupo es público: no publiques llaves, contraseñas ni
 conversaciones que quieras mantener privadas.

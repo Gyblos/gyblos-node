@@ -68,7 +68,7 @@ your maximum per response is refused, and so is a deposit below that of a channe
 A new profile continues with the same seller by default, up to 5 USDC. The limit counts what is open, not what you spent: the full deposit of every channel that isn't closed and returned yet, across sellers, plus the full deposit of the next channel. A channel that was closed and whose refund is back stops counting. An older `config.toml` whose `when_exhausted` key is absent uses the same default when the buyer reads it; the file is not rewritten just to add the default.
 
 In the desktop app, open **Settings → Payment channels** and pick one option under **When a channel runs out**:
-**Continue with the same seller**, **Ask me** or **Stop: only use my current channel**. With **Continue with the
+**Continue with the same seller**, **Ask me** or **Stop: only use my open channels**. With **Continue with the
 same seller**, set the **Continue limit** (at least one channel deposit), then press Enter or leave the field.
 **Stop** needs a channel that is open now. Like the other channel settings, a change waits for pending requests
 and restarts the local buyer. **Billing → Limits** shows the current choice read-only.
@@ -97,7 +97,7 @@ Your buyer keeps one channel per seller. `max_channels` caps how many of those c
 
 When the seller Gyblos picks for a request can't take it before anything is sent (its channel ran out under `ask` or `stop`, your wallet can't fund a new deposit, or the continue limit or `max_channels` is reached), the request moves to another seller you already have an open channel with, if one fits the same price limit. A request pinned to one seller keeps the refusal. When two of your requests want the same seller and no other seller fits, the second one waits its turn instead of failing.
 
-With the command line, run `gyblos buyer max-channels <1-16>` with the buyer stopped; it writes `max_channels` in `config.toml`. The desktop app has no control for it yet.
+In the desktop app, open **Settings → Payment channels**, enter a number from 1 to 16 in **Most channels open at once**, then press Enter or leave the field. Like the other channel settings, the change waits for pending requests and restarts the local buyer. With the command line, run `gyblos buyer max-channels <1-16>` with the buyer stopped; it writes `max_channels` in `config.toml`.
 
 ## When a channel expires [#expired]
 
@@ -107,7 +107,8 @@ While the buyer is running, it checks expired channels every minute. When the se
 
 You don't have to wait for a channel to expire. Close one with
 [`gyblos buyer channels close <seller id prefix>`](/en/buyers/command-line#close-channel), run with the buyer
-stopped. The desktop app has no control for it yet.
+stopped. In the desktop app, choose **Close** on an open channel in
+[**Billing → Channels**](/en/buyers/desktop-app#channels), then **Close channel**.
 
 The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has 15 minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.
 

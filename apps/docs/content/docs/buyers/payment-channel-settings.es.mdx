@@ -72,7 +72,7 @@ interruptor, el cambio reinicia el comprador local.
 Un perfil nuevo sigue con el mismo vendedor de forma predeterminada, hasta 5 USDC. El límite cuenta lo que está abierto, no lo que gastaste: el depósito completo de cada canal que todavía no se cerró y devolvió, entre vendedores, más el depósito completo del canal siguiente. Un canal cerrado cuyo reembolso ya volvió deja de contar. Un `config.toml` antiguo sin la clave `when_exhausted` usa el mismo valor predeterminado cuando el comprador lo lee; el archivo no se reescribe solo para agregarlo.
 
 En la app de escritorio, abre **Settings → Payment channels** y elige una opción en **When a channel runs out**:
-**Continue with the same seller**, **Ask me** o **Stop: only use my current channel**. Con **Continue with the
+**Continue with the same seller**, **Ask me** o **Stop: only use my open channels**. Con **Continue with the
 same seller**, fija el **Continue limit** (al menos un depósito de canal) y pulsa Enter o sal del campo.
 **Stop** necesita un canal abierto en ese momento. Como las demás opciones de canal, el cambio espera a que
 terminen las solicitudes pendientes y reinicia el comprador local. **Billing → Limits** muestra la
@@ -102,7 +102,7 @@ Tu comprador mantiene un canal por vendedor. `max_channels` limita cuántos de e
 
 Cuando el vendedor que Gyblos elige para una solicitud no puede atenderla antes de que se envíe nada (su canal se agotó con `ask` o `stop`, tu billetera no alcanza para un depósito nuevo, o se llegó al límite de continuación o a `max_channels`), la solicitud pasa a otro vendedor con el que ya tienes un canal abierto, si cabe en el mismo límite de precio. Una solicitud fijada a un vendedor mantiene el rechazo. Cuando dos de tus solicitudes quieren el mismo vendedor y ningún otro vendedor sirve, la segunda espera su turno en lugar de fallar.
 
-En la línea de comandos, ejecuta `gyblos buyer max-channels <1-16>` con el comprador detenido; escribe `max_channels` en `config.toml`. La app de escritorio todavía no tiene un control para esto.
+En la app de escritorio, abre **Settings → Payment channels**, escribe un número de 1 a 16 en **Most channels open at once** y pulsa Enter o sal del campo. Como las demás opciones de canal, el cambio espera a que terminen las solicitudes pendientes y reinicia el comprador local. En la línea de comandos, ejecuta `gyblos buyer max-channels <1-16>` con el comprador detenido; escribe `max_channels` en `config.toml`.
 
 ## Cuando un canal vence [#expired]
 
@@ -112,7 +112,8 @@ Mientras el comprador está corriendo, revisa cada minuto los canales vencidos. 
 
 No tienes que esperar a que un canal venza. Ciérralo con
 [`gyblos buyer channels close <prefijo del id del vendedor>`](/es/buyers/command-line#close-channel), con el
-comprador detenido. La app de escritorio todavía no tiene un control para esto.
+comprador detenido. En la app de escritorio, elige **Close** en un canal abierto de
+[**Billing → Channels**](/es/buyers/desktop-app#canales) y luego **Close channel**.
 
 Se le pide al vendedor que liquide ahora y tu reembolso llega de inmediato. Si el vendedor no responde, tu billetera cierra el canal en la cadena: el vendedor tiene 15 minutos para reclamar lo que ya gastaste y luego el resto vuelve a tu billetera. Esto requiere una pequeña comisión de red en SOL.
 

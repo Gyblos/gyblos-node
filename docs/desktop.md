@@ -22,7 +22,7 @@ until then they are unsigned.
 | Plugins  | Web tools; unavailable services show as unavailable                                              |
 | API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
 | Usage    | Chat and agent usage history; pick 24h, 7d, 30d or All                                           |
-| Billing  | Overview and wallet access, payment history and spending limits                                  |
+| Billing  | Overview and wallet access, payment channels, payment history and spending limits                |
 | Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 
 The status bar shows **Update to** when the latest GitHub release is newer than
@@ -36,6 +36,26 @@ folder must be writable by the account; otherwise the window explains the manual
 step. Other platforms open the release page until their in-app install lands
 ([Network contact](#network-contact)); see
 [ADR 0008](adr/0008-desktop-in-app-updates.md).
+
+The status bar's GitHub icon, **Report a bug on GitHub**, asks the main process
+through `desktop:report-bug` to open the repository's bug form with
+`template=bug_report.yml` and `revision=Gyblos desktop <version>`. The renderer
+never passes a URL: main builds it from `app.getVersion()`. Explorer and docs
+links in the app go through `desktop:open-link` the same way, with a link kind
+and a validated seller node id or wallet address (`links/handlers.ts`).
+
+**Billing → Channels** lists the buyer's pool from `desktop:channels-list`
+(`channels-model.ts`), polling every 10 seconds; returned channels hide 24 hours
+after their channel end. The model column is the paid listing whose seller
+fingerprint matches the channel's seller in the network catalog, or "—". A
+returning channel shows **Needs SOL** when the wallet holds less than the two
+signature fees the return needs; the buyer itself only records a withdraw
+failure as a diagnostic, so this state is derived from the wallet's SOL.
+**Close** sends `desktop:channels-close` with the seller node id: main asks the
+running buyer utility process to close the channel (`close-channel`), and when
+the seller doesn't answer it starts the same on-chain withdraw as recovery.
+**Try again** on a Needs SOL row sends `desktop:channels-retry`, which schedules
+that withdraw now.
 
 ## Run locally
 
@@ -188,15 +208,17 @@ channel limit rather than a wallet shortfall.
 The same section holds **When a channel runs out**, one choice of **Continue
 with the same seller** (default, with a **Continue limit** of 5 USDC that must
 cover one deposit and counts only live channels), **Ask me** or **Stop: only use
-my current channel** (needs an open channel). The buyer utility process writes
-it with `set-when-exhausted` and the app reads it back with `channel-settings`
-after each managed connect; **Billing → Limits** shows it read-only. In Chat, an
-answer that continued on a new channel shows the deposit and the seller label. A
-never-sent refusal follows the current choice: Stop offers **Change setting**;
-Ask me offers **Open a channel**, whose dialog resends the question with a
-one-time replacement confirmation for the seller of the stored channel; the
-continue limit offers **Raise limit** or **Ask me**. These turns have no
-response details.
+my open channels** (needs an open channel). The buyer utility process writes it
+with `set-when-exhausted` and the app reads it back with `channel-settings`
+after each managed connect; **Billing → Limits** shows it read-only. Below it,
+**Most channels open at once** (1 to 16, default 5) is written with
+`set-max-channels` into `max_channels` and restarts the idle buyer the same way.
+In Chat, an answer that continued on a new channel shows the deposit and the
+seller label. A never-sent refusal follows the current choice: Stop offers
+**Change setting**; Ask me offers **Open a channel**, whose dialog resends the
+question with a one-time replacement confirmation for the seller of the stored
+channel; the continue limit offers **Raise limit** or **Ask me**. These turns
+have no response details.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
