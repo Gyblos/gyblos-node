@@ -73,7 +73,7 @@ export async function stopWindowsSupervisor(
     .windowsTaskRunning(taskName(system.accountHome))
     .catch(() => false);
   if (!running) return false;
-  return system.stopWindowsService(home, { trustUnlockedPipe: true });
+  return system.stopWindowsService(home, { trustMissingLockPipe: true });
 }
 
 // Waits, within a bound, until the service no longer reports running.

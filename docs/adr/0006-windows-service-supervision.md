@@ -42,13 +42,15 @@ live same-host supervisor; a copied name left by a crash and then precreated
 therefore does not make its squatter the control plane. Services installed
 before the process lock have no ownership marker. Only while migrating one of
 those services, restart or uninstall may make one legacy stop attempt through an
-unmarked pipe if Task Scheduler still reports that service's task running; an
-unmarked pipe whose task is stopped is never trusted. The first lock-holding
-supervisor then restores the ownership-bound control plane. Windows can
-momentarily report a live pipe as absent while its pipe instances are recycled,
-so control connects retry that transient absence for a small bounded interval.
-Shutdown waits for the pipe server and its accepted connections to close before
-the supervisor exits. Control input is bounded to the fixed stop request size.
+unmarked pipe if Task Scheduler still reports that service's task running and no
+service lock file exists. Any malformed, foreign, dead or otherwise marked lock
+state remains fail-closed, and an unmarked pipe whose task is stopped is never
+trusted. The first lock-holding supervisor then restores the ownership-bound
+control plane. Windows can momentarily report a live pipe as absent while its
+pipe instances are recycled, so control connects retry that transient absence
+for a small bounded interval. Shutdown waits for the pipe server and its
+accepted connections to close before the supervisor exits. Control input is
+bounded to the fixed stop request size.
 
 After the pipe exists, its name can be enumerated locally; write access is the
 operating-system named-pipe DACL boundary. The platform default grants full

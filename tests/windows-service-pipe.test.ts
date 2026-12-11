@@ -271,8 +271,18 @@ void test(
       try {
         assert.equal(await stopWindowsService(service.home), false);
         assert.equal(
-          await stopWindowsService(service.home, { trustUnlockedPipe: true }),
+          await stopWindowsService(service.home, {
+            trustMissingLockPipe: true,
+          }),
           true,
+        );
+        const lock = join(service.home, HOME_FILES.serviceLock);
+        await writeFile(lock, 'not a process lock', { mode: 0o600 });
+        assert.equal(
+          await stopWindowsService(service.home, {
+            trustMissingLockPipe: true,
+          }),
+          false,
         );
       } finally {
         await close(legacy);

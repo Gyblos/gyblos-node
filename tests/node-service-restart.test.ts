@@ -226,9 +226,9 @@ void test('a Windows restart falls back to a running pre-lock task without trust
     accountHome: 'C:\\Users\\seller',
     stopWindowsService: async (
       _home: string,
-      options?: { trustUnlockedPipe?: boolean },
+      options?: { trustMissingLockPipe?: boolean },
     ) => {
-      const trust = options?.trustUnlockedPipe === true;
+      const trust = options?.trustMissingLockPipe === true;
       attempts.push(trust);
       return trust;
     },

@@ -1,8 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { closeSync, openSync, writeSync } from 'node:fs';
-import { readFile, unlink } from 'node:fs/promises';
+import { lstat, readFile, unlink } from 'node:fs/promises';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,12 +13,17 @@ import { STOP_MESSAGE } from '@gyblos/runtime';
 import {
   processLockHeld,
   tryAcquireProcessLock,
-  writePrivateFile,
   type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
 import { EXIT, SERVICE } from './constants';
 import { readEnvironmentFile } from './service-environment';
+import {
+  newServicePipe,
+  publishServicePipe,
+  retireServicePipe,
+  type ControlPipe,
+} from './service-pipe';
 import { pipeName, taskName } from './service-windows';
 
 function connectPipe(pipe: string) {
@@ -108,28 +112,6 @@ export async function servicePipe(home: string) {
   }
 }
 
-interface ControlPipe {
-  path: string;
-  secret?: string;
-}
-
-function newServicePipe() {
-  const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
-  return { secret, path: pipeName(secret) };
-}
-
-async function publishServicePipe(file: string, secret: string) {
-  await writePrivateFile(file, `${secret}\n`, SERVICE.pipeSecretBytes * 2 + 1);
-}
-
-async function retireServicePipe(file: string) {
-  try {
-    await unlink(file);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-}
-
 async function supervisorLockHeld(home: string) {
   return processLockHeld(serviceFiles(home).serviceLock).catch(() => false);
 }
@@ -146,14 +128,25 @@ async function retireOwnedPipe(
   }
 }
 
-export type WindowsStopOptions = { trustUnlockedPipe?: boolean };
+async function serviceLockPresent(home: string) {
+  try {
+    await lstat(serviceFiles(home).serviceLock);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ENOENT';
+  }
+}
+
+export type WindowsStopOptions = { trustMissingLockPipe?: boolean };
 
 export async function stopWindowsService(
   home: string,
   options: WindowsStopOptions = {},
 ) {
-  if (!(await supervisorLockHeld(home)) && options.trustUnlockedPipe !== true)
-    return false;
+  if (!(await supervisorLockHeld(home))) {
+    if (!options.trustMissingLockPipe || (await serviceLockPresent(home)))
+      return false;
+  }
   const pipe = await servicePipe(home);
   return pipe ? requestStop(pipe) : false;
 }
