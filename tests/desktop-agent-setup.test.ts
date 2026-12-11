@@ -230,7 +230,12 @@ void test('creating a key writes its private key file at once, owner-only, holdi
   t.after(() => f.close());
   const paths = desktopAgentPaths(f.files.profile);
   const keyFile = paths.stored(f.id);
-  assert.equal(await readFile(keyFile, 'utf8'), await secretOf(f));
+  const secret = await secretOf(f);
+  assert.equal(await readFile(keyFile, 'utf8'), secret);
+  const status = await f.host.run(f.event, [
+    { action: USDC_API_ACTION.STATUS },
+  ]);
+  assert.equal(JSON.stringify(status).includes(secret), false);
   if (POSIX) {
     assert.equal((await stat(keyFile)).mode & 0o777, 0o600);
     assert.equal((await stat(paths.directory)).mode & 0o777, 0o700);
