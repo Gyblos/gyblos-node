@@ -117,7 +117,9 @@ function parseLimit(value: string | null): number | undefined {
     : undefined;
 }
 
-export function parseRecipient(value: string | null): string | null | undefined {
+export function parseRecipient(
+  value: string | null,
+): string | null | undefined {
   if (value === null) return null;
   if (!ADDRESS.test(value)) return undefined;
   const bytes = base58Decode(value);
