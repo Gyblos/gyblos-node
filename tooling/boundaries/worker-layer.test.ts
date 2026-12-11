@@ -4,7 +4,7 @@ import test from 'node:test';
 import { analyze } from './analyze';
 import { fixture, hasRule } from './fixture';
 
-void test('the worker support package is imported only by apps and imports no product layer', async () => {
+void test('the worker support package is imported only by the Worker apps and imports no product layer', async () => {
   await fixture(
     {
       'packages/worker/src/a.ts':
@@ -12,8 +12,11 @@ void test('the worker support package is imported only by apps and imports no pr
       'packages/worker/src/b.ts': "import '../../node/src/a.js';",
       'packages/runtime/src/a.ts': 'export const value = 1;',
       'packages/node/src/a.ts': "import '../../worker/src/a.js';",
-      'apps/free-credits/src/a.ts':
+      'apps/discovery-index/src/a.ts':
         "import '../../../packages/worker/src/a.js';",
+      'apps/metrics-collector/src/a.ts':
+        "import '../../../packages/worker/src/a.js';",
+      'apps/node/src/a.ts': "import '../../../packages/worker/src/a.js';",
     },
     async (files, root) => {
       const result = await analyze(files, root);
@@ -21,8 +24,9 @@ void test('the worker support package is imported only by apps and imports no pr
       assert.deepEqual(
         result.entries
           .filter((entry) => entry.rule === 'only-apps-import-the-worker')
-          .map((entry) => entry.source),
-        ['packages/node/src/a.ts'],
+          .map((entry) => entry.source)
+          .sort(),
+        ['apps/node/src/a.ts', 'packages/node/src/a.ts'],
       );
     },
   );
