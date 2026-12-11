@@ -190,13 +190,15 @@ Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede 
 ### Canales [#canales]
 
 **Billing → Channels** muestra cada canal de pago de tu comprador, uno por vendedor: el vendedor (su id
-abre la página del vendedor en el Explorer), el modelo que ofrece, cuánto usaste del depósito, cuándo
+abre la página del vendedor en el Explorer), el modelo que usaron tus peticiones de pago en él (el más
+reciente, con **+N** si usaste más; pasa el puntero para verlos todos), cuánto usaste del depósito, cuándo
 termina el canal y su estado: **Opening**, **Open**, **Ends soon**, **Returns … soon**, **Returning …**,
 **Returned …** o **Closed · all used**, y **Checking last payment** mientras el comprador confirma un pago
 incierto con ese vendedor. Los estados en curso muestran un pequeño indicador de progreso. La línea sobre la
 tabla cuenta los canales en uso frente a **Most channels open at once** y lo que guardan para los
-vendedores. Los canales devueltos siguen en la lista 24 horas; **See all channels in the Explorer** abre la
-página de tu billetera con el historial completo.
+vendedores. Los canales devueltos siguen en la lista 24 horas después de cerrarse; **See all channels in the
+Explorer** abre la página de tu billetera con el historial completo. Los enlaces al Explorer abren su red
+predeterminada.
 
 Elige **Close** en un canal abierto para liquidarlo ahora: el diálogo muestra lo que gastaste y lo que vuelve,
 y **Close channel** le pide al vendedor que liquide. Cuando lo hace, la app muestra
@@ -208,6 +210,10 @@ la cadena y el resto de tu depósito vuelve tras el periodo de gracia del canal,
 Devolver un depósito requiere un poco de SOL para la comisión de red. Si tu billetera tiene menos, el canal
 muestra **Needs SOL to return …** y **Recover**: agrega SOL con **Add SOL**, o elige **Try again** para
 reintentar antes. Sin que hagas nada, el comprador reintenta solo cuando llega el SOL.
+
+Si un cierre no puede empezar, la app explica por qué: todavía hay una petición en curso con ese vendedor, el
+canal tiene un pago incierto, aún se está abriendo, ya no está abierto o el comprador no está en ejecución. En
+esos casos no se cierra nada; vuelve a intentarlo cuando se resuelva el motivo.
 
 ### Recupera el depósito de un vendedor que ya no responde [#recuperar-deposito]
 

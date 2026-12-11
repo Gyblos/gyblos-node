@@ -180,13 +180,14 @@ Gyblos has not had an independent security audit. Anyone can sell. Each payment 
 ### Channels [#channels]
 
 **Billing → Channels** lists every payment channel your buyer holds, one per seller: the seller (its id
-opens the seller's page in the Explorer), the model it offers, what you used of the deposit, when the
+opens the seller's page in the Explorer), the model your paid requests used on it (the latest, with **+N**
+when you used more; hover to see them all), what you used of the deposit, when the
 channel ends, and its state: **Opening**, **Open**, **Ends soon**, **Returns … soon**, **Returning …**,
 **Returned …** or **Closed · all used**, and **Checking last payment** while the buyer confirms an uncertain
 payment with that seller. States still in progress show a small spinner. The line above the table counts
 the channels in use against **Most channels open at once** and what they hold for sellers. Returned
-channels stay listed for 24 hours; **See all channels in the Explorer** opens your wallet's page with the
-full history.
+channels stay listed for 24 hours after they close; **See all channels in the Explorer** opens your wallet's
+page with the full history. Explorer links open the Explorer's default network.
 
 Choose **Close** on an open channel to settle it now: the dialog shows what you spent and what comes back,
 and **Close channel** asks the seller to settle. When it does, the app says
@@ -198,6 +199,10 @@ on chain and the rest of your deposit comes back after the channel's grace perio
 Returning a deposit needs a little SOL for the network fee. When your wallet has less than that, the
 channel shows **Needs SOL to return …** and **Recover**: add SOL with **Add SOL**, or choose **Try again** to
 retry sooner. Without you doing anything, the buyer retries on its own once SOL arrives.
+
+When a close can't start, the app says why: a request is still in flight with that seller, the channel has
+an uncertain payment, it's still opening, it's no longer open, or the buyer isn't running. Nothing is closed
+in those cases; try again once the reason clears.
 
 ### Recover a deposit from a seller that's gone [#recover-deposit]
 

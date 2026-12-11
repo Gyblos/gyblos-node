@@ -46,16 +46,30 @@ and a validated seller node id or wallet address (`links/handlers.ts`).
 
 **Billing → Channels** lists the buyer's pool from `desktop:channels-list`
 (`channels-model.ts`), polling every 10 seconds; returned channels hide 24 hours
-after their channel end. The model column is the paid listing whose seller
-fingerprint matches the channel's seller in the network catalog, or "—". A
-returning channel shows **Needs SOL** when the wallet holds less than the two
-signature fees the return needs; the buyer itself only records a withdraw
-failure as a diagnostic, so this state is derived from the wallet's SOL.
-**Close** sends `desktop:channels-close` with the seller node id: main asks the
-running buyer utility process to close the channel (`close-channel`), and when
-the seller doesn't answer it starts the same on-chain withdraw as recovery.
-**Try again** on a Needs SOL row sends `desktop:channels-retry`, which schedules
-that withdraw now.
+after their recorded close time. The model column shows the models the buyer's
+paid requests used on that channel, most recent first, with **+N** for more and
+every name on hover, or "—". The buyer records them after each paid pool request
+in `channel-usage-v1.json` beside the channel's journal under
+`batch-channels/<nodeId>` (`@gyblos/node/buyer-channel-usage`), never in the
+payment journal or catalog; the file holds the channel id, at most 8 distinct
+model ids and `closedAt`, the time a channel listing first saw the channel
+closed, and starts over for a new channel. A returning channel shows **Needs
+SOL** when the wallet holds less than the signature fees the return still needs:
+two, or one once the wallet withdraw was requested (the recovery intent's
+`requested` flag); the buyer itself only records a withdraw failure as a
+diagnostic, so this state is derived from the wallet's SOL. **Close** sends
+`desktop:channels-close` with the seller node id: main asks the running buyer
+utility process to close the channel (`close-channel`) and waits up to the
+buyer's close window plus one operation (`CHANNEL_CLOSE_LIMITS.replyMs`, derived
+from `BATCH_SESSION_DEFAULTS`). When the seller doesn't answer it starts the
+same on-chain withdraw as recovery, also for a no-settlement reply that arrives
+after main stopped waiting, and only for the listed channel id. A close in
+progress counts as busy, so a settings or payer change waits for it. A refused
+close names its reason: a request in flight, an uncertain payment, a channel
+still opening, no open channel, or a stopped buyer. **Try again** on a Needs SOL
+row sends `desktop:channels-retry`, which runs that withdraw now unless the
+recovery intent is waiting for its ready time; it keeps the intent's signature
+and request. Explorer links open the Explorer's default network.
 
 ## Run locally
 
@@ -352,6 +366,10 @@ The renderer has no network access. The host process makes these contacts:
 | Metrics collector                                                                        | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does      | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
 | Solana devnet RPC                                                                        | On Testnet: the buyer's payment and identity checks                                                          |                                                                        |
 | Solana mainnet RPC (`MAINNET_RPC_URL`)                                                   | On Mainnet: the buyer's payment and identity checks                                                          |                                                                        |
+| Gyblos Explorer seller page (`explorer.gyblos.com/sellers/<node id>`)                    | Only when you open a seller from **Billing → Channels**                                                      |                                                                        |
+| Gyblos Explorer address page (`explorer.gyblos.com/addresses/<wallet>`)                  | Only when you choose **See all channels in the Explorer**; the URL carries the wallet's public address       |                                                                        |
+| Gyblos docs (`docs.gyblos.com`)                                                          | Only when you open a **Learn more** link                                                                     |                                                                        |
+| GitHub issues (`github.com/Gyblos/gyblos-node/issues/new`)                               | Only when you choose **Report a bug on GitHub**; the URL carries the app version                             |                                                                        |
 | Solana explorer (`explorer.solana.com`)                                                  | Only when you open a payment reference; Testnet links add `?cluster=devnet`                                  |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector
