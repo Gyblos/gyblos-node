@@ -99,8 +99,8 @@ const MAINNET_WALLET_WARNING = {
   es: 'Guarda en una billetera de mainnet solo lo que necesitas.',
 } as const;
 const FEE_ROUNDING_SENTENCE = {
-  en: "Current payment channels round the fee split in whole atomic units, so the Gyblos fee collected is approximate; rounding dust goes to the payment program's own treasury, not to Gyblos.",
-  es: 'Los canales de pago actuales redondean el reparto de la comisión en unidades atómicas enteras, así que la comisión que cobra Gyblos es aproximada; el residuo del redondeo va a la tesorería propia del programa de pagos, no a Gyblos.',
+  en: "Current payment channels round each payout in the fee split down to a whole atomic unit, so the Gyblos fee collected is approximate; rounding dust goes to the payment program's own treasury, not to Gyblos.",
+  es: 'Los canales de pago actuales redondean hacia abajo cada pago del reparto de la comisión a una unidad atómica entera, así que la comisión que cobra Gyblos es aproximada; el residuo del redondeo va a la tesorería propia del programa de pagos, no a Gyblos.',
 } as const;
 const FEE_ROUNDING_LINK = {
   en: 'subject to [atomic rounding](/en/getting-started/how-it-works#offers-and-prices)',
