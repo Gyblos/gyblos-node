@@ -1,0 +1,18 @@
+{
+  "name": "@gyblos/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./bindings": "./src/bindings.ts",
+    "./d1": "./src/d1.ts",
+    "./envelope": "./src/envelope.ts",
+    "./json": "./src/json.ts",
+    "./rate-limit": "./src/rate-limit.ts",
+    "./secure-request": "./src/secure-request.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23"
+  }
+}
