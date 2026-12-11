@@ -86,7 +86,7 @@ void test('only a return that lacks SOL offers Recover', async () => {
   );
   assert.match(
     html,
-    /href="https:\/\/docs\.gyblos\.com\/en\/buyers\/desktop-app#payments"[^>]*>Learn more</,
+    /href="https:\/\/docs\.gyblos\.com\/en\/buyers\/desktop-app#channels"[^>]*>Learn more</,
   );
   const dialog = await channels({
     [PREVIEW_POOL.QUERY]: PREVIEW_POOL.ACTION,
