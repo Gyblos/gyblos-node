@@ -27,7 +27,10 @@ import {
   OFFER_PRICING_KINDS,
   P2P_ROLES,
 } from '@gyblos/protocol/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import { acceptanceWait } from '../support/acceptance-wait';
 import { blockTestMeter } from '../support/batch-block-product';
@@ -40,16 +43,19 @@ import { paidSellerConfiguration } from '../support/paid-acceptance-config';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
-for (const scenario of ['restart', 'live', 'desktop'])
+for (const scenario of ['restart', 'cooperative', 'live', 'desktop'])
   void test(
-    scenario === 'desktop'
-      ? 'an owner explicitly choosing Free can repeat an interrupted paid prompt'
-      : scenario === 'restart'
-        ? 'restarting a delegated buyer charges exactly the finalized signed prefix after a visible cut'
-        : 'a live delegated fetch recovers automatically across a finalized visible cut',
+    scenario === 'cooperative'
+      ? 'a delegated buyer restarted after a cooperative close keeps exactly the finalized signed prefix charged'
+      : scenario === 'desktop'
+        ? 'an owner explicitly choosing Free can repeat an interrupted paid prompt'
+        : scenario === 'restart'
+          ? 'restarting a delegated buyer charges exactly the finalized signed prefix after a visible cut'
+          : 'a live delegated fetch recovers automatically across a finalized visible cut',
     { skip: NATIVE_CAPABILITY.transportSkip, timeout: 150000 },
     async (t) => {
       const restart = scenario === 'restart';
+      const cooperative = scenario === 'cooperative';
       const request = globalThis.fetch;
       const cut = new AbortController();
       let sellerStopped: Promise<unknown> | undefined;
@@ -138,7 +144,19 @@ for (const scenario of ['restart', 'live', 'desktop'])
       assert.ok(sellerStopped);
       await sellerStopped;
       if (restart) await host.restartBuyer();
-      if (scenario !== 'desktop')
+      if (cooperative) {
+        await acceptanceWait(
+          async () =>
+            host.finance.calls.includes('refund') &&
+            (
+              await inspectBatchSession(
+                batchSessionPathsIn(process.env, P2P_ROLES.SELLER),
+              )
+            )?.snapshot.state === SESSION_STATES.CLOSED,
+          AbortSignal.timeout(10000),
+        );
+        await host.restartBuyer();
+      } else if (scenario !== 'desktop')
         await acceptanceWait(
           async () => (await status()).blocked,
           AbortSignal.timeout(10000),
@@ -157,14 +175,26 @@ for (const scenario of ['restart', 'live', 'desktop'])
       assert.ok(stored?.snapshot.channelId);
       const { channelId, cumulativeAtomic } = stored.snapshot;
       assert.equal(cumulativeAtomic, '136');
-      host.finance.settled.set(channelId, {
+      const settlement = {
         channelId,
         chargedAtomic: cumulativeAtomic,
         refundedAtomic: String(
           BigInt(stored.terms.depositAtomic) - BigInt(cumulativeAtomic),
         ),
         transaction: 'syntheticConfirmedClose',
-      });
+      };
+      if (cooperative) {
+        assert.equal(settlement.refundedAtomic, '9864');
+        assert.deepEqual(host.finance.settled.get(channelId), settlement);
+        assert.deepEqual(host.finance.calls, ['deposit', 'refund']);
+        assert.equal(host.finance.approvals(), 1);
+        assert.equal(dispatches, 1);
+        const after = await status();
+        assert.equal(after.blocked, false);
+        assert.equal(after.keys[0]?.spentAtomic, '136');
+        assert.equal(after.keys[0]?.settledAtomic, '136');
+        assert.equal(after.keys[0]?.reservedAtomic, '0');
+      } else host.finance.settled.set(channelId, settlement);
       async function switchToFree() {
         await paidSellerConfiguration(OFFER_PRICING_KINDS.FREE);
         const configFile = process.env.GYBLOS_CONFIG!;
@@ -300,7 +330,8 @@ for (const scenario of ['restart', 'live', 'desktop'])
       assert.equal(next.status, 200, nextText);
       assert.match(nextText, /done/);
       assert.equal(dispatches, 2);
-      if (!restart) {
+      if (cooperative) assert.equal((await status()).blocked, false);
+      if (scenario === 'live') {
         const snapshot = await status();
         assert.equal(snapshot.blocked, false);
         assert.equal(snapshot.keys[0]?.settledAtomic, cumulativeAtomic);
