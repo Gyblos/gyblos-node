@@ -875,8 +875,8 @@ the machine's own Ollama as in [Without Docker](#without-docker).
 service from an nvm-managed Node follows that Node version). On Windows it says
 to uninstall the service, run `npm install -g gyblos@latest` and install the
 service again, because Windows locks the running seller. A service that still
-starts the seller with a removed entry (`gyblos start` or
-`apps/node/src/main.ts`) is flagged by `gyblos seller status`, and
+starts the seller through the removed `gyblos start` command or the retired
+pre-`bin.ts` checkout entry is flagged by `gyblos seller status`, and
 `gyblos seller service restart` refuses it, or a definition it cannot read, with
 `SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
 `--memory` and `--cpu`). `npx gyblos` runs commands, but the service refuses to
