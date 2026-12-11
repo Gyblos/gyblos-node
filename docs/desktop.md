@@ -42,7 +42,9 @@ through `desktop:report-bug` to open the repository's bug form with
 `template=bug_report.yml` and `revision=Gyblos desktop <version>`. The renderer
 never passes a URL: main builds it from `app.getVersion()`. Explorer and docs
 links in the app go through `desktop:open-link` the same way, with a link kind
-and a validated seller node id or wallet address (`links/handlers.ts`).
+and a validated seller node id or wallet address (`links/handlers.ts`); main
+adds the app's current network to Explorer links as `?network=devnet` or
+`?network=mainnet`.
 
 **Billing → Channels** lists the buyer's pool from `desktop:channels-list`
 (`channels-model.ts`), polling every 10 seconds; returned channels hide 24 hours
@@ -69,7 +71,7 @@ close names its reason: a request in flight, an uncertain payment, a channel
 still opening, no open channel, or a stopped buyer. **Try again** on a Needs SOL
 row sends `desktop:channels-retry`, which runs that withdraw now unless the
 recovery intent is waiting for its ready time; it keeps the intent's signature
-and request. Explorer links open the Explorer's default network.
+and request.
 
 ## Run locally
 

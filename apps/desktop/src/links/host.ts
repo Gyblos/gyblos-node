@@ -1,5 +1,6 @@
 import { app, ipcMain, shell, type BrowserWindow } from 'electron';
 
+import type { SolanaNetwork } from '@gyblos/config/network';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { desktopDiagnostics } from '../desktop-diagnostics';
@@ -11,6 +12,7 @@ export function registerDesktopLinks(
   window: BrowserWindow,
   signal: AbortSignal,
   sink: DiagnosticSink | undefined,
+  network: () => SolanaNetwork,
 ) {
   const diagnostics = desktopDiagnostics({
     component: DESKTOP_LINK_DIAGNOSTICS.component,
@@ -26,6 +28,7 @@ export function registerDesktopLinks(
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,
     version: () => app.getVersion(),
+    network,
     open: (url) => shell.openExternal(url),
     failed: (phase) =>
       diagnostics(
