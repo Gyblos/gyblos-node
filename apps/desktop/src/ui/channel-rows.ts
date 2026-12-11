@@ -1,7 +1,6 @@
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
-import type { AnnouncedModel } from '../catalog/model';
 import type { ChannelSettings } from '../channel-settings';
 import type { DesktopChannel } from '../channels-model';
 import { usdcDigits } from '../funding/model';
@@ -129,11 +128,15 @@ function span(minutes: number) {
     : minutes + ' min';
 }
 
+const closedAt = (row: DesktopChannel) => row.closedAt ?? row.expiresAt;
+
 export function channelEnds(row: DesktopChannel, now: number) {
   const ahead = Math.ceil((row.expiresAt - now) / CHANNEL_ROWS.minuteMs);
   const ago = Math.floor((now - row.expiresAt) / CHANNEL_ROWS.minuteMs);
-  if (row.state === BUYER_CHANNEL_STATES.CLOSED)
-    return ago > 0 ? 'Closed ' + span(ago) + ' ago' : 'Closed just now';
+  if (row.state === BUYER_CHANNEL_STATES.CLOSED) {
+    const closed = Math.floor((now - closedAt(row)) / CHANNEL_ROWS.minuteMs);
+    return closed > 0 ? 'Closed ' + span(closed) + ' ago' : 'Closed just now';
+  }
   return ahead > 0 ? 'in ' + span(ahead) : 'Ended ' + span(ago) + ' ago';
 }
 
@@ -141,7 +144,7 @@ export const visibleChannels = (rows: readonly DesktopChannel[], now: number) =>
   rows.filter(
     (row) =>
       row.state !== BUYER_CHANNEL_STATES.CLOSED ||
-      now - row.expiresAt <= CHANNEL_ROWS.returnedVisibleMs,
+      now - closedAt(row) <= CHANNEL_ROWS.returnedVisibleMs,
   );
 
 const liveChannels = (rows: readonly DesktopChannel[]) =>
@@ -174,17 +177,14 @@ export async function sellerFingerprintHex(nodeId: string) {
   ).join('');
 }
 
-export function channelModel(
-  fingerprint: string,
-  models: readonly Pick<
-    AnnouncedModel,
-    'modelId' | 'free' | 'sellerFingerprint'
-  >[],
-) {
-  return (
-    models.find((item) => !item.free && item.sellerFingerprint === fingerprint)
-      ?.modelId ?? null
-  );
+export function channelModels({ models }: Pick<DesktopChannel, 'models'>) {
+  const [latest] = models;
+  if (latest === undefined) return null;
+  return {
+    latest,
+    more: models.length > 1 ? '+' + (models.length - 1) : '',
+    names: models.join(', '),
+  };
 }
 
 export function channelSettingsSummary(settings: ChannelSettings | undefined) {

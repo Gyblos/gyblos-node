@@ -5,7 +5,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { modelFamily } from '@gyblos/protocol/model-family';
 
-import type { AnnouncedModel } from '../catalog/model';
+import type { DesktopChannel } from '../channels-model';
 import { usdcDigits } from '../funding/model';
 import { DESKTOP_LINK } from '../links/model';
 import { ActionButton } from './ActionButton';
@@ -13,6 +13,7 @@ import { CHANNEL_COPY } from './channel-copy';
 import {
   CHANNEL_VIEW,
   channelEnds,
+  channelModels,
   channelNeedsAction,
   channelSettingsSummary,
   channelSummary,
@@ -38,6 +39,25 @@ const HEADINGS = ['Seller', 'Model', 'Used / deposit', 'Ends', 'State'];
 type Row = ReturnType<typeof useChannelRows>['rows'][number];
 const needsAction = ({ view }: Row) => channelNeedsAction(view);
 
+function ChannelModel({ channel }: { channel: DesktopChannel }) {
+  const models = channelModels(channel);
+  if (!models) return '—';
+  return (
+    <span className="channel-model-cell" title={models.names}>
+      <ModelMark family={modelFamily(models.latest)} name={models.latest} />
+      <span aria-hidden={models.more ? true : undefined}>{models.latest}</span>
+      {models.more && (
+        <>
+          <span className="channel-model-more" aria-hidden="true">
+            {models.more}
+          </span>
+          <span className="visually-hidden">{models.names}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
 function ChannelRow({
   row,
   action,
@@ -53,7 +73,7 @@ function ChannelRow({
   onRecover(): void;
   onClose(): void;
 }) {
-  const { channel, view, model } = row;
+  const { channel, view } = row;
   const seller = row.seller;
   const tag = channelTag(channel, view, noAnswerMinutes);
   return (
@@ -68,14 +88,7 @@ function ChannelRow({
         </DesktopLinkAnchor>
       </th>
       <DataCell label="Model">
-        {model ? (
-          <span className="channel-model-cell">
-            <ModelMark family={modelFamily(model)} name={model} />
-            {model}
-          </span>
-        ) : (
-          '—'
-        )}
+        <ChannelModel channel={channel} />
       </DataCell>
       <DataCell label="Used / deposit">
         <span className="preview-tabular">
@@ -235,14 +248,12 @@ function ChannelTable({
 
 export function BillingChannels(props: {
   buyer?: X402View;
-  models: readonly AnnouncedModel[];
   notify(message: string): void;
   onAddFunds(): void;
   onSettings(): void;
 }) {
   const { channels, shown, rows, solLamports, action, has } = useChannelRows(
     props.notify,
-    props.models,
   );
   const [recover, setRecover] = useState<Row | null>(null);
   const [closing, setClosing] = useState<Row | null>(null);

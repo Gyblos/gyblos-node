@@ -25,6 +25,8 @@ const ROW = {
   withdrawDelaySeconds: 900,
   legacy: false,
   withdrawRequested: false,
+  models: ['qwen3-0.6b'],
+  closedAt: null,
 };
 const LIST = { channels: [ROW], solLamports: '5000' };
 
@@ -63,6 +65,17 @@ void test('the channel list parses every listed state and refuses anything malfo
     { ...LIST, channels: [{ ...ROW, seller: 'not an address' }] },
     { ...LIST, channels: [{ ...ROW, legacy: 'no' }] },
     { ...LIST, channels: [{ ...ROW, withdrawRequested: 'no' }] },
+    { ...LIST, channels: [{ ...ROW, models: 'qwen3-0.6b' }] },
+    { ...LIST, channels: [{ ...ROW, models: [''] }] },
+    { ...LIST, channels: [{ ...ROW, models: ['a', 'a'] }] },
+    { ...LIST, channels: [{ ...ROW, models: ['x'.repeat(129)] }] },
+    {
+      ...LIST,
+      channels: [
+        { ...ROW, models: Array.from({ length: 9 }, (_, i) => 'm' + i) },
+      ],
+    },
+    { ...LIST, channels: [{ ...ROW, closedAt: -1 }] },
     { ...LIST, channels: [{ ...ROW, withdrawDelaySeconds: -1 }] },
     { ...LIST, channels: [{ ...ROW, withdrawDelaySeconds: '900' }] },
     { ...LIST, channels: [{ ...ROW, note: 'x' }] },

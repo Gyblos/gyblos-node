@@ -1,6 +1,7 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   BUYER_CHANNEL_STATES,
+  BUYER_CHANNEL_USAGE,
   type BuyerChannelState,
 } from '@gyblos/node/constants';
 import {
@@ -15,6 +16,7 @@ import {
   controlHex,
   controlInteger,
   controlObject,
+  controlText,
 } from '@gyblos/protocol/control-validation';
 
 export const DESKTOP_CHANNELS = {
@@ -36,6 +38,8 @@ export type DesktopChannel = {
   withdrawDelaySeconds: number;
   legacy: boolean;
   withdrawRequested: boolean;
+  models: string[];
+  closedAt: number | null;
 };
 export type DesktopChannelList = {
   channels: DesktopChannel[];
@@ -53,7 +57,11 @@ const KEYS = [
   'withdrawDelaySeconds',
   'legacy',
   'withdrawRequested',
+  'models',
+  'closedAt',
 ] as const;
+const modelText = (value: unknown) =>
+  controlText(value, BUYER_CHANNEL_USAGE.maxModelCharacters);
 
 function parseChannel(value: unknown): DesktopChannel {
   const row = controlObject(value, KEYS);
@@ -64,12 +72,16 @@ function parseChannel(value: unknown): DesktopChannel {
   const used = BigInt(controlAtomic(row.usedAtomic));
   const returns =
     row.returnsAtomic === null ? null : controlAtomic(row.returnsAtomic);
+  const models = controlArray(row.models, BUYER_CHANNEL_USAGE.maxModels).map(
+    modelText,
+  );
   if (
     !state ||
     used > deposit ||
     (returns !== null && BigInt(returns) > deposit) ||
     typeof row.legacy !== 'boolean' ||
-    typeof row.withdrawRequested !== 'boolean'
+    typeof row.withdrawRequested !== 'boolean' ||
+    new Set(models).size !== models.length
   )
     return controlFail();
   return {
@@ -84,6 +96,8 @@ function parseChannel(value: unknown): DesktopChannel {
     withdrawDelaySeconds: controlInteger(row.withdrawDelaySeconds),
     legacy: row.legacy,
     withdrawRequested: row.withdrawRequested,
+    models,
+    closedAt: row.closedAt === null ? null : controlInteger(row.closedAt, 1),
   };
 }
 export function parseDesktopChannels(

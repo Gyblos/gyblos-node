@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-import type { AnnouncedModel } from '../catalog/model';
 import { BillingBalance } from './BillingBalance';
 import { BillingChannels } from './BillingChannels';
 import type { ChatController } from './chat-controller';
@@ -20,7 +19,6 @@ type Props = {
   chat: ChatController;
   onOpenChat(id: string): void;
   x402?: X402View;
-  models: readonly AnnouncedModel[];
   onChat(): void;
   onSettings(): void;
   onConnections(): void;

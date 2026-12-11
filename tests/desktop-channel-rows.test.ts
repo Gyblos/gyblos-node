@@ -9,7 +9,7 @@ import {
 import {
   CHANNEL_VIEW,
   channelEnds,
-  channelModel,
+  channelModels,
   channelSettingsSummary,
   channelSummary,
   channelTag,
@@ -40,6 +40,8 @@ const row = (patch: Partial<DesktopChannel> = {}): DesktopChannel => ({
   withdrawDelaySeconds: 900,
   legacy: false,
   withdrawRequested: false,
+  models: [],
+  closedAt: null,
   ...patch,
 });
 const NONE = {
@@ -132,14 +134,25 @@ void test('ends reads ahead, ended or closed, and returned channels hide after 2
     ),
     'Ended 3 min ago',
   );
-  const closed = row({ state: BUYER_CHANNEL_STATES.CLOSED });
+  const closed = row({
+    state: BUYER_CHANNEL_STATES.CLOSED,
+    expiresAt: NOW - 30 * 60 * MINUTE,
+    closedAt: NOW,
+  });
   assert.equal(channelEnds(closed, NOW), 'Closed just now');
   assert.equal(
-    channelEnds({ ...closed, expiresAt: NOW - 95 * MINUTE }, NOW),
+    channelEnds({ ...closed, closedAt: NOW - 95 * MINUTE }, NOW),
     'Closed 1 h ago',
   );
-  const old = { ...closed, expiresAt: NOW - 24 * 60 * MINUTE - 1 };
-  const recent = { ...closed, expiresAt: NOW - 24 * 60 * MINUTE };
+  assert.equal(
+    channelEnds(
+      { ...closed, closedAt: null, expiresAt: NOW - 5 * MINUTE },
+      NOW,
+    ),
+    'Closed 5 min ago',
+  );
+  const old = { ...closed, closedAt: NOW - 24 * 60 * MINUTE - 1 };
+  const recent = { ...closed, closedAt: NOW - 24 * 60 * MINUTE };
   const stale = row({
     state: BUYER_CHANNEL_STATES.EXPIRED,
     expiresAt: NOW - 2 * 24 * 60 * MINUTE,
@@ -162,26 +175,23 @@ void test('the summary counts live channels and what they hold for sellers', () 
   );
 });
 
-void test('the model column comes from the paid listing of the same seller fingerprint', async () => {
+void test('the model column shows the latest model used on the channel, how many more, and every name', async () => {
   const nodeId = 'ab'.repeat(32);
   const fingerprint = createHash('sha256').update(nodeId).digest('hex');
   assert.equal(await sellerFingerprintHex(nodeId), fingerprint);
-  const listing = (modelId: string, seller?: string, free = false) => ({
-    modelId,
-    free,
-    ...(seller && { sellerFingerprint: seller }),
+  assert.deepEqual(channelModels(row()), null);
+  assert.deepEqual(channelModels(row({ models: ['qwen3-0.6b'] })), {
+    latest: 'qwen3-0.6b',
+    more: '',
+    names: 'qwen3-0.6b',
   });
-  assert.equal(
-    channelModel(fingerprint, [
-      listing('free-model', undefined, true),
-      listing('other', 'cd'.repeat(32)),
-      listing('qwen3-0.6b', fingerprint),
-    ]),
-    'qwen3-0.6b',
-  );
-  assert.equal(
-    channelModel(fingerprint, [listing('other', 'cd'.repeat(32))]),
-    null,
+  assert.deepEqual(
+    channelModels(row({ models: ['gpt-oss-120b', 'qwen3-0.6b', 'gemma3'] })),
+    {
+      latest: 'gpt-oss-120b',
+      more: '+2',
+      names: 'gpt-oss-120b, qwen3-0.6b, gemma3',
+    },
   );
 });
 

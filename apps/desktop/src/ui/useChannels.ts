@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { sellerLabel, type AnnouncedModel } from '../catalog/model';
+import { sellerLabel } from '../catalog/model';
 import {
   CHANNEL_CLOSE_OUTCOME,
   type DesktopChannel,
@@ -9,7 +9,6 @@ import {
 import { CHANNEL_COPY, channelCloseMessage } from './channel-copy';
 import {
   CHANNEL_ROWS,
-  channelModel,
   channelNeedsAction,
   channelReturnsAtomic,
   channelView,
@@ -104,10 +103,7 @@ function useSellerFingerprints(rows: readonly DesktopChannel[]) {
   return fingerprints;
 }
 
-export function useChannelRows(
-  notify: (message: string) => void,
-  models: readonly AnnouncedModel[],
-) {
+export function useChannelRows(notify: (message: string) => void) {
   const channels = useChannels(notify);
   const shown = visibleChannels(channels.list?.channels ?? [], channels.now);
   const fingerprints = useSellerFingerprints(shown);
@@ -117,7 +113,6 @@ export function useChannelRows(
     return {
       channel,
       view: channelView(channel, channels.overlay, solLamports),
-      model: fingerprint ? channelModel(fingerprint, models) : null,
       seller: fingerprint ? sellerLabel(fingerprint) : '…',
     };
   });

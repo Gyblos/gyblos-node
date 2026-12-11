@@ -3133,3 +3133,6 @@ html .app.desktop-frame .pk-empty-line svg {
   align-items: center;
   gap: var(--space-2);
 }
+.desktop-frame .channel-model-more {
+  color: var(--muted);
+}

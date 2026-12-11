@@ -548,7 +548,6 @@ export function DesktopApp() {
                 navigate(UI_VIEW.CHAT);
               }}
               x402={x402}
-              models={announcements.snapshot.models}
               onChat={() => navigate(UI_VIEW.CHAT)}
               onSettings={() => navigate(UI_VIEW.SETTINGS)}
               onConnections={() => navigate(UI_VIEW.CONNECT)}
