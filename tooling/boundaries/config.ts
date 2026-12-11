@@ -36,6 +36,7 @@ export const BOUNDARY_LAYERS = {
   BUYER: 'buyer',
   CONFIG: 'config',
   RUNTIME: 'runtime',
+  WORKER: 'worker',
   APPS: 'apps',
   LAB: 'lab',
   VERIFICATION: 'verification',
@@ -69,6 +70,7 @@ export function layerOf(source: string): BoundaryLayer | null {
     name === BOUNDARY_LAYERS.PROTOCOL ||
     name === BOUNDARY_LAYERS.CONFIG ||
     name === BOUNDARY_LAYERS.RUNTIME ||
+    name === BOUNDARY_LAYERS.WORKER ||
     name === BOUNDARY_LAYERS.NODE ||
     name === BOUNDARY_LAYERS.BUYER
   )
@@ -92,6 +94,23 @@ function standaloneRules(name: string): IRegularForbiddenRuleType[] {
         path: `^(?:packages/(?!(?:${PAYMENT_ADAPTER}|${name})/)|apps/|lab/)`,
       },
       { path: own },
+    ),
+  ];
+}
+
+function workerRules(): IRegularForbiddenRuleType[] {
+  return [
+    rule(
+      'worker-is-independent',
+      { path: '^packages/worker/' },
+      {
+        path: '^(?:packages/(?!worker/)|apps/|lab/|tooling/|tests/)',
+      },
+    ),
+    rule(
+      'only-apps-import-the-worker',
+      { path: '^packages/(?!worker/)' },
+      { path: '^packages/worker/' },
     ),
   ];
 }
@@ -183,6 +202,7 @@ export function boundaryConfig(
           path: '^(?:packages/(?!(?:config|runtime)/)|apps/|lab/|tooling/)',
         },
       ),
+      ...workerRules(),
       rule(
         'adapters-do-not-import-composition',
         { path: adapterPath },
