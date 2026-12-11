@@ -164,6 +164,10 @@ void test('tasks are per account, whatever the case of its home; the pipe name i
       mode: 0o600,
     });
     assert.equal(await servicePipe(home), undefined);
+    for (const malformed of [secret, ` ${secret}`, `${secret} `]) {
+      await writeFile(join(home, 'service-pipe'), malformed);
+      assert.equal(await servicePipe(home), undefined);
+    }
   } finally {
     await rm(home, { recursive: true, force: true });
   }

@@ -15,7 +15,12 @@ const execFileAsync = promisify(execFile);
 
 // The task's state from PowerShell, whose ScheduledTask State names are the same in every Windows language.
 // The task name is a constant prefix and a hex digest, so it needs no quoting beyond single quotes.
-export async function windowsTaskRunning(task: string) {
+export type WindowsTaskState =
+  (typeof SERVICE.taskStates)[keyof typeof SERVICE.taskStates];
+
+export async function windowsTaskState(
+  task: string,
+): Promise<WindowsTaskState> {
   const separator = task.lastIndexOf('\\');
   const folder = task.slice(0, separator);
   const name = task.slice(separator + 1);
@@ -29,8 +34,22 @@ export async function windowsTaskRunning(task: string) {
     ],
     { windowsHide: true, encoding: 'utf8' },
   );
-  return stdout.trim() === 'Running';
+  return windowsTaskStateValue(stdout.trim());
 }
+
+export function windowsTaskStateValue(state: string): WindowsTaskState {
+  if (state === SERVICE.taskStates.running) return state;
+  if (state === SERVICE.taskStates.queued) return state;
+  if (state === SERVICE.taskStates.ready) return state;
+  if (state === SERVICE.taskStates.disabled) return state;
+  throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
+}
+
+const taskOccupied = (state: WindowsTaskState) =>
+  state === SERVICE.taskStates.running || state === SERVICE.taskStates.queued;
+
+const taskGone = (state: WindowsTaskState) =>
+  state === SERVICE.taskStates.ready || state === SERVICE.taskStates.disabled;
 
 interface StopLimits {
   waitMs: number;
@@ -57,23 +76,47 @@ const AGENT_STOP_LIMITS: StopLimits = {
   pollMs: SERVICE.taskStopPollMs,
 };
 
+type WindowsStopSystem = {
+  accountHome: string;
+  stopWindowsService: (
+    home: string,
+    options?: WindowsStopOptions,
+  ) => Promise<boolean>;
+  windowsTaskState: (task: string) => Promise<WindowsTaskState>;
+};
+
 export async function stopWindowsSupervisor(
-  system: {
-    accountHome: string;
-    stopWindowsService: (
-      home: string,
-      options?: WindowsStopOptions,
-    ) => Promise<boolean>;
-    windowsTaskRunning: (task: string) => Promise<boolean>;
-  },
+  system: WindowsStopSystem,
   home: string,
 ) {
   if (await system.stopWindowsService(home)) return true;
-  const running = await system
-    .windowsTaskRunning(taskName(system.accountHome))
-    .catch(() => false);
-  if (!running) return false;
+  const state = await system
+    .windowsTaskState(taskName(system.accountHome))
+    .catch(() => undefined);
+  if (state !== SERVICE.taskStates.running) return false;
   return system.stopWindowsService(home, { trustMissingLockPipe: true });
+}
+
+export async function windowsSupervisorStopped(
+  system: WindowsStopSystem,
+  home: string,
+) {
+  const stopped = await stopWindowsSupervisor(system, home).catch(() => false);
+  if (stopped) return true;
+  const state = await system
+    .windowsTaskState(taskName(system.accountHome))
+    .catch(() => undefined);
+  return state !== undefined && taskGone(state);
+}
+
+export async function stopWindowsForRemoval(
+  system: WindowsStopSystem,
+  home: string,
+  output: { stderr: (text: string) => void },
+) {
+  if (await windowsSupervisorStopped(system, home)) return;
+  output.stderr(`schtasks /End /TN "${taskName(system.accountHome)}"\n`);
+  throw new ServiceError(SERVICE_ERRORS.UNINSTALL_INCOMPLETE);
 }
 
 // Waits, within a bound, until the service no longer reports running.
@@ -91,11 +134,16 @@ export async function waitUntilStopped(
 }
 
 export const waitForTaskStop = (
-  system: { windowsTaskRunning: (task: string) => Promise<boolean> },
+  system: { windowsTaskState: (task: string) => Promise<WindowsTaskState> },
   task: string,
   limits: StopLimits = TASK_STOP_LIMITS,
   clock: Clock = REAL_CLOCK,
-) => waitUntilStopped(() => system.windowsTaskRunning(task), limits, clock);
+) =>
+  waitUntilStopped(
+    async () => taskOccupied(await system.windowsTaskState(task)),
+    limits,
+    clock,
+  );
 
 export const waitForAgentUnload = (
   system: { launchAgentLoaded: (target: string) => Promise<boolean> },

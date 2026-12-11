@@ -60,7 +60,10 @@ matching control client treats a close without that confirmation as a failed
 stop. The pre-lock migration attempt keeps close-only semantics because those
 supervisors cannot send the confirmation. Connections that have not completed a
 stop request are capped and expire quickly, and control connects, including
-transient-absence retries, remain inside the caller's stop deadline.
+transient-absence retries, remain inside the caller's stop deadline. Task
+Scheduler's queued and unknown states are not evidence that a service is gone;
+when a stop cannot be confirmed, uninstall fails closed instead of deleting a
+task whose seller may still run.
 
 After the pipe exists, its name can be enumerated locally; write access is the
 operating-system named-pipe DACL boundary. The platform default grants full

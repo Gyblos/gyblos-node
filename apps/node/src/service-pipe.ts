@@ -15,7 +15,7 @@ import {
 import { SERVICE } from './constants';
 import { pipeName } from './service-windows';
 
-const SECRET = new RegExp(`^[0-9a-f]{${SERVICE.pipeSecretBytes * 2}}$`);
+const SECRET = new RegExp(`^([0-9a-f]{${SERVICE.pipeSecretBytes * 2}})\\n$`);
 
 const serviceFiles = (home: string) =>
   homeLayout({ [HOME_ENVIRONMENT.product]: home }).files;
@@ -26,8 +26,7 @@ async function servicePipeSecret(home: string) {
       serviceFiles(home).servicePipe,
       SERVICE.pipeSecretBytes * 2 + 1,
     );
-    const secret = text?.trim();
-    return secret && SECRET.test(secret) ? secret : undefined;
+    return SECRET.exec(text ?? '')?.[1];
   } catch (error) {
     if (error instanceof PrivateFileError) return undefined;
     throw error;

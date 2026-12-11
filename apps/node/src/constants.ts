@@ -52,6 +52,12 @@ export const SERVICE = {
   // service.
   taskStopWaitMs: 30_000,
   taskStopPollMs: 500,
+  taskStates: {
+    running: 'Running',
+    queued: 'Queued',
+    ready: 'Ready',
+    disabled: 'Disabled',
+  },
   // How long one launchctl status probe may take before it is cut off.
   agentProbeMs: 5_000,
   description: 'Gyblos seller',
@@ -158,6 +164,7 @@ export const SERVICE_ERRORS = {
   ALREADY_INSTALLED: 'SERVICE_ALREADY_INSTALLED',
   NOT_INSTALLED: 'SERVICE_NOT_INSTALLED',
   RESTART_INCOMPLETE: 'SERVICE_RESTART_INCOMPLETE',
+  UNINSTALL_INCOMPLETE: 'SERVICE_UNINSTALL_INCOMPLETE',
   DOCTOR_NOT_READY: 'SERVICE_DOCTOR_NOT_READY',
   COMMAND_FAILED: 'SERVICE_COMMAND_FAILED',
   EPHEMERAL_INSTALL: 'SERVICE_EPHEMERAL_INSTALL',
