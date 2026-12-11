@@ -36,7 +36,7 @@ void test('a replacement opening proven never to land can be prepared again for 
     terms: { ...record.terms, expiresAt: record.terms.expiresAt + 1 },
     now: rig.options.now,
     observe: async () => assert.fail('An unfunded opening is not observed'),
-    totalBudgetAtomic: record.terms.depositAtomic,
+    pooled: true,
   });
   const renewed = await inspectBatchSession(paths);
   assert.equal(renewed?.terms.expiresAt, record.terms.expiresAt + 1);

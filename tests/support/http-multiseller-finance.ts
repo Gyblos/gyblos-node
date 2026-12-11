@@ -67,29 +67,6 @@ export function httpMultiLedger(payer: KeyPairSigner) {
       }),
   });
   return {
-    async single(): Promise<BuyerSessionBackend> {
-      const paths = batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
-      return {
-        ...(await backend(paths)),
-        renew: (
-          expectedChannelId,
-          terms,
-          totalBudgetAtomic,
-          switchSeller,
-          retire,
-        ) =>
-          renewBatchSession({
-            paths,
-            expectedChannelId,
-            terms,
-            totalBudgetAtomic,
-            switchSeller,
-            retire,
-            now: Date.now,
-            observe,
-          }),
-      };
-    },
     calls,
     settled,
     advanced,
@@ -174,10 +151,10 @@ export function httpMultiLedger(payer: KeyPairSigner) {
         payer: terms.buyer,
       };
     },
-    pool: async (_role: unknown, totalDepositAtomic: string) =>
+    pool: async (_role: unknown, totalDepositAtomic: string | undefined) =>
       openBatchBuyerPool({
         paths: batchPoolPathsIn(process.env),
-        totalDepositAtomic,
+        ...(totalDepositAtomic !== undefined && { totalDepositAtomic }),
         now: Date.now,
         backend,
       }),

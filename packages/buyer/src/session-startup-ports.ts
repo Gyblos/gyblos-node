@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
-import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
@@ -32,7 +31,6 @@ import {
   delegatedFreeResends,
   openDiscoveryRequest,
   selectAffordableAutoQuote,
-  selectConfiguredThenOpen,
 } from './quote-selection';
 import {
   fittingSelect,
@@ -45,7 +43,7 @@ import {
   type BuyerStartupOptions,
 } from './session-requirements';
 import * as retiring from './session-retirement';
-import { pinnedBusy, sessionRouter } from './session-routing';
+import { pinnedBusy } from './session-routing';
 import {
   channelSelector,
   prepareChosenSeller,
@@ -91,7 +89,6 @@ export function sessionSelection(
   getRequest: () => Context['prepared']['config']['request'],
   input: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[0],
   permission: Parameters<typeof reserveApiKey>[0],
-  router: ReturnType<typeof sessionRouter> | undefined,
   previousSeller: ReturnType<typeof makeManager>['previousSeller'],
   choice?: BuyerSellerChoice,
 ): BuyerRoutePorts<ChatResult>['select'] {
@@ -116,7 +113,7 @@ export function sessionSelection(
         buyer,
         relayOnly,
         onSellerFailure: options.onSellerFailure,
-        ...(router ? { onPinnedBusy: pinnedBusy } : {}),
+        onPinnedBusy: pinnedBusy,
       },
       excluded,
       current,
@@ -146,41 +143,13 @@ export function sessionSelection(
         return { ...winner, seller: chosen.seller };
       });
     }
-    if (router || route.pinnedNodeId)
-      return select(
-        prepared.config.discovery?.paidAuto
-          ? openDiscoveryRequest(policy, true)
-          : policy,
-        automaticPoolRoute(prepared.config, route),
-      );
-    return selectConfiguredThenOpen(prepared.config, policy, current, select);
+    return select(
+      prepared.config.discovery?.paidAuto
+        ? openDiscoveryRequest(policy, true)
+        : policy,
+      automaticPoolRoute(prepared.config, route),
+    );
   };
-}
-
-export function executeSingleRoute(
-  ports: BuyerRoutePorts<ChatResult>,
-  dependencies: Context['dependencies'],
-  unresolved: ReturnType<typeof makeManager>['unresolved'],
-  request: Context['prepared']['config']['request'],
-  pinnedNodeId: string | undefined,
-  signal: AbortSignal,
-) {
-  return executeBuyerQuote(
-    {
-      ...ports,
-      free: (winner, current) => ports.free(winner, current),
-      paid: (winner, current, progress) =>
-        ports.paid(winner, current, progress, progress),
-      enter: dependencies.enter ?? (() => () => {}),
-      unresolved,
-      select: (excluded, current) =>
-        ports.select(excluded, current, {
-          pinnedNodeId,
-          priceCeilings: request.priceCeilings,
-        }),
-    },
-    signal,
-  );
 }
 
 type PaidManager = Pick<

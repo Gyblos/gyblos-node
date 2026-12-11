@@ -1,13 +1,14 @@
 import { useState } from 'react';
 
+import { BillingBalance } from './BillingBalance';
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
+import { PaidModels } from './PaidModels';
 import { WalletOverview } from './PaymentMethods';
 import { TabBar, type Tab } from './PaymentTabs';
 import { SellerRecovery } from './SellerRecovery';
 import { SpendingHistory } from './SpendingHistory';
 import { SpendingLimits } from './SpendingLimits';
-import { SpendingOverview } from './SpendingOverview';
 import { PagePanel } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
 import type { X402View } from './useX402';
@@ -22,6 +23,7 @@ type Props = {
   onConnections(): void;
   onBackup(): void;
   onAddFunds(): void;
+  notify(message: string): void;
 };
 export function Payments(props: Props) {
   const [tab, setTab] = useState<Tab>('overview');
@@ -51,9 +53,16 @@ export function Payments(props: Props) {
         )}
         {tab === 'overview' && (
           <>
-            <SpendingOverview
+            <BillingBalance
               buyer={props.x402}
-              onLimits={() => setTab('limits')}
+              observation={observation}
+              notify={props.notify}
+              onAddFunds={props.onAddFunds}
+            />
+            <PaidModels
+              key={props.x402?.state.policy?.policyId}
+              buyer={props.x402}
+              notify={props.notify}
             />
             <section className="ui-section" aria-label="Payment methods">
               <div className="ui-section-title">

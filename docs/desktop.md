@@ -21,7 +21,7 @@ until then they are unsigned.
 | Models   | Searchable model list with a network check against the discovery index                           |
 | Plugins  | Web tools; unavailable services show as unavailable                                              |
 | API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
-| Usage    | Chat and agent usage history                                                                     |
+| Usage    | Chat and agent usage history; pick 24h, 7d, 30d or All                                           |
 | Billing  | Overview and wallet access, payment history and spending limits                                  |
 | Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 
@@ -181,21 +181,22 @@ Settings shows that reason, and a channel journal that cannot be read also
 refuses the change. The local buyer policy reports `automaticChannels: false`
 only when opening is off. With it off, the app has no confirmation step yet, so
 a paid request needing a channel stops until the switch is turned back on. A
-known short renewal or seller switch from an open channel still blocks before
-sending, because the buyer refuses those with a channel limit rather than a
-wallet shortfall.
+renewal that doesn't fit the continue limit, or a seller switch from an open
+channel, still blocks before sending, because the buyer refuses those with a
+channel limit rather than a wallet shortfall.
 
 The same section holds **When a channel runs out**, one choice of **Continue
 with the same seller** (default, with a **Continue limit** of 5 USDC that must
-cover one deposit), **Ask me** or **Stop: only use my current channel** (needs
-an open channel). The buyer utility process writes it with `set-when-exhausted`
-and the app reads it back with `channel-settings` after each managed connect;
-**Billing → Limits** shows it read-only. In Chat, an answer that continued on a
-new channel shows the deposit and the seller label. A never-sent refusal follows
-the current choice: Stop offers **Change setting**; Ask me offers **Open a
-channel**, whose dialog resends the question with a one-time replacement
-confirmation for the seller of the stored channel; the continue limit offers
-**Raise limit** or **Ask me**. These turns have no response details.
+cover one deposit and counts only live channels), **Ask me** or **Stop: only use
+my current channel** (needs an open channel). The buyer utility process writes
+it with `set-when-exhausted` and the app reads it back with `channel-settings`
+after each managed connect; **Billing → Limits** shows it read-only. In Chat, an
+answer that continued on a new channel shows the deposit and the seller label. A
+never-sent refusal follows the current choice: Stop offers **Change setting**;
+Ask me offers **Open a channel**, whose dialog resends the question with a
+one-time replacement confirmation for the seller of the stored channel; the
+continue limit offers **Raise limit** or **Ask me**. These turns have no
+response details.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
@@ -386,9 +387,9 @@ background polling.
   wallet's key, because the renderer has no clipboard permission. The same
   clearing path covers API key secrets. Both secret copies carry the system
   formats that keep them out of Clipboard History and Cloud Clipboard on
-  Windows, and the host clears the clipboard 30 seconds later and when the
-  reveal closes, only while it still holds the copied secret. Public address and
-  URL copies are ordinary clipboard writes.
+  Windows, and the host clears the clipboard 30 seconds later and, for a wallet
+  key, when the reveal closes, only while it still holds the copied secret.
+  Public address and URL copies are ordinary clipboard writes.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
@@ -635,8 +636,33 @@ pnpm desktop:package -- --target win32-x64
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
   which Electron's sandbox needs where unprivileged user namespaces are
   restricted (Ubuntu 24.04).
+- The packaged app is one ASAR archive; only the pinned Iroh native module
+  (`**/node_modules/@number0/**/*.node`) is unpacked beside it, because a native
+  module cannot be loaded from inside the archive. Its JavaScript loader and the
+  renderer, preload and workers stay inside the archive, where the integrity
+  fuse covers them.
+- Packaging flips Electron's fuses on the packaged binary, so it cannot run as
+  Node (`RunAsNode`, `EnableNodeOptionsEnvironmentVariable`,
+  `EnableNodeCliInspectArguments` off), loads only `app.asar`
+  (`OnlyLoadAppFromAsar`), validates that archive's embedded digest
+  (`EnableEmbeddedAsarIntegrityValidation`), and grants no extra `file:`
+  privileges to the renderer (`GrantFileProtocolExtraPrivileges` off). The
+  digest is written by the packager on macOS and Windows; Electron does not
+  enforce it on Linux.
 - The packaged executable accepts `--smoke` and needs no installed Node or
-  workspace links.
+  workspace links. In a packaged build any other switch, such as
+  `--remote-debugging-port`, `--inspect` or `--no-sandbox`, is refused with a
+  message naming it before a window opens. That includes Chromium's
+  single-hyphen spellings, and on Windows its `/switch` form; whitespace around
+  an argument is trimmed the way Chromium trims it. The one exception is the
+  macOS process serial (`-psn_0_12345`) Finder passes when it opens the app from
+  the bundle; it is not a Chromium switch and refusing it would break that
+  launch. Run from a checkout (`pnpm desktop:start`) the app still passes
+  switches through for development. A local user who can start the binary with
+  arguments is already the same user, so this is defence in depth, not a
+  privilege boundary. A Linux launch that needs Electron's sandbox disabled
+  should install the `.deb`, which makes `chrome-sandbox` setuid root, rather
+  than pass `--no-sandbox`.
 
 `.github/workflows/desktop-packages.yml` runs by hand, on pull requests that
 change `apps/desktop/scripts/` or the workflow, and from

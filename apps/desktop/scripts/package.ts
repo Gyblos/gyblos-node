@@ -25,6 +25,7 @@ import {
   appName,
   chosenTarget,
   packagedApp,
+  packagedBinary,
   packagedImage,
 } from './package-target';
 
@@ -110,11 +111,13 @@ async function packageApp() {
     ...(target.platform !== 'linux'
       ? { icon: resolve('resources/gyblos') }
       : {}),
-    asar: false,
+    asar: { unpack: '**/node_modules/@number0/**/*.node' },
     overwrite: true,
     prune: false,
   });
   if (!packaged) throw new Error('Electron packager produced no package.');
+  const { applyDesktopFuses } = await import('./fuses');
+  await applyDesktopFuses(packagedBinary(packaged, target));
   return packaged;
 }
 

@@ -32,7 +32,7 @@ void test(
         output += text;
       },
     });
-    assert.match(output, /Total deposit authority: 200000/);
+    assert.match(output, /close all seller channels/);
     assert.match(output, /Approved this question/);
     await host.restartBuyer();
     questions = 0;
@@ -111,7 +111,7 @@ void test(
       startBuyer({
         port: 0,
         meter: async () => assert.fail('must not load financial meter'),
-        batch: async () => assert.fail('must not construct financial backend'),
+        pool: async () => assert.fail('must not construct financial backend'),
       }),
       { code: NODE_ERROR_CODES.BUYER_RUNTIME_UNAVAILABLE },
     );

@@ -14,13 +14,13 @@ import { bounded } from './buyer-operation';
 import type { Current, State } from './buyer-session';
 
 export function checkFundedChannel(
-  id: string | undefined,
+  stop: boolean,
   stored: BatchStoredSession | undefined,
   quote: SignedOfferV2 | undefined,
 ) {
   if (
-    !id ||
-    (stored?.snapshot.channelId === id &&
+    !stop ||
+    (stored?.snapshot.channelId &&
       !stored.notCreated &&
       !stored.openingReturned)
   )

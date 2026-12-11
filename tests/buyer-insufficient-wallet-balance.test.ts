@@ -206,7 +206,6 @@ void test('pool mode: a short wallet refuses the fresh seller channel before PRE
     ...fixture.options,
     policy: {
       depositAtomic: '10000',
-      totalDepositAtomic: '20000',
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,
     },

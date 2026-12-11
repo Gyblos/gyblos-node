@@ -127,7 +127,6 @@ void test('invalid history cannot construct the shared financial pool', async (t
     ...f.wire,
     policy: {
       depositAtomic: '10000',
-      totalDepositAtomic: '20000',
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,
     },

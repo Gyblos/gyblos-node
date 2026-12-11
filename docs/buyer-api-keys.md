@@ -34,16 +34,21 @@ its deadline waiting for an execution slot returns HTTP 504 with
    **Name** and a **Limit for this key** in the displayed asset. A limit of `0`
    allows free models only.
 4. Choose **Create API key**.
-5. Copy the **API key** and the **Base URL** shown for the key.
+5. In the **API key created** dialog, choose **Copy API key**. This is the only
+   time the full key is copied.
 
-The app can copy a new key only during the session that created it. A key's
-limit has no automatic reset and cannot be raised later; create a new key for
-more spending. A buyer holds at most 32 keys. A key whose limit is `0` shows
-**Free only**. The key field reveals the secret only while the user asks for it
-(**Show API key**); hiding it, selecting another key or revoking it clears the
-visible value. The secret never enters status replies, a tool's settings file or
-chat history, and after a restart the app cannot display it again. Connecting a
-coding agent stores it only in that tool's private key file (below).
+The **API keys** table lists each key with its name, a masked preview
+(`gyb_••••abcd`, the last four characters of the secret), its state, usage
+against its limit and two actions: **Connect a tool** (link icon) and **Manage**
+(gear icon). **Manage** opens the key's limit and **Revoke key**. A key's limit
+has no automatic reset and cannot be raised later; create a new key for more
+spending. A buyer holds at most 32 keys. A key whose limit is `0` shows **Free
+only**. The app never shows the full key again. The full key can be copied only
+while the create dialog is open and within 10 minutes after creation. After a
+restart it cannot be copied. A key created by an earlier version shows
+`gyb_••••` with no characters after it. The secret never enters status replies,
+a tool's settings file or chat history. Connecting a coding agent stores it only
+in that tool's private key file (below).
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -72,11 +77,12 @@ its limit.
 
 ## Connect a coding agent
 
-1. In **API keys**, choose the tool under **Connect a coding tool** (or
-   **Connect a tool** in an active key's **Details**, which selects that key).
+1. In **API keys**, choose the tool under **Connect a tool** (or **Connect a
+   tool** in the dialog that a key's gear button opens, which selects that key).
 2. Pick the key under **Choose an API key**.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect
-   Claude Code**. **Other tools** keeps the copy key and Base URL flow.
+   Claude Code**. **Other tools** creates a key, copies it once in the **API key
+   created** dialog, and then copies the Base URL.
 
 The app reads `GET /v1/models` from the same local buyer and configures every
 model it serves, with its output limit. That list is the buyer's configured
@@ -142,7 +148,7 @@ limits.
 
 ## Automatic seller selection from a checkout
 
-The desktop app sets Auto in **Billing → Limits → Manage chat budget**. From a
+The desktop app sets Auto in **Billing → Overview → Paid models**. From a
 checkout, `pnpm buyer:auto` sets the same buyer policy. Use the same
 `GYBLOS_HOME` as the buyer that serves your coding tool, give the maximum input
 and output prices in USDC per million tokens, then restart the buyer:
@@ -152,13 +158,14 @@ pnpm buyer:auto 0.052 0.208
 ```
 
 The buyer needs open discovery with no pinned or configured seller, a channel
-policy and a positive per-response limit. Under the default single-channel
-policy, an owner request can switch sellers under this policy within the
-remaining deposit authority. With single-channel renewal enabled by the owner, a
-delegated request can replace an exhausted healthy channel with the same seller,
-subject to the operator's total and per-deposit limits and the key's remaining
-allowance. Other replacements require owner review. `pnpm buyer:auto off`
-returns Auto to free offers only; restart the buyer afterwards.
+policy and a positive per-response limit. An owner request can open a channel
+with another seller within the wallet balance, the continue limit and
+`max_channels`. With continuation enabled by the owner, a delegated request can
+replace an exhausted healthy channel with the same seller, subject to the
+continue limit (live channels only), the full per-channel deposit and the key's
+remaining allowance. Other replacements require owner review.
+`pnpm buyer:auto off` returns Auto to free offers only; restart the buyer
+afterwards.
 
 ## Errors a client sees
 
@@ -231,11 +238,13 @@ has its own budget and does not consume a delegated key.
 
 ## Persistence and interruption
 
-The buyer saves only a digest of each delegated key, with content-free counters
-and unresolved request bindings, in an owner-only permission ledger. The ledger
-has a single-process lock and durable writes. It stores no prompts, responses or
-signed payments. After a restart, keys keep their limits and usage, and a
-configured client keeps working with the same key.
+The buyer saves only a digest of each delegated key and its last four characters
+as a display hint, with content-free counters and unresolved request bindings,
+in an owner-only permission ledger. Ledgers written by an earlier version still
+open; their keys show no hint. The ledger has a single-process lock and durable
+writes. It stores no prompts, responses or signed payments. After a restart,
+keys keep their limits and usage, and a configured client keeps working with the
+same key.
 
 A cancellation proven to precede financial preparation and dispatch releases its
 own reservation. An interrupted paid reservation, a failed write or an

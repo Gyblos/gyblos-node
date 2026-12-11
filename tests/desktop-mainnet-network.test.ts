@@ -38,7 +38,6 @@ import {
   x402Explorer,
   x402Policy,
   x402PolicyExplorer,
-  x402StatAmount,
 } from '@gyblos/desktop/x402-model';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -278,7 +277,6 @@ void test('mainnet USDC policies are accepted and shown in USDC, other mainnet m
   assert.equal(x402Policy(mainnetPolicy()).network, MAINNET);
   assert.throws(() => x402Policy({ ...mainnetPolicy(), mint: DEVNET_USDC }));
   assert.equal(x402Amount('1500000', { mint: MAINNET_USDC }), '1.500000');
-  assert.equal(x402StatAmount('1500000', { mint: MAINNET_USDC }), '1.5 USDC');
   assert.equal(
     usdcApiAmount('1500000', { network: MAINNET, mint: MAINNET_USDC, payer }),
     '1.5 USDC',

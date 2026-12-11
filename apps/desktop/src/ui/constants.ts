@@ -317,7 +317,6 @@ export const MODAL_ORIGIN = {
 export type ModalOrigin = (typeof MODAL_ORIGIN)[keyof typeof MODAL_ORIGIN];
 
 export const USAGE_CALENDAR = {
-  halfYearMonths: 6,
   weekDays: 7,
   dayMs: 86400000,
   percentScale: 100,
@@ -354,4 +353,17 @@ export const ONBOARDING_STAGE = {
   RESTORED: 'restored',
   UNAVAILABLE: 'unavailable',
   OPEN: 'open',
+} as const;
+
+export const PAID_MODELS_STATUS = {
+  UNAVAILABLE: 'unavailable',
+  EXTERNAL: 'external',
+  NO_DISCOVERY: 'no-discovery',
+  SESSION: 'session',
+  EDITABLE: 'editable',
+} as const;
+export const PAID_MODELS_DEFAULT = {
+  PER_ANSWER: '0.01',
+  INPUT: '0.50',
+  OUTPUT: '2.00',
 } as const;

@@ -17,17 +17,32 @@ export interface BatchPoolEntry {
 }
 export interface BatchPoolOptions {
   paths: BatchPoolPaths;
-  totalDepositAtomic: string;
+  totalDepositAtomic?: string;
   now: () => number;
+  fund?(terms: PaymentSessionTerms, inFlightAtomic: string): Promise<void>;
   backend(paths: BatchPaths): Promise<ReturnType<typeof openBatchBuyerBackend>>;
 }
 export interface BatchBuyerPool {
   list(): Promise<BatchPoolEntry[]>;
   allocate(terms: PaymentSessionTerms): Promise<BatchPoolEntry>;
+  renew(
+    nodeId: string,
+    expectedChannelId: string,
+    terms: PaymentSessionTerms,
+    retire: boolean,
+  ): Promise<void>;
+  admitRenewal(
+    nodeId: string,
+    terms: PaymentSessionTerms,
+    retire: boolean,
+  ): Promise<void>;
   begin(nodeId: string, requestId: string): Promise<void>;
   resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;
   backend(nodeId: string): Promise<ReturnType<typeof openBatchBuyerBackend>>;
-  budget(): Promise<{ committedAtomic: string; availableAtomic: string }>;
+  budget(): Promise<{
+    committedAtomic: string;
+    availableAtomic: string | null;
+  }>;
   availableBalance?(
     terms: PaymentSessionTerms,
     signal: AbortSignal,

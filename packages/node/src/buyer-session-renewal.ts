@@ -37,11 +37,9 @@ import { checkWalletBalance } from './buyer-wallet-check';
 import { getBackend } from './session-backend';
 import {
   newSessionTerms,
+  opensNoChannel,
   replacementConfigured,
   replacementNeedsConsent,
-  replacementSpendingAuthority,
-  replacementTerms,
-  sellerSwitchPolicy,
 } from './session-policy';
 
 function retiredChannel<Remote extends BatchDestination>(
@@ -147,7 +145,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (!known && snapshot.channelId)
     await options.checkReusableChannel?.(quote, signal);
   const retired = known || retiredChannel(options, opened);
-  if (options.policy.fundedChannelId)
+  if (opensNoChannel(options.policy))
     throw new UnsentSellerChoiceError(
       SESSION_CODES.REPLACEMENT_REQUIRED,
       quote.offer.nodeId,
@@ -176,14 +174,10 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (!stored || stored.pending) return sessionFail(SESSION_CODES.UNVERIFIED);
   if (stored.renewalLimitReached)
     throw new UnsentChannelLimitError(quote.offer.nodeId);
-  const replacement = replacementTerms(
-    sellerSwitchPolicy(options.policy, switching),
-    options.now,
-    quote,
-    stored.priorSpentAtomic,
-  );
+  const replacement = () =>
+    newSessionTerms(quote, options.policy, options.now());
   if (snapshot.state !== SESSION_STATES.CLOSED || stored.settledPartial) {
-    const expected = replacement(snapshot.cumulativeAtomic);
+    const expected = replacement();
     if (switching || replacementConfigured(options.policy))
       await checkWallet(state, opened, expected, signal, retired, switching);
   }
@@ -194,17 +188,14 @@ export async function prepareRenewal<Remote extends BatchDestination>(
         switching,
       }),
     );
-  const settlement = retired
-    ? { chargedAtomic: snapshot.cumulativeAtomic }
-    : await settlePrevious(snapshot, opened, signal, start);
-  const terms = replacement(settlement?.chargedAtomic ?? '0');
+  if (!retired) await settlePrevious(snapshot, opened, signal, start);
+  const terms = replacement();
   signal.throwIfAborted();
   await disconnectChannel(opened);
   return {
     channelId: snapshot.channelId,
     terms,
     retired,
-    spentAtomic: settlement?.chargedAtomic ?? '0',
     verify: () => verify(terms),
   };
 }
@@ -338,6 +329,7 @@ async function checkWallet<Remote extends BatchDestination>(
       : BigInt(previous.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))
     throw new UnsentChannelLimitError(next.sellerNodeId);
+  if (!unknownAllowed) await backend?.admitRenewal?.(next, retired);
 }
 
 export async function replaceReturned<Remote extends BatchDestination>(
@@ -350,12 +342,7 @@ export async function replaceReturned<Remote extends BatchDestination>(
   retry: () => Promise<Current<Remote>>,
 ): Promise<Current<Remote>> {
   const options = state.options;
-  const replacement = replacementTerms(
-    options.policy,
-    options.now,
-    quote,
-    stored.priorSpentAtomic,
-  )('0');
+  const replacement = newSessionTerms(quote, options.policy, options.now());
   if (
     replacementNeedsConsent(options.policy) &&
     (stored.openingReturned === true ||
@@ -378,18 +365,7 @@ export async function replaceReturned<Remote extends BatchDestination>(
     );
   const renew = backend.renew?.bind(backend);
   if (!renew) return sessionFail(SESSION_CODES.CLOSED);
-  await start(() =>
-    renew(
-      stored.snapshot.channelId,
-      replacement,
-      replacementSpendingAuthority(
-        options.policy,
-        stored.priorSpentAtomic ?? '0',
-        '0',
-      ),
-      switching,
-    ),
-  );
+  await start(() => renew(stored.snapshot.channelId, replacement, switching));
   const renewed = await options.inspect();
   if (!renewed || renewed.notCreated || renewed.openingReturned)
     return sessionFail(SESSION_CODES.UNVERIFIED);

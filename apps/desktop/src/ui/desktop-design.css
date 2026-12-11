@@ -1792,14 +1792,10 @@ html .app.desktop-frame {
 }
 html .app.desktop-frame > .ui-window-chrome {
   border-bottom: 0;
-  background: linear-gradient(
-    to right,
-    var(--pk-rail) 0,
-    var(--pk-rail) var(--navigation-rail-width),
-    var(--line) var(--navigation-rail-width),
-    var(--line) calc(var(--navigation-rail-width) + 1px),
-    var(--pk-side) calc(var(--navigation-rail-width) + 1px)
-  );
+  background: var(--pk-rail);
+}
+html .app.desktop-frame .preview-conversation-panel {
+  --seller-menu-width: 200px;
 }
 html .app.desktop-frame > .app-body {
   overflow: hidden;
@@ -2675,9 +2671,37 @@ html
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.desktop-frame .preview-chat-row:is(:hover, :focus-within) .preview-chat-pin,
-html .app.desktop-frame .preview-chat-pin[aria-pressed='true'] {
+html .app.desktop-frame .preview-chat-more {
+  position: absolute;
+  right: 4px;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  opacity: 0;
+}
+html
+  .app.desktop-frame
+  .preview-chat-row:is(:hover, :focus-within)
+  .preview-chat-more,
+html .app.desktop-frame .preview-chat-more[aria-expanded='true'] {
   opacity: 1;
+}
+html .app.desktop-frame .preview-chat-pinned {
+  position: absolute;
+  right: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+html
+  .app.desktop-frame
+  .preview-chat-row:is(:hover, :focus-within)
+  .preview-chat-pinned,
+html
+  .app.desktop-frame
+  .preview-chat-row:has([aria-expanded='true'])
+  .preview-chat-pinned {
+  opacity: 0;
 }
 .desktop-frame .preview-chat-state {
   flex: none;

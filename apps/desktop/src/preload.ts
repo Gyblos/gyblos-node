@@ -34,11 +34,7 @@ import { parseStartupProgress } from './startup-progress';
 import { ONBOARDING } from './ui/constants';
 import { onboardingMarker } from './ui/onboarding-state';
 import type { DesktopUpdateAction } from './update-install';
-import {
-  parseUsdcApiSecret,
-  parseUsdcApiState,
-  USDC_API,
-} from './usdc-api-model';
+import { parseUsdcApiState, USDC_API } from './usdc-api-model';
 import { parseDesktopVersion } from './version-model';
 import {
   BACKUP_FLOW,
@@ -97,10 +93,6 @@ contextBridge.exposeInMainWorld('desktopConversations', {
 contextBridge.exposeInMainWorld('desktopUsdcApiKeys', {
   run: async (request: unknown) =>
     parseUsdcApiState(await ipcRenderer.invoke(USDC_API.CHANNEL, request)),
-  reveal: async (request: unknown) =>
-    parseUsdcApiSecret(
-      await ipcRenderer.invoke(USDC_API.REVEAL_CHANNEL, request),
-    ),
 });
 contextBridge.exposeInMainWorld('desktopSecrets', {
   releaseClipboard: async () => {

@@ -8,7 +8,6 @@ import {
 } from 'react';
 
 import { CHAT_STORAGE_STATE } from '../constants';
-import type { ReplacementTerms } from '../funding/model';
 import { buyerBalanceStatus } from '../x402-model';
 import type { ChatController } from './chat-controller';
 import type { ReasoningSelection } from './chat-reasoning';
@@ -59,7 +58,6 @@ type Props = {
   models: readonly ModelOption[];
   onSelectModel: (id: string) => void;
   confirmedPolicy?: string;
-  replacement?: ReplacementTerms;
   onDefaultModel?: () => void;
   autoModels?: readonly string[];
   onAutoModel?: (name: string) => void;
@@ -84,7 +82,6 @@ export function Chat({
   models,
   onSelectModel,
   confirmedPolicy,
-  replacement,
   onDefaultModel,
   autoModels,
   onAutoModel,
@@ -125,7 +122,6 @@ export function Chat({
     model,
     models,
     confirmedPolicy,
-    replacement,
     funding,
     loading,
     reasoning,
@@ -161,7 +157,6 @@ export function Chat({
     activeId,
     connectedTools,
     confirmedPolicy,
-    replacement,
     verify,
     onAuthorize,
     scroll,

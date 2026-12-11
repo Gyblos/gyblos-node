@@ -82,14 +82,14 @@ void test('shared manager routes A to B to A across restart with two deposits an
   await buyer.close();
   const recovered = await options.pool();
   assert.deepEqual(await recovered.budget(), {
-    committedAtomic: '120',
-    availableAtomic: '19880',
+    committedAtomic: '0',
+    availableAtomic: '20000',
   });
   await recovered.dispose();
   const repeated = await options.pool();
   assert.deepEqual(await repeated.budget(), {
-    committedAtomic: '120',
-    availableAtomic: '19880',
+    committedAtomic: '0',
+    availableAtomic: '20000',
   });
   await repeated.dispose();
 });

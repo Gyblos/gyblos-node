@@ -19,6 +19,7 @@ type Props = {
   navigate: (view: View) => void;
   onNewChat: () => void;
   onOpenChat: (id: string) => void;
+  notify: (message: string) => void;
 };
 
 function NavigationItem({
@@ -61,6 +62,7 @@ function ConversationList({
   collapsed,
   onNewChat,
   navigate,
+  notify,
 }: Pick<
   Props,
   | 'chat'
@@ -70,6 +72,7 @@ function ConversationList({
   | 'collapsed'
   | 'onNewChat'
   | 'navigate'
+  | 'notify'
 >) {
   const loading = storageState === CHAT_STORAGE_STATE.LOADING;
   return (
@@ -99,6 +102,7 @@ function ConversationList({
         chatVisible={view === UI_VIEW.CHAT}
         loading={loading}
         open={onOpenChat}
+        notify={notify}
       />
     </section>
   );

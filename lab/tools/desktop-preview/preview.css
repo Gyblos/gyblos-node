@@ -489,38 +489,6 @@ html .app.desktop-frame .preview-strategy button:disabled {
   cursor: default;
   opacity: 0.7;
 }
-html .app.desktop-frame .preview-chat-more {
-  position: absolute;
-  right: 4px;
-  width: 22px;
-  min-width: 22px;
-  height: 22px;
-  min-height: 22px;
-  opacity: 0;
-}
-html
-  .app.desktop-frame
-  .preview-chat-row:is(:hover, :focus-within)
-  .preview-chat-more,
-html .app.desktop-frame .preview-chat-more[aria-expanded='true'] {
-  opacity: 1;
-}
-html .app.desktop-frame .preview-chat-pinned {
-  position: absolute;
-  right: 10px;
-  color: var(--muted);
-  pointer-events: none;
-}
-html
-  .app.desktop-frame
-  .preview-chat-row:is(:hover, :focus-within)
-  .preview-chat-pinned,
-html
-  .app.desktop-frame
-  .preview-chat-row:has([aria-expanded='true'])
-  .preview-chat-pinned {
-  opacity: 0;
-}
 html[data-density='compact'] .app.desktop-frame .pk-section-icon {
   flex: none;
   color: var(--muted);
@@ -587,18 +555,6 @@ html .app.desktop-frame .pk-toast svg {
     translate: 0 6px;
   }
 }
-html .app.desktop-frame .pk-chips.pk-chips-segmented {
-  flex-wrap: nowrap;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--panel);
-}
-html .app.desktop-frame .pk-chips.pk-chips-segmented button {
-  height: 24px;
-  border-radius: calc(var(--radius-control) - 3px);
-}
 @media (prefers-reduced-motion: reduce) {
   html .app.desktop-frame :is(.pk-toast, .pk-skeleton-rows i) {
     animation: none;
@@ -660,12 +616,6 @@ html
   tr
   > :nth-child(4) {
   text-align: right;
-}
-html .app.desktop-frame .preview-conversation-panel {
-  --seller-menu-width: 200px;
-}
-html .app.desktop-frame.desktop-frame > .ui-window-chrome {
-  background: var(--pk-rail);
 }
 html .app.desktop-frame .preview-chat-panel {
   border-block-start: 1px solid var(--line);

@@ -81,16 +81,14 @@ void test('desktop repairs an undersized deposit after confirmation and keeps in
   const session: Record<string, unknown> = {
     ...table(policy.session),
     depositAtomic: '1',
-    totalDepositAtomic: '2000000',
+    maxChannels: 3,
   };
-  delete session.renewalBudgetAtomic;
-  delete session.whenExhausted;
   await writeBuyerConfigRaw(f.path, { ...policy, session });
   await prepareDesktopBuyer(options, '20000');
   assert.deepEqual(table((await read(f.path)).session), {
+    ...table(policy.session),
     depositAtomic: BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
-    lifetimeMs: BUYER_SESSION_DEFAULT_POLICY.lifetimeMs,
-    totalDepositAtomic: '2000000',
+    maxChannels: 3,
   });
   const corrupt = { ...policy, session };
   session.lifetimeMs = 'corrupt';

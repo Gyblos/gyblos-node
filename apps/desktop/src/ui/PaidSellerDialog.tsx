@@ -13,7 +13,6 @@ import {
   depositShortfall,
   fundingAmount,
   sellerResponseLimit,
-  type ReplacementTerms,
 } from '../funding/model';
 import { paidSellerLimitNotice, X402_ACTION } from '../x402-model';
 import { AmountField } from './AmountField';
@@ -92,11 +91,7 @@ function useSellerConfirmation(props: TermsProps) {
           'The channel terms were updated. Review them and confirm the seller.',
         );
       else if (notice) setError(notice);
-      else
-        confirm(result.policy.policyId, {
-          switchingAtomic: props.switching,
-          replacementAtomic: props.replacement,
-        });
+      else confirm(result.policy.policyId);
     } finally {
       setSaving(false);
     }
@@ -107,7 +102,7 @@ interface SellerDialogProps {
   model: CatalogModel;
   buyer: X402View;
   close(): void;
-  confirm(policyId: string, consent?: ReplacementTerms): void;
+  confirm(policyId: string): void;
 }
 export function PaidSellerDialog(
   props: SellerDialogProps & { addFunds(): void },
@@ -134,22 +129,16 @@ export function PaidSellerDialog(
       />
     );
   const remaining = funding?.channelRemainingAtomic;
-  if (
-    funding?.poolLimited ||
-    (funding?.replacementAtomic != null &&
-      BigInt(funding.replacementAtomic) <
-        BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic))
-  )
+  if (funding?.poolLimited)
     return (
       <MinimumDepositNotice
         close={props.close}
-        deposit={funding?.poolLimited ? policy.depositAtomic : undefined}
+        deposit={policy.depositAtomic}
       />
     );
   if (remaining === '0' && !funding?.renewalDepositAtomic)
     return <UsedChannelNotice close={props.close} refresh={refresh} />;
-  const hasEscrow =
-    (remaining != null && BigInt(remaining) > 0n) || !!funding?.switchingAtomic;
+  const hasEscrow = remaining != null && BigInt(remaining) > 0n;
   const balance = funding?.balanceAtomic;
   if (!hasEscrow && (loading || balance == null))
     return (
@@ -161,7 +150,6 @@ export function PaidSellerDialog(
     );
   const deposit =
     funding?.renewalDepositAtomic ??
-    funding?.replacementAtomic ??
     policy.depositAtomic ??
     BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
   const missing = balance == null ? null : depositShortfall(balance, deposit);
@@ -183,16 +171,12 @@ export function PaidSellerDialog(
     <SellerTerms
       {...props}
       remaining={remaining ?? undefined}
-      switching={funding?.switchingAtomic}
-      replacement={funding?.replacementAtomic}
       availableMaximum={sellerResponseLimit(funding, deposit)}
     />
   );
 }
 type TermsProps = SellerDialogProps & {
   remaining?: string;
-  switching?: string;
-  replacement?: string;
   availableMaximum?: string;
 };
 function SellerTerms(props: TermsProps) {
@@ -201,9 +185,7 @@ function SellerTerms(props: TermsProps) {
     useSellerConfirmation(props);
   const { policy } = buyer.state;
   const deposit =
-    props.replacement ??
-    policy?.depositAtomic ??
-    BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
+    policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
   const minutes =
     (policy?.lifetimeMs ?? BUYER_SESSION_DEFAULT_POLICY.lifetimeMs) /
     MILLISECONDS_PER_MINUTE;
@@ -225,7 +207,6 @@ function SellerTerms(props: TermsProps) {
           verified={!!policy}
           model={model}
           remaining={props.remaining}
-          switching={props.switching}
         />
         <SellerMaximum
           value={maximum}
@@ -238,7 +219,6 @@ function SellerTerms(props: TermsProps) {
         />
         {policy ? (
           <ChannelTerms
-            switching={props.switching}
             remaining={props.remaining}
             deposit={deposit}
             minutes={minutes}
@@ -316,22 +296,15 @@ function parseMaximum(value: string) {
   }
 }
 function ChannelTerms({
-  switching,
   remaining,
   deposit,
   minutes,
 }: {
-  switching?: string;
   remaining?: string;
   deposit: string;
   minutes: number;
 }) {
-  return switching ? (
-    <p className="ui-help-text">
-      Sending your first message will close the previous seller’s channel and
-      open this one with up to {fundingAmount(switching)} from the refund.
-    </p>
-  ) : remaining ? (
+  return remaining ? (
     <p className="ui-help-text">
       Your existing channel has {fundingAmount(remaining)} available. If it
       needs replacing before your message, the new deposit can be up to{' '}

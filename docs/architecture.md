@@ -146,6 +146,19 @@ workers, and non-code asset dependency graphs. The checker skips private and
 generated paths, and fails on any violation or analysis error. `--json` prints a
 structured report; `pnpm tooling:test` tests the checker and the lint rules.
 
+`pnpm reachability` reports the opposite direction: every module under `apps/`
+and `packages/` that no product entrypoint reaches. Entrypoints are the seller
+daemon and `gyblos` CLI, the buyer and desktop executables, the Workers, the
+Next application directories, framework `*.config.ts` files, and the app script
+directories plus any local script under `apps/` that a root or `apps/*`
+`package.json` command names; a declared entrypoint that does not exist fails
+the report (exit 1) instead of silently orphaning its imports. Each unreachable
+module is listed with its byte size, the non-product roots that do reach it
+(`tests`, `lab`, `tooling`) or `no root` when nothing imports it, and the number
+of test files that reach it. It is a report, not a gate: whenever the analysis
+completes its findings never change the exit status, and it is not part of
+`pnpm check`.
+
 ### Where `@gyblos/*` comes from
 
 Every `@gyblos/*` package is a private package in this repository. A dependency
@@ -179,12 +192,15 @@ A request flows like this:
 2. It asks candidates for signed quotes over the control channel and picks one
    ([Seller selection](#seller-selection)). A zero-price quote takes the free
    channel; a paid quote uses a reusable payment session.
-3. The seller admits the request, generates within the permit and measures what
+3. Before a request leaves, the buyer replaces the local home folder, the user
+   name inside paths and an identifying host name with generic ones, and
+   restores them in the answer and its tool calls for the local client.
+4. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
-4. The buyer recounts usage for models with a pinned tokenizer. For other models
+5. The buyer recounts usage for models with a pinned tokenizer. For other models
    it checks the provider's declared usage against byte-based bounds before
    approving a charge.
-5. Both sides write signed receipts locally; release builds upload them to the
+6. Both sides write signed receipts locally; release builds upload them to the
    metrics collector ([receipts.md](receipts.md)).
 
 ## Seller execution policies

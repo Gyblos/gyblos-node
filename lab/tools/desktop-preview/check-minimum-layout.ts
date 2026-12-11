@@ -1,7 +1,6 @@
 export async function checkMinimumLayout() {
   const maxAttempts = 100;
   const pollMs = 50;
-  const keyNameLength = 60;
 
   function liveElement(selector: string) {
     return Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
@@ -107,17 +106,10 @@ export async function checkMinimumLayout() {
   await visible('.preview-setting-control > button:last-child');
   for (const control of Array.from(controls.querySelectorAll('input,button')))
     fits(control, controls.closest('section'));
-  const row = await visible('section[aria-label="API key limits"] tbody tr');
-  const name = row.querySelector('th');
-  if (!name) throw new Error('Missing key name');
-  name.textContent = '界'.repeat(keyNameLength);
+  const keys = await visible('section[aria-label="API key limits"]');
   await document.fonts.ready;
-  const region = row.closest('.preview-simple-table-region');
-  if (!region) throw new Error('Missing key region');
-  fits(name, region);
-  fits(row.querySelector('.preview-tabular'), region);
-  fits(row.querySelector('button'), region);
-  if (region.scrollWidth > region.clientWidth + 1)
+  fits(keys.querySelector('button'), keys);
+  if (keys.scrollWidth > keys.clientWidth + 1)
     throw new Error('Key row overflow');
   if (document.documentElement.scrollWidth > innerWidth)
     throw new Error('Document overflow');
@@ -164,9 +156,17 @@ export async function checkMinimumLayout() {
           )
             throw new Error('Overlapping cells');
   }
-  await iconOnly('Manage keys');
   (await visible('#preview-tab-overview')).click();
-  await iconOnly('Spending limits');
+  const balanceCards = await visible('section[aria-label="Balance"]');
+  for (const control of Array.from(balanceCards.querySelectorAll('button')))
+    fits(control, balanceCards);
+  const paid = await visible('section[aria-label="Paid models"]');
+  await document.fonts.ready;
+  fits(paid.querySelector('[role="switch"]'), paid);
+  for (const control of Array.from(paid.querySelectorAll('input,button')))
+    fits(control, paid);
+  if (document.documentElement.scrollWidth > innerWidth)
+    throw new Error('Document overflow');
   const rows = Array.from(document.querySelectorAll('.preview-method-copy'));
   const copies = rows
     .filter((copy) => !copy.closest('[inert]'))

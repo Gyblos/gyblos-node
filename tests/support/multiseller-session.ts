@@ -10,7 +10,13 @@ import {
   inspectBatchPool,
   inspectBatchSession,
   openBatchBuyerPool,
+  renewBatchSession,
+  type BatchPoolOptions,
 } from '@gyblos/payments-upto/batch-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 
 import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
@@ -21,8 +27,9 @@ export async function multisellerSession(
     buyerNodeId: '12'.repeat(32),
     sellers: ['34'.repeat(32), '56'.repeat(32)],
   },
-  totalDepositAtomic = '20000',
+  totalDepositAtomic: string | null = '20000',
   depositAtomic = '10000',
+  fund?: BatchPoolOptions['fund'],
 ) {
   const a = await sessionRig({
     depositAtomic,
@@ -48,10 +55,11 @@ export async function multisellerSession(
   let prepared = 0;
   let stalled: string | undefined;
   const observations = new Map<string, number>();
-  const pool = () =>
+  const pool = (total = totalDepositAtomic) =>
     openBatchBuyerPool({
       paths,
-      totalDepositAtomic,
+      ...(total !== null && { totalDepositAtomic: total }),
+      ...(fund && { fund }),
       now: a.now,
       backend: async (child) => {
         let sellerId = '';
@@ -71,6 +79,22 @@ export async function multisellerSession(
               );
             return createBatchBuyer({ ...a.buyerOptions, terms, paths: child });
           },
+          renew: (expectedChannelId, terms, switchSeller, retire, pooled) =>
+            switchSeller
+              ? Promise.reject(new PaymentSessionError(SESSION_CODES.BINDING))
+              : renewBatchSession({
+                  paths: child,
+                  expectedChannelId,
+                  terms,
+                  retire,
+                  pooled,
+                  now: a.now,
+                  observe: (id) =>
+                    (terms.sellerNodeId === a.terms.sellerNodeId
+                      ? a
+                      : b
+                    ).sellerOptions.observe(id),
+                }),
           observe: (id) => {
             observations.set(sellerId, (observations.get(sellerId) ?? 0) + 1);
             if (stalled === sellerId) return new Promise(() => {});
@@ -95,7 +119,6 @@ export async function multisellerSession(
     options: {
       policy: {
         depositAtomic,
-        totalDepositAtomic,
         lifetimeMs: 3600000,
         withdrawDelaySeconds: 900,
       },
@@ -113,13 +136,15 @@ export async function multisellerSession(
 }
 
 export async function multisellerLoopback(
-  totalDepositAtomic = '20000',
+  totalDepositAtomic: string | null = '20000',
   depositAtomic?: string,
+  fund?: BatchPoolOptions['fund'],
 ) {
   const fixture = await multisellerSession(
     undefined,
     totalDepositAtomic,
     depositAtomic,
+    fund,
   );
   const wires = await Promise.all(
     fixture.rigs.map((rig, index) =>

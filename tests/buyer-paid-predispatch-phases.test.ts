@@ -175,6 +175,7 @@ async function paidRig(t: test.TestContext) {
   const rig = await sessionRig();
   t.after(rig.dispose);
   await rig.open();
+  await rig.serve(1, '40');
   const select = () =>
     selectWinner(
       preparedTimed,
@@ -201,7 +202,6 @@ async function paidRig(t: test.TestContext) {
       buyer,
       () => preparedTimed.config.request,
       input,
-      undefined,
       undefined,
       async () => undefined,
       choice,

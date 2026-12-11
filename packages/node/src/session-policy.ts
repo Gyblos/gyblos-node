@@ -5,7 +5,6 @@ import { gyblosFeeTreasury } from '@gyblos/config/chain';
 import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
-  controlAddress,
   controlAtomic,
   controlInteger,
   controlObject,
@@ -22,31 +21,30 @@ import {
   type ChannelWhenExhausted,
 } from './buyer-init-constants';
 
-export { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
+export {
+  UnsentChannelCountError,
+  UnsentChannelLimitError,
+} from '@gyblos/protocol/payment-session';
 
 export interface BuyerSessionPolicy {
   depositAtomic: string;
-  totalDepositAtomic?: string;
   renewalBudgetAtomic?: string;
-  fundedChannelId?: string;
   whenExhausted?: ChannelWhenExhausted;
   lifetimeMs: number;
   withdrawDelaySeconds: number;
   automaticChannels?: boolean;
+  maxChannels?: number;
 }
 function checkModeCombination(
   whenExhausted: ChannelWhenExhausted | undefined,
   renewalBudgetAtomic: string | undefined,
-  hasFunded: boolean,
-  hasTotal: boolean,
 ) {
   if (
     (whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
-      (renewalBudgetAtomic === undefined || hasFunded)) ||
-    (whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK &&
-      (renewalBudgetAtomic !== undefined || hasFunded || hasTotal)) ||
-    (whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP &&
-      (!hasFunded || renewalBudgetAtomic !== undefined || hasTotal))
+      renewalBudgetAtomic === undefined) ||
+    ((whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+      whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP) &&
+      renewalBudgetAtomic !== undefined)
   )
     sessionFail();
 }
@@ -54,20 +52,18 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
   try {
     if (!value || typeof value !== 'object') return sessionFail();
     const optional = Object.hasOwn(value, 'withdrawDelaySeconds');
-    const hasTotal = Object.hasOwn(value, 'totalDepositAtomic');
     const hasBudget = Object.hasOwn(value, 'renewalBudgetAtomic');
-    const hasFunded = Object.hasOwn(value, 'fundedChannelId');
     const hasAuto = Object.hasOwn(value, 'automaticChannels');
     const hasMode = Object.hasOwn(value, 'whenExhausted');
+    const hasMax = Object.hasOwn(value, 'maxChannels');
     const row = controlObject(value, [
       'depositAtomic',
       'lifetimeMs',
-      ...(hasTotal ? ['totalDepositAtomic'] : []),
       ...(hasBudget ? ['renewalBudgetAtomic'] : []),
       ...(optional ? ['withdrawDelaySeconds'] : []),
-      ...(hasFunded ? ['fundedChannelId'] : []),
       ...(hasAuto ? ['automaticChannels'] : []),
       ...(hasMode ? ['whenExhausted'] : []),
+      ...(hasMax ? ['maxChannels'] : []),
     ]);
     if (hasAuto && typeof row.automaticChannels !== 'boolean') sessionFail();
     const depositAtomic = controlAtomic(row.depositAtomic);
@@ -80,16 +76,10 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
         )
       : undefined;
     if (hasMode && !whenExhausted) sessionFail();
-    checkModeCombination(
-      whenExhausted,
-      renewalBudgetAtomic,
-      hasFunded,
-      hasTotal,
-    );
+    checkModeCombination(whenExhausted, renewalBudgetAtomic);
     if (
-      (hasFunded && (hasBudget || hasTotal)) ||
       (renewalBudgetAtomic !== undefined &&
-        (hasTotal || BigInt(renewalBudgetAtomic) < BigInt(depositAtomic))) ||
+        BigInt(renewalBudgetAtomic) < BigInt(depositAtomic)) ||
       depositAtomic === '0' ||
       BigInt(depositAtomic) > BigInt(BATCH_SESSION_DEFAULTS.maxDepositAtomic)
     )
@@ -100,13 +90,14 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
         ? row.automaticChannels === true
         : BATCH_SESSION_DEFAULTS.automaticChannels,
       ...(renewalBudgetAtomic && { renewalBudgetAtomic }),
-      ...(hasFunded && {
-        fundedChannelId: controlAddress(row.fundedChannelId),
-      }),
       ...(whenExhausted && { whenExhausted }),
-      ...(hasTotal
-        ? { totalDepositAtomic: positiveTotal(row.totalDepositAtomic) }
-        : {}),
+      ...(hasMax && {
+        maxChannels: controlInteger(
+          row.maxChannels,
+          1,
+          BATCH_SESSION_DEFAULTS.maxSessions,
+        ),
+      }),
       lifetimeMs: controlInteger(
         row.lifetimeMs,
         BATCH_SESSION_DEFAULTS.minLifetimeMs,
@@ -178,12 +169,15 @@ function positiveTotal(value: unknown) {
   return total;
 }
 
-type DepositPolicy = Pick<
-  BuyerSessionPolicy,
-  'depositAtomic' | 'renewalBudgetAtomic' | 'whenExhausted'
->;
-export function spendingAuthority(policy: DepositPolicy) {
-  return policy.renewalBudgetAtomic ?? policy.depositAtomic;
+export function opensNoChannel(
+  policy: Pick<BuyerSessionPolicy, 'whenExhausted'>,
+) {
+  return policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP;
+}
+export function poolDepositLimit(
+  policy: Pick<BuyerSessionPolicy, 'renewalBudgetAtomic'>,
+) {
+  return policy.renewalBudgetAtomic;
 }
 
 export function replacementConfigured(
@@ -204,79 +198,18 @@ export function replacementNeedsConsent(
   );
 }
 
-export function sellerSwitchPolicy<P extends DepositPolicy>(
-  policy: P,
-  switching: boolean,
-): P {
-  return switching && policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
-    ? { ...policy, whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE }
-    : policy;
-}
-
-export function replacementSpendingAuthority(
-  policy: DepositPolicy,
-  priorSpentAtomic: string,
-  spent: string,
-) {
-  return policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK
-    ? String(
-        BigInt(priorSpentAtomic) + BigInt(spent) + BigInt(policy.depositAtomic),
-      )
-    : spendingAuthority(policy);
-}
-
 export function checkChannelAuthority(
   policy: BuyerSessionPolicy,
   terms: PaymentSessionTerms,
-  priorSpent: string,
   now: number,
   nodeId: string,
 ) {
   if (
     BigInt(terms.depositAtomic) > BigInt(policy.depositAtomic) ||
-    (!policy.fundedChannelId &&
-      policy.whenExhausted !== CHANNEL_WHEN_EXHAUSTED.ASK &&
-      BigInt(priorSpent) + BigInt(terms.depositAtomic) >
-        BigInt(spendingAuthority(policy))) ||
     terms.withdrawDelaySeconds > policy.withdrawDelaySeconds ||
     terms.protocolFeeBps !== PROTOCOL_FEE.bps ||
     terms.treasury !== gyblosFeeTreasury(terms.network) ||
     terms.expiresAt - now > policy.lifetimeMs
   )
     throw new UnsentChannelLimitError(nodeId);
-}
-
-export function remainingDepositAuthority(
-  policy: DepositPolicy,
-  priorSpentAtomic: string | undefined,
-  spent: string,
-) {
-  if (policy.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK)
-    return BigInt(policy.depositAtomic);
-  const cap = BigInt(policy.depositAtomic);
-  const available =
-    BigInt(spendingAuthority(policy)) -
-    BigInt(priorSpentAtomic ?? '0') -
-    BigInt(spent);
-  return available < cap ? available : cap;
-}
-
-export function replacementTerms(
-  policy: BuyerSessionPolicy,
-  now: () => number,
-  quote: SignedOfferV2,
-  priorSpentAtomic?: string,
-) {
-  return (spent: string) => {
-    return newSessionTerms(
-      quote,
-      {
-        ...policy,
-        depositAtomic: String(
-          remainingDepositAuthority(policy, priorSpentAtomic, spent),
-        ),
-      },
-      now(),
-    );
-  };
 }

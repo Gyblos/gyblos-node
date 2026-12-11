@@ -44,7 +44,6 @@ async function closedGeneration() {
         terms: next,
         now: rig.now,
         observe: rig.sellerOptions.observe,
-        totalBudgetAtomic: '1000',
       },
     };
   } finally {
@@ -79,7 +78,7 @@ void test('renewal refuses a missing independent close proof without changing th
   assert.equal(await readFile(options.paths.state, 'utf8'), previous);
 });
 
-void test('renewal refuses a changed refund proof and a larger total authorization', async () => {
+void test('renewal refuses a changed refund proof', async () => {
   const { previous, settlement, options } = await closedGeneration();
   await assert.rejects(
     renewBatchSession({
@@ -88,15 +87,6 @@ void test('renewal refuses a changed refund proof and a larger total authorizati
     }),
     {
       code: SESSION_CODES.UNVERIFIED,
-    },
-  );
-  await assert.rejects(
-    renewBatchSession({
-      ...options,
-      terms: { ...options.terms, depositAtomic: '961' },
-    }),
-    {
-      code: SESSION_CODES.LIMIT,
     },
   );
   assert.equal(await readFile(options.paths.state, 'utf8'), previous);
@@ -156,7 +146,7 @@ void test('renewal cannot change the buyer binding or overwrite an owned journal
   }
 });
 
-void test('new block checkpoints retain closed history and join the pool with their full spent authority', async () => {
+void test('new block checkpoints retain closed history and join the pool with only their live deposit', async () => {
   const { rig, options, previous } = await closedGeneration();
   await renewBatchSession(options);
   await renewBatchSession({ ...options, paths: rig.sellerOptions.paths });
@@ -201,8 +191,8 @@ void test('new block checkpoints retain closed history and join the pool with th
     });
     try {
       assert.deepEqual(await buyerPool.budget(), {
-        committedAtomic: '1000',
-        availableAtomic: '0',
+        committedAtomic: '960',
+        availableAtomic: '40',
       });
     } finally {
       await buyerPool.dispose();
@@ -332,7 +322,6 @@ void test('closed history is bounded without evicting generations or manufacturi
         terms: next,
         now: rig.now,
         observe,
-        totalBudgetAtomic: '1000',
       };
       if (index === 16) {
         assert.equal(
@@ -361,37 +350,4 @@ void test('closed history is bounded without evicting generations or manufacturi
     await buyer.dispose();
     await seller.dispose();
   }
-});
-
-void test('a buyer may switch sellers after independently verifying the old refund', async () => {
-  const { options } = await closedGeneration();
-  const next = {
-    ...options.terms,
-    sellerNodeId: 'ab'.repeat(32),
-    owner: options.terms.authorizer,
-    payTo: options.terms.authorizer,
-  };
-  await renewBatchSession({ ...options, terms: next, switchSeller: true });
-  const restored = await inspectBatchSession(options.paths);
-  assert.deepEqual(restored?.terms, next);
-  assert.equal(restored?.priorSpentAtomic, '40');
-});
-
-void test('a buyer may redirect a completely unsigned preparation after the selected seller refuses', async () => {
-  const { options } = await closedGeneration();
-  await renewBatchSession(options);
-  await renewBatchSession({
-    ...options,
-    expectedChannelId: '',
-    terms: {
-      ...options.terms,
-      expiresAt: options.terms.expiresAt + 1,
-      sellerNodeId: 'ab'.repeat(32),
-    },
-    switchSeller: true,
-  });
-  assert.equal(
-    (await inspectBatchSession(options.paths))?.terms.sellerNodeId,
-    'ab'.repeat(32),
-  );
 });

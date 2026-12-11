@@ -115,7 +115,7 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 ## Navigation and screens
 
-The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, rename and deletion. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, and displays the installed version. Updates use host-validated release metadata.
+The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, and displays the installed version. Updates use host-validated release metadata.
 
 Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
@@ -149,7 +149,9 @@ show key limit, usage and remaining using the shared form and stats primitives.
 The key cap is separate from shared-session amounts and has no automatic reset.
 An exhausted key stays visible and cannot silently receive a larger cap.
 Four named setup guides use the same key and URL; Other tools is a
-secondary action. Guide selection does not establish a connection. Use the
+secondary action that creates a key. The full API key can be copied only while
+its create dialog is open and within 10 minutes after creation; the table and the dialog
+from a key's gear button show the masked preview, with no copy or reveal action. Guide selection does not establish a connection. Use the
 existing readiness guards: missing authorization leads to Billing, unknown
 status stays visible, and invalid/stale connections never gain copy or request
 permission through a visual state. Disconnect all tools requires confirmation
@@ -171,7 +173,7 @@ path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts.
+Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h · 7d · 30d · All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.

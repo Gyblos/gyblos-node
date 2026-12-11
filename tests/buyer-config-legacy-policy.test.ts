@@ -26,7 +26,6 @@ void test('legacy channel settings without a mode migrate to their effective exh
     depositAtomic: base.session.depositAtomic,
     lifetimeMs: base.session.lifetimeMs,
   };
-  const channelId = '11111111111111111111111111111111';
   for (const [legacy, effective] of [
     [
       terms,
@@ -42,14 +41,6 @@ void test('legacy channel settings without a mode migrate to their effective exh
         ...terms,
         whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
         renewalBudgetAtomic: '3000000',
-      },
-    ],
-    [
-      { ...terms, fundedChannelId: channelId },
-      {
-        ...terms,
-        whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
-        fundedChannelId: channelId,
       },
     ],
   ] as const)

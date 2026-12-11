@@ -1,5 +1,4 @@
 // Shared deposit authority counts spent plus still-committed funds; only proved refunds return credit.
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { canonicalJson } from '@gyblos/protocol';
 import { controlAtomic, controlHex } from '@gyblos/protocol/control-validation';
@@ -14,6 +13,23 @@ import {
 
 import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
 import {
+  admitRenewal,
+  fundDeposit,
+  refreshLive,
+  renewPoolEntry,
+  replacePoolEntry,
+  type PoolContext,
+} from './batch-pool-authority';
+import {
+  budget,
+  covers,
+  holdsNoDeposit,
+  noteLive,
+  poolLive,
+  returnedRow,
+} from './batch-pool-live';
+import { addRow, readoptRow, slotFor } from './batch-pool-slots';
+import {
   openPoolStore,
   poolChild,
   poolPaths,
@@ -26,33 +42,11 @@ import type {
   PoolRow,
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
-import { sameBatchParties } from './batch-session-history';
+import { emptyPreparation } from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
-function budget(
-  entries: PoolRow[],
-  total: string,
-  unfunded: ReadonlySet<string>,
-) {
-  const committed = entries.reduce(
-    (sum, entry) =>
-      sum +
-      BigInt(entry.terms.depositAtomic) -
-      (unfunded.has(entry.terms.sellerNodeId)
-        ? BigInt(entry.terms.depositAtomic)
-        : BigInt(entry.refundedAtomic)) +
-      BigInt(entry.priorSpentAtomic ?? '0'),
-    0n,
-  );
-  return {
-    committedAtomic: String(committed),
-    availableAtomic: String(
-      committed >= BigInt(total) ? 0n : BigInt(total) - committed,
-    ),
-  };
-}
 export async function inspectBatchPool(
   paths: BatchPoolOptions['paths'],
   options: { includeLegacy?: boolean } = {},
@@ -80,18 +74,14 @@ export function poolFundingPending(row: BatchPoolEntry) {
 export async function poolAllowsSellerDeposit(
   paths: BatchPoolOptions['paths'],
   sellerNodeId: string,
-  total: string,
+  total: string | undefined,
   deposit: string,
 ) {
   const entries = await inspectBatchPool(paths);
   if (entries.some(poolFundingPending)) return false;
-  const unfunded = new Set(
-    entries
-      .filter((row) => row.stored?.notCreated)
-      .map((row) => row.terms.sellerNodeId),
-  );
-  const funds = budget(entries, total, unfunded);
-  if (BigInt(funds.committedAtomic) > BigInt(total)) return false;
+  const funds = budget(entries, total, await poolLive(paths, entries));
+  if (total !== undefined && BigInt(funds.committedAtomic) > BigInt(total))
+    return false;
   const existing = entries.find(
     (row) => row.terms.sellerNodeId === sellerNodeId,
   );
@@ -101,87 +91,99 @@ export async function poolAllowsSellerDeposit(
     !existing.stored?.openingReturned
   )
     return existing.stored?.empty === true;
-  return BigInt(funds.availableAtomic) >= BigInt(deposit);
+  return covers(funds.availableAtomic, deposit);
 }
-interface PoolContext {
-  options: BatchPoolOptions;
-  total: string;
-  unfunded: Set<string>;
-  store: Awaited<ReturnType<typeof openPoolStore>>;
-  rowFor(id: string): PoolRow;
+export async function poolRenewalFits(
+  paths: BatchPoolOptions['paths'],
+  sellerNodeId: string,
+  total: string | undefined,
+  deposit: string,
+) {
+  if (total === undefined) return true;
+  const entries = await inspectBatchPool(paths);
+  if (entries.some((row) => !row.ready)) return false;
+  const live = await poolLive(paths, entries);
+  const others = budget(
+    entries.filter((row) => row.terms.sellerNodeId !== sellerNodeId),
+    total,
+    live,
+  );
+  return (
+    BigInt(others.committedAtomic) +
+      (live.retired.get(sellerNodeId) ?? 0n) +
+      BigInt(deposit) <=
+    BigInt(total)
+  );
 }
-async function replacePoolEntry(
+function checkBinding(context: PoolContext, checked: PaymentSessionTerms) {
+  const first = context.store.read().entries[0]?.terms;
+  if (
+    first &&
+    (first.buyer !== checked.buyer ||
+      first.buyerNodeId !== checked.buyerNodeId ||
+      first.network !== checked.network ||
+      first.mint !== checked.mint)
+  )
+    return sessionFail(SESSION_CODES.BINDING);
+}
+async function changeTerms(
   context: PoolContext,
   row: PoolRow,
   checked: PaymentSessionTerms,
 ) {
-  const { options, store, total, rowFor } = context;
-  const old = await poolChild(options.paths, row);
-  if (row.requestId || row.uncertain || !replaceableOpening(old))
-    return sessionFail(SESSION_CODES.BINDING);
+  const old = await poolChild(context.options.paths, row);
   if (
-    BigInt(
-      budget(store.read().entries, total, context.unfunded).availableAtomic,
-    ) < BigInt(checked.depositAtomic)
+    row.legacy ||
+    replaceableOpening(old) ||
+    !(returnedRow(row, context.live) || emptyPreparation(old))
   )
-    throw new UnsentChannelLimitError(checked.sellerNodeId);
-  if (
-    !sameBatchParties(row.terms, checked) ||
-    checked.expiresAt <= row.terms.expiresAt
-  )
-    return sessionFail(SESSION_CODES.BINDING);
-  await store.update((next) => {
-    const replacing = next.entries.find(
-      (entry) => entry.terms.sellerNodeId === checked.sellerNodeId,
-    )!;
-    replacing.terms = checked;
-    replacing.ready = false;
-    replacing.replacing = old.channelId;
-    replacing.refundedAtomic = '0';
-  });
-  context.unfunded.delete(checked.sellerNodeId);
-  row = rowFor(checked.sellerNodeId);
-  try {
-    const backend = await options.backend(poolPaths(options.paths, row));
-    if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(old.channelId, checked, total);
-  } finally {
-    await store.prepare(row);
-    if (
-      batchOpeningAbsent(
-        await poolChild(options.paths, rowFor(checked.sellerNodeId)),
-      )
-    )
-      context.unfunded.add(checked.sellerNodeId);
-  }
-  return rowFor(checked.sellerNodeId);
+    return replacePoolEntry(context, row, checked);
+  await renewPoolEntry(
+    context,
+    checked.sellerNodeId,
+    old.channelId,
+    checked,
+    false,
+  );
+  return context.rowFor(checked.sellerNodeId);
 }
 async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
   const { options, store, total, rowFor } = context;
   const checked = termsFor(terms);
-  let row = store
-    .read()
-    .entries.find((entry) => entry.terms.sellerNodeId === checked.sellerNodeId);
-  if (row && canonicalJson(row.terms) !== canonicalJson(checked)) {
-    row = await replacePoolEntry(context, row, checked);
-  }
+  const find = () =>
+    store
+      .read()
+      .entries.find(
+        (entry) => entry.terms.sellerNodeId === checked.sellerNodeId,
+      );
+  let row = find();
   if (!row) {
-    const first = store.read().entries[0]?.terms;
+    checkBinding(context, checked);
+    row = await readoptRow(context, checked);
+  }
+  if (row && canonicalJson(row.terms) !== canonicalJson(checked)) {
+    row = await changeTerms(context, row, checked);
+  } else if (row && context.live.unfunded.has(checked.sellerNodeId)) {
     if (
-      first &&
-      (first.buyer !== checked.buyer ||
-        first.buyerNodeId !== checked.buyerNodeId ||
-        first.network !== checked.network ||
-        first.mint !== checked.mint)
-    )
-      return sessionFail(SESSION_CODES.BINDING);
-    if (
-      store.read().entries.length >= BATCH_SESSION_DEFAULTS.maxSessions ||
-      BigInt(
-        budget(store.read().entries, total, context.unfunded).availableAtomic,
-      ) < BigInt(checked.depositAtomic)
+      !covers(
+        budget(store.read().entries, total, context.live).availableAtomic,
+        checked.depositAtomic,
+      )
     )
       throw new UnsentChannelLimitError(checked.sellerNodeId);
+    await fundDeposit(context, checked);
+    context.live.unfunded.delete(checked.sellerNodeId);
+  }
+  if (!row) {
+    const freed = await slotFor(context, checked.sellerNodeId);
+    if (
+      !covers(
+        budget(store.read().entries, total, context.live).availableAtomic,
+        checked.depositAtomic,
+      )
+    )
+      throw new UnsentChannelLimitError(checked.sellerNodeId);
+    await fundDeposit(context, checked);
     row = {
       terms: checked,
       legacy: false,
@@ -190,12 +192,10 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
       requestId: null,
       refundedAtomic: '0',
     };
-    const added = row;
-    await store.update((next) => {
-      next.entries.push(added);
-    });
+    await addRow(context, row, freed);
   }
   await store.prepare(row);
+  await refreshLive(context, checked.sellerNodeId);
   const stored = await inspectBatchSession(poolPaths(options.paths, row));
   if (!stored) return sessionFail(SESSION_CODES.UNVERIFIED);
   return { ...rowFor(checked.sellerNodeId), stored };
@@ -253,12 +253,13 @@ async function resolve(
     !pristine
   )
     return false;
+  noteLive(context.live, record);
   if (
     row.requestId === null &&
     !row.uncertain &&
     (!closed || row.refundedAtomic === record.settlement!.refundedAtomic)
   ) {
-    if (notCreated) context.unfunded.add(id);
+    if (holdsNoDeposit(record)) context.live.unfunded.add(id);
     return true;
   }
   await store.update((next) => {
@@ -269,29 +270,32 @@ async function resolve(
     current.uncertain = false;
     if (closed) current.refundedAtomic = record.settlement!.refundedAtomic;
   });
-  if (notCreated) context.unfunded.add(id);
+  if (holdsNoDeposit(record)) context.live.unfunded.add(id);
   return true;
 }
-async function unfundedRows(
+async function liveRows(
   paths: BatchPoolOptions['paths'],
   store: PoolContext['store'],
 ) {
-  const unfunded = new Set<string>();
   try {
-    for (const row of store.read().entries)
-      if (batchOpeningAbsent(await poolChild(paths, row)))
-        unfunded.add(row.terms.sellerNodeId);
+    return await poolLive(paths, store.read().entries);
   } catch (error) {
     await store.dispose();
     throw error;
   }
-  return unfunded;
+}
+function poolTotal(options: BatchPoolOptions) {
+  const total =
+    options.totalDepositAtomic === undefined
+      ? undefined
+      : controlAtomic(options.totalDepositAtomic);
+  if (total === '0') return sessionFail();
+  return total;
 }
 export async function openBatchBuyerPool(
   options: BatchPoolOptions,
 ): Promise<BatchBuyerPool> {
-  const total = controlAtomic(options.totalDepositAtomic);
-  if (total === '0') return sessionFail();
+  const total = poolTotal(options);
   const store = await openPoolStore(options.paths, options.now);
   const exclusive = serial();
   const backends = new Map<string, ReturnType<BatchPoolOptions['backend']>>();
@@ -302,8 +306,15 @@ export async function openBatchBuyerPool(
     if (!row) return sessionFail(SESSION_CODES.BINDING);
     return row;
   };
-  const unfunded = await unfundedRows(options.paths, store);
-  const context: PoolContext = { options, total, store, rowFor, unfunded };
+  const live = await liveRows(options.paths, store);
+  const context: PoolContext = {
+    options,
+    total,
+    store,
+    rowFor,
+    live,
+    backends,
+  };
   return {
     list: () =>
       exclusive(async () => {
@@ -318,6 +329,8 @@ export async function openBatchBuyerPool(
         );
       }),
     allocate: (terms) => exclusive(() => allocate(context, terms)),
+    renew: (...args) => exclusive(() => renewPoolEntry(context, ...args)),
+    admitRenewal: (...args) => exclusive(() => admitRenewal(context, ...args)),
     begin: (id, requestId) =>
       exclusive(async () => {
         const row = rowFor(id);
@@ -341,29 +354,28 @@ export async function openBatchBuyerPool(
       }),
     resolve: (id, unsentRequestId) =>
       exclusive(() => resolve(context, id, unsentRequestId)),
-    backend: (id) =>
-      exclusive(async () => {
-        const row = rowFor(id);
-        await poolChild(options.paths, row);
-        let pending = backends.get(id);
-        if (!pending) {
-          pending = options.backend(poolPaths(options.paths, row));
-          backends.set(id, pending);
-          const current = pending;
-          void current.catch(() => {
-            if (backends.get(id) === current) backends.delete(id);
-          });
-        }
-        return pending;
-      }),
+    backend: (id) => exclusive(() => cachedBackend(context, id)),
     budget: () =>
-      exclusive(async () =>
-        budget(store.read().entries, total, context.unfunded),
-      ),
+      exclusive(async () => budget(store.read().entries, total, context.live)),
     availableBalance: (terms, signal) =>
       exclusive(() => poolAvailableBalance(options, terms, signal)),
     dispose: () => exclusive(store.dispose),
   };
+}
+async function cachedBackend(context: PoolContext, id: string) {
+  const { options, backends } = context;
+  const row = context.rowFor(id);
+  await poolChild(options.paths, row);
+  let pending = backends.get(id);
+  if (!pending) {
+    pending = options.backend(poolPaths(options.paths, row));
+    backends.set(id, pending);
+    const current = pending;
+    void current.catch(() => {
+      if (backends.get(id) === current) backends.delete(id);
+    });
+  }
+  return pending;
 }
 async function poolAvailableBalance(
   options: BatchPoolOptions,

@@ -81,7 +81,7 @@ void test('a final settlement proves the exact amount of an interrupted usage ap
   assert.equal(await confirm(ref), '40');
 });
 
-void test('a seller switch observes the former escrow and requires explicit replacement authority', async (t) => {
+void test('another seller gets its own pool channel without observing or replacing the stored one', async (t) => {
   const rig = await sessionRig();
   t.after(rig.dispose);
   await rig.open();
@@ -94,30 +94,21 @@ void test('a seller switch observes the former escrow and requires explicit repl
     owner: rig.terms.owner,
   };
   let reads = 0;
-  const decide = (
-    replacementAuthorized: boolean,
-    status: typeof SESSION_STATES.OPEN | typeof SESSION_STATES.CLOSED,
-  ) =>
+  const decide = (replacementAuthorized: boolean) =>
     paidChannelEligibility(
       { GYBLOS_HOME: rig.root },
       { ...selection, replacementAuthorized },
       rig.now,
       async () => {
         reads++;
-        return status;
+        return SESSION_STATES.CLOSED;
       },
       new AbortController().signal,
     );
-  assert.equal(
-    (await decide(false, SESSION_STATES.OPEN)).blocker,
-    SESSION_CODES.REPLACEMENT_REQUIRED,
-  );
-  assert.equal((await decide(true, SESSION_STATES.OPEN)).blocker, null);
-  assert.equal(
-    (await decide(true, SESSION_STATES.CLOSED)).blocker,
-    SESSION_CODES.CLOSED,
-  );
-  assert.equal(reads, 3);
+  assert.equal((await decide(false)).blocker, null);
+  assert.equal((await decide(true)).blocker, null);
+  assert.equal(reads, 0);
+  assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
 });
 
 void test('buyer credential review and an incompatible pin refuse the route before consulting a channel', async () => {
@@ -205,7 +196,7 @@ void test('the public channel-status contract rejects unrecognized reasons, arbi
     assert.throws(() => parsePaidChannelEligibility(value));
 });
 
-void test('a late finalized original deposit restores eligibility without replaying the opening', async (t) => {
+void test('an unrecorded single-slot opening stays uncertain in the pool without replaying the opening', async (t) => {
   const rig = await sessionRig();
   t.after(rig.dispose);
   const { createBatchBuyer } =
@@ -246,9 +237,12 @@ void test('a late finalized original deposit restores eligibility without replay
   );
   assert.equal(
     (await observe(async () => SESSION_STATES.CLOSED)).blocker,
-    SESSION_CODES.CLOSED,
+    SESSION_CODES.STATUS_UNKNOWN,
   );
-  assert.equal((await observe(async () => SESSION_STATES.OPEN)).blocker, null);
+  assert.equal(
+    (await observe(async () => SESSION_STATES.OPEN)).blocker,
+    SESSION_CODES.STATUS_UNKNOWN,
+  );
   assert.equal(buyer.openingRecovery?.pending(), true);
   assert.deepEqual(rig.calls, []);
 });

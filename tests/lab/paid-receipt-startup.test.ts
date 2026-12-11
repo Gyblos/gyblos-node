@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
-import { OFFER_PRICING_KINDS, P2P_ROLES } from '@gyblos/protocol/constants';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { blockTestMeter } from '../support/batch-block-product';
+import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { sessionProductHost } from '../support/session-product-host';
 
@@ -33,10 +33,7 @@ void test(
     assert.deepEqual(host.finance.calls, ['deposit']);
     assert.equal(host.engine.attempts(), 1);
     const record: unknown = JSON.parse(
-      await readFile(
-        batchSessionPathsIn(process.env, P2P_ROLES.BUYER).state,
-        'utf8',
-      ),
+      await readFile((await buyerChannelPaths()).state, 'utf8'),
     );
     assert.ok(
       record && typeof record === 'object' && 'blocks' in record,
@@ -73,32 +70,42 @@ void test(
     assert.equal(host.engine.attempts(), 1);
     assert.equal(host.finance.approvals(), 2);
     assert.equal(loads, 1);
-    await host.restartBoth();
-    questions = 0;
-    output = '';
-    await chatSession({
-      ...host.buyer().chat,
-      read: async () => (++questions === 1 ? 'new synthetic' : '/exit'),
-      write: (text) => {
-        output += text;
-      },
-    });
-    assert.match(output, /NO_SELLER_CANDIDATES/);
+    const ask = async (prompt: string) => {
+      let asked = 0;
+      let answer = '';
+      await chatSession({
+        ...host.buyer().chat,
+        read: async () => (++asked === 1 ? prompt : '/exit'),
+        write: (text) => {
+          answer += text;
+        },
+      });
+      return answer;
+    };
+    assert.match(await ask('same runtime'), /NO_SELLER_CANDIDATES/);
     assert.equal(
       host.engine.attempts(),
       1,
-      'the original prompt is never repeated and the retired seller is not used',
+      'the original prompt is never repeated and the retired seller is not used for the rest of the runtime',
     );
     assert.equal(
       host.finance.approvals(),
       2,
-      'terminal ACK recovery does not approve the restored block again, and the retired seller gets no new approval',
+      'the retired seller gets no new approval in the runtime that restored the block',
     );
     assert.equal(
       loads,
       1,
-      'with no seller candidate the next prompt is refused before the tokenizer loads',
+      'with no seller candidate the next prompt is refused before the tokenizer loads again',
     );
+    await host.restartBoth();
+    assert.match(
+      await ask('new synthetic'),
+      /cumulative: 92 of/,
+      'the restored block is not approved again: the next answer continues from its cumulative amount',
+    );
+    assert.equal(host.engine.attempts(), 2);
+    assert.equal(host.finance.approvals(), 4);
     assert.deepEqual(host.finance.calls, ['deposit']);
   },
 );

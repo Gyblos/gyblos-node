@@ -1,18 +1,28 @@
 // In-process ownership for bounded seller concurrency; durable journals remain the financial authority.
 import { TRANSPORT_LIMITS } from '@gyblos/config';
-import type {
-  BatchBuyerPool,
-  BatchPoolEntry,
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import {
+  batchSessionTerminal,
+  type BatchBuyerPool,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
+  UnsentChannelCountError,
   UnsentChannelLimitError,
+  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { checkWalletBalance } from './buyer-wallet-check';
-import type { BuyerSessionPolicy } from './session-policy';
+import { buyerQuestionDigest } from './batch-block-buyer';
+import { UnsentSellerChoiceError } from './buyer-channel-prepare';
+import { bounded } from './buyer-operation';
+import { UnsentSellerBusyError } from './buyer-paid-error';
+import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
+import type { BuyerSessionBackend } from './session-backend';
+import { poolDepositLimit, type BuyerSessionPolicy } from './session-policy';
 
 export interface PoolLease {
   requestId: string;
@@ -47,9 +57,34 @@ function forbid(): never {
 function ownsRequest(lease: PoolLease | undefined, id: string | null) {
   return !!lease?.registered && lease.running && lease.requestId === id;
 }
+function abortUnsent(leases: Map<string, PoolLease>) {
+  for (const lease of leases.values())
+    if (!lease.sent)
+      lease.controller.abort(new PaymentSessionError(SESSION_CODES.UNVERIFIED));
+}
+function createExpiries() {
+  const expiring = new Set<string>();
+  const pending = new Set<Promise<unknown>>();
+  return {
+    has: (id: string) => expiring.has(id),
+    async run(id: string, run: () => Promise<void>) {
+      if (expiring.has(id)) return;
+      expiring.add(id);
+      try {
+        await trackOperation(pending, Promise.resolve().then(run));
+      } finally {
+        expiring.delete(id);
+      }
+    },
+    async settled() {
+      while (pending.size) await Promise.allSettled([...pending]);
+    },
+  };
+}
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
   const pending = new Set<Promise<unknown>>();
+  const expiries = createExpiries();
   let queue = Promise.resolve();
   let blocked = false;
   let revision = 0;
@@ -58,11 +93,7 @@ export function createPoolAdmissions() {
   const uncertain = () => {
     revision++;
     blocked = true;
-    for (const lease of leases.values())
-      if (!lease.sent)
-        lease.controller.abort(
-          new PaymentSessionError(SESSION_CODES.UNVERIFIED),
-        );
+    abortUnsent(leases);
   };
   const track = <T>(operation: Promise<T>) =>
     trackOperation(pending, operation);
@@ -71,12 +102,10 @@ export function createPoolAdmissions() {
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id),
     enter(id: string, requestId: string) {
-      if (
-        closing ||
-        maintenance ||
-        leases.has(id) ||
-        leases.size >= TRANSPORT_LIMITS.maxConcurrent
-      )
+      if (closing) return forbid();
+      if (maintenance || expiries.has(id))
+        throw new UnsentSellerBusyError(id, true);
+      if (leases.has(id) || leases.size >= TRANSPORT_LIMITS.maxConcurrent)
         return forbid();
       const lease = createLease(requestId);
       leases.set(id, lease);
@@ -85,6 +114,10 @@ export function createPoolAdmissions() {
     leave(id: string, lease: PoolLease) {
       if (leases.get(id) === lease) leases.delete(id);
     },
+    expire: (id: string, run: () => Promise<void>) =>
+      closing || maintenance || leases.has(id)
+        ? Promise.resolve()
+        : expiries.run(id, run),
     beforeExecute(id: string) {
       const lease = leases.get(id);
       if (!lease || !lease.registered || !lease.running || blocked || closing)
@@ -102,19 +135,20 @@ export function createPoolAdmissions() {
       else if (observed === revision) blocked = false;
       return blocked;
     },
-    serial<T>(run: () => Promise<T>): Promise<T> {
+    serial<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       const task = queue.then(run);
       queue = task.then(
         () => {},
         () => {},
       );
-      return task;
+      return signal ? bounded(task, signal) : task;
     },
     track,
-    async maintain<T>(run: () => Promise<T>): Promise<T> {
+    async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
       if (closing || maintenance || leases.size) return forbid();
       maintenance = true;
       try {
+        await bounded(expiries.settled(), signal);
         return await track(Promise.resolve().then(run));
       } finally {
         maintenance = false;
@@ -128,6 +162,64 @@ export function createPoolAdmissions() {
   };
 }
 
+export async function checkPoolInterrupted(
+  entries: Promise<BatchPoolEntry[]>,
+  input: FreeExecutionBuildInput,
+  keyId: string | undefined,
+  signal: AbortSignal,
+) {
+  const digest = buyerQuestionDigest(input.messages, keyId);
+  for (const entry of await bounded(entries, signal))
+    if (entry.stored?.interruptedQuestions?.includes(digest))
+      throw new UnsentSellerChoiceError(
+        SESSION_CODES.STATUS_UNKNOWN,
+        entry.terms.sellerNodeId,
+      );
+}
+export async function checkChannelCount(
+  policy: Pick<BuyerSessionPolicy, 'maxChannels'>,
+  pool: Pick<BatchBuyerPool, 'list'>,
+  nodeId: string,
+) {
+  const live = (await pool.list()).filter(
+    (entry) =>
+      !batchSessionTerminal(entry.stored) &&
+      !(entry.stored?.empty && entry.requestId === null && !entry.uncertain) &&
+      !entry.stored?.openingReturned,
+  );
+  if (live.some((entry) => entry.terms.sellerNodeId === nodeId)) return;
+  if (live.length >= (policy.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels))
+    throw new UnsentChannelCountError(nodeId);
+}
+export async function sellerRow(
+  pool: Pick<BatchBuyerPool, 'list'>,
+  nodeId: string,
+  managers: Map<string, { close(): Promise<void> }>,
+) {
+  const row = (await pool.list()).find(
+    (entry) => entry.terms.sellerNodeId === nodeId,
+  );
+  if (row) return row;
+  const cached = managers.get(nodeId);
+  managers.delete(nodeId);
+  await cached?.close();
+}
+export async function countedPool(
+  options: { policy: Pick<BuyerSessionPolicy, 'maxChannels'> },
+  pool: Promise<BatchBuyerPool>,
+  terms: Pick<PaymentSessionTerms, 'sellerNodeId'>,
+  fresh: boolean,
+) {
+  const ready = await pool;
+  const row = fresh
+    ? undefined
+    : (await ready.list()).find(
+        (entry) => entry.terms.sellerNodeId === terms.sellerNodeId,
+      );
+  if (fresh || row?.stored?.empty)
+    await checkChannelCount(options.policy, ready, terms.sellerNodeId);
+  return ready;
+}
 export async function checkPoolBudget(
   policy: BuyerSessionPolicy,
   pool: BatchBuyerPool,
@@ -135,11 +227,16 @@ export async function checkPoolBudget(
   terms: BatchPoolEntry['terms'],
   signal: AbortSignal,
 ) {
-  const { totalDepositAtomic, depositAtomic } = policy;
+  if (!existing || existing.stored?.empty)
+    await checkChannelCount(policy, pool, terms.sellerNodeId);
+  const limit = poolDepositLimit(policy);
   const { committedAtomic, availableAtomic } = await pool.budget();
   if (
-    BigInt(committedAtomic) > BigInt(totalDepositAtomic ?? depositAtomic) ||
-    (!existing && BigInt(availableAtomic) < BigInt(terms.depositAtomic))
+    !existing &&
+    ((availableAtomic !== null &&
+      BigInt(availableAtomic) < BigInt(terms.depositAtomic)) ||
+      (limit !== undefined &&
+        BigInt(committedAtomic) + BigInt(terms.depositAtomic) > BigInt(limit)))
   )
     throw new UnsentChannelLimitError(terms.sellerNodeId);
   if (
@@ -148,4 +245,29 @@ export async function checkPoolBudget(
     !!existing.stored?.openingReturned
   )
     await checkWalletBalance(pool, terms, signal);
+}
+export function allocateFunded(
+  pool: BatchBuyerPool,
+  terms: PaymentSessionTerms,
+) {
+  return walletRefusal(() => pool.allocate(terms));
+}
+export async function poolChannelBackend(
+  pool: BatchBuyerPool,
+  id: string,
+): Promise<BuyerSessionBackend> {
+  const backend = await pool.backend(id);
+  return {
+    inspect: backend.inspect.bind(backend),
+    create: backend.create.bind(backend),
+    observe: backend.observe.bind(backend),
+    availableBalance: backend.availableBalance?.bind(backend),
+    admitRenewal: (terms, retire) => pool.admitRenewal(id, terms, retire),
+    renew: (channelId, terms, switchSeller, retire) =>
+      switchSeller
+        ? sessionFail(SESSION_CODES.BINDING)
+        : walletRefusal(() =>
+            pool.renew(id, channelId, terms, retire === true),
+          ),
+  };
 }

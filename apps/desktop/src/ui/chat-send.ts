@@ -2,11 +2,7 @@ import type { MutableRefObject } from 'react';
 
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
 
-import {
-  pinnedFundingNotice,
-  type BuyerFunding,
-  type ReplacementTerms,
-} from '../funding/model';
+import { pinnedFundingNotice, type BuyerFunding } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import type { ChatController } from './chat-controller';
 import type { ChatMessage, ChatSession } from './chat-state';
@@ -32,7 +28,6 @@ export type SendContext = {
   canSend: boolean;
   busy: boolean;
   confirmedPolicy?: string;
-  replacement?: ReplacementTerms;
   verify: () => Promise<BuyerFunding | null>;
   verification: MutableRefObject<symbol | null>;
   chosenTools: readonly ToolId[];
@@ -99,12 +94,7 @@ export async function submitTurn(
     if (context.verification.current !== token) return;
     context.verification.current = null;
     if (
-      pinnedFundingNotice(
-        observation,
-        x402.state.policy,
-        context.replacement,
-        x402.state.channels,
-      )
+      pinnedFundingNotice(observation, x402.state.policy, x402.state.channels)
     )
       return;
   }

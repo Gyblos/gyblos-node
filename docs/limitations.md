@@ -69,12 +69,14 @@ For seller fees and channel closure, see
   1–16 unfinished sessions. Verified closed journals remain available after
   leaving the active index.
 - Windows validates access to payment folders, locks and journals using ACLs.
-- A buyer holds at most 16 seller channels. Each channel runs one request at a
-  time.
-- There is no automatic top-up. A single-channel buyer can replace a verified
-  closed, expired or exhausted channel for the same seller within its configured
-  spending authority. Seller fallback is bounded: a possible paid dispatch or
-  uncertain authorization stops it. See
+- A buyer's catalog holds at most 16 seller rows, and at most `max_channels` (5
+  by default) channels are open at once. A row whose channel is closed and
+  returned, or never funded, is freed when a new seller needs one. Each channel
+  runs one request at a time.
+- There is no automatic top-up. A buyer can replace a verified closed, expired
+  or exhausted channel for the same seller within its continue limit, which
+  counts live channels only. Seller fallback is bounded: a possible paid
+  dispatch or uncertain authorization stops it. See
   [renewal](payment-sessions.md#renewal-and-spending-authority) and
   [buyer routing](payment-sessions.md#buyer-routing).
 - A channel that its seller settled early is retired, not reused
@@ -155,6 +157,26 @@ For seller fees and channel closure, see
   not covered by the offline suite.
 - One relay (`na1`) exists.
 - `@number0/iroh` 1.1.0 has no Intel Mac build and no DHT, pkarr or gossip API.
+- The buyer masks the local home folder (when it is at least four characters),
+  the user name inside a path (however short, so a one-letter account rewrites
+  every one-letter segment) and a host name of at least six characters that
+  carries a dot, a hyphen or a digit, so `ubuntu` and an all-letter
+  `raspberrypi` stay as they are. A user name outside a path, a host name
+  without one of those marks, a tool definition's description or schema, and any
+  personal detail typed in a prompt still reach the seller and its engine
+  provider.
+- The mask matches the literal path, its forward-slash form and the
+  backslash-doubled form a tool call's JSON carries. Other encodings — an
+  escaped `\/Users\/...`, percent-encoding, or the Windows `\\?\` prefix — pass
+  through unmasked. A machine named `localhost` is not masked because it
+  identifies nobody.
+- Restoring rewrites any `/home/user` or `/user` the model writes on its own,
+  not only the placeholders the buyer inserted, because the two are
+  indistinguishable. The user-name rule matches a complete path segment, so
+  `/tmp/ana.log` and `/srv/ana-1/x` keep the name.
+- The mask needs the home folder and the user name. When the operating system
+  cannot report both, the buyer sends the conversation unchanged instead of
+  rewriting text it cannot restore.
 
 ## Admission limits and abuse
 

@@ -14,6 +14,7 @@ import type {
 import { sessionFail } from '@gyblos/protocol/payment-session';
 
 import { connectFreeControl } from './control';
+import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { verifiedSeller } from './selection';
@@ -63,6 +64,9 @@ export function referencePrices(
       }
     : undefined;
 }
+export function noCandidateLeft(error: unknown) {
+  return error instanceof FreeSelectionFailure;
+}
 export function sessionRouter(
   context: Context,
   unresolved: () => Promise<boolean>,
@@ -75,6 +79,7 @@ export function sessionRouter(
     pinnedNodeId: prepared.config.pinnedNodeId,
     priceCeilings: prepared.config.request.priceCeilings,
     unresolved,
+    noCandidates: noCandidateLeft,
     reference: async (nodeId, signal, scope) => {
       const seller = prepared.config.sellers.find(
         (seller) => seller.nodeId === nodeId,
@@ -119,5 +124,5 @@ export function sessionRouter(
   });
 }
 export function pinnedBusy(nodeId: string): never {
-  throw new UnsentSellerBusyError(nodeId);
+  throw new UnsentSellerBusyError(nodeId, true);
 }

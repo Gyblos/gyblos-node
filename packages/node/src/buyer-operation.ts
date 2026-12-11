@@ -16,3 +16,13 @@ export function bounded<T>(
       .finally(() => signal.removeEventListener('abort', abort));
   });
 }
+export async function disposeWhenReady<T extends { dispose(): Promise<void> }>(
+  resource: Promise<T> | undefined,
+) {
+  const ready = await Promise.race([resource, undefined]).catch(
+    () => undefined,
+  );
+  if (!ready)
+    void resource?.then((late) => late.dispose()).catch(() => undefined);
+  await ready?.dispose();
+}

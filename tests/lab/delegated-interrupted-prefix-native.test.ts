@@ -6,9 +6,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { BUYER_SELECTION, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
-import { batchSessionPathsIn } from '@gyblos/config';
+import { batchPoolPathsIn, batchSessionPathsIn } from '@gyblos/config';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchPool,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
 import {
   BUYER_API,
   parseBuyerApiPolicy,
@@ -26,6 +29,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { acceptanceWait } from '../support/acceptance-wait';
 import { blockTestMeter } from '../support/batch-block-product';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import {
@@ -133,7 +137,19 @@ for (const scenario of ['restart', 'live', 'desktop'])
       assert.ok(sellerStopped);
       await sellerStopped;
       if (restart) await host.restartBuyer();
-      if (scenario !== 'desktop') assert.equal((await status()).blocked, true);
+      if (scenario !== 'desktop')
+        await acceptanceWait(
+          async () => (await status()).blocked,
+          AbortSignal.timeout(10000),
+        );
+      if (scenario === 'live')
+        await acceptanceWait(
+          async () =>
+            (await inspectBatchPool(batchPoolPathsIn(process.env))).every(
+              (row) => row.requestId === null && !row.uncertain,
+            ),
+          AbortSignal.timeout(10000),
+        );
       const stored = await inspectBatchSession(
         batchSessionPathsIn(process.env, P2P_ROLES.SELLER),
       );

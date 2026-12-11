@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
@@ -13,6 +14,7 @@ import type { RetirementState } from '@gyblos/buyer/session-retirement';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { SELLER_BADGES, SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import type { BuyerRouteSelection } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
@@ -169,23 +171,29 @@ void test('a pin the journal records as retired is refused as closed instead of 
     await rig.serve(1, '40');
     const channelId = rig.buyer.snapshot().channelId!;
     await rig.dispose();
+    const next = {
+      ...rig.terms,
+      depositAtomic: '960',
+      expiresAt: rig.terms.expiresAt + 1,
+    };
     await renewBatchSession({
       paths: rig.buyerOptions.paths,
       expectedChannelId: channelId,
-      terms: {
-        ...rig.terms,
-        sellerNodeId: 'ab'.repeat(32),
-        owner: rig.terms.authorizer,
-        payTo: rig.terms.authorizer,
-        depositAtomic: '960',
-        expiresAt: rig.terms.expiresAt + 1,
-      },
+      terms: next,
       now: rig.now,
       observe: async () => assert.fail('a retired channel is not observed'),
-      totalBudgetAtomic: '1000',
       retire: true,
-      switchSeller: true,
     });
+    const journal = JSON.parse(
+      await readFile(rig.buyerOptions.paths.state, 'utf8'),
+    );
+    journal.terms = {
+      ...next,
+      sellerNodeId: 'ab'.repeat(32),
+      owner: rig.terms.authorizer,
+      payTo: rig.terms.authorizer,
+    };
+    await writeFile(rig.buyerOptions.paths.state, JSON.stringify(journal));
     const config = pinnedConfig(rig);
     for (const code of [
       SELLER_SELECTION_CODES.PINNED_REJECTED,
@@ -249,7 +257,6 @@ void test('a soft pool pin never reads the channel retirement or the journal', a
     const config = pinnedConfig(rig);
     const soft = {
       ...config,
-      session: { ...config.session!, totalDepositAtomic: '2000' },
       routing: parseBuyerRoutingPolicy({ allowPinnedFallback: true }),
     };
     const state: RetirementState = {};
@@ -312,7 +319,7 @@ void test('a channel retired in memory for a previous seller is never reported a
   }
 });
 
-void test('a funded pinned channel retired in memory is refused as closed instead of replacement', async () => {
+void test('a stop-mode pinned channel retired in memory is refused as closed instead of replacement', async () => {
   const rig = await sessionRig();
   try {
     await rig.open();
@@ -321,7 +328,12 @@ void test('a funded pinned channel retired in memory is refused as closed instea
     const base = pinnedConfig(rig);
     const config: BuyerSelectionConfig = {
       ...base,
-      session: { ...base.session!, fundedChannelId: channelId },
+      session: {
+        depositAtomic: base.session!.depositAtomic,
+        lifetimeMs: base.session!.lifetimeMs,
+        withdrawDelaySeconds: base.session!.withdrawDelaySeconds,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+      },
     };
     const state: RetirementState = {};
     await retire(state, rig.terms.sellerNodeId, channelId);

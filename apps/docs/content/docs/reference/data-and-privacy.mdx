@@ -36,7 +36,8 @@ A development build from a source checkout uploads no receipts or observations u
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
   that requires one. Neither is uploaded to Gyblos. When the desktop app connects a coding tool, it saves
   that tool's Gyblos API key in a private key file in its data folder that only your account can read; the
-  tool's settings point to the file and never contain the key, and revoking the key deletes the file.
+  tool's settings point to the file and never contain the key, and revoking the key deletes the file. The
+  buyer stores a digest of each Gyblos API key and its last four characters for display, never the full key.
 - **Prompts and answers, to Gyblos.** Receipts, observations, local telemetry files and diagnostic logs
   carry no message text. The metrics collector refuses any upload with a field it does not expect, such
   as a prompt.
@@ -63,6 +64,28 @@ Do not send passwords, keys or other secrets to any model.
 The desktop app saves your conversations and drafts in its own folder on your computer. They are not
 synchronized anywhere, and the app does not encrypt them separately: protect them like any other file
 in your account.
+
+## Your folder, user name and host [#personal-paths]
+
+Coding tools name their working folder, your user name and sometimes the machine in the system prompt
+and in the turns. Before a request leaves your machine, the buyer replaces:
+
+- your home folder with a generic one: `/home/user`, or `C:\Users\user` on Windows;
+- your user name where it appears inside a path, with `user`;
+- your machine's name, when it looks like one, with `user-host`.
+
+It puts them back in the answer, streamed text and tool-call arguments included, so your tools keep
+reading and writing the real paths. Every request takes this path — the desktop chat, the command-line
+buyer and a coding tool on a Gyblos API key — and it has no setting: it is always on while the buyer can
+read your folder and user name. The mapping stays in the memory of the running buyer and never reaches a
+seller, a receipt, an observation, a journal or a diagnostic log.
+
+A user name is replaced only inside a path, and only as a whole segment, so ordinary words in your prompt
+are left alone and a name inside a longer file name stays; a machine name is replaced only when it is at
+least six characters long and carries a dot, a hyphen or a digit. Restoring also rewrites a literal
+`/home/user` or `/user` in an answer, because the buyer cannot tell it from its own placeholder. Nothing
+else you write is rewritten: a name, an address or a secret you type still reach the seller and its
+engine provider.
 
 ## Receipts [#receipts]
 

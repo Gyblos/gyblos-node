@@ -78,16 +78,15 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-| Key                      | Meaning                                                                                             | Allowed values                                                                                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                           | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                           |
-| `total_deposit_usdc`     | Optional authority shared by several sellers                                                        | Omitted when not set; when set, a positive decimal USDC string, and not together with `continue_budget_usdc` or `channel_id`                               |
-| `lifetime_ms`            | How long the seller serves the session                                                              | 5 minutes to 24 hours                                                                                                                                      |
-| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                            | 900 to 3600; 900 when omitted                                                                                                                              |
-| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                  | `true` when omitted; `false` requires the explicit consent path                                                                                            |
-| `when_exhausted`         | What happens when the open channel can't cover the next request                                     | Omitted means `"continue"` with a 5 USDC limit; explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` with `channel_id` |
-| `continue_budget_usdc`   | Optional lifetime total for same-seller renewal: earlier settled charges plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`, and not together with `total_deposit_usdc` or `channel_id`    |
-| `channel_id`             | Existing-channel-only: use only this already funded channel                                         | Only with `"stop"`; when set, a channel address, and not together with `total_deposit_usdc` or `continue_budget_usdc`                                      |
+| Key                      | Meaning                                                                                         | Allowed values                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                       | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                               |
+| `lifetime_ms`            | How long the seller serves the session                                                          | 5 minutes to 24 hours                                                                                                                          |
+| `max_channels`           | Most seller channels open at once                                                               | 1 to 16; 5 when omitted                                                                                                                        |
+| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                        | 900 to 3600; 900 when omitted                                                                                                                  |
+| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                              | `true` when omitted; `false` requires the explicit consent path                                                                                |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                 | Omitted means `"continue"` with a 5 USDC limit; explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone |
+| `continue_budget_usdc`   | Optional limit on the live amount: every live channel's full deposit plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`                                                    |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is short, nothing is sent to the
@@ -126,7 +125,7 @@ The header shows the session limits, similar to the following:
 ```text
 Session deposit limit: 1000000 atomic units
 Maximum per question: 10000 atomic units
-Type /settle to close the channel, or /exit to leave settlement to the seller.
+Type /settle to close all seller channels, or /exit to leave settlement to the seller.
 ```
 
 After each answer the chat prints the **approved** usage, for example
@@ -156,39 +155,51 @@ inference or changes the seller or payment roles.
 `when_exhausted` has three modes. An omitted key means `"continue"` with a 5
 USDC continuation limit; reading the file applies that default in memory without
 rewriting the file or replacing values the owner set. New profiles write the
-mode and default explicitly. Advanced shared-authority configurations that use
-`total_deposit_usdc` keep their explicit shared-budget behavior and can't use
-these three modes.
+mode and default explicitly. Every mode applies to each seller channel in the
+pool.
 
-- `"continue"` stores `continue_budget_usdc`. The amount is a lifetime total:
-  earlier finalized charges plus the full deposit of the next same-seller
-  channel. Each deposit stays at or below `deposit_usdc`, and the limit must
-  cover at least one deposit. Chat and all delegated keys share the total across
-  restarts. Continuation is automatic within that limit. When it happens, the
-  turn result carries non-blocking continuation metadata with the replacement
-  deposit and seller; the terminal chat prints it after the answer. Reaching the
-  continuation limit refuses later replacements before a deposit. With
-  `automatic = false`, a continuation needs the same explicit authorization as
-  `"ask"`. An owner-approved switch to another seller is not a continuation: it
-  skips the same-seller checks and needs no replacement confirmation, but its
+- `"continue"` stores `continue_budget_usdc`. The amount limits the live amount,
+  not lifetime spending: the full deposit of every live channel across sellers
+  plus the full deposit of the next one ([committed amount](#multiple-sellers)).
+  A channel closed with its refund credited stops counting, so earlier charges
+  never use up the limit. Every replacement uses the full `deposit_usdc`; the
+  limit must cover at least one deposit. Chat and all delegated keys share the
+  limit across restarts. Continuation is automatic within that limit. When it
+  happens, the turn result carries non-blocking continuation metadata with the
+  replacement deposit and seller; the terminal chat prints it after the answer.
+  A replacement that doesn't fit is refused with `PAYMENT_SESSION_LIMIT` before
+  any close, deposit or journal change; the deposit is never reduced to fit.
+  With `automatic = false`, a continuation needs the same explicit authorization
+  as `"ask"`. An owner-approved switch to another seller is not a continuation:
+  it skips the same-seller checks and needs no replacement confirmation, but its
   deposit counts against this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
   deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
   refusal suitable for an owner confirmation. One explicit owner confirmation
   can fund exactly one replacement deposit; delegated API-key callers can't
   confirm. A replacement that was prepared but not yet funded needs the same
-  authorization before a later request funds it. An owner-approved switch to
-  another seller keeps one deposit as its lifetime total: earlier charges plus
-  the new deposit stay within `deposit_usdc`. Uncertain payments still block.
-- `"stop"` stores `channel_id` for an already open channel. Every client uses
-  only that channel until it runs out, settles, expires or can't be verified;
-  then requests fail before any deposit or dispatch, including for the same
-  seller.
+  authorization before a later request funds it. Uncertain payments still block.
+- `"stop"` stores no channel. Every client uses only channels that are still
+  open; a seller without one, or whose channel runs out, settles, expires or
+  can't be verified, refuses requests before any deposit or dispatch. The
+  command-line buyer refuses to start from a `config.toml` that still names
+  `channel_id`, with a message to remove it. Any buyer settings command
+  (`gyblos buyer when-exhausted`, `max-channels`, `auto` or `code`) rewrites the
+  file without it, and the desktop app removes it by itself each time it starts
+  the buyer.
 
 Changing away from continuation never silently pins an open channel. `"ask"`
 contains no hidden channel restriction, and `"stop"` is written only by an
 explicit owner command. The journal keeps at most 16 closed generations within
 its 512 KiB bound; at that limit renewal is refused.
+
+A channel closed with its refund credited, for example after `/settle` or after
+an expired channel was returned, doesn't end the seller. Under `"continue"` the
+next request to that seller opens a new channel in the same seller journal,
+within the continue limit and `max_channels`. Under `"ask"` it needs the same
+explicit confirmation as a replacement, and under `"stop"` the request is
+refused with `PAYMENT_SESSION_CLOSED` before any deposit. A closed single-slot
+channel adopted from before the pool is not reopened.
 
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
 of the three modes, and **Continue limit** sets the continuation total; a change
@@ -224,9 +235,8 @@ pnpm gyblos buyer when-exhausted ask
 pnpm gyblos buyer when-exhausted stop
 ```
 
-`stop` requires an open, unexpired channel in the local journal. `ask` and
-`continue` remove any stored channel restriction; `stop` and `continue` remove
-each other's value, so exactly one mode is stored.
+`stop` uses only channels that are already open and opens no new one. `stop` and
+`continue` remove each other's value, so exactly one mode is stored.
 
 ### A seller that settles a channel early
 
@@ -245,13 +255,9 @@ continues without an error, a review or another approval.
   A Gyblos seller refuses a new channel while it still holds the old one open;
   the request then fails with `BUYER_ROUTING_BUSY` and is never sent. Choose
   another seller, or wait until the seller closes the old channel.
-- **Single-channel mode:** the retired channel blocks no other seller, and
-  switching away from it needs no replacement approval. Its signed usage counts
-  as spent, so the next deposit is the remaining spending authority, up to
-  `deposit_usdc`. The wallet must fund it, because the old deposit stays locked
-  until the seller closes that channel.
-- **Several channels:** the retired channel keeps its full deposit committed
-  until a verified refund, and its seller can't be used again by this buyer.
+- **Other sellers:** the retired channel blocks no other seller. It keeps its
+  full deposit committed until a verified refund, and its seller can't be used
+  again by this buyer.
 - **A second early settlement:** a seller gets at most one replacement channel.
   If that channel is also settled early, this buyer no longer uses the seller,
   also after a restart. Auto selection skips it, and with no other seller the
@@ -268,45 +274,98 @@ at the moment it is detected: one of them can fail unsent with
 
 The unspent part of the deposit returns to the wallet when the seller closes the
 channel or when buyer withdrawal force-closes the retired generation after the
-withdrawal grace. Until final settlement is independently verified, the retired
-generation's signed usage counts as spent; after verification, only the proven
-charge counts and the difference returns to spending authority. An uncertain
-payment on that channel still blocks every request until it is reconciled; it is
-never retired.
+withdrawal grace. Until its final settlement is independently verified and
+recorded, the retired channel's full deposit counts against the continue limit;
+afterwards it stops counting. Its signed usage stays recorded as evidence. An
+uncertain payment on that channel still blocks every request until it is
+reconciled; it is never retired. A seller with a retired channel keeps its
+catalog row, so the row is never freed for another seller.
 
-### Multiple sellers and shared authority
+### Multiple sellers
 
-Add `total_deposit_usdc` to the `[channels]` table to let the buyer keep
-channels with several sellers. `deposit_usdc` stays the deposit for each new
-seller channel; `total_deposit_usdc` is the authority all of them share. For
-example, a deposit of `"0.1"` and a total of `"0.2"` can fund two sellers.
-Without `total_deposit_usdc` the buyer keeps one channel; it never infers a
-larger authority from the candidate list.
+Every buyer keeps one channel per seller in a pool. `deposit_usdc` is the
+deposit for each new seller channel. Three limits bound the deposits, and the
+first one reached wins: the wallet balance (each new deposit must fit the
+balance minus deposits still in flight), the continue limit
+(`continue_budget_usdc`, which counts the live amount across sellers) and
+`max_channels`. For example, a deposit of `"0.1"` and a continue limit of
+`"0.2"` can fund two sellers at once; once one of those channels is closed and
+its refund credited, a third seller can open.
+
+The command-line buyer refuses to start from a `config.toml` that still sets
+`total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
+that line; an older `selection.json` with a shared total is refused the same way
+instead of being migrated. Any buyer settings save (the `gyblos buyer` settings
+commands, or the desktop paid maximum) removes the retired key, or migrates the
+older file without it, and keeps every other setting. The desktop app does the
+same each time it starts the buyer, without asking or showing an error, and
+leaves a file without retired keys untouched. A settings command that fails
+changes neither file. The command prints one line per removed key; for
+`total_deposit_usdc` it says that the continue limit (`continue_budget_usdc`, 5
+USDC by default) now bounds open deposits. If the old total was lower than that
+limit, the buyer can now hold more in open channels than before; lower
+`continue_budget_usdc` with `gyblos buyer when-exhausted continue <total USDC>`
+to keep the old cap.
 
 - The normal selector picks the seller. Going A → B → A reuses A's original
   channel and cumulative total, also after a buyer restart.
 - All channels share the buyer wallet, buyer NodeId, network and asset. A seller
   whose owner, payment keys, network, asset or terms change can't replace its
   old channel.
-- There are at most 16 channels, including retained closed ones. At most two
-  requests run at once, on different sellers; each channel runs one request at a
-  time.
-- Committed authority is each allocated deposit minus its verified refund, plus
-  the verified charges of that channel's closed earlier generations. An idle,
-  expired, opening or uncertain channel still holds its full deposit. Refunds
-  are credited once and survive restarts.
-- Lowering the total below what is committed blocks new use; recovery and
-  closure under the original terms still work.
+- `max_channels` (5 when omitted, at most 16; set it with
+  `pnpm gyblos buyer max-channels <1-16>` while the buyer is stopped) caps the
+  channels open at once: every row that isn't closed or returned counts, an
+  expired one included until its deposit is back. A new seller beyond it is
+  refused before any deposit with `PAYMENT_SESSION_LIMIT` and a detail naming
+  `max_channels`; a seller with a live channel, including its same-seller
+  replacement, is not new. A seller whose channel is closed and returned, or
+  whose opening never funded a deposit, counts as new when it comes back. The
+  pool checks the count again inside its allocation step, so two sellers opening
+  at once can't exceed it.
+- The catalog holds at most 16 rows. When all 16 are taken and a new or
+  returning seller needs one, the buyer frees one row in the same catalog write
+  that adds the new row, choosing the earliest expiry. Only a row whose channel
+  is closed with its refund credited, or whose opening never funded a deposit
+  and is not being opened by this process, can be freed, and only when it has no
+  request in flight, no uncertain or pending payment, no recoverable request and
+  no retired channel. The adopted single-slot row is never freed. With no such
+  row the seller is refused with `PAYMENT_SESSION_LIMIT` before any deposit. A
+  freed seller's journal stays unchanged under `batch-channels/<nodeId>`.
+- A freed seller that comes back is added to the catalog again exactly as it
+  closed, then renewed in place: its closed channel stays in the journal history
+  and a new channel opens. A refusal from its 16-generation history limit or
+  from an earlier early settlement happens before any catalog change, and a
+  failure during the renewal restores its closed row.
+- At most two requests run at once, on different sellers; each channel runs one
+  request at a time. When the buyer's other request holds the chosen seller and
+  no other seller qualifies, the new request waits for that seller instead of
+  failing, until its own cancellation or deadline.
+- When the chosen seller refuses before anything is sent, because its channel
+  ran out under `ask` or `stop` (`PAYMENT_SESSION_REPLACEMENT_REQUIRED`), the
+  wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
+  limit or `max_channels` is reached (`PAYMENT_SESSION_LIMIT`), an unpinned
+  request moves to another seller that already holds a usable open channel under
+  the same price limit. With no such seller, or for a pinned request, the
+  refusal stands.
+- The committed amount is the full deposit of every live channel (open, idle,
+  expired, opening or uncertain) plus the full deposit of every retired channel
+  whose final settlement isn't recorded yet. A channel closed with its refund
+  credited, and an opening that never funded a deposit, count zero. Charges are
+  inside the deposit and never count on top. Refunds are credited once and
+  survive restarts. A renewal must fit: the other sellers' live amount, this
+  seller's retired deposits, the old deposit when the old channel is retired,
+  and the new deposit, together within the continue limit.
+- Lowering the continue limit below what is committed blocks new deposits;
+  recovery and closure under the original terms still work.
 - `/settle` tries every seller and reports an aggregate only when every proof
   exists. One offline seller can't fake a total or stop the others from closing.
 
 An uncertain request on any channel blocks new free and paid requests across all
-sellers until recovery resolves it. A single-seller journal from before
-`total_deposit_usdc` was set is adopted in place and counted first; it is never
-moved or overwritten. A renewed single-seller journal joins with its closed
-generations' verified charges carried as committed authority, so the shared
-total never spends that authority twice; every read cross-checks the catalog
-against the journal and fails closed on any mismatch.
+sellers until recovery resolves it. A single-seller journal from before the pool
+existed is adopted in place and counted first; it is never moved or overwritten.
+A renewed single-seller journal joins with its closed generations' verified
+charges recorded as evidence, not as committed amount; every read cross-checks
+the catalog against the journal and fails closed on any mismatch.
 
 ## Conversations and streaming
 
@@ -554,7 +613,13 @@ Rerouting rules:
   conversation: selection skips it before anything is sent and looks for a
   replacement under the same price limit, in every `onBusy` mode.
 - A busy local seller's active quote is the price reference while it stays
-  valid. An expired or missing reference returns busy instead of rerouting.
+  valid. When the seller is busy with this buyer's own other request and
+  `reroute` finds no other seller, or the reference is expired or missing, or a
+  pinned seller can't fall back, the request waits for that seller until its own
+  cancellation or deadline instead of failing. The same applies when the seller
+  answers busy before anything is sent, because it serves other buyers or its
+  expired channel is being returned: with no other seller, the request asks it
+  again every 2 seconds until its own cancellation or deadline.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
 - A possible paid dispatch ends rerouting. A remote refusal or any visible
@@ -624,18 +689,19 @@ Time passing never runs a transaction by itself. Normal closure uses the highest
 voucher the seller already accepted; it asks for no new buyer signature. The
 seller's authorizer signs the close and its fee payer pays for it.
 
-| Trigger                                                        | Actor and result                                                                                                                                                      |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                       |
-| Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                    |
-| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                        |
-| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                    |
-| Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                    |
-| Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                       |
-| Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                            |
-| Buyer forces a close on chain                                  | The buyer signs and pays that transaction. An online seller can still claim during the grace, 900 seconds by default.                                                 |
-| Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees. |
-| An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                    |
+| Trigger                                                        | Actor and result                                                                                                                                                       |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                        |
+| Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                     |
+| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees. |
+| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                         |
+| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                     |
+| Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                     |
+| Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                        |
+| Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                             |
+| Buyer forces a close on chain                                  | The buyer signs and pays that transaction. An online seller can still claim during the grace, 900 seconds by default.                                                  |
+| Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.  |
+| An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                     |
 
 The defaults (10-minute idle, 10,000-unit threshold, 15-second worker tick) live
 in `BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The
@@ -648,9 +714,27 @@ For a deposit D and a verified gross charge C, the buyer receives D − C. The
 payout address and the Gyblos treasury share C with the fee split frozen at
 opening ([Protocol fee](payments.md#protocol-fee)).
 
+A running buyer checks only expired channels with no request in flight and no
+uncertain payment, one seller at a time; requests to other sellers continue. A
+forced close moves one step per check (request close, wait out the grace,
+distribute), so a buyer stopped in the middle resumes on its next run.
+
 Shutting down the buyer or seller, an HTTP disconnect or switching from seller A
 to B doesn't close a channel by itself. A seller that stays offline through the
 whole forced-close grace can lose signed earnings it never claimed.
+
+`gyblos buyer channels [--json]` lists every channel in the buyer pool with its
+seller, used and deposit amounts, end time, state and what returns to the wallet
+([command line](https://docs.gyblos.com/en/buyers/command-line#channels)).
+`listBuyerChannels` in `@gyblos/node/buyer-channels` owns the listing, so the
+desktop app can reuse it. It reads the pool catalog and child journals through
+`inspectBatchPool`, without taking the pool or channel locks, so it works with
+the buyer running or stopped. The state is derived, never stored: an uncertain
+row is `uncertain` with an unknown return; a closing channel, or an open one
+more than `expiredWithdrawAfterMs` past its expiry, is `returning`; an open one
+past expiry is `expired`; one within `BUYER_CHANNEL_LISTING.expiringMs` (10
+minutes) of expiry is `expiring`. Rows that never funded a channel (proved not
+created, released or empty) are left out unless uncertain.
 
 ## Failure and persistence boundaries
 
@@ -686,6 +770,20 @@ downgrade.
   buyers can pay it. Beta.12 neither settles a beta.11 seller's per-request
   claims nor withdraws a beta.11 buyer's per-request funds: settle or withdraw
   them with beta.11 before updating.
+
+- `total_deposit_usdc` is retired: every buyer keeps a channel per seller and
+  routes across sellers, bounded by the wallet balance, the continue limit and
+  `max_channels`. The command-line buyer refuses to start while its
+  `config.toml` still sets `total_deposit_usdc`; remove the line, or run any
+  buyer settings command, which rewrites the file without it (raise
+  `continue_budget_usdc` if the old total was higher), and start it again. The
+  desktop app removes the line by itself when it starts the buyer.
+- The continue limit counts the live amount instead of lifetime spending. The
+  catalog and journal formats are unchanged; upgrading only frees room, because
+  closed channels whose refund is credited stop counting. After the buyer frees
+  a catalog row for another seller, an older release can't verify that seller's
+  journal if the seller comes back: don't downgrade a buyer after it freed a
+  row.
 
 - Long requests (above 128 output tokens or 64 KiB of input) need an updated
   seller. Update sellers first: an older seller refuses the long-request PREPARE

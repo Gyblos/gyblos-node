@@ -44,7 +44,10 @@ export class PaidUndeliveredError extends BatchClientError {
 export class UnsentSellerBusyError extends Error {
   readonly code = BUYER_ROUTING_CODES.BUSY;
   readonly neverSent = true;
-  constructor(readonly nodeId: string) {
+  constructor(
+    readonly nodeId: string,
+    readonly waitable = false,
+  ) {
     super(BUYER_ROUTING_CODES.BUSY);
     this.name = 'UnsentSellerBusyError';
   }

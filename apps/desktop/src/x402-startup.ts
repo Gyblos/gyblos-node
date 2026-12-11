@@ -15,7 +15,7 @@ import {
 import { CHANNEL_DEPOSIT_RANGE_ERROR } from './funding/model';
 import type { X402Budget } from './x402-budget';
 import type { X402Client } from './x402-client';
-import { PaidSellerLimitError } from './x402-model';
+import { paidChatSessionOpen, PaidSellerLimitError } from './x402-model';
 import { X402_ACTION } from './x402/constants';
 
 export interface ChannelTerms {
@@ -110,12 +110,7 @@ function assertConfigurableBudget(
     throw new PaidSellerLimitError(
       'Review unfinished payments before changing the maximum.',
     );
-  if (
-    current.active &&
-    (current.limitAtomic !== '0' ||
-      current.spentAtomic !== '0' ||
-      current.policy?.maxAtomic !== '0')
-  )
+  if (paidChatSessionOpen(current))
     throw new PaidSellerLimitError(
       'Finish the current chat budget in Billing before changing the maximum.',
     );
@@ -187,13 +182,8 @@ async function restartWith(
   }
   await reconnect();
 }
-export function singleChannelBuyer(client: X402Client) {
-  const policy = client.policy();
-  return (
-    client.managed() &&
-    !!policy?.depositAtomic &&
-    policy.totalDepositAtomic === undefined
-  );
+export function managedChannelBuyer(client: X402Client) {
+  return client.managed() && !!client.policy()?.depositAtomic;
 }
 async function changeWhenExhausted(
   { service, client, budget, check }: ManagedPorts,
@@ -209,9 +199,9 @@ async function changeWhenExhausted(
   assertConfigurableBudget(await budget.summary());
   check();
   client.assertPolicyChange(owner, policyId);
-  if (!singleChannelBuyer(client))
+  if (!managedChannelBuyer(client))
     throw new PaidSellerLimitError(
-      'This setting requires a managed single-channel buyer.',
+      'This setting requires a paid buyer managed by this app.',
     );
   if (
     setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
@@ -291,7 +281,7 @@ export function automaticBuyer(
   ) => {
     check();
     owned = await connectManaged(ports, maxAtomic, autoPrices);
-    channels = singleChannelBuyer(client)
+    channels = managedChannelBuyer(client)
       ? parseChannelSettings(
           await service.readChannelSettings?.().catch(() => undefined),
         )

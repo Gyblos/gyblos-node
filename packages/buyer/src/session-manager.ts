@@ -1,23 +1,21 @@
-// Composes single-channel or shared-budget buyer sessions; all financial state stays in the adapter.
 import type { AsyncLocalStorage } from 'node:async_hooks';
 
-import {
-  batchPoolPathsIn,
-  batchSessionPathsIn,
-} from '@gyblos/config/home-payments';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import {
-  createBuyerSessionManager,
   UnsentSellerChoiceError,
   type BuyerSessionOptions,
+  type createBuyerSessionManager,
 } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
-import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
+import {
+  poolDepositLimit,
+  UnsentChannelLimitError,
+} from '@gyblos/node/session-policy';
 import {
   batchSessionTerminal,
   inspectBatchPool,
-  inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
@@ -32,6 +30,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import { reserveApiKey } from './api-key-execution';
 import {
   paidChannelEligibility,
+  poolChannelSeller,
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
@@ -137,7 +136,6 @@ function sessionReceipts(
 function sessionDestination(
   context: Context,
   state: SessionState,
-  policy: NonNullable<Context['prepared']['config']['session']>,
 ): BuyerSession['destination'] {
   const { prepared, relayOnly } = context;
   return (terms) => {
@@ -151,34 +149,30 @@ function sessionDestination(
         winner.seller?.nodeId === terms.sellerNodeId &&
         winner.seller.owner === terms.owner,
     )?.seller;
-    if (
-      !seller &&
-      !selected &&
-      !prepared.identity &&
-      policy.totalDepositAtomic === undefined
-    )
-      return sessionFail(SESSION_CODES.BINDING);
     const known = seller ?? selected;
     return known
       ? sellerAddress(known, relayOnly)
       : restoredSellerAddress(terms.sellerNodeId, terms.owner, relayOnly);
   };
 }
+function inspectPool() {
+  return inspectBatchPool(batchPoolPathsIn(process.env));
+}
 async function previousSeller(
   policy: NonNullable<Context['prepared']['config']['session']>,
-  inspect: typeof inspectSingle,
+  now: () => number,
 ) {
-  if (policy.totalDepositAtomic !== undefined) return undefined;
-  const stored = await inspect();
-  if (!stored) return undefined;
-  const partial =
-    !!policy.renewalBudgetAtomic && stored.settledPartial === true;
-  return partial || !batchSessionTerminal(stored)
-    ? { nodeId: stored.terms.sellerNodeId, partial }
-    : undefined;
-}
-function inspectSingle() {
-  return inspectBatchSession(batchSessionPathsIn(process.env, P2P_ROLES.BUYER));
+  const usable = (await inspectPool()).flatMap((row) => {
+    const stored = row.stored;
+    if (!stored || now() >= row.terms.expiresAt) return [];
+    const partial =
+      !!policy.renewalBudgetAtomic && stored.settledPartial === true;
+    return partial || !batchSessionTerminal(stored)
+      ? [{ nodeId: row.terms.sellerNodeId, partial, at: row.terms.expiresAt }]
+      : [];
+  });
+  const latest = usable.sort((first, second) => second.at - first.at)[0];
+  return latest && { nodeId: latest.nodeId, partial: latest.partial };
 }
 function pickerChannel(
   context: Context,
@@ -238,10 +232,7 @@ function checkSelectedChannel(
       delegated,
       intent,
       quote.offer.nodeId,
-      async () =>
-        config.session?.totalDepositAtomic === undefined
-          ? (await inspectSingle())?.terms.sellerNodeId
-          : undefined,
+      () => poolChannelSeller(process.env, quote.offer.nodeId),
     );
     const result = await paidChannelEligibility(
       process.env,
@@ -284,17 +275,6 @@ function sessionAuthorization(
     return permission?.releaseUnsent;
   };
 }
-async function unresolvedPool(totalDepositAtomic: string | undefined) {
-  if (totalDepositAtomic !== undefined) return false;
-  return (
-    await inspectBatchPool(batchPoolPathsIn(process.env), {
-      includeLegacy: false,
-    })
-  ).some(
-    (entry) =>
-      !entry.stored || entry.uncertain || !batchSessionTerminal(entry.stored),
-  );
-}
 function sessionTransport(state: SessionState, relayOnly: boolean): Transport {
   return {
     relayOnly,
@@ -314,8 +294,6 @@ export function makeManager(
   state: SessionState,
 ) {
   const { prepared, role, endpoint, relayOnly } = context;
-  const pooled = policy.totalDepositAtomic !== undefined;
-  const child = pooled ? options.pool : options.batch;
   const checkChannel = checkSelectedChannel(context, options, state);
   const chains = sessionChains(options);
   const common: Parameters<
@@ -325,15 +303,15 @@ export function makeManager(
     diagnostics: context.diagnostics,
     unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
     ...desktopPermissions(state, prepared.config.discovery?.paidAuto === true),
-    openingSupportsBlocks: child === undefined ? true : undefined,
+    openingSupportsBlocks: options.pool === undefined ? true : undefined,
     endpoint,
     now: Date.now,
-    inspect: inspectSingle,
-    backend: async () => chains.batch(role),
-    destination: sessionDestination(context, state, policy),
+    inspect: async () => undefined,
+    backend: async () => sessionFail(SESSION_CODES.UNAVAILABLE),
+    destination: sessionDestination(context, state),
     meter: activeMeter(state),
     transport: sessionTransport(state, relayOnly),
-    unresolved: () => unresolvedPool(policy.totalDepositAtomic),
+    unresolved: async () => false,
     ...retiring.channels(state, checkChannel),
     ...retiring.undeliveredPort(state),
     authorizeRequest: sessionAuthorization(state),
@@ -341,15 +319,13 @@ export function makeManager(
     verify: trustedQuote(context, state),
     receipt: sessionReceipts(context, state),
   };
-  const manager =
-    policy.totalDepositAtomic !== undefined
-      ? createBuyerSessionPool({
-          ...common,
-          inspect: () => inspectBatchPool(batchPoolPathsIn(process.env)),
-          pool: () => chains.pool(role, policy.totalDepositAtomic!),
-        })
-      : createBuyerSessionManager(common);
-  if ('ownsRequest' in manager) state.activeRequest = manager.ownsRequest;
+  const manager = createBuyerSessionPool({
+    ...common,
+    inspect: inspectPool,
+    pool: () => chains.pool(role, poolDepositLimit(policy)),
+    withdrawExpired: chains.withdraw(role),
+  });
+  state.activeRequest = manager.ownsRequest;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
   const check = createSessionPreflight(
     loadMeter,
@@ -370,7 +346,7 @@ export function makeManager(
         : undefined,
       manager.reconcile,
     ),
-    previousSeller: () => previousSeller(policy, common.inspect),
+    previousSeller: () => previousSeller(policy, Date.now),
     preparePaidChat: async () => {
       await loadMeter();
     },

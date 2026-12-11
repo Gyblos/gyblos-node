@@ -1106,18 +1106,23 @@ deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
-(omitted for none), `[channels]` accepts `automatic`, `total_deposit_usdc`,
-`when_exhausted`, `continue_budget_usdc` and `channel_id`, a seller accepts
-`manual_trust` and a signed `withdrawal`, `[discovery]` accepts `base_url`,
-`open` and `paid_auto`, `[identity]` accepts `reuse_ms`, `[[models]]` accepts
-`aliases` and `max_tokens`, and the file accepts an optional `promo_code`. Root
-keys come before the first table, so `pinned_node_id`, `quote_window_ms`,
-`failover` and `promo_code` stay above `[request]`. `when_exhausted` is
-`"continue"` with `continue_budget_usdc` (automatic same-seller replacement up
-to that lifetime total), `"ask"` alone (one owner confirmation per replacement),
-or `"stop"` with `channel_id` (only that existing channel). An omitted key means
-`"continue"` with a 5 USDC limit when the file is read, without rewriting the
-file. `routing` optionally configures busy-seller handling.
+(omitted for none), `[channels]` accepts `automatic`, `when_exhausted`,
+`continue_budget_usdc` and `max_channels` (1 to 16, 5 when omitted), a seller
+accepts `manual_trust` and a signed `withdrawal`, `[discovery]` accepts
+`base_url`, `open` and `paid_auto`, `[identity]` accepts `reuse_ms`,
+`[[models]]` accepts `aliases` and `max_tokens`, and the file accepts an
+optional `promo_code`. Root keys come before the first table, so
+`pinned_node_id`, `quote_window_ms`, `failover` and `promo_code` stay above
+`[request]`. `when_exhausted` is `"continue"` with `continue_budget_usdc`
+(automatic same-seller replacement while the deposits of channels still open
+stay within that limit), `"ask"` alone (one owner confirmation per replacement),
+or `"stop"` alone (only channels already open; no new deposit). An omitted key
+means `"continue"` with a 5 USDC limit when the file is read, without rewriting
+the file. The command-line buyer refuses to start from a `[channels]` table that
+still sets `total_deposit_usdc` or `channel_id`, with a message to remove that
+line; any buyer settings command rewrites the file without it, and the desktop
+app removes it by itself when it starts the buyer. `routing` optionally
+configures busy-seller handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
