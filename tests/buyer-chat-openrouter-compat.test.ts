@@ -67,7 +67,7 @@ void test('an unlisted router-style field is still refused', () => {
   );
 });
 
-void test('provider and usage stay scoped to Chat Completions', async () => {
+void test('messages and responses refuse provider and usage', async () => {
   const server = await startFreeBuyerHttp(
     async () => RESULT,
     { selection: SELECTION, maxTokens: 10 },
