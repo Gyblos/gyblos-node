@@ -141,8 +141,12 @@ async function writeAgentFileUnlocked(
     }).then(
       () => true,
       async (error: NodeJS.ErrnoException) => {
-        if (error.code !== 'EEXIST') throw error;
-        if (!(await lstat(backup).catch(() => undefined))?.isFile())
+        if (error.code !== 'EEXIST') {
+          await rm(backup, { force: true }).catch(() => undefined);
+          throw error;
+        }
+        const info = await lstat(backup).catch(() => undefined);
+        if (!info?.isFile() || info.nlink !== 1)
           throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
         return false;
       },
@@ -182,8 +186,11 @@ export async function writeClaudeCodeSettings(
   path: string,
 ) {
   const text = claudeCodeSettings(endpoint);
-  await mkdir(dirname(path), { recursive: true });
-  await replaced(path, text, await existing(path));
+  const directory = dirname(path);
+  await mkdir(directory, { recursive: true });
+  await withAgentSetupLock(directory, async () =>
+    replaced(path, text, await existing(path)),
+  );
   return path;
 }
 
@@ -236,7 +243,7 @@ async function archiveProfile(file: string, snapshot: string, names: string[]) {
   try {
     await renameRetrying(file, backup);
   } catch (error) {
-    await rm(backup, { force: true });
+    await rm(backup, { force: true }).catch(() => undefined);
     throw error;
   }
   if ((await readFile(backup, 'utf8')) !== snapshot) {

@@ -2,6 +2,15 @@ import promises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
 
+export const ENDPOINT = {
+  origin: 'http://127.0.0.1:4031',
+  models: [{ id: 'qwen3-0.6b', maxOutputTokens: 10 }],
+};
+export const OTHER_ENDPOINT = {
+  ...ENDPOINT,
+  models: [{ id: 'qwen3-0.6b', maxOutputTokens: 20 }],
+};
+
 export function restoreMocks(context: test.TestContext) {
   context.mock.restoreAll();
   syncBuiltinESMExports();
