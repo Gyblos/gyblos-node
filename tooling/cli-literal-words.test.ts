@@ -129,7 +129,7 @@ void test('an owner table passes in its own file, but a comparison in that file 
 void test('a reviewed site suppresses exactly the occurrences it lists', () => {
   assert.deepEqual(
     issuesFor("const WORD = 'status';\n", [
-      { path: FILE, value: 'status', count: 1, reason: REASON },
+      { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
     ]),
     [],
   );
@@ -137,7 +137,7 @@ void test('a reviewed site suppresses exactly the occurrences it lists', () => {
 
 void test('a reviewed site whose count differs from the occurrences is reported', () => {
   const issues = issuesFor("const WORD = 'status';\n", [
-    { path: FILE, value: 'status', count: 2, reason: REASON },
+    { path: FILE, value: 'status', holder: 'WORD', count: 2, reason: REASON },
   ]);
   assert.equal(issues.length, 1);
   assert.match(issues[0] ?? '', /reviewed 2 .*found 1/);
@@ -153,7 +153,7 @@ void test('a reviewed site with no occurrence is stale', () => {
 
 void test('a reviewed site needs a reason that says why, and does not suppress without one', () => {
   const issues = issuesFor("const WORD = 'status';\n", [
-    { path: FILE, value: 'status', count: 1, reason: 'tbd' },
+    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: 'tbd' },
   ]);
   assert.ok(issues.some((issue) => /reason/.test(issue)));
   assert.ok(issues.some((issue) => /'status'/.test(issue)));
@@ -233,7 +233,77 @@ void test('the argument tables never contain a command word of the derived list'
   assert.deepEqual(argumentTableIssues(CLI_ARGUMENT_TABLES, words), []);
 });
 
-void test('cliSourceFiles reads the CLI TypeScript sources and skips tests and symlinked files', async () => {
+void test('a source file that does not parse is reported, not skipped', () => {
+  const issues = issuesFor('const x = ;\n');
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /^apps\/node\/src\/example\.ts: .*parse/);
+});
+
+void test('a reviewed site listed twice is reported', () => {
+  const issues = issuesFor("const WORD = 'status';\n", [
+    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
+    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
+  ]);
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /listed more than once/);
+});
+
+void test('cliSourceFiles refuses a subdirectory, a symbolic link or another code file in the source directory', async () => {
+  const cases: readonly [
+    string,
+    (source: string, root: string) => Promise<void>,
+    RegExp,
+  ][] = [
+    [
+      'nested',
+      async (source) => {
+        await mkdir(join(source, 'nested'), { recursive: true });
+      },
+      /nested/,
+    ],
+    [
+      'linked',
+      async (source, root) => {
+        await writeFile(join(root, 'outside.ts'), 'export {};\n');
+        await symlink(join(root, 'outside.ts'), join(source, 'linked.ts'));
+      },
+      /linked\.ts/,
+    ],
+    [
+      'module',
+      async (source) => {
+        await writeFile(join(source, 'example.mts'), 'export {};\n');
+      },
+      /example\.mts/,
+    ],
+  ];
+  for (const [name, setup, pattern] of cases) {
+    const root = await mkdtemp(join(tmpdir(), `gyblos-cli-literal-${name}-`));
+    try {
+      const source = join(root, 'apps', 'node', 'src');
+      await mkdir(source, { recursive: true });
+      await setup(source, root);
+      await assert.rejects(cliSourceFiles(root), pattern);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+});
+
+void test('cliSourceFiles refuses a source path whose parent directory is a symbolic link', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-cli-literal-parent-'));
+  try {
+    const outside = join(root, 'outside');
+    await mkdir(join(outside, 'node', 'src'), { recursive: true });
+    await writeFile(join(outside, 'node', 'src', 'example.ts'), 'export {};\n');
+    await symlink(outside, join(root, 'apps'));
+    await assert.rejects(cliSourceFiles(root), /real directory/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test('cliSourceFiles reads the CLI TypeScript sources and skips tests and other files', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-cli-literal-'));
   try {
     const source = join(root, 'apps', 'node', 'src');
@@ -241,8 +311,6 @@ void test('cliSourceFiles reads the CLI TypeScript sources and skips tests and s
     await writeFile(join(source, 'example.ts'), 'export {};\n');
     await writeFile(join(source, 'example.test.ts'), 'export {};\n');
     await writeFile(join(source, 'notes.md'), 'notes\n');
-    await writeFile(join(root, 'outside.ts'), 'export {};\n');
-    await symlink(join(root, 'outside.ts'), join(source, 'linked.ts'));
     const found = await cliSourceFiles(root);
     assert.deepEqual([...found.keys()], ['apps/node/src/example.ts']);
   } finally {

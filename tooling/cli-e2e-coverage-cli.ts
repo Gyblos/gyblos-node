@@ -66,7 +66,7 @@ async function main(): Promise<void> {
     `CLI E2E coverage: ${commands.length} commands; ${covered.length} covered by a CLI E2E test; ${pending.length} pending with a reason; ${outOfHarness} out of harness with a reason; OK.`,
   );
   console.log(
-    `CLI dispatch: ${sources.size} source files hold no command or argument word outside its owner table; OK.`,
+    `CLI dispatch: ${sources.size} source files hold no command word or argument literal outside its owner table or a reviewed site (${CLI_LITERAL_SITES.length} reviewed sites, ${CLI_WORD_OWNERS.length} owner tables); OK.`,
   );
   if (pending.length > 0) {
     console.log('Pending CLI E2E tests:');

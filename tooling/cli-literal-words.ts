@@ -1,7 +1,10 @@
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import ts from 'typescript';
+
+import { realDirectory } from './cli-directories';
+import { parseIssue, scanLiterals, type LiteralHit } from './cli-literal-scan';
 
 export interface CliTableOwner {
   readonly name: string;
@@ -16,154 +19,17 @@ export interface CliArgumentTable extends CliTableOwner {
 export interface CliLiteralSite {
   readonly path: string;
   readonly value: string;
+  readonly holder?: string;
   readonly count: number;
   readonly reason: string;
 }
 
 const MIN_REASON_CHARACTERS = 20;
 const SOURCE_DIRECTORY = 'apps/node/src';
-const LOOKUP_METHODS: ReadonlySet<string> = new Set([
-  'includes',
-  'indexOf',
-  'lastIndexOf',
-  'has',
-]);
-const EQUALITY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-]);
+const CODE_EXTENSION = /\.(?:[cm]?[jt]sx?)$/i;
 
-interface WordHit {
-  readonly path: string;
-  readonly line: number;
-  readonly value: string;
-  readonly message: string;
-}
-
-function unwrap(node: ts.Expression): ts.Expression {
-  let current = node;
-  while (
-    ts.isParenthesizedExpression(current) ||
-    ts.isNonNullExpression(current) ||
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current)
-  )
-    current = current.expression;
-  return current;
-}
-
-function isStringLiteral(
-  node: ts.Node,
-): node is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral {
-  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
-}
-
-function keepsValue(node: ts.Node): boolean {
-  return (
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isParenthesizedExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isArrayLiteralExpression(node) ||
-    ts.isObjectLiteralExpression(node) ||
-    ts.isPropertyAssignment(node)
-  );
-}
-
-function heldBy(literal: ts.Node): string | undefined {
-  let current: ts.Node = literal;
-  for (;;) {
-    const parent: ts.Node | undefined = current.parent;
-    if (parent === undefined) return undefined;
-    if (ts.isVariableDeclaration(parent)) {
-      if (parent.initializer !== current || !ts.isIdentifier(parent.name))
-        return undefined;
-      return parent.name.text;
-    }
-    if (keepsValue(parent)) {
-      current = parent;
-      continue;
-    }
-    if (
-      ts.isNewExpression(parent) &&
-      ts.isArrayLiteralExpression(current) &&
-      parent.arguments?.some((argument) => argument === current) === true
-    ) {
-      current = parent;
-      continue;
-    }
-    return undefined;
-  }
-}
-
-function fileHits(
-  path: string,
-  content: string,
-  words: ReadonlySet<string>,
-  owners: readonly CliTableOwner[],
-): WordHit[] {
-  const sourceFile = ts.createSourceFile(
-    path,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const hits: WordHit[] = [];
-  const reported = new Set<number>();
-  const report = (literal: ts.Node, value: string, message: string) => {
-    const start = literal.getStart(sourceFile);
-    if (reported.has(start)) return;
-    reported.add(start);
-    const { line } = sourceFile.getLineAndCharacterOfPosition(start);
-    hits.push({ path, line: line + 1, value, message });
-  };
-  const compared = (operand: ts.Expression) => {
-    const literal = unwrap(operand);
-    if (isStringLiteral(literal) && words.has(literal.text))
-      report(
-        literal,
-        literal.text,
-        `'${literal.text}' is a command or argument word compared in code; compare the named constant from the table that owns it instead`,
-      );
-  };
-  const declared = (literal: ts.Node & { readonly text: string }) => {
-    if (!words.has(literal.text)) return;
-    const owner = heldBy(literal);
-    if (owner === undefined) return;
-    if (owners.some((item) => item.file === path && item.name === owner))
-      return;
-    report(
-      literal,
-      literal.text,
-      `'${literal.text}' is a command or argument word held in '${owner}' outside the table that owns it; reference the owner table or add a reviewed site`,
-    );
-  };
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isBinaryExpression(node) &&
-      EQUALITY_OPERATORS.has(node.operatorToken.kind)
-    ) {
-      compared(node.left);
-      compared(node.right);
-    } else if (ts.isCaseClause(node)) compared(node.expression);
-    else if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      LOOKUP_METHODS.has(node.expression.name.text) &&
-      node.arguments[0] !== undefined
-    )
-      compared(node.arguments[0]);
-    if (isStringLiteral(node)) declared(node);
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return hits;
-}
-
-function reviewKey(path: string, value: string): string {
-  return `${path}\u0000${value}`;
+function reviewKey(path: string, value: string, holder: string): string {
+  return `${path}\u0000${value}\u0000${holder}`;
 }
 
 export function literalWordIssues(
@@ -172,29 +38,42 @@ export function literalWordIssues(
   owners: readonly CliTableOwner[],
   reviewed: readonly CliLiteralSite[],
 ): string[] {
-  const groups = new Map<string, WordHit[]>();
-  for (const [path, content] of sources)
-    for (const hit of fileHits(path, content, words, owners)) {
-      const key = reviewKey(hit.path, hit.value);
+  const issues: string[] = [];
+  const groups = new Map<string, LiteralHit[]>();
+  for (const [path, content] of sources) {
+    const parse = parseIssue(path, content);
+    if (parse !== undefined) {
+      issues.push(parse);
+      continue;
+    }
+    for (const hit of scanLiterals(path, content, words, owners)) {
+      const key = reviewKey(hit.path, hit.value, hit.holder);
       groups.set(key, [...(groups.get(key) ?? []), hit]);
     }
-  const issues: string[] = [];
+  }
+  const sites = new Map<string, CliLiteralSite>();
   for (const site of reviewed) {
+    const key = reviewKey(site.path, site.value, site.holder ?? '');
+    if (sites.has(key)) {
+      issues.push(
+        `${site.path}: '${site.value}' is listed more than once; merge the entries into one with the total count`,
+      );
+      continue;
+    }
+    sites.set(key, site);
     if (site.reason.trim().length < MIN_REASON_CHARACTERS)
       issues.push(
         `${site.path}: reviewed site for '${site.value}' needs a reason of at least ${MIN_REASON_CHARACTERS} characters that says why it is not a command or argument word`,
       );
-    if (!groups.has(reviewKey(site.path, site.value)))
+    if (!groups.has(key))
       issues.push(
         `${site.path}: reviewed site for '${site.value}' is stale: no occurrence is left; remove it`,
       );
   }
   for (const [key, group] of groups) {
-    const site = reviewed.find(
-      (item) => reviewKey(item.path, item.value) === key,
-    );
     const first = group[0];
     if (first === undefined) continue;
+    const site = sites.get(key);
     if (site === undefined || site.reason.trim().length < MIN_REASON_CHARACTERS)
       issues.push(
         ...group.map((hit) => `${hit.path}:${hit.line}: ${hit.message}`),
@@ -266,25 +145,24 @@ export function argumentTableIssues(
 export async function cliSourceFiles(
   root: string,
 ): Promise<Map<string, string>> {
-  const directory = join(root, SOURCE_DIRECTORY);
-  if (!(await lstat(directory)).isDirectory())
-    throw new Error(
-      `${SOURCE_DIRECTORY} must be a real directory, not a symbolic link or a file`,
-    );
+  const directory = await realDirectory(root, SOURCE_DIRECTORY);
   const files = new Map<string, string>();
   const entries = await readdir(directory, { withFileTypes: true });
-  for (const entry of entries
-    .filter(
-      (item) =>
-        item.isFile() &&
-        item.name.endsWith('.ts') &&
-        !item.name.endsWith('.test.ts'),
-    )
-    .sort((a, b) => a.name.localeCompare(b.name)))
-    files.set(
-      `${SOURCE_DIRECTORY}/${entry.name}`,
-      await readFile(join(directory, entry.name), 'utf8'),
-    );
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const path = `${SOURCE_DIRECTORY}/${entry.name}`;
+    if (entry.isSymbolicLink() || entry.isDirectory())
+      throw new Error(
+        `${path} is a symbolic link or a directory; the CLI literal check reads only regular files directly in ${SOURCE_DIRECTORY}`,
+      );
+    if (!entry.isFile()) throw new Error(`${path} is not a regular file`);
+    if (entry.name.endsWith('.test.ts')) continue;
+    if (entry.name.endsWith('.ts'))
+      files.set(path, await readFile(join(directory, entry.name), 'utf8'));
+    else if (CODE_EXTENSION.test(entry.name))
+      throw new Error(
+        `${path} has a code extension other than .ts; TypeScript is the only source language`,
+      );
+  }
   return files;
 }
 

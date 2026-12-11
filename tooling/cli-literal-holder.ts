@@ -1,0 +1,129 @@
+import ts from 'typescript';
+
+export const LOOKUP_METHODS: ReadonlySet<string> = new Set([
+  'includes',
+  'indexOf',
+  'lastIndexOf',
+  'has',
+]);
+
+const LOGICAL_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+]);
+
+const INLINE_LOOKUP = 'an inline lookup';
+
+interface Holder {
+  readonly name: string;
+  readonly topLevel: boolean;
+}
+
+export type StringNode = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral;
+
+export function unwrapExpression(node: ts.Expression): ts.Expression {
+  let current = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  )
+    current = current.expression;
+  return current;
+}
+
+export function isStringNode(node: ts.Node): node is StringNode {
+  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+}
+
+function keepsValue(node: ts.Node): boolean {
+  return (
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isParenthesizedExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isArrayLiteralExpression(node) ||
+    ts.isObjectLiteralExpression(node) ||
+    ts.isPropertyAssignment(node)
+  );
+}
+
+function isBranch(parent: ts.Node, current: ts.Node): boolean {
+  if (ts.isConditionalExpression(parent)) return parent.condition !== current;
+  return (
+    ts.isBinaryExpression(parent) &&
+    LOGICAL_OPERATORS.has(parent.operatorToken.kind)
+  );
+}
+
+function isInlineLookup(current: ts.Node, parent: ts.Node): boolean {
+  return (
+    (ts.isArrayLiteralExpression(current) || ts.isNewExpression(current)) &&
+    ts.isPropertyAccessExpression(parent) &&
+    parent.expression === current &&
+    LOOKUP_METHODS.has(parent.name.text)
+  );
+}
+
+function isTopLevelConstant(node: ts.VariableDeclaration): boolean {
+  const statement = node.parent.parent;
+  return ts.isVariableStatement(statement) && ts.isSourceFile(statement.parent);
+}
+
+function bindingHolder(
+  parent: ts.VariableDeclaration | ts.ParameterDeclaration | ts.BindingElement,
+  current: ts.Node,
+): Holder | undefined {
+  if (parent.initializer !== current || !ts.isIdentifier(parent.name))
+    return undefined;
+  return {
+    name: parent.name.text,
+    topLevel: ts.isVariableDeclaration(parent) && isTopLevelConstant(parent),
+  };
+}
+
+function assignedHolder(left: ts.Expression): Holder | undefined {
+  const target = unwrapExpression(left);
+  if (ts.isIdentifier(target)) return { name: target.text, topLevel: false };
+  if (ts.isPropertyAccessExpression(target))
+    return { name: target.name.text, topLevel: false };
+  return undefined;
+}
+
+export function heldBy(literal: ts.Node): Holder | undefined {
+  let current: ts.Node = literal;
+  for (;;) {
+    const parent: ts.Node | undefined = current.parent;
+    if (parent === undefined) return undefined;
+    if (isInlineLookup(current, parent))
+      return { name: INLINE_LOOKUP, topLevel: false };
+    if (
+      ts.isVariableDeclaration(parent) ||
+      ts.isParameter(parent) ||
+      ts.isBindingElement(parent)
+    )
+      return bindingHolder(parent, current);
+    if (
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    )
+      return parent.right === current ? assignedHolder(parent.left) : undefined;
+    if (
+      ts.isNewExpression(parent) &&
+      ts.isArrayLiteralExpression(current) &&
+      parent.arguments?.some((argument) => argument === current) === true
+    ) {
+      current = parent;
+      continue;
+    }
+    if (keepsValue(parent) || isBranch(parent, current)) {
+      current = parent;
+      continue;
+    }
+    return undefined;
+  }
+}

@@ -1,7 +1,5 @@
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-
-import ts from 'typescript';
 
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
 import {
@@ -15,6 +13,9 @@ import {
   VERIFY_COMMANDS,
 } from '@gyblos/node-app/constants';
 import { ENTRY_COMMANDS } from '@gyblos/node-app/entry';
+
+import { realDirectory } from './cli-directories';
+import { runsCommand, usesHelper } from './cli-e2e-calls';
 
 export const CLI_COMMAND_TABLES = {
   entry: ENTRY_COMMANDS,
@@ -116,138 +117,6 @@ export function cliCommandPaths(
   ];
 }
 
-function runsCommand(
-  path: string,
-  content: string,
-  words: readonly string[],
-): boolean {
-  const sourceFile = ts.createSourceFile(
-    path,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const startsWithWords = (elements: ts.NodeArray<ts.Expression>) =>
-    words.every((word, index) => {
-      const element = elements[index];
-      return (
-        element !== undefined &&
-        (ts.isStringLiteral(element) ||
-          ts.isNoSubstitutionTemplateLiteral(element)) &&
-        element.text === word
-      );
-    });
-  const visit = (node: ts.Node): boolean => {
-    if (ts.isCallExpression(node) && isSkipped(node)) return false;
-    if (
-      ts.isCallExpression(node) &&
-      !isReporting(node) &&
-      node.arguments.some(
-        (argument) =>
-          ts.isArrayLiteralExpression(argument) &&
-          startsWithWords(argument.elements),
-      )
-    )
-      return true;
-    return ts.forEachChild(node, visit) === true;
-  };
-  return visit(sourceFile);
-}
-
-const SKIP_NAMES: ReadonlySet<string> = new Set(['skip', 'todo']);
-const REPORTING_ROOTS: ReadonlySet<string> = new Set([
-  'console',
-  'assert',
-  'expect',
-]);
-
-function isReporting(call: ts.CallExpression): boolean {
-  let root: ts.Expression = call.expression;
-  while (
-    ts.isPropertyAccessExpression(root) ||
-    ts.isCallExpression(root) ||
-    ts.isElementAccessExpression(root)
-  )
-    root = root.expression;
-  return ts.isIdentifier(root) && REPORTING_ROOTS.has(root.text);
-}
-
-function isSkipped(call: ts.CallExpression): boolean {
-  const callee = call.expression;
-  if (ts.isPropertyAccessExpression(callee) && SKIP_NAMES.has(callee.name.text))
-    return true;
-  return call.arguments.some(
-    (argument) =>
-      ts.isObjectLiteralExpression(argument) &&
-      argument.properties.some(skipsOption),
-  );
-}
-
-function skipsOption(property: ts.ObjectLiteralElementLike): boolean {
-  if (ts.isShorthandPropertyAssignment(property))
-    return SKIP_NAMES.has(property.name.text);
-  if (!ts.isPropertyAssignment(property)) return false;
-  const key = property.name;
-  const name =
-    ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined;
-  if (name === undefined || !SKIP_NAMES.has(name)) return false;
-  const value = property.initializer;
-  return !(
-    value.kind === ts.SyntaxKind.FalseKeyword ||
-    (ts.isIdentifier(value) && value.text === 'undefined')
-  );
-}
-
-function usesHelper(path: string, content: string, name: string): boolean {
-  const sourceFile = ts.createSourceFile(
-    path,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const imported = new Set<string>();
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
-    const clause = statement.importClause;
-    if (
-      clause === undefined ||
-      clause.isTypeOnly ||
-      !ts.isStringLiteral(statement.moduleSpecifier) ||
-      !statement.moduleSpecifier.text.endsWith(`/${name}`)
-    )
-      continue;
-    if (clause.name) imported.add(clause.name.text);
-    const bindings = clause.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings))
-      imported.add(bindings.name.text);
-    if (bindings && ts.isNamedImports(bindings))
-      for (const element of bindings.elements)
-        if (!element.isTypeOnly) imported.add(element.name.text);
-  }
-  let used = false;
-  const visit = (node: ts.Node): void => {
-    if (used || ts.isImportDeclaration(node)) return;
-    if (
-      ts.isIdentifier(node) &&
-      imported.has(node.text) &&
-      !isMemberName(node)
-    ) {
-      used = true;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return used;
-}
-
-function isMemberName(identifier: ts.Identifier): boolean {
-  return (
-    ts.isPropertyAccessExpression(identifier.parent) &&
-    identifier.parent.name === identifier
-  );
-}
-
 function importedByLabTest(
   support: string,
   files: ReadonlyMap<string, string>,
@@ -259,10 +128,23 @@ function importedByLabTest(
   );
 }
 
+function extensionWords(
+  command: string,
+  commands: readonly string[],
+): ReadonlySet<string> {
+  const prefix = `${command} `;
+  return new Set(
+    commands
+      .filter((other) => other.startsWith(prefix))
+      .map((other) => other.slice(prefix.length).split(' ')[0] ?? ''),
+  );
+}
+
 function testIssues(
   command: string,
   paths: readonly string[],
   files: ReadonlyMap<string, string>,
+  extensions: ReadonlySet<string>,
 ): string[] {
   if (paths.length === 0)
     return [`${command}: covered by an empty list of test files`];
@@ -278,7 +160,7 @@ function testIssues(
       return [
         `${command}: ${path} is not imported by any CLI E2E lab test, so it runs nothing`,
       ];
-    if (runsCommand(path, content, words)) return [];
+    if (runsCommand(path, content, words, extensions)) return [];
     return [
       `${command}: ${path} does not run it: no call passes an argument array that starts with ${words.map((word) => `'${word}'`).join(', ')}`,
     ];
@@ -320,7 +202,15 @@ export function cliE2eCoverageIssues(
       issues.push(
         `${command}: listed both as covered and as an exception; keep one`,
       );
-    else if (covering) issues.push(...testIssues(command, covering, files));
+    else if (covering)
+      issues.push(
+        ...testIssues(
+          command,
+          covering,
+          files,
+          extensionWords(command, unique),
+        ),
+      );
     else if (exception) issues.push(...exceptionIssues(command, exception));
     else
       issues.push(
@@ -343,21 +233,18 @@ export async function cliE2eFiles(root: string): Promise<Map<string, string>> {
     ['tests/support', /^cli-e2e-[^/]+\.ts$/],
   ];
   for (const [directory, pattern] of directories) {
-    if (!(await lstat(join(root, directory))).isDirectory())
-      throw new Error(
-        `${directory} must be a real directory, not a symbolic link or a file`,
-      );
-    const names = (
-      await readdir(join(root, directory), { withFileTypes: true })
-    )
-      .filter((entry) => entry.isFile() && pattern.test(entry.name))
-      .map((entry) => entry.name)
-      .sort();
-    for (const name of names)
+    const absolute = await realDirectory(root, directory);
+    const entries = await readdir(absolute, { withFileTypes: true });
+    for (const entry of entries.filter((item) => pattern.test(item.name))) {
+      if (!entry.isFile())
+        throw new Error(
+          `${directory}/${entry.name} must be a regular file, not a symbolic link or a directory`,
+        );
       files.set(
-        `${directory}/${name}`,
-        await readFile(join(root, directory, name), 'utf8'),
+        `${directory}/${entry.name}`,
+        await readFile(join(absolute, entry.name), 'utf8'),
       );
+    }
   }
   return files;
 }

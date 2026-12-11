@@ -359,17 +359,27 @@ void test('cliE2eFiles reads only regular CLI E2E lab tests and CLI E2E support 
     await writeFile(join(root, 'tests', 'lab', 'other.test.ts'), 'b');
     await writeFile(join(root, 'tests', 'support', 'cli-e2e-helper.ts'), 'c');
     await writeFile(join(root, 'tests', 'support', 'fake-openai.ts'), 'd');
-    await writeFile(join(root, 'outside.ts'), 'e');
-    await symlink(
-      join(root, 'outside.ts'),
-      join(root, 'tests', 'lab', 'cli-e2e-linked.test.ts'),
-    );
     const found = await cliE2eFiles(root);
     assert.deepEqual([...found.keys()].sort(), [
       'tests/lab/cli-e2e-one.test.ts',
       'tests/support/cli-e2e-helper.ts',
     ]);
     assert.equal(found.get('tests/lab/cli-e2e-one.test.ts'), 'a');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test('cliE2eFiles refuses a CLI E2E file that is a symbolic link instead of skipping it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-cli-e2e-linked-'));
+  try {
+    await mkdir(join(root, 'tests', 'lab'), { recursive: true });
+    await writeFile(join(root, 'outside.ts'), 'e');
+    await symlink(
+      join(root, 'outside.ts'),
+      join(root, 'tests', 'lab', 'cli-e2e-linked.test.ts'),
+    );
+    await assert.rejects(cliE2eFiles(root), /cli-e2e-linked\.test\.ts/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
