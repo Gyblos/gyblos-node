@@ -62,7 +62,7 @@ use the same operations, on either role.
 | Seller logic            | In `packages/node`; `apps/node` holds the 66-line seller daemon plus its status, registration, GitHub verification, service and update commands, not a thin CLI                        | In a seller package; `apps/node` becomes a thin command line (step 6)              |
 | Buyer logic             | In `packages/buyer`; `apps/node` keeps argument parsing and process lifecycle (`buyer-*.ts`)                                                                                           | In a buyer package; `apps/node` (`buyer-*.ts`) is a thin command line              |
 | Buyer commands          | `gyblos buyer <command>` in the released executable; from a checkout, the `pnpm buyer*` scripts run it                                                                                 | `gyblos buyer <command>` in the released executable                                |
-| `packages/node`         | Both roles in one package: 43 `buyer-*` and 19 `seller-*` modules, `config.toml`, receipts and agent setup                                                                             | A shared node kit with nothing specific to one role (step 6)                       |
+| `packages/node`         | Both roles in one package: 44 `buyer-*` and 19 `seller-*` modules, `config.toml`, receipts and agent setup                                                                             | A shared node kit with nothing specific to one role (step 6)                       |
 | Desktop app             | Bundles `apps/buyer` as a utility process, keeps its own Chat budget and permission state in `desktop-x402-v1.json`, and imports 18 `@gyblos/node` modules and none of `@gyblos/buyer` | A client of the buyer's local API; holds no financial state (step 7)               |
 | Local control           | Local buyer routes named in `@gyblos/protocol` (`buyer-api`), served only to the desktop app; the operator token is a private file in the buyer home, passed to the desktop over IPC   | One versioned local operator API per role, usable without the desktop app (step 7) |
 | Machine-readable output | `--json` on `logs`, `seller promo list`, `buyer sellers`, `buyer chat` and `buyer channels`; no failure emits a document                                                               | `--json` on every command, with codes from the owning catalog (step 3)             |
@@ -137,8 +137,11 @@ The package names are provisional and are settled when the split is made.
 What both roles need and neither owns: role keys and role files, the local home
 layout, the node lifecycle, receipt orchestration and storage, the receipt
 uploader, diagnostics and telemetry startup. The target is that it contains no
-seller-only or buyer-only policy. Today `packages/node` still holds 43 `buyer-*`
-and 19 `seller-*` modules, and step 6 moves them out.
+seller-only or buyer-only policy. Today `packages/node` still holds 44 `buyer-*`
+and 19 `seller-*` modules, and step 6 moves them out. `pnpm node-kit:check`
+freezes that set until step 6: a new role-named module fails the check, and a
+removed one is dropped from `tooling/node-kit-baseline.json` so the ratchet
+shrinks as the split happens.
 
 ### Operations
 
