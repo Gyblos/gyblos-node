@@ -34,9 +34,9 @@ A development build from a source checkout uploads no receipts or observations u
   only after you hold **Hold to show key** and confirm **Show key** in the system dialog, and copies
   it only when you choose **Copy**.
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
-  that requires one. Neither is uploaded to Gyblos. When the desktop app connects a coding tool, it saves
-  that tool's Gyblos API key in a private key file in its data folder that only your account can read; the
-  tool's settings point to the file and never contain the key, and revoking the key deletes the file. The
+  that requires one. Neither is uploaded to Gyblos. When you create a Gyblos API key, the desktop app saves it
+  in a private key file in its data folder that only your account can read, and each connected coding tool gets its own copy; the
+  tool's settings point to that copy and never contain the key, and revoking the key deletes the files. The
   buyer stores a digest of each Gyblos API key and its last four characters for display, never the full key.
 - **Prompts and answers, to Gyblos.** Receipts, observations, local telemetry files and diagnostic logs
   carry no message text. The metrics collector refuses any upload with a field it does not expect, such
@@ -393,11 +393,11 @@ index, the metrics collector and the Solana RPC see the IP address you connect f
 
 ## Where data stays on your machine [#local-data]
 
-| Install       | Location                                                                     | Contents                                                                                                                                                                   |
-| ------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                         |
-| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), and `seller/` with keys, registration, receipts and payments                                               |
-| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer and the key files of connected coding tools; the wallet, once you set it up, protected by the system's key store |
+| Install       | Location                                                                     | Contents                                                                                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                                           |
+| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), and `seller/` with keys, registration, receipts and payments                                                                 |
+| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer and the key files of your API keys and connected coding tools; the wallet, once you set it up, protected by the system's key store |
 
 If you ran `gyblos seller verify github`, the seller's `seller/` folder (in the volume or in `~/.gyblos`)
 also holds `github-verification.json` until you cancel.

@@ -65,8 +65,8 @@ Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **
 
 La app nunca vuelve a mostrar la key completa. La key completa solo se puede copiar mientras su diálogo de creación está abierto y dentro de los 10 minutos posteriores a crearla. Una key aparece como vista enmascarada, `gyb_••••abcd`, con
 sus últimos cuatro caracteres. Las keys creadas con una versión anterior muestran `gyb_••••` y siguen
-funcionando. Después de reiniciar, una herramienta que ya tiene la key sigue funcionando, pero la app no
-puede volver a copiarla. La key nunca aparece en el archivo de configuración de una herramienta ni en el
+funcionando. Después de reiniciar, la app no puede volver a copiar la key, pero aún puedes conectarla: la app
+guarda cada key nueva en un archivo de key privado desde el momento en que la creas. La key nunca aparece en el archivo de configuración de una herramienta ni en el
 historial del chat. **Revoke key**, en el diálogo que abre el botón de engranaje (**Manage**) de la key, detiene las solicitudes nuevas con
 esa key y borra sus archivos de key; lo que ya gastó queda registrado.
 
@@ -82,7 +82,8 @@ La app conecta OpenCode, Codex CLI, pi y Claude Code por ti, con todos los model
 2. En **Choose an API key**, elige la key que usará la herramienta.
 3. Elige **Connect OpenCode**, **Connect Codex**, **Connect Pi** o **Connect Claude Code**.
 
-La app guarda la key en un archivo de key privado en su carpeta de datos, `agent-keys/<herramienta>-<ID de la key>.key`.
+La app guarda la key en un archivo de key privado en su carpeta de datos en cuanto la creas, `agent-keys/<ID de la key>.key`.
+Conectar una herramienta agrega una copia para esa herramienta, `agent-keys/<herramienta>-<ID de la key>.key`.
 Solo tu cuenta de usuario puede leerlo: en macOS y Linux el archivo tiene modo `0600`, y en Windows solo
 tu cuenta, SYSTEM y Administrators pueden abrirlo. La configuración de la herramienta apunta a ese archivo
 y nunca contiene la key:
@@ -111,8 +112,10 @@ Conectar una herramienta con otra key reemplaza el archivo de key de esa herrami
 borra sus archivos de key, así que una key revocada no se queda en tus herramientas. Si una herramienta
 informa "This API key was not issued by this Gyblos buyer or is for the other network", está usando una key
 de una instalación anterior o de la otra red: en la app, elige **Connect again**. Después de reiniciar,
-**Connect again** funciona con una key que la app ya guardó para una herramienta. Una key creada en una
-sesión anterior y nunca conectada no se puede conectar; crea una key nueva.
+**Connect again** funciona con cualquier key que creaste con esta versión. Una key creada con una versión
+anterior no tiene archivo de key, así que no se puede conectar; crea una key nueva. Si la app no puede guardar
+el archivo de key al crear una key, muestra un error. Conecta esa key a una herramienta para guardar su archivo
+otra vez; la conexión también mantiene la key funcionando después de reiniciar.
 
 La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
 contrario, cada sesión nueva haría una petición cobrada extra. La configuración de Claude Code usa el menor
