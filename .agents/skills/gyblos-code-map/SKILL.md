@@ -37,12 +37,12 @@ a complete inventory.
 6. Operator-changeable value (port, limit, timeout, relay, index URL) or a local
    path? -> `packages/config` (`src/home*.ts` for paths). Fixed operational
    values stay in the owning package's `constants.ts`.
-7. Platform helper with no product meaning (atomic JSON, private logs,
+7. Shared Cloudflare Worker support used by the Worker apps (D1 client, rate
+   limits, error envelope, strict JSON/UTF-8 steps, https/loopback request
+   check)? -> `packages/worker` (imports no workspace package; only the Worker
+   apps import it).
+8. Platform helper with no product meaning (atomic JSON, private logs,
    processes, memory, loopback guard)? -> `packages/runtime` (config only).
-8. Shared Cloudflare Worker support used by the Worker apps (D1 client, rate
-   limits, error envelope, strict JSON/UTF-8 steps, https check)? ->
-   `packages/worker` (imports no workspace package; only the Worker apps import
-   it).
 9. Devnet funding, gate runs, exact scheme, lab facilitator, evidence? -> `lab/`
    (may import anything; nothing in product imports it).
 10. Offline test -> `tests/*.test.ts` (product, public entries only),

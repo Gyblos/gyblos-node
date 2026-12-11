@@ -128,16 +128,21 @@ component and shadcn-registry ownership stays in
 `apps/metrics-collector` share: the D1 ORM client, binding guards, rate
 limiters, the static error envelope, the JSON and UTF-8 request steps and the
 https check. It imports no workspace package, and only the Worker apps may
-import it. Four decisions live here because the shared files carry no comments:
+import it. These decisions and assumptions live here because the shared files
+carry no comments:
 
 - Request text is decoded as strict UTF-8 with its byte-order mark kept, so a
   leading BOM reaches `JSON.parse`, which rejects it.
 - JSON nesting is checked with an explicit stack rather than recursion, so a
   deeply nested body is rejected before it can exhaust the call stack.
 - A rate limiter that refuses, throws or rejects counts as limited (fail
-  closed). The shared check admits only an explicit `success: true`.
+  closed). The shared check admits only an explicit `success: true`; the metrics
+  collector keeps its own truthy check until it moves to the shared one.
 - Plain http is accepted only for a loopback host while the app runs in
   development. Deployed Workers set `development: false`.
+- Rate-limit buckets are keyed by the `CF-Connecting-IP` header. That assumes
+  Cloudflare sets it on every request that reaches the Workers; the repo does
+  not verify this.
 
 ## Dependency rule
 
