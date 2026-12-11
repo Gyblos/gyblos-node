@@ -240,7 +240,8 @@ nunca dentro del contenedor Docker. El instalador lo ejecuta por ti.
 - `--memory` vale `2048M` por defecto, que también es el mínimo. `--cpu` vale `100%` por defecto. Solo
   Linux aplica estos límites.
 - `--dry-run` muestra lo que haría sin instalar.
-- `uninstall` detiene el vendedor y quita el servicio. Conserva las llaves y la configuración.
+- `uninstall` detiene el vendedor y quita el servicio. Conserva las llaves y la configuración. En Windows,
+  se niega a quitar la tarea mientras el vendedor pueda seguir en ejecución.
 
 ## logs [#logs-operativos-locales]
 

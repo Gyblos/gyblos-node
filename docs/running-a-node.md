@@ -341,7 +341,16 @@ are matched in any case and also include `SystemRoot`, `ComSpec`, `PATHEXT`,
 `USERPROFILE` and `PSModulePath`), appends the seller's output to
 `<home>/service.log` and restarts it on failure with the same 5-in-10-minutes
 limit. On uninstall it stops the seller like a first Ctrl-C, through its named
-pipe, before removing the task. The task stops when you log out.
+pipe, before removing the task. The supervisor writes a fresh random pipe secret
+in the private home on every start and, on a successful orderly stop, withdraws
+that publication and its lock; after a crash or cleanup failure, a later start
+replaces them. A private lock file keeps one supervisor per home, and status,
+restart and uninstall trust the pipe only when its published secret is the one
+carried by the live supervisor's lock. When a service installed before that lock
+is still running and no lock file or takeover marker exists, restart or
+uninstall makes one migration stop attempt through its old pipe, and status
+probes it read-only; a stopped service's unmarked pipe is not trusted. The task
+stops when you log out.
 
 <a id="seller-registration-beta-registration"></a>
 

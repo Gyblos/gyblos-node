@@ -236,7 +236,8 @@ installer runs it for you.
 - `--memory` defaults to `2048M`, which is also the minimum. `--cpu` defaults to `100%`. Only Linux
   enforces these limits.
 - `--dry-run` shows what it would do without installing.
-- `uninstall` stops the seller and removes the service. It keeps keys and configuration.
+- `uninstall` stops the seller and removes the service. It keeps keys and configuration. On Windows it
+  refuses to remove the task while the seller may still be running.
 
 ## logs [#local-operational-logs]
 

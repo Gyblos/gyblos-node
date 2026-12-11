@@ -27,7 +27,7 @@ import {
   servicePipe,
   serviceRun,
 } from '@gyblos/node-app/service-run';
-import { taskName } from '@gyblos/node-app/service-windows';
+import { pipeName, taskName } from '@gyblos/node-app/service-windows';
 import { STOP_MESSAGE } from '@gyblos/runtime';
 
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
@@ -155,14 +155,56 @@ void test('tasks are per account, whatever the case of its home; the pipe name i
   const home = await mkdtemp(join(tmpdir(), 'gyblos-pipe-'));
   try {
     assert.equal(await servicePipe(home), undefined);
-    const pipe = await servicePipe(home, true);
-    assert.match(pipe ?? '', /^\\\\\.\\pipe\\gyblos-seller-[0-9a-f]{32}$/);
-    assert.equal(await servicePipe(home), pipe);
-    assert.equal(await servicePipe(home, true), pipe);
+    const secret = 'a'.repeat(32);
+    await writeFile(join(home, 'service-pipe'), `${secret}\n`, { mode: 0o600 });
+    assert.equal(await servicePipe(home), pipeName(secret));
     await writeFile(join(home, 'service-pipe'), 'not-a-secret\n');
     assert.equal(await servicePipe(home), undefined);
+    await writeFile(join(home, 'service-pipe'), `${secret}\n\n`, {
+      mode: 0o600,
+    });
+    assert.equal(await servicePipe(home), undefined);
+    for (const malformed of [secret, ` ${secret}`, `${secret} `]) {
+      await writeFile(join(home, 'service-pipe'), malformed);
+      assert.equal(await servicePipe(home), undefined);
+    }
   } finally {
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+void test('the daemon stops when its service supervisor disconnects', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-supervisor-drop-'));
+  try {
+    const child = join(root, 'daemon.mts');
+    const runtime = pathToFileURL(
+      join(REPOSITORY_ROOT, 'packages/runtime/src/process.ts'),
+    ).href;
+    await writeFile(
+      child,
+      `import { shutdownSignal } from ${JSON.stringify(runtime)};\nimport { setTimeout as delay } from 'node:timers/promises';\nprocess.send?.('ready');\nfor (let attempt = 0; process.connected !== false && attempt < 500; attempt++) await delay(10);\nconst shutdown = shutdownSignal();\nconst result = process.connected !== false ? 'never disconnected' : await Promise.race([shutdown.signalled.then(() => 'orphan stopped'), delay(2000).then(() => 'missed disconnect')]);\nshutdown.dispose();\nprocess.stdout.write(result + '\\n', () => process.exit(result === 'orphan stopped' ? 0 : 2));\n`,
+    );
+    const daemon = fork(child, [], {
+      execArgv: ['--import', 'tsx'],
+      cwd: REPOSITORY_ROOT,
+      stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
+    });
+    let output = '';
+    daemon.stdout!.on('data', (chunk: Buffer) => {
+      output += chunk.toString();
+    });
+    const ready = once(daemon, 'message').then(() => 'ready');
+    const exited = once(daemon, 'exit');
+    assert.equal(
+      await Promise.race([ready, exited.then(() => 'exited')]),
+      'ready',
+    );
+    daemon.disconnect();
+    const [code] = (await exited) as [number];
+    assert.equal(code, 0);
+    assert.equal(output, 'orphan stopped\n');
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 

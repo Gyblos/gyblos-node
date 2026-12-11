@@ -42,11 +42,13 @@ import {
 import { readEnvironmentFile } from './service-environment';
 import {
   launchAgentLoaded,
+  stopWindowsForRemoval,
+  stopWindowsSupervisor,
   waitForAgentUnload,
   waitForTaskStop,
-  windowsTaskRunning,
+  windowsTaskState,
 } from './service-restart';
-import { servicePipe, stopWindowsService } from './service-run';
+import { stopWindowsService } from './service-run';
 import { installedTaskHome, taskName } from './service-windows';
 import { LEGACY_SERVICE_ENTRY, requireCurrentService } from './status-system';
 
@@ -70,6 +72,8 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
     'run `gyblos seller service uninstall` first',
   [SERVICE_ERRORS.RESTART_INCOMPLETE]:
     'the seller stopped but did not end in time to start again; run the command above, or `gyblos seller service restart` again',
+  [SERVICE_ERRORS.UNINSTALL_INCOMPLETE]:
+    'the seller may still run; end it with the command above, then uninstall again',
   [SERVICE_ERRORS.NOT_INSTALLED]:
     'Not installed: no background service to restart; restart `gyblos seller start` yourself, or run `gyblos seller service install`',
   [SERVICE_ERRORS.DOCTOR_NOT_READY]:
@@ -107,9 +111,8 @@ export interface ServiceSystem {
   // Windows: the account's SID, and a graceful stop of the home's running supervisor (false when none
   // runs).
   windowsUser: () => Promise<string>;
-  stopWindowsService: (home: string) => Promise<boolean>;
-  // Windows: whether Task Scheduler still reports the task running.
-  windowsTaskRunning: (task: string) => Promise<boolean>;
+  stopWindowsService: typeof stopWindowsService;
+  windowsTaskState: typeof windowsTaskState;
   // macOS: whether launchd still has the agent (gui/<uid>/<label>) loaded.
   launchAgentLoaded: (target: string) => Promise<boolean>;
 }
@@ -154,7 +157,7 @@ export function defaultServiceSystem(
     run: runCommand,
     windowsUser: () => userSid(),
     stopWindowsService,
-    windowsTaskRunning,
+    windowsTaskState,
     launchAgentLoaded,
   };
 }
@@ -292,9 +295,6 @@ async function install(
       : plan.contents,
     { flag: 'wx', mode: SERVICE.unitMode },
   );
-  // The supervisor's pipe secret, kept in the private home.
-  if (input.kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await servicePipe(input.home, true);
   await runAll(plan.enable, system, output);
   output.stdout(`Installed and started: ${plan.path}\n`);
   for (const note of plan.notes) output.stdout(`Note: ${note}\n`);
@@ -317,8 +317,7 @@ async function uninstall(
   }
   // Windows: the supervisor stops the seller gracefully first; removing the task would not.
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await system.stopWindowsService(await taskHome(system, output));
-  // Stopping may fail when the service is already stopped; removal proceeds either way.
+    await stopWindowsForRemoval(system, await taskHome(system, output), output);
   for (const command of location.disable) await system.run(command);
   await rm(location.path);
   for (const file of location.files ?? []) await rm(file, { force: true });
@@ -344,7 +343,7 @@ async function restart(
     return;
   }
   if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
-    await system.stopWindowsService(await taskHome(system, output));
+    await stopWindowsSupervisor(system, await taskHome(system, output));
     const task = taskName(system.accountHome);
     try {
       await waitForTaskStop(system, task);

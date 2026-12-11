@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { runCli } from '@gyblos/node-app/cli';
 import { type ServiceSystem } from '@gyblos/node-app/cli-service';
+import { SERVICE } from '@gyblos/node-app/constants';
 
 import { freeToml, withOllama, type Fixture } from './doctor-fixture';
 import { FAKE_SECRET } from './node-config-fixtures';
@@ -28,7 +29,7 @@ export function fakeSystem(run: Fixture, platform: NodeJS.Platform = 'linux') {
       commands.push(['stop-windows-service']);
       return true;
     },
-    windowsTaskRunning: async () => false,
+    windowsTaskState: async () => SERVICE.taskStates.ready,
     launchAgentLoaded: async () => false,
   };
   return { system, commands };
