@@ -20,3 +20,10 @@ export const CLI_E2E = {
   sellerLamports: 200_000_000n,
   buyerLamports: 50_000_000n,
 } as const;
+
+export const CLI_E2E_PORTS = {
+  lockDirectory: 'gyblos-cli-e2e-ports',
+  floor: 20_000,
+  span: 12_000,
+  attempts: 200,
+} as const;

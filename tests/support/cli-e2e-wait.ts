@@ -1,22 +1,7 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { LOCALHOST } from '@gyblos/config';
-
 import { CLI_E2E } from './cli-e2e-constants';
-
-export async function cliE2eFreePort() {
-  const server = createServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, LOCALHOST, resolve);
-  });
-  const location = server.address();
-  assert.ok(location && typeof location !== 'string');
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  return location.port;
-}
 
 export async function cliE2eUntil<T>(
   read: () => Promise<T | undefined>,

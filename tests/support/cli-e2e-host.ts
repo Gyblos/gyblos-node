@@ -35,6 +35,7 @@ import { MODEL_IDS, P2P_ROLES } from '@gyblos/protocol/constants';
 import { cliE2eChain } from './cli-e2e-chain';
 import { cliE2eClock } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import { cliE2ePorts } from './cli-e2e-port';
 import {
   cliE2eEnvironment,
   cliE2eRun,
@@ -42,10 +43,7 @@ import {
   type CliE2eProcess,
 } from './cli-e2e-process';
 import { cliE2eReply } from './cli-e2e-reply';
-import {
-  cliE2eFreePort as freePort,
-  cliE2eUntil as until,
-} from './cli-e2e-wait';
+import { cliE2eUntil as until } from './cli-e2e-wait';
 import {
   contractCompletion,
   FAKE_OPENAI_MODEL,
@@ -104,7 +102,8 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     signal,
     MAINNET_IDENTITY_REGISTRY,
   );
-  const buyerPort = await freePort();
+  const ports = cliE2ePorts();
+  const buyerPort = await ports.reserve();
   const workspace = async () => {
     const created = await createAcceptanceWorkspace();
     workspaces.push(created);
@@ -130,7 +129,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       GYBLOS_RPC_URL: chain.url,
       GYBLOS_CONFIG: join(home.root, 'config.toml'),
       GYBLOS_RELAY_ONLY: '0',
-      GYBLOS_IROH_BIND: `${LOCALHOST}:${await freePort()}`,
+      GYBLOS_IROH_BIND: `${LOCALHOST}:${await ports.reserve()}`,
       [CLI_E2E_ENV.addresses]: addresses,
       [CLI_E2E_ENV.clock]: clock.path,
       ...extra,
@@ -371,6 +370,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       registry.close,
       index.close,
       chain.close,
+      ports.release,
       ...workspaces.map((entry) => entry.close),
     ])
       await closing().catch((error: unknown) => failures.push(error));
