@@ -33,12 +33,23 @@ every start the supervisor chooses a fresh random secret and atomically
 publishes it there once the pipe listens. A name recorded while an earlier
 supervisor ran therefore does not name the next supervisor's pipe, and
 precreating it does not deny startup. `EADDRINUSE` on the fresh pipe is a
-startup failure, not proof that another supervisor owns the home. After the pipe
-exists, its name can be enumerated locally; write access is the operating-system
-named-pipe DACL boundary. The platform default grants full control to the
-creator owner, LocalSystem and administrators, so an unprivileged non-owner
-cannot write the stop request. LocalSystem and administrators are trusted and
-outside that unprivileged-local-account boundary.
+startup failure, not proof that another supervisor owns the home.
+
+The supervisor removes any earlier publication before listening and withdraws
+its own publication before closing the pipe during an orderly shutdown. Status,
+restart and uninstall use the pipe file only while the process lock indicates a
+live same-host supervisor; a copied name left by a crash and then precreated
+therefore does not make its squatter the control plane. Windows can momentarily
+report a live pipe as absent while its pipe instances are recycled, so control
+connects retry that transient absence for a small bounded interval. Shutdown
+waits for the pipe server and its accepted connections to close before the
+supervisor exits. Control input is bounded to the fixed stop request size.
+
+After the pipe exists, its name can be enumerated locally; write access is the
+operating-system named-pipe DACL boundary. The platform default grants full
+control to the creator owner, LocalSystem and administrators, so an unprivileged
+non-owner cannot write the stop request. LocalSystem and administrators are
+trusted and outside that unprivileged-local-account boundary.
 
 ## Consequences
 
@@ -46,8 +57,11 @@ Changes to the Windows service must preserve per-home ownership through the
 private process lock, private per-start pipe-name entropy, the restrictive write
 DACL, bounded restart behavior, service log ownership and graceful-stop
 ordering. A recorded pipe name can still be precreated after its supervisor
-exits, but it is then stale and must never be reused for a later start. Renaming
-the seller command does not change that supervision contract.
+exits, but it is then stale and must never be reused for a later start or
+trusted as the control plane without a live ownership indication. The process
+lock inherits the primitive's PID-plus-host identity limit: operating-system PID
+reuse can make a dead owner look live until the unrelated process exits.
+Renaming the seller command does not change that supervision contract.
 
 ## References
 

@@ -342,8 +342,10 @@ are matched in any case and also include `SystemRoot`, `ComSpec`, `PATHEXT`,
 `<home>/service.log` and restarts it on failure with the same 5-in-10-minutes
 limit. On uninstall it stops the seller like a first Ctrl-C, through its named
 pipe, before removing the task. The supervisor writes a fresh random pipe secret
-in the private home on every start, and a private lock file keeps one supervisor
-per home. The task stops when you log out.
+in the private home on every start and removes that publication when it stops. A
+private lock file keeps one supervisor per home, and status, restart and
+uninstall trust the pipe only while that lock names a live supervisor. The task
+stops when you log out.
 
 <a id="seller-registration-beta-registration"></a>
 
