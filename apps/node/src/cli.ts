@@ -31,7 +31,13 @@ import { nameCommand } from './cli-seller-name';
 import { serviceCommand, type ServiceSystem } from './cli-service';
 import { statusCommand } from './cli-status';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
-import { EXIT, SELLER_PROMO, SELLER_STATUS, SELLER_UPDATE } from './constants';
+import {
+  CLI_COMMANDS,
+  CONFIG_COMMANDS,
+  EXIT,
+  SELLER_COMMANDS,
+} from './constants';
+import { ENTRY_COMMANDS } from './entry';
 import type { StatusSystem } from './status-system';
 
 export type { CliContext } from './cli-context';
@@ -232,7 +238,8 @@ const isBareRegister = ({
   positionals,
   values,
 }: NonNullable<ReturnType<typeof parseCommand>>) =>
-  positionals.join(' ') === 'seller register' &&
+  positionals.join(' ') ===
+    `${ENTRY_COMMANDS.SELLER} ${SELLER_COMMANDS.REGISTER}` &&
   Object.values(values).every((value) => value === undefined);
 
 function runRegister(context: CliContext) {
@@ -263,12 +270,16 @@ function printUsage(
 }
 
 function sellerRoute(args: readonly string[], context: CliContext) {
-  if (args[0] !== 'seller') return undefined;
-  if (args[1] === 'rpc') return rpcCommand(args.slice(2), context);
-  if (args[1] === 'verify') return verifyCommand(args.slice(2), context);
-  if (args[1] === 'name') return nameCommand(args.slice(2), context);
-  if (args[1] === SELLER_PROMO) return promoCommand(args.slice(2), context);
-  if (args[1] === SELLER_UPDATE)
+  if (args[0] !== ENTRY_COMMANDS.SELLER) return undefined;
+  if (args[1] === SELLER_COMMANDS.RPC)
+    return rpcCommand(args.slice(2), context);
+  if (args[1] === SELLER_COMMANDS.VERIFY)
+    return verifyCommand(args.slice(2), context);
+  if (args[1] === SELLER_COMMANDS.NAME)
+    return nameCommand(args.slice(2), context);
+  if (args[1] === SELLER_COMMANDS.PROMO)
+    return promoCommand(args.slice(2), context);
+  if (args[1] === SELLER_COMMANDS.UPDATE)
     return updateCommand('seller', args.slice(2), {
       env: context.env,
       cwd: context.cwd ?? process.cwd(),
@@ -281,7 +292,7 @@ function sellerRoute(args: readonly string[], context: CliContext) {
 export async function runCli(args: readonly string[], context: CliContext) {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
     return printUsage(context, EXIT.ok);
-  if (args[0] === 'logs') return logsCommand(args.slice(1), context);
+  if (args[0] === CLI_COMMANDS.LOGS) return logsCommand(args.slice(1), context);
   const routed = sellerRoute(args, context);
   if (routed) return routed;
   const parsed = parseCommand(args);
@@ -289,8 +300,8 @@ export async function runCli(args: readonly string[], context: CliContext) {
   if (parsed && isBareRegister(parsed)) return runRegister(context);
   if (
     parsed &&
-    group === 'seller' &&
-    command === 'init' &&
+    group === ENTRY_COMMANDS.SELLER &&
+    command === SELLER_COMMANDS.INIT &&
     rest.length === 0 &&
     parsed.values.config === undefined &&
     parsed.values.online === undefined &&
@@ -301,8 +312,8 @@ export async function runCli(args: readonly string[], context: CliContext) {
   }
   if (
     parsed &&
-    group === 'seller' &&
-    command === SELLER_STATUS &&
+    group === ENTRY_COMMANDS.SELLER &&
+    command === SELLER_COMMANDS.STATUS &&
     rest.length === 0 &&
     parsed.values.config === undefined &&
     !usesServiceFlags(parsed.values) &&
@@ -313,8 +324,8 @@ export async function runCli(args: readonly string[], context: CliContext) {
     return printUsage(context, EXIT.failure);
   if (
     parsed &&
-    group === 'seller' &&
-    command === 'service' &&
+    group === ENTRY_COMMANDS.SELLER &&
+    command === SELLER_COMMANDS.SERVICE &&
     rest.length === 1 &&
     parsed.values.config === undefined &&
     parsed.values.online === undefined
@@ -325,7 +336,7 @@ export async function runCli(args: readonly string[], context: CliContext) {
   // doctor reads exactly what node:start reads (GYBLOS_CONFIG or ./config.toml), so it takes no --config.
   if (
     parsed &&
-    group === 'doctor' &&
+    group === CLI_COMMANDS.DOCTOR &&
     command === undefined &&
     parsed.values.config === undefined &&
     !usesServiceFlags(parsed.values)
@@ -343,8 +354,8 @@ export async function runCli(args: readonly string[], context: CliContext) {
   }
   if (
     !parsed ||
-    group !== 'config' ||
-    command !== 'validate' ||
+    group !== CLI_COMMANDS.CONFIG ||
+    command !== CONFIG_COMMANDS.VALIDATE ||
     rest.length ||
     parsed.values.online !== undefined ||
     usesServiceFlags(parsed.values)

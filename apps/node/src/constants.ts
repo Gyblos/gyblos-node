@@ -49,6 +49,24 @@ export const SELLER_PROMO_COMMANDS = {
   MINT: 'mint',
   LIST: 'list',
 } as const;
+export const SELLER_COMMANDS = {
+  INIT: 'init',
+  STATUS: SELLER_STATUS,
+  UPDATE: SELLER_UPDATE,
+  REGISTER: 'register',
+  RPC: 'rpc',
+  VERIFY: 'verify',
+  NAME: 'name',
+  SERVICE: 'service',
+  PROMO: SELLER_PROMO,
+} as const;
+export const VERIFY_COMMANDS = { GITHUB: 'github' } as const;
+export const CLI_COMMANDS = {
+  LOGS: 'logs',
+  DOCTOR: 'doctor',
+  CONFIG: 'config',
+} as const;
+export const CONFIG_COMMANDS = { VALIDATE: 'validate' } as const;
 export const SELLER_PROMO_LIMITS = {
   MINT_ARGUMENTS: 3,
   BPS_PER_PERCENT: 100,

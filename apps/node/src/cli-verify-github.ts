@@ -26,6 +26,7 @@ import {
   EXIT,
   GIST_CHECKS,
   GIST_SOURCES,
+  VERIFY_COMMANDS,
   VERIFY_ERRORS,
   VERIFY_STEPS,
 } from './constants';
@@ -258,7 +259,7 @@ export async function verifyCommand(
   const modes = [status, cancelling, user !== undefined].filter(Boolean);
   if (
     !parsed ||
-    provider !== 'github' ||
+    provider !== VERIFY_COMMANDS.GITHUB ||
     rest.length ||
     modes.length !== 1 ||
     (gist !== undefined && user === undefined)
