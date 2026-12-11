@@ -2,11 +2,6 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  argumentTableIssues,
-  argvDispatchIssues,
-  cliArgvSources,
-} from './cli-argv-dispatch';
-import {
   CLI_E2E_EXCEPTION_KINDS,
   cliCommandPaths,
   cliE2eCoverageIssues,
@@ -14,27 +9,44 @@ import {
 } from './cli-e2e-coverage';
 import {
   CLI_ARGUMENT_TABLES,
-  CLI_ARGV_COMMAND_TABLES,
   CLI_E2E_COVERAGE,
+  CLI_LITERAL_SITES,
+  CLI_WORD_OWNERS,
+  cliWords,
 } from './cli-e2e-coverage-manifest';
+import {
+  argumentTableIssues,
+  cliOwnerSources,
+  cliSourceFiles,
+  literalWordIssues,
+  wordOwnerIssues,
+} from './cli-literal-words';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 async function main(): Promise<void> {
   const commands = cliCommandPaths();
-  const words = new Set(commands.flatMap((command) => command.split(' ')));
-  const sources = await cliArgvSources(ROOT);
+  const commandWords = new Set(
+    commands.flatMap((command) => command.split(' ')),
+  );
+  const sources = await cliSourceFiles(ROOT);
   const issues = [
     ...cliE2eCoverageIssues(
       commands,
       CLI_E2E_COVERAGE,
       await cliE2eFiles(ROOT),
     ),
-    ...argumentTableIssues(CLI_ARGUMENT_TABLES, words),
-    ...argvDispatchIssues(sources, [
-      ...CLI_ARGV_COMMAND_TABLES,
-      ...CLI_ARGUMENT_TABLES.map((table) => table.name),
-    ]),
+    ...argumentTableIssues(CLI_ARGUMENT_TABLES, commandWords),
+    ...wordOwnerIssues(
+      CLI_WORD_OWNERS,
+      await cliOwnerSources(ROOT, CLI_WORD_OWNERS),
+    ),
+    ...literalWordIssues(
+      sources,
+      cliWords(),
+      CLI_WORD_OWNERS,
+      CLI_LITERAL_SITES,
+    ),
   ];
   if (issues.length > 0) {
     for (const issue of issues) console.error(issue);
@@ -54,7 +66,7 @@ async function main(): Promise<void> {
     `CLI E2E coverage: ${commands.length} commands; ${covered.length} covered by a CLI E2E test; ${pending.length} pending with a reason; ${outOfHarness} out of harness with a reason; OK.`,
   );
   console.log(
-    `CLI dispatch: ${sources.size} source files compare arguments only with approved tables; OK.`,
+    `CLI dispatch: ${sources.size} source files hold no command or argument word outside its owner table; OK.`,
   );
   if (pending.length > 0) {
     console.log('Pending CLI E2E tests:');

@@ -72,7 +72,6 @@ export const SELLER_PROMO_LIMITS = {
   BPS_PER_PERCENT: 100,
   JSON_FLAG: '--json',
 } as const;
-export const HELP_FLAGS = { LONG: '--help', SHORT: '-h' } as const;
 export const ARGUMENT_VALUES = { OFF: 'off' } as const;
 
 // Owner read/write only for files the service creates (launchd's log, the daemon's state).

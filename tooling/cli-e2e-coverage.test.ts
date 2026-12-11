@@ -116,6 +116,69 @@ void test('a command word mentioned in a constant does not cover the command', (
   assert.match(issues[0] ?? '', /^buyer chat: .*does not run it/);
 });
 
+void test('a command in a test whose options skip it does not cover the command', () => {
+  const gated = new Map<string, string>([
+    [
+      LAB,
+      "void test('renewal', { skip: NATIVE.transportSkip }, async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
+    ],
+  ]);
+  const issues = cliE2eCoverageIssues(
+    ['buyer chat'],
+    coverage({ 'buyer chat': [LAB] }),
+    gated,
+  );
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /^buyer chat: .*does not run it/);
+});
+
+void test('a command in a test whose options set skip to false covers the command', () => {
+  const ungated = new Map<string, string>([
+    [
+      LAB,
+      "void test('renewal', { skip: false }, async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
+    ],
+  ]);
+  assert.deepEqual(
+    cliE2eCoverageIssues(
+      ['buyer chat'],
+      coverage({ 'buyer chat': [LAB] }),
+      ungated,
+    ),
+    [],
+  );
+});
+
+void test('a command passed to console or assert does not cover the command', () => {
+  const printed = new Map<string, string>([
+    [
+      LAB,
+      "console.log(['buyer', 'chat']);\nassert.deepEqual(out, ['buyer', 'chat']);\n",
+    ],
+  ]);
+  const issues = cliE2eCoverageIssues(
+    ['buyer chat'],
+    coverage({ 'buyer chat': [LAB] }),
+    printed,
+  );
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /^buyer chat: .*does not run it/);
+});
+
+void test('a command run inside an assertion still covers the command', () => {
+  const asserted = new Map<string, string>([
+    [LAB, "assert.equal(await buyer.run(['buyer', 'chat']), 0);\n"],
+  ]);
+  assert.deepEqual(
+    cliE2eCoverageIssues(
+      ['buyer chat'],
+      coverage({ 'buyer chat': [LAB] }),
+      asserted,
+    ),
+    [],
+  );
+});
+
 void test('a covering file must be a CLI E2E file that exists', () => {
   const outside = cliE2eCoverageIssues(
     ['buyer chat'],
@@ -307,6 +370,20 @@ void test('cliE2eFiles reads only regular CLI E2E lab tests and CLI E2E support 
       'tests/support/cli-e2e-helper.ts',
     ]);
     assert.equal(found.get('tests/lab/cli-e2e-one.test.ts'), 'a');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test('cliE2eFiles refuses a test directory that is a symbolic link', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-cli-e2e-link-'));
+  try {
+    const outside = join(root, 'outside');
+    await mkdir(outside, { recursive: true });
+    await writeFile(join(outside, 'cli-e2e-one.test.ts'), 'a');
+    await mkdir(join(root, 'tests', 'support'), { recursive: true });
+    await symlink(outside, join(root, 'tests', 'lab'));
+    await assert.rejects(cliE2eFiles(root), /real directory/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

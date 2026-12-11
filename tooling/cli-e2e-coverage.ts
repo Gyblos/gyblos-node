@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import ts from 'typescript';
@@ -139,24 +139,62 @@ function runsCommand(
     });
   const visit = (node: ts.Node): boolean => {
     if (ts.isCallExpression(node) && isSkipped(node)) return false;
-    return (
-      (ts.isCallExpression(node) &&
-        node.arguments.some(
-          (argument) =>
-            ts.isArrayLiteralExpression(argument) &&
-            startsWithWords(argument.elements),
-        )) ||
-      ts.forEachChild(node, visit) === true
-    );
+    if (
+      ts.isCallExpression(node) &&
+      !isReporting(node) &&
+      node.arguments.some(
+        (argument) =>
+          ts.isArrayLiteralExpression(argument) &&
+          startsWithWords(argument.elements),
+      )
+    )
+      return true;
+    return ts.forEachChild(node, visit) === true;
   };
   return visit(sourceFile);
 }
 
+const SKIP_NAMES: ReadonlySet<string> = new Set(['skip', 'todo']);
+const REPORTING_ROOTS: ReadonlySet<string> = new Set([
+  'console',
+  'assert',
+  'expect',
+]);
+
+function isReporting(call: ts.CallExpression): boolean {
+  let root: ts.Expression = call.expression;
+  while (
+    ts.isPropertyAccessExpression(root) ||
+    ts.isCallExpression(root) ||
+    ts.isElementAccessExpression(root)
+  )
+    root = root.expression;
+  return ts.isIdentifier(root) && REPORTING_ROOTS.has(root.text);
+}
+
 function isSkipped(call: ts.CallExpression): boolean {
   const callee = call.expression;
-  return (
-    ts.isPropertyAccessExpression(callee) &&
-    (callee.name.text === 'skip' || callee.name.text === 'todo')
+  if (ts.isPropertyAccessExpression(callee) && SKIP_NAMES.has(callee.name.text))
+    return true;
+  return call.arguments.some(
+    (argument) =>
+      ts.isObjectLiteralExpression(argument) &&
+      argument.properties.some(skipsOption),
+  );
+}
+
+function skipsOption(property: ts.ObjectLiteralElementLike): boolean {
+  if (ts.isShorthandPropertyAssignment(property))
+    return SKIP_NAMES.has(property.name.text);
+  if (!ts.isPropertyAssignment(property)) return false;
+  const key = property.name;
+  const name =
+    ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined;
+  if (name === undefined || !SKIP_NAMES.has(name)) return false;
+  const value = property.initializer;
+  return !(
+    value.kind === ts.SyntaxKind.FalseKeyword ||
+    (ts.isIdentifier(value) && value.text === 'undefined')
   );
 }
 
@@ -305,6 +343,10 @@ export async function cliE2eFiles(root: string): Promise<Map<string, string>> {
     ['tests/support', /^cli-e2e-[^/]+\.ts$/],
   ];
   for (const [directory, pattern] of directories) {
+    if (!(await lstat(join(root, directory))).isDirectory())
+      throw new Error(
+        `${directory} must be a real directory, not a symbolic link or a file`,
+      );
     const names = (
       await readdir(join(root, directory), { withFileTypes: true })
     )

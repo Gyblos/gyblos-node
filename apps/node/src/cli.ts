@@ -35,7 +35,6 @@ import {
   CLI_COMMANDS,
   CONFIG_COMMANDS,
   EXIT,
-  HELP_FLAGS,
   SELLER_COMMANDS,
 } from './constants';
 import { ENTRY_COMMANDS } from './entry';
@@ -290,12 +289,9 @@ function sellerRoute(args: readonly string[], context: CliContext) {
   return undefined;
 }
 
-const isHelpRequest = (args: readonly string[]) =>
-  args.length === 1 &&
-  (args[0] === HELP_FLAGS.LONG || args[0] === HELP_FLAGS.SHORT);
-
 export async function runCli(args: readonly string[], context: CliContext) {
-  if (isHelpRequest(args)) return printUsage(context, EXIT.ok);
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
+    return printUsage(context, EXIT.ok);
   if (args[0] === CLI_COMMANDS.LOGS) return logsCommand(args.slice(1), context);
   const routed = sellerRoute(args, context);
   if (routed) return routed;

@@ -1,64 +1,136 @@
-import { BUYER_INIT_FLAGS, PAID_WITHDRAW_FLAGS } from '@gyblos/buyer/constants';
 import {
   ARGUMENT_VALUES,
-  HELP_FLAGS,
   SELLER_PROMO_LIMITS,
 } from '@gyblos/node-app/constants';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 
-import type { CliArgumentTable } from './cli-argv-dispatch';
 import {
   CLI_E2E_EXCEPTION_KINDS,
+  cliCommandPaths,
+  type CliCommandTables,
   type CliE2eCoverage,
 } from './cli-e2e-coverage';
+import type {
+  CliArgumentTable,
+  CliLiteralSite,
+  CliTableOwner,
+} from './cli-literal-words';
 
 const { OUT_OF_HARNESS, PENDING } = CLI_E2E_EXCEPTION_KINDS;
 
-export const CLI_ARGV_COMMAND_TABLES: readonly string[] = [
-  'ENTRY_COMMANDS',
-  'CLI_COMMANDS',
-  'CONFIG_COMMANDS',
-  'BUYER_COMMANDS',
-  'BUYER_CHANNELS_COMMANDS',
-  'SELLER_COMMANDS',
-  'SERVICE_COMMANDS',
-  'SELLER_PROMO_COMMANDS',
-  'VERIFY_COMMANDS',
-  'RPC_COMMANDS',
-];
+export const CLI_TABLE_OWNERS: Readonly<
+  Record<keyof CliCommandTables, CliTableOwner>
+> = {
+  entry: { name: 'ENTRY_COMMANDS', file: 'apps/node/src/entry.ts' },
+  cli: { name: 'CLI_COMMANDS', file: 'apps/node/src/constants.ts' },
+  config: { name: 'CONFIG_COMMANDS', file: 'apps/node/src/constants.ts' },
+  buyer: { name: 'BUYER_COMMANDS', file: 'packages/buyer/src/constants.ts' },
+  buyerChannels: {
+    name: 'BUYER_CHANNELS_COMMANDS',
+    file: 'apps/node/src/constants.ts',
+  },
+  seller: { name: 'SELLER_COMMANDS', file: 'apps/node/src/constants.ts' },
+  service: { name: 'SERVICE_COMMANDS', file: 'apps/node/src/constants.ts' },
+  promo: { name: 'SELLER_PROMO_COMMANDS', file: 'apps/node/src/constants.ts' },
+  verify: { name: 'VERIFY_COMMANDS', file: 'apps/node/src/constants.ts' },
+  rpc: { name: 'RPC_COMMANDS', file: 'apps/node/src/constants.ts' },
+};
 
 export const CLI_ARGUMENT_TABLES: readonly CliArgumentTable[] = [
   {
-    name: 'BUYER_INIT_FLAGS',
-    values: BUYER_INIT_FLAGS,
-    reason: 'Options of `buyer init`: flags, not command words.',
-  },
-  {
-    name: 'PAID_WITHDRAW_FLAGS',
-    values: PAID_WITHDRAW_FLAGS,
-    reason: 'Flags of `buyer withdraw`: --yes and --help, not command words.',
-  },
-  {
     name: 'CHANNEL_WHEN_EXHAUSTED',
+    file: 'packages/node/src/buyer-init-constants.ts',
     values: CHANNEL_WHEN_EXHAUSTED,
     reason: 'The mode argument of `buyer when-exhausted`, not a command word.',
   },
   {
     name: 'SELLER_PROMO_LIMITS',
+    file: 'apps/node/src/constants.ts',
     values: SELLER_PROMO_LIMITS,
     reason: 'Limits and the --json flag of `seller promo`, not command words.',
   },
   {
-    name: 'HELP_FLAGS',
-    values: HELP_FLAGS,
-    reason: 'The root help flags, which print the usage text.',
-  },
-  {
     name: 'ARGUMENT_VALUES',
+    file: 'apps/node/src/constants.ts',
     values: ARGUMENT_VALUES,
     reason: 'Argument values such as `off` for `buyer auto` and `buyer code`.',
   },
 ];
+
+export const CLI_WORD_OWNERS: readonly CliTableOwner[] = [
+  ...Object.values(CLI_TABLE_OWNERS),
+  ...CLI_ARGUMENT_TABLES.map(({ name, file }) => ({ name, file })),
+  { name: 'SELLER_PROMO', file: 'apps/node/src/constants.ts' },
+  { name: 'SELLER_STATUS', file: 'apps/node/src/constants.ts' },
+  { name: 'SELLER_UPDATE', file: 'apps/node/src/constants.ts' },
+];
+
+export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'close',
+    count: 1,
+    reason:
+      'The operation label of the buyer channel close diagnostics: a log field, not the close command.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'seller',
+    count: 2,
+    reason:
+      'The seller role name in LOG_ROLES, and the first word of the seller service argv in SERVICE.start, which copies ENTRY_COMMANDS.SELLER because constants.ts cannot import entry.ts without a cycle.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'buyer',
+    count: 1,
+    reason:
+      'The buyer role name in LOG_ROLES: a log filter, not the buyer command.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'start',
+    count: 1,
+    reason:
+      'The second word of the seller service argv in SERVICE.start, copied from ENTRY_COMMANDS.START for the same cycle reason.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'service-run',
+    count: 1,
+    reason:
+      'The Windows task argument for the supervisor in SERVICE.run, copied from ENTRY_COMMANDS.SERVICE_RUN for the same cycle reason.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'stop',
+    count: 1,
+    reason:
+      'The named-pipe request word of the Windows supervisor in SERVICE.stopRequest: a protocol word, not a command.',
+  },
+  {
+    path: 'apps/node/src/cli-next.ts',
+    value: 'off',
+    count: 1,
+    reason:
+      'The LISTING state shown to the seller while publishing is off: a display value, not the off argument.',
+  },
+];
+
+export function cliWords(): Set<string> {
+  const values = CLI_ARGUMENT_TABLES.flatMap((table) =>
+    Object.values(table.values).filter(
+      (value): value is string => typeof value === 'string',
+    ),
+  );
+  return new Set([
+    ...cliCommandPaths().flatMap((path) => path.split(' ')),
+    ...values,
+  ]);
+}
+
+const NATIVE_GATED = (file: string, command: string): string =>
+  `Its case in ${file} is skipped unless the native transport can bind on the host (NATIVE_CAPABILITY.transportSkip), and a skipped case proves nothing, so ${command} stays pending until that case runs ungated.`;
 
 const SERVICE_MANAGER =
   'Registers the seller with the operating system service manager (systemd user unit, launchd agent or scheduled task), which the E2E harness does not run; tests/node-service-cli.test.ts, tests/node-service-restart.test.ts and the Windows service tests cover it.';
@@ -66,15 +138,48 @@ const SERVICE_MANAGER =
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
     setup: ['tests/support/cli-e2e-host.ts'],
-    'seller start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
     'buyer init': ['tests/support/cli-e2e-host.ts'],
-    'buyer start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
-    'buyer chat': ['tests/lab/cli-e2e-renewal.test.ts'],
-    'buyer when-exhausted': ['tests/lab/cli-e2e-pool-exhausted.test.ts'],
-    'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
-    'buyer channels close': ['tests/lab/cli-e2e-channel-close.test.ts'],
   },
   exceptions: {
+    'seller start': {
+      kind: PENDING,
+      reason: NATIVE_GATED(
+        'tests/lab/cli-e2e-lifecycle.test.ts',
+        'seller start',
+      ),
+    },
+    'buyer start': {
+      kind: PENDING,
+      reason: NATIVE_GATED(
+        'tests/lab/cli-e2e-lifecycle.test.ts',
+        'buyer start',
+      ),
+    },
+    'buyer chat': {
+      kind: PENDING,
+      reason: NATIVE_GATED('tests/lab/cli-e2e-renewal.test.ts', 'buyer chat'),
+    },
+    'buyer when-exhausted': {
+      kind: PENDING,
+      reason: NATIVE_GATED(
+        'tests/lab/cli-e2e-pool-exhausted.test.ts',
+        'buyer when-exhausted',
+      ),
+    },
+    'buyer withdraw': {
+      kind: PENDING,
+      reason: NATIVE_GATED(
+        'tests/lab/cli-e2e-pool-restart.test.ts',
+        'buyer withdraw',
+      ),
+    },
+    'buyer channels close': {
+      kind: PENDING,
+      reason: NATIVE_GATED(
+        'tests/lab/cli-e2e-channel-close.test.ts',
+        'buyer channels close',
+      ),
+    },
     'service-run': {
       kind: OUT_OF_HARNESS,
       reason:
