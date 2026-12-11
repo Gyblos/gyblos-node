@@ -17,7 +17,7 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
+import { PRIVATE_FILE_CODES, PROCESS_LOCK } from '@gyblos/runtime/constants';
 import {
   acquireProcessLock,
   ensurePrivateDirectory,
@@ -134,6 +134,18 @@ void test('a foreign-host lock is unjudgeable, not a live owner', () =>
       mode: 0o600,
     });
     await assert.rejects(tryAcquireProcessLock(path), refused);
+  }));
+
+void test('a lock owner outside the process-id range is malformed', () =>
+  withRoot(async (root) => {
+    await ensurePrivateDirectory(root);
+    const path = join(root, 'ledger.lock');
+    for (const pid of [0, -1, PROCESS_LOCK.maxPid + 1]) {
+      await writeFile(path, JSON.stringify({ pid, host: hostname() }), {
+        mode: 0o600,
+      });
+      await assert.rejects(tryAcquireProcessLock(path), refused);
+    }
   }));
 
 void test('a no-takeover lock refuses even an apparently stale owner', () =>

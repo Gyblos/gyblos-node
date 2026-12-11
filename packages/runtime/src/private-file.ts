@@ -343,6 +343,8 @@ async function ownerAt(path: string): Promise<LockOwner | undefined> {
     'pid' in owner &&
     'host' in owner &&
     Number.isSafeInteger(owner.pid) &&
+    Number(owner.pid) > 0 &&
+    Number(owner.pid) <= PROCESS_LOCK.maxPid &&
     typeof owner.host === 'string'
   )
     return { pid: Number(owner.pid), host: owner.host };
