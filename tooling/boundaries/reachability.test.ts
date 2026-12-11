@@ -5,6 +5,7 @@ import { moduleGraph } from './analyze';
 import { fixture } from './fixture';
 import {
   assertingSources,
+  declaredEntrypoints,
   isProductSource,
   missingEntrypoints,
   rootOf,
@@ -187,6 +188,30 @@ void test('the checker resolves real imports and reports the dead file', async (
       ]);
     },
   );
+});
+
+void test('a package.json command naming a lab script is not a product entrypoint', () => {
+  const entrypoints = declaredEntrypoints(
+    [
+      {
+        base: '',
+        scripts: {
+          fixtures: 'node --import tsx lab/tools/identity-fixtures.ts',
+          check: 'node --import tsx tooling/check-boundaries.ts',
+          gyblos: 'node --import tsx apps/node/src/bin.ts',
+        },
+      },
+      {
+        base: 'apps/desktop',
+        scripts: { build: 'tsx scripts/build.ts' },
+      },
+    ],
+    [],
+  );
+  assert.deepEqual(entrypoints, [
+    'apps/desktop/scripts/build.ts',
+    'apps/node/src/bin.ts',
+  ]);
 });
 
 void test('only product paths can be declared as product entrypoints', () => {

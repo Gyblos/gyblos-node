@@ -6,13 +6,12 @@ import { moduleGraph } from './boundaries/analyze';
 import { sourceFiles } from './boundaries/inventory';
 import {
   assertingSources,
-  isProductSource,
+  declaredEntrypoints,
   missingEntrypoints,
-  PRODUCT_ENTRYPOINTS,
   REACHABILITY_ROOTS,
   rootOf,
-  scriptEntrypoints,
   unreachableModules,
+  type ManifestScripts,
 } from './boundaries/reachability';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,19 +44,16 @@ function manifestScripts(path: string): Record<string, string> {
   return result;
 }
 
-function declaredEntrypoints(): string[] {
+function entrypointManifests(): ManifestScripts[] {
   const apps = readdirSync(resolve(ROOT, 'apps'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
   return [
-    ...PRODUCT_ENTRYPOINTS,
-    ...scriptEntrypoints(manifestScripts('package.json'), ''),
-    ...apps.flatMap((app) =>
-      scriptEntrypoints(
-        manifestScripts(`apps/${app}/package.json`),
-        `apps/${app}`,
-      ),
-    ),
+    { base: '', scripts: manifestScripts('package.json') },
+    ...apps.map((app) => ({
+      base: `apps/${app}`,
+      scripts: manifestScripts(`apps/${app}/package.json`),
+    })),
   ];
 }
 
@@ -82,7 +78,7 @@ async function main() {
   const product = modules.filter(
     (module) => rootOf(module.source) === REACHABILITY_ROOTS.PRODUCT,
   ).length;
-  const entrypoints = declaredEntrypoints();
+  const entrypoints = declaredEntrypoints(entrypointManifests());
   const missing = missingEntrypoints(modules, entrypoints);
   if (missing.length > 0)
     throw new Error(

@@ -211,3 +211,19 @@ export function scriptEntrypoints(
   }
   return [...entries].sort();
 }
+
+export interface ManifestScripts {
+  base: string;
+  scripts: Readonly<Record<string, string>>;
+}
+
+export function declaredEntrypoints(
+  manifests: readonly ManifestScripts[],
+  explicit: readonly string[] = PRODUCT_ENTRYPOINTS,
+): string[] {
+  const entries = new Set<string>(explicit);
+  for (const manifest of manifests)
+    for (const entry of scriptEntrypoints(manifest.scripts, manifest.base))
+      if (isProductSource(entry)) entries.add(entry);
+  return [...entries].sort();
+}
