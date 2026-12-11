@@ -2,7 +2,13 @@
 // Never bundles Electron main/preload, starts native services, or reads operational configuration.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,6 +75,11 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
   });
   for (const name of ['preview.css', 'buttons.html'])
     await copyFile(resolve(directory, name), resolve(output, name));
+  const marks = resolve(directory, '../../../apps/explorer/public/models');
+  const families = resolve(output, 'assets/families');
+  await mkdir(families, { recursive: true });
+  for (const name of await readdir(marks))
+    await copyFile(resolve(marks, name), resolve(families, name));
   const html = await readFile(resolve(output, 'index.html'), 'utf8');
   await writeFile(
     resolve(output, 'index.html'),

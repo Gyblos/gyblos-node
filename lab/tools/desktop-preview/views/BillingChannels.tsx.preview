@@ -18,6 +18,7 @@ import {
   previewChannelEnds,
   PreviewChannelTag,
   PreviewEmptyLine,
+  PreviewModelMark,
   previewHeldAtomic,
   previewLiveChannels,
   previewVisibleChannels,
@@ -33,7 +34,7 @@ import { ScrollTable } from './ScrollTable';
 import { Button } from './UI';
 import { useDesktopWallet } from './WalletState';
 
-const HEADINGS = ['Seller', 'Used / deposit', 'Ends', 'State'] as const;
+const HEADINGS = ['Seller', 'Model', 'Used / deposit', 'Ends', 'State'] as const;
 const closable = ({ state }: PreviewChannel) =>
   state === PREVIEW_CHANNEL_STATE.OPEN || state === PREVIEW_CHANNEL_STATE.EXPIRING;
 const needsAction = (item: PreviewChannel) => closable(item) || item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL;
@@ -126,7 +127,14 @@ function CloseDialog({ channel, close }: { channel: PreviewChannel; close(): voi
 function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewChannel; action: boolean; onRecover(): void; onClose(): void }) {
   return (
     <TableRow>
-      <th scope="row"><code>{channel.seller}</code> <span className="ui-help-text">{channel.model}</span></th>
+      <th scope="row">
+        <a className="ui-receipt-link" href={PREVIEW_POOL.EXPLORER_SELLER_URL + channel.nodeId} target="_blank" rel="noreferrer" aria-label={'Seller ' + channel.seller + ' in the Explorer'}>
+          <code>{channel.seller}</code>
+        </a>
+      </th>
+      <DataCell label="Model">
+        <span className="preview-model-cell"><PreviewModelMark modelId={channel.model} />{channel.model}</span>
+      </DataCell>
       <DataCell label="Used / deposit">
         <span className="preview-tabular">{previewUsdcDigits(channel.usedAtomic)} / {previewUsdcDigits(channel.depositAtomic)} USDC</span>
       </DataCell>

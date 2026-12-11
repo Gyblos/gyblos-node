@@ -129,6 +129,8 @@ export const PREVIEW_POOL = {
   CLOSE_MS: 1500,
   RETURNED_VISIBLE_MINUTES: 24 * 60,
   EXPLORER_ADDRESS_URL: 'https://explorer.gyblos.com/addresses/',
+  EXPLORER_SELLER_URL: 'https://explorer.gyblos.com/sellers/',
+  FAMILY_MARKS: './assets/families/',
   UNCERTAIN_DOCS_URL: 'https://docs.gyblos.com/en/buyers/desktop-app#payments',
   CLOSE_DOCS_URL:
     'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel',
