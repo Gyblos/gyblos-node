@@ -404,7 +404,7 @@
   "apps/node/src/cli-update.ts": 4,
   "apps/node/src/cli-verify-github.ts": 13,
   "apps/node/src/cli.ts": 7,
-  "apps/node/src/constants.ts": 49,
+  "apps/node/src/constants.ts": 48,
   "apps/node/src/daemon.ts": 5,
   "apps/node/src/entry.ts": 8,
   "apps/node/src/gist-tool.ts": 11,
