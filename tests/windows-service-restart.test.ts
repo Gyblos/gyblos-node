@@ -106,9 +106,27 @@ void test('Windows removal does not trust a legacy pipe close without task evide
   );
 });
 
+void test('Windows removal waits for the task after a confirmed supervisor stop', async () => {
+  let state: WindowsTaskState = SERVICE.taskStates.running;
+  const system = {
+    accountHome: 'C:\\Users\\seller',
+    stopWindowsService: async () => true,
+    windowsTaskState: async () => state,
+  };
+  assert.equal(
+    await windowsSupervisorStopped(system, 'D:\\Seller', fakeClock()),
+    false,
+  );
+  state = SERVICE.taskStates.ready;
+  assert.equal(
+    await windowsSupervisorStopped(system, 'D:\\Seller', fakeClock()),
+    true,
+  );
+});
+
 void test('Windows removal evidence fails closed while a task may still run', async () => {
   let stop = true;
-  let state: WindowsTaskState | Error = SERVICE.taskStates.running;
+  let state: WindowsTaskState | Error = SERVICE.taskStates.ready;
   const system = {
     accountHome: 'C:\\Users\\seller',
     stopWindowsService: async () => stop,
@@ -120,6 +138,7 @@ void test('Windows removal evidence fails closed while a task may still run', as
   assert.equal(await windowsSupervisorStopped(system, 'D:\\Seller'), true);
 
   stop = false;
+  state = SERVICE.taskStates.running;
   assert.equal(await windowsSupervisorStopped(system, 'D:\\Seller'), false);
   let remediation = '';
   await assert.rejects(

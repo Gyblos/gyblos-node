@@ -113,9 +113,8 @@ export async function windowsSupervisorStopped(
   const outcome = await stopWindowsSupervisor(system, home).catch(
     () => SERVICE.stopOutcomes.none,
   );
-  if (outcome === SERVICE.stopOutcomes.confirmed) return true;
   const task = taskName(system.accountHome);
-  if (outcome === SERVICE.stopOutcomes.legacySignaled) {
+  if (outcome !== SERVICE.stopOutcomes.none) {
     try {
       await waitForTaskStop(system, task, undefined, clock);
       return true;
