@@ -3,6 +3,7 @@ import { posix } from 'node:path';
 import {
   BASELINE_PATH,
   DOC_PATH_SOURCES,
+  proseLines,
   repositoryScope,
   type DocsBaseline,
   type DocsIssue,
@@ -12,7 +13,6 @@ import {
 const INLINE_LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 const REFERENCE_LINK = /\[([^\]]*)\]\[([^\]]*)\]/g;
 const LINK_DEFINITION = /^\s{0,3}\[([^\]]+)\]:\s*(\S+)/;
-const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const INLINE_CODE = /`[^`\n]*`/g;
 const REACHABILITY_ROOTS = ['AGENTS.md', 'docs/README.md'];
 const REPOSITORY_ROOTS = [
@@ -45,24 +45,6 @@ export interface DocsLinkReport {
 export interface LinkTarget {
   target: string;
   line: number;
-}
-
-function proseLines(text: string): { line: string; number: number }[] {
-  const lines: { line: string; number: number }[] = [];
-  let fence: string | undefined;
-  text.split('\n').forEach((line, index) => {
-    const opening = FENCE.exec(line);
-    if (opening) {
-      const marker = opening[1] ?? '';
-      if (fence === undefined) fence = marker;
-      else if (marker.length >= fence.length && marker[0] === fence[0])
-        fence = undefined;
-      return;
-    }
-    if (fence !== undefined) return;
-    lines.push({ line, number: index + 1 });
-  });
-  return lines;
 }
 
 export function linkTargets(text: string): LinkTarget[] {

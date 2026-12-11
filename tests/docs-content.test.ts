@@ -519,6 +519,47 @@ void test('docs drift: every quoted version names the manifest that pins it', ()
     ]).length,
     1,
   );
+  const prose = [
+    { label: 'next', version: '16.4.6', location: 'package.json' },
+    { label: 'kit', version: '5.1.0', location: 'package.json' },
+  ];
+  assert.deepEqual(
+    stackPinIssues(
+      'The buyer retries the next 3 requests, then kit 2 more.',
+      'docs/running-a-node.md',
+      prose,
+    ),
+    [],
+  );
+  assert.equal(
+    stackPinIssues('```\nexpress 3.0.0\n```\n', 'docs/example.md', [
+      { label: 'express', version: '4.22.3', location: 'package.json' },
+    ]).length,
+    0,
+  );
+  assert.equal(
+    stackPinIssues('next 16.4.5 ships', 'docs/example.md', prose).length,
+    1,
+  );
+  assert.equal(
+    stackPinIssues(
+      'Node.js 24.20.0 and Semgrep Community Edition 1.180.0',
+      'docs/example.md',
+      [
+        {
+          label: 'Node',
+          version: '24.22.1',
+          location: 'engines.node in package.json',
+        },
+        {
+          label: 'semgrep',
+          version: '1.183.0',
+          location: '.github/workflows/semgrep.yml',
+        },
+      ],
+    ).length,
+    2,
+  );
 });
 
 void test('docs drift: a baseline accepts exactly the drift it recorded', () => {

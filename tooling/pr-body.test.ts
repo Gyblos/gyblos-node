@@ -19,6 +19,21 @@ void test('pr body: a closing or partial issue reference passes', () => {
   assert.deepEqual(prBodyIssues(`Work.\n\nCloses #553\n`), []);
   assert.deepEqual(prBodyIssues(`Work.\n\nPart of #553\n`), []);
   assert.deepEqual(prBodyIssues(`resolves #12`), []);
+  assert.deepEqual(
+    prBodyIssues('Closes https://github.com/Gyblos/gyblos-node/issues/553\n'),
+    [],
+  );
+  assert.deepEqual(prBodyIssues('Closes Gyblos/gyblos-node#553\n'), []);
+});
+
+void test('pr body: fenced examples and HTML comments do not link an issue', () => {
+  assert.deepEqual(prBodyIssues('Example:\n\n```\nCloses #5\n```\n'), [
+    PR_BODY_ISSUE_HINT,
+  ]);
+  assert.deepEqual(
+    prBodyIssues('<!-- Closes #5 -->\nBody without linkage.\n'),
+    [PR_BODY_ISSUE_HINT],
+  );
 });
 
 void test('pr body: an explicit no-issue line passes and the template checkbox does not', () => {
@@ -36,9 +51,7 @@ void test('pr body: an explicit no-issue line passes and the template checkbox d
     prBodyIssues('Adds a check.\n\nNo issue exists in this repository.\n'),
     [],
   );
-  assert.deepEqual(prBodyIssues('No issue exists; see #5.\n'), [
-    PR_BODY_ISSUE_HINT,
-  ]);
+  assert.deepEqual(prBodyIssues('No issue exists; see #5.\n'), []);
   assert.deepEqual(prBodyIssues(`${TEMPLATE}\nno issue exists\n`), []);
 });
 

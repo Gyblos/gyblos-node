@@ -35,6 +35,26 @@ export const DOC_SOURCES =
 export const DOC_PATH_SOURCES =
   /^(?:AGENTS\.md|docs\/.+\.md|\.agents\/skills\/[^/]+\/SKILL\.md)$/;
 
+const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+
+export function proseLines(text: string): { line: string; number: number }[] {
+  const lines: { line: string; number: number }[] = [];
+  let fence: string | undefined;
+  text.split('\n').forEach((line, index) => {
+    const opening = FENCE.exec(line);
+    if (opening) {
+      const marker = opening[1] ?? '';
+      if (fence === undefined) fence = marker;
+      else if (marker.length >= fence.length && marker[0] === fence[0])
+        fence = undefined;
+      return;
+    }
+    if (fence !== undefined) return;
+    lines.push({ line, number: index + 1 });
+  });
+  return lines;
+}
+
 export function trackedFiles(root: string): string[] {
   return execFileSync('git', ['ls-files', '-z'], {
     cwd: root,

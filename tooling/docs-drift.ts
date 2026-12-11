@@ -1,5 +1,6 @@
 import {
   BASELINE_PATH,
+  proseLines,
   readManifests,
   readOptional,
   repositoryScope,
@@ -59,9 +60,12 @@ export const STACK_PIN_OWNERS = [
   { label: 'semgrep', owner: 'semgrep/semgrep', scope: 'image' },
 ] as const;
 
-const DOCUMENTED_VERSION = /(\d+(?:\.\d+)*)/;
+const DOCUMENTED_VERSION = '(\\d+(?:\\.\\d+)+)';
+const MAJOR_ONLY_PINS = new Set(['pnpm']);
 const PIN_PATTERNS: Record<string, string> = {
   Iroh: 'Iroh [^|\\n]*\\|\\s*(\\d+(?:\\.\\d+)+)',
+  Node: '(?<![\\w@/-])Node(?:\\.js)? (\\d+(?:\\.\\d+)+)',
+  semgrep: '(?<![\\w@/-])Semgrep (?:Community Edition )?(\\d+(?:\\.\\d+)+)',
 };
 const PNPM_BUILTINS = new Set([
   'add',
@@ -92,14 +96,17 @@ function escapeRegExp(text: string): string {
 }
 
 function pinPatterns(owner: PinOwner): RegExp[] {
+  const version = MAJOR_ONLY_PINS.has(owner.label)
+    ? '(\\d+(?:\\.\\d+)*)'
+    : DOCUMENTED_VERSION;
   const label =
     PIN_PATTERNS[owner.label] ??
-    `(?<![\\w@/-])${escapeRegExp(owner.label)} ${DOCUMENTED_VERSION.source}`;
+    `(?<![\\w@/-])${escapeRegExp(owner.label)} ${version}`;
   const patterns = [new RegExp(label, 'g')];
   if (owner.package)
     patterns.push(
       new RegExp(
-        `(?<![\\w/-])\`?${escapeRegExp(owner.package)}\`? ${DOCUMENTED_VERSION.source}`,
+        `(?<![\\w/-])\`?${escapeRegExp(owner.package)}\`? ${DOCUMENTED_VERSION}`,
         'g',
       ),
     );
@@ -132,7 +139,9 @@ export function stackPinIssues(
   const issues: DocsIssue[] = [];
   const seen = new Set<string>();
   const reported = new Set<string>();
-  text.split('\n').forEach((line, index) => {
+  for (const row of proseLines(text)) {
+    const line = row.line;
+    const index = row.number - 1;
     for (const owner of owners)
       for (const pattern of pinPatterns(owner))
         for (const match of line.matchAll(pattern)) {
@@ -150,7 +159,7 @@ export function stackPinIssues(
             message: `"${owner.label} ${quoted}" does not match ${owner.label} ${owner.version} (${owner.location})`,
           });
         }
-  });
+  }
   for (const [label, accepted] of Object.entries(baseline))
     for (const [quoted, version] of Object.entries(accepted))
       if (!seen.has(`${label}=${quoted}`))
