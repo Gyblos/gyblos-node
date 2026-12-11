@@ -31,6 +31,7 @@ import {
 } from './constants';
 import { collectorChain } from './network';
 import { rpcProbe } from './rpc-probe';
+import { chainChannelReader } from './stats-chain-channels-read';
 import { chainTxReader } from './stats-chain-txs-read';
 import { statsReader } from './stats-reader';
 import { createD1Storage, type D1Database } from './storage-d1';
@@ -77,6 +78,7 @@ function appFor(bindings: unknown) {
     chain,
     stats: database && chain && statsReader(database, chain),
     chainTransactions: database && chain && chainTxReader(database, chain),
+    chainChannels: database && chain && chainChannelReader(database, chain),
     limiters,
     development: false,
     probe: (request) => rpcProbe(request, bindings),

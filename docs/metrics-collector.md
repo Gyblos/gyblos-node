@@ -63,6 +63,7 @@ network or asset than the deployment's CAIP-2 id and USDC mint is refused with
 | `GET /v1/stats/sellers/:nodeId` | One seller's totals per day or window bucket, and per model.             |
 | `GET /v1/stats/chain`           | Program activity per UTC day, or Gyblos activity per window bucket.      |
 | `GET /v1/stats/chain/txs`       | Gyblos channel instructions, newest first ([list](#chain-transactions)). |
+| `GET /v1/stats/chain/channels`  | One payer's Gyblos channels, newest first ([list](#payer-channels)).     |
 | `GET /v1/admin/rpc-probe`       | Operator check of the chain RPC endpoints ([probe](#chain-index)).       |
 
 Every response carries `Cache-Control: no-store`, except a successful stats
@@ -831,6 +832,62 @@ was the whole vault outflow, refunds included, not what the seller received.
 
 The list is as complete as the chain index: channels it never read, and history
 before its floor, are missing.
+
+### Payer channels
+
+`GET /v1/stats/chain/channels?payer=<address>` lists the Gyblos USDC channels a
+wallet opened as payer (`gyblos = 1`, the payer and the network's USDC mint as
+recorded from the open in `collector_chain_channels`), newest open first, then
+by channel address. It reads the chain index tables only and never writes: one
+count and one page, the page selected through the payer index before any amount
+is computed. Query parameters, each at most once and in this order:
+
+- `payer`: a Solana address (canonical base58 of 32 bytes), required;
+- `limit`: channels per page, 1 to 50; omit it for the default of 25;
+- `page`: a one-based page number from 1 to 999999; omit it for page 1. A page
+  beyond the end answers an empty list.
+
+Any other parameter, a repeated one, another order, `limit=25`, a
+percent-encoded character or an invalid value answers `400 INVALID_QUERY`.
+Caching, the read budget and `503 COLLECTOR_UNAVAILABLE` are as for the other
+stats routes. The answer:
+
+```json
+{
+  "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+  "programId": "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX",
+  "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+  "payer": "<address>",
+  "total": 1,
+  "page": 1,
+  "channels": [
+    {
+      "channel": "<address>",
+      "payee": "<address>",
+      "recipients": ["<address>", "<address>"],
+      "openedAt": 1800000000000,
+      "state": "closed",
+      "depositAtomic": "1000000",
+      "spentAtomic": "213",
+      "refundAtomic": "999787",
+      "closedAt": 1800000600000,
+      "closeKind": "settle_and_seal",
+      "closeSignature": "<base58>"
+    }
+  ]
+}
+```
+
+`depositAtomic` sums the channel's `open` and `top_up` amounts. `spentAtomic` is
+the highest voucher amount a `settle` or `settle_and_seal` recorded, capped at
+the deposit, or `0`. `state` is `closed` once a `settle_and_seal` (the seller
+settled and closed) or a `seal` (the payer's withdraw after `request_close`) is
+indexed; `closedAt`, `closeKind` and `closeSignature` name the first of them.
+Otherwise it is `closing` after a `request_close`, and `open` before.
+`refundAtomic` is the deposit minus what was spent, once the channel is closed,
+and `null` before. `recipients` are the split owners as opened; the first is the
+seller's payout address for Gyblos sessions. Every field is public on chain. The
+list is as complete as the chain index.
 
 ## Chain index
 
