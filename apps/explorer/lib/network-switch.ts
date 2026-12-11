@@ -1,7 +1,11 @@
-import { CHAIN_TXS, PAGES, PAGING } from './constants';
+import { CHAIN_TXS, NETWORK, PAGES, PAGING } from './constants';
 import { directoryHref, readQuery } from './paging';
 
-const NETWORK_CURSORS = [CHAIN_TXS.param, ...Object.values(PAGING.params)];
+const NETWORK_CURSORS = [
+  NETWORK.param,
+  CHAIN_TXS.param,
+  ...Object.values(PAGING.params),
+];
 
 export const networkSwitchPath = (pathname: string) =>
   [PAGES.transactions, PAGES.sellers, PAGES.models].find((page) =>
