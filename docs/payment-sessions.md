@@ -760,14 +760,16 @@ any request is in flight, refuses a seller with no channel row with
 `PAYMENT_SESSION_INVALID`, a row whose opening is pending with
 `PAYMENT_SESSION_OPENING_PENDING`, and an uncertain, owned or pending row with
 `PAYMENT_SESSION_UNVERIFIED`, the same rows the expiry check skips. It asks that
-seller to settle through the same path as `/settle`. The CLOSE request waits
-`closeMs` (the seller's five operation steps plus a margin, in
-`BATCH_SESSION_DEFAULTS`) and `closeChannel` adds the buyer's own `operationMs`
-observation, so only an unreachable or refusing seller falls back early. A
-verified settlement frees the pool row as `/settle` does and returns
-`{ channelId, settlement: { chargedAtomic, refundedAtomic } }`. When the seller
-does not answer it returns `{ channelId }` with no settlement and the row stays
-as it was; the command then stops its buyer and runs the single-channel
+seller to settle through the same path as `/settle`. Only this call, from
+`gyblos buyer channels close` or the host's `closeChannel`, lets its CLOSE
+request wait `closeMs` (the seller's five operation steps plus a margin, in
+`BATCH_SESSION_DEFAULTS`) and adds the buyer's own `operationMs` observation, so
+only an unreachable or refusing seller falls back early. Every other CLOSE,
+including the one a renewal sends for the previous channel, still gives up at
+`operationMs`. A verified settlement frees the pool row as `/settle` does and
+returns `{ channelId, settlement: { chargedAtomic, refundedAtomic } }`. When the
+seller does not answer it returns `{ channelId }` with no settlement and the row
+stays as it was; the command then stops its buyer and runs the single-channel
 withdrawal (`buyerChannelWithdraw`, the desktop Recover path) for that channel,
 asking first on mainnet unless `--yes`. A requested close exits 2 and names the
 remaining grace; a running buyer then finishes it automatically (see above), and

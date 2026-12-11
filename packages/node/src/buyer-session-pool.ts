@@ -283,7 +283,7 @@ function maintained<Remote extends BatchDestination, T>(
     host: (entry) => manager(state, entry),
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
-    closeMs: state.options.transport?.closeMs ?? BATCH_SESSION_DEFAULTS.closeMs,
+    closeMs: BATCH_SESSION_DEFAULTS.closeMs,
   };
   return state.admission.maintain(() => run(ports), signal);
 }

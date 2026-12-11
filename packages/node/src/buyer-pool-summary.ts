@@ -12,7 +12,10 @@ interface SummaryResult {
   refundedAtomic: string;
 }
 interface SummaryHost {
-  settle(signal: AbortSignal): Promise<SummaryResult | undefined>;
+  settle(
+    signal: AbortSignal,
+    closeMs?: number,
+  ): Promise<SummaryResult | undefined>;
   reconcile(signal: AbortSignal): Promise<SummaryResult | undefined>;
 }
 interface SummaryPorts {
@@ -96,7 +99,10 @@ export async function closeSeller(
   ]);
   let settled: SummaryResult | undefined;
   try {
-    settled = await bounded(ports.host(entry).settle(peer), peer);
+    settled = await bounded(
+      ports.host(entry).settle(peer, ports.closeMs),
+      peer,
+    );
   } catch {
     signal.throwIfAborted();
   }

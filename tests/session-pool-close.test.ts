@@ -172,7 +172,7 @@ void test('a seller that settles after one operation step but within its close s
   const buyer = createBuyerSessionPool({
     ...f.options,
     operationMs: 300,
-    transport: { operationMs: 300, closeMs: 5000 },
+    transport: { operationMs: 300 },
   });
   t.after(buyer.close);
   const closed = await buyer.closeChannel(
