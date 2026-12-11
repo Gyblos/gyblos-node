@@ -64,4 +64,4 @@ async function main() {
   await run(process.argv.slice(2));
 }
 
-if (isMain(import.meta.url)) await main();
+if (isMain(import.meta.url, process.argv[1])) await main();

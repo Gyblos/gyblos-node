@@ -14,7 +14,7 @@ the local operator API. What the code contradicts today, now stated plainly
 here: `--json` covers five commands, `packages/node` holds both roles' policy,
 `apps/node` is not a thin CLI, the desktop keeps its own budget and skips the
 buyer package, the operator token is a buyer-home file, and no `Router` port
-exists. Only invariants 1 and part of 6 have a check. What remains a step,
+exists. Invariants 1 and 2 and part of 6 have a check. What remains a step,
 written below as plan: steps 3, 6, 7, 8 and 9.
 
 The goal is one product that serves people and software agents equally: a person
@@ -365,15 +365,16 @@ and how it is paid, and how routers are evaluated publicly.
 
 ## Invariants
 
-Invariant 1 is enforced by `pnpm boundaries` and part of invariant 6 by the
-diagnostics privacy tests. The rest have no check yet and are verified by
-review; invariants 2 and 7 are contradicted by today's code, and 3 is partial.
+Invariant 1 is enforced by `pnpm boundaries`, invariant 2 by the
+`gyblos/no-process-globals` lint and part of invariant 6 by the diagnostics
+privacy tests. The rest have no check yet and are verified by review; invariant
+7 is contradicted by today's code, and 3 is partial.
 
 1. No app imports another app. No role package imports the other role.
-2. No package below the apps reads `process.argv`, writes to standard output or
-   calls `process.exit`. Today `packages/runtime` reads `process.argv` and
-   writes to stderr, `packages/buyer` writes to stderr, and no lint enforces the
-   rule.
+2. No package below the apps reads `process.argv`, writes to standard output,
+   calls `process.exit` or sets `process.exitCode`. Packages write to stderr
+   legitimately; the callers that run a module as an entrypoint pass the entry
+   path in.
 3. Every command has a `--json` form whose output parses as one document and
    matches the operation's result contract. Today five commands accept `--json`
    and no failure emits a document; step 3 closes the gap.
