@@ -6,7 +6,6 @@ settings:
 
 overrides:
   '@x402/svm@2.28.0>@x402/core': 2.29.0
-  '@node-minify/core>glob': 10.5.0
   drizzle-orm>@opentelemetry/api: 1.10.0
   miniflare>ws: 8.23.0
   viem>ws: 8.23.0
