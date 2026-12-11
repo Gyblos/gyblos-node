@@ -169,12 +169,6 @@ export async function requestStop(
       if (Buffer.byteLength(response) > SERVICE.controlResponseMaxBytes) {
         oversized = true;
         socket.destroy();
-        return;
-      }
-      if (confirm && response.trim() === SERVICE.stopResponse) {
-        clearTimeout(timer);
-        socket.end();
-        done(true);
       }
     });
     socket.on('close', (failed) => {
