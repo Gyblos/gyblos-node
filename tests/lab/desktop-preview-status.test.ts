@@ -40,7 +40,8 @@ void test('system status moves to a footer status bar with one checklist dialog'
 void test('the status bar shows the version and an update button only when a new version exists', async () => {
   const kit = await read('views/PreviewKit.tsx.preview');
   assert.match(kit, /export function PreviewStatusBar\(/);
-  assert.match(kit, /export function PreviewUpdateButton\(/);
+  assert.match(kit, /export function PreviewUpdateControl\(/);
+  assert.match(kit, /export function PreviewUpdateNotice\(/);
   assert.match(kit, /export function openPreviewUpdate\(/);
   assert.match(kit, /UPDATE: 'preview:update'/);
   assert.match(kit, /observeDesktopUpdates\(/);
@@ -49,7 +50,7 @@ void test('the status bar shows the version and an update button only when a new
   assert.match(kit, /stopUpdates = undefined;\n\s*availableUpdate = null;/);
   assert.match(kit, /available && available !== version/);
   assert.match(kit, /<NewerVersion\.Provider value=\{newer\}>/);
-  assert.match(kit, /restoreFocus=\{chained \?/);
+  assert.match(kit, /onDismiss=\{dismiss\}/);
   const host = await read('host.ts');
   assert.match(host, /query\.get\('update'\) === 'available'/);
   assert.match(host, /desktopUpdate,/);
@@ -64,7 +65,7 @@ void test('the status bar shows the version and an update button only when a new
   assert.doesNotMatch(css, /#app-sidebar \.modal/);
   const design = await read('DESIGN.md');
   assert.match(design, /`PreviewStatusBar`/);
-  assert.match(design, /`PreviewUpdateButton`/);
+  assert.match(design, /`PreviewUpdateControl`/);
   assert.match(design, /\| Status checklist /);
   const readme = await read('README.md');
   assert.match(readme, /`update=available`/);

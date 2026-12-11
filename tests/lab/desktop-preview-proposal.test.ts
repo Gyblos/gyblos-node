@@ -43,9 +43,10 @@ after(async () => {
 void test('the proposal parameters and timings are named constants', () => {
   assert.deepEqual(PREVIEW_FOOTER, {
     QUERY: 'footer',
-    AVAILABLE: 'available',
     DOWNLOADING: 'downloading',
+    VERIFYING: 'verifying',
     READY: 'ready',
+    DISMISSED: 'dismissed',
     FAILED: 'failed',
   });
   assert.deepEqual(PREVIEW_PROMPT, {
@@ -54,6 +55,7 @@ void test('the proposal parameters and timings are named constants', () => {
   });
   assert.equal(PREVIEW.copyFeedbackMs, 2000);
   assert.equal(PREVIEW.updateDownloadMs, 2400);
+  assert.equal(PREVIEW.updateVerifyMs, 1200);
 });
 
 void test('copy actions share one component with hover, focus and a visible Copied confirmation', async () => {
@@ -88,10 +90,18 @@ void test("Billing's Overview has one labelled wallet address row with copy", as
   assert.doesNotMatch(payments, /<code title=\{address\}>/);
 });
 
-void test('the footer update control is only the Update to <version> button (option c)', async () => {
+void test('the footer update control shows the download state and never a press-to-start button', async () => {
   const kit = await read('views/PreviewKit.tsx.preview');
   assert.match(kit, /export function PreviewUpdateControl\(/);
-  assert.ok(kit.includes('Update to '));
+  assert.doesNotMatch(kit, /export function PreviewUpdateButton\(/);
+  assert.doesNotMatch(kit, /Update to \{/);
+  for (const label of [
+    'Downloading ',
+    'Checking update',
+    'Update ready',
+    'Update failed',
+  ])
+    assert.ok(kit.includes(label), label);
   for (const label of [
     'Check for updates',
     'Checking for updates',
@@ -131,11 +141,15 @@ void test('the design catalog and README document the proposal components and pa
   for (const name of [
     'PreviewCopyButton',
     'PreviewUpdateControl',
+    'PreviewUpdateNotice',
     'PreviewApplicationsPrompt',
   ])
     assert.match(design, new RegExp('\\| [^\\n]*`' + name + '`'), name);
   const readme = await read('README.md');
-  assert.match(readme, /`footer=available\|downloading\|ready\|failed`/);
+  assert.match(
+    readme,
+    /`footer=downloading\|verifying\|ready\|failed\|dismissed`/,
+  );
   assert.match(readme, /`prompt=applications`/);
   assert.match(readme, /`running-older`/);
   assert.doesNotMatch(readme, /icon\.html/);
@@ -147,31 +161,31 @@ void test('copy confirmation is visible on the wallet address row and clears aft
   assert.equal(result.passed, 'yes');
 });
 
-void test('the footer shows Update to <version> only when a newer version exists, with no idle check icon', async () => {
-  const available = await probe(
-    { screen: 'settings', [PREVIEW_FOOTER.QUERY]: PREVIEW_FOOTER.AVAILABLE },
-    'checkFooterPinned("available")',
-  );
-  assert.equal(available.error, undefined);
-  assert.equal(available.passed, 'yes');
+void test('the footer shows an update only when a newer version exists, with no idle check icon', async () => {
   const idle = await probe({ screen: 'settings' }, 'checkFooterIdle()');
   assert.equal(idle.error, undefined);
   assert.equal(idle.passed, 'yes');
 });
 
-void test('the update dialog shows progress, then only Restart app, and a footer press starts the download', async () => {
+void test('the update notice shows progress, checking, then only Restart app, and it is a corner notice rather than a modal', async () => {
   const kit = await read('views/PreviewKit.tsx.preview');
   assert.match(kit, /export function PreviewProgress\(/);
+  assert.match(kit, /export function PreviewUpdateNotice\(/);
+  assert.doesNotMatch(kit, /PreviewUpdateDialog/);
   for (const label of [
     'Downloading',
+    'Checking',
     'Update ready',
     'Restart app',
     'Update failed',
     'Could not update',
     'Nothing was changed.',
     'Try again',
+    'Dismiss update notice',
   ])
     assert.ok(kit.includes(label), label);
+  const css = await read('preview.css');
+  assert.match(css, /pk-update-notice[^{]*\{[^}]*position: fixed/);
   assert.doesNotMatch(kit, /Download and install/);
   assert.doesNotMatch(kit, /Restart to update/);
   assert.match(kit, /PREVIEW\.updateDownloadMs/);
@@ -180,19 +194,21 @@ void test('the update dialog shows progress, then only Restart app, and a footer
   assert.doesNotMatch(kit, /shell\.openExternal|openExternal/);
 });
 
-void test('a footer press opens the progress dialog, then the dialog offers only Restart app', async () => {
+void test('a newer version downloads without a press, Dismiss hides the notice, and the footer keeps Update ready', async () => {
   const result = await probe(
     { screen: 'settings', update: 'available' },
-    'checkFooterDownloadFlow()',
+    'checkUpdateAutoFlow()',
   );
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'yes');
 });
 
-void test('the pinned update states show progress, Update ready and a failure that changed nothing', async () => {
+void test('the pinned update states show progress, checking, Update ready, a dismissed notice and a failure that changed nothing', async () => {
   for (const footer of [
     PREVIEW_FOOTER.DOWNLOADING,
+    PREVIEW_FOOTER.VERIFYING,
     PREVIEW_FOOTER.READY,
+    PREVIEW_FOOTER.DISMISSED,
     PREVIEW_FOOTER.FAILED,
   ]) {
     const result = await probe(

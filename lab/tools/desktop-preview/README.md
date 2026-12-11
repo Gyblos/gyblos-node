@@ -102,17 +102,19 @@ recovery warning, or use `backup=verified` to see the green check. Both use
 synthetic wallet metadata.
 
 The status bar at the bottom of the window shows the system status summary and
-the app version. With `update=available`, it shows a synthetic newer version as
-an "Update to" button; pressing it opens a small dialog and starts the download,
-with no separate consent step. The dialog shows a progress bar while the
-synthetic download runs (2.4 s, 0 to 100%); then the footer shows "Update ready"
-and the dialog offers only "Restart app", which shows a toast and restarts
-nothing. A failed download shows "Update failed" and a dialog with "Try again".
-The mockup downloads nothing, and no browser or release page is opened. Without
-a newer version the footer shows no update control: there is no idle check icon
-(option c of the footer decision). `footer=available|downloading|ready|failed`
-pins one footer state for review: the Update button, the progress (frozen at
-42%), ready and failure states. Open `review=system-status` to start with the
+the app version. With `update=available`, a synthetic newer version downloads on
+its own, with no press. A small notice in the bottom-right corner shows the
+progress (2.4 s, 0 to 100%), then "Checking" the synthetic checksum and
+signature (1.2 s), then "Restart app", which shows a toast and restarts nothing.
+**Dismiss** hides the notice; the footer keeps showing "Update ready", and a
+press on it reopens the notice. A failed download shows "Update failed" and the
+notice with "Try again". The mockup downloads nothing, and no browser or release
+page is opened. Without a newer version the footer shows no update control:
+there is no idle check icon (option c of the footer decision).
+`footer=downloading|verifying|ready|failed|dismissed` pins one state for review:
+the footer label and the notice, with the progress frozen at 42%, the checking
+line, the ready notice with Restart app, a failure that changed nothing, and
+ready with the notice dismissed. Open `review=system-status` to start with the
 checklist open, combined with `node-state=error` or `backup=needed`.
 
 Add `prompt=applications` to show the Applications prompt. `source` says where

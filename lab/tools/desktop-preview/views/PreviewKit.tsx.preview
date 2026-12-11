@@ -402,8 +402,19 @@ export function PreviewKitShowcase() {
       </Panel>
       <Panel title="Status bar">
         <div className="pk-row">
-          <PreviewUpdateButton version="0.2.0" onClick={() => {}} />
+          <PreviewUpdateControl newer={PREVIEW.nextVersion} phase={PREVIEW_FOOTER.DOWNLOADING} percent={PREVIEW.updatePinnedPercent} open={() => undefined} />
+          <PreviewUpdateControl newer={PREVIEW.nextVersion} phase={PREVIEW_FOOTER.VERIFYING} percent={0} open={() => undefined} />
+          <PreviewUpdateControl newer={PREVIEW.nextVersion} phase={PREVIEW_FOOTER.READY} percent={0} open={() => undefined} />
+          <PreviewUpdateControl newer={PREVIEW.nextVersion} phase={PREVIEW_FOOTER.FAILED} percent={0} open={() => undefined} />
           <PreviewCopyButton label="Copy example" onCopy={() => true} />
+        </div>
+      </Panel>
+      <Panel title="Update notice">
+        <div className="pk-update-notice-stack">
+          <PreviewUpdateNotice inline version={PREVIEW.nextVersion} phase={PREVIEW_FOOTER.DOWNLOADING} percent={PREVIEW.updatePinnedPercent} onDismiss={() => undefined} />
+          <PreviewUpdateNotice inline version={PREVIEW.nextVersion} phase={PREVIEW_FOOTER.VERIFYING} percent={0} onDismiss={() => undefined} />
+          <PreviewUpdateNotice inline version={PREVIEW.nextVersion} phase={PREVIEW_FOOTER.READY} percent={0} onDismiss={() => undefined} onRestart={() => undefined} />
+          <PreviewUpdateNotice inline version={PREVIEW.nextVersion} phase={PREVIEW_FOOTER.FAILED} percent={0} onDismiss={() => undefined} onRetry={() => undefined} />
         </div>
       </Panel>
       <Panel title="Filter chips">
@@ -584,36 +595,40 @@ export function usePreviewNewerVersion(): string | null {
 export function openPreviewUpdate() {
   window.dispatchEvent(new Event(PREVIEW_EVENT.UPDATE));
 }
-export function PreviewUpdateButton({ version, onClick }: { version: string; onClick(): void }) {
-  return (
-    <Button className="pk-update" aria-haspopup="dialog" onClick={onClick}>
-      <ArrowCircleUp size={14} weight="fill" aria-hidden="true" />
-      Update to {version}
-    </Button>
-  );
-}
 export function PreviewProgress({ value, label }: { value: number; label: string }) {
   return <progress className="pk-progress" aria-label={label} max={PREVIEW.percentScale} value={value} />;
 }
-type PreviewDownload = { phase: PreviewFooterState; percent: number; install(): void; restart(): void };
-function usePreviewDownload(pinned: PreviewFooterState | null): PreviewDownload {
-  const frozen = pinned === PREVIEW_FOOTER.DOWNLOADING;
-  const [phase, setPhase] = useState<PreviewFooterState>(pinned ?? PREVIEW_FOOTER.AVAILABLE);
+type PreviewFooterState = Exclude<(typeof PREVIEW_FOOTER)[keyof typeof PREVIEW_FOOTER], typeof PREVIEW_FOOTER.QUERY>;
+type PreviewDownloadPhase = Exclude<PreviewFooterState, typeof PREVIEW_FOOTER.DISMISSED> | null;
+type PreviewDownload = { phase: PreviewDownloadPhase; percent: number; retry(): void; restart(): void };
+function usePreviewDownload(pinned: PreviewFooterState | null, newer: string | null): PreviewDownload {
+  const frozen = pinned === PREVIEW_FOOTER.DOWNLOADING || pinned === PREVIEW_FOOTER.VERIFYING;
+  const [phase, setPhase] = useState<PreviewDownloadPhase>(pinned === PREVIEW_FOOTER.DISMISSED ? PREVIEW_FOOTER.READY : pinned);
   const [percent, setPercent] = useState(0);
+  useEffect(() => {
+    if (phase !== null || !newer) return;
+    setPercent(0);
+    setPhase(PREVIEW_FOOTER.DOWNLOADING);
+  }, [phase, newer]);
   useEffect(() => {
     if (phase !== PREVIEW_FOOTER.DOWNLOADING || frozen) return;
     const started = Date.now();
     const timer = setInterval(() => {
       const next = Math.min(PREVIEW.percentScale, Math.round(((Date.now() - started) / PREVIEW.updateDownloadMs) * PREVIEW.percentScale));
       setPercent(next);
-      if (next >= PREVIEW.percentScale) setPhase(PREVIEW_FOOTER.READY);
+      if (next >= PREVIEW.percentScale) setPhase(PREVIEW_FOOTER.VERIFYING);
     }, PREVIEW.updateDownloadTickMs);
     return () => clearInterval(timer);
   }, [phase, frozen]);
+  useEffect(() => {
+    if (phase !== PREVIEW_FOOTER.VERIFYING || frozen) return;
+    const timer = setTimeout(() => setPhase(PREVIEW_FOOTER.READY), PREVIEW.updateVerifyMs);
+    return () => clearTimeout(timer);
+  }, [phase, frozen]);
   return {
     phase,
-    percent: frozen ? PREVIEW.updatePinnedPercent : percent,
-    install() {
+    percent: pinned === PREVIEW_FOOTER.DOWNLOADING ? PREVIEW.updatePinnedPercent : percent,
+    retry() {
       setPercent(0);
       setPhase(PREVIEW_FOOTER.DOWNLOADING);
     },
@@ -622,61 +637,74 @@ function usePreviewDownload(pinned: PreviewFooterState | null): PreviewDownload 
     },
   };
 }
-function PreviewUpdateDialog({
-  current,
-  available,
-  download,
-  close,
-  restoreFocus,
+export function PreviewUpdateNotice({
+  version,
+  phase,
+  percent,
+  inline = false,
+  onDismiss,
+  onRestart,
+  onRetry,
 }: {
-  current: string;
-  available: string;
-  download: PreviewDownload;
-  close(): void;
-  restoreFocus?: () => void;
+  version: string;
+  phase: NonNullable<PreviewDownloadPhase>;
+  percent: number;
+  inline?: boolean;
+  onDismiss(): void;
+  onRestart?(): void;
+  onRetry?(): void;
 }) {
-  const restore = useRef(restoreFocus);
-  useEffect(() => () => {
-    const focus = restore.current;
-    if (focus) requestAnimationFrame(focus);
-  }, []);
-  const { phase, percent } = download;
-  const description =
+  const title =
     phase === PREVIEW_FOOTER.READY
-      ? 'The update is ready to install.'
+      ? 'Gyblos ' + version + ' is ready'
       : phase === PREVIEW_FOOTER.FAILED
-        ? 'The update was not installed.'
-        : 'Downloading the new version.';
+        ? 'Update failed'
+        : phase === PREVIEW_FOOTER.VERIFYING
+          ? 'Checking Gyblos ' + version
+          : 'Downloading Gyblos ' + version;
   return (
-    <Modal title={'Gyblos ' + available} description={description} size="sm" close={close}>
+    <section className="pk-update-notice" data-state={phase} data-placement={inline ? 'inline' : 'corner'} aria-label={title}>
+      <div className="pk-update-notice-head">
+        <span className="pk-update-notice-title">
+          <ArrowCircleUp size={14} weight="fill" aria-hidden="true" />
+          {title}
+        </span>
+        <IconButton label="Dismiss update notice" className="pk-update-notice-dismiss" onClick={onDismiss}>
+          <X {...previewIcon(14)} aria-hidden="true" />
+        </IconButton>
+      </div>
       {phase === PREVIEW_FOOTER.DOWNLOADING && (
         <>
           <PreviewProgress value={percent} label="Download progress" />
           <p className="ui-help-text">{percent}% downloaded. Gyblos keeps running.</p>
         </>
       )}
+      {phase === PREVIEW_FOOTER.VERIFYING && (
+        <p className="ui-help-text">
+          <PreviewInlineSpinner /> Checking the checksum and signature. Gyblos keeps running.
+        </p>
+      )}
       {phase === PREVIEW_FOOTER.READY && (
         <>
           <p className="ui-help-text">Restart the app to finish. Your chats, API keys and wallet stay on this computer.</p>
-          <FormActions>
-            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={download.restart}>Restart app</Button>
-          </FormActions>
+          <div className="pk-update-notice-actions">
+            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onRestart}>Restart app</Button>
+          </div>
         </>
       )}
       {phase === PREVIEW_FOOTER.FAILED && (
         <>
-          <p role="alert">Could not update. Nothing was changed.</p>
+          <p role="alert" className="pk-update-notice-alert">Could not update. Nothing was changed.</p>
           <p className="ui-help-text">The download did not finish. Check the connection and try again.</p>
-          <FormActions>
-            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={download.install}>Try again</Button>
-          </FormActions>
+          <div className="pk-update-notice-actions">
+            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onRetry}>Try again</Button>
+          </div>
         </>
       )}
-    </Modal>
+    </section>
   );
 }
-type PreviewFooterState = Exclude<(typeof PREVIEW_FOOTER)[keyof typeof PREVIEW_FOOTER], typeof PREVIEW_FOOTER.QUERY>;
-const FOOTER_STATES: readonly PreviewFooterState[] = [PREVIEW_FOOTER.AVAILABLE, PREVIEW_FOOTER.DOWNLOADING, PREVIEW_FOOTER.READY, PREVIEW_FOOTER.FAILED];
+const FOOTER_STATES: readonly PreviewFooterState[] = [PREVIEW_FOOTER.DOWNLOADING, PREVIEW_FOOTER.VERIFYING, PREVIEW_FOOTER.READY, PREVIEW_FOOTER.DISMISSED, PREVIEW_FOOTER.FAILED];
 function previewFooterState(): PreviewFooterState | null {
   const value = new URLSearchParams(location.search).get(PREVIEW_FOOTER.QUERY);
   return FOOTER_STATES.find((state) => state === value) ?? null;
@@ -717,24 +745,19 @@ export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: 
     </span>
   );
 }
-export function PreviewUpdateControl({ newer, pinned, open, download }: { newer: string | null; pinned: PreviewFooterState | null; open(): void; download: PreviewDownload }) {
-  if (newer && download.phase === PREVIEW_FOOTER.DOWNLOADING)
-    return <Button className="pk-update" aria-haspopup="dialog" onClick={open}>Downloading {download.percent}%</Button>;
-  if (newer && download.phase === PREVIEW_FOOTER.READY)
-    return <Button className="pk-update" aria-haspopup="dialog" onClick={open}>Update ready</Button>;
-  if (newer && download.phase === PREVIEW_FOOTER.FAILED)
-    return <Button className="pk-update" aria-haspopup="dialog" onClick={open}>Update failed</Button>;
-  if (newer && (pinned ?? PREVIEW_FOOTER.AVAILABLE) === PREVIEW_FOOTER.AVAILABLE)
-    return (
-      <PreviewUpdateButton
-        version={newer}
-        onClick={() => {
-          download.install();
-          open();
-        }}
-      />
-    );
-  return null;
+export function PreviewUpdateControl({ newer, phase, percent, open }: { newer: string | null; phase: PreviewDownloadPhase; percent: number; open(): void }) {
+  const label =
+    phase === PREVIEW_FOOTER.DOWNLOADING
+      ? 'Downloading ' + percent + '%'
+      : phase === PREVIEW_FOOTER.VERIFYING
+        ? 'Checking update'
+        : phase === PREVIEW_FOOTER.READY
+          ? 'Update ready'
+          : phase === PREVIEW_FOOTER.FAILED
+            ? 'Update failed'
+            : null;
+  if (!newer || !label) return null;
+  return <Button className="pk-update" onClick={open}>{label}</Button>;
 }
 export function PreviewApplicationsPrompt() {
   const params = new URLSearchParams(location.search);
@@ -810,48 +833,41 @@ function PreviewStatusBalance() {
 export function PreviewStatusBar({ status, version }: { status: ReactNode; version: string }) {
   const available = usePreviewUpdate();
   const footer = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState(false);
-  const [chained, setChained] = useState(false);
   const pinned = previewFooterState();
-  const download = usePreviewDownload(pinned);
+  const [noticeOpen, setNoticeOpen] = useState(pinned !== PREVIEW_FOOTER.DISMISSED);
   useEffect(() => {
-    const show = () => {
-      setChained(true);
-      setOpen(true);
-    };
+    const show = () => setNoticeOpen(true);
     window.addEventListener(PREVIEW_EVENT.UPDATE, show);
     return () => window.removeEventListener(PREVIEW_EVENT.UPDATE, show);
   }, []);
   const detected = available && available !== version ? available : null;
-  const newer = detected ?? (pinned && FOOTER_STATES.includes(pinned) ? PREVIEW.nextVersion : null);
+  const newer = detected ?? (pinned ? PREVIEW.nextVersion : null);
+  const download = usePreviewDownload(pinned, newer);
+  const dismiss = () => {
+    setNoticeOpen(false);
+    requestAnimationFrame(() => footer.current?.querySelector<HTMLElement>('button.pk-update')?.focus());
+  };
   return (
     <>
       <footer ref={footer} className="preview-status-bar" aria-label="App status">
         <NewerVersion.Provider value={newer}>{status}</NewerVersion.Provider>
         <span className="preview-status-end">
           <PreviewStatusBalance />
-          <PreviewUpdateControl
-            newer={newer}
-            pinned={pinned}
-            download={download}
-            open={() => {
-              setChained(false);
-              setOpen(true);
-            }}
-          />
+          <PreviewUpdateControl newer={newer} phase={download.phase} percent={download.percent} open={() => setNoticeOpen(true)} />
           <span className="preview-version">Gyblos {version}</span>
         </span>
       </footer>
       <PreviewToaster />
       <PreviewApplicationsPrompt />
       <MotionPresence>
-        {open && newer && (
-          <PreviewUpdateDialog
-            current={version}
-            available={newer}
-            download={download}
-            close={() => setOpen(false)}
-            restoreFocus={chained ? () => footer.current?.querySelector<HTMLElement>('.preview-status-trigger')?.focus() : undefined}
+        {noticeOpen && newer && download.phase && (
+          <PreviewUpdateNotice
+            version={newer}
+            phase={download.phase}
+            percent={download.percent}
+            onDismiss={dismiss}
+            onRestart={download.restart}
+            onRetry={download.retry}
           />
         )}
       </MotionPresence>

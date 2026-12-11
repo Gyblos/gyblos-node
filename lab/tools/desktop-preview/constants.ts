@@ -55,6 +55,7 @@ export const PREVIEW = {
   balanceCheckDelayMs: 10000,
   copyFeedbackMs: 2000,
   updateDownloadMs: 2400,
+  updateVerifyMs: 1200,
   updateDownloadTickMs: 100,
   updatePinnedPercent: 42,
   priceScale: 1_000_000,
@@ -66,9 +67,10 @@ export const PREVIEW = {
 
 export const PREVIEW_FOOTER = {
   QUERY: 'footer',
-  AVAILABLE: 'available',
   DOWNLOADING: 'downloading',
+  VERIFYING: 'verifying',
   READY: 'ready',
+  DISMISSED: 'dismissed',
   FAILED: 'failed',
 } as const;
 export const PREVIEW_PROMPT = {

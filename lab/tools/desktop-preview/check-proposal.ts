@@ -41,42 +41,33 @@ export async function checkCopyFeedback() {
   document.documentElement.dataset.probePassed = 'yes';
 }
 
-export async function checkFooterPinned(state: string) {
+async function waitFor(read: () => boolean, reason: string) {
   const maxAttempts = 400;
   const pollMs = 25;
-  const wait = async (read: () => boolean, reason: string) => {
-    for (let i = 0; i < maxAttempts; i++) {
-      if (read()) return;
-      await new Promise((resolve) => setTimeout(resolve, pollMs));
-    }
-    throw new Error(reason);
-  };
-  const update = () =>
-    Array.from(
-      document.querySelectorAll<HTMLButtonElement>('button.pk-update'),
-    ).find((el) => el.textContent?.trim() === 'Update to 0.2.0');
-  const dialog = () =>
-    Array.from(document.querySelectorAll('dialog[open]')).find((el) =>
-      el.textContent?.includes('Gyblos 0.2.0'),
-    );
-  if (state === 'available') {
-    await wait(() => Boolean(update()), 'Missing Update to 0.2.0 button');
-    if (update()?.getAttribute('aria-haspopup') !== 'dialog')
-      throw new Error('Update button does not open a dialog');
-    update()?.click();
-    await wait(
-      () => Boolean(dialog()?.querySelector('progress')),
-      'Missing progress dialog',
-    );
-    const labels = Array.from(dialog()?.querySelectorAll('button') ?? []).map(
-      (el) => el.textContent?.trim(),
-    );
-    if (labels.includes('Later') || labels.includes('Download and install'))
-      throw new Error(
-        'Progress dialog still offers Later or Download and install',
-      );
-  } else throw new Error('Unknown footer state');
-  document.documentElement.dataset.probePassed = 'yes';
+  for (let i = 0; i < maxAttempts; i++) {
+    if (read()) return;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+  throw new Error(reason);
+}
+
+function updateNotice() {
+  return document.querySelector<HTMLElement>('.pk-update-notice');
+}
+
+function noticeActions() {
+  return Array.from(updateNotice()?.querySelectorAll('button') ?? []).map(
+    (el) => el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '',
+  );
+}
+
+function footerUpdate(label: string | RegExp) {
+  return Array.from(
+    document.querySelectorAll<HTMLButtonElement>('button.pk-update'),
+  ).find((el) => {
+    const text = el.textContent?.trim() ?? '';
+    return typeof label === 'string' ? text === label : label.test(text);
+  });
 }
 
 export async function checkFooterIdle() {
@@ -178,102 +169,97 @@ export async function checkWalletAddressAligned() {
   document.documentElement.dataset.probePassed = 'yes';
 }
 
-export async function checkFooterDownloadFlow() {
-  const maxAttempts = 400;
-  const pollMs = 25;
-  const wait = async (read: () => boolean, reason: string) => {
-    for (let i = 0; i < maxAttempts; i++) {
-      if (read()) return;
-      await new Promise((resolve) => setTimeout(resolve, pollMs));
-    }
-    throw new Error(reason);
-  };
-  const action = (label: string | RegExp) =>
-    Array.from(
-      document.querySelectorAll<HTMLButtonElement>('button.pk-update'),
-    ).find((el) => {
-      const text = el.textContent?.trim() ?? '';
-      return typeof label === 'string' ? text === label : label.test(text);
-    });
-  const dialog = () =>
-    Array.from(document.querySelectorAll('dialog[open]')).find((el) =>
-      el.textContent?.includes('Gyblos 0.2.0'),
-    );
-  await wait(
-    () => Boolean(action('Update to 0.2.0')),
-    'Missing Update to 0.2.0',
+export async function checkUpdateAutoFlow() {
+  await waitFor(
+    () =>
+      updateNotice()?.dataset.state === 'downloading' &&
+      Boolean(updateNotice()?.querySelector('progress')),
+    'Download did not start on its own',
   );
-  action('Update to 0.2.0')?.click();
-  await wait(
-    () => Boolean(dialog()?.querySelector('progress')),
-    'Missing progress dialog after the footer press',
+  if (noticeActions().join('|') !== 'Dismiss update notice')
+    throw new Error('Downloading notice offers more than Dismiss');
+  await waitFor(
+    () => updateNotice()?.dataset.state === 'ready',
+    'Download did not finish',
   );
-  const buttonsOf = () =>
-    Array.from(dialog()?.querySelectorAll('button') ?? [])
-      .map((el) => el.textContent?.trim() ?? '')
-      .filter((text) => text !== '');
-  if (buttonsOf().length !== 0)
-    throw new Error('Progress dialog shows buttons while downloading');
-  await wait(
-    () => Boolean(action(/^Downloading \d+%$/)),
-    'Missing downloading footer',
+  if (noticeActions().join('|') !== 'Dismiss update notice|Restart app')
+    throw new Error('Ready notice does not offer only Restart app');
+  updateNotice()
+    ?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Dismiss update notice"]',
+    )
+    ?.click();
+  await waitFor(() => !updateNotice(), 'Dismiss did not hide the notice');
+  await waitFor(
+    () => Boolean(footerUpdate('Update ready')),
+    'Footer lost Update ready after Dismiss',
   );
-  await wait(() => Boolean(action('Update ready')), 'Download did not finish');
-  await wait(
-    () => buttonsOf().join('|') === 'Restart app',
-    'Ready dialog does not offer only Restart app',
+  footerUpdate('Update ready')?.click();
+  await waitFor(
+    () => updateNotice()?.dataset.state === 'ready',
+    'Footer press did not reopen the ready notice',
   );
-  if (document.body.textContent?.includes('Open download page'))
-    throw new Error('Release-page action still shown');
   document.documentElement.dataset.probePassed = 'yes';
 }
 
 export async function checkFooterFlow(state: string) {
-  const maxAttempts = 400;
-  const pollMs = 25;
-  const wait = async (read: () => boolean, reason: string) => {
-    for (let i = 0; i < maxAttempts; i++) {
-      if (read()) return;
-      await new Promise((resolve) => setTimeout(resolve, pollMs));
-    }
-    throw new Error(reason);
-  };
-  const action = (label: string | RegExp) =>
-    Array.from(
-      document.querySelectorAll<HTMLButtonElement>('button.pk-update'),
-    ).find((el) => {
-      const text = el.textContent?.trim() ?? '';
-      return typeof label === 'string' ? text === label : label.test(text);
-    });
   if (state === 'downloading') {
-    await wait(
-      () => Boolean(action(/^Downloading \d+%$/)),
-      'Missing downloading state',
+    await waitFor(
+      () => Boolean(footerUpdate(/^Downloading \d+%$/)),
+      'Missing downloading footer',
     );
+    await waitFor(
+      () =>
+        updateNotice()?.dataset.state === 'downloading' &&
+        Boolean(updateNotice()?.querySelector('progress')) &&
+        Boolean(updateNotice()?.textContent?.includes('42%')),
+      'Missing downloading notice with progress at 42%',
+    );
+  } else if (state === 'verifying') {
+    await waitFor(
+      () => Boolean(footerUpdate('Checking update')),
+      'Missing Checking update footer',
+    );
+    await waitFor(
+      () =>
+        updateNotice()?.dataset.state === 'verifying' &&
+        Boolean(updateNotice()?.textContent?.includes('Checking')),
+      'Missing verifying notice',
+    );
+    if (noticeActions().join('|') !== 'Dismiss update notice')
+      throw new Error('Verifying notice offers an action');
   } else if (state === 'ready') {
-    await wait(() => Boolean(action('Update ready')), 'Missing Update ready');
-    action('Update ready')?.click();
-    await wait(
-      () =>
-        Array.from(document.querySelectorAll('dialog[open] button')).some(
-          (el) => el.textContent?.trim() === 'Restart app',
-        ),
-      'Ready dialog lacks Restart app',
+    await waitFor(
+      () => Boolean(footerUpdate('Update ready')),
+      'Missing Update ready',
     );
+    await waitFor(
+      () => updateNotice()?.dataset.state === 'ready',
+      'Missing ready notice',
+    );
+    if (noticeActions().join('|') !== 'Dismiss update notice|Restart app')
+      throw new Error('Ready notice lacks only Restart app');
+  } else if (state === 'dismissed') {
+    await waitFor(
+      () => Boolean(footerUpdate('Update ready')),
+      'Missing Update ready',
+    );
+    if (updateNotice()) throw new Error('Dismissed notice is still shown');
   } else if (state === 'failed') {
-    await wait(() => Boolean(action('Update failed')), 'Missing Update failed');
-    if (action('Update failed')?.getAttribute('aria-haspopup') !== 'dialog')
-      throw new Error('Update failed does not open a dialog');
-    action('Update failed')?.click();
-    await wait(
+    await waitFor(
+      () => Boolean(footerUpdate('Update failed')),
+      'Missing Update failed',
+    );
+    await waitFor(
       () =>
-        Array.from(document.querySelectorAll('dialog[open]')).some(
-          (el) =>
-            el.textContent?.includes(
-              'Could not update. Nothing was changed.',
-            ) && el.textContent?.includes('Try again'),
-        ),
-      'Failure dialog lacks the unchanged-app message or Try again',
+        updateNotice()?.dataset.state === 'failed' &&
+        Boolean(
+          updateNotice()?.textContent?.includes(
+            'Could not update. Nothing was changed.',
+          ),
+        ) &&
+        noticeActions().includes('Try again'),
+      'Failure notice lacks the unchanged-app message or Try again',
     );
   } else throw new Error('Unknown flow state');
   document.documentElement.dataset.probePassed = 'yes';

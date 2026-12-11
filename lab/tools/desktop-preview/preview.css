@@ -556,7 +556,9 @@ html .app.desktop-frame .pk-toast svg {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  html .app.desktop-frame :is(.pk-toast, .pk-skeleton-rows i) {
+  html
+    .app.desktop-frame
+    :is(.pk-toast, .pk-update-notice, .pk-skeleton-rows i) {
     animation: none;
   }
 }
@@ -591,6 +593,72 @@ html .app.desktop-frame .pk-copy {
   width: 100%;
   margin: 8px 0;
   accent-color: var(--focus);
+}
+html .app.desktop-frame .pk-update-notice {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--overlay-shadow);
+  font-size: var(--ui-font);
+}
+html .app.desktop-frame .pk-update-notice[data-placement='corner'] {
+  position: fixed;
+  right: var(--space-3);
+  bottom: calc(var(--pk-status-bar) + var(--space-3));
+  z-index: 40;
+  width: min(320px, calc(100vw - 2 * var(--space-3)));
+  animation: pk-toast-in 150ms ease-out;
+}
+html .app.desktop-frame .pk-update-notice[data-placement='inline'] {
+  width: min(320px, 100%);
+}
+html .app.desktop-frame .pk-update-notice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+html .app.desktop-frame .pk-update-notice-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+html .app.desktop-frame .pk-update-notice-title svg {
+  flex: none;
+  color: var(--pk-info);
+}
+html
+  .app.desktop-frame
+  .pk-update-notice[data-state='failed']
+  .pk-update-notice-title
+  svg {
+  color: var(--pk-danger);
+}
+html .app.desktop-frame .pk-update-notice p {
+  margin: 0;
+}
+html .app.desktop-frame .pk-update-notice .pk-progress {
+  margin: 4px 0;
+}
+html .app.desktop-frame .pk-update-notice-alert {
+  color: var(--pk-danger);
+  font-weight: 600;
+}
+html .app.desktop-frame .pk-update-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+html .app.desktop-frame .pk-update-notice-stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
 }
 .preview-method-address {
   display: grid;
