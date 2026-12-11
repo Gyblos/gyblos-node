@@ -1,3 +1,5 @@
+import type { SolanaNetwork } from '@gyblos/config/network';
+
 import { SELLER_NODE_ID_PATTERN } from '../constants';
 import {
   DESKTOP_LINK_DIAGNOSTICS,
@@ -17,14 +19,25 @@ export function bugReportUrl(version: string) {
   });
   return LINK_URLS.BUG_REPORT + '?' + query.toString();
 }
-export function desktopLinkUrl(kind: unknown, value: unknown) {
+function explorerUrl(path: string, network: SolanaNetwork | null) {
+  const url = LINK_URLS.EXPLORER + path;
+  if (!network) return url;
+  return (
+    url + '?' + new URLSearchParams({ [LINK_URLS.NETWORK_PARAM]: network })
+  );
+}
+export function desktopLinkUrl(
+  kind: unknown,
+  value: unknown,
+  network: SolanaNetwork | null,
+) {
   if (kind === DESKTOP_LINK.SELLER)
     return typeof value === 'string' && SELLER_NODE_ID_PATTERN.test(value)
-      ? LINK_URLS.EXPLORER + LINK_URLS.SELLERS_PATH + value
+      ? explorerUrl(LINK_URLS.SELLERS_PATH + value, network)
       : null;
   if (kind === DESKTOP_LINK.ADDRESS)
     return typeof value === 'string' && ADDRESS.test(value)
-      ? LINK_URLS.EXPLORER + LINK_URLS.ADDRESSES_PATH + value
+      ? explorerUrl(LINK_URLS.ADDRESSES_PATH + value, network)
       : null;
   if (value !== undefined) return null;
   if (kind === DESKTOP_LINK.CLOSE_DOCS) return LINK_URLS.CLOSE_DOCS;
@@ -38,6 +51,7 @@ interface Sender {
 export function desktopLinkHandlers(ports: {
   accepts(event: Sender): boolean;
   version(): string;
+  network(): SolanaNetwork;
   open(url: string): Promise<void>;
   failed(phase: DesktopLinkPhase): void;
 }) {
@@ -57,7 +71,7 @@ export function desktopLinkHandlers(ports: {
       if (!ports.accepts(event) || args.length < 1 || args.length > 2)
         return Promise.resolve(false);
       return open(
-        desktopLinkUrl(kind, value),
+        desktopLinkUrl(kind, value, ports.network()),
         DESKTOP_LINK_DIAGNOSTICS.phases.OPEN,
       );
     },

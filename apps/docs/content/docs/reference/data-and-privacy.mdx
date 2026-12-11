@@ -20,7 +20,7 @@ what is optional.
 | [Seller name](#seller-name)               | The discovery index                                                                                          | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
 | [Update checks](#update-checks)           | The GitHub API                                                                                               | Desktop app: at start and every 5 minutes. Seller and buyer: at most daily              | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
 | [Explorer time zone](#explorer-time-zone) | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Written automatically on your first visit; kept for one year                            | Yes: block cookies for `explorer.gyblos.com`; times then show in UTC                      |
-| [Explorer network](#explorer-network)     | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Only when you choose a network in the explorer; kept for one year                       | Yes: block cookies for `explorer.gyblos.com`; the explorer then shows its default network |
+| [Explorer network](#explorer-network)     | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Only when you choose a network in the explorer or open a link that names one; one year  | Yes: block cookies for `explorer.gyblos.com`; the explorer then shows its default network |
 | [Network metadata](#network)              | Relays, peers, the index, the collector and the Solana RPC                                                   | Every connection                                                                        | Partly: [relay-only mode](/en/reference/configuration)                                    |
 
 A development build from a source checkout uploads no receipts or observations unless you set
@@ -362,8 +362,9 @@ send the zone name or your IP address.
 
 ## Explorer network [#explorer-network]
 
-When you choose a network with the **Network** selector in the explorer's header, the page stores the
-cookie `gyblos_network` with `devnet` or `mainnet`. The cookie lasts one year. The explorer server reads
+When you choose a network with the **Network** selector in the explorer's header, or open an explorer
+link that names one with `?network=devnet` or `?network=mainnet` (as the desktop app's links do), the
+explorer stores the cookie `gyblos_network` with `devnet` or `mainnet`. The cookie lasts one year. The explorer server reads
 it only to choose which network's discovery index and metrics collector it shows and does not keep it. It
 has no identifier and is not used for analytics. Without it, the explorer shows its default network:
 mainnet once mainnet is open in the explorer, devnet before that.
