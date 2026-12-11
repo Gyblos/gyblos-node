@@ -22,6 +22,7 @@ const KEY_BYTES = 256;
 function keyName(name: string) {
   if (!name.endsWith(DESKTOP_AGENT_FILES.keySuffix)) return undefined;
   const stem = name.slice(0, -DESKTOP_AGENT_FILES.keySuffix.length);
+  if (BUYER_API.POLICY_PATTERN.test(stem)) return { tool: undefined, id: stem };
   const tool = Object.values(AGENT_TOOLS).find((tool) =>
     stem.startsWith(`${tool}-`),
   );
@@ -60,6 +61,16 @@ export async function readAgentKey(profile: string, id: string) {
   return undefined;
 }
 
+export async function storeAgentKey(
+  profile: string,
+  id: string,
+  secret: string,
+) {
+  const path = desktopAgentPaths(profile).stored(id);
+  await privateKeyPaths(profile, path);
+  await writePrivateFile(path, secret, KEY_BYTES);
+}
+
 export async function writeAgentKey(
   profile: string,
   tool: AgentTool,
@@ -75,7 +86,11 @@ export async function writeAgentKey(
 
 export async function removeAgentKeys(
   profile: string,
-  remove: (file: { tool: AgentTool; id: string; path: string }) => boolean,
+  remove: (file: {
+    tool: AgentTool | undefined;
+    id: string;
+    path: string;
+  }) => boolean,
 ) {
   for (const file of await keyFiles(profile))
     if (remove(file)) await rm(file.path, { force: true });

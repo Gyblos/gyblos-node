@@ -6,7 +6,11 @@ import {
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { parseBuyerApiKeyCommand } from '@gyblos/protocol/buyer-api-keys';
 
-import { readAgentKey, removeAgentKeys } from './agent-key-files';
+import {
+  readAgentKey,
+  removeAgentKeys,
+  storeAgentKey,
+} from './agent-key-files';
 import {
   AgentKeyError,
   connectAgent,
@@ -31,6 +35,7 @@ class UsdcApiHost {
     string,
     { monotonic: number; wall: number }
   >();
+  private readonly unstored = new Set<string>();
   private state = emptyUsdcApi();
   private busy = false;
   private closed = false;
@@ -45,6 +50,7 @@ class UsdcApiHost {
     this.closed = true;
     this.secrets.clear();
     this.creating.clear();
+    this.unstored.clear();
   }
   private current() {
     const policy = this.client.policy();
@@ -86,6 +92,7 @@ class UsdcApiHost {
         monotonic: performance.now() + USDC_API.CREATE_COPY_MS,
         wall: Date.now() + USDC_API.CREATE_COPY_MS,
       });
+      if (this.files) this.unstored.add(result.created.id);
     }
     for (const key of result.snapshot.keys)
       if (key.revoked) {
@@ -99,6 +106,9 @@ class UsdcApiHost {
       await removeAgentKeys(this.files.profile, (file) =>
         revoked.has(file.id),
       ).catch(() => undefined);
+    await this.storeKeys();
+    const unsaved =
+      result.created !== undefined && this.unstored.has(result.created.id);
     this.state = {
       snapshot: result.snapshot,
       policyId: this.binding.policyId,
@@ -107,12 +117,27 @@ class UsdcApiHost {
       copyable: result.snapshot.keys
         .filter((key) => !key.revoked && this.copyable(key.id))
         .map((key) => key.id),
-      error: null,
+      error: unsaved ? USDC_AGENT_ERRORS.KEY_FILE : null,
       ...(this.state.policyId === this.binding.policyId && this.state.setup
         ? { setup: this.state.setup }
         : {}),
     };
     return structuredClone(this.state);
+  }
+  private async storeKeys() {
+    if (!this.files) return;
+    for (const id of [...this.unstored]) {
+      const secret = this.secrets.get(id);
+      if (secret === undefined) {
+        this.unstored.delete(id);
+        continue;
+      }
+      const saved = await storeAgentKey(this.files.profile, id, secret).then(
+        () => true,
+        () => false,
+      );
+      if (saved) this.unstored.delete(id);
+    }
   }
   private copyable(id: string) {
     const deadline = this.creating.get(id);
@@ -262,7 +287,7 @@ class UsdcApiHost {
     const secret =
       this.secrets.get(input.id) ??
       (await readAgentKey(this.files.profile, input.id).catch(() => undefined));
-    if (!secret) throw new AgentKeyError('KEY_UNAVAILABLE');
+    if (!secret) throw new AgentKeyError('KEY_MISSING');
     const setup = await connectAgent(
       tool,
       endpoint,

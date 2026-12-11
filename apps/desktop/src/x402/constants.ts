@@ -82,8 +82,8 @@ export const USDC_AGENT_SETUP = {
   claudeCommand: 'claude --settings',
 } as const;
 export const USDC_AGENT_ERRORS = {
-  KEY_UNAVAILABLE:
-    'This key was not connected to a tool before Gyblos restarted, so the app no longer has it. Create a new key, then press Connect.',
+  KEY_MISSING:
+    'The private key file for this key is missing, so it cannot be connected. Create a new key, then press Connect.',
   KEY_FILE:
     'The private key file could not be saved. Press Connect again; if it keeps failing, restart Gyblos.',
   FILE: 'The settings file could not be updated because it is not valid. Fix or move the file, then press Connect again.',

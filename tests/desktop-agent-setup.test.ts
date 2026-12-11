@@ -1,6 +1,13 @@
 // Desktop agents use exactly the shared generator and writer for the connected buyer's real model list.
 import assert from 'node:assert/strict';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
@@ -186,12 +193,15 @@ void test('connecting a tool with another key replaces its key file', async (t) 
     other,
   );
   assert.equal(result.error, null);
-  assert.deepEqual((await readdir(paths.directory)).sort(), [
-    `${f.id}.key`,
-    `${other}.key`,
-    `opencode-${other}.key`,
-    `pi-${f.id}.key`,
-  ].sort());
+  assert.deepEqual(
+    (await readdir(paths.directory)).sort(),
+    [
+      `${f.id}.key`,
+      `${other}.key`,
+      `opencode-${other}.key`,
+      `pi-${f.id}.key`,
+    ].sort(),
+  );
   assert.ok(
     (await readFile(result.setup!.path, 'utf8')).includes(
       written(AGENT_TOOLS.OPENCODE, paths.key(AGENT_TOOLS.OPENCODE, other)),
