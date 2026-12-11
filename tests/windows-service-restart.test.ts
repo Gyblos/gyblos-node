@@ -108,7 +108,14 @@ void test(
       await chmod(fake, 0o755);
       process.env.PATH = `${bin}:${path ?? ''}`;
       const started = performance.now();
-      await assert.rejects(windowsTaskState('Gyblos\\Seller-abc', 200));
+      await assert.rejects(
+        windowsTaskState('Gyblos\\Seller-abc', 200),
+        (error: unknown) =>
+          typeof error === 'object' &&
+          error !== null &&
+          'killed' in error &&
+          error.killed === true,
+      );
       assert.ok(performance.now() - started < 5_000);
     } finally {
       process.env.PATH = path;
