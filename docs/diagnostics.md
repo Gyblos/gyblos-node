@@ -111,12 +111,15 @@ unreadable file falls back to the defaults and never stops a withdraw.
   withdraw (`RECOVERY_REFUSED`, `RECOVERY_WITHDRAW_FAILED`) and unreadable
   withdraw state (`RECOVERY_STATE_FAILED`); phase `list` records unreadable
   withdraw state (`RECOVERY_STATE_FAILED`), and phases `list`, `start` and
-  `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-network`,
-  operation `switch`, records `NETWORK_SAVE_FAILED` (phase `save`),
-  `NETWORK_OPEN_FAILED` (phase `open`) and `NETWORK_RELOAD_FAILED` (phase
-  `reload`: the window did not finish reloading on the new network, and the app
-  relaunches on it). Records hold no channel, wallet, path or error message, and
-  a diagnostics failure never changes the withdraw or the switch.
+  `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-channels`,
+  operation `list`, phase `list`, records `CHANNEL_LIST_FAILED` when the buyer's
+  channel list cannot be read; an unavailable SOL balance is listed as unknown
+  and records nothing. Component `desktop-network`, operation `switch`, records
+  `NETWORK_SAVE_FAILED` (phase `save`), `NETWORK_OPEN_FAILED` (phase `open`) and
+  `NETWORK_RELOAD_FAILED` (phase `reload`: the window did not finish reloading
+  on the new network, and the app relaunches on it). Records hold no channel,
+  wallet, path or error message, and a diagnostics failure never changes the
+  withdraw or the switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,

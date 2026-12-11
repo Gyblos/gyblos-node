@@ -7,6 +7,7 @@ import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import { registerDesktopChannels } from '../channels/host';
 import { RESPONSE_METRICS } from '../constants';
 import { desktopDiagnostics } from '../desktop-diagnostics';
 import { x402Explorer } from '../x402-model';
@@ -156,12 +157,19 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
   ipcMain.handle(DESKTOP_RECOVERY.OPEN_CHANNEL, (event, ...args: unknown[]) =>
     handlers.openTransaction(event, args),
   );
+  const closeChannels = registerDesktopChannels({
+    window,
+    environment,
+    sink: options.sink,
+    policy: options.policy,
+  });
   void Promise.all([intents.read(), liveChannels(environment)]).then(
     ([held, live]) => scheduled.runner.resume(held, live),
     () => report(RECOVERY_PHASES.STEP, RECOVERY_CODES.STATE_FAILED),
   );
   return () => {
     scheduled.close();
+    closeChannels();
     for (const channel of CHANNELS) ipcMain.removeHandler(channel);
   };
 }
