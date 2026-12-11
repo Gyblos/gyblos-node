@@ -150,21 +150,39 @@ export const visibleChannels = (rows: readonly DesktopChannel[], now: number) =>
 const liveChannels = (rows: readonly DesktopChannel[]) =>
   rows.filter((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
 
-export function channelSummary(rows: readonly DesktopChannel[], max: number) {
+export function channelHoldings(rows: readonly DesktopChannel[]) {
   const live = liveChannels(rows);
-  if (!live.length) return 'No open channels · up to ' + max + ' at once';
-  const held = live.reduce(
-    (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
-    0n,
+  const heldAtomic = String(
+    live.reduce(
+      (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
+      0n,
+    ),
   );
+  return {
+    count: live.length,
+    heldAtomic,
+    held: usdcDigits(heldAtomic),
+    channels: live.length === 1 ? '1 channel' : live.length + ' channels',
+  };
+}
+
+export function channelSummary(rows: readonly DesktopChannel[], max: number) {
+  const { count, held } = channelHoldings(rows);
+  if (!count) return 'No open channels · up to ' + max + ' at once';
   return (
-    live.length +
+    count +
     ' of ' +
     max +
     ' channels in use · ' +
-    usdcDigits(String(held)) +
+    held +
     ' USDC held for sellers'
   );
+}
+
+export function channelsOverview(rows: readonly DesktopChannel[]) {
+  const { count, held, channels } = channelHoldings(rows);
+  if (!count) return 'No open channels.';
+  return channels + ' · ' + held + ' USDC held for sellers';
 }
 
 export async function sellerFingerprintHex(nodeId: string) {

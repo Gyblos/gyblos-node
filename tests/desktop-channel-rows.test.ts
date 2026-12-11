@@ -9,8 +9,10 @@ import {
 import {
   CHANNEL_VIEW,
   channelEnds,
+  channelHoldings,
   channelModels,
   channelSettingsSummary,
+  channelsOverview,
   channelSummary,
   channelTag,
   channelView,
@@ -172,6 +174,52 @@ void test('the summary counts live channels and what they hold for sellers', () 
       5,
     ),
     '2 of 5 channels in use · 1.15 USDC held for sellers',
+  );
+});
+
+void test('the Overview holds the deposit left in every live channel and names how many there are', () => {
+  assert.deepEqual(channelHoldings([]), {
+    count: 0,
+    heldAtomic: '0',
+    held: '0.00',
+    channels: '0 channels',
+  });
+  assert.deepEqual(
+    channelHoldings([
+      row(),
+      row({ state: BUYER_CHANNEL_STATES.RETURNING, usedAtomic: '600000' }),
+      row({ state: BUYER_CHANNEL_STATES.CLOSED }),
+    ]),
+    {
+      count: 2,
+      heldAtomic: '1150000',
+      held: '1.15',
+      channels: '2 channels',
+    },
+  );
+  assert.equal(channelHoldings([row()]).channels, '1 channel');
+  assert.equal(
+    channelHoldings([row({ usedAtomic: '876544' })]).held,
+    '0.123456',
+  );
+});
+
+void test('the Overview channels row says how many channels are open and what they hold, or that none are', () => {
+  assert.equal(channelsOverview([]), 'No open channels.');
+  assert.equal(
+    channelsOverview([row({ state: BUYER_CHANNEL_STATES.CLOSED })]),
+    'No open channels.',
+  );
+  assert.equal(
+    channelsOverview([row()]),
+    '1 channel · 0.75 USDC held for sellers',
+  );
+  assert.equal(
+    channelsOverview([
+      row(),
+      row({ state: BUYER_CHANNEL_STATES.EXPIRED, usedAtomic: '610000' }),
+    ]),
+    '2 channels · 1.14 USDC held for sellers',
   );
 });
 
