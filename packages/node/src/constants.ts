@@ -2,7 +2,6 @@
 // network or process actions.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 
 export const NODE_STATES = {
   STOPPED: 'stopped',
@@ -148,20 +147,6 @@ export const SELLER_PUBLIC_RECORDS = {
   catalogMs: 60_000,
   renewBeforeMs: 20_000,
 } as const;
-
-// Paid settlement: how long a terminal waits for the claim (well under the 180 s request deadline,
-// which also covers generation), and the backoff for claims reported pending. A retry may outlive
-// the payload; it still reconciles a previously broadcast transaction and never changes the charge.
-export const PAID_SETTLEMENT = {
-  waitMs: 20_000,
-  // Front-loaded attempts; a fresh claim is still subject to the actual payload expiry.
-  retryDelaysMs: [2_000, 5_000, 10_000, 20_000, 40_000],
-} as const;
-// Claim failures a later attempt with the same charge may overcome.
-export const PAID_RETRYABLE_PAYMENT_CODES: readonly string[] = [
-  PAYMENT_ERROR_CODES.UNAVAILABLE,
-  PAYMENT_ERROR_CODES.JOURNAL_UNAVAILABLE,
-];
 
 export const SELLER_PUBLICATION_STATES = {
   IDLE: 'idle',
