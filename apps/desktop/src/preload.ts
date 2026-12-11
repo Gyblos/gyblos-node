@@ -22,6 +22,7 @@ import {
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
 import { parseInstallPrompt } from './install-location';
+import { DESKTOP_LINKS } from './links/model';
 import { parseDesktopNetwork } from './network-model';
 import { DESKTOP_NETWORK } from './network/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
@@ -152,6 +153,13 @@ contextBridge.exposeInMainWorld('desktopRecovery', {
   openTransaction: async (channelId: unknown) =>
     (await ipcRenderer.invoke(DESKTOP_RECOVERY.OPEN_CHANNEL, channelId)) ===
     true,
+});
+contextBridge.exposeInMainWorld('desktopLinks', {
+  open: async (kind: unknown, value?: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_LINKS.OPEN_CHANNEL, kind, value)) ===
+    true,
+  reportBug: async () =>
+    (await ipcRenderer.invoke(DESKTOP_LINKS.REPORT_BUG_CHANNEL)) === true,
 });
 contextBridge.exposeInMainWorld('desktopChannels', {
   list: async () =>

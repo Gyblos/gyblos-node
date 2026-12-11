@@ -118,12 +118,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `close`) when closing a channel on purpose fails before the buyer answers, and
   `CHANNEL_RETRY_FAILED` (phase `retry`) when asking the wallet to return a
   deposit again fails; the seller's own answer, including no answer, records
-  nothing. Component `desktop-network`, operation `switch`, records
-  `NETWORK_SAVE_FAILED` (phase `save`), `NETWORK_OPEN_FAILED` (phase `open`) and
-  `NETWORK_RELOAD_FAILED` (phase `reload`: the window did not finish reloading
-  on the new network, and the app relaunches on it). Records hold no channel,
-  wallet, path or error message, and a diagnostics failure never changes the
-  withdraw or the switch.
+  nothing. Component `desktop-links`, operation `open`, records
+  `LINK_OPEN_FAILED` (phase `open` or `report-bug`) when the system browser
+  refuses a link the desktop built; the record holds no URL. Component
+  `desktop-network`, operation `switch`, records `NETWORK_SAVE_FAILED` (phase
+  `save`), `NETWORK_OPEN_FAILED` (phase `open`) and `NETWORK_RELOAD_FAILED`
+  (phase `reload`: the window did not finish reloading on the new network, and
+  the app relaunches on it). Records hold no channel, wallet, path or error
+  message, and a diagnostics failure never changes the withdraw or the switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,
