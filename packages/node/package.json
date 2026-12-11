@@ -70,6 +70,7 @@
     "./buyer-withdraw": "./src/buyer-withdraw.ts",
     "./buyer-withdraw-channel": "./src/buyer-withdraw-channel.ts",
     "./buyer-channels": "./src/buyer-channels.ts",
+    "./buyer-channel-usage": "./src/buyer-channel-usage.ts",
     "./buyer-recovery-channels": "./src/buyer-recovery-channels.ts",
     "./seller-chain": "./src/seller-chain.ts",
     "./seller-registration-state": "./src/seller-registration-state.ts",
