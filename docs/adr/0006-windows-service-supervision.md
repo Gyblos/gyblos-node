@@ -78,6 +78,7 @@ not change that supervision contract.
 ## References
 
 - [Windows service supervisor](../../apps/node/src/service-run.ts)
+- [Windows service pipe state](../../apps/node/src/service-pipe.ts)
 - [Windows service registration](../../apps/node/src/service-windows.ts)
 - [Private process locks](../../packages/runtime/src/private-file.ts)
 - [Seller daemon startup](../../apps/node/src/daemon.ts)
