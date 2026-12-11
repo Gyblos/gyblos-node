@@ -45,7 +45,7 @@ export { CODE_LANGUAGE } from './code-highlight';
 export function Tag({ tone = TONE.NEUTRAL, dot = false, busy = false, pill = false, children }: { tone?: Tone; dot?: boolean; busy?: boolean; pill?: boolean; children: ReactNode }) {
   return (
     <span className="pk-tag" data-tone={tone} data-pill={pill || undefined}>
-      {busy ? <span className="turn-dots" aria-hidden="true"><i /><i /><i /></span> : dot && <span className="pk-dot" aria-hidden="true" />}
+      {busy ? <PreviewInlineSpinner /> : dot && <span className="pk-dot" aria-hidden="true" />}
       {children}
     </span>
   );
