@@ -107,6 +107,28 @@ void test('a clean close without stop confirmation is not a completed stop', asy
   });
 });
 
+void test('an oversized padded stop response is not a completed stop', async () => {
+  await withRoot(async (root) => {
+    const pipe = newPipe();
+    const server = createServer((socket) => {
+      socket.setEncoding('utf8');
+      socket.on('data', (chunk: string) => {
+        if (chunk.trim() === SERVICE.stopRequest) {
+          socket.end(
+            `${SERVICE.stopResponse}${' '.repeat(SERVICE.controlResponseMaxBytes)}`,
+          );
+        }
+      });
+    });
+    await listen(server, pipe);
+    try {
+      await assert.rejects(requestStop(pipe, 250), /did not stop in time/);
+    } finally {
+      await close(server);
+    }
+  });
+});
+
 void test('a stop connect retry remains inside the stop deadline', async () => {
   const started = Date.now();
   assert.equal(await requestStop(newPipe(), 25), false);

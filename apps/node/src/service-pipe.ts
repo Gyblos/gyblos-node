@@ -163,9 +163,11 @@ export async function requestStop(
     });
     socket.write(`${SERVICE.stopRequest}\n`);
     let response = '';
+    let oversized = false;
     socket.on('data', (chunk: Buffer) => {
       response += chunk.toString('utf8');
       if (Buffer.byteLength(response) > SERVICE.controlResponseMaxBytes) {
+        oversized = true;
         socket.destroy();
         return;
       }
@@ -177,7 +179,7 @@ export async function requestStop(
     });
     socket.on('close', (failed) => {
       clearTimeout(timer);
-      if (failed) {
+      if (failed || oversized) {
         fail(new Error(STOP_TIMEOUT));
         return;
       }
