@@ -290,7 +290,7 @@ export function writePrivateFileOnce(
 export interface ProcessLock {
   // Fails if the lock file at the path is no longer the one this process holds.
   verify(): Promise<void>;
-  release(): Promise<void>;
+  release(options?: { preserve?: boolean }): Promise<void>;
 }
 
 export interface ProcessLockOwner {
@@ -481,13 +481,13 @@ export function acquireProcessLock(
     let released = false;
     return {
       verify,
-      release: () =>
+      release: (options: { preserve?: boolean } = {}) =>
         guarded(async () => {
           if (released) return;
           released = true;
           try {
             await sameFile(file, path, PROCESS_LOCK.maxBytes);
-            await unlink(path);
+            if (!options.preserve) await unlink(path);
           } finally {
             HELD.delete(key);
             OWN_FILES.delete(id);

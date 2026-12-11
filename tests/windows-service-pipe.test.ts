@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
@@ -203,6 +203,44 @@ void test(
         if (pipe) await requestStop(pipe).catch(() => false);
         assert.equal(await running.catch(() => 1), 0);
         await close(copied);
+      }
+    });
+  },
+);
+
+void test(
+  'a pipe publication that cannot be retired keeps a fail-closed lock marker',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const running = serviceRun(service.args, { program: service.program });
+      await waitForStarts(service.record, 1);
+      const pipe = await servicePipe(service.home);
+      assert.ok(pipe);
+      const secret = await readPipeSecret(service.home);
+      await rm(pipeFile(service.home));
+      await mkdir(pipeFile(service.home));
+      assert.equal(await requestStop(pipe), true);
+      assert.equal(await running, 0);
+      await rm(pipeFile(service.home), { recursive: true });
+      await writePipe(service.home, secret);
+      const squatted = createServer((socket) => {
+        socket.setEncoding('utf8');
+        socket.on('data', (chunk: string) => {
+          if (chunk.trim() === SERVICE.stopRequest) socket.end();
+        });
+      });
+      await listen(squatted, pipe);
+      try {
+        assert.equal(
+          await stopWindowsService(service.home, {
+            trustMissingLockPipe: true,
+          }),
+          false,
+        );
+      } finally {
+        await close(squatted);
       }
     });
   },

@@ -1,5 +1,4 @@
 import { fork, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import { closeSync, openSync, writeSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { homedir } from 'node:os';
@@ -39,11 +38,13 @@ async function retireOwnedPipe(
   file: string | undefined,
   note: (text: string) => void,
 ) {
-  if (!file) return;
+  if (!file) return true;
   try {
     await retireServicePipe(file);
+    return true;
   } catch {
     note('could not retire the service pipe');
+    return false;
   }
 }
 
@@ -244,7 +245,10 @@ export async function serviceRun(
   };
   let lock: ProcessLock | undefined;
   let pipeFile: string | undefined;
-  const retirePipe = () => retireOwnedPipe(pipeFile, note);
+  let pipeRetired = false;
+  const retirePipe = async () => {
+    pipeRetired = await retireOwnedPipe(pipeFile, note);
+  };
   const control: ControlPipe = pipe ? { path: pipe } : newServicePipe();
   try {
     lock = await tryAcquireProcessLock(
@@ -292,7 +296,7 @@ export async function serviceRun(
     await retirePipe();
     if (lock) {
       try {
-        await lock.release();
+        await lock.release({ preserve: !pipeRetired });
       } catch {
         note('could not release the service lock');
       }

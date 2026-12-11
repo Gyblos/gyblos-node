@@ -36,7 +36,9 @@ precreating it does not deny startup. `EADDRINUSE` on the fresh pipe is a
 startup failure, not proof that another supervisor owns the home.
 
 The supervisor removes any earlier publication before listening and withdraws
-its own publication before closing the pipe during an orderly shutdown. The
+its own publication before closing the pipe during an orderly shutdown. If that
+withdrawal fails, the supervisor preserves its lock file as post-lock evidence
+instead of releasing it; a later start takes the dead owner's lock over. The
 process-lock owner record carries the pipe secret chosen for that start, and
 status, restart and uninstall use the pipe file only while a live same-host lock
 owner's secret matches the publication. A copied name left by a crash and then
