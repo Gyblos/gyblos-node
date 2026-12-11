@@ -168,7 +168,6 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.QWEN3_30B_A3B,
     name: 'Qwen3 30B-A3B',
     family: 'Qwen',
-    image: { src: './assets/models/qwen-color.svg' },
     category: MODEL_CATEGORY.EVERYDAY,
     context: '32K',
     providers: 12,
@@ -181,7 +180,6 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.GPT_OSS_20B,
     name: 'gpt-oss 20B',
     family: 'OpenAI',
-    image: { src: './assets/models/openai.svg', monochrome: true },
     category: MODEL_CATEGORY.REASONING,
     context: '128K',
     providers: 8,
@@ -194,7 +192,6 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.LLAMA_3_3_70B,
     name: 'Llama 3.3 70B',
     family: 'Meta',
-    image: { src: './assets/models/meta-color.svg' },
     category: MODEL_CATEGORY.WRITING,
     context: '128K',
     providers: 7,
@@ -207,7 +204,6 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.GEMMA_4_26B,
     name: 'Gemma 4 26B',
     family: 'Google',
-    image: { src: './assets/models/gemma-color.svg' },
     category: MODEL_CATEGORY.EVERYDAY,
     context: '128K',
     providers: 5,
@@ -220,7 +216,6 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
     name: 'DeepSeek V4.1 Flash',
     family: 'DeepSeek',
-    image: { src: './assets/models/deepseek-color.svg' },
     category: MODEL_CATEGORY.CODING,
     context: '128K',
     providers: 16,
@@ -229,12 +224,6 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     output: 0.28,
   },
 ];
-
-export const ADDITIONAL_MODEL_ARTWORK = [
-  { prefix: 'claude', image: { src: './assets/models/claude-color.svg' } },
-  { prefix: 'gemini', image: { src: './assets/models/gemini-color.svg' } },
-  { prefix: 'mistral', image: { src: './assets/models/mistral-color.svg' } },
-] as const;
 
 export const MAIN_NAV = [
   { name: UI_VIEW.CHAT, label: 'Chat' },

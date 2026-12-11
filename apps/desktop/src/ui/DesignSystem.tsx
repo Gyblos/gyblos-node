@@ -6,6 +6,7 @@ import { AssistantHeading, AssistantProgress } from './ChatMessageParts';
 import { ChatUserMessage } from './ChatUserMessage';
 import { BUTTON_VARIANT, MODELS } from './constants';
 import { FormField, FormInput } from './Form';
+import { chatModelFamily } from './model-mark';
 import { PaymentMethodSelector } from './PaymentMethodSelector';
 import { Badge, Button } from './UI';
 
@@ -61,7 +62,7 @@ export function DesignSystem() {
           <article className="chat-answer" aria-label="Assistant">
             <AssistantHeading
               model={MODELS[0].name}
-              artwork={MODELS[0].image}
+              family={chatModelFamily(MODELS[0])}
               badge={<Badge>Preview</Badge>}
             />
             <div className="reply-text">

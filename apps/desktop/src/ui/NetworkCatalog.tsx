@@ -10,9 +10,10 @@ import {
   type NetworkCatalog,
 } from '../catalog/model';
 import { announcedModels } from './announced-models';
+import { chatModelFamily } from './model-mark';
 import { priceRange } from './model-price';
 import type { CatalogModel } from './model-types';
-import { ModelImage } from './ModelImage';
+import { ModelMark } from './ModelMark';
 import { Badge, List, ListRow, RowCopy, SearchField } from './UI';
 
 declare global {
@@ -263,7 +264,10 @@ export function NetworkCatalogPanel({
                     selected={!!onSelect && selected === model.id}
                     onActivate={onSelect ? () => onSelect(model) : undefined}
                     leading={
-                      <ModelImage name={model.name} artwork={model.image} />
+                      <ModelMark
+                        family={chatModelFamily(model)}
+                        name={model.name}
+                      />
                     }
                     trailing={
                       <Badge>{model.free ? 'Free' : priceRange(model)}</Badge>

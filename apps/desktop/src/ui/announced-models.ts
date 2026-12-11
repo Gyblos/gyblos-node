@@ -8,34 +8,8 @@ import {
   type NetworkCatalog,
 } from '../catalog/model';
 import { DESKTOP_X402 } from '../x402/constants';
-import {
-  ADDITIONAL_MODEL_ARTWORK,
-  MODEL_CATEGORY,
-  MODEL_SOURCE,
-  MODELS,
-} from './constants';
-import type { CatalogModel, ModelArtwork, ModelOption } from './model-types';
-
-export function modelArtwork(modelId: string): ModelArtwork {
-  const family = modelId.toLowerCase().split('/').at(-1) ?? '';
-  const matchesPrefix = (prefix: string) => {
-    if (!family.startsWith(prefix)) return false;
-    const suffix = family.slice(prefix.length);
-    return suffix.length === 0 || /^[0-9:._-]/.test(suffix);
-  };
-  const additional = ADDITIONAL_MODEL_ARTWORK.find((item) =>
-    matchesPrefix(item.prefix),
-  );
-  if (additional) return additional.image;
-  const known = MODELS.find((model) => {
-    if (model.id === 'oss')
-      return (
-        matchesPrefix('gpt-oss') || /^gpt-[0-9]+o?(?=$|[-.:])/.test(family)
-      );
-    return matchesPrefix(model.id);
-  });
-  return known?.image ?? { src: './assets/brand/gyblos-icon.png' };
-}
+import { MODEL_CATEGORY, MODEL_SOURCE } from './constants';
+import type { CatalogModel, ModelOption } from './model-types';
 
 export function announcedModels(
   catalog: NetworkCatalog,
@@ -75,7 +49,6 @@ export function announcedModels(
           ]
             .filter(Boolean)
             .join(' · ') || 'Signed announcement',
-        image: modelArtwork(item.modelId),
         category: MODEL_CATEGORY.EVERYDAY,
         context: item.contextTokens.toLocaleString(),
         contextTokens: item.contextTokens,

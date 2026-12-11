@@ -1,12 +1,15 @@
 import { Coins, GearSix } from '@phosphor-icons/react';
 import { useState } from 'react';
 
+import { modelFamily } from '@gyblos/protocol/model-family';
+
 import { PREVIEW_CHANNEL_STATE, PREVIEW_EXHAUSTED, PREVIEW_POOL } from '../../../../lab/tools/desktop-preview/constants';
 import { ActionButton } from './ActionButton';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
 import { DataCell, TableRow } from './DataTable';
 import { Facts, Pair, Section } from './Management';
 import { Modal } from './Modal';
+import { ModelMark } from './ModelMark';
 import { MotionPresence } from './Motion';
 import {
   FUNDS_HOST,
@@ -18,7 +21,6 @@ import {
   previewChannelEnds,
   PreviewChannelTag,
   PreviewEmptyLine,
-  PreviewModelMark,
   previewHeldAtomic,
   previewLiveChannels,
   previewVisibleChannels,
@@ -133,7 +135,7 @@ function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewC
         </a>
       </th>
       <DataCell label="Model">
-        <span className="preview-model-cell"><PreviewModelMark modelId={channel.model} />{channel.model}</span>
+        <span className="preview-model-cell"><ModelMark family={modelFamily(channel.model)} name={channel.model} />{channel.model}</span>
       </DataCell>
       <DataCell label="Used / deposit">
         <span className="preview-tabular">{previewUsdcDigits(channel.usedAtomic)} / {previewUsdcDigits(channel.depositAtomic)} USDC</span>

@@ -2869,7 +2869,7 @@ html[data-density='compact'] .app.desktop-frame .ui-icon-tile {
 html[data-density='compact']
   .app.desktop-frame
   .ui-icon-tile
-  :is(.model-artwork, svg) {
+  :is(.model-artwork, .model-mark, svg) {
   width: 16px;
   height: 16px;
 }

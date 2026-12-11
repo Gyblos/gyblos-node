@@ -7,7 +7,6 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
-import { modelFamily } from '@gyblos/protocol/model-family';
 
 import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
@@ -48,16 +47,6 @@ export function Tag({ tone = TONE.NEUTRAL, dot = false, busy = false, pill = fal
     <span className="pk-tag" data-tone={tone} data-pill={pill || undefined}>
       {busy ? <PreviewInlineSpinner /> : dot && <span className="pk-dot" aria-hidden="true" />}
       {children}
-    </span>
-  );
-}
-
-export function PreviewModelMark({ modelId }: { modelId: string }) {
-  const family = modelFamily(modelId);
-  const mask = family ? 'url(' + PREVIEW_POOL.FAMILY_MARKS + family + '.svg) center / contain no-repeat' : undefined;
-  return (
-    <span className="preview-model-mark" aria-hidden="true">
-      {mask ? <span style={{ mask, WebkitMask: mask }} /> : modelId.slice(0, 1)}
     </span>
   );
 }

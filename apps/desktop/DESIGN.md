@@ -159,7 +159,10 @@ and keeps the payment session separate. The context panel contains local access
 and fresh shared-session information.
 
 Models uses a searchable list with laboratory artwork, a filter menu and a
-network-check dialog. Artwork does not establish availability. Plugins
+network-check dialog. Artwork does not establish availability. Laboratory
+artwork everywhere is `ModelMark`: the Explorer's monochrome lab marks, chosen
+with `modelFamily` from `@gyblos/protocol/model-family` and drawn as a mask in
+the ink color; an unknown family shows its initial on the same tile. Plugins
 shows unavailable web services as such, without pretend connection actions.
 Settings holds seller and funding preferences, the buyer promo code, Appearance, developer network preferences, the visual-system preview and version information.
 An update notice sits in the status bar when a newer release exists; it opens

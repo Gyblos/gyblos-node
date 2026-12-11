@@ -54,7 +54,7 @@ function ModelRow({ model, selected, canSelect, onSelect }: {
   return (
     <div className="preview-model-item" data-current={current}>
       <button type="button" className="preview-model-head preview-model-summary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <ModelImage name={model.name} artwork={model.image} />
+        <ModelMark family={chatModelFamily(model)} name={model.name} />
         <span className="preview-model-copy">
           <strong>{model.name}{current && <Check size={14} aria-label="In use" />}</strong>
           <small>{model.family + ' · ' + model.context + ' context'}</small>
@@ -209,14 +209,6 @@ function SellerTable({ sellers, free, active, pinned, onPin }: {
   );
 }
 // Synthetic catalog sized to review lab, family and sort filters with pagination; real offers come from the discovery index.
-const PREVIEW_LABS: Record<string, CatalogModel['image']> = {
-  Qwen: { src: './assets/models/qwen-color.svg' },
-  OpenAI: { src: './assets/models/openai.svg', monochrome: true },
-  Meta: { src: './assets/models/meta-color.svg' },
-  Google: { src: './assets/models/gemma-color.svg' },
-  DeepSeek: { src: './assets/models/deepseek-color.svg' },
-  Mistral: { src: './assets/models/mistral-color.svg' },
-};
 const PREVIEW_SERIES: readonly [lab: string, family: string, sizes: readonly string[]][] = [
   ['Qwen', 'Qwen3', ['0.6B', '4B', '8B', '14B', '32B', '235B-A22B']],
   ['Qwen', 'Qwen3 Coder', ['7B', '30B-A3B', '480B-A35B']],
@@ -248,7 +240,6 @@ const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
           id: 'preview-' + (family + '-' + size).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           name: /^\d+\.\d/.test(size) ? family.split(' ')[0] + ' ' + size : family + ' ' + size,
           family: lab,
-          image: PREVIEW_LABS[lab] ?? { src: './assets/models/qwen-color.svg' },
           category: PREVIEW_CATEGORIES[seed % PREVIEW_CATEGORIES.length] ?? MODEL_CATEGORY.EVERYDAY,
           context: PREVIEW_CONTEXTS[seed % PREVIEW_CONTEXTS.length] ?? '32K',
           providers: 1 + ((seed * 5) % 18),

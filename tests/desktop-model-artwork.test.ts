@@ -1,33 +1,69 @@
 // Checks local visual labels without claiming model or provider verification.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { modelArtwork } from '@gyblos/desktop/announced-models';
+import { chatModelFamily, modelMarkUrl } from '@gyblos/desktop/model-mark';
+import { MODELS } from '@gyblos/desktop/ui-constants';
+import { MODEL_IDS, type CatalogModelId } from '@gyblos/protocol/constants';
+import { MODEL_FAMILIES } from '@gyblos/protocol/model-family';
 
-void test('local and namespaced models use the same lab artwork as the catalog', () => {
-  assert.equal(
-    modelArtwork('qwen3:0.6b').src,
-    './assets/models/qwen-color.svg',
+const DESKTOP = new URL(
+  '../apps/desktop/public/assets/models/',
+  import.meta.url,
+);
+const EXPLORER = new URL('../apps/explorer/public/models/', import.meta.url);
+
+void test('chat models take the Explorer lab mark from their catalog id, model id or name', () => {
+  const mark = (id: string, name = id, catalogId?: CatalogModelId) =>
+    chatModelFamily({ id, name, ...(catalogId && { catalogId }) });
+  assert.equal(mark('qwen3:0.6b'), 'qwen');
+  assert.equal(mark('openai/gpt-oss:20b'), 'openai');
+  assert.equal(mark('auto/qwen3-0.6b', 'qwen3-0.6b'), 'qwen');
+  assert.equal(mark('offer-id', 'claude-3.5-sonnet'), 'claude');
+  assert.equal(mark('offer-id', 'gemini-2.5-pro'), 'google');
+  assert.equal(mark('offer-id', 'mistral-large'), 'mistral');
+  assert.equal(mark('oss', 'gpt-oss 120B', MODEL_IDS.GPT_OSS_120B), 'openai');
+  assert.equal(mark('offer-id', 'nemotron-nano'), 'nvidia');
+  assert.equal(mark('unknown'), null);
+  assert.equal(mark('gpt-neox'), 'openai');
+  assert.equal(modelMarkUrl('qwen'), './assets/models/qwen.svg');
+  for (const model of MODELS) assert.notEqual(chatModelFamily(model), null);
+});
+
+void test('the desktop ships exactly the Explorer marks with their license and hashes', async () => {
+  const files = (await readdir(DESKTOP)).sort();
+  assert.deepEqual(
+    files,
+    [
+      'LICENSE',
+      'lobe-icons-LICENSE.txt',
+      'sources.json',
+      ...MODEL_FAMILIES.map((family) => family + '.svg'),
+    ].sort(),
   );
-  assert.equal(
-    modelArtwork('openai/gpt-oss:20b').src,
-    './assets/models/openai.svg',
+  for (const name of [...MODEL_FAMILIES.map((f) => f + '.svg'), 'LICENSE'])
+    assert.deepEqual(
+      await readFile(new URL(name, DESKTOP)),
+      await readFile(new URL(name, EXPLORER)),
+      name,
+    );
+  const sources: { assets: { file: string; sha256: string; bytes: number }[] } =
+    JSON.parse(await readFile(new URL('sources.json', DESKTOP), 'utf8'));
+  assert.deepEqual(
+    sources.assets.map((asset) => asset.file).sort(),
+    MODEL_FAMILIES.map((family) => family + '.svg').sort(),
   );
-  assert.equal(modelArtwork('unknown').src, './assets/brand/gyblos-icon.png');
-  assert.equal(modelArtwork('gpt-neox').src, './assets/brand/gyblos-icon.png');
-  assert.equal(modelArtwork('gpt-4o').src, './assets/models/openai.svg');
-  assert.equal(
-    modelArtwork('claude-3.5-sonnet').src,
-    './assets/models/claude-color.svg',
-  );
-  assert.equal(
-    modelArtwork('gemini-2.5-pro').src,
-    './assets/models/gemini-color.svg',
-  );
-  assert.equal(
-    modelArtwork('mistral-large').src,
-    './assets/models/mistral-color.svg',
-  );
+  for (const asset of sources.assets) {
+    const bytes = await readFile(new URL(asset.file, DESKTOP));
+    assert.equal(asset.bytes, bytes.length, asset.file);
+    assert.equal(
+      asset.sha256,
+      createHash('sha256').update(bytes).digest('hex'),
+      asset.file,
+    );
+  }
 });
 
 void test('catalog automatic routing requires a usable listing under the current policy', async () => {
