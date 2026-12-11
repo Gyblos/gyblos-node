@@ -21,6 +21,7 @@ interface SummaryPorts {
   host(entry: BatchPoolEntry): SummaryHost;
   lifetime: AbortSignal;
   operationMs: number;
+  closeMs: number;
 }
 
 export async function summarizePool(
@@ -84,12 +85,14 @@ export async function closeSeller(
   const channelId = entry?.stored?.snapshot.channelId ?? '';
   if (!entry || channelId === '' || entry.stored?.notCreated)
     return sessionFail(SESSION_CODES.INVALID);
-  if (entry.uncertain || entry.requestId !== null)
+  if (entry.stored?.openingPending)
+    return sessionFail(SESSION_CODES.OPENING_PENDING);
+  if (entry.uncertain || entry.requestId !== null || entry.stored?.pending)
     return sessionFail(SESSION_CODES.UNVERIFIED);
   const peer = AbortSignal.any([
     signal,
     ports.lifetime,
-    AbortSignal.timeout(ports.operationMs),
+    AbortSignal.timeout(ports.closeMs + ports.operationMs),
   ]);
   let settled: SummaryResult | undefined;
   try {

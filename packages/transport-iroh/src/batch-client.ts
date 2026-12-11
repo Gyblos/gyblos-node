@@ -29,6 +29,7 @@ import { readBatchBlocks } from './batch-block-client';
 import type { BlockStage } from './batch-block-io';
 import { recoverBlockStream } from './batch-block-resume-client';
 import type { BatchBlockClient } from './batch-block-types';
+import { deadlineMs } from './batch-client-deadline';
 import type {
   BatchClientOptions,
   BatchConnection,
@@ -273,13 +274,6 @@ async function runOperation<T, Remote extends BatchDestination>(
   } finally {
     state.active = false;
   }
-}
-function deadlineMs(options: BatchClientOptions, method: string) {
-  if (method === BATCH_METHODS.EXECUTE)
-    return options.requestMs ?? TRANSPORT_TIMEOUTS.requestMs;
-  if (method === BATCH_METHODS.OPEN)
-    return options.openMs ?? BATCH_SESSION_DEFAULTS.openMs;
-  return options.operationMs ?? BATCH_SESSION_DEFAULTS.operationMs;
 }
 function exchange<Remote extends BatchDestination>(
   state: Context<Remote>,

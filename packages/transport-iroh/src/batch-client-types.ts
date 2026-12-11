@@ -31,6 +31,7 @@ export interface BatchClientOptions {
   requestMs?: number;
   operationMs?: number;
   openMs?: number;
+  closeMs?: number;
   relayOnly?: boolean;
   relayAllowed?: (origin: string) => boolean;
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
@@ -158,4 +159,65 @@ void test('closing a seller without a channel in the pool is refused', async (t)
     buyer.closeChannel('78'.repeat(32), AbortSignal.timeout(1000)),
     { code: SESSION_CODES.INVALID },
   );
+});
+
+void test('a seller that settles after one operation step but within its close sequence still closes cooperatively', async (t) => {
+  const f = await twoChannels(t);
+  const seller = f.a.seller();
+  const close = seller.close.bind(seller);
+  t.mock.method(seller, 'close', async () => {
+    await delay(600);
+    return close();
+  });
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    operationMs: 300,
+    transport: { operationMs: 300, closeMs: 5000 },
+  });
+  t.after(buyer.close);
+  const closed = await buyer.closeChannel(
+    f.a.terms.sellerNodeId,
+    AbortSignal.timeout(10000),
+  );
+  assert.ok(closed.settlement, 'the cooperative settlement is returned');
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+});
+
+function marked(
+  f: Awaited<ReturnType<typeof twoChannels>>,
+  change: { pending?: boolean; openingPending?: true },
+) {
+  return createBuyerSessionPool({
+    ...f.options,
+    pool: async () => {
+      const pool = await f.options.pool();
+      return {
+        ...pool,
+        list: async () =>
+          (await pool.list()).map((entry) =>
+            entry.stored && entry.terms.sellerNodeId === f.a.terms.sellerNodeId
+              ? { ...entry, stored: { ...entry.stored, ...change } }
+              : entry,
+          ),
+      };
+    },
+  });
+}
+
+void test('a channel with a pending request or a pending opening is refused like the expiry check refuses it', async (t) => {
+  const f = await twoChannels(t);
+  const pending = marked(f, { pending: true });
+  t.after(pending.close);
+  await assert.rejects(
+    pending.closeChannel(f.a.terms.sellerNodeId, AbortSignal.timeout(2000)),
+    { code: SESSION_CODES.UNVERIFIED },
+  );
+  await pending.close();
+  const opening = marked(f, { openingPending: true });
+  t.after(opening.close);
+  await assert.rejects(
+    opening.closeChannel(f.a.terms.sellerNodeId, AbortSignal.timeout(2000)),
+    { code: SESSION_CODES.OPENING_PENDING },
+  );
+  assert.deepEqual(f.a.calls, ['deposit']);
 });
