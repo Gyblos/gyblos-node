@@ -42,7 +42,7 @@ price = { input_per_mtok = "0.05", output_per_mtok = "0.20", currency = "USDC" }
 ```
 
 Prices have at most 6 decimals, and input and output cannot both be zero. An offer is either free or priced,
-never both. You set the net price; buyers see it **plus the 4% Gyblos fee**.
+never both. You set the net price; buyers see it **plus the 4% Gyblos fee**, subject to [atomic rounding](/en/getting-started/how-it-works#offers-and-prices).
 
 ## 2. Fund the fee payer [#fund-the-fee-payer]
 

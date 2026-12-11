@@ -98,6 +98,14 @@ const MAINNET_WALLET_WARNING = {
   en: 'Keep only what you need in a mainnet wallet.',
   es: 'Guarda en una billetera de mainnet solo lo que necesitas.',
 } as const;
+const FEE_ROUNDING_SENTENCE = {
+  en: "Current payment channels round the fee split in whole atomic units, so the Gyblos fee collected is approximate; rounding dust goes to the payment program's own treasury, not to Gyblos.",
+  es: 'Los canales de pago actuales redondean el reparto de la comisión en unidades atómicas enteras, así que la comisión que cobra Gyblos es aproximada; el residuo del redondeo va a la tesorería propia del programa de pagos, no a Gyblos.',
+} as const;
+const FEE_ROUNDING_LINK = {
+  en: 'subject to [atomic rounding](/en/getting-started/how-it-works#offers-and-prices)',
+  es: 'sujeto al [redondeo atómico](/es/getting-started/how-it-works#ofertas-y-precios)',
+} as const;
 const MAINNET_AUDIT_PAGES = [
   ['sellers/get-paid.mdx', 'en', 'seller'],
   ['sellers/get-paid.es.mdx', 'es', 'seller'],
@@ -294,6 +302,23 @@ void test('the coding agent guide states the context fallback and paid answer bo
     ),
     'running-a-node.md: models limit',
   );
+});
+
+void test('docs: payment fee rounding is public in both languages', async () => {
+  for (const [name, locale] of [
+    ['how-it-works.mdx', 'en'],
+    ['how-it-works.es.mdx', 'es'],
+  ] as const) {
+    const text = await readFile(join(CONTENT, 'getting-started', name), 'utf8');
+    assert.ok(text.includes(FEE_ROUNDING_SENTENCE[locale]), name);
+  }
+  for (const [name, locale] of [
+    ['get-paid.mdx', 'en'],
+    ['get-paid.es.mdx', 'es'],
+  ] as const) {
+    const text = await readFile(join(CONTENT, 'sellers', name), 'utf8');
+    assert.ok(text.includes(FEE_ROUNDING_LINK[locale]), name);
+  }
 });
 
 void test('docs: mainnet pages state the audit warning in both languages', async () => {

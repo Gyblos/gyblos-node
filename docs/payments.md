@@ -86,6 +86,16 @@ on top of the seller's net price, not taken out of it:
   floors each payout. The rounding residual goes to the payment program's own
   treasury, so the fee Gyblos collects is approximate, not exactly 4%.
 
+[ADR 0009](adr/0009-exact-protocol-fee.md) records the exact-collection
+migration decision: quantize a canonical charge to a multiple of 26 atomic
+units, pay exactly `25/26` to the seller and `1/26` to Gyblos through a
+dedicated splitter, and leave no payment-program residual for a canonical
+charge. The active integer-basis-point program cannot represent that ratio, so
+the charge rule and splitter must ship together in a new payment-session wire,
+vector and journal migration. Existing channels keep the approximation above
+until they close; never reinterpret their signed terms. Until that migration
+ships, the behavior in this section remains the active truth.
+
 The fee treasury is chosen by network (`gyblosFeeTreasury` in
 `@gyblos/config/chain`), and a network without one is refused. The devnet
 treasury is a public Gyblos test wallet (`DEVNET_GYBLOS_TREASURY`); mainnet
