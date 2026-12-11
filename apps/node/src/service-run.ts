@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
+import { NODE_ENVIRONMENT } from '@gyblos/config';
 import { HOME_ENVIRONMENT, homeLayout } from '@gyblos/config/home';
 import { STOP_MESSAGE } from '@gyblos/runtime';
 import {
@@ -133,6 +134,18 @@ async function supervisorLockHeld(home: string) {
   return processLockHeld(serviceFiles(home).serviceLock).catch(() => false);
 }
 
+async function retireOwnedPipe(
+  file: string | undefined,
+  note: (text: string) => void,
+) {
+  if (!file) return;
+  try {
+    await retireServicePipe(file);
+  } catch {
+    note('could not retire the service pipe');
+  }
+}
+
 export async function stopWindowsService(home: string) {
   if (!(await supervisorLockHeld(home))) return false;
   const pipe = await servicePipe(home);
@@ -246,6 +259,28 @@ function listen(server: Server, path: string) {
   });
 }
 
+function forkSeller(input: {
+  program: string;
+  home: string;
+  config: string;
+  environment: Record<string, string> | undefined;
+  log: number;
+}) {
+  return fork(input.program, [...SERVICE.start], {
+    cwd: input.home,
+    env: {
+      ...process.env,
+      ...input.environment,
+      [HOME_ENVIRONMENT.product]: input.home,
+      [NODE_ENVIRONMENT.config]: input.config,
+    },
+    // The packaged bundle needs no loader; the service never runs from a checkout.
+    execArgv: [],
+    stdio: ['ignore', input.log, input.log, 'ipc'],
+    windowsHide: true,
+  });
+}
+
 export interface ServiceRunOptions {
   // The entry the child runs with `start`, and the pipe stop requests arrive on; tests replace both.
   program?: string;
@@ -295,14 +330,7 @@ export async function serviceRun(
   };
   let lock: ProcessLock | undefined;
   let pipeFile: string | undefined;
-  const retirePipe = async () => {
-    if (!pipeFile) return;
-    try {
-      await retireServicePipe(pipeFile);
-    } catch {
-      note('could not retire the service pipe');
-    }
-  };
+  const retirePipe = () => retireOwnedPipe(pipeFile, note);
   try {
     lock = await tryAcquireProcessLock(layout.files.serviceLock);
     if (!lock) {
@@ -318,18 +346,12 @@ export async function serviceRun(
       layout.files.sellerEnvironment,
     );
     const supervisor = new Supervisor(note, () =>
-      fork(program, [...SERVICE.start], {
-        cwd: values.home,
-        env: {
-          ...process.env,
-          ...environment,
-          GYBLOS_HOME: values.home,
-          GYBLOS_CONFIG: values.config,
-        },
-        // The packaged bundle needs no loader; the service never runs from a checkout.
-        execArgv: [],
-        stdio: ['ignore', log, log, 'ipc'],
-        windowsHide: true,
+      forkSeller({
+        program,
+        home: values.home!,
+        config: values.config!,
+        environment,
+        log,
       }),
     );
     const server = createServer();
