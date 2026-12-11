@@ -183,3 +183,33 @@ export async function desktopAgentFixture(
     },
   };
 }
+
+export const secretOf = async (
+  f: Awaited<ReturnType<typeof desktopAgentFixture>>,
+) => {
+  const copied = await f.run(USDC_API_ACTION.COPY_KEY);
+  assert.equal(copied.error, null);
+  const secret = f.copied.at(-1);
+  assert.match(secret ?? '', /^gyb_[A-Za-z0-9_-]{43}$/);
+  return secret!;
+};
+
+export const createKey = async (
+  f: Awaited<ReturnType<typeof desktopAgentFixture>>,
+  name: string,
+) => {
+  const before = new Set(
+    (await f.run(USDC_API_ACTION.STATUS)).snapshot?.keys.map((key) => key.id),
+  );
+  const created = await f.host.run(f.event, [
+    {
+      action: USDC_API_ACTION.CREATE,
+      policyId: f.client.policy()?.policyId,
+      name,
+      limitAtomic: '0',
+    },
+  ]);
+  const id = created.snapshot?.keys.find((key) => !before.has(key.id))?.id;
+  assert.ok(id);
+  return id;
+};

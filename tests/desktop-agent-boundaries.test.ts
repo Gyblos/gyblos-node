@@ -45,6 +45,7 @@ void test('empty, failed, ambiguous or oversized buyer model lists never fall ba
       assert.match(result.error ?? '', /models served by the local buyer/);
       assert.equal(result.setup, undefined);
       assert.deepEqual(await readdir(f.home), ['gyblos profile']);
+      assert.deepEqual(await readdir(f.files.profile), ['agent-keys']);
       assert.deepEqual(
         await readdir(desktopAgentPaths(f.files.profile).directory),
         [`${f.id}.key`],
@@ -91,6 +92,7 @@ void test(
       await Promise.resolve();
       assert.equal(result.setup, undefined);
       assert.deepEqual(await readdir(f.home), ['gyblos profile']);
+      assert.deepEqual(await readdir(f.files.profile), ['agent-keys']);
       assert.deepEqual(
         await readdir(desktopAgentPaths(f.files.profile).directory),
         [`${f.id}.key`],
@@ -123,6 +125,7 @@ void test('IPC rejects renderer-selected file paths, text and foreign frames for
   }
   await assert.rejects(f.host.run({ ...f.event, senderFrame: {} }, [input]));
   assert.deepEqual(await readdir(f.home), ['gyblos profile']);
+  assert.deepEqual(await readdir(f.files.profile), ['agent-keys']);
   assert.deepEqual(
     await readdir(desktopAgentPaths(f.files.profile).directory),
     [`${f.id}.key`],

@@ -89,7 +89,7 @@ export const USDC_AGENT_ERRORS = {
   KEY_MISSING:
     'The private key file for this key is missing, so it cannot be connected. Create a new key, then press Connect.',
   KEY_FILE:
-    'The private key file could not be saved. Press Connect again; if it keeps failing, restart Gyblos.',
+    'The private key file could not be saved. Keep Gyblos open and press Connect to try again; if you restart first, this key cannot be connected and you need a new key.',
   FILE: 'The settings file could not be updated because it is not valid. Fix or move the file, then press Connect again.',
 } as const;
 export const USDC_API_ACTION = {

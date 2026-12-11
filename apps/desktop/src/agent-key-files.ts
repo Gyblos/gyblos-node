@@ -53,8 +53,9 @@ const privateKeyPaths = (profile: string, path: string) =>
 export async function readAgentKey(profile: string, id: string) {
   for (const file of await keyFiles(profile)) {
     if (file.id !== id) continue;
-    await privateKeyPaths(profile, file.path);
-    const secret = await readPrivateFile(file.path, KEY_BYTES);
+    const secret = await privateKeyPaths(profile, file.path)
+      .then(() => readPrivateFile(file.path, KEY_BYTES))
+      .catch(() => undefined);
     if (secret !== undefined && BUYER_API_KEYS.TOKEN_PATTERN.test(secret))
       return secret;
   }
@@ -92,6 +93,11 @@ export async function removeAgentKeys(
     path: string;
   }) => boolean,
 ) {
+  let complete = true;
   for (const file of await keyFiles(profile))
-    if (remove(file)) await rm(file.path, { force: true });
+    if (remove(file))
+      await rm(file.path, { force: true }).catch(() => {
+        complete = false;
+      });
+  return complete;
 }

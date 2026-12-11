@@ -16,6 +16,7 @@ import type { SolanaNetwork } from '@gyblos/config/network';
 import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import {
   acquireProcessLock,
   readPrivateFile,
@@ -297,6 +298,7 @@ export function registerDesktopX402(
   >,
   wallet: PayingWallet,
   network: SolanaNetwork,
+  sink: DiagnosticSink | undefined,
 ) {
   const { budget, release } = ownedBudget(profile);
   const client = new X402Client(budget, fetch, network);
@@ -344,12 +346,18 @@ export function registerDesktopX402(
       ),
     resolveOffer.current,
   );
-  const apiKeys = createUsdcApiHandlers(client, owner, writeClipboardText, {
-    home: homedir(),
-    environment,
-    profile: app.getPath('userData'),
-    powershell: desktopPowerShell(process.env),
-  });
+  const apiKeys = createUsdcApiHandlers(
+    client,
+    owner,
+    writeClipboardText,
+    {
+      home: homedir(),
+      environment,
+      profile: app.getPath('userData'),
+      powershell: desktopPowerShell(process.env),
+    },
+    sink,
+  );
   ipcMain.handle(USDC_API.CHANNEL, (event, ...args: unknown[]) =>
     apiKeys.run(event, args),
   );

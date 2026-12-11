@@ -164,8 +164,8 @@ export function UsdcApiKeyDetails({
       {!key.revoked && (
         <p className="ui-help-text">
           The full key is copied only when the key is created. Gyblos keeps it
-          in a private file in its data folder, and revoking the key deletes
-          that file.
+          in a private file in its data folder, and revoking the key deletes its
+          key files.
         </p>
       )}
       <CopyField
