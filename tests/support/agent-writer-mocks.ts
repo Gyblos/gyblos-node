@@ -1,6 +1,6 @@
 import promises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import test from 'node:test';
+import type { TestContext } from 'node:test';
 
 export const ENDPOINT = {
   origin: 'http://127.0.0.1:4031',
@@ -11,13 +11,13 @@ export const OTHER_ENDPOINT = {
   models: [{ id: 'qwen3-0.6b', maxOutputTokens: 20 }],
 };
 
-export function restoreMocks(context: test.TestContext) {
+export function restoreMocks(context: TestContext) {
   context.mock.restoreAll();
   syncBuiltinESMExports();
 }
 
 export function editorSavesAfterRead(
-  context: test.TestContext,
+  context: TestContext,
   path: string,
   note: string,
 ) {
@@ -38,7 +38,7 @@ export function editorSavesAfterRead(
   syncBuiltinESMExports();
 }
 
-export function asPlatform(context: test.TestContext, value: NodeJS.Platform) {
+export function asPlatform(context: TestContext, value: NodeJS.Platform) {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value });
   context.after(() => {
@@ -46,6 +46,6 @@ export function asPlatform(context: test.TestContext, value: NodeJS.Platform) {
   });
 }
 
-export function asWindows(context: test.TestContext) {
+export function asWindows(context: TestContext) {
   asPlatform(context, 'win32');
 }

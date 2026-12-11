@@ -9,7 +9,7 @@ import { cliE2eHost } from '../support/cli-e2e-host';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 void test(
-  'buyer agent --write leaves an unchanged tool file as it is, with the same inode, on rerun',
+  'buyer agent pi --write leaves an unchanged tool file as it is, with the same inode, on rerun',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();

@@ -315,3 +315,35 @@ void test('two concurrent identical Claude Code settings writes both succeed', a
     restoreMocks(t);
   }
 });
+
+void test('a lock that disappears during a successful write does not fail the write', async (t) => {
+  const home = await promises.mkdtemp(
+    join(tmpdir(), 'gyb-agent-lock-release-'),
+  );
+  t.after(() => promises.rm(home, { recursive: true, force: true }));
+  await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home);
+  const path = agentFilePath(AGENT_TOOLS.PI, home, {});
+  const before = await promises.readFile(path, 'utf8');
+  const lock = join(dirname(path), AGENT_SETUP.writeLock);
+  const originalRead = promises.readFile;
+  let removed = false;
+  t.mock.method(
+    promises,
+    'readFile',
+    async (...args: Parameters<typeof originalRead>) => {
+      const snapshot = await originalRead(...args);
+      if (args[0] === path && !removed) {
+        removed = true;
+        await promises.rm(lock, { force: true });
+      }
+      return snapshot;
+    },
+  );
+  syncBuiltinESMExports();
+  try {
+    await writeAgentFile(AGENT_TOOLS.PI, OTHER_ENDPOINT, home);
+  } finally {
+    restoreMocks(t);
+  }
+  assert.notEqual(await promises.readFile(path, 'utf8'), before);
+});

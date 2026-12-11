@@ -25,15 +25,11 @@ export async function withAgentSetupLock<T>(
       ).catch(() => {
         throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
       });
-      let result: T;
       try {
-        result = await write();
-      } catch (error) {
+        return await write();
+      } finally {
         await lock.release().catch(() => undefined);
-        throw error;
       }
-      await lock.release();
-      return result;
     });
   queue.set(canonical, operation);
   try {
