@@ -82,9 +82,23 @@ on top of the seller's net price, not taken out of it:
   times 1.04, rounded up to a whole atomic unit (`grossAtomicPerMtok` in
   `packages/protocol/src/payment-binding.ts`).
 - Each charge is split on chain between the payout address and the treasury
-  (`paymentSplits`). The seller's basis points are rounded up, and the program
-  floors each payout. The rounding residual goes to the payment program's own
-  treasury, so the fee Gyblos collects is approximate, not exactly 4%.
+  (`paymentSplits`). The active integer split is 9616/384, whose seller-to-fee
+  ratio is `601:24` rather than the exact `25:1`; even before rounding, that
+  shifts a small share from Gyblos to the seller. The program also floors each
+  payout, and at most one atom of rounding dust goes to the payment program's
+  own treasury. The fee Gyblos collects is therefore approximate, not exactly 4%
+  of the seller's net amount.
+
+[ADR 0009](adr/0009-exact-protocol-fee.md) records a proposed exact-collection
+migration, not an approved or active rule: quantize a canonical charge to a
+multiple of 26 atomic units, pay exactly `25/26` to the seller and `1/26` to
+Gyblos through a dedicated splitter, and leave no payment-program residual for a
+canonical charge. The active integer-basis-point program cannot represent that
+ratio, so the charge rule and splitter would have to ship together in a new
+payment-session wire, vector and journal migration. Existing channels keep the
+approximation above until they close; never reinterpret their signed terms.
+Until that migration is approved and ships, the behavior in this section remains
+the active truth.
 
 The fee treasury is chosen by network (`gyblosFeeTreasury` in
 `@gyblos/config/chain`), and a network without one is refused. The devnet
