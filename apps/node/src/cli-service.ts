@@ -48,7 +48,7 @@ import {
 } from './service-restart';
 import { servicePipe, stopWindowsService } from './service-run';
 import { installedTaskHome, taskName } from './service-windows';
-import { requireCurrentService } from './status-system';
+import { LEGACY_SERVICE_ENTRY, requireCurrentService } from './status-system';
 
 const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.UNSAFE_PATH]:
@@ -78,8 +78,7 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
     'this gyblos runs from a temporary cache (npx, pnpm dlx, bunx) the service could not rely on: install it with `npm install -g gyblos`, then run `gyblos seller service install`',
   [SERVICE_ERRORS.COMMAND_FAILED]:
     'see the error above; `gyblos seller service uninstall` removes the unit',
-  [SERVICE_ERRORS.OUTDATED]:
-    'this service still starts the seller with a removed entry (`gyblos start` or `apps/node/src/main.ts`), or its definition cannot be read: reinstall it with `gyblos seller service uninstall`, then `gyblos seller service install`',
+  [SERVICE_ERRORS.OUTDATED]: `this service still starts the seller with a removed entry (\`gyblos start\` or \`${LEGACY_SERVICE_ENTRY}\`), or its definition cannot be read: reinstall it with \`gyblos seller service uninstall\`, then \`gyblos seller service install\``,
 };
 
 // Where one-off runners unpack packages (npx, pnpm dlx, bunx), or any temporary directory: a service
