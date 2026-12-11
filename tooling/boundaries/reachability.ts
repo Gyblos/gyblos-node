@@ -50,7 +50,7 @@ const LAB_PATH = /^lab\//;
 const TOOLING_PATH = /^(?:tooling|scripts)\//;
 const TEST_PATH = /(?:^|\/)test\//;
 const TEST_FILE = /\.test\.tsx?$/;
-const CONFIG_ENTRY = /(?:^|\/)[^/]+\.config\.tsx?$/;
+const CONFIG_ENTRY = /^apps\/[^/]+\/[^/]+\.config\.tsx?$/;
 
 export function isProductSource(source: string): boolean {
   return PRODUCT_PATH.test(source);
@@ -192,16 +192,19 @@ export function scriptEntrypoints(
     for (const match of command.matchAll(SCRIPT_ENTRY)) {
       const entry = match[1];
       if (entry === undefined || GLOB_CHARACTER.test(entry)) continue;
-      const target = entry.startsWith('/')
-        ? entry
-        : `${base === '' ? '' : `${base}/`}${entry}`
-            .split('/')
-            .reduce<string[]>((parts, part) => {
-              if (part === '..') parts.pop();
-              else if (part !== '.' && part !== '') parts.push(part);
-              return parts;
-            }, [])
-            .join('/');
+      if (entry.startsWith('/')) continue;
+      const parts: string[] = [];
+      let escaped = false;
+      for (const part of `${base === '' ? '' : `${base}/`}${entry}`.split(
+        '/',
+      )) {
+        if (part === '..') {
+          if (parts.length === 0) escaped = true;
+          else parts.pop();
+        } else if (part !== '.' && part !== '') parts.push(part);
+      }
+      if (escaped) continue;
+      const target = parts.join('/');
       if (target.length === 0 || target.startsWith('..')) continue;
       entries.add(target);
     }

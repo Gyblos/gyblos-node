@@ -118,6 +118,36 @@ void test('package scripts declare entrypoints relative to their manifest', () =
   );
 });
 
+void test('a tooling or root config file is not a product entrypoint', () => {
+  const modules = [
+    { source: 'eslint.config.ts', dependencies: ['packages/p/src/hidden.ts'] },
+    {
+      source: 'tooling/local.config.ts',
+      dependencies: ['packages/p/src/hidden.ts'],
+    },
+    { source: 'tools/config.ts', dependencies: ['packages/p/src/hidden.ts'] },
+    { source: 'packages/p/src/hidden.ts', dependencies: [] },
+    { source: 'tests/a.test.ts', dependencies: ['packages/p/src/hidden.ts'] },
+  ];
+  assert.deepEqual(unreachableModules(modules), [
+    { source: 'packages/p/src/hidden.ts', roots: ['tests', 'tooling'] },
+  ]);
+});
+
+void test('absolute script entrypoints are dropped', () => {
+  assert.deepEqual(
+    scriptEntrypoints(
+      {
+        hostile: 'node /etc/passwd.ts',
+        escape: 'node ../../../../etc/passwd.ts',
+        keeper: 'node src/real.ts',
+      },
+      'apps/x',
+    ),
+    ['apps/x/src/real.ts'],
+  );
+});
+
 void test('framework config files and application script directories are entrypoints', () => {
   const modules = [
     {
