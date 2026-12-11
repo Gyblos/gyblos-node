@@ -1,4 +1,4 @@
-import { GearSix } from '@phosphor-icons/react';
+import { Coins, GearSix } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -189,6 +189,50 @@ function ChannelLinks({
   );
 }
 
+function ChannelTable({
+  rows,
+  action,
+  now,
+  noAnswer,
+  onRecover,
+  onClose,
+}: {
+  rows: readonly Row[];
+  action: boolean;
+  now: number;
+  noAnswer: ReadonlyMap<string, number>;
+  onRecover(row: Row): void;
+  onClose(row: Row): void;
+}) {
+  if (!rows.length)
+    return (
+      <p className="pk-empty-line">
+        <Coins size={16} aria-hidden="true" />
+        {CHANNEL_COPY.empty}
+      </p>
+    );
+  return (
+    <ScrollTable
+      caption="Payment channels"
+      regionLabel="Payment channels table"
+      headings={action ? [...HEADINGS, 'Action'] : HEADINGS}
+      resetKey={String(rows.length)}
+    >
+      {rows.map((row) => (
+        <ChannelRow
+          key={row.channel.sellerNodeId + row.channel.channelId}
+          row={row}
+          action={action}
+          now={now}
+          noAnswerMinutes={noAnswer.get(row.channel.channelId) ?? 0}
+          onRecover={() => onRecover(row)}
+          onClose={() => onClose(row)}
+        />
+      ))}
+    </ScrollTable>
+  );
+}
+
 export function BillingChannels(props: {
   buyer?: X402View;
   models: readonly AnnouncedModel[];
@@ -213,30 +257,14 @@ export function BillingChannels(props: {
           stop={settings?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP}
           has={has}
         />
-        {rows.length ? (
-          <ScrollTable
-            caption="Payment channels"
-            regionLabel="Payment channels table"
-            headings={action ? [...HEADINGS, 'Action'] : HEADINGS}
-            resetKey={String(rows.length)}
-          >
-            {rows.map((row) => (
-              <ChannelRow
-                key={row.channel.sellerNodeId + row.channel.channelId}
-                row={row}
-                action={action}
-                now={channels.now}
-                noAnswerMinutes={
-                  channels.overlay.noAnswer.get(row.channel.channelId) ?? 0
-                }
-                onRecover={() => setRecover(row)}
-                onClose={() => setClosing(row)}
-              />
-            ))}
-          </ScrollTable>
-        ) : (
-          <p className="ui-help-text">{CHANNEL_COPY.empty}</p>
-        )}
+        <ChannelTable
+          rows={rows}
+          action={action}
+          now={channels.now}
+          noAnswer={channels.overlay.noAnswer}
+          onRecover={setRecover}
+          onClose={setClosing}
+        />
         <ChannelLinks
           returned={has(CHANNEL_VIEW.CLOSED)}
           payer={props.buyer?.state.policy?.payer}
