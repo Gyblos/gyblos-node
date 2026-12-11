@@ -13,12 +13,12 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 import {
   ensurePrivatePaymentPaths,
+  PRIVATE_TEMPORARY_SUFFIX,
   readPrivateFile,
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
 const KEY_BYTES = 256;
-const TEMPORARY_SUFFIX = /\.[\da-f-]{36}\.tmp$/;
 
 function keyName(name: string) {
   if (!name.endsWith(DESKTOP_AGENT_FILES.keySuffix)) return undefined;
@@ -41,8 +41,8 @@ async function keyFiles(profile: string) {
     },
   );
   return names.flatMap((name) => {
-    const temporary = TEMPORARY_SUFFIX.test(name);
-    const parsed = keyName(name.replace(TEMPORARY_SUFFIX, ''));
+    const temporary = PRIVATE_TEMPORARY_SUFFIX.test(name);
+    const parsed = keyName(name.replace(PRIVATE_TEMPORARY_SUFFIX, ''));
     return parsed
       ? [{ ...parsed, temporary, path: join(directory, name) }]
       : [];
