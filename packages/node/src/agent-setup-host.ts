@@ -136,16 +136,21 @@ async function writeAgentFileUnlocked(
   let saved = false;
   if (before !== undefined)
     saved = await copyFile(path, backup, constants.COPYFILE_EXCL).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === 'EEXIST') return false;
-        throw error;
+      async () => {
+        await chmod(backup, FILE_MODES.privateFile);
+        return true;
+      },
+      async (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EEXIST') throw error;
+        if (!(await lstat(backup)).isFile())
+          throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
+        return false;
       },
     );
   try {
     await replaced(path, text, before);
   } catch (error) {
-    if (saved) await rm(backup, { force: true });
+    if (saved) await rm(backup, { force: true }).catch(() => undefined);
     throw error;
   }
   for (const profile of profiles)
@@ -234,6 +239,7 @@ async function archiveProfile(file: string, snapshot: string, names: string[]) {
     await rm(backup, { force: true });
     throw error;
   }
+  await chmod(backup, FILE_MODES.privateFile);
   if ((await readFile(backup, 'utf8')) !== snapshot) {
     await copyFile(backup, file, constants.COPYFILE_EXCL).catch(
       (error: unknown) => {
@@ -250,7 +256,7 @@ async function archiveProfile(file: string, snapshot: string, names: string[]) {
   }
   const earlier = await identicalBackup(file, snapshot, names);
   if (earlier === undefined) return { backup, removed: true };
-  await rm(backup, { force: true });
+  await rename(backup, earlier);
   return { backup: earlier, removed: true };
 }
 
@@ -263,20 +269,32 @@ async function identicalBackup(
     const candidate = join(dirname(file), name);
     if (
       !name.startsWith(`${basename(file)}.`) ||
-      !name.endsWith(AGENT_SETUP.backupSuffix) ||
-      !(await lstat(candidate)).isFile()
+      !name.endsWith(AGENT_SETUP.backupSuffix)
     )
       continue;
-    if ((await readFile(candidate, 'utf8')) === snapshot) return candidate;
+    if ((await readRegular(candidate)) === snapshot) return candidate;
   }
   return undefined;
+}
+
+async function readRegular(path: string) {
+  try {
+    return (await lstat(path)).isFile()
+      ? await readFile(path, 'utf8')
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function renameReplacing(
   from: string,
   to: string,
+  expected: string | undefined,
   attempt = 1,
 ): Promise<void> {
+  if ((await existing(to)) !== expected)
+    throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
   try {
     await rename(from, to);
   } catch (error) {
@@ -288,7 +306,7 @@ async function renameReplacing(
     )
       throw error;
     await delay(AGENT_SETUP.renameRetryMs);
-    return renameReplacing(from, to, attempt + 1);
+    return renameReplacing(from, to, expected, attempt + 1);
   }
 }
 
@@ -299,7 +317,11 @@ async function replaced(
   text: string,
   before: string | undefined,
 ) {
-  if (before === text) return;
+  if (before === text) {
+    if ((await existing(path)) !== before)
+      throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
+    return;
+  }
   const target = before === undefined ? path : await realpath(path);
   const temporary = `${target}.${randomUUID()}.tmp`;
   try {
@@ -308,10 +330,8 @@ async function replaced(
       mode: FILE_MODES.privateFile,
     });
     if (before !== undefined) await chmod(temporary, (await stat(target)).mode);
-    if ((await existing(target)) !== before)
-      throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
-    await renameReplacing(temporary, target);
+    await renameReplacing(temporary, target, before);
   } finally {
-    await rm(temporary, { force: true });
+    await rm(temporary, { force: true }).catch(() => undefined);
   }
 }
