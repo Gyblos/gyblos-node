@@ -353,8 +353,10 @@ Every address also has a page, `explorer.gyblos.com/addresses/<address>`. Its **
 shows the Gyblos channels that address opened as the buyer: when each opened and closed, its seller, its
 state, the USDC deposited, spent and refunded, and the transaction that settled or withdrew it, from the
 metrics collector's public `GET /v1/stats/chain/channels?payer=<address>`. Anyone can ask for the channels
-of any wallet. Nothing new is revealed: the payer of every channel is public on chain. The list does gather
-in one place which sellers a buyer wallet paid and how much.
+of any wallet. The payer of every channel is public on chain, but Gyblos labels these channels as Gyblos
+traffic, links them to listed sellers and serves them as one list per wallet, so anyone can see in one place
+which sellers a buyer wallet paid and how much. Receipts stay private as described above: this list comes
+from the chain only.
 
 ## Explorer time zone [#explorer-time-zone]
 

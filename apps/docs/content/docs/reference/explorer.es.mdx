@@ -103,8 +103,8 @@ leen como en [Transacciones de canales](#transacciones-de-canales).
 
 La página de una dirección lista, en **Payment channels**, los canales de Gyblos que esa dirección abrió
 como comprador, del más reciente al más antiguo, 10 por página. **Deposit** es el USDC que depositó,
-**Spent** lo que el vendedor liquidó de él y **Refund** lo que volvió al comprador cuando el canal se
-cerró. **State** es Open, Closing (el comprador pidió cerrarlo) o Closed. **Transaction** abre la
+**Spent** lo que el vendedor liquidó de él y **Refund** el depósito no gastado, que vuelve al comprador
+cuando se paga el canal cerrado. **State** es Open, Closing (el comprador pidió cerrarlo) o Closed. **Transaction** abre la
 transacción de cierre en Solana Explorer: **Settle** cuando el vendedor liquidó y cerró el canal,
 **Withdraw** cuando el comprador lo retiró. El vendedor aparece como vendedor listado cuando el
 destinatario del pago del canal es la dirección de dueño de exactamente un vendedor listado, y enlaza a la

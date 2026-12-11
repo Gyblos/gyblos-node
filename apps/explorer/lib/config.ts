@@ -74,7 +74,7 @@ export const SITE_LINKS = {
 } as const;
 export const HELP_TEXT = {
   buyerChannels:
-    'Payment channels this address opened as the buyer. Deposit is what it put in, Spent what sellers settled from it, and Refund what went back to it when the channel closed: after the seller settled it (Settle) or the buyer withdrew (Withdraw).',
+    'Payment channels this address opened as the buyer. Deposit is what it put in, Spent what sellers settled from it, and Refund the unspent deposit, which goes back to it when the closed channel is paid out. A channel closes when the seller settles it (Settle) or the buyer withdraws (Withdraw).',
   tokens:
     'Input and output tokens of the receipts in the range, the same receipts as Requests, free and paid apart. Stats shows output tokens only.',
   verified:

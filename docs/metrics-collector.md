@@ -885,9 +885,11 @@ settled and closed) or a `seal` (the payer's withdraw after `request_close`) is
 indexed; `closedAt`, `closeKind` and `closeSignature` name the first of them.
 Otherwise it is `closing` after a `request_close`, and `open` before.
 `refundAtomic` is the deposit minus what was spent, once the channel is closed,
-and `null` before. `recipients` are the split owners as opened; the first is the
-seller's payout address for Gyblos sessions. Every field is public on chain. The
-list is as complete as the chain index.
+and `null` before; the program sends it to the payer when the channel is paid
+out (`distribute`), which can be a later transaction than the close.
+`recipients` are the split owners as opened; the first is the seller's payout
+address for Gyblos sessions. Every field is public on chain. The list is as
+complete as the chain index.
 
 ## Chain index
 

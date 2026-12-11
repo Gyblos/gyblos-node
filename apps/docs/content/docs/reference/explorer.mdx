@@ -99,7 +99,7 @@ the explorer says so, and the channels may belong to either seller. The amounts 
 
 An address page lists, under **Payment channels**, the Gyblos channels that address opened as the buyer,
 newest first, 10 per page. **Deposit** is the USDC it put in, **Spent** what the seller settled from it,
-and **Refund** what went back to the buyer once the channel closed. **State** is Open, Closing (the buyer
+and **Refund** the unspent deposit, which goes back to the buyer when the closed channel is paid out. **State** is Open, Closing (the buyer
 asked to close) or Closed. **Transaction** opens the closing transaction on Solana Explorer: **Settle**
 when the seller settled and closed the channel, **Withdraw** when the buyer withdrew it. The seller shows
 as a listed seller when the channel's payout recipient is the owner address of exactly one listed seller,
