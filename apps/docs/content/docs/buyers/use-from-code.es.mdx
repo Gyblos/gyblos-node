@@ -66,7 +66,7 @@ Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **
 La app nunca vuelve a mostrar la key completa. La key completa solo se puede copiar mientras su diálogo de creación está abierto y dentro de los 10 minutos posteriores a crearla. Una key aparece como vista enmascarada, `gyb_••••abcd`, con
 sus últimos cuatro caracteres. Las keys creadas con una versión anterior muestran `gyb_••••` y siguen
 funcionando. Después de reiniciar, la app no puede volver a copiar la key, pero aún puedes conectarla: la app
-guarda cada key nueva en un archivo de key privado desde el momento en que la creas. La key nunca aparece en el archivo de configuración de una herramienta ni en el
+guarda cada key nueva en un archivo de key privado en cuanto la creas, salvo que falle el guardado (ver **Connect again** más abajo). La key nunca aparece en el archivo de configuración de una herramienta ni en el
 historial del chat. **Revoke key**, en el diálogo que abre el botón de engranaje (**Manage**) de la key, detiene las solicitudes nuevas con
 esa key y borra sus archivos de key; lo que ya gastó queda registrado.
 
@@ -112,10 +112,12 @@ Conectar una herramienta con otra key reemplaza el archivo de key de esa herrami
 borra sus archivos de key, así que una key revocada no se queda en tus herramientas. Si una herramienta
 informa "This API key was not issued by this Gyblos buyer or is for the other network", está usando una key
 de una instalación anterior o de la otra red: en la app, elige **Connect again**. Después de reiniciar,
-**Connect again** funciona con cualquier key que creaste con esta versión. Una key creada con una versión
-anterior no tiene archivo de key, así que no se puede conectar; crea una key nueva. Si la app no puede guardar
-el archivo de key al crear una key, muestra un error. Conecta esa key a una herramienta para guardar su archivo
-otra vez; la conexión también mantiene la key funcionando después de reiniciar.
+**Connect again** funciona con cualquier key que creaste con esta versión y cuyo archivo de key se guardó. Una key
+creada con una versión anterior solo se puede conectar si la conectaste a una herramienta antes; si no, crea una
+key nueva. Si la app no puede guardar el archivo de key al crear una key, muestra un error una sola vez. Mantén
+la app abierta y conecta esa key a una herramienta: conectarla guarda otra vez su archivo de key, y la conexión
+también mantiene la key funcionando después de reiniciar. Si reinicias antes, la key no se puede conectar, así
+que crea una key nueva.
 
 La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
 contrario, cada sesión nueva haría una petición cobrada extra. La configuración de Claude Code usa el menor

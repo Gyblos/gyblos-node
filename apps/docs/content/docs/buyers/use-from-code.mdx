@@ -61,8 +61,8 @@ and choose **Save**.
 
 The app never shows the full key again. The full key can be copied only while its create dialog is open and within 10 minutes after creation. A key appears as a masked preview, `gyb_••••abcd`, with its last
 four characters. Keys created by an earlier version show `gyb_••••` and keep working. After a restart, the
-app can't copy the key again, but you can still connect it: the app keeps each new key in a private key
-file from the moment you create it. The key never appears in a
+app can't copy the key again, but you can still connect it: the app saves each new key in a private key
+file as soon as you create it, unless the save fails (see **Connect again** below). The key never appears in a
 tool's settings file or in chat history. **Revoke key**, in the dialog that a key's gear button (**Manage**) opens, stops new requests
 with that key and deletes its key files; what it already spent stays recorded.
 
@@ -107,9 +107,11 @@ Connecting a tool with another key replaces that tool's key file, and revoking a
 so a revoked key doesn't stay in your tools. If a tool reports "This API key was not issued by this Gyblos
 buyer or is for the other network", it is using a key from an earlier install or from the other network: in
 the app, choose **Connect again**. After a restart, **Connect again** works for any key you created with
-this version. A key created by an earlier version has no key file, so it can't be connected; create a new
-key. If the app can't save the key file when you create a key, it shows an error. Connect that key to a tool
-to save its file again; the connection also keeps the key working after a restart.
+this version whose key file was saved. A key created by an earlier version connects only if you connected it
+to a tool before; otherwise create a new key. If the app can't save the key file when you create a key, it
+shows an error once. Keep the app open and connect that key to a tool: connecting saves its key file again,
+and the connection also keeps the key working after a restart. If you restart before that, the key can't be
+connected, so create a new key.
 
 OpenCode's automatic conversation titles are disabled in the generated configuration; otherwise every new
 session would make an extra charged request. Claude Code's settings use the smallest served context size so

@@ -48,8 +48,9 @@ while the create dialog is open and within 10 minutes after creation. After a
 restart it cannot be copied. A key created by an earlier version shows
 `gyb_••••` with no characters after it. The secret never enters status replies,
 a tool's settings file or chat history. The app stores the key in a private key
-file as soon as it is created, so it can be connected after a restart; each
-connected tool gets its own copy in its private key file (below).
+file as soon as it is created, so it can be connected after a restart unless
+that save fails (see below); each connected tool gets its own copy in its
+private key file.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -115,11 +116,14 @@ and writes a copy for each tool you connect, pointing that tool at it:
   characters are refused rather than escaped.
 - Connecting a tool with another key removes that tool's previous key file.
   Every status refresh removes the key files of revoked keys. A key created by
-  this version connects again after a restart from its own key file. A key
-  without one, such as a key created by an earlier version, is refused. If the
-  key file cannot be saved when the key is created, the app shows an error and
-  retries on later status refreshes; connecting the tool also writes a tool file
-  that works after a restart.
+  this version connects again after a restart from its own key file. A key with
+  no key file, such as a key created by an earlier version that was never
+  connected, is refused until you create a new key. If the key file cannot be
+  saved when the key is created, the app shows the error once and status
+  refreshes do not retry the save; connecting a tool saves it again while the
+  app stays open. A restart before that leaves the key without a file, so it
+  cannot be connected. Connecting a tool also writes that tool's own file, which
+  works after a restart.
 - The renderer receives only file paths (settings, key file, backup and Codex
   profiles) and, for Claude Code, the exact `claude --settings "<file>"`
   command.
