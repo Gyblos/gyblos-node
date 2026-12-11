@@ -105,6 +105,7 @@ export function parseDesktopChannels(
 export const CHANNEL_CLOSE_OUTCOME = {
   CLOSED: 'closed',
   NO_ANSWER: 'no-answer',
+  NOT_RUNNING: 'not-running',
   FAILED: 'failed',
 } as const;
 export type DesktopChannelClose =
@@ -113,6 +114,7 @@ export type DesktopChannelClose =
       outcome: typeof CHANNEL_CLOSE_OUTCOME.NO_ANSWER;
       withdrawDelaySeconds: number;
     }
+  | { outcome: typeof CHANNEL_CLOSE_OUTCOME.NOT_RUNNING }
   | { outcome: typeof CHANNEL_CLOSE_OUTCOME.FAILED; code: ChannelCloseFailure };
 function parseClose(value: unknown): DesktopChannelClose {
   const outcome =
@@ -129,6 +131,10 @@ function parseClose(value: unknown): DesktopChannelClose {
       outcome,
       withdrawDelaySeconds: controlInteger(row.withdrawDelaySeconds),
     };
+  }
+  if (outcome === CHANNEL_CLOSE_OUTCOME.NOT_RUNNING) {
+    controlObject(value, ['outcome']);
+    return { outcome };
   }
   const row = controlObject(value, ['outcome', 'code']);
   const code = CHANNEL_CLOSE_FAILURES.find((item) => item === row.code);

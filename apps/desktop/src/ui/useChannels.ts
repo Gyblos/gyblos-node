@@ -6,7 +6,7 @@ import {
   type DesktopChannel,
   type DesktopChannelList,
 } from '../channels-model';
-import { CHANNEL_COPY } from './channel-copy';
+import { CHANNEL_COPY, channelCloseMessage } from './channel-copy';
 import {
   CHANNEL_ROWS,
   channelModel,
@@ -62,7 +62,7 @@ export function useChannels(notify: (message: string) => void) {
       const wait = minutes(result.withdrawDelaySeconds);
       setNoAnswer((current) => new Map(current).set(row.channelId, wait));
       notify(CHANNEL_COPY.closeNoAnswer(wait));
-    } else notify(CHANNEL_COPY.closeFailed);
+    } else notify(channelCloseMessage(result ?? null));
     await refresh();
   }
   async function retry(row: DesktopChannel) {

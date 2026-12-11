@@ -86,14 +86,6 @@ void test('a close asks the running buyer once and waits only for its own reply'
   assert.deepEqual(await closeThroughBuyer(silent, NODE, 5), {
     code: SESSION_CODES.UNAVAILABLE,
   });
-  const stopped = { post: () => false, listen: () => () => {} };
-  assert.deepEqual(await closeThroughBuyer(stopped, NODE, 1000), {
-    code: SESSION_CODES.UNAVAILABLE,
-  });
-  assert.deepEqual(
-    await closeThroughBuyer({ post: () => true, listen: () => null }, NODE, 5),
-    { code: SESSION_CODES.UNAVAILABLE },
-  );
 });
 
 void test('closing settles, falls back to the wallet withdraw when the seller is silent, and refuses other states', async () => {
@@ -303,4 +295,36 @@ void test('a no-answer reply for another channel than the listed one withdraws n
     code: SESSION_CODES.UNAVAILABLE,
   });
   assert.deepEqual(withdrawn, []);
+});
+
+void test('a buyer that is not running is reported apart from a failed close', async () => {
+  const stopped = {
+    post: () => true,
+    listen: () => null,
+  };
+  assert.equal(await closeThroughBuyer(stopped, NODE, 1000), null);
+  const refused = {
+    post: () => false,
+    listen: () => () => {},
+  };
+  assert.equal(await closeThroughBuyer(refused, NODE, 1000), null);
+  const close = desktopChannelClose({
+    rows: async () => [ROW],
+    close: async () => null,
+    withdraw: async () => {},
+    lateFailed: () => {},
+  });
+  const result = await close(NODE);
+  assert.deepEqual(result, { outcome: CHANNEL_CLOSE_OUTCOME.NOT_RUNNING });
+  assert.deepEqual(parseDesktopChannelClose(result), result);
+  assert.deepEqual(
+    parseDesktopChannelClose({
+      outcome: CHANNEL_CLOSE_OUTCOME.FAILED,
+      code: SESSION_CODES.OPENING_PENDING,
+    }),
+    {
+      outcome: CHANNEL_CLOSE_OUTCOME.FAILED,
+      code: SESSION_CODES.OPENING_PENDING,
+    },
+  );
 });

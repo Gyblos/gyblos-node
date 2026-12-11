@@ -41,7 +41,7 @@ interface RecoveryOptions {
   close(
     nodeId: string,
     late: (reply: ChannelCloseReply) => void,
-  ): Promise<ChannelCloseReply>;
+  ): Promise<ChannelCloseReply | null>;
 }
 type Report = (phase: RecoveryPhase, code: RecoveryCode) => void;
 function retryAt() {

@@ -28,17 +28,17 @@ export function closeThroughBuyer(
   nodeId: string,
   timeoutMs: number,
   late?: LateReply,
-): Promise<ChannelCloseReply> {
+): Promise<ChannelCloseReply | null> {
   const id = randomUUID();
   return new Promise((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop: (() => void) | null = null;
     let waiting = true;
-    const finish = (reply: ChannelCloseReply) => {
+    const finish = (reply: ChannelCloseReply | null) => {
       clearTimeout(timer);
       stop?.();
       if (waiting) resolve(reply);
-      else late?.(reply);
+      else if (reply) late?.(reply);
     };
     const giveUp = () => {
       resolve(UNAVAILABLE);
@@ -52,10 +52,10 @@ export function closeThroughBuyer(
       const reply = parseChannelCloseReply(message, id);
       if (reply !== undefined) finish(reply ?? UNAVAILABLE);
     });
-    if (!stop) return finish(UNAVAILABLE);
+    if (!stop) return finish(null);
     timer = setTimeout(giveUp, timeoutMs);
     if (!buyer.post({ kind: BUYER_SIDECAR.CLOSE_CHANNEL, id, nodeId }))
-      finish(UNAVAILABLE);
+      finish(null);
   });
 }
 
@@ -69,7 +69,7 @@ const failed = (
 
 export function desktopChannelClose(ports: {
   rows(): Promise<BuyerChannelRow[]>;
-  close(nodeId: string, late: LateReply): Promise<ChannelCloseReply>;
+  close(nodeId: string, late: LateReply): Promise<ChannelCloseReply | null>;
   withdraw(channelId: string): Promise<void>;
   lateFailed(): void;
 }) {
@@ -89,6 +89,7 @@ export function desktopChannelClose(ports: {
       if (unsettled(answer))
         void ports.withdraw(row.channelId).catch(ports.lateFailed);
     });
+    if (!reply) return { outcome: CHANNEL_CLOSE_OUTCOME.NOT_RUNNING };
     if ('code' in reply) return failed(reply.code);
     if (reply.channelId !== row.channelId)
       return failed(SESSION_CODES.UNAVAILABLE);

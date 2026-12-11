@@ -327,3 +327,48 @@ void test('a stop requested while a channel close runs is refused until the clos
     await finished;
   }
 });
+
+void test('the sidecar reports a channel that is still opening as its own refusal', async () => {
+  const messages: unknown[] = [];
+  let receive = (_event: { data: unknown }) => {};
+  const finished = runBuyerSidecar(
+    {
+      on: (_event, listener) => {
+        receive = listener;
+      },
+      postMessage: (message) => {
+        messages.push(message);
+      },
+    },
+    async () => ({
+      url: 'synthetic',
+      close: async () => {},
+      closeChannel: async () => sessionFail(SESSION_CODES.OPENING_PENDING),
+    }),
+    async () => 'synthetic',
+    () => {},
+  );
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    receive({
+      data: {
+        kind: BUYER_SIDECAR.CLOSE_CHANNEL,
+        id: 'r1',
+        nodeId: 'ab'.repeat(32),
+      },
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const reply = messages.at(-1);
+    assert.deepEqual(reply, {
+      kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+      id: 'r1',
+      code: SESSION_CODES.OPENING_PENDING,
+    });
+    assert.deepEqual(parseChannelCloseReply(reply, 'r1'), {
+      code: SESSION_CODES.OPENING_PENDING,
+    });
+  } finally {
+    receive({ data: BUYER_SIDECAR.STOP });
+    await finished;
+  }
+});

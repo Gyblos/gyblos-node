@@ -3,6 +3,10 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import {
+  CHANNEL_COPY,
+  channelCloseMessage,
+} from '@gyblos/desktop/channel-copy';
+import {
   CHANNEL_VIEW,
   channelEnds,
   channelModel,
@@ -13,9 +17,14 @@ import {
   sellerFingerprintHex,
   visibleChannels,
 } from '@gyblos/desktop/channel-rows';
-import type { DesktopChannel } from '@gyblos/desktop/channels-model';
+import {
+  CHANNEL_CLOSE_OUTCOME,
+  type DesktopChannel,
+} from '@gyblos/desktop/channels-model';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+import type { ChannelCloseFailure } from '@gyblos/protocol/buyer-api';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 const NOW = 100_000_000;
 const MINUTE = 60_000;
@@ -194,4 +203,21 @@ void test('the channel settings line names the limit, the choice and the continu
     }),
     'Up to 3 at once · Stop: only use my open channels · Managed in Settings',
   );
+});
+
+void test('each refused close reads with its own reason and the approved text stays for an unavailable seller', () => {
+  const failed = (code: ChannelCloseFailure) =>
+    channelCloseMessage({ outcome: CHANNEL_CLOSE_OUTCOME.FAILED, code });
+  const texts = [
+    failed(SESSION_CODES.BUSY),
+    failed(SESSION_CODES.UNVERIFIED),
+    failed(SESSION_CODES.OPENING_PENDING),
+    failed(SESSION_CODES.INVALID),
+    channelCloseMessage({ outcome: CHANNEL_CLOSE_OUTCOME.NOT_RUNNING }),
+    channelCloseMessage(null),
+  ];
+  assert.equal(new Set(texts).size, texts.length);
+  assert.equal(failed(SESSION_CODES.UNAVAILABLE), CHANNEL_COPY.closeFailed);
+  assert.equal(channelCloseMessage(null), CHANNEL_COPY.closeFailed);
+  for (const text of texts) assert.doesNotMatch(text, /gyblos |`/);
 });

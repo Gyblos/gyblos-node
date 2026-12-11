@@ -40,7 +40,7 @@ export function registerDesktopChannels(options: {
   close(
     nodeId: string,
     late: (reply: ChannelCloseReply) => void,
-  ): Promise<ChannelCloseReply>;
+  ): Promise<ChannelCloseReply | null>;
   withdraw(channelId: string): Promise<void>;
   retry(channelId: string): Promise<boolean>;
   requested(): Promise<ReadonlySet<string>>;
