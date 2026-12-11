@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:net';
+import { connect, createServer, type Server } from 'node:net';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -13,6 +14,8 @@ import {
   requestStop,
   servicePipe,
   serviceRun,
+  stopWindowsService,
+  windowsServiceRunning,
 } from '@gyblos/node-app/service-run';
 import { pipeName } from '@gyblos/node-app/service-windows';
 import { STOP_MESSAGE } from '@gyblos/runtime';
@@ -194,6 +197,103 @@ void test(
         assert.equal(log.includes('already running for this home'), false);
       } finally {
         await close(claimed);
+      }
+    });
+  },
+);
+
+void test(
+  'a stopped supervisor leaves no pipe for a squatter to impersonate',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const running = serviceRun(service.args, { program: service.program });
+      await waitForStarts(service.record, 1);
+      const pipe = await servicePipe(service.home);
+      assert.ok(pipe);
+      const secret = (
+        await readFile(join(service.home, SERVICE.pipeFile), 'utf8')
+      ).trim();
+      assert.equal(await requestStop(pipe), true);
+      assert.equal(await running, 0);
+      const squatted = createServer();
+      await listen(squatted, pipe);
+      try {
+        await writeFile(join(service.home, SERVICE.pipeFile), `${secret}\n`, {
+          mode: 0o600,
+        });
+        assert.equal(await windowsServiceRunning(service.home), false);
+        assert.equal(await stopWindowsService(service.home), false);
+      } finally {
+        await close(squatted);
+      }
+    });
+  },
+);
+
+void test(
+  'a foreign-host service lock fails startup instead of looking like a live supervisor',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const dead = spawnSync(process.execPath, ['-e', '']).pid;
+      await writeFile(
+        join(service.home, SERVICE.serviceLockFile),
+        JSON.stringify({ pid: dead, host: 'another-host' }),
+        { mode: 0o600 },
+      );
+      const pipe = pipeName(
+        randomBytes(SERVICE.pipeSecretBytes).toString('hex'),
+      );
+      const attempt = serviceRun(service.args, {
+        program: service.program,
+        pipe,
+      });
+      const outcome = await Promise.race([
+        attempt.then((code) => `exit:${code}`),
+        delay(750).then(() => 'running'),
+      ]);
+      if (outcome === 'running') {
+        assert.equal(await requestStop(pipe), true);
+        await attempt;
+      }
+      assert.equal(outcome, 'exit:1');
+      assert.equal(
+        await readFile(service.record, 'utf8').catch(() => undefined),
+        undefined,
+      );
+      const log = await readFile(join(service.home, 'service.log'), 'utf8');
+      assert.equal(log.includes('already running for this home'), false);
+    });
+  },
+);
+
+void test(
+  'an oversized control request is closed without stopping the seller',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const running = serviceRun(service.args, { program: service.program });
+      await waitForStarts(service.record, 1);
+      const pipe = await servicePipe(service.home);
+      assert.ok(pipe);
+      const socket = connect(pipe);
+      await once(socket, 'connect');
+      const closing = once(socket, 'close').then(() => true);
+      socket.write('x'.repeat(1024));
+      const closed = await Promise.race([
+        closing,
+        delay(500).then(() => false),
+      ]);
+      try {
+        assert.equal(closed, true);
+      } finally {
+        socket.destroy();
+        assert.equal(await requestStop(pipe), true);
+        assert.equal(await running, 0);
       }
     });
   },

@@ -125,6 +125,17 @@ void test('a held process lock refuses a second holder and is released only by i
     await again.release();
   }));
 
+void test('a foreign-host lock is unjudgeable, not a live owner', () =>
+  withRoot(async (root) => {
+    await ensurePrivateDirectory(root);
+    const path = join(root, 'ledger.lock');
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    await writeFile(path, JSON.stringify({ pid: dead, host: 'another-host' }), {
+      mode: 0o600,
+    });
+    await assert.rejects(tryAcquireProcessLock(path), refused);
+  }));
+
 void test('a no-takeover lock refuses even an apparently stale owner', () =>
   withRoot(async (root) => {
     const path = join(root, 'ledger.lock');
