@@ -68,9 +68,9 @@ atomic rounding semantics:
 3. The seller receives exactly `25/26` of the canonical exact charge and the
    Gyblos treasury receives exactly `1/26`. The Gyblos share is exactly 4% of
    the seller share. Equivalently, `seller = 25 × charge / 26` and
-   `fee = charge / 26`. For an unclamped charge within the signed ceiling, the
-   seller share may include quantization atoms above the net portion implied by
-   the signed effective gross rates, but it never falls below
+   `fee = charge / 26`. For a charge that is not clamped by the signed ceiling,
+   the seller share may include quantization atoms above the net portion implied
+   by the signed effective gross rates, but it never falls below
    `ceil((25 × raw) / 26)`. A canonical exact charge leaves no payment-program
    treasury residual. A residual or redirected amount produced outside this
    canonical split is not a Gyblos fee.
@@ -155,6 +155,11 @@ payment, devnet or mainnet transaction.
 - Quantizing charges without changing the distribution would make buyers pay
   more while keeping the approximate split, so the charge rule and splitter
   migration must ship together in one explicit version.
+- Declared metering keeps its existing ceiling trust boundary: when metered
+  usage would exceed the signed ceiling, a clamped charge is limited to that
+  canonical ceiling and the seller bears the shortfall against uncapped metered
+  usage. The exact split determines only how the clamped amount is divided; it
+  never charges the buyer above the signed ceiling.
 - Receipts, metrics and explorer accounting must distinguish legacy 9616/384
   channels from exact channels by version. The payment program treasury residual
   remains separate from Gyblos fee revenue in both generations.
