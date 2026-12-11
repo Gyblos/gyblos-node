@@ -232,8 +232,8 @@ Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-chan
 
 Si el vendedor no responde, el comando lo dice y cierra ese canal en la cadena por su cuenta, como hace
 [`gyblos buyer withdraw`](#withdraw). Pide el cierre, muestra cuánto tiempo puede el vendedor reclamar aún lo
-gastado y termina con el código 2; tras esa espera, ejecuta `gyblos buyer withdraw` para recuperar el resto del
-depósito. En mainnet pregunta antes de firmar; `--yes` se salta la pregunta.
+gastado y termina con el código 2. Tras esa espera, el comprador termina el cierre por su cuenta mientras está en
+marcha (la app de escritorio o `gyblos buyer start`) y el resto del depósito vuelve a tu billetera. En mainnet pregunta antes de firmar; `--yes` se salta la pregunta.
 
 Nunca se cierra un canal con un pago incierto: ejecuta antes `gyblos buyer withdraw` para conciliarlo. Un canal que
 aún se está abriendo también se rechaza, y uno cerrado solo muestra lo que volvió a tu billetera.

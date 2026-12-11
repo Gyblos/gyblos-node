@@ -125,8 +125,10 @@ Se le pide al vendedor que liquide ahora y tu reembolso llega de inmediato. Si e
   `withdraw_delay_seconds`) para presentarlo. Esto protege a los vendedores de un comprador que cierre con un
   recibo anterior y menor.
 - **El vendedor solo puede reclamar lo que firmaste** por respuestas que recibiste, nunca más.
-- **El canal deja de usarse de inmediato.** Solo el reembolso espera a que termine la ventana; después ejecuta
-  `gyblos buyer withdraw` para que el resto vuelva a tu billetera.
+- **El canal deja de usarse de inmediato.** Solo el reembolso espera a que termine la ventana; después el resto
+  vuelve a tu billetera automáticamente mientras el comprador está en marcha (la app de escritorio o
+  `gyblos buyer start`). Si el comprador no está en marcha en ese momento, termina en el primer minuto tras su
+  siguiente inicio.
 - **Requiere una pequeña comisión de red en SOL**, pagada desde tu billetera por las transacciones en la cadena.
 
 Nunca se cierra un canal con una petición en curso o un pago incierto.

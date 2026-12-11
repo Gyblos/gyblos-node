@@ -170,7 +170,7 @@ void test('a seller that does not answer falls back to the buyer withdrawal of t
     result.out.join(''),
     explain(15) +
       'Seller 34343434 did not answer, so the buyer closes the channel on chain itself, as `gyblos buyer withdraw` does.\n' +
-      'Close requested on chain. The seller can still claim what was spent for about 15 minutes; then run `gyblos buyer withdraw` to return the rest of the deposit to the wallet.\n' +
+      'Close requested on chain. The seller can still claim what was spent for about 15 minutes; then the rest of the deposit comes back to the wallet automatically while the buyer runs (`gyblos buyer start` or the desktop app).\n' +
       DOCS,
   );
 });

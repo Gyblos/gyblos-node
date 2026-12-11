@@ -119,8 +119,9 @@ The seller is asked to settle now and your refund arrives right away. If the sel
   forced close, the seller gets the channel's grace period (15 minutes by default, `withdraw_delay_seconds`) to
   present it. This protects sellers from a buyer closing with an older, lower receipt.
 - **The seller can only claim what you signed** for answers you received, never more.
-- **The channel stops being used immediately.** Only the refund waits for the window to end; then run
-  `gyblos buyer withdraw` to bring the rest back to your wallet.
+- **The channel stops being used immediately.** Only the refund waits for the window to end; then the rest
+  comes back to your wallet automatically while the buyer runs (the desktop app or `gyblos buyer start`). If the
+  buyer isn't running at that moment, it finishes within a minute of its next start.
 - **It needs a small SOL network fee**, paid from your wallet for the on-chain transactions.
 
 A channel with a request in flight or an uncertain payment is never closed.

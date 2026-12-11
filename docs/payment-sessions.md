@@ -689,20 +689,20 @@ Time passing never runs a transaction by itself. Normal closure uses the highest
 voucher the seller already accepted; it asks for no new buyer signature. The
 seller's authorizer signs the close and its fee payer pays for it.
 
-| Trigger                                                        | Actor and result                                                                                                                                                       |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                        |
-| Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, as withdrawal does.                               |
-| Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                     |
-| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees. |
-| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                         |
-| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                     |
-| Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                     |
-| Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                        |
-| Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                             |
-| Buyer forces a close on chain                                  | The buyer signs and pays that transaction. An online seller can still claim during the grace, 900 seconds by default.                                                  |
-| Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.  |
-| An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                     |
+| Trigger                                                        | Actor and result                                                                                                                                                         |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                          |
+| Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace. |
+| Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                       |
+| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees.   |
+| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                           |
+| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                       |
+| Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                       |
+| Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                          |
+| Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                               |
+| Buyer forces a close on chain                                  | The buyer signs and pays that transaction. An online seller can still claim during the grace, 900 seconds by default.                                                    |
+| Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.    |
+| An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                       |
 
 The defaults (10-minute idle, 10,000-unit threshold, 15-second worker tick) live
 in `BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The
@@ -715,10 +715,15 @@ For a deposit D and a verified gross charge C, the buyer receives D − C. The
 payout address and the Gyblos treasury share C with the fee split frozen at
 opening ([Protocol fee](payments.md#protocol-fee)).
 
-A running buyer checks only expired channels with no request in flight and no
-uncertain payment, one seller at a time; requests to other sellers continue. A
+A running buyer checks only expired channels, and channels whose close it
+already requested on chain (journal state `closing`, for example after
+`gyblos buyer channels close` fell back to withdrawal), with no request in
+flight and no uncertain payment, one seller at a time; requests to other sellers
+continue. A requested close continues as soon as it is seen, expired or not. A
 forced close moves one step per check (request close, wait out the grace,
-distribute), so a buyer stopped in the middle resumes on its next run.
+distribute); after a step that reports `retryAfterSeconds`, that channel is not
+tried again in this process until the delay passes. A buyer stopped in the
+middle resumes on its next run.
 
 Shutting down the buyer or seller, an HTTP disconnect or switching from seller A
 to B doesn't close a channel by itself. A seller that stays offline through the
@@ -759,9 +764,10 @@ seller does not answer it returns `{ channelId }` with no settlement and the row
 stays as it was; the command then stops its buyer and runs the single-channel
 withdrawal (`buyerChannelWithdraw`, the desktop Recover path) for that channel,
 asking first on mainnet unless `--yes`. A requested close exits 2 and names the
-remaining grace; `gyblos buyer withdraw` finishes it. The running buyer exposes
-the same `closeChannel` on its host, refused while the buyer's router has an
-active request, so the desktop app can reuse it.
+remaining grace; a running buyer then finishes it automatically (see above), and
+`gyblos buyer withdraw` with the buyer stopped also does. The running buyer
+exposes the same `closeChannel` on its host, refused while the buyer's router
+has an active request, so the desktop app can reuse it.
 
 ## Failure and persistence boundaries
 

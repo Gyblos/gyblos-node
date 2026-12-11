@@ -213,7 +213,7 @@ async function fallback(
       ? ''
       : ` for about ${Math.ceil(result.retryAfterSeconds / SECONDS_PER_MINUTE)} minutes`;
   io.out(
-    `Close requested on chain. The seller can still claim what was spent${wait}; then run \`gyblos buyer withdraw\` to return the rest of the deposit to the wallet.\n`,
+    `Close requested on chain. The seller can still claim what was spent${wait}; then the rest of the deposit comes back to the wallet automatically while the buyer runs (\`gyblos buyer start\` or the desktop app).\n`,
   );
   return PAID_WITHDRAW_EXIT.AGAIN;
 }
