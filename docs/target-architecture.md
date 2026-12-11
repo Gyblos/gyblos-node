@@ -9,7 +9,7 @@ implemented until the code and that page say so.
 `develop`. What holds, and the check that proves it: the dependency direction
 and layer boundaries (`pnpm boundaries`), import inertness
 (`tests/entrypoint-inertness.test.ts`), diagnostics privacy (the canary tests),
-and steps 1, 2 and 5. What is partial: role symmetry, the shared node kit and
+and steps 1, 2, 4 and 5. What is partial: role symmetry, the shared node kit and
 the local operator API. What the code contradicts today, now stated plainly
 here: `--json` covers five commands, `packages/node` holds both roles' policy,
 `apps/node` is not a thin CLI, the desktop keeps its own budget and skips the
