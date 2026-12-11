@@ -47,8 +47,10 @@ only**. The app never shows the full key again. The full key can be copied only
 while the create dialog is open and within 10 minutes after creation. After a
 restart it cannot be copied. A key created by an earlier version shows
 `gyb_••••` with no characters after it. The secret never enters status replies,
-a tool's settings file or chat history. Connecting a coding agent stores it only
-in that tool's private key file (below).
+a tool's settings file or chat history. The app stores the key in a private key
+file as soon as it is created, so it can be connected after a restart unless
+that save fails (see below); each connected tool gets its own copy in its
+private key file.
 
 The app's own buyer listens on the fixed loopback port `4033`
 (`packages/config/src/hosts.ts`), so its Base URL survives restarts. If the port
@@ -89,9 +91,11 @@ model it serves, with its output limit. That list is the buyer's configured
 routes, not every model on the network. An empty, invalid or unavailable list
 stops setup; no model is invented.
 
-The main process writes the key to a private key file and points the tool at it:
+The main process writes the key to a private key file when the key is created,
+and writes a copy for each tool you connect, pointing that tool at it:
 
-- Key files live in the desktop profile, `agent-keys/<tool>-<key id>.key`
+- Key files live in the desktop profile: `agent-keys/<key id>.key` at creation,
+  and `agent-keys/<tool>-<key id>.key` for each connected tool
   (`desktopAgentPaths` in `packages/config/src/home-desktop.ts`). This is the
   app's `userData` folder shared by both networks, not a per-network profile,
   because each tool has one settings file for both. The folder is created
@@ -111,9 +115,19 @@ The main process writes the key to a private key file and points the tool at it:
   `%`, `!`, braces, typographic single quotes or control and line-break
   characters are refused rather than escaped.
 - Connecting a tool with another key removes that tool's previous key file.
-  Every status refresh removes the key files of revoked keys. After a restart, a
-  key the app no longer holds in memory can be connected again from one of its
-  own key files; otherwise connecting it is refused.
+  Every status refresh removes the key files of revoked keys. A key created by
+  this version connects again after a restart from its own key file. A key with
+  no key file, such as a key created by an earlier version that was never
+  connected, is refused until you create a new key. If the key file cannot be
+  saved when the key is created, the app shows a notice until the file is saved.
+  The notice stays only while the app is open with that buyer selected; a
+  restart, a switch to another network, or a switch to a buyer that uses another
+  USDC token clears it and discards the unsaved key; any other switch of buyer
+  only hides it. Status refreshes do not retry the save. Creating, revoking or
+  connecting the key saves it again while the app stays open. A restart before
+  that may leave the key without a file, so Gyblos may be unable to connect it.
+  Connecting a tool also writes that tool's own file, which works after a
+  restart.
 - The renderer receives only file paths (settings, key file, backup and Codex
   profiles) and, for Claude Code, the exact `claude --settings "<file>"`
   command.

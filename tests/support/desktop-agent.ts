@@ -12,12 +12,17 @@ import { USDC_API_ACTION } from '@gyblos/desktop/usdc-api-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { devnetClient } from './desktop-network';
 import { SYNTHETIC_IDENTITY } from './personal-identity';
 
 export async function desktopAgentFixture(
-  options: { models?: () => Promise<Response>; inference?: boolean } = {},
+  options: {
+    models?: () => Promise<Response>;
+    inference?: boolean;
+    sink?: DiagnosticSink;
+  } = {},
 ) {
   const home = await mkdtemp(join(tmpdir(), 'gyb-desktop-agent-'));
   let stored: string | undefined;
@@ -120,7 +125,10 @@ export async function desktopAgentFixture(
   };
   const owner = { contents, mainFrame: () => frame, destroyed: () => false };
   const restart = () =>
-    createUsdcApiHandlers(client, owner, (text) => copied.push(text), files);
+    createUsdcApiHandlers(client, owner, (text) => copied.push(text), {
+      ...files,
+      sink: options.sink,
+    });
   const host = restart();
   const event = { sender: contents, senderFrame: frame };
   const created = await host.run(event, [
@@ -172,3 +180,33 @@ export async function desktopAgentFixture(
     },
   };
 }
+
+export const secretOf = async (
+  f: Awaited<ReturnType<typeof desktopAgentFixture>>,
+) => {
+  const copied = await f.run(USDC_API_ACTION.COPY_KEY);
+  assert.equal(copied.error, null);
+  const secret = f.copied.at(-1);
+  assert.match(secret ?? '', /^gyb_[A-Za-z0-9_-]{43}$/);
+  return secret!;
+};
+
+export const createKey = async (
+  f: Awaited<ReturnType<typeof desktopAgentFixture>>,
+  name: string,
+) => {
+  const before = new Set(
+    (await f.run(USDC_API_ACTION.STATUS)).snapshot?.keys.map((key) => key.id),
+  );
+  const created = await f.host.run(f.event, [
+    {
+      action: USDC_API_ACTION.CREATE,
+      policyId: f.client.policy()?.policyId,
+      name,
+      limitAtomic: '0',
+    },
+  ]);
+  const id = created.snapshot?.keys.find((key) => !before.has(key.id))?.id;
+  assert.ok(id);
+  return id;
+};

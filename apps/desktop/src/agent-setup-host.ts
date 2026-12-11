@@ -53,7 +53,7 @@ export async function connectAgent(
   endpoint: AgentEndpoint,
   key: { id: string; secret: string },
   files: AgentSetupFiles,
-): Promise<AgentSetupPreview> {
+): Promise<{ preview: AgentSetupPreview; previousRemoved: boolean }> {
   const paths = desktopAgentPaths(files.profile);
   const keyPath = paths.key(tool, key.id);
   if (
@@ -105,9 +105,9 @@ export async function connectAgent(
     if (!written.existed) await rm(keyPath, { force: true });
     throw error;
   }
-  await removeAgentKeys(
+  const previousRemoved = await removeAgentKeys(
     files.profile,
     (file) => file.tool === tool && file.path !== keyPath,
-  ).catch(() => undefined);
-  return preview;
+  ).catch(() => false);
+  return { preview, previousRemoved };
 }
