@@ -25,10 +25,13 @@ void test('an upload body with a byte-order mark is refused as an invalid upload
     sellerUpload(seller.nodeId, receipt),
     seller.sign,
   );
-  assert.deepEqual(await responseJson(await post(`\uFEFF${JSON.stringify(body)}`)), {
-    status: 400,
-    body: { error: COLLECTOR_ERRORS.INVALID_UPLOAD },
-  });
+  assert.deepEqual(
+    await responseJson(await post(`\uFEFF${JSON.stringify(body)}`)),
+    {
+      status: 400,
+      body: { error: COLLECTOR_ERRORS.INVALID_UPLOAD },
+    },
+  );
 });
 
 void test('an upload body that is not valid UTF-8 is refused as an invalid upload', async () => {
