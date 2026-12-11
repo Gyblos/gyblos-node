@@ -1,8 +1,10 @@
 // Owns a buyer sidecar lifetime. Credentials cross only its private parent port, never stdout.
 import {
   BUYER_SIDECAR,
+  channelCloseFailure,
   isBuyerSessionConfigFailure,
 } from '@gyblos/protocol/buyer-api';
+import { PaymentSessionError } from '@gyblos/protocol/payment-session';
 
 interface ParentPort {
   on(event: 'message', listener: (event: { data: unknown }) => void): unknown;
@@ -11,7 +13,64 @@ interface ParentPort {
 interface Host {
   url: string;
   pauseWhenIdle?(): boolean;
+  closeChannel?(
+    nodeId: string,
+    signal: AbortSignal,
+  ): Promise<{
+    channelId: string;
+    settlement?: { chargedAtomic: string; refundedAtomic: string };
+  }>;
   close(): Promise<void>;
+}
+const NODE_ID = /^[0-9a-f]{64}$/;
+const REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/;
+function closeRequest(data: unknown) {
+  return data &&
+    typeof data === 'object' &&
+    'kind' in data &&
+    data.kind === BUYER_SIDECAR.CLOSE_CHANNEL &&
+    'id' in data &&
+    typeof data.id === 'string' &&
+    REQUEST_ID.test(data.id) &&
+    'nodeId' in data &&
+    typeof data.nodeId === 'string' &&
+    NODE_ID.test(data.nodeId)
+    ? { id: data.id, nodeId: data.nodeId }
+    : null;
+}
+async function closeChannel(
+  port: ParentPort,
+  host: Host | undefined,
+  request: { id: string; nodeId: string },
+  lifetime: AbortController,
+) {
+  const reply = { kind: BUYER_SIDECAR.CHANNEL_CLOSED, id: request.id };
+  const send = (message: object) => {
+    try {
+      port.postMessage({ ...reply, ...message });
+    } catch {
+      lifetime.abort();
+    }
+  };
+  try {
+    if (!host?.closeChannel) throw new Error();
+    const closed = await host.closeChannel(request.nodeId, lifetime.signal);
+    send({
+      channelId: closed.channelId,
+      settlement: closed.settlement
+        ? {
+            chargedAtomic: closed.settlement.chargedAtomic,
+            refundedAtomic: closed.settlement.refundedAtomic,
+          }
+        : null,
+    });
+  } catch (error) {
+    send({
+      code: channelCloseFailure(
+        error instanceof PaymentSessionError ? error.code : undefined,
+      ),
+    });
+  }
 }
 function payerKey(data: unknown) {
   return data &&
@@ -35,10 +94,16 @@ export async function runBuyerSidecar(
     stop = resolve;
   });
   let host: Host | undefined;
+  const lifetime = new AbortController();
   port.on('message', (event) => {
     const delivered = payerKey(event.data);
     if (delivered) {
       if (payer) void payer(delivered.key);
+      return;
+    }
+    const close = closeRequest(event.data);
+    if (close) {
+      void closeChannel(port, host, close, lifetime);
       return;
     }
     if (event.data === BUYER_SIDECAR.STOP_IF_IDLE) {
@@ -49,6 +114,7 @@ export async function runBuyerSidecar(
       if (!idle) return;
     } else if (event.data !== BUYER_SIDECAR.STOP) return;
     stopping = true;
+    lifetime.abort();
     stop();
   });
   let code = 0;

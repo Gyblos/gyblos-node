@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { runBuyerSidecar } from '@gyblos/buyer/desktop-service';
-import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+import {
+  BUYER_SIDECAR,
+  parseChannelCloseReply,
+} from '@gyblos/protocol/buyer-api';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 void test('buyer sidecar sends credentials only through its private ready port and drains on stop', async () => {
   const messages: unknown[] = [];
@@ -146,4 +150,124 @@ void test('changing the renewal policy waits for an idle buyer before closing it
     receive({ data: BUYER_SIDECAR.STOP });
     await finished;
   }
+});
+
+const CHANNEL = '4a1MyY9afvdYYH3Ybqb82aNyYyH3D53zM4RcRVHzxjGf';
+
+void test('the sidecar closes one channel through the running buyer and replies with only its outcome', async () => {
+  const messages: unknown[] = [];
+  let receive = (_event: { data: unknown }) => {};
+  const closes: string[] = [];
+  let outcome: 'settled' | 'silent' | 'busy' | 'leak' = 'settled';
+  const nodeId = 'ab'.repeat(32);
+  const finished = runBuyerSidecar(
+    {
+      on: (_event, listener) => {
+        receive = listener;
+      },
+      postMessage: (message) => {
+        messages.push(message);
+      },
+    },
+    async () => ({
+      url: 'synthetic',
+      close: async () => {},
+      async closeChannel(id: string) {
+        closes.push(id);
+        if (outcome === 'busy') sessionFail(SESSION_CODES.BUSY);
+        if (outcome === 'leak') throw new Error('private-canary');
+        return outcome === 'settled'
+          ? {
+              channelId: CHANNEL,
+              settlement: { chargedAtomic: '250000', refundedAtomic: '750000' },
+            }
+          : { channelId: CHANNEL };
+      },
+    }),
+    async () => 'synthetic',
+    () => {},
+  );
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const close = async (id: string, node: unknown = nodeId) => {
+    receive({ data: { kind: BUYER_SIDECAR.CLOSE_CHANNEL, id, nodeId: node } });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    return messages.at(-1);
+  };
+  try {
+    assert.deepEqual(await close('r1'), {
+      kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+      id: 'r1',
+      channelId: CHANNEL,
+      settlement: { chargedAtomic: '250000', refundedAtomic: '750000' },
+    });
+    outcome = 'silent';
+    assert.deepEqual(await close('r2'), {
+      kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+      id: 'r2',
+      channelId: CHANNEL,
+      settlement: null,
+    });
+    outcome = 'busy';
+    assert.deepEqual(await close('r3'), {
+      kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+      id: 'r3',
+      code: SESSION_CODES.BUSY,
+    });
+    outcome = 'leak';
+    const leaked = await close('r4');
+    assert.deepEqual(leaked, {
+      kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+      id: 'r4',
+      code: SESSION_CODES.UNAVAILABLE,
+    });
+    assert.doesNotMatch(JSON.stringify(leaked), /private-canary/);
+    const before = messages.length;
+    await close('r5', 'not-a-node-id');
+    assert.equal(messages.length, before);
+    assert.deepEqual(closes, [nodeId, nodeId, nodeId, nodeId]);
+  } finally {
+    receive({ data: BUYER_SIDECAR.STOP });
+    await finished;
+  }
+});
+
+void test('a channel close reply parses only its own well-formed outcome', () => {
+  const settled = {
+    kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+    id: 'r1',
+    channelId: CHANNEL,
+    settlement: { chargedAtomic: '250000', refundedAtomic: '750000' },
+  };
+  assert.deepEqual(parseChannelCloseReply(settled, 'r1'), {
+    channelId: CHANNEL,
+    settlement: { chargedAtomic: '250000', refundedAtomic: '750000' },
+  });
+  assert.equal(parseChannelCloseReply(settled, 'other'), undefined);
+  assert.deepEqual(
+    parseChannelCloseReply({ ...settled, settlement: null }, 'r1'),
+    { channelId: CHANNEL, settlement: null },
+  );
+  assert.deepEqual(
+    parseChannelCloseReply(
+      {
+        kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+        id: 'r1',
+        code: SESSION_CODES.BUSY,
+      },
+      'r1',
+    ),
+    { code: SESSION_CODES.BUSY },
+  );
+  for (const other of [
+    null,
+    'buyer-stop',
+    { ...settled, kind: BUYER_SIDECAR.READY },
+  ])
+    assert.equal(parseChannelCloseReply(other, 'r1'), undefined);
+  for (const bad of [
+    { ...settled, settlement: { chargedAtomic: '-1', refundedAtomic: '0' } },
+    { ...settled, extra: true },
+    { kind: BUYER_SIDECAR.CHANNEL_CLOSED, id: 'r1', code: 'anything' },
+  ])
+    assert.equal(parseChannelCloseReply(bad, 'r1'), null);
 });
