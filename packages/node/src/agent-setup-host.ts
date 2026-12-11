@@ -135,14 +135,14 @@ async function writeAgentFileUnlocked(
   const backup = `${path}${AGENT_SETUP.backupSuffix}`;
   let saved = false;
   if (before !== undefined)
-    saved = await copyFile(path, backup, constants.COPYFILE_EXCL).then(
-      async () => {
-        await chmod(backup, FILE_MODES.privateFile);
-        return true;
-      },
+    saved = await writeFile(backup, await readFile(path), {
+      flag: 'wx',
+      mode: FILE_MODES.privateFile,
+    }).then(
+      () => true,
       async (error: NodeJS.ErrnoException) => {
         if (error.code !== 'EEXIST') throw error;
-        if (!(await lstat(backup)).isFile())
+        if (!(await lstat(backup).catch(() => undefined))?.isFile())
           throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
         return false;
       },
@@ -234,12 +234,11 @@ async function archiveProfile(file: string, snapshot: string, names: string[]) {
   const reservation = await open(backup, 'wx', FILE_MODES.privateFile);
   await reservation.close();
   try {
-    await rename(file, backup);
+    await renameRetrying(file, backup);
   } catch (error) {
     await rm(backup, { force: true });
     throw error;
   }
-  await chmod(backup, FILE_MODES.privateFile);
   if ((await readFile(backup, 'utf8')) !== snapshot) {
     await copyFile(backup, file, constants.COPYFILE_EXCL).catch(
       (error: unknown) => {
@@ -256,7 +255,11 @@ async function archiveProfile(file: string, snapshot: string, names: string[]) {
   }
   const earlier = await identicalBackup(file, snapshot, names);
   if (earlier === undefined) return { backup, removed: true };
-  await rename(backup, earlier);
+  try {
+    await renameReplacing(backup, earlier, snapshot);
+  } catch {
+    return { backup, removed: true };
+  }
   return { backup: earlier, removed: true };
 }
 
@@ -291,10 +294,20 @@ async function renameReplacing(
   from: string,
   to: string,
   expected: string | undefined,
+) {
+  await renameRetrying(from, to, async () => {
+    if ((await existing(to)) !== expected)
+      throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
+  });
+}
+
+async function renameRetrying(
+  from: string,
+  to: string,
+  guard?: () => Promise<void>,
   attempt = 1,
 ): Promise<void> {
-  if ((await existing(to)) !== expected)
-    throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
+  await guard?.();
   try {
     await rename(from, to);
   } catch (error) {
@@ -306,7 +319,7 @@ async function renameReplacing(
     )
       throw error;
     await delay(AGENT_SETUP.renameRetryMs);
-    return renameReplacing(from, to, expected, attempt + 1);
+    return renameRetrying(from, to, guard, attempt + 1);
   }
 }
 

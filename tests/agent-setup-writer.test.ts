@@ -15,6 +15,7 @@ import { writeAgentFile } from '@gyblos/node/agent-setup-host';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import {
+  asPlatform,
   asWindows,
   editorSavesAfterRead,
   restoreMocks,
@@ -185,7 +186,7 @@ void test('a Windows replacement gives up after a bounded number of locked renam
     await assert.rejects(writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, home), {
       code: 'EPERM',
     });
-    assert.ok(calls > 1 && calls <= 5, `renamed ${calls} times`);
+    assert.equal(calls, AGENT_SETUP.renameAttempts);
   } finally {
     restoreMocks(t);
   }
@@ -195,6 +196,7 @@ void test('a locked rename is not retried outside Windows', async (t) => {
   const home = await promises.mkdtemp(join(tmpdir(), 'gyb-agent-rename-'));
   t.after(() => promises.rm(home, { recursive: true, force: true }));
   const path = agentFilePath(AGENT_TOOLS.PI, home, {});
+  asPlatform(t, 'linux');
   const originalRename = promises.rename;
   let calls = 0;
   t.mock.method(

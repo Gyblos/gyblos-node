@@ -4,24 +4,16 @@ import { execFileSync } from 'node:child_process';
 import promises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 
-import { FILE_MODES } from '@gyblos/config';
 import {
-  AGENT_SETUP,
-  AGENT_SETUP_CODES,
   AGENT_TOOLS,
-  agentFilePath,
   CODEX_MARKS,
   codexBlock,
   mergedCodexConfig,
 } from '@gyblos/node/agent-setup';
-import {
-  writeAgentFile,
-  writeClaudeCodeSettings,
-} from '@gyblos/node/agent-setup-host';
-import { acquireProcessLock } from '@gyblos/runtime/private-file';
+import { writeAgentFile } from '@gyblos/node/agent-setup-host';
 
 const ENDPOINT = {
   origin: 'http://127.0.0.1:4031',

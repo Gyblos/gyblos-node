@@ -29,10 +29,14 @@ export function editorSavesAfterRead(
   syncBuiltinESMExports();
 }
 
-export function asWindows(context: test.TestContext) {
+export function asPlatform(context: test.TestContext, value: NodeJS.Platform) {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
-  Object.defineProperty(process, 'platform', { value: 'win32' });
+  Object.defineProperty(process, 'platform', { value });
   context.after(() => {
     if (platform) Object.defineProperty(process, 'platform', platform);
   });
+}
+
+export function asWindows(context: test.TestContext) {
+  asPlatform(context, 'win32');
 }
