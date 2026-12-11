@@ -7,6 +7,7 @@ import { ActionButton } from './ActionButton';
 import { requestBuyerFundingRefresh } from './buyer-funding-refresh';
 import { channelHoldings, channelsOverview } from './channel-rows';
 import { BUTTON_VARIANT } from './constants';
+import type { Tab } from './PaymentTabs';
 import { spendingBySource } from './SpendingLimits';
 import {
   statusBalanceDigits,
@@ -133,10 +134,10 @@ function BalanceCards({
 
 export function ChannelsSummary({
   channels,
-  onOpen,
+  onTab,
 }: {
   channels: Channels;
-  onOpen(): void;
+  onTab(tab: Tab): void;
 }) {
   return (
     <section className="ui-section" aria-label="Channels summary">
@@ -150,7 +151,7 @@ export function ChannelsSummary({
                 : 'Checking channels…'}
             </small>
           </span>
-          <Button onClick={onOpen}>View channels</Button>
+          <Button onClick={() => onTab('channels')}>View channels</Button>
         </div>
       </div>
     </section>

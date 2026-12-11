@@ -68,10 +68,7 @@ export function Payments(props: Props) {
               buyer={props.x402}
               notify={props.notify}
             />
-            <ChannelsSummary
-              channels={channels.list}
-              onOpen={() => setTab('channels')}
-            />
+            <ChannelsSummary channels={channels.list} onTab={setTab} />
             <section className="ui-section" aria-label="Payment methods">
               <div className="ui-section-title">
                 <h2>Payment methods</h2>

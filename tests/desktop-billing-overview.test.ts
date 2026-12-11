@@ -220,7 +220,7 @@ void test('Billing → Overview reads the channel list once, shared by the balan
   assert.equal(payments.match(/useChannels\(/g)?.length, 1);
   assert.match(payments, /<BillingBalance[^>]*channels=\{channels\.list\}/);
   assert.match(payments, /<ChannelsSummary[^>]*channels=\{channels\.list\}/);
-  assert.match(payments, /onOpen=\{\(\) => setTab\('channels'\)\}/);
+  assert.match(payments, /<ChannelsSummary[^>]*onTab=\{setTab\}/);
   assert.match(payments, /<BillingChannels[^>]*channels=\{channels\}/);
   const balance = await readFile(
     'apps/desktop/src/ui/BillingBalance.tsx',
