@@ -119,11 +119,11 @@ and writes a copy for each tool you connect, pointing that tool at it:
   this version connects again after a restart from its own key file. A key with
   no key file, such as a key created by an earlier version that was never
   connected, is refused until you create a new key. If the key file cannot be
-  saved when the key is created, the app shows the error once and status
-  refreshes do not retry the save; connecting a tool saves it again while the
-  app stays open. A restart before that leaves the key without a file, so it
-  cannot be connected. Connecting a tool also writes that tool's own file, which
-  works after a restart.
+  saved when the key is created, the app keeps a notice until the file is saved.
+  Status refreshes do not retry the save; connecting the key to a tool saves it
+  again while the app stays open. A restart before that leaves the key without a
+  file, so it cannot be connected. Connecting a tool also writes that tool's own
+  file, which works after a restart.
 - The renderer receives only file paths (settings, key file, backup and Codex
   profiles) and, for Claude Code, the exact `claude --settings "<file>"`
   command.
