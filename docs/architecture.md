@@ -85,6 +85,12 @@ unknown zone; chart and table days start at midnight in that zone, except the
 figures published only per complete UTC day. The cookie carries no identifier
 and is not stored by the server; the public privacy page lists it.
 
+The network works the same way through the `gyblos_network` cookie, set by the
+header selector. A link with a valid `?network=devnet` or `?network=mainnet`
+also sets it: `apps/explorer/middleware.ts` writes the cookie on the request and
+the response, and ignores any other value. It stays a `middleware.ts` file
+because OpenNext's Cloudflare build marks the Node `proxy.ts` as experimental.
+
 Deploying a Worker or publishing a site is a maintainer action; see
 [public-decisions.md](public-decisions.md).
 
