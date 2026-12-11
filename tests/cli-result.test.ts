@@ -259,8 +259,42 @@ void test('redaction stays linear on a long run of URL-shaped characters', () =>
   const started = Date.now();
   writeResult(
     { stdout: () => undefined },
-    successDocument('a.'.repeat(100_000)),
+    successDocument('a.'.repeat(100_000) + ':'),
   );
 
   assert.ok(Date.now() - started < 2_000);
+});
+
+void test('a URL object and a class instance are redacted like a plain string', () => {
+  class Connection {
+    readonly url = 'https://rpc.example/v2/SECRETKEY';
+  }
+  const { context, written } = capture();
+  writeResult(
+    context,
+    successDocument({
+      endpoint: new URL('https://user:SECRETKEY@rpc.example/v2/KEY'),
+      connection: new Connection(),
+      body: { toJSON: () => ({ href: 'https://rpc.example/v2/SECRETKEY' }) },
+    }),
+  );
+
+  const rendered = written[0] ?? '';
+  assert.ok(!rendered.includes('SECRETKEY'), rendered);
+  assert.ok(!rendered.includes('/v2/'), rendered);
+});
+
+void test('two endpoints that redact to the same origin both survive', () => {
+  const { context, written } = capture();
+  writeResult(
+    context,
+    successDocument({
+      'https://a.example/v2/K1': 1,
+      'https://a.example/v2/K2': 2,
+    }),
+  );
+
+  const data = JSON.parse(written[0] ?? '').data;
+  assert.deepEqual(Object.values(data).sort(), [1, 2]);
+  assert.equal(Object.keys(data).length, 2);
 });

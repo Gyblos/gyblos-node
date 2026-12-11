@@ -52,9 +52,11 @@ export function redactText(value: string): string {
   });
 }
 
-function isPlain(value: object): boolean {
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
+function uniqueKey(key: string, taken: Record<string, unknown>): string {
+  if (!(key in taken)) return key;
+  let suffix = 2;
+  while (`${key} (${suffix})` in taken) suffix += 1;
+  return `${key} (${suffix})`;
 }
 
 function harden(value: unknown, path: Set<object>): unknown {
@@ -65,11 +67,14 @@ function harden(value: unknown, path: Set<object>): unknown {
   if (path.has(value)) throw new TypeError('cyclic document');
   path.add(value);
   try {
+    const toJson: unknown = Reflect.get(value, 'toJSON');
+    if (typeof toJson === 'function') {
+      return harden(Reflect.apply(toJson, value, []), path);
+    }
     if (Array.isArray(value)) return value.map((item) => harden(item, path));
-    if (!isPlain(value)) return value;
     const redacted: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      redacted[redactText(key)] = harden(item, path);
+      redacted[uniqueKey(redactText(key), redacted)] = harden(item, path);
     }
     return redacted;
   } finally {
@@ -78,11 +83,7 @@ function harden(value: unknown, path: Set<object>): unknown {
 }
 
 export function successDocument(data: unknown = null): CliSuccess {
-  return {
-    ok: true,
-    version: CLI_RESULT_VERSION,
-    data: data === undefined ? null : data,
-  };
+  return { ok: true, version: CLI_RESULT_VERSION, data: data ?? null };
 }
 
 export function failureDocument(

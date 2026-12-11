@@ -343,14 +343,10 @@ export const NAME_ERRORS = {
 export const CLI_RESULT_VERSION = 1;
 
 export const CLI_FAILURE_CODES = {
-  USAGE: {
-    code: 'CLI_USAGE',
-    remediation: 'Run the command with --help to see the arguments it accepts.',
-  },
+  USAGE: { code: 'CLI_USAGE', remediation: 'Run the command with --help.' },
   CONFIG_MISSING: {
     code: 'CLI_CONFIG_MISSING',
-    remediation:
-      'Create the configuration first: run `gyblos seller init` or `gyblos buyer init`.',
+    remediation: 'Run `gyblos seller init` or `gyblos buyer init` first.',
   },
   CONFIG_INVALID: {
     code: 'CLI_CONFIG_INVALID',
@@ -358,13 +354,11 @@ export const CLI_FAILURE_CODES = {
   },
   PRIVATE_FILE_UNREADABLE: {
     code: 'CLI_PRIVATE_FILE_UNREADABLE',
-    remediation:
-      'Check that the home directory belongs to this account and is readable.',
+    remediation: 'Check that the home directory belongs to this account.',
   },
   ALREADY_RUNNING: {
     code: 'CLI_ALREADY_RUNNING',
-    remediation:
-      'Stop the other process using this home, then run the command again.',
+    remediation: 'Stop the other process using this home.',
   },
   SERVICE_UNSUPPORTED: {
     code: 'CLI_SERVICE_UNSUPPORTED',
@@ -372,8 +366,7 @@ export const CLI_FAILURE_CODES = {
   },
   REMOTE_FAILED: {
     code: 'CLI_REMOTE_FAILED',
-    remediation:
-      'Check the network and the configured endpoint, then run the command again.',
+    remediation: 'Check the network and the configured endpoint.',
   },
   CREDENTIALS_REJECTED: {
     code: 'CLI_CREDENTIALS_REJECTED',
@@ -381,13 +374,11 @@ export const CLI_FAILURE_CODES = {
   },
   INTERRUPTED: {
     code: 'CLI_INTERRUPTED',
-    remediation:
-      'The command was stopped with Ctrl-C. Run it again to finish the work.',
+    remediation: 'The command was stopped with Ctrl-C. Run it again.',
   },
   UNEXPECTED: {
     code: 'CLI_UNEXPECTED',
-    remediation:
-      'Report this with the command you ran; no settings were changed.',
+    remediation: 'Report this with the command you ran; nothing changed.',
   },
 } as const;
 export type CliFailureEntry =
