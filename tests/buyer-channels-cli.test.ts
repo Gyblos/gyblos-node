@@ -52,7 +52,10 @@ void test('gyblos buyer channels refuses unknown arguments with its usage', asyn
   const code = await channelsMain(['--seller', 'x'], text.deps);
   assert.equal(code, 1);
   assert.deepEqual(text.out, []);
-  assert.equal(text.err.join(''), 'Usage: gyblos buyer channels [--json]\n');
+  assert.equal(
+    text.err.join(''),
+    'Usage: gyblos buyer channels [--json]\n       gyblos buyer channels close <seller id prefix> [--yes]\n',
+  );
 });
 
 void test('gyblos buyer channels lists an open channel while the pool and channel locks are held, and after', async (t) => {

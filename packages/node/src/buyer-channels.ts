@@ -22,7 +22,13 @@ export interface BuyerChannelRow {
   depositAtomic: string;
   expiresAt: number;
   returnsAtomic: string | null;
+  withdrawDelaySeconds: number;
   legacy: boolean;
+}
+
+export interface BuyerChannelClose {
+  channelId: string;
+  settlement?: { chargedAtomic: string; refundedAtomic: string };
 }
 
 function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
@@ -82,6 +88,7 @@ export function buyerChannelRows(
         depositAtomic: entry.terms.depositAtomic,
         expiresAt: entry.terms.expiresAt,
         returnsAtomic: returns(entry, state),
+        withdrawDelaySeconds: entry.terms.withdrawDelaySeconds,
         legacy: entry.legacy,
       },
     ];

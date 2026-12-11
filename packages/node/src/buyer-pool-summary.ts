@@ -2,7 +2,9 @@ import type {
   BatchBuyerPool,
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import type { BuyerChannelClose } from './buyer-channels';
 import { bounded } from './buyer-operation';
 
 interface SummaryResult {
@@ -68,4 +70,40 @@ export async function summarizePool(
   return complete
     ? { chargedAtomic: String(charged), refundedAtomic: String(refunded) }
     : undefined;
+}
+
+export async function closeSeller(
+  ports: SummaryPorts,
+  nodeId: string,
+  signal: AbortSignal,
+): Promise<BuyerChannelClose> {
+  const pool = await ports.pool();
+  const entry = (await pool.list()).find(
+    (row) => row.terms.sellerNodeId === nodeId,
+  );
+  const channelId = entry?.stored?.snapshot.channelId ?? '';
+  if (!entry || channelId === '' || entry.stored?.notCreated)
+    return sessionFail(SESSION_CODES.INVALID);
+  if (entry.uncertain || entry.requestId !== null)
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  const peer = AbortSignal.any([
+    signal,
+    ports.lifetime,
+    AbortSignal.timeout(ports.operationMs),
+  ]);
+  let settled: SummaryResult | undefined;
+  try {
+    settled = await bounded(ports.host(entry).settle(peer), peer);
+  } catch {
+    signal.throwIfAborted();
+  }
+  if (!settled) return { channelId };
+  await pool.resolve(nodeId);
+  return {
+    channelId,
+    settlement: {
+      chargedAtomic: settled.chargedAtomic,
+      refundedAtomic: settled.refundedAtomic,
+    },
+  };
 }

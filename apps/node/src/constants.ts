@@ -29,6 +29,10 @@ export type ServiceCommand =
 // `seller rpc`'s subcommands (cli-rpc.ts); with none it shows the RPC in use.
 export const RPC_COMMANDS = { SET: 'set', RESET: 'reset' } as const;
 
+export const BUYER_CHANNELS_COMMANDS = { CLOSE: 'close' } as const;
+export const BUYER_CHANNEL_CLOSE_DOCS =
+  'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel';
+
 export const SELLER_PROMO = 'promo';
 export const SELLER_STATUS = 'status';
 export const SELLER_UPDATE = 'update';

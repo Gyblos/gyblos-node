@@ -199,6 +199,41 @@ amounts in atomic units (millionths of a USDC) and the end time in milliseconds.
 | `closed`    | Closed; the amount shown has returned to your wallet.                                                        |
 | `uncertain` | A paid request's outcome is not known yet; new requests wait until it is resolved. Its return is `unknown`.  |
 
+## Close a channel now [#close-channel]
+
+```sh
+gyblos buyer channels close <seller id prefix> [--yes]
+```
+
+Ends one payment channel now instead of waiting for it to expire. Give the start of the seller's NodeId as
+`gyblos buyer channels` shows it; a prefix that matches no channel, or more than one, is refused before anything
+happens. Run it with the buyer stopped: the command starts its own buyer to reach the seller, and refuses while
+the desktop app or `gyblos buyer start` uses the same buyer home.
+
+It prints what will happen, then closes the channel:
+
+> The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has 15 minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.
+
+The minutes follow the channel's `withdraw_delay_seconds`. When the seller settles, the command prints what was
+spent and what came back, already final on chain, and ends with a link to
+[Close a channel](/en/buyers/payment-channel-settings#close-a-channel), which explains the waiting window:
+
+```text
+Closed the channel with seller 1a2b3c4d.
+Spent: 0.000008 USDC (paid to the seller)
+Returned to the wallet: 0.999992 USDC (final on chain)
+Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel
+```
+
+If the seller doesn't answer, the command says so and closes that channel on chain itself, the way
+[`gyblos buyer withdraw`](#withdraw) does. It requests the close, prints how long the seller can still claim what
+was spent and exits with code 2. After that wait the buyer finishes the close by itself while it runs (the desktop
+app or `gyblos buyer start`) and the rest of the deposit comes back to your wallet.
+On mainnet it asks before it signs; `--yes` skips the question.
+
+A channel with an uncertain payment is never closed: run `gyblos buyer withdraw` to reconcile it first. A channel
+that is still opening is refused too, and a closed one only shows what returned to your wallet.
+
 ## Recover a deposit [#withdraw]
 
 ```sh

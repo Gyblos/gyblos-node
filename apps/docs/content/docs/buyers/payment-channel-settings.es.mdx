@@ -108,6 +108,31 @@ En la línea de comandos, ejecuta `gyblos buyer max-channels <1-16>` con el comp
 
 Mientras el comprador está corriendo, revisa cada minuto los canales vencidos. Si el vendedor ya cerró uno, el comprador registra el reembolso y ese depósito deja de contar para tu límite, sin que hagas nada. Si el vendedor todavía no lo cerró diez minutos después de vencer, el comprador lo cierra por su cuenta: pide el cierre, espera el periodo de gracia del canal (15 minutos por defecto) y recupera la parte no gastada, pagando las comisiones de red. Nunca toca un canal con una petición en curso o un pago incierto, y las peticiones a otros vendedores siguen funcionando mientras tanto.
 
+## Cerrar un canal [#close-a-channel]
+
+No tienes que esperar a que un canal venza. Ciérralo con
+[`gyblos buyer channels close <prefijo del id del vendedor>`](/es/buyers/command-line#close-channel), con el
+comprador detenido. La app de escritorio todavía no tiene un control para esto.
+
+Se le pide al vendedor que liquide ahora y tu reembolso llega de inmediato. Si el vendedor no responde, tu billetera cierra el canal en la cadena: el vendedor tiene 15 minutos para reclamar lo que ya gastaste y luego el resto vuelve a tu billetera. Esto requiere una pequeña comisión de red en SOL.
+
+- **Con el vendedor, es inmediato.** El vendedor liquida el canal en el momento: cobra lo que gastaste y el
+  depósito no gastado ya está en tu billetera cuando termina el comando.
+- **Si el vendedor no responde** (está desconectado, reiniciándose, inalcanzable por la red o se niega), tu
+  comprador fuerza el cierre en la cadena.
+- **Por qué hay una ventana de espera.** El contrato de pago no puede saber cuál es el último recibo que firmaste.
+  Por eso, tras un cierre forzado, el vendedor tiene el periodo de gracia del canal (15 minutos por defecto,
+  `withdraw_delay_seconds`) para presentarlo. Esto protege a los vendedores de un comprador que cierre con un
+  recibo anterior y menor.
+- **El vendedor solo puede reclamar lo que firmaste** por respuestas que recibiste, nunca más.
+- **El canal deja de usarse de inmediato.** Solo el reembolso espera a que termine la ventana; después el resto
+  vuelve a tu billetera automáticamente mientras el comprador está en marcha (la app de escritorio o
+  `gyblos buyer start`). Si el comprador no está en marcha en ese momento, termina en el primer minuto tras su
+  siguiente inicio.
+- **Requiere una pequeña comisión de red en SOL**, pagada desde tu billetera por las transacciones en la cadena.
+
+Nunca se cierra un canal con una petición en curso o un pago incierto.
+
 ## Relacionado
 
 - [App de escritorio](/es/buyers/desktop-app)
