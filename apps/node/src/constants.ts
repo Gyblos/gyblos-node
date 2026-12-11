@@ -11,6 +11,9 @@ export const EXIT = {
   buyerWalletShortfall: 3,
 } as const;
 
+export const SECONDS_PER_MINUTE = 60;
+export const ID_PREFIX_CHARS = 8;
+
 export const SERVICE_KINDS = {
   SYSTEMD_USER: 'systemd-user',
   LAUNCHD: 'launchd',
@@ -28,6 +31,16 @@ export type ServiceCommand =
 
 // `seller rpc`'s subcommands (cli-rpc.ts); with none it shows the RPC in use.
 export const RPC_COMMANDS = { SET: 'set', RESET: 'reset' } as const;
+
+export const BUYER_CHANNELS_COMMANDS = { CLOSE: 'close' } as const;
+export const BUYER_CHANNEL_CLOSE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'close',
+  phase: 'cleanup',
+  code: 'CHANNEL_CLOSE_BUYER_STOP_FAILED',
+} as const;
+export const BUYER_CHANNEL_CLOSE_DOCS =
+  'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel';
 
 export const SELLER_PROMO = 'promo';
 export const SELLER_STATUS = 'status';
@@ -347,7 +360,7 @@ export const SELLER_NAME = {
   aheadNoteSeconds: 3,
   secondsShownUpTo: 120,
   minutesShownUpTo: 120,
-  secondsPerMinute: 60,
+  secondsPerMinute: SECONDS_PER_MINUTE,
   msPerSecond: 1000,
   garbled: /[?\ufffd]/,
   quoteMarks: /[\u2018\u201b\u2032`\u00b4]/,

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { chatModelFamily } from '@gyblos/desktop/model-mark';
 import {
   CATALOG_STATE,
   emptyCatalog,
@@ -308,7 +309,7 @@ void test('announced model presentation reuses zero-price controls with explicit
   assert.equal(models[0]?.input, 0);
   assert.equal(models[0]?.output, 0);
   assert.equal(models[0]?.name, 'qwen3:0.6b');
-  assert.equal(models[0]?.image.src, './assets/models/qwen-color.svg');
+  assert.equal(models[0] && chatModelFamily(models[0]), 'qwen');
   assert.equal(
     announcedModels(snapshot, snapshot.models[0]?.expiresAt ?? 0).length,
     0,
@@ -325,7 +326,7 @@ void test('model artwork does not attribute an unrelated name to a known lab', a
     new AbortController().signal,
   );
   const models = announcedModels(snapshot, DISCOVERY_NOW);
-  assert.equal(models[0]?.image.src, './assets/brand/gyblos-icon.png');
+  assert.equal(models[0] && chatModelFamily(models[0]), null);
 });
 
 void test('desktop catalog bounds distinct variants and leaves out a paid output in another asset even when input is zero', async () => {

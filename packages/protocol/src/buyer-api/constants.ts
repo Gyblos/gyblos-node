@@ -37,6 +37,7 @@ export const BUYER_SIDECAR = {
   SET_WHEN_EXHAUSTED: 'set-when-exhausted',
   CHANNEL_SETTINGS: 'channel-settings',
   SET_CHANNELS: 'set-channels',
+  SET_MAX_CHANNELS: 'set-max-channels',
   SET_PAYER: 'set-payer',
   SET_PROMO: 'set-promo',
   PROMO_STATUS: 'promo-status',
@@ -51,6 +52,8 @@ export const BUYER_SIDECAR = {
   STOP: 'buyer-stop',
   RECOVER: 'recover',
   RECOVERED: 'buyer-recovered',
+  CLOSE_CHANNEL: 'close-channel',
+  CHANNEL_CLOSED: 'buyer-channel-closed',
   NETWORK_ENVIRONMENT: 'GYBLOS_BUYER_NETWORK',
 } as const;
 export const BUYER_SIDECAR_EXIT = {

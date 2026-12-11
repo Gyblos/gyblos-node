@@ -5,9 +5,10 @@ import { RESPONSE_METRICS } from '../constants';
 import { useCatalogFilters } from './catalog-filters';
 import { CatalogSellerDialog } from './CatalogSellerDialog';
 import { ChoiceMenu } from './Management';
+import { chatModelFamily } from './model-mark';
 import { groupPrice, usdPerMtok } from './model-price';
 import type { CatalogModel, ModelOption } from './model-types';
-import { ModelImage } from './ModelImage';
+import { ModelMark } from './ModelMark';
 import { MotionPresence } from './Motion';
 import type { NetworkSellerMenu } from './NetworkSellerMenu';
 import { List } from './UI';
@@ -44,7 +45,7 @@ function CatalogRows({
               aria-haspopup="dialog"
               onClick={() => open(model)}
             >
-              <ModelImage name={model} artwork={first.image} />
+              <ModelMark family={chatModelFamily(first)} name={model} />
               <span className="preview-model-copy">
                 <strong>
                   {model}

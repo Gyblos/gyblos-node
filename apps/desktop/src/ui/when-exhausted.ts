@@ -18,19 +18,19 @@ export const WHEN_EXHAUSTED_OPTIONS = [
     value: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
     title: 'Continue with the same seller',
     description:
-      'A new channel with the same seller opens when this one runs out, up to the continue limit.',
+      'When a channel runs out, a new one opens with the same seller, as long as open deposits stay within the continue limit.',
   },
   {
     value: CHANNEL_WHEN_EXHAUSTED.ASK,
     title: 'Ask me',
     description:
-      'A paid request that needs a new channel stops and asks first.',
+      'Replacing a channel that ran out or ended asks first. A new seller still opens on its own.',
   },
   {
     value: CHANNEL_WHEN_EXHAUSTED.STOP,
-    title: 'Stop: only use my current channel',
+    title: 'Stop: only use my open channels',
     description:
-      'When this channel runs out, requests stop until you change this.',
+      'No new channels open. Requests use the channels open now and stop when they run out.',
   },
 ] as const satisfies readonly {
   value: ChannelWhenExhausted;
@@ -106,9 +106,9 @@ export const EXHAUSTED_COPY = {
     seller +
     '.',
   continueLimit: (limitAtomic: string, seller: string) =>
-    'Continue limit reached: ' +
+    'Continue limit reached: your open channels already hold ' +
     usdcDigits(limitAtomic) +
-    ' USDC for new channels with ' +
+    ' USDC, so no new channel opens with ' +
     seller +
     '.',
   askReplacement: (seller: string, depositAtomic: string) =>
@@ -124,7 +124,7 @@ export const EXHAUSTED_COPY = {
     fundingAmount(depositAtomic) +
     '?',
   stopChannel:
-    'Stopped: only your current channel is used. When it runs out, requests stop instead of opening a new channel.',
+    'Stop is on: no new channels open. Requests use only your open channels and stop when they run out.',
   sameSeller: 'the same seller',
 } as const;
 

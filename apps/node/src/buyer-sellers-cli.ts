@@ -9,7 +9,7 @@ import {
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 
-const ID_PREFIX_CHARS = 8;
+import { ID_PREFIX_CHARS } from './constants';
 
 interface SellerRow {
   nodeId: string;

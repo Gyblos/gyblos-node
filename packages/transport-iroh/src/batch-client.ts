@@ -29,6 +29,7 @@ import { readBatchBlocks } from './batch-block-client';
 import type { BlockStage } from './batch-block-io';
 import { recoverBlockStream } from './batch-block-resume-client';
 import type { BatchBlockClient } from './batch-block-types';
+import { deadlineMs } from './batch-client-deadline';
 import type {
   BatchClientOptions,
   BatchConnection,
@@ -274,19 +275,13 @@ async function runOperation<T, Remote extends BatchDestination>(
     state.active = false;
   }
 }
-function deadlineMs(options: BatchClientOptions, method: string) {
-  if (method === BATCH_METHODS.EXECUTE)
-    return options.requestMs ?? TRANSPORT_TIMEOUTS.requestMs;
-  if (method === BATCH_METHODS.OPEN)
-    return options.openMs ?? BATCH_SESSION_DEFAULTS.openMs;
-  return options.operationMs ?? BATCH_SESSION_DEFAULTS.operationMs;
-}
 function exchange<Remote extends BatchDestination>(
   state: Context<Remote>,
   value: unknown,
   external?: AbortSignal,
   onDelta: (text: string) => Promise<void> = async () => {},
   blocks?: BatchBlockClient,
+  deadline?: number,
 ) {
   return runOperation(
     state,
@@ -317,7 +312,7 @@ function exchange<Remote extends BatchDestination>(
             ),
           );
         },
-        deadlineMs(state.options, request.method),
+        deadline ?? deadlineMs(state.options, request.method),
         () => drop(state),
         source,
       );
@@ -381,7 +376,8 @@ export function createBatchChannelClient<Remote extends BatchDestination>(
       signal?: AbortSignal,
       onDelta?: (text: string) => Promise<void>,
       blocks?: BatchBlockClient,
-    ) => exchange(state, value, signal, onDelta, blocks),
+      deadline?: number,
+    ) => exchange(state, value, signal, onDelta, blocks, deadline),
     // Lets the seller admit another connection from this buyer (one data connection per peer); the
     // next exchange reconnects. Refused while an operation is in flight: the buyer channel releases
     // only between operations, which its exclusive() serializes.

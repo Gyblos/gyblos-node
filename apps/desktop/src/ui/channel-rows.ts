@@ -1,0 +1,204 @@
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+
+import type { ChannelSettings } from '../channel-settings';
+import type { DesktopChannel } from '../channels-model';
+import { usdcDigits } from '../funding/model';
+import { DESKTOP_RECOVERY } from '../recovery/constants';
+import { TONE, type Tone } from './status-tone';
+import { WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
+
+export const CHANNEL_VIEW = {
+  ...BUYER_CHANNEL_STATES,
+  NEEDS_SOL: 'needs-sol',
+  CLOSING: 'closing',
+  NO_ANSWER: 'no-answer',
+} as const;
+export type ChannelView = (typeof CHANNEL_VIEW)[keyof typeof CHANNEL_VIEW];
+export const CHANNEL_ROWS = {
+  secondMs: 1000,
+  minuteMs: 60_000,
+  hourMinutes: 60,
+  returnedVisibleMs: 86_400_000,
+  pollMs: 10_000,
+  hexRadix: 16,
+  hexDigits: 2,
+} as const;
+export type ChannelOverlay = {
+  closing: ReadonlySet<string>;
+  noAnswer: ReadonlyMap<string, number>;
+};
+
+const channelClosable = ({ state }: Pick<DesktopChannel, 'state'>) =>
+  state === BUYER_CHANNEL_STATES.OPEN ||
+  state === BUYER_CHANNEL_STATES.EXPIRING;
+
+export const channelNeedsAction = (view: ChannelView) =>
+  view === CHANNEL_VIEW.NEEDS_SOL ||
+  view === CHANNEL_VIEW.OPEN ||
+  view === CHANNEL_VIEW.EXPIRING;
+
+export const channelFeeLamports = (
+  row: Pick<DesktopChannel, 'withdrawRequested'>,
+) =>
+  String(
+    (row.withdrawRequested
+      ? DESKTOP_RECOVERY.CLOSE_TRANSACTIONS - 1
+      : DESKTOP_RECOVERY.CLOSE_TRANSACTIONS) *
+      DESKTOP_RECOVERY.LAMPORTS_PER_SIGNATURE,
+  );
+
+export function channelView(
+  row: DesktopChannel,
+  overlay: ChannelOverlay,
+  solLamports: string | null,
+): ChannelView {
+  if (row.state === BUYER_CHANNEL_STATES.CLOSED) return row.state;
+  if (overlay.closing.has(row.channelId) && channelClosable(row))
+    return CHANNEL_VIEW.CLOSING;
+  if (
+    row.state === BUYER_CHANNEL_STATES.RETURNING &&
+    solLamports !== null &&
+    BigInt(solLamports) < BigInt(channelFeeLamports(row))
+  )
+    return CHANNEL_VIEW.NEEDS_SOL;
+  if (overlay.noAnswer.has(row.channelId)) return CHANNEL_VIEW.NO_ANSWER;
+  return row.state;
+}
+
+export const channelReturnsAtomic = (row: DesktopChannel) =>
+  row.returnsAtomic ??
+  String(BigInt(row.depositAtomic) - BigInt(row.usedAtomic));
+
+const BUSY = new Set<ChannelView>([
+  CHANNEL_VIEW.OPENING,
+  CHANNEL_VIEW.RETURNING,
+  CHANNEL_VIEW.UNCERTAIN,
+  CHANNEL_VIEW.CLOSING,
+  CHANNEL_VIEW.NO_ANSWER,
+]);
+
+function tagText(view: ChannelView, returns: string, minutes: number) {
+  const usdc = usdcDigits(returns) + ' USDC';
+  return {
+    [CHANNEL_VIEW.OPENING]: 'Opening',
+    [CHANNEL_VIEW.OPEN]: 'Open',
+    [CHANNEL_VIEW.EXPIRING]: 'Ends soon',
+    [CHANNEL_VIEW.EXPIRED]: 'Returns ' + usdc + ' soon',
+    [CHANNEL_VIEW.RETURNING]: 'Returning ' + usdc,
+    [CHANNEL_VIEW.CLOSED]:
+      BigInt(returns) > 0n ? 'Returned ' + usdc : 'Closed · all used',
+    [CHANNEL_VIEW.UNCERTAIN]: 'Checking last payment',
+    [CHANNEL_VIEW.NEEDS_SOL]: 'Needs SOL to return ' + usdc,
+    [CHANNEL_VIEW.CLOSING]: 'Closing…',
+    [CHANNEL_VIEW.NO_ANSWER]:
+      'No answer · ' + usdc + ' back in about ' + minutes + ' min',
+  }[view];
+}
+
+const TONES: Record<ChannelView, Tone> = {
+  [CHANNEL_VIEW.OPENING]: TONE.INFO,
+  [CHANNEL_VIEW.OPEN]: TONE.SUCCESS,
+  [CHANNEL_VIEW.EXPIRING]: TONE.WARNING,
+  [CHANNEL_VIEW.EXPIRED]: TONE.NEUTRAL,
+  [CHANNEL_VIEW.RETURNING]: TONE.INFO,
+  [CHANNEL_VIEW.CLOSED]: TONE.NEUTRAL,
+  [CHANNEL_VIEW.UNCERTAIN]: TONE.WARNING,
+  [CHANNEL_VIEW.NEEDS_SOL]: TONE.WARNING,
+  [CHANNEL_VIEW.CLOSING]: TONE.INFO,
+  [CHANNEL_VIEW.NO_ANSWER]: TONE.INFO,
+};
+
+export function channelTag(
+  row: DesktopChannel,
+  view: ChannelView,
+  minutes: number,
+) {
+  const returns = channelReturnsAtomic(row);
+  return {
+    tone: TONES[view],
+    text: tagText(view, returns, minutes),
+    busy: BUSY.has(view),
+  };
+}
+
+function span(minutes: number) {
+  return minutes >= CHANNEL_ROWS.hourMinutes
+    ? Math.floor(minutes / CHANNEL_ROWS.hourMinutes) + ' h'
+    : minutes + ' min';
+}
+
+const closedAt = (row: DesktopChannel) => row.closedAt ?? row.expiresAt;
+
+export function channelEnds(row: DesktopChannel, now: number) {
+  const ahead = Math.ceil((row.expiresAt - now) / CHANNEL_ROWS.minuteMs);
+  const ago = Math.floor((now - row.expiresAt) / CHANNEL_ROWS.minuteMs);
+  if (row.state === BUYER_CHANNEL_STATES.CLOSED) {
+    const closed = Math.floor((now - closedAt(row)) / CHANNEL_ROWS.minuteMs);
+    return closed > 0 ? 'Closed ' + span(closed) + ' ago' : 'Closed just now';
+  }
+  return ahead > 0 ? 'in ' + span(ahead) : 'Ended ' + span(ago) + ' ago';
+}
+
+export const visibleChannels = (rows: readonly DesktopChannel[], now: number) =>
+  rows.filter(
+    (row) =>
+      row.state !== BUYER_CHANNEL_STATES.CLOSED ||
+      now - closedAt(row) <= CHANNEL_ROWS.returnedVisibleMs,
+  );
+
+const liveChannels = (rows: readonly DesktopChannel[]) =>
+  rows.filter((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
+
+export function channelSummary(rows: readonly DesktopChannel[], max: number) {
+  const live = liveChannels(rows);
+  if (!live.length) return 'No open channels · up to ' + max + ' at once';
+  const held = live.reduce(
+    (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
+    0n,
+  );
+  return (
+    live.length +
+    ' of ' +
+    max +
+    ' channels in use · ' +
+    usdcDigits(String(held)) +
+    ' USDC held for sellers'
+  );
+}
+
+export async function sellerFingerprintHex(nodeId: string) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(nodeId),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(CHANNEL_ROWS.hexRadix).padStart(CHANNEL_ROWS.hexDigits, '0'),
+  ).join('');
+}
+
+export function channelModels({ models }: Pick<DesktopChannel, 'models'>) {
+  const [latest] = models;
+  if (latest === undefined) return null;
+  return {
+    latest,
+    more: models.length > 1 ? '+' + (models.length - 1) : '',
+    names: models.join(', '),
+  };
+}
+
+export function channelSettingsSummary(settings: ChannelSettings | undefined) {
+  const title = WHEN_EXHAUSTED_OPTIONS.find(
+    (option) => option.value === settings?.whenExhausted,
+  )?.title;
+  if (!settings || !title) return undefined;
+  const parts = ['Up to ' + settings.maxChannels + ' at once', title];
+  if (
+    settings.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
+    settings.continueBudgetAtomic
+  )
+    parts.push(
+      usdcDigits(settings.continueBudgetAtomic) + ' USDC continue limit',
+    );
+  return [...parts, 'Managed in Settings'].join(' · ');
+}

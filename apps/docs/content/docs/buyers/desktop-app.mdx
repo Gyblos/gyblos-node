@@ -177,6 +177,33 @@ address: other tokens or networks can't be recovered. Mainnet has no faucet.
 
 Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned. Keep only what you need in a mainnet wallet.
 
+### Channels [#channels]
+
+**Billing → Channels** lists every payment channel your buyer holds, one per seller: the seller (its id
+opens the seller's page in the Explorer), the model your paid requests used on it (the latest, with **+N**
+when you used more; hover to see them all), what you used of the deposit, when the
+channel ends, and its state: **Opening**, **Open**, **Ends soon**, **Returns … soon**, **Returning …**,
+**Returned …** or **Closed · all used**, and **Checking last payment** while the buyer confirms an uncertain
+payment with that seller. States still in progress show a small spinner. The line above the table counts
+the channels in use against **Most channels open at once** and what they hold for sellers. Returned
+channels stay listed for 24 hours after they close; **See all channels in the Explorer** opens your wallet's
+page with the full history. Explorer links open the Explorer's default network.
+
+Choose **Close** on an open channel to settle it now: the dialog shows what you spent and what comes back,
+and **Close channel** asks the seller to settle. When it does, the app says
+**Channel closed · … USDC back to your wallet**. If the seller doesn't answer, your wallet closes the channel
+on chain and the rest of your deposit comes back after the channel's grace period, shown as
+**No answer · … back in about 15 min**. See
+[Close a channel](/en/buyers/payment-channel-settings#close-a-channel).
+
+Returning a deposit needs a little SOL for the network fee. When your wallet has less than that, the
+channel shows **Needs SOL to return …** and **Recover**: add SOL with **Add SOL**, or choose **Try again** to
+retry sooner. Without you doing anything, the buyer retries on its own once SOL arrives.
+
+When a close can't start, the app says why: a request is still in flight with that seller, the channel has
+an uncertain payment, it's still opening, it's no longer open, or the buyer isn't running. Nothing is closed
+in those cases; try again once the reason clears.
+
 ### Recover a deposit from a seller that's gone [#recover-deposit]
 
 If a seller stops answering while its channel still holds part of your deposit, **Billing →
@@ -306,6 +333,7 @@ wallet that holds funds while it is active.
 
 ## Get help [#help]
 
-See [Troubleshooting](/en/help/troubleshooting#buyer-and-desktop), or write in the
+To report a bug, choose the GitHub icon in the status bar: it opens a new bug report with your app version
+filled in. See [Troubleshooting](/en/help/troubleshooting#buyer-and-desktop), or write in the
 [Gyblos Telegram](https://t.me/gyblos). The group is public: don't post keys, passwords or conversations
 you want to keep private.

@@ -270,6 +270,8 @@ const PREVIEW_KIT_HELPERS = [
   'market',
 ] as const;
 
+const PREVIEW_ONLY_VIEWS = ['PreviewKit', 'BillingChannels'] as const;
+
 export function reviewBrand(desktop: string): Plugin {
   return {
     name: 'desktop-brand-review',
@@ -285,16 +287,23 @@ export function reviewBrand(desktop: string): Plugin {
           from === `${moduleId(desktop)}/src/desktop-app.tsx`)
       )
         return `${desktop}/src/ui/PreviewKit.tsx`;
+      if (
+        source === './BillingChannels' &&
+        from === `${moduleId(desktop)}/src/ui/Payments.tsx`
+      )
+        return `${desktop}/src/ui/BillingChannels.tsx`;
       const helper = PREVIEW_KIT_HELPERS.find((name) => source === `./${name}`);
       if (helper && from === kit)
         return fileURLToPath(new URL(`./${helper}.ts`, import.meta.url));
       return null;
     },
     load(id) {
-      if (moduleId(id) !== `${moduleId(desktop)}/src/ui/PreviewKit.tsx`)
-        return null;
+      const view = PREVIEW_ONLY_VIEWS.find(
+        (name) => moduleId(id) === `${moduleId(desktop)}/src/ui/${name}.tsx`,
+      );
+      if (!view) return null;
       return readFileSync(
-        new URL('./views/PreviewKit.tsx.preview', import.meta.url),
+        new URL(`./views/${view}.tsx.preview`, import.meta.url),
         'utf8',
       );
     },

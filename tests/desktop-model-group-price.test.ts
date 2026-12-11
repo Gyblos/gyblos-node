@@ -7,7 +7,6 @@ void test('mixed offer groups disclose paid sellers regardless of announcement o
   const free = {
     id: 'a',
     name: 'Model',
-    image: { src: '' },
     free: true,
     input: 0,
     output: 0,

@@ -65,11 +65,12 @@ void test('revisiting a route preserves chronological visits instead of discardi
   const chat = navigate(payments, UI_VIEW.CHAT);
   assert.equal(back(chat).current, UI_VIEW.PAYMENTS);
 });
-void test('billing keeps overview, history and limits; usage is its own screen', () => {
+void test('billing keeps overview, channels, history and limits; usage is its own screen', () => {
   assert.deepEqual(
     BILLING_TABS.map((tab) => [tab.id, tab.label]),
     [
       ['overview', 'Overview'],
+      ['channels', 'Channels'],
       ['history', 'History'],
       ['limits', 'Limits'],
     ],

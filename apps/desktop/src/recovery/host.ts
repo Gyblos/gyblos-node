@@ -4,9 +4,13 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { buyerSolBalance, localFundingRole } from '@gyblos/node/buyer-funding';
 import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import type {
+  BuyerApiPolicy,
+  ChannelCloseReply,
+} from '@gyblos/protocol/buyer-api';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import { registerDesktopChannels } from '../channels/host';
 import { RESPONSE_METRICS } from '../constants';
 import { desktopDiagnostics } from '../desktop-diagnostics';
 import { x402Explorer } from '../x402-model';
@@ -23,6 +27,7 @@ import { recoveryHandlers } from './handlers';
 import { recoveryIntentStore } from './intents';
 import { recoveryRows } from './rows';
 import { recoveryRunner } from './runner';
+import { channelWithdraws } from './withdraw';
 
 interface RecoveryOptions {
   window: BrowserWindow;
@@ -33,6 +38,10 @@ interface RecoveryOptions {
   policy(): BuyerApiPolicy | null;
   listed(): Promise<ReadonlySet<string> | null>;
   step(channelId: string, payer: string): Promise<unknown>;
+  close(
+    nodeId: string,
+    late: (reply: ChannelCloseReply) => void,
+  ): Promise<ChannelCloseReply | null>;
 }
 type Report = (phase: RecoveryPhase, code: RecoveryCode) => void;
 function retryAt() {
@@ -134,6 +143,11 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
     liveChannels(environment),
   );
   const scheduled = recoverySchedule(options, intents, report);
+  const withdraws = channelWithdraws({
+    intents,
+    schedule: scheduled.schedule,
+    now: Date.now,
+  });
   const handlers = recoveryHandlers({
     accepts: (event) =>
       !window.isDestroyed() &&
@@ -156,12 +170,23 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
   ipcMain.handle(DESKTOP_RECOVERY.OPEN_CHANNEL, (event, ...args: unknown[]) =>
     handlers.openTransaction(event, args),
   );
+  const closeChannels = registerDesktopChannels({
+    window,
+    environment,
+    sink: options.sink,
+    policy: options.policy,
+    close: options.close,
+    withdraw: withdraws.withdraw,
+    retry: withdraws.retry,
+    requested: withdraws.requested,
+  });
   void Promise.all([intents.read(), liveChannels(environment)]).then(
     ([held, live]) => scheduled.runner.resume(held, live),
     () => report(RECOVERY_PHASES.STEP, RECOVERY_CODES.STATE_FAILED),
   );
   return () => {
     scheduled.close();
+    closeChannels();
     for (const channel of CHANNELS) ipcMain.removeHandler(channel);
   };
 }

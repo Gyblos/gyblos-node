@@ -2,7 +2,9 @@ import type {
   BatchBuyerPool,
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import type { BuyerChannelClose } from './buyer-channels';
 import { bounded } from './buyer-operation';
 
 interface SummaryResult {
@@ -10,7 +12,10 @@ interface SummaryResult {
   refundedAtomic: string;
 }
 interface SummaryHost {
-  settle(signal: AbortSignal): Promise<SummaryResult | undefined>;
+  settle(
+    signal: AbortSignal,
+    closeMs?: number,
+  ): Promise<SummaryResult | undefined>;
   reconcile(signal: AbortSignal): Promise<SummaryResult | undefined>;
 }
 interface SummaryPorts {
@@ -19,6 +24,7 @@ interface SummaryPorts {
   host(entry: BatchPoolEntry): SummaryHost;
   lifetime: AbortSignal;
   operationMs: number;
+  closeMs: number;
 }
 
 export async function summarizePool(
@@ -68,4 +74,45 @@ export async function summarizePool(
   return complete
     ? { chargedAtomic: String(charged), refundedAtomic: String(refunded) }
     : undefined;
+}
+
+export async function closeSeller(
+  ports: SummaryPorts,
+  nodeId: string,
+  signal: AbortSignal,
+): Promise<BuyerChannelClose> {
+  const pool = await ports.pool();
+  const entry = (await pool.list()).find(
+    (row) => row.terms.sellerNodeId === nodeId,
+  );
+  const channelId = entry?.stored?.snapshot.channelId ?? '';
+  if (!entry || channelId === '' || entry.stored?.notCreated)
+    return sessionFail(SESSION_CODES.INVALID);
+  if (entry.stored?.openingPending)
+    return sessionFail(SESSION_CODES.OPENING_PENDING);
+  if (entry.uncertain || entry.requestId !== null || entry.stored?.pending)
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  const peer = AbortSignal.any([
+    signal,
+    ports.lifetime,
+    AbortSignal.timeout(ports.closeMs + ports.operationMs),
+  ]);
+  let settled: SummaryResult | undefined;
+  try {
+    settled = await bounded(
+      ports.host(entry).settle(peer, ports.closeMs),
+      peer,
+    );
+  } catch {
+    signal.throwIfAborted();
+  }
+  if (!settled) return { channelId };
+  await pool.resolve(nodeId);
+  return {
+    channelId,
+    settlement: {
+      chargedAtomic: settled.chargedAtomic,
+      refundedAtomic: settled.refundedAtomic,
+    },
+  };
 }

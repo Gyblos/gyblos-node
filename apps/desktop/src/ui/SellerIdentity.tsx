@@ -1,5 +1,6 @@
+import { chatModelFamily } from './model-mark';
 import type { CatalogModel } from './model-types';
-import { ModelImage } from './ModelImage';
+import { ModelMark } from './ModelMark';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 
@@ -29,7 +30,7 @@ export function SellerIdentity({
         )}
       </div>
       <div className="paid-model-summary">
-        <ModelImage name={model.name} artwork={model.image} />
+        <ModelMark family={chatModelFamily(model)} name={model.name} />
         <div>
           <strong>{model.name}</strong>
           <p className="ui-help-text">{model.family}</p>
