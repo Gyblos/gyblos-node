@@ -879,8 +879,10 @@ starts the seller through the removed `gyblos start` command or the retired
 pre-`bin.ts` checkout entry is flagged by `gyblos seller status`, and
 `gyblos seller service restart` refuses it, or a definition it cannot read, with
 `SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
-`--memory` and `--cpu`). `npx gyblos` runs commands, but the service refuses to
-run from a temporary cache (npx, pnpm dlx, bunx).
+`--memory` and `--cpu`). A checkout service left on the retired entry cannot
+start from the missing file: launchd keeps retrying it and systemd stops
+restarting it after its start limit. `npx gyblos` runs commands, but the service
+refuses to run from a temporary cache (npx, pnpm dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`
 archives of the same version.

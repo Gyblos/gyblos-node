@@ -36,7 +36,9 @@ con `SERVICE_OUTDATED` (su servicio todavía arranca el vendedor con una entrada
 `apps/node/src/main.ts` — o no se puede leer su definición), reinstálalo con
 `gyblos seller service uninstall` y luego `gyblos seller service install`, repitiendo cualquier `--memory` o
 `--cpu` con que lo instalaste
-([Actualiza el vendedor](/es/sellers/operate#actualiza-la-imagen-beta)).
+([Actualiza el vendedor](/es/sellers/operate#actualiza-la-imagen-beta)). Hasta reinstalarlo, el servicio no
+atiende; el gestor de servicios puede seguir intentando arrancar la entrada que ya no existe o dejarlo como
+fallido.
 
 Si `exec` dice que el servicio está detenido o reiniciándose, ejecuta doctor:
 
