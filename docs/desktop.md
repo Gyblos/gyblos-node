@@ -71,6 +71,14 @@ row sends `desktop:channels-retry`, which runs that withdraw now unless the
 recovery intent is waiting for its ready time; it keeps the intent's signature
 and request. Explorer links open the Explorer's default network.
 
+**Billing → Overview** reads the same list (one `useChannels` poll in
+`Payments.tsx`, shared with the Channels tab). **In open channels** and the
+**Open channels** row sum deposit minus used over every channel that is not
+closed (`channelHoldings` in `channel-rows.ts`). **Available** is the wallet's
+USDC balance as the status bar shows it, without subtracting that sum: a channel
+deposit has already left the wallet. Until the first list arrives both read
+"Checking channels…".
+
 ## Run locally
 
 ### Prerequisites
