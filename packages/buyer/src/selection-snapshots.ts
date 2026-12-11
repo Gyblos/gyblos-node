@@ -25,7 +25,7 @@ import {
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
-import { settledValues } from './selection-settled';
+import { closedInTime, settledValues } from './selection-settled';
 import type { LocalSellerStats } from './selection-stats';
 import {
   sellerFailureCode as failureCode,
@@ -305,11 +305,7 @@ async function snapshotBatch(
         }
         const failed = failureReporter(dependencies, seller, signal);
         try {
-          if (
-            pinned &&
-            (await dependencies.snapshots?.settled(seller.nodeId, deadline)) ===
-              false
-          )
+          if (pinned && !(await closedInTime(dependencies, seller, deadline)))
             return undefined;
           const remembered = await beforeSnapshot(
             seller,
