@@ -13,7 +13,7 @@ import fs, {
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 
 import { CHALLENGE_SET } from '@gyblos/model-verifier/challenge-set';
 import {
@@ -26,15 +26,20 @@ import {
   DIAGNOSTIC_CAUSES,
   DIAGNOSTIC_OUTCOMES,
 } from '@gyblos/runtime/constants';
+import { restrictTree } from '@gyblos/runtime/windows-acl';
 
-import { referenceGenerate } from './support/verifier-reference';
+import {
+  withVerifier,
+  writeScreenFixtures,
+} from './support/verifier-publication';
 
 const scoredAnswer = 'first scored';
 const seller = `export function parseSellerTarget(value) { return value; }
-export async function openSeller() {
+export async function openSeller(_endpoint, _target, modelId) {
+  if(modelId==="qwen3-0.6b") return {selection:{modelId,variant:null,quantization:"Q4_K_M"},async ask(){return "cat";},async close(){}};
   let answers = 0;
   return { selection: { modelId: 'qwen3-1.7b', variant: null, quantization: null },
-    async ask() { return answers++ === 0 ? ${JSON.stringify(scoredAnswer)} : ''; }, async close() {} };
+    async ask() { return answers++ === 0 ? ${JSON.stringify(scoredAnswer)} : ''; }, async close() {if(_target.failCleanup) throw Error('PRIVATE-CLEANUP');} };
 }`;
 const endpoint =
   'export async function bindEndpoint() { return { async close() {} }; }';
@@ -61,75 +66,6 @@ const hooks = registerHooks({
   },
 });
 const { main } = await import('@gyblos/model-verifier/main');
-
-async function withVerifier(
-  t: TestContext,
-  run: (
-    parent: string,
-    verify: (out: string) => Promise<number>,
-    stderr: (fromLast?: number) => readonly unknown[] | undefined,
-    fetchCalls: () => number,
-  ) => Promise<void>,
-) {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-verifier-publication-'));
-  const previousHome = process.env.GYBLOS_HOME;
-  process.env.GYBLOS_HOME = home;
-  const requests = t.mock.method(
-    globalThis,
-    'fetch',
-    (input: Parameters<typeof fetch>[0]) =>
-      Promise.resolve(
-        String(input).endsWith('/api/generate')
-          ? Response.json(
-              referenceGenerate(
-                Array.from(
-                  { length: CHALLENGE_SET.rule.topLogprobs },
-                  (_, index) => ({
-                    token: index === 0 ? ' scored' : ` token${index}`,
-                    logprob: -0.1,
-                  }),
-                ),
-              ),
-            )
-          : Response.json({
-              models: [{ name: 'qwen3:1.7b', digest: 'cd'.repeat(32) }],
-            }),
-      ),
-  );
-  t.mock.method(console, 'log', () => {});
-  const stderr = t.mock.method(console, 'error', () => {});
-  try {
-    const input = join(home, 'seller.json');
-    await writeFile(
-      input,
-      JSON.stringify({
-        owner: '2nc4a8RxZMdWMMyBxAeKcT22HpAs5c3zgSTXnvYZ2L9S',
-        nodeId: 'ab'.repeat(32),
-        relayUrl: null,
-        directAddresses: ['127.0.0.1:4433'],
-      }),
-    );
-    await run(
-      join(home, 'results'),
-      (out) =>
-        main([
-          'verify',
-          '--seller',
-          input,
-          '--model',
-          'qwen3-1.7b',
-          '--out',
-          out,
-        ]),
-      (fromLast = 1) => stderr.mock.calls.at(-fromLast)?.arguments,
-      () => requests.mock.calls.length,
-    );
-  } finally {
-    if (previousHome === undefined) delete process.env.GYBLOS_HOME;
-    else process.env.GYBLOS_HOME = previousHome;
-    await rm(home, { recursive: true, force: true });
-  }
-}
 
 test.after(() => hooks.deregister());
 
@@ -397,3 +333,54 @@ void test(
     });
   },
 );
+
+void test('screen reads private reference panels and returns an unsigned compatibility signal via the CLI', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-screen-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  if (process.platform === 'win32') await restrictTree(home);
+  const log = t.mock.method(console, 'log', () => {});
+  const sellerFile = join(home, 'seller.json');
+  await writeFile(sellerFile, '{}');
+  const options = ['screen', '--seller', sellerFile, '--model', 'qwen3-0.6b'];
+  const { files, panelFile } = await writeScreenFixtures(home);
+  options.push(...files.flatMap((path) => ['--profile', path]));
+  assert.equal(await main(options), 0);
+  const result: unknown = JSON.parse(String(log.mock.calls[0]?.arguments[0]));
+  assert.deepEqual(result, {
+    ok: true,
+    selection: { modelId: 'qwen3-0.6b', quantization: 'Q4_K_M', variant: null },
+    signal: 'compatible',
+    queries: 4,
+    probes: [0, 1, 2, 3],
+    genuineP: 1,
+    siblingP: 0.05,
+  });
+  assert.equal(await main([...options.slice(0, 5), '--panel', panelFile]), 0);
+  assert.deepEqual(JSON.parse(String(log.mock.calls[1]?.arguments[0])), {
+    ok: true,
+    selection: { modelId: 'qwen3-0.6b', quantization: 'Q4_K_M', variant: null },
+    signal: 'compatible',
+    queries: 4,
+    probes: [0, 1, 2, 3],
+    genuineP: 1,
+    siblingP: 1 / 65,
+  });
+});
+
+void test('a seller close failure preserves the primary reference failure and reports cleanup separately', async (t) => {
+  await withVerifier(t, async (parent, verify, stderr) => {
+    const path = join(dirname(parent), 'seller.json');
+    await writeFile(path, JSON.stringify({ failCleanup: true }));
+    let inventory = 0;
+    t.mock.method(globalThis, 'fetch', async (url: URL) => {
+      if (url.pathname === '/api/tags' && inventory++ === 0)
+        return Response.json({
+          models: [{ name: 'qwen3:1.7b', digest: 'cd'.repeat(32) }],
+        });
+      return Response.json({}, { status: 503 });
+    });
+    assert.equal(await verify(join(parent, 'out')), 1);
+    assert.deepEqual(stderr(), ['{"ok":false,"code":"REFERENCE_UNAVAILABLE"}']);
+    assert.match(String(stderr(2)?.[0]), /seller-close/);
+  });
+});

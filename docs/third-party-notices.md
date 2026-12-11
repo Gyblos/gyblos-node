@@ -97,3 +97,15 @@ installer built from it.
 The model catalog lists names and capabilities. It does not distribute model
 weights or grant their licenses. Operators and redistributors must check the
 terms of the models, services and assets they choose.
+
+## Model verification questions
+
+The twelve question texts in `apps/model-verifier/src/probe-pool.ts` are an
+unmodified selection from Tapan Parikh's ModelUN / Forty Questions dataset.
+Gyblos selected and ordered the prompts and supplies the scoring code. The
+question texts are licensed under Creative Commons Attribution 4.0
+International.
+[Source at the pinned revision](https://github.com/tap2k/modelun/tree/ee1b9d0acf1627cebddd7e2a843e46ad3ae06fec/studies/consensus)
+·
+[Upstream license](https://github.com/tap2k/modelun/blob/ee1b9d0acf1627cebddd7e2a843e46ad3ae06fec/LICENSE-DATA)
+· [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

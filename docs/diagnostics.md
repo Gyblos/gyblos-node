@@ -169,6 +169,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   on stderr before its separate `ok:false` result; it is not stored in buyer,
   seller or lab diagnostic logs.
 
+- **Model verifier reference profiles and connections.** Component
+  `model-verifier`, operation `run-verifier`, reports `read-profiles` and
+  `reference-sampling` with fixed verifier codes. A failed seller or endpoint
+  close is recorded as `CONNECTION_CLEANUP_FAILED` in `seller-close` or
+  `endpoint-close`. The command retains the original failure. These records go
+  to stderr and contain no paths, questions, answers or reasoning.
+
 - **Cleanup.** `withDiagnosticCleanup` records cleanup failures separately and
   preserves the original thrown value, including `undefined`. A cleanup failure
   after successful work still fails the operation. Nested receipt-startup
