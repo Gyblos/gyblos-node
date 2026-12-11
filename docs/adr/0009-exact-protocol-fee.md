@@ -65,13 +65,13 @@ Boundary examples:
 |                        1040000 |                1040000 |      1000000 |        40000 |                0 |
 
 Exact collection cannot be implemented with the active integer-basis-point
-split. The migration must send 100% of the charge to a dedicated splitter
-program or PDA that is bound to the payment-channel terms and pays the seller
-and Gyblos treasury exactly as above. That splitter, its program or PDA
-identity, the quantized charge rule and the channel version must be bound into a
-new payment-session wire, vectors and journal migration before use. Existing
-channels and signed terms keep the 9616/384 approximation until they close;
-never reinterpret them under the exact rule.
+split. The migration must send 100% of the charge to a splitter
+program-controlled PDA bound to the payment-channel terms. The splitter program
+then pays the seller and Gyblos treasury exactly as above. That splitter program
+and PDA derivation, the quantized charge rule and the channel version must be
+bound into a new payment-session wire, vectors and journal migration before use.
+Existing channels and signed terms keep the 9616/384 approximation until they
+close; never reinterpret them under the exact rule.
 
 Until that migration is implemented and reviewed for real funds, the current
 approximate split remains the active behavior. This ADR does not authorize a
