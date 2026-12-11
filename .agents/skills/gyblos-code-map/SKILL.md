@@ -44,7 +44,8 @@ a complete inventory.
 8. Platform helper with no product meaning (atomic JSON, private logs,
    processes, memory, loopback guard)? -> `packages/runtime` (config only).
 9. Devnet funding, gate runs, exact scheme, lab facilitator, evidence? -> `lab/`
-   (may import anything; nothing in product imports it).
+   (may import anything except `packages/worker`; nothing in product imports
+   it).
 10. Offline test -> `tests/*.test.ts` (product, public entries only),
     `tests/lab/` (lab code), helpers in `tests/support/` (no cases); tooling
     tests in `tooling/**/*.test.ts`.

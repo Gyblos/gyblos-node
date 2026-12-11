@@ -119,8 +119,9 @@ review tooling reproducible. The detailed procedure stays in
 component and shadcn-registry ownership stays in
 [apps/explorer/DESIGN.md](../apps/explorer/DESIGN.md).
 
-`tests/` and `tooling/` may import any layer. Product code never imports `lab/`,
-`tests/` or `tooling/`. "Gate" is a lab word only.
+`tests/` and `tooling/` may import any layer except `packages/worker`, which
+only the Worker apps import. Product code never imports `lab/`, `tests/` or
+`tooling/`. "Gate" is a lab word only.
 
 ## Worker support
 
@@ -133,15 +134,21 @@ carry no comments:
 
 - Request text is decoded as strict UTF-8 with its byte-order mark kept, so a
   leading BOM reaches `JSON.parse`, which rejects it.
-- JSON nesting is checked with an explicit stack rather than recursion, so a
-  deeply nested body is rejected before it can exhaust the call stack.
+- Where a body is parsed and depth-checked (the discovery index record and the
+  collector uploads), nesting is walked with an explicit stack rather than
+  recursion, so a deeply nested body is rejected before it can exhaust the call
+  stack. The small registration, profile and GitHub-claim bodies (512 B to 1
+  KiB) skip the depth walk; their size caps bound the nesting.
 - A rate limiter that refuses, throws or rejects counts as limited (fail
   closed). The shared check admits only an explicit `success: true`; the metrics
   collector keeps its own truthy check until it moves to the shared one.
 - Plain http is accepted only for a loopback host while the app runs in
   development. Deployed Workers set `development: false`.
-- Rate-limit buckets are keyed by the `CF-Connecting-IP` header. That assumes
-  Cloudflare sets it on every request that reaches the Workers; the repo does
+- Per-client rate limits are keyed by the `CF-Connecting-IP` address (IPv6
+  reduced to its /64 prefix). A missing header puts every such request in one
+  shared bucket. The collector's node limit is keyed by node id, and the global
+  and read budgets use fixed keys. This assumes Cloudflare sets
+  `CF-Connecting-IP` on every request that reaches the Workers; the repo does
   not verify this.
 
 ## Dependency rule

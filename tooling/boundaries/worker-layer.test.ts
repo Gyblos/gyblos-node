@@ -16,6 +16,8 @@ void test('the worker support package is imported only by the Worker apps and im
         "import '../../../packages/worker/src/a.js';",
       'apps/metrics-collector/src/a.ts':
         "import '../../../packages/worker/src/a.js';",
+      'apps/desktop/src/a.ts': "import '../../../packages/worker/src/a.js';",
+      'apps/explorer/src/a.ts': "import '../../../packages/worker/src/a.js';",
       'apps/node/src/a.ts': "import '../../../packages/worker/src/a.js';",
       'lab/harness/src/a.ts': "import '../../../packages/worker/src/a.js';",
       'tests/a.ts': "import '../packages/worker/src/a.js';",
@@ -39,6 +41,8 @@ void test('the worker support package is imported only by the Worker apps and im
           .map((entry) => entry.source)
           .sort(),
         [
+          'apps/desktop/src/a.ts',
+          'apps/explorer/src/a.ts',
           'apps/node/src/a.ts',
           'lab/harness/src/a.ts',
           'packages/node/src/a.ts',
