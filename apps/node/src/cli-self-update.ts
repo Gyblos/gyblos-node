@@ -303,6 +303,10 @@ async function updateNpm(
     );
   if (service !== SERVICE_STATES.ACTIVE && service !== SERVICE_STATES.INACTIVE)
     return;
+  if (await system.serviceOutdated())
+    throw new UpdateRefused(
+      `v${latest} is installed, but the seller service definition is outdated or unreadable; reinstall it with \`gyblos seller service uninstall\`, then \`gyblos seller service install\`, repeating any \`--memory\` or \`--cpu\` you installed it with.`,
+    );
   if (
     (await system.run(
       'gyblos',
