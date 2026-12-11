@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { SERVICE, SERVICE_ERRORS } from '@gyblos/node-app/constants';
@@ -7,6 +10,7 @@ import {
   stopWindowsForRemoval,
   stopWindowsSupervisor,
   windowsSupervisorStopped,
+  windowsTaskState,
   windowsTaskStateValue,
   type WindowsTaskState,
 } from '@gyblos/node-app/service-restart';
@@ -61,6 +65,57 @@ void test('a Windows restart falls back to a running pre-lock task without trust
   );
   assert.deepEqual(attempts, [false, false]);
 });
+
+void test('a Windows control-stop failure is unconfirmed evidence, never an escaping exception', async () => {
+  const failing = {
+    accountHome: 'C:\\Users\\seller',
+    stopWindowsService: async () => {
+      throw new Error('the seller did not stop in time');
+    },
+    windowsTaskState: async () => SERVICE.taskStates.running,
+  };
+  assert.equal(
+    await stopWindowsSupervisor(failing, 'D:\\Seller'),
+    SERVICE.stopOutcomes.none,
+  );
+  const migrationFails = {
+    accountHome: 'C:\\Users\\seller',
+    stopWindowsService: async (
+      _home: string,
+      options?: { trustMissingLockPipe?: boolean },
+    ) => {
+      if (options?.trustMissingLockPipe === true)
+        throw new Error('closed without confirming');
+      return false;
+    },
+    windowsTaskState: async () => SERVICE.taskStates.running,
+  };
+  assert.equal(
+    await stopWindowsSupervisor(migrationFails, 'D:\\Seller'),
+    SERVICE.stopOutcomes.none,
+  );
+});
+
+void test(
+  'a hung Windows task-state probe is cut off within its own bound',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const bin = await mkdtemp(join(tmpdir(), 'gyblos-powershell-'));
+    const path = process.env.PATH;
+    try {
+      const fake = join(bin, 'powershell.exe');
+      await writeFile(fake, '#!/bin/sh\nsleep 10\n');
+      await chmod(fake, 0o755);
+      process.env.PATH = `${bin}:${path ?? ''}`;
+      const started = performance.now();
+      await assert.rejects(windowsTaskState('Gyblos\\Seller-abc', 200));
+      assert.ok(performance.now() - started < 5_000);
+    } finally {
+      process.env.PATH = path;
+      await rm(bin, { recursive: true, force: true });
+    }
+  },
+);
 
 void test('Windows task evidence treats unknown state as unjudgeable', () => {
   assert.equal(

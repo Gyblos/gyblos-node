@@ -52,6 +52,7 @@ export const SERVICE = {
   // service.
   taskStopWaitMs: 30_000,
   taskStopPollMs: 500,
+  taskStateProbeMs: 5_000,
   taskStates: {
     running: 'Running',
     queued: 'Queued',

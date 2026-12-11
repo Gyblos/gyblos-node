@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, unlink } from 'node:fs/promises';
 import { connect, type Socket } from 'node:net';
+import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { HOME_ENVIRONMENT, homeLayout } from '@gyblos/config/home';
@@ -13,7 +14,8 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { SERVICE } from './constants';
-import { pipeName } from './service-windows';
+import { windowsTaskState, type WindowsTaskState } from './service-restart';
+import { pipeName, taskName } from './service-windows';
 
 const SECRET = new RegExp(`^([0-9a-f]{${SERVICE.pipeSecretBytes * 2}})\\n$`);
 
@@ -196,13 +198,30 @@ export async function stopWindowsService(
     : false;
 }
 
-export async function windowsServiceRunning(home: string) {
+const answers = async (pipe: string) => {
+  const socket = await connectControlPipe(pipe);
+  socket.destroy();
+  return true;
+};
+
+export async function windowsServiceRunning(
+  home: string,
+  options: {
+    taskState?: (task: string) => Promise<WindowsTaskState>;
+  } = {},
+) {
   try {
     const control = await trustedServicePipe(home);
-    if (!control) return false;
-    const socket = await connectControlPipe(control.pipe);
-    socket.destroy();
-    return true;
+    if (control) return await answers(control.pipe);
+    if (!(await servicePipe(home))) return false;
+    const state = await (options.taskState ?? windowsTaskState)(
+      taskName(homedir()),
+    ).catch(() => undefined);
+    if (state !== SERVICE.taskStates.running) return false;
+    const legacy = await trustedServicePipe(home, {
+      trustMissingLockPipe: true,
+    });
+    return legacy ? await answers(legacy.pipe) : false;
   } catch {
     return false;
   }

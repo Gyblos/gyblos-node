@@ -170,7 +170,12 @@ void test(
       await listen(squatted, pipe);
       try {
         await writePipe(service.home, secret);
-        assert.equal(await windowsServiceRunning(service.home), false);
+        assert.equal(
+          await windowsServiceRunning(service.home, {
+            taskState: async () => SERVICE.taskStates.ready,
+          }),
+          false,
+        );
         assert.equal(await stopWindowsService(service.home), false);
       } finally {
         await close(squatted);
@@ -195,7 +200,12 @@ void test(
         pipe = await servicePipe(service.home);
         assert.ok(pipe);
         await writePipe(service.home, copiedSecret);
-        assert.equal(await windowsServiceRunning(service.home), false);
+        assert.equal(
+          await windowsServiceRunning(service.home, {
+            taskState: async () => SERVICE.taskStates.ready,
+          }),
+          false,
+        );
         assert.equal(await stopWindowsService(service.home), false);
         assert.equal(await requestStop(pipe), true);
         assert.equal(await running, 0);
@@ -288,6 +298,63 @@ void test(
           }),
           false,
         );
+      } finally {
+        await close(legacy);
+      }
+    });
+  },
+);
+
+void test(
+  'a pre-lock service answers status only while its task reports running',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
+      const pipe = pipeName(secret);
+      await writePipe(service.home, secret);
+      const legacy = createServer();
+      await listen(legacy, pipe);
+      try {
+        assert.equal(
+          await windowsServiceRunning(service.home, {
+            taskState: async () => SERVICE.taskStates.running,
+          }),
+          true,
+        );
+        for (const taskState of [
+          async () => SERVICE.taskStates.ready,
+          async () => SERVICE.taskStates.queued,
+          async () => {
+            throw new Error('state unavailable');
+          },
+        ] as const)
+          assert.equal(
+            await windowsServiceRunning(service.home, { taskState }),
+            false,
+          );
+        const lock = join(service.home, HOME_FILES.serviceLock);
+        await writeFile(lock, 'not a process lock', { mode: 0o600 });
+        assert.equal(
+          await windowsServiceRunning(service.home, {
+            taskState: async () => SERVICE.taskStates.running,
+          }),
+          false,
+        );
+        await rm(lock);
+        await rm(pipeFile(service.home));
+        let probed = false;
+        assert.equal(
+          await windowsServiceRunning(service.home, {
+            taskState: async () => {
+              probed = true;
+              return SERVICE.taskStates.running;
+            },
+          }),
+          false,
+        );
+        assert.equal(probed, false);
       } finally {
         await close(legacy);
       }

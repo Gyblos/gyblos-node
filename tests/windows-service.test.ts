@@ -182,7 +182,7 @@ void test('the daemon stops when its service supervisor disconnects', async () =
     ).href;
     await writeFile(
       child,
-      `import { shutdownSignal } from ${JSON.stringify(runtime)};\nimport { setTimeout as delay } from 'node:timers/promises';\nprocess.send?.('ready');\nawait delay(100);\nconst shutdown = shutdownSignal();\nconst result = await Promise.race([shutdown.signalled.then(() => 'orphan stopped'), delay(400).then(() => 'missed disconnect')]);\nshutdown.dispose();\nprocess.stdout.write(result + '\\n');\nprocess.exit(result === 'orphan stopped' ? 0 : 2);\n`,
+      `import { shutdownSignal } from ${JSON.stringify(runtime)};\nimport { setTimeout as delay } from 'node:timers/promises';\nprocess.send?.('ready');\nfor (let attempt = 0; process.connected !== false && attempt < 500; attempt++) await delay(10);\nconst shutdown = shutdownSignal();\nconst result = process.connected !== false ? 'never disconnected' : await Promise.race([shutdown.signalled.then(() => 'orphan stopped'), delay(2000).then(() => 'missed disconnect')]);\nshutdown.dispose();\nprocess.stdout.write(result + '\\n', () => process.exit(result === 'orphan stopped' ? 0 : 2));\n`,
     );
     const daemon = fork(child, [], {
       execArgv: ['--import', 'tsx'],

@@ -20,6 +20,7 @@ export type WindowsTaskState =
 
 export async function windowsTaskState(
   task: string,
+  timeoutMs: number = SERVICE.taskStateProbeMs,
 ): Promise<WindowsTaskState> {
   const separator = task.lastIndexOf('\\');
   const folder = task.slice(0, separator);
@@ -32,7 +33,7 @@ export async function windowsTaskState(
       '-Command',
       `(Get-ScheduledTask -TaskPath '\\${folder}\\' -TaskName '${name}').State`,
     ],
-    { windowsHide: true, encoding: 'utf8' },
+    { windowsHide: true, encoding: 'utf8', timeout: timeoutMs },
   );
   return windowsTaskStateValue(stdout.trim());
 }
@@ -92,15 +93,17 @@ export async function stopWindowsSupervisor(
   system: WindowsStopSystem,
   home: string,
 ): Promise<WindowsStopOutcome> {
-  if (await system.stopWindowsService(home))
+  if (await system.stopWindowsService(home).catch(() => false))
     return SERVICE.stopOutcomes.confirmed;
   const state = await system
     .windowsTaskState(taskName(system.accountHome))
     .catch(() => undefined);
   if (state !== SERVICE.taskStates.running) return SERVICE.stopOutcomes.none;
-  return (await system.stopWindowsService(home, {
-    trustMissingLockPipe: true,
-  }))
+  return (await system
+    .stopWindowsService(home, {
+      trustMissingLockPipe: true,
+    })
+    .catch(() => false))
     ? SERVICE.stopOutcomes.legacySignaled
     : SERVICE.stopOutcomes.none;
 }

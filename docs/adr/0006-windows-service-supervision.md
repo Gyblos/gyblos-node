@@ -48,27 +48,29 @@ precreated therefore does not make its squatter the control plane, even in the
 interval before the next supervisor replaces the earlier publication. Services
 installed before the process lock have no ownership marker. Only while migrating
 one of those services, restart or uninstall may make one legacy stop attempt
-through an unmarked pipe if Task Scheduler still reports that service's task
-running and no service lock file or takeover marker exists. Any malformed,
-foreign, dead or otherwise marked lock state remains fail-closed, and an
-unmarked pipe whose task is stopped is never trusted. The first lock-holding
-supervisor then restores the ownership-bound control plane. Windows can
-momentarily report a live pipe as absent while its pipe instances are recycled,
-so control connects retry that transient absence for a small bounded interval.
-Shutdown waits for the pipe server and its accepted connections to close before
-the supervisor exits. Control input is bounded to the fixed stop request size. A
-lock-owned supervisor confirms a stop only after the seller has stopped, and the
-matching control client treats a close without that confirmation as a failed
-stop. The pre-lock migration attempt keeps close-only semantics because those
-supervisors cannot send the confirmation. That close is only a stop signal, not
-proof. Even a confirmed stop happens before the supervisor finishes cleanup and
-releases its lock, so removal still requires Task Scheduler to report the task
-gone within the same bounded wait used by restart. Connections that have not
-completed a stop request are capped and expire quickly, and control connects,
-including transient-absence retries, remain inside the caller's stop deadline.
-Task Scheduler's queued and unknown states are not evidence that a service is
-gone; when a stop cannot be confirmed, uninstall fails closed instead of
-deleting a task whose seller may still run.
+through an unmarked pipe, and status may probe it as a read-only liveness check,
+if Task Scheduler still reports that service's task running and no service lock
+file or takeover marker exists. Any malformed, foreign, dead or otherwise marked
+lock state remains fail-closed, and an unmarked pipe whose task is stopped is
+never trusted. The first lock-holding supervisor then restores the
+ownership-bound control plane. Windows can momentarily report a live pipe as
+absent while its pipe instances are recycled, so control connects retry that
+transient absence for a small bounded interval. Shutdown waits for the pipe
+server and its accepted connections to close before the supervisor exits.
+Control input is bounded to the fixed stop request size. A lock-owned supervisor
+confirms a stop only after the seller has stopped, and the matching control
+client treats a close without that confirmation as a failed stop. The pre-lock
+migration attempt keeps close-only semantics because those supervisors cannot
+send the confirmation. That close is only a stop signal, not proof. Even a
+confirmed stop happens before the supervisor finishes cleanup and releases its
+lock, so removal still requires Task Scheduler to report the task gone within
+the same bounded wait used by restart. Connections that have not completed a
+stop request are capped and expire quickly, and control connects, including
+transient-absence retries, remain inside the caller's stop deadline. Task
+Scheduler's queued and unknown states are not evidence that a service is gone;
+when a stop cannot be confirmed, uninstall fails closed instead of deleting a
+task whose seller may still run. Each state probe is itself bounded, so a hung
+Task Scheduler answer cannot stretch those waits.
 
 After the pipe exists, its name can be enumerated locally; write access is the
 operating-system named-pipe DACL boundary. The platform default grants full
