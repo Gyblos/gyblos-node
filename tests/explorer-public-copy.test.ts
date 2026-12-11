@@ -14,6 +14,7 @@ import {
   AGGREGATES,
   COLLECTOR_ROUTES,
 } from '@gyblos/metrics-collector/constants';
+import { CHAIN_CHANNEL_LIST } from '@gyblos/metrics-collector/stats-chain-channels-constants';
 
 const ROOT = resolve(import.meta.dirname, '../apps/explorer');
 const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
@@ -140,6 +141,7 @@ void test('llms.txt states the range presets, the buyer threshold, the longest r
     `\`${COLLECTOR_ROUTES.STATS_MODELS}\``,
     `\`${COLLECTOR_ROUTES.STATS_CHAIN}\``,
     `\`${COLLECTOR_ROUTES.STATS_CHAIN_TXS}\``,
+    `\`${CHAIN_CHANNEL_LIST.route}?payer=`,
   ])
     assert.ok(llms.includes(route), route);
 });

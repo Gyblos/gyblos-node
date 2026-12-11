@@ -1,6 +1,5 @@
 import {
   CHAIN_CHANNEL_CLOSED,
-  CHAIN_CHANNEL_STATUSES,
   CHAIN_INSTRUCTIONS,
   CHAIN_TX_PAGE,
 } from './constants';
@@ -15,8 +14,8 @@ export const CHAIN_CHANNEL_LIST = {
     PAGE: CHAIN_TX_PAGE.params.PAGE,
   },
   states: {
-    OPEN: CHAIN_CHANNEL_STATUSES[0],
-    CLOSING: CHAIN_CHANNEL_STATUSES[2],
+    OPEN: 'open',
+    CLOSING: 'closing',
     CLOSED: CHAIN_CHANNEL_CLOSED,
   },
   depositing: [CHAIN_INSTRUCTIONS.OPEN, CHAIN_INSTRUCTIONS.TOP_UP],
