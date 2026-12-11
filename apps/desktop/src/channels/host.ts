@@ -42,6 +42,7 @@ export function registerDesktopChannels(options: {
     late: (reply: ChannelCloseReply) => void,
   ): Promise<ChannelCloseReply>;
   withdraw(channelId: string): Promise<void>;
+  retry(channelId: string): Promise<boolean>;
   requested(): Promise<ReadonlySet<string>>;
 }) {
   const { window, environment } = options;
@@ -111,7 +112,7 @@ function registerChannelClose(
       withdraw: options.withdraw,
       lateFailed: () => failed(CHANNEL_CLOSE_PHASES.LATE_WITHDRAW),
     }),
-    retry: desktopChannelRetry({ rows, withdraw: options.withdraw }),
+    retry: desktopChannelRetry({ rows, retry: options.retry }),
     failed,
   });
   ipcMain.handle(DESKTOP_CHANNELS.CLOSE_CHANNEL, (event, ...args: unknown[]) =>

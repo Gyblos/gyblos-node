@@ -107,7 +107,7 @@ export function desktopChannelClose(ports: {
 
 export function desktopChannelRetry(ports: {
   rows(): Promise<BuyerChannelRow[]>;
-  withdraw(channelId: string): Promise<void>;
+  retry(channelId: string): Promise<boolean>;
 }) {
   return async (nodeId: string) => {
     const row = (await ports.rows()).find(
@@ -115,7 +115,6 @@ export function desktopChannelRetry(ports: {
     );
     if (row?.state !== BUYER_CHANNEL_STATES.RETURNING || !row.channelId)
       return false;
-    await ports.withdraw(row.channelId);
-    return true;
+    return ports.retry(row.channelId);
   };
 }

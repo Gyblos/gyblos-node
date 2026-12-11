@@ -27,6 +27,7 @@ import { recoveryHandlers } from './handlers';
 import { recoveryIntentStore } from './intents';
 import { recoveryRows } from './rows';
 import { recoveryRunner } from './runner';
+import { channelWithdraws } from './withdraw';
 
 interface RecoveryOptions {
   window: BrowserWindow;
@@ -142,6 +143,11 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
     liveChannels(environment),
   );
   const scheduled = recoverySchedule(options, intents, report);
+  const withdraws = channelWithdraws({
+    intents,
+    schedule: scheduled.schedule,
+    now: Date.now,
+  });
   const handlers = recoveryHandlers({
     accepts: (event) =>
       !window.isDestroyed() &&
@@ -170,20 +176,9 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
     sink: options.sink,
     policy: options.policy,
     close: options.close,
-    async withdraw(channelId) {
-      const held = (await intents.read())[channelId];
-      if (!held || held.done || held.halted)
-        await intents.update(channelId, { startedAt: Date.now() });
-      scheduled.schedule(Date.now(), channelId);
-    },
-    async requested() {
-      const held = Object.entries(await intents.read());
-      return new Set(
-        held
-          .filter(([, intent]) => intent.requested && !intent.done)
-          .map(([channelId]) => channelId),
-      );
-    },
+    withdraw: withdraws.withdraw,
+    retry: withdraws.retry,
+    requested: withdraws.requested,
   });
   void Promise.all([intents.read(), liveChannels(environment)]).then(
     ([held, live]) => scheduled.runner.resume(held, live),

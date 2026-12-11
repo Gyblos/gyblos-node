@@ -100,6 +100,7 @@
     "./recovery-intents": "./src/recovery/intents.ts",
     "./recovery-rows": "./src/recovery/rows.ts",
     "./recovery-runner": "./src/recovery/runner.ts",
+    "./recovery-withdraw": "./src/recovery/withdraw.ts",
     "./network-catalog": "./src/catalog/model.ts",
     "./network-catalog-reader": "./src/catalog/reader.ts",
     "./model-price": "./src/ui/model-price.ts",
