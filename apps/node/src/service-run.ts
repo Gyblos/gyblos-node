@@ -1,85 +1,51 @@
 import { fork, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
 import { closeSync, openSync, writeSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
-import { connect, createServer, type Server, type Socket } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
-import { homeLayout } from '@gyblos/config/home';
+import { NODE_ENVIRONMENT } from '@gyblos/config';
+import { HOME_ENVIRONMENT, homeLayout } from '@gyblos/config/home';
 import { STOP_MESSAGE } from '@gyblos/runtime';
+import {
+  tryAcquireProcessLock,
+  type ProcessLock,
+} from '@gyblos/runtime/private-file';
 
 import { EXIT, SERVICE } from './constants';
 import { readEnvironmentFile } from './service-environment';
-import { pipeName, taskName } from './service-windows';
+import {
+  newServicePipe,
+  publishServicePipe,
+  retireServicePipe,
+  type ControlPipe,
+} from './service-pipe';
+import { taskName } from './service-windows';
 
-// Asks the supervisor on this pipe to stop the seller and waits until it has; false when none runs.
-export function requestStop(
-  pipe: string,
-  timeoutMs = (SERVICE.stopTimeoutSeconds + SERVICE.restartSeconds) *
-    SERVICE.secondMs,
-) {
-  return new Promise<boolean>((done, fail) => {
-    const socket = connect(pipe);
-    const timer = setTimeout(() => {
-      socket.destroy();
-      fail(new Error('the seller did not stop in time'));
-    }, timeoutMs);
-    socket.on('error', (error: NodeJS.ErrnoException) => {
-      clearTimeout(timer);
-      if (error.code === 'ENOENT') done(false);
-      else fail(error);
-    });
-    socket.on('connect', () => socket.write(`${SERVICE.stopRequest}\n`));
-    // The supervisor closes the connection once the seller has stopped.
-    socket.on('close', (failed) => {
-      clearTimeout(timer);
-      if (!failed) done(true);
-    });
-    socket.resume();
-  });
-}
-
-const SECRET = /^[0-9a-f]{32}$/;
 // Resending the stop reaches a daemon still starting, which listens only once it has started.
 const STOP_RESEND_MS = 2000;
 
-// The supervisor's pipe for this home, from <home>/service-pipe; with `create`, the secret is made when
-// missing (by `gyblos seller service install`). Undefined when there is none.
-export async function servicePipe(home: string, create = false) {
-  const file = join(home, SERVICE.pipeFile);
+export {
+  requestStop,
+  servicePipe,
+  stopWindowsService,
+  windowsServiceRunning,
+} from './service-pipe';
+export type { WindowsStopOptions } from './service-pipe';
+
+async function retireOwnedPipe(
+  file: string | undefined,
+  note: (text: string) => void,
+) {
+  if (!file) return true;
   try {
-    const secret = (await readFile(file, 'utf8')).trim();
-    return SECRET.test(secret) ? pipeName(secret) : undefined;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    if (!create) return undefined;
+    await retireServicePipe(file);
+    return true;
+  } catch {
+    note('could not retire the service pipe');
+    return false;
   }
-  const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
-  await writeFile(file, `${secret}\n`, { flag: 'wx', mode: SERVICE.logMode });
-  return pipeName(secret);
-}
-
-export async function stopWindowsService(home: string) {
-  const pipe = await servicePipe(home);
-  return pipe ? requestStop(pipe) : false;
-}
-
-// Whether a supervisor answers on this home's pipe.
-export async function windowsServiceRunning(home: string) {
-  const pipe = await servicePipe(home).catch(() => undefined);
-  if (!pipe) return false;
-  return new Promise<boolean>((done) => {
-    const socket = connect(pipe);
-    socket.on('connect', () => {
-      socket.destroy();
-      done(true);
-    });
-    socket.on('error', () => done(false));
-  });
 }
 
 // Resolves the child's exit code; a failed IPC send never turns into a rejection.
@@ -105,7 +71,7 @@ class Supervisor {
   stop(socket: Socket) {
     // Once the supervisor has finished, nothing runs: answer at once.
     if (this.finished) {
-      socket.end();
+      socket.end(`${SERVICE.stopResponse}\n`);
       return;
     }
     this.waiting.push(socket);
@@ -162,7 +128,7 @@ class Supervisor {
 
   finish() {
     this.finished = true;
-    for (const socket of this.waiting) socket.end();
+    for (const socket of this.waiting) socket.end(`${SERVICE.stopResponse}\n`);
   }
 }
 
@@ -175,28 +141,88 @@ function listen(server: Server, path: string) {
   });
 }
 
+function forkSeller(input: {
+  program: string;
+  home: string;
+  config: string;
+  environment: Record<string, string> | undefined;
+  log: number;
+}) {
+  return fork(input.program, [...SERVICE.start], {
+    cwd: input.home,
+    env: {
+      ...process.env,
+      ...input.environment,
+      [HOME_ENVIRONMENT.product]: input.home,
+      [NODE_ENVIRONMENT.config]: input.config,
+    },
+    // The packaged bundle needs no loader; the service never runs from a checkout.
+    execArgv: [],
+    stdio: ['ignore', input.log, input.log, 'ipc'],
+    windowsHide: true,
+  });
+}
+
 export interface ServiceRunOptions {
   // The entry the child runs with `start`, and the pipe stop requests arrive on; tests replace both.
   program?: string;
   pipe?: string;
 }
 
+function serviceLockOptions(secret: string | undefined) {
+  return secret === undefined ? {} : { tag: secret };
+}
+
+async function publishControlPipe(
+  control: ControlPipe,
+  file: string,
+  close: () => Promise<void>,
+) {
+  if (!control.secret) return;
+  try {
+    await publishServicePipe(file, control.secret);
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
 function stopServer(server: Server, supervisor: Supervisor) {
   const sockets = new Set<Socket>();
+  const pending = new Set<Socket>();
   server.on('connection', (socket) => {
     sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
+    socket.on('close', () => {
+      sockets.delete(socket);
+      pending.delete(socket);
+    });
+    if (pending.size >= SERVICE.controlPendingConnections) {
+      socket.destroy();
+      return;
+    }
+    pending.add(socket);
+    socket.setTimeout(SERVICE.controlIdleMs);
+    socket.on('timeout', () => socket.destroy());
     socket.setEncoding('utf8');
     let request = '';
     socket.on('data', (chunk: string) => {
       request += chunk;
-      if (request.trim() === SERVICE.stopRequest) supervisor.stop(socket);
+      if (Buffer.byteLength(request) > SERVICE.controlRequestMaxBytes) {
+        socket.destroy();
+        return;
+      }
+      if (request.trim() === SERVICE.stopRequest) {
+        pending.delete(socket);
+        socket.setTimeout(0);
+        supervisor.stop(socket);
+      }
     });
     socket.on('error', () => undefined);
   });
-  return () => {
-    server.close();
-    for (const socket of sockets) socket.destroy();
+  return async () => {
+    const closed = new Promise<void>((done) => server.close(() => done()));
+    for (const socket of sockets) if (!socket.writableEnded) socket.destroy();
+    await closed;
   };
 }
 
@@ -210,53 +236,71 @@ export async function serviceRun(
   });
   if (!values.home || !values.config)
     throw new Error('service-run needs --home and --config');
-  const layout = homeLayout({ GYBLOS_HOME: values.home });
+  const layout = homeLayout({ [HOME_ENVIRONMENT.product]: values.home });
   const log = openSync(layout.files.serviceLog, 'a', SERVICE.logMode);
   let open = true;
   const note = (text: string) => {
     if (open)
       writeSync(log, `${new Date().toISOString()} gyblos service: ${text}\n`);
   };
+  let lock: ProcessLock | undefined;
+  let pipeFile: string | undefined;
+  let pipeRetired = false;
+  const retirePipe = async () => {
+    pipeRetired = await retireOwnedPipe(pipeFile, note);
+  };
+  const control: ControlPipe = pipe ? { path: pipe } : newServicePipe();
   try {
-    const path = pipe ?? (await servicePipe(values.home));
-    if (!path) {
-      note('no service pipe in the home; run `gyblos seller service install`');
-      return EXIT.failure;
+    lock = await tryAcquireProcessLock(
+      layout.files.serviceLock,
+      serviceLockOptions(control.secret),
+    );
+    if (!lock) {
+      note('already running for this home');
+      return EXIT.ok;
+    }
+    if (control.secret) {
+      pipeFile = layout.files.servicePipe;
+      await retireServicePipe(pipeFile);
     }
     const environment = await readEnvironmentFile(
       layout.files.sellerEnvironment,
     );
     const supervisor = new Supervisor(note, () =>
-      fork(program, [...SERVICE.start], {
-        cwd: values.home,
-        env: {
-          ...process.env,
-          ...environment,
-          GYBLOS_HOME: values.home,
-          GYBLOS_CONFIG: values.config,
-        },
-        // The packaged bundle needs no loader; the service never runs from a checkout.
-        execArgv: [],
-        stdio: ['ignore', log, log, 'ipc'],
-        windowsHide: true,
+      forkSeller({
+        program,
+        home: values.home!,
+        config: values.config!,
+        environment,
+        log,
       }),
     );
     const server = createServer();
     const close = stopServer(server, supervisor);
-    if (!(await listen(server, path))) {
-      note('already running for this home');
-      return EXIT.ok;
+    if (!(await listen(server, control.path))) {
+      note('could not claim the service pipe');
+      return EXIT.failure;
     }
+    await publishControlPipe(control, layout.files.servicePipe, close);
     note('started');
     const code = await supervisor.run();
     note('stopped');
+    await retirePipe();
     supervisor.finish();
-    close();
+    await close();
     return code;
   } catch (error) {
     note(`could not run the seller: ${(error as Error).message}`);
     return EXIT.failure;
   } finally {
+    await retirePipe();
+    if (lock) {
+      try {
+        await lock.release({ preserve: !pipeRetired });
+      } catch {
+        note('could not release the service lock');
+      }
+    }
     open = false;
     closeSync(log);
   }

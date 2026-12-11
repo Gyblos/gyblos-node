@@ -35,6 +35,8 @@ export const ARTIFACT_DIRECTORIES = {
 export const HOME_FILES = {
   sellerEnvironment: 'seller.env',
   serviceLog: 'service.log',
+  servicePipe: 'service-pipe',
+  serviceLock: 'service-supervisor.lock',
   updateCheck: 'update-check.json',
 } as const;
 
@@ -155,6 +157,8 @@ export function homeLayout(environment: HomeEnvironment) {
     files: {
       sellerEnvironment: join(root, HOME_FILES.sellerEnvironment),
       serviceLog: join(root, HOME_FILES.serviceLog),
+      servicePipe: join(root, HOME_FILES.servicePipe),
+      serviceLock: join(root, HOME_FILES.serviceLock),
       updateCheck: join(root, HOME_FILES.updateCheck),
     },
     roles: {

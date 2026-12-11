@@ -65,6 +65,18 @@ export const SERVICE = {
   // service.
   taskStopWaitMs: 30_000,
   taskStopPollMs: 500,
+  taskStateProbeMs: 5_000,
+  taskStates: {
+    running: 'Running',
+    queued: 'Queued',
+    ready: 'Ready',
+    disabled: 'Disabled',
+  },
+  stopOutcomes: {
+    confirmed: 'confirmed',
+    legacySignaled: 'legacy-signaled',
+    none: 'none',
+  },
   // How long one launchctl status probe may take before it is cut off.
   agentProbeMs: 5_000,
   description: 'Gyblos seller',
@@ -101,10 +113,15 @@ export const SERVICE = {
   run: 'service-run',
   pipePrefix: '\\\\.\\pipe\\gyblos-seller-',
   stopRequest: 'stop',
+  stopResponse: 'stopped',
+  controlRequestMaxBytes: 64,
+  controlResponseMaxBytes: 64,
+  controlIdleMs: 1_000,
+  controlPendingConnections: 8,
+  pipeConnectRetryMs: 2_000,
+  pipeConnectRetryDelayMs: 25,
   logMode: 0o600,
   taskHashCharacters: 16,
-  // <home>/service-pipe: the random part of the supervisor's pipe name, 32 hex characters.
-  pipeFile: 'service-pipe',
   pipeSecretBytes: 16,
 } as const;
 
@@ -166,6 +183,7 @@ export const SERVICE_ERRORS = {
   ALREADY_INSTALLED: 'SERVICE_ALREADY_INSTALLED',
   NOT_INSTALLED: 'SERVICE_NOT_INSTALLED',
   RESTART_INCOMPLETE: 'SERVICE_RESTART_INCOMPLETE',
+  UNINSTALL_INCOMPLETE: 'SERVICE_UNINSTALL_INCOMPLETE',
   DOCTOR_NOT_READY: 'SERVICE_DOCTOR_NOT_READY',
   COMMAND_FAILED: 'SERVICE_COMMAND_FAILED',
   EPHEMERAL_INSTALL: 'SERVICE_EPHEMERAL_INSTALL',

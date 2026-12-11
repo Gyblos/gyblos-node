@@ -17,12 +17,14 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
+import { PRIVATE_FILE_CODES, PROCESS_LOCK } from '@gyblos/runtime/constants';
 import {
   acquireProcessLock,
   ensurePrivateDirectory,
   PrivateFileError,
+  processLockLiveOwner,
   readPrivateFile,
+  tryAcquireProcessLock,
   writePrivateFile,
   writePrivateFileOnce,
 } from '@gyblos/runtime/private-file';
@@ -115,11 +117,59 @@ void test('a held process lock refuses a second holder and is released only by i
     await ensurePrivateDirectory(root);
     const path = join(root, 'ledger.lock');
     const lock = await acquireProcessLock(path);
+    assert.equal(await tryAcquireProcessLock(path), undefined);
     await assert.rejects(acquireProcessLock(path), refused);
     await lock.verify();
     await lock.release();
-    const again = await acquireProcessLock(path);
+    const again = await tryAcquireProcessLock(path);
+    assert.ok(again);
     await again.release();
+  }));
+
+void test('a live process lock returns its owner tag', () =>
+  withRoot(async (root) => {
+    await ensurePrivateDirectory(root);
+    const path = join(root, 'ledger.lock');
+    const lock = await acquireProcessLock(path, { tag: 'current' });
+    assert.deepEqual(await processLockLiveOwner(path), {
+      pid: process.pid,
+      host: hostname(),
+      tag: 'current',
+    });
+    await lock.release();
+    assert.equal(await processLockLiveOwner(path), undefined);
+    await writeFile(
+      path,
+      JSON.stringify({ pid: process.pid, host: hostname(), tag: 1 }),
+      { mode: 0o600 },
+    );
+    await assert.rejects(processLockLiveOwner(path), refused);
+    await assert.rejects(tryAcquireProcessLock(path), refused);
+    await writeFile(path, 'not a process lock', { mode: 0o600 });
+    await assert.rejects(processLockLiveOwner(path), refused);
+  }));
+
+void test('a foreign-host lock is unjudgeable, not a live owner', () =>
+  withRoot(async (root) => {
+    await ensurePrivateDirectory(root);
+    const path = join(root, 'ledger.lock');
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    await writeFile(path, JSON.stringify({ pid: dead, host: 'another-host' }), {
+      mode: 0o600,
+    });
+    await assert.rejects(tryAcquireProcessLock(path), refused);
+  }));
+
+void test('a lock owner outside the process-id range is malformed', () =>
+  withRoot(async (root) => {
+    await ensurePrivateDirectory(root);
+    const path = join(root, 'ledger.lock');
+    for (const pid of [0, -1, PROCESS_LOCK.maxPid + 1]) {
+      await writeFile(path, JSON.stringify({ pid, host: hostname() }), {
+        mode: 0o600,
+      });
+      await assert.rejects(tryAcquireProcessLock(path), refused);
+    }
   }));
 
 void test('a no-takeover lock refuses even an apparently stale owner', () =>
