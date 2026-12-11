@@ -68,11 +68,12 @@ atomic rounding semantics:
 3. The seller receives exactly `25/26` of the canonical exact charge and the
    Gyblos treasury receives exactly `1/26`. The Gyblos share is exactly 4% of
    the seller share. Equivalently, `seller = 25 × charge / 26` and
-   `fee = charge / 26`. The seller share may include quantization atoms above
-   the net portion implied by the signed effective gross rates, but it never
-   falls below `ceil((25 × raw) / 26)`. A canonical exact charge leaves no
-   payment-program treasury residual. A residual or redirected amount produced
-   outside this canonical split is not a Gyblos fee.
+   `fee = charge / 26`. For an unclamped charge within the signed ceiling, the
+   seller share may include quantization atoms above the net portion implied by
+   the signed effective gross rates, but it never falls below
+   `ceil((25 × raw) / 26)`. A canonical exact charge leaves no payment-program
+   treasury residual. A residual or redirected amount produced outside this
+   canonical split is not a Gyblos fee.
 4. The signed request ceiling is a hard upper bound after quantization. In an
    exact payment-session wire, every chargeable signed request ceiling is zero
    or a positive multiple of 26. A buyer-controlled local ceiling that is not a
