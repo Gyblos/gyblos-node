@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import {
   mkdir,
   readdir,
@@ -344,4 +345,42 @@ void test('a key file that cannot be saved reports one content-free record for t
   const text = JSON.stringify(records);
   assert.equal(text.includes(secret), false);
   assert.equal(text.includes(f.home), false);
+});
+
+void test("connecting a key to a tool reports one remove record when the tool's previous key file cannot be removed", async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const f = await desktopAgentFixture({
+    sink: (record) => records.push(record),
+  });
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.OPENCODE);
+  const previous = paths.key(AGENT_TOOLS.OPENCODE, f.id);
+  await rm(previous);
+  await mkdir(previous);
+  const second = await createKey(f, 'Second synthetic key');
+  const connected = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.OPENCODE,
+    second,
+  );
+  assert.equal(connected.error, null);
+  assert.equal(records.length, 1);
+  const [record] = records;
+  assert.ok(record);
+  assert.equal(record.component, USDC_API_DIAGNOSTICS.component);
+  assert.equal(record.operation, USDC_API_DIAGNOSTICS.operation);
+  assert.equal(record.phase, USDC_API_DIAGNOSTIC_PHASES.REMOVE);
+  assert.equal(record.code, USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED);
+});
+
+void test('revoking a key also removes a leftover temporary copy of its key file', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  const leftover = join(paths.directory, `${f.id}.key.${randomUUID()}.tmp`);
+  await writeFile(leftover, await secretOf(f), { mode: 0o600 });
+  const revoked = await f.run(USDC_API_ACTION.REVOKE);
+  assert.equal(revoked.error, null);
+  assert.deepEqual(await readdir(paths.directory), []);
 });
