@@ -1,11 +1,9 @@
 // Owns the Cloudflare Worker entry: maps the D1 binding and rate limiters to the app and fails closed.
 // Development relaxations are never enabled here; nothing runs on import.
+import { binding, isDatabase, isLimiter } from '@gyblos/worker/bindings';
+
 import { runAggregation } from './aggregate';
-import {
-  createMetricsCollector,
-  type CollectorLimiters,
-  type RateLimiter,
-} from './app';
+import { createMetricsCollector, type CollectorLimiters } from './app';
 import { chainEndpoints } from './chain/endpoints';
 import {
   CHAIN_PHASES,
@@ -33,26 +31,7 @@ import { collectorChain } from './network';
 import { rpcProbe } from './rpc-probe';
 import { chainTxReader } from './stats-chain-txs-read';
 import { statsReader } from './stats-reader';
-import { createD1Storage, type D1Database } from './storage-d1';
-
-function binding(bindings: unknown, name: string): unknown {
-  return bindings && typeof bindings === 'object'
-    ? Reflect.get(bindings, name)
-    : undefined;
-}
-function hasMethod(value: unknown, method: string) {
-  return (
-    !!value &&
-    typeof value === 'object' &&
-    typeof Reflect.get(value, method) === 'function'
-  );
-}
-function isDatabase(value: unknown): value is D1Database {
-  return hasMethod(value, 'prepare') && hasMethod(value, 'batch');
-}
-function isLimiter(value: unknown): value is RateLimiter {
-  return hasMethod(value, 'limit');
-}
+import { createD1Storage } from './storage-d1';
 
 function chainOf(bindings: unknown) {
   const chain = collectorChain(binding(bindings, COLLECTOR_NETWORK_BINDING));

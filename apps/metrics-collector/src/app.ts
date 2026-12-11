@@ -4,6 +4,9 @@ import { Hono, type Context, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import { ipKey } from '@gyblos/runtime/ip-key';
+import { isJsonContentType } from '@gyblos/worker/json';
+import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
+import { isSecureRequest } from '@gyblos/worker/secure-request';
 
 import {
   COLLECTOR_ERRORS,
@@ -12,7 +15,6 @@ import {
   COLLECTOR_INTERNAL_ERROR,
   COLLECTOR_LIMITERS,
   COLLECTOR_LIMITS,
-  COLLECTOR_PROTOCOLS,
   COLLECTOR_ROUTES,
   COLLECTOR_STATUS,
   GLOBAL_LIMIT_KEY,
@@ -30,10 +32,6 @@ import { statsRoutes } from './stats-routes';
 import type { StatsReader } from './stats-store';
 import type { CollectorStorage } from './storage';
 
-// The subset of a Cloudflare rate-limit binding the collector uses.
-export interface RateLimiter {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
 export type CollectorLimiters = Partial<
   Record<CollectorLimiterName, RateLimiter>
 >;
@@ -51,26 +49,6 @@ export interface MetricsCollectorOptions {
   development?: boolean;
   // The operator's RPC probe (rpc-probe.ts): its answer, or undefined for the usual 404.
   probe?: (request: Request) => Promise<Response | undefined>;
-}
-
-const JSON_CONTENT_TYPE = /^application\/json(?:\s*;\s*charset=utf-8)?$/i;
-
-function secureRequest(url: string, development: boolean) {
-  const { protocol, hostname } = new URL(url);
-  return (
-    protocol === COLLECTOR_PROTOCOLS.SECURE ||
-    (development &&
-      protocol === COLLECTOR_PROTOCOLS.LOOPBACK &&
-      LOOPBACK_HOSTS.has(hostname))
-  );
-}
-
-async function allowed(limiter: RateLimiter, key: string) {
-  try {
-    return (await limiter.limit({ key })).success;
-  } catch {
-    return false;
-  }
 }
 
 // Nothing is cacheable unless a route said so (only successful public stats do).
@@ -129,7 +107,7 @@ export function createMetricsCollector(options: MetricsCollectorOptions) {
   // Before routing: https, fail closed on storage and every limiter, then the per-address (/64) limit.
   // Public stats reads have their own per-address budget, so readers and uploads never block each other.
   app.use('*', async (context: Context, next: Next) => {
-    if (!secureRequest(context.req.url, development))
+    if (!isSecureRequest(context.req.url, development, LOOPBACK_HOSTS))
       context.res = rejection(context, COLLECTOR_ERRORS.HTTPS_REQUIRED);
     else if (!resolved)
       context.res = rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
@@ -162,9 +140,7 @@ export function createMetricsCollector(options: MetricsCollectorOptions) {
       async (context: Context) => {
         const { storage, chain, node, global } = resolved!;
         if (
-          !JSON_CONTENT_TYPE.test(
-            context.req.header(COLLECTOR_HEADERS.CONTENT_TYPE) ?? '',
-          )
+          !isJsonContentType(context.req.header(COLLECTOR_HEADERS.CONTENT_TYPE))
         )
           return rejection(context, COLLECTOR_ERRORS.INVALID_UPLOAD);
         const bytes = new Uint8Array(await context.req.arrayBuffer());
