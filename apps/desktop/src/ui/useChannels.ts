@@ -103,8 +103,7 @@ function useSellerFingerprints(rows: readonly DesktopChannel[]) {
   return fingerprints;
 }
 
-export function useChannelRows(notify: (message: string) => void) {
-  const channels = useChannels(notify);
+export function useChannelRows(channels: ReturnType<typeof useChannels>) {
   const shown = visibleChannels(channels.list?.channels ?? [], channels.now);
   const fingerprints = useSellerFingerprints(shown);
   const solLamports = channels.list?.solLamports ?? null;

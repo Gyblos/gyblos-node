@@ -199,6 +199,7 @@ void test('Billing → Overview shows balances, paid models and payment methods 
   const order = [
     'BillingBalance',
     'PaidModels',
+    'ChannelsSummary',
     'Payment methods',
     'SellerRecovery',
   ].map((name) => overview.indexOf(name));
@@ -212,6 +213,20 @@ void test('Billing → Overview shows balances, paid models and payment methods 
   );
   assert.doesNotMatch(overview, /SpendingOverview/);
   assert.equal(existsSync('apps/desktop/src/ui/SpendingOverview.tsx'), false);
+});
+
+void test('Billing → Overview reads the channel list once, shared by the balance cards, the channels row and the Channels tab', async () => {
+  const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
+  assert.equal(payments.match(/useChannels\(/g)?.length, 1);
+  assert.match(payments, /<BillingBalance[^>]*channels=\{channels\.list\}/);
+  assert.match(payments, /<ChannelsSummary[^>]*channels=\{channels\.list\}/);
+  assert.match(payments, /onOpen=\{\(\) => setTab\('channels'\)\}/);
+  assert.match(payments, /<BillingChannels[^>]*channels=\{channels\}/);
+  const balance = await readFile(
+    'apps/desktop/src/ui/BillingBalance.tsx',
+    'utf8',
+  );
+  assert.doesNotMatch(balance, /Not available yet|cannot list open channels/);
 });
 
 void test('the Limits tab replaces the API key table with one row that opens API keys', async () => {
