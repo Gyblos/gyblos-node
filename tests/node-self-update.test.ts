@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { RUN_MODES } from '@gyblos/config';
@@ -12,6 +12,7 @@ import {
   updateNotice,
   WINDOWS_NPM_STEPS,
 } from '@gyblos/node-app/cli-update';
+import { legacyService } from '@gyblos/node-app/status-system';
 
 import {
   CURRENT,
@@ -253,7 +254,19 @@ void test('buyer update of an npm install runs npm for the latest version, confi
 
 void test('an npm update with an outdated service says to reinstall it instead of restarting', () =>
   withHome(async (home, output) => {
-    const update = fake({ service: 'active', outdated: true });
+    const accountHome = join(home, 'account');
+    const unit = join(
+      accountHome,
+      '.config/systemd/user/gyblos-seller.service',
+    );
+    await mkdir(dirname(unit), { recursive: true });
+    await writeFile(
+      unit,
+      'ExecStart="/opt/node24/bin/node" --import tsx apps/node/src/main.ts\n',
+    );
+    const update = fake({ service: 'active' });
+    update.system.serviceOutdated = () =>
+      legacyService({ platform: 'linux', uid: 1000, accountHome });
     const code = await updateCommand(
       'seller',
       [],

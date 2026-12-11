@@ -30,6 +30,7 @@ import {
   type ServiceInput,
 } from '@gyblos/node-app/service';
 import { parseEnvironmentFile } from '@gyblos/node-app/service-environment';
+import { legacyService } from '@gyblos/node-app/status-system';
 
 import { freeToml, scenario, withOllama } from './support/doctor-fixture';
 import {
@@ -280,6 +281,7 @@ void test('uninstalling a legacy unit and installing again moves the service to 
       path,
       'ExecStart="/opt/node24/bin/node" --import tsx apps/node/src/main.ts\n',
     );
+    assert.equal(await legacyService(system), true);
     const removed = await service(run, ['uninstall'], system);
     assert.equal(removed.code, 0, removed.output);
     await assert.rejects(stat(path));
@@ -294,6 +296,13 @@ void test('uninstalling a legacy unit and installing again moves the service to 
       ['systemctl', '--user', 'daemon-reload'],
       ['systemctl', '--user', 'daemon-reload'],
       ['systemctl', '--user', 'enable', '--now', 'gyblos-seller.service'],
+    ]);
+    assert.equal(await legacyService(system), false);
+    commands.length = 0;
+    const restarted = await service(run, ['restart'], system);
+    assert.equal(restarted.code, 0, restarted.output);
+    assert.deepEqual(commands, [
+      ['systemctl', '--user', 'restart', 'gyblos-seller.service'],
     ]);
   }));
 

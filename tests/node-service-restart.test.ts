@@ -54,11 +54,32 @@ void test('restart keeps the installed unit and its limits; without a service it
     const outdated = await service(run, ['restart'], system);
     assert.equal(outdated.code, 1);
     assert.match(outdated.output, new RegExp(SERVICE_ERRORS.OUTDATED));
+    assert.match(outdated.output, /top-level gyblos start command/);
+    assert.equal(outdated.output.includes('pnpm gyblos start'), false);
     assert.match(outdated.output, /seller service uninstall/);
     assert.deepEqual(commands, []);
     await writeFile(
       path,
       before.replace(/ \S+ seller start$/m, ' apps/node/src/main.ts'),
+    );
+    commands.length = 0;
+    const legacy = await service(run, ['restart'], system);
+    assert.equal(legacy.code, 1, legacy.output);
+    assert.match(legacy.output, new RegExp(SERVICE_ERRORS.OUTDATED));
+    assert.match(legacy.output, /apps\/node\/src\/main\.ts/);
+    assert.match(legacy.output, /seller service uninstall/);
+    assert.deepEqual(commands, []);
+  }));
+
+void test('restart refuses a legacy launch agent before touching it', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const { system, commands } = fakeSystem(run, 'darwin');
+    const agents = join(system.accountHome, 'Library/LaunchAgents');
+    await mkdir(agents, { recursive: true });
+    await writeFile(
+      join(agents, 'com.gyblos.seller.plist'),
+      '<string>apps/node/src/main.ts</string>\n',
     );
     const legacy = await service(run, ['restart'], system);
     assert.equal(legacy.code, 1, legacy.output);

@@ -38,7 +38,6 @@ export function fake(
     checksum?: string;
     cosign?: string;
     service?: 'active' | 'not installed';
-    outdated?: boolean;
     onRun?: (command: string, args: string[]) => Promise<number>;
     npmVersion?: string;
     insecure?: boolean;
@@ -90,7 +89,7 @@ export function fake(
         return '';
       },
       serviceState: async () => options.service ?? 'not installed',
-      serviceOutdated: async () => options.outdated === true,
+      serviceOutdated: async () => false,
     },
   };
 }
