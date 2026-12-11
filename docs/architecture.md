@@ -146,6 +146,16 @@ workers, and non-code asset dependency graphs. The checker skips private and
 generated paths, and fails on any violation or analysis error. `--json` prints a
 structured report; `pnpm tooling:test` tests the checker and the lint rules.
 
+`pnpm reachability` reports the opposite direction: every module under `apps/`
+and `packages/` that no product entrypoint reaches. Entrypoints are the seller
+daemon and `gyblos` CLI, the buyer and desktop executables, the Workers, the
+Next application directories, framework `*.config.ts` files, and the app script
+directories plus any local script a `package.json` command names. Each
+unreachable module is listed with its byte size and the non-product roots that
+do reach it (`tests`, `lab`, `tooling`) or no root at all, so dead code and
+test-only code are visible before deletion. It is a report, not a gate: it exits
+0 and is not part of `pnpm check`.
+
 ### Where `@gyblos/*` comes from
 
 Every `@gyblos/*` package is a private package in this repository. A dependency

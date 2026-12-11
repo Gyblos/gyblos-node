@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { moduleGraph } from './analyze';
+import { fixture } from './fixture';
+import { rootOf, scriptEntrypoints, unreachableModules } from './reachability';
+
+void test('module roots follow the product, test, lab and tooling split', () => {
+  assert.equal(rootOf('packages/node/src/run.ts'), 'product');
+  assert.equal(rootOf('apps/desktop/src/main.ts'), 'product');
+  assert.equal(rootOf('tests/a.test.ts'), 'tests');
+  assert.equal(rootOf('packages/node/test/a.test.ts'), 'tests');
+  assert.equal(rootOf('lab/harness/src/a.ts'), 'lab');
+  assert.equal(rootOf('tooling/check.ts'), 'tooling');
+  assert.equal(rootOf('scripts/release.sh.ts'), 'tooling');
+  assert.equal(rootOf('README.md'), null);
+});
+
+void test('only modules unreachable from product entrypoints are reported', () => {
+  const modules = [
+    {
+      source: 'apps/x/src/bin.ts',
+      dependencies: ['apps/x/src/used.ts'],
+    },
+    { source: 'apps/x/src/used.ts', dependencies: ['packages/p/src/lib.ts'] },
+    {
+      source: 'packages/p/src/lib.ts',
+      dependencies: ['packages/p/src/lib.ts'],
+    },
+    { source: 'packages/p/src/dead.ts', dependencies: [] },
+    { source: 'packages/p/src/test-only.ts', dependencies: [] },
+    { source: 'packages/p/src/lab-only.ts', dependencies: [] },
+    {
+      source: 'tests/a.test.ts',
+      dependencies: ['packages/p/src/test-only.ts'],
+    },
+    { source: 'lab/tool/run.ts', dependencies: ['packages/p/src/lab-only.ts'] },
+    {
+      source: 'tooling/check.ts',
+      dependencies: ['packages/p/src/dead.ts', 'tests/a.test.ts'],
+    },
+  ];
+  assert.deepEqual(unreachableModules(modules, ['apps/x/src/bin.ts']), [
+    { source: 'packages/p/src/dead.ts', roots: ['tooling'] },
+    { source: 'packages/p/src/lab-only.ts', roots: ['lab'] },
+    { source: 'packages/p/src/test-only.ts', roots: ['tests', 'tooling'] },
+  ]);
+});
+
+void test('a product module reachable through another product module is not reported', () => {
+  const modules = [
+    { source: 'apps/x/src/bin.ts', dependencies: ['apps/x/src/a.ts'] },
+    { source: 'apps/x/src/a.ts', dependencies: ['apps/x/src/b.ts'] },
+    { source: 'apps/x/src/b.ts', dependencies: [] },
+    { source: 'lab/entry.ts', dependencies: ['packages/p/src/only-lab.ts'] },
+    { source: 'packages/p/src/only-lab.ts', dependencies: [] },
+  ];
+  assert.deepEqual(unreachableModules(modules, ['apps/x/src/bin.ts']), [
+    { source: 'packages/p/src/only-lab.ts', roots: ['lab'] },
+  ]);
+});
+
+void test('a module reached by product and a non-product root is not reported', () => {
+  const modules = [
+    { source: 'apps/x/src/bin.ts', dependencies: ['packages/p/src/shared.ts'] },
+    { source: 'packages/p/src/shared.ts', dependencies: [] },
+    { source: 'tests/a.test.ts', dependencies: ['packages/p/src/shared.ts'] },
+  ];
+  assert.deepEqual(unreachableModules(modules, ['apps/x/src/bin.ts']), []);
+});
+
+void test('application directories supply product entrypoints', () => {
+  const modules = [
+    {
+      source: 'apps/explorer/app/page.tsx',
+      dependencies: ['apps/explorer/lib/view.ts'],
+    },
+    { source: 'apps/explorer/lib/view.ts', dependencies: [] },
+    { source: 'apps/explorer/lib/orphan.ts', dependencies: [] },
+    {
+      source: 'tests/render.test.ts',
+      dependencies: ['apps/explorer/lib/orphan.ts'],
+    },
+  ];
+  assert.deepEqual(unreachableModules(modules), [
+    { source: 'apps/explorer/lib/orphan.ts', roots: ['tests'] },
+  ]);
+});
+
+void test('package scripts declare entrypoints relative to their manifest', () => {
+  assert.deepEqual(
+    scriptEntrypoints(
+      {
+        build: 'tsx scripts/build.ts',
+        package: 'tsx scripts/package.ts --target darwin-arm64',
+        start: 'electron dist/main.cjs',
+        db: 'node --import tsx ../../tooling/d1-migrations.ts generate .',
+        test: 'node --import tsx --test test/*.test.ts',
+      },
+      'apps/desktop',
+    ),
+    [
+      'apps/desktop/scripts/build.ts',
+      'apps/desktop/scripts/package.ts',
+      'tooling/d1-migrations.ts',
+    ],
+  );
+  assert.deepEqual(
+    scriptEntrypoints({ gyblos: 'node --import tsx apps/node/src/bin.ts' }, ''),
+    ['apps/node/src/bin.ts'],
+  );
+});
+
+void test('framework config files and application script directories are entrypoints', () => {
+  const modules = [
+    {
+      source: 'apps/explorer/next.config.ts',
+      dependencies: ['apps/explorer/lib/config.ts'],
+    },
+    { source: 'apps/explorer/lib/config.ts', dependencies: [] },
+    {
+      source: 'apps/desktop/scripts/sign.ts',
+      dependencies: ['apps/desktop/scripts/package-signing.ts'],
+    },
+    { source: 'apps/desktop/scripts/package-signing.ts', dependencies: [] },
+  ];
+  assert.deepEqual(unreachableModules(modules), []);
+});
+
+void test('the checker resolves real imports and reports the dead file', async () => {
+  await fixture(
+    {
+      'apps/x/src/bin.ts':
+        "import { used } from './used';\nexport const result = used;\n",
+      'apps/x/src/used.ts': 'export const used = 1;\n',
+      'apps/x/src/dead.ts': 'export const dead = 1;\n',
+      'tests/use.test.ts':
+        "import { dead } from '../apps/x/src/dead';\nexport const probe = dead;\n",
+    },
+    async (files, root) => {
+      const graph = await moduleGraph(files, root);
+      const modules = graph.modules.map((module) => ({
+        source: module.source.replace(`${root}/`, ''),
+        dependencies: module.dependencies
+          .filter((dependency) => !dependency.couldNotResolve)
+          .map((dependency) => dependency.resolved.replace(`${root}/`, '')),
+      }));
+      assert.deepEqual(unreachableModules(modules, ['apps/x/src/bin.ts']), [
+        { source: 'apps/x/src/dead.ts', roots: ['tests'] },
+      ]);
+    },
+  );
+});

@@ -1,0 +1,166 @@
+export const PRODUCT_ENTRYPOINTS = [
+  'apps/node/src/bin.ts',
+  'apps/buyer/src/desktop-worker.ts',
+  'apps/desktop/src/main.ts',
+  'apps/desktop/src/preload.ts',
+  'apps/desktop/src/renderer.tsx',
+  'apps/desktop/src/worker.ts',
+  'apps/desktop/src/node-worker.ts',
+  'apps/discovery-index/src/worker.ts',
+  'apps/explorer/scheduled.ts',
+  'apps/metrics-collector/src/worker.ts',
+  'apps/model-verifier/src/main.ts',
+  'apps/receipt-collector/src/main.ts',
+] as const;
+
+export const PRODUCT_ENTRYPOINT_DIRECTORIES = [
+  'apps/desktop/scripts',
+  'apps/discovery-index/scripts',
+  'apps/docs/app',
+  'apps/explorer/app',
+  'apps/explorer/scripts',
+] as const;
+
+export const REACHABILITY_ROOTS = {
+  PRODUCT: 'product',
+  TESTS: 'tests',
+  LAB: 'lab',
+  TOOLING: 'tooling',
+} as const;
+
+export type ReachabilityRoot =
+  (typeof REACHABILITY_ROOTS)[keyof typeof REACHABILITY_ROOTS];
+export type ReachabilityConsumer = Exclude<
+  ReachabilityRoot,
+  typeof REACHABILITY_ROOTS.PRODUCT
+>;
+
+export interface ReachabilityModule {
+  source: string;
+  dependencies: readonly string[];
+}
+
+export interface UnreachableModule {
+  source: string;
+  roots: ReachabilityConsumer[];
+}
+
+const PRODUCT_PATH = /^(?:apps|packages)\//;
+const LAB_PATH = /^lab\//;
+const TOOLING_PATH = /^(?:tooling|scripts)\//;
+const TEST_PATH = /(?:^|\/)test\//;
+const TEST_FILE = /\.test\.tsx?$/;
+const CONFIG_ENTRY = /(?:^|\/)[^/]+\.config\.tsx?$/;
+
+export function rootOf(source: string): ReachabilityRoot | null {
+  if (
+    TEST_FILE.test(source) ||
+    TEST_PATH.test(source) ||
+    source.startsWith('tests/')
+  )
+    return REACHABILITY_ROOTS.TESTS;
+  if (LAB_PATH.test(source)) return REACHABILITY_ROOTS.LAB;
+  if (TOOLING_PATH.test(source)) return REACHABILITY_ROOTS.TOOLING;
+  if (PRODUCT_PATH.test(source)) return REACHABILITY_ROOTS.PRODUCT;
+  return null;
+}
+
+function underEntrypointDirectory(source: string): boolean {
+  return (
+    CONFIG_ENTRY.test(source) ||
+    PRODUCT_ENTRYPOINT_DIRECTORIES.some((directory) =>
+      source.startsWith(`${directory}/`),
+    )
+  );
+}
+
+function rootsOf(
+  modules: readonly ReachabilityModule[],
+  root: ReachabilityRoot,
+): string[] {
+  return modules
+    .filter((module) => rootOf(module.source) === root)
+    .map((module) => module.source);
+}
+
+function reachableFrom(
+  graph: ReadonlyMap<string, readonly string[]>,
+  entries: readonly string[],
+): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const queue = [...entries];
+  while (queue.length > 0) {
+    const source = queue.pop();
+    if (source === undefined || seen.has(source)) continue;
+    seen.add(source);
+    for (const dependency of graph.get(source) ?? [])
+      if (!seen.has(dependency) && graph.has(dependency))
+        queue.push(dependency);
+  }
+  return seen;
+}
+
+export function unreachableModules(
+  modules: readonly ReachabilityModule[],
+  entrypoints: readonly string[] = PRODUCT_ENTRYPOINTS,
+): UnreachableModule[] {
+  const graph = new Map(
+    modules.map((module) => [module.source, module.dependencies] as const),
+  );
+  const product = reachableFrom(graph, [
+    ...entrypoints,
+    ...modules
+      .filter((module) => underEntrypointDirectory(module.source))
+      .map((module) => module.source),
+  ]);
+  const consumers = [
+    REACHABILITY_ROOTS.TESTS,
+    REACHABILITY_ROOTS.LAB,
+    REACHABILITY_ROOTS.TOOLING,
+  ].map(
+    (root) => [root, reachableFrom(graph, rootsOf(modules, root))] as const,
+  );
+  const report: UnreachableModule[] = [];
+  for (const module of modules) {
+    if (rootOf(module.source) !== REACHABILITY_ROOTS.PRODUCT) continue;
+    if (product.has(module.source)) continue;
+    report.push({
+      source: module.source,
+      roots: consumers
+        .filter(([, reached]) => reached.has(module.source))
+        .map(([root]) => root),
+    });
+  }
+  return report.sort((left, right) =>
+    left.source.localeCompare(right.source, 'en'),
+  );
+}
+
+const SCRIPT_ENTRY = /\b(?:node|tsx)\b[^;&|]*?(\S+\.tsx?)\b/g;
+const GLOB_CHARACTER = /[*?[\]{}]/;
+
+export function scriptEntrypoints(
+  scripts: Readonly<Record<string, string>>,
+  base: string,
+): string[] {
+  const entries = new Set<string>();
+  for (const command of Object.values(scripts)) {
+    for (const match of command.matchAll(SCRIPT_ENTRY)) {
+      const entry = match[1];
+      if (entry === undefined || GLOB_CHARACTER.test(entry)) continue;
+      const target = entry.startsWith('/')
+        ? entry
+        : `${base === '' ? '' : `${base}/`}${entry}`
+            .split('/')
+            .reduce<string[]>((parts, part) => {
+              if (part === '..') parts.pop();
+              else if (part !== '.' && part !== '') parts.push(part);
+              return parts;
+            }, [])
+            .join('/');
+      if (target.length === 0 || target.startsWith('..')) continue;
+      entries.add(target);
+    }
+  }
+  return [...entries].sort();
+}

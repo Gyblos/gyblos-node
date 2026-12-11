@@ -20,6 +20,7 @@
     "identity:devnet-run": "node --import tsx lab/tools/identity-devnet-run.ts",
     "identity:fixtures": "node --import tsx lab/tools/identity-fixtures.ts",
     "boundaries": "node --import tsx tooling/check-boundaries.ts",
+    "reachability": "node --import tsx tooling/reachability.ts",
     "build:native": "node --import tsx tooling/native-build-cli.ts",
     "build:npm": "node --import tsx tooling/npm-packages-cli.ts",
     "skills:check": "node --import tsx tooling/skills-cli.ts check",
