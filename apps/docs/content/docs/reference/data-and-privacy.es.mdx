@@ -364,6 +364,14 @@ puede pedir al recolector los canales de cualquier dirección destinataria, y la
 siendo públicas en la cadena. Los canales de un comprador con un vendedor, con sus depósitos, pagos y
 reembolsos, aparecen en la página de ese vendedor.
 
+Cada dirección tiene además una página, `explorer.gyblos.com/addresses/<dirección>`. Su lista **Payment
+channels** muestra los canales de Gyblos que esa dirección abrió como comprador: cuándo se abrió y se cerró
+cada uno, su vendedor, su estado, el USDC depositado, gastado y devuelto, y la transacción que lo liquidó o
+lo retiró, desde la ruta pública `GET /v1/stats/chain/channels?payer=<dirección>` del recolector de
+métricas. Cualquiera puede pedir los canales de cualquier billetera. No se revela nada nuevo: el pagador de
+cada canal es público en la cadena. La lista sí reúne en un solo lugar a qué vendedores pagó una billetera
+compradora y cuánto.
+
 ## Zona horaria del explorador [#zona-horaria-del-explorador]
 
 El explorador guarda la cookie `gyblos_tz`. En tu primera visita, la página la escribe sola con el
