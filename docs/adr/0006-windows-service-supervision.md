@@ -23,11 +23,13 @@ failure, and gives up after too many consecutive failures in the same way a
 service manager start limit does.
 
 A `stop` request through the supervisor's named pipe asks the daemon to stop
-like a first Ctrl-C and kills it only after the stop timeout. One supervisor
-owns a home: it holds a process lock in the private home for its lifetime. A
-second supervisor that finds a live lock owner exits; a stale lock is taken over
-only when its recorded owner on this host is dead, and a lock state the
-process-lock primitive cannot judge fails startup instead of weakening
+like a first Ctrl-C and kills it only after the stop timeout. The daemon also
+treats the supervisor IPC channel's disconnect as a shutdown request, so a
+crashed supervisor does not leave its child serving without control. One
+supervisor owns a home: it holds a process lock in the private home for its
+lifetime. A second supervisor that finds a live lock owner exits; a stale lock
+is taken over only when its recorded owner on this host is dead, and a lock
+state the process-lock primitive cannot judge fails startup instead of weakening
 ownership. The pipe name carries a random secret kept in the private home. On
 every start the supervisor chooses a fresh random secret and atomically
 publishes it there once the pipe listens. A name recorded while an earlier

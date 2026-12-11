@@ -173,6 +173,41 @@ void test('tasks are per account, whatever the case of its home; the pipe name i
   }
 });
 
+void test('the daemon stops when its service supervisor disconnects', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-supervisor-drop-'));
+  try {
+    const child = join(root, 'daemon.mts');
+    const daemonModule = pathToFileURL(
+      join(REPOSITORY_ROOT, 'apps/node/src/daemon.ts'),
+    ).href;
+    await writeFile(
+      child,
+      `import { supervisorDisconnected } from ${JSON.stringify(daemonModule)};\nprocess.send?.('ready');\nawait supervisorDisconnected();\nprocess.stdout.write('orphan stopped\\n');\n`,
+    );
+    const daemon = fork(child, [], {
+      execArgv: ['--import', 'tsx'],
+      cwd: REPOSITORY_ROOT,
+      stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
+    });
+    let output = '';
+    daemon.stdout!.on('data', (chunk: Buffer) => {
+      output += chunk.toString();
+    });
+    const ready = once(daemon, 'message').then(() => 'ready');
+    const exited = once(daemon, 'exit');
+    assert.equal(
+      await Promise.race([ready, exited.then(() => 'exited')]),
+      'ready',
+    );
+    daemon.disconnect();
+    const [code] = (await exited) as [number];
+    assert.equal(code, 0);
+    assert.equal(output, 'orphan stopped\n');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 void test(
   'the daemon’s shutdown signal answers a supervisor’s stop message, then lets the process exit',
   { timeout: 30_000 },
