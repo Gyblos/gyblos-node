@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
-export interface ResponseHeader {
+interface ResponseHeader {
   name: string;
   value: string;
 }

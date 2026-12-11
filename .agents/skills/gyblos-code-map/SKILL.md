@@ -39,11 +39,15 @@ a complete inventory.
    values stay in the owning package's `constants.ts`.
 7. Platform helper with no product meaning (atomic JSON, private logs,
    processes, memory, loopback guard)? -> `packages/runtime` (config only).
-8. Devnet funding, gate runs, exact scheme, lab facilitator, evidence? -> `lab/`
+8. Shared Cloudflare Worker support used by the Worker apps (D1 client, rate
+   limits, error envelope, strict JSON/UTF-8 steps, https check)? ->
+   `packages/worker` (imports no workspace package; only the Worker apps import
+   it).
+9. Devnet funding, gate runs, exact scheme, lab facilitator, evidence? -> `lab/`
    (may import anything; nothing in product imports it).
-9. Offline test -> `tests/*.test.ts` (product, public entries only),
-   `tests/lab/` (lab code), helpers in `tests/support/` (no cases); tooling
-   tests in `tooling/**/*.test.ts`.
+10. Offline test -> `tests/*.test.ts` (product, public entries only),
+    `tests/lab/` (lab code), helpers in `tests/support/` (no cases); tooling
+    tests in `tooling/**/*.test.ts`.
 
 Splitting by concern inside a package uses a filename prefix, as in
 `packages/protocol/src/control-*.ts`, `packages/core/src/seller-selection-*.ts`,

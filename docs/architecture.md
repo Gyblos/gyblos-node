@@ -122,11 +122,29 @@ component and shadcn-registry ownership stays in
 `tests/` and `tooling/` may import any layer. Product code never imports `lab/`,
 `tests/` or `tooling/`. "Gate" is a lab word only.
 
+## Worker support
+
+`packages/worker` holds the Worker code that `apps/discovery-index` and
+`apps/metrics-collector` share: the D1 ORM client, binding guards, rate
+limiters, the static error envelope, the JSON and UTF-8 request steps and the
+https check. It imports no workspace package, and only the Worker apps may
+import it. Four decisions live here because the shared files carry no comments:
+
+- Request text is decoded as strict UTF-8 with its byte-order mark kept, so a
+  leading BOM reaches `JSON.parse`, which rejects it.
+- JSON nesting is checked with an explicit stack rather than recursion, so a
+  deeply nested body is rejected before it can exhaust the call stack.
+- A rate limiter that refuses, throws or rejects counts as limited (fail
+  closed). The shared check admits only an explicit `success: true`.
+- Plain http is accepted only for a loopback host while the app runs in
+  development. Deployed Workers set `development: false`.
+
 ## Dependency rule
 
 ```text
 protocol ◀── core ◀── inference / adapters ◀── node ◀── apps
    ▲ config and runtime are shared support above protocol
+   ▲ worker is independent support, imported only by the Worker apps
 ```
 
 The full rule set is in [AGENTS.md](../AGENTS.md#layers-and-ownership).

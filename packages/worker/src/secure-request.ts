@@ -1,4 +1,4 @@
-export const WORKER_PROTOCOLS = {
+const WORKER_PROTOCOLS = {
   SECURE: 'https:',
   LOOPBACK: 'http:',
 } as const;

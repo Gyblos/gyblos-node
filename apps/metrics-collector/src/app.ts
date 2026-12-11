@@ -5,7 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 
 import { ipKey } from '@gyblos/runtime/ip-key';
 import { isJsonContentType } from '@gyblos/worker/json';
-import { allowed, type RateLimiter } from '@gyblos/worker/rate-limit';
+import type { RateLimiter } from '@gyblos/worker/rate-limit';
 import { isSecureRequest } from '@gyblos/worker/secure-request';
 
 import {
@@ -85,6 +85,14 @@ function resolve(options: MetricsCollectorOptions) {
     global,
     read,
   };
+}
+
+async function allowed(limiter: RateLimiter, key: string) {
+  try {
+    return (await limiter.limit({ key })).success;
+  } catch {
+    return false;
+  }
 }
 
 // The operator's RPC probe, behind the same https check, limits and headers as every other route; the

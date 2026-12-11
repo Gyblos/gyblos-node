@@ -109,7 +109,9 @@ function workerRules(): IRegularForbiddenRuleType[] {
     ),
     rule(
       'only-apps-import-the-worker',
-      { path: '^packages/(?!worker/)' },
+      {
+        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector)/))',
+      },
       { path: '^packages/worker/' },
     ),
   ];

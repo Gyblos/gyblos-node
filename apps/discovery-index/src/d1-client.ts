@@ -1,3 +1,5 @@
+// Connects Drizzle's SQLite remote driver to native D1 statements and transactional batches.
+// Only ORM-generated queries cross this boundary; returned values remain untrusted data.
 import {
   createD1Orm as createSharedOrm,
   type D1Database,
@@ -14,6 +16,6 @@ export type {
 } from '@gyblos/worker/d1';
 
 export function createD1Orm(database: D1Database) {
-  return createSharedOrm(database, schema);
+  return createSharedOrm(database, schema, 'discovery');
 }
 export type DiscoveryDatabase = ReturnType<typeof createD1Orm>;

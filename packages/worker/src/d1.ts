@@ -15,20 +15,21 @@ export interface D1Database {
   prepare(query: string): D1PreparedStatement;
   batch(statements: D1PreparedStatement[]): Promise<D1Result[]>;
 }
-function parameter(value: unknown): D1Value {
+function parameter(value: unknown, label: string): D1Value {
   if (value === null || typeof value === 'string' || typeof value === 'number')
     return value;
-  throw new TypeError('Unexpected ORM parameter.');
+  throw new TypeError(`Unexpected ${label} ORM parameter.`);
 }
 export function createD1Orm<TSchema extends Record<string, unknown>>(
   database: D1Database,
   schema: TSchema,
+  label: string,
 ) {
   return drizzle(
     async (query: string, parameters: unknown[], method) => {
       const statement = database
         .prepare(query)
-        .bind(...parameters.map(parameter));
+        .bind(...parameters.map((value) => parameter(value, label)));
       if (method === 'run') {
         await statement.run();
         return { rows: [] };
@@ -40,7 +41,9 @@ export function createD1Orm<TSchema extends Record<string, unknown>>(
     async (queries) => {
       const results = await database.batch(
         queries.map((query) =>
-          database.prepare(query.sql).bind(...query.params.map(parameter)),
+          database
+            .prepare(query.sql)
+            .bind(...query.params.map((value) => parameter(value, label))),
         ),
       );
       return results.map((result) => ({
