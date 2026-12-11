@@ -28,12 +28,14 @@ treasury owners are `DEVNET_TREASURY_OWNER`
 (`Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP`), distinct from the Gyblos fee
 treasury.
 
-Issue #1111 says exact collection remains unmet before mainnet, while the
-mainnet launch documentation already permits paid offers. The confirmed records
-reviewed for this ADR do not say whether approximate collection is accepted for
-mainnet or exact collection remains a launch/priority gate. This ADR does not
-resolve that launch-policy conflict; it records the technical migration proposal
-and the decision points that need explicit approval.
+Issue #1111 says exact collection remains unmet before mainnet. The founder's
+2026-11-15 decision accepted the 9616/384 approximation for the devnet beta only
+and kept exact collection unmet before mainnet. The
+[public seller documentation](../../apps/docs/content/docs/sellers/get-paid.mdx)
+now describes paid mainnet channels, but no later decision reviewed for this ADR
+accepts the approximation on mainnet or retires the exact-collection gate. This
+ADR does not resolve that launch-policy conflict; it records the technical
+migration proposal and the decision points that need explicit approval.
 
 ## Proposed decision
 
@@ -44,9 +46,13 @@ atomic rounding semantics:
    buyer-visible list gross price per million tokens remains that net price
    times `26/25`, rounded up to a whole atomic unit (the existing
    `grossAtomicPerMtok` rule for 400 basis points). A seller-issued promotional
-   discount applies to the gross rate before usage pricing and quantization;
-   exact collection is measured against the effective signed rates the buyer
-   accepted, not against the undiscounted list price.
+   discount applies to the gross rate before usage pricing and quantization. The
+   existing promotion rule floors each discounted per-million rate and keeps a
+   positive discounted rate at a minimum of one atomic unit; that rate-level
+   rounding happens before usage pricing. Exact collection is measured against
+   the effective signed rates the buyer accepted, not against the undiscounted
+   list price, so a promotion reduces both seller revenue and the Gyblos fee
+   base.
 2. Within each billable request, usage is first priced at the signed effective
    gross input and output rates with the existing combined once-only rounding:
    `raw = ceil((inputTokens × grossInputRate + outputTokens × grossOutputRate) / 1,000,000)`.
@@ -62,18 +68,35 @@ atomic rounding semantics:
 3. The seller receives exactly `25/26` of the canonical exact charge and the
    Gyblos treasury receives exactly `1/26`. The Gyblos share is exactly 4% of
    the seller share. Equivalently, `seller = 25 × charge / 26` and
-   `fee = charge / 26`. A canonical exact charge leaves no payment-program
-   treasury residual. A residual or redirected amount produced outside this
-   canonical split is not a Gyblos fee.
+   `fee = charge / 26`. The seller share may include quantization atoms above
+   the net portion implied by the signed effective gross rates, but it never
+   falls below `ceil((25 × raw) / 26)`. A canonical exact charge leaves no
+   payment-program treasury residual. A residual or redirected amount produced
+   outside this canonical split is not a Gyblos fee.
 4. The signed request ceiling is a hard upper bound after quantization. In an
    exact payment-session wire, every chargeable signed request ceiling is zero
-   or a positive multiple of 26. Non-canonical exact-session ceilings are
-   rejected before signing or admission rather than reinterpreted. Admission and
+   or a positive multiple of 26. A buyer-controlled local ceiling that is not a
+   multiple of 26 rounds down before signing; if it rounds to zero, no positive
+   exact request is admitted. Non-canonical exact-session ceilings are rejected
+   before signing or admission rather than reinterpreted. Admission and
    preflight checks quantize before comparing with the ceiling. A canonical
    charge above the signed ceiling is refused with the existing budget/limit
-   failure semantics and is never clamped to a non-canonical value; any
-   inherited clamp may only clamp to a ceiling that is itself canonical.
-5. The migration uses a new, explicitly versioned payment-session wire and
+   failure semantics (`BUDGET_EXHAUSTED` at admission and `LIMIT` at block
+   settlement) and is never clamped to a non-canonical value; any inherited
+   clamp may only clamp to a ceiling that is itself canonical. The migration
+   preserves the existing metering-mode distinction unless a successor decision
+   unifies it: declared metering may clamp only to a canonical ceiling, while
+   streaming/block settlement refuses an above-ceiling checkpoint. If output has
+   already been produced when that checkpoint is reached, the seller cannot
+   charge the unpaid tail.
+5. Channel deposits are caps, not charges or signed per-request ceilings, so
+   they do not have to be multiples of 26. The existing 1,000,000-atom default
+   and 10,000-atom minimum can remain unchanged. Cumulative canonical charges
+   must stay within the deposit, so the spendable part is the largest multiple
+   of 26 that does not exceed it. At those two values the unspendable remainder
+   is 14 or 16 atoms respectively; it is never charged and returns to the buyer
+   with the close or refund.
+6. The migration uses a new, explicitly versioned payment-session wire and
    signing domain. The signed bytes bind the split-rule version, the 26-atom
    quantum, the splitter program identity and PDA derivation, the network and
    the fee treasury. Buyer and seller implementations must refuse a downgrade or
@@ -105,13 +128,14 @@ must either distribute in the same transaction or be revised before approval.
 Before implementation, the splitter design must specify its upgrade authority or
 immutability, who may trigger payout, behavior when a seller or treasury token
 account is missing, refund and recovery paths, and how uncertain distributions
-block further payments. It needs independent security review before real funds.
+block further payments. The founder must approve those custody choices in a
+decision record or successor ADR before implementation, and the splitter needs
+independent security review before real funds.
 
 The current configuration reuses the public Gyblos test treasury address for
 mainnet. This ADR does not choose or rotate a treasury. Before the migration is
-implemented, the founder must pin the per-network treasury and decide the
-suspended multisig requirement; the exact wire then binds that treasury by
-network.
+implemented, the founder must pin the per-network treasury and decide its final
+custody arrangements; the exact wire then binds that treasury by network.
 
 Existing channels and signed terms keep the 9616/384 approximation until they
 close; never reinterpret them under the exact rule. Until the migration is
@@ -136,9 +160,10 @@ payment, devnet or mainnet transaction.
 - The splitter is new on-chain custody and needs independent review before real
   funds. Funded-wallet, deployment and migration execution remain separate
   operational decisions.
-- Exact atomic rounding, exact collection, the mainnet gate and the final
-  treasury/custody design remain unapproved until the founder records those
-  decisions. This ADR must be updated to Accepted only with that approval.
+- Exact atomic rounding, exact collection, the mainnet gate, promotion fee
+  treatment and the final treasury/custody design remain unapproved until the
+  founder records those decisions. This ADR must be updated to Accepted only
+  with that approval.
 
 ## References
 

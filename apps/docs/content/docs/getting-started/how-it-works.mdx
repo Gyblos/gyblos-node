@@ -44,7 +44,7 @@ seller only makes outbound connections, so it opens no port on your router.
 
 An **offer** names a model, its reasoning levels, the engine that serves it and its terms. Terms are
 either free, with daily token caps, or a price in USDC per million input and output tokens. Buyers pay
-the seller's price plus a 4% Gyblos fee. Current payment channels use a fixed integer fee split that cannot represent exactly 4% of the seller's net amount and round each payout down to a whole atomic unit, so the Gyblos fee collected is approximate; rounding dust goes to the payment program's own treasury, not to Gyblos.
+the seller's price plus a 4% Gyblos fee. Current payment channels use a fixed integer fee split that cannot represent exactly 4% of the seller's net amount and round each payout down to a whole atomic unit, so the Gyblos fee collected is approximate; the fixed-split difference goes to the seller, while rounding dust goes to the payment program's own treasury, not to Gyblos.
 
 Before each request the seller sends a signed **quote**. A zero-price quote runs without any payment. A
 priced quote runs through a payment channel, as described below. The buyer's settings set a **ceiling**:

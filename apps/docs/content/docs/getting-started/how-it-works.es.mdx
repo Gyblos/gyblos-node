@@ -47,7 +47,7 @@ ningún puerto en tu router.
 
 Una **oferta** indica un modelo, sus niveles de razonamiento, el motor que lo sirve y sus condiciones.
 Las condiciones son gratuitas, con límites diarios de tokens, o un precio en USDC por millón de tokens de
-entrada y de salida. Los compradores pagan el precio del vendedor más una comisión de Gyblos del 4 %. Los canales de pago actuales usan un reparto entero fijo que no puede representar exactamente el 4 % del importe neto del vendedor y redondean hacia abajo cada pago a una unidad atómica entera, así que la comisión que cobra Gyblos es aproximada; el residuo del redondeo va a la tesorería propia del programa de pagos, no a Gyblos.
+entrada y de salida. Los compradores pagan el precio del vendedor más una comisión de Gyblos del 4 %. Los canales de pago actuales usan un reparto entero fijo que no puede representar exactamente el 4 % del importe neto del vendedor y redondean hacia abajo cada pago a una unidad atómica entera, así que la comisión que cobra Gyblos es aproximada; la diferencia del reparto fijo va al vendedor, mientras que el residuo del redondeo va a la tesorería propia del programa de pagos, no a Gyblos.
 
 Antes de cada solicitud el vendedor envía una **cotización** firmada. Una cotización a precio cero se
 ejecuta sin ningún pago. Una cotización con precio pasa por un canal de pago, como se explica abajo. La

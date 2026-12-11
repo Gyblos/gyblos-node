@@ -32,9 +32,10 @@ For seller fees and channel closure, see
 **Protocol fee**
 
 - Active payment channels make the Gyblos fee approximate: the fixed integer
-  split cannot represent exact seller-net 4% collection, and flooring can leave
-  at most one atom of rounding dust in the payment program's own treasury. The
-  proposed migration is in [ADR 0009](adr/0009-exact-protocol-fee.md).
+  split cannot represent exact seller-net 4% collection. That ratio difference
+  goes to the seller, while flooring can leave at most one atom of rounding dust
+  in the payment program's own treasury. The proposed migration is in
+  [ADR 0009](adr/0009-exact-protocol-fee.md).
 
 **Uncertain outcomes**
 
