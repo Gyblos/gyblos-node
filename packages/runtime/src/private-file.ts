@@ -349,10 +349,17 @@ async function ownerAt(path: string): Promise<LockOwner | undefined> {
   return fail();
 }
 
-async function processLockHeld(path: string) {
-  const inspected = await lstat(path);
+export async function processLockHeld(path: string) {
+  const inspected = await lstat(path).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return undefined;
+      throw error;
+    },
+  );
+  if (!inspected) return false;
   const owner = await ownerAt(path);
-  return owner !== undefined && !(await stale(owner, inspected));
+  if (!owner || owner.host !== hostname()) return false;
+  return !(await stale(owner, inspected));
 }
 
 // Replaces a dead owner's lock. Takeovers are serialized by an exclusive guard file, and the file
