@@ -1,6 +1,5 @@
 import { pinnedFundingNotice, type BuyerFunding } from '../funding/model';
 import { chatBudgetReady, paidSellerLimitNotice } from '../x402-model';
-import { modelArtwork } from './announced-models';
 import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
 import { MODEL_SOURCE } from './constants';
 import type { ModelOption } from './model-types';
@@ -90,7 +89,6 @@ function buyerModelFor(x402: X402View | undefined, model: ModelOption) {
       x402?.state.policy?.maxAtomic !== '0'
         ? 'Choose a seller'
         : (x402?.state.policy?.model ?? model.name),
-    image: modelArtwork(x402?.state.policy?.model ?? model.id),
     free: x402?.state.policy?.maxAtomic === '0',
     input: 0,
     output: 0,

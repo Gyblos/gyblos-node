@@ -368,6 +368,14 @@ it only to choose which network's discovery index and metrics collector it shows
 has no identifier and is not used for analytics. Without it, the explorer shows its default network:
 mainnet once mainnet is open in the explorer, devnet before that.
 
+## Desktop links [#desktop-links]
+
+Links in the desktop app open in your browser only when you choose them. A seller's id opens
+`explorer.gyblos.com/sellers/…` with that seller's public NodeId. **See all channels in the Explorer** opens
+`explorer.gyblos.com/addresses/…` with your wallet's public address, so the explorer and its hosting
+provider see that address together with your IP address. **Report a bug on GitHub** opens GitHub's bug
+form with the app version in the address. Documentation links open `docs.gyblos.com`.
+
 ## Update checks [#update-checks]
 
 - **Desktop app:** at startup and every five minutes, it asks the GitHub API for the latest desktop
@@ -393,11 +401,11 @@ index, the metrics collector and the Solana RPC see the IP address you connect f
 
 ## Where data stays on your machine [#local-data]
 
-| Install       | Location                                                                     | Contents                                                                                                                                                                   |
-| ------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                         |
-| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), and `seller/` with keys, registration, receipts and payments                                               |
-| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer and the key files of connected coding tools; the wallet, once you set it up, protected by the system's key store |
+| Install       | Location                                                                     | Contents                                                                                                                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                                                                                                |
+| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), and `seller/` with keys, registration, receipts and payments                                                                                                                      |
+| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer (including the models used on each payment channel and when it closed) and the key files of connected coding tools; the wallet, once you set it up, protected by the system's key store |
 
 If you ran `gyblos seller verify github`, the seller's `seller/` folder (in the volume or in `~/.gyblos`)
 also holds `github-verification.json` until you cancel.

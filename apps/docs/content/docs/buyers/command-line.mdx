@@ -185,9 +185,11 @@ gyblos buyer channels [--json]
 ```
 
 Lists every payment channel your buyer holds, one row per seller: NodeId, owner, state, USDC used of the
-deposit, when the channel ends and how much returns to your wallet. It only reads; it works whether the buyer is
-running or stopped and never changes a channel. `--json` prints the same listing as JSON for scripts, with
-amounts in atomic units (millionths of a USDC) and the end time in milliseconds.
+deposit, when the channel ends and how much returns to your wallet. It works whether the buyer is running or
+stopped and never changes a channel; the first time it sees a channel closed, it notes that time beside the
+channel. `--json` prints the same listing as JSON for scripts, with amounts in atomic units (millionths of a
+USDC) and times in milliseconds. It also lists `models`, the models your paid requests used on the channel, most
+recent first, and `closedAt`, when the channel was first seen closed (`null` until then).
 
 | State       | Meaning                                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------ |

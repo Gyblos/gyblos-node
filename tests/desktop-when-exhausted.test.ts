@@ -50,10 +50,12 @@ function runtime(settings: unknown = CONTINUE) {
           ? {
               whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
               continueBudgetAtomic: setting.budgetAtomic,
+              maxChannels: 5,
             }
           : {
               whenExhausted: (setting as { mode: string }).mode,
               continueBudgetAtomic: null,
+              maxChannels: 5,
             };
     },
     readChannelSettings: async () => current,
@@ -108,6 +110,7 @@ void test('changing the choice stops the idle buyer, writes one setting and read
   assert.deepEqual(r.buyer.channelSettings(), {
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
     continueBudgetAtomic: null,
+    maxChannels: 5,
   });
   await r.buyer.configureWhenExhausted(
     { mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE, budgetAtomic: '12000000' },
@@ -116,6 +119,7 @@ void test('changing the choice stops the idle buyer, writes one setting and read
   assert.deepEqual(r.buyer.channelSettings(), {
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
     continueBudgetAtomic: '12000000',
+    maxChannels: 5,
   });
   await r.buyer.close();
 });
@@ -174,6 +178,7 @@ void test('the bridge validates the choice and reports it in the buyer status', 
   assert.deepEqual(saved.channels, {
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
     continueBudgetAtomic: null,
+    maxChannels: 5,
   });
   await r.buyer.close();
 });

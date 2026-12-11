@@ -8,6 +8,11 @@ import {
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import {
+  readChannelUsage,
+  recordChannelClosed,
+  type ChannelUsage,
+} from './buyer-channel-usage';
+import {
   BUYER_CHANNEL_LISTING,
   BUYER_CHANNEL_STATES,
   type BuyerChannelState,
@@ -24,6 +29,11 @@ export interface BuyerChannelRow {
   returnsAtomic: string | null;
   withdrawDelaySeconds: number;
   legacy: boolean;
+}
+
+export interface BuyerChannelListing extends BuyerChannelRow {
+  models: string[];
+  closedAt: number | null;
 }
 
 export interface BuyerChannelClose {
@@ -95,12 +105,38 @@ export function buyerChannelRows(
   });
 }
 
+async function usageOf(
+  paths: ReturnType<typeof batchPoolPathsIn>,
+  row: BuyerChannelRow,
+  now: number,
+): Promise<ChannelUsage | null> {
+  if (!row.channelId) return null;
+  if (row.state !== BUYER_CHANNEL_STATES.CLOSED)
+    return readChannelUsage(paths, row.sellerNodeId);
+  return recordChannelClosed(
+    paths,
+    row.sellerNodeId,
+    row.channelId,
+    now,
+    row.expiresAt,
+  ).catch(() => readChannelUsage(paths, row.sellerNodeId));
+}
+
 export async function listBuyerChannels(
   environment: HomeEnvironment,
   now: number,
-) {
-  return buyerChannelRows(
-    await inspectBatchPool(batchPoolPathsIn(environment)),
-    now,
+): Promise<BuyerChannelListing[]> {
+  const paths = batchPoolPathsIn(environment);
+  const rows = buyerChannelRows(await inspectBatchPool(paths), now);
+  return Promise.all(
+    rows.map(async (row) => {
+      const usage = await usageOf(paths, row, now);
+      const own = usage?.channelId === row.channelId ? usage : null;
+      return {
+        ...row,
+        models: own?.models ?? [],
+        closedAt: own?.closedAt ?? null,
+      };
+    }),
   );
 }

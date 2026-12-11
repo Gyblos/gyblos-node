@@ -105,6 +105,50 @@ export const PREVIEW_CHANNELS = {
   DEPOSIT: 'deposit',
 } as const;
 
+export const PREVIEW_REPORT_BUG = {
+  URL: 'https://github.com/Gyblos/gyblos-node/issues/new',
+  TEMPLATE: 'bug_report.yml',
+  VERSION_FIELD: 'revision',
+  LABEL: 'Report a bug on GitHub',
+} as const;
+export const PREVIEW_POOL = {
+  QUERY: 'pool',
+  EMPTY: 'empty',
+  SEVERAL: 'several',
+  RETURNING: 'returning',
+  ACTION: 'action',
+  CLOSING: 'closing',
+  MAX_QUERY: 'max-channels',
+  MAX_DEFAULT: 5,
+  MAX_LIMIT: 16,
+  FEE_LAMPORTS: 10_000,
+  REVIEW_RECOVER: 'recover',
+  REVIEW_CLOSE: 'close',
+  CLOSE_QUERY: 'close',
+  CLOSE_NO_ANSWER: 'no-answer',
+  CLOSE_MS: 1500,
+  RETURNED_VISIBLE_MINUTES: 24 * 60,
+  EXPLORER_ADDRESS_URL: 'https://explorer.gyblos.com/addresses/',
+  EXPLORER_SELLER_URL: 'https://explorer.gyblos.com/sellers/',
+  UNCERTAIN_DOCS_URL: 'https://docs.gyblos.com/en/buyers/desktop-app#channels',
+  CLOSE_DOCS_URL:
+    'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel',
+} as const;
+export const PREVIEW_CHANNEL_STATE = {
+  OPENING: 'opening',
+  OPEN: 'open',
+  EXPIRING: 'expiring',
+  EXPIRED: 'expired',
+  RETURNING: 'returning',
+  CLOSED: 'closed',
+  UNCERTAIN: 'uncertain',
+  NEEDS_SOL: 'needs-sol',
+  CLOSING: 'closing',
+  NO_ANSWER: 'no-answer',
+} as const;
+export type PreviewChannelState =
+  (typeof PREVIEW_CHANNEL_STATE)[keyof typeof PREVIEW_CHANNEL_STATE];
+
 export const PREVIEW_CHANNEL_DIALOG = {
   QUERY: 'channel-dialog',
   OPEN: 'open',
@@ -180,6 +224,7 @@ export interface PreviewSettings {
   channelDepositAtomic: string;
   whenExhausted: PreviewExhaustedChoice;
   continueAtomic: string;
+  maxChannels: number;
 }
 declare global {
   interface Window {

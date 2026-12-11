@@ -190,9 +190,12 @@ gyblos buyer channels [--json]
 ```
 
 Muestra cada canal de pago que tiene tu comprador, una fila por vendedor: NodeId, propietario, estado, USDC
-usados del depósito, cuándo termina el canal y cuánto vuelve a tu billetera. Solo lee; funciona con el comprador
-en ejecución o detenido y nunca cambia un canal. `--json` imprime el mismo listado como JSON para scripts, con los
-importes en unidades atómicas (millonésimas de USDC) y el fin en milisegundos.
+usados del depósito, cuándo termina el canal y cuánto vuelve a tu billetera. Funciona con el comprador en
+ejecución o detenido y nunca cambia un canal; la primera vez que ve un canal cerrado, anota esa hora junto al
+canal. `--json` imprime el mismo listado como JSON para scripts, con los importes en unidades atómicas
+(millonésimas de USDC) y las horas en milisegundos. También muestra `models`, los modelos que usaron tus
+peticiones de pago en el canal, del más reciente al más antiguo, y `closedAt`, cuándo se vio cerrado por primera
+vez (`null` hasta entonces).
 
 | Estado      | Significado                                                                                                                            |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |

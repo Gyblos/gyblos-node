@@ -143,7 +143,7 @@ export function NetworkCatalogPanel({
                     selected={!!onSelect && selected === model.id}
                     onActivate={model.offerId && onSelect ? () => onSelect(model) : undefined}
                     leading={
-                      <ModelImage name={model.name} artwork={model.image} />
+                      <ModelMark family={chatModelFamily(model)} name={model.name} />
                     }
                     trailing={<Badge>{model.free ? 'Free' : priceRange(model)}</Badge>}
                   >

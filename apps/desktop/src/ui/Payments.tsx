@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { BillingBalance } from './BillingBalance';
+import { BillingChannels } from './BillingChannels';
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
 import { PaidModels } from './PaidModels';
@@ -78,6 +79,9 @@ export function Payments(props: Props) {
             </section>
             <SellerRecovery payer={props.x402?.state.policy?.payer} />
           </>
+        )}
+        {tab === 'channels' && (
+          <BillingChannels {...props} buyer={props.x402} />
         )}
         {tab === 'history' && (
           <SpendingHistory

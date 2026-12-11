@@ -6,9 +6,10 @@ import type { BuyerFunding } from '../funding/model';
 import { AddFundsDialog } from './BuyerFunding';
 import { MENU_GEOMETRY, MODEL_SOURCE } from './constants';
 import { Dropdown } from './Dropdown';
+import { chatModelFamily } from './model-mark';
 import { priceRange, usdPerMtok } from './model-price';
 import type { ModelOption } from './model-types';
-import { ModelImage } from './ModelImage';
+import { ModelMark } from './ModelMark';
 import { NetworkSellerMenu } from './NetworkSellerMenu';
 import { OfferComparison } from './SellerStrategies';
 import { Badge, MenuItem } from './UI';
@@ -162,7 +163,9 @@ function ModelOptions({
             label={item.name}
             detail={modelDetail(item)}
             badge={item.free ? <Badge>Free</Badge> : undefined}
-            leading={<ModelImage artwork={item.image} name={item.name} />}
+            leading={
+              <ModelMark family={chatModelFamily(item)} name={item.name} />
+            }
             trailing={item.id === model.id && <Check size={16} />}
             onClick={() => {
               close();
@@ -251,7 +254,7 @@ function PickerTrigger({
 }) {
   return (
     <>
-      <ModelImage artwork={model.image} name={model.name} />
+      <ModelMark family={chatModelFamily(model)} name={model.name} />
       {model.name}
       {model.automatic ? (
         <Badge>Auto</Badge>

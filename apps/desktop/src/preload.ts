@@ -3,6 +3,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 import { NETWORK_CATALOG, parseNetworkCatalog } from './catalog/model';
 import {
+  DESKTOP_CHANNELS,
+  parseDesktopChannelClose,
+  parseDesktopChannels,
+} from './channels-model';
+import {
   parseChatArchiveLoad,
   parseChatArchiveStatus,
 } from './chat-archive-model';
@@ -17,6 +22,7 @@ import {
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
 import { parseInstallPrompt } from './install-location';
+import { DESKTOP_LINKS } from './links/model';
 import { parseDesktopNetwork } from './network-model';
 import { DESKTOP_NETWORK } from './network/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
@@ -147,6 +153,25 @@ contextBridge.exposeInMainWorld('desktopRecovery', {
   openTransaction: async (channelId: unknown) =>
     (await ipcRenderer.invoke(DESKTOP_RECOVERY.OPEN_CHANNEL, channelId)) ===
     true,
+});
+contextBridge.exposeInMainWorld('desktopLinks', {
+  open: async (kind: unknown, value?: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_LINKS.OPEN_CHANNEL, kind, value)) ===
+    true,
+  reportBug: async () =>
+    (await ipcRenderer.invoke(DESKTOP_LINKS.REPORT_BUG_CHANNEL)) === true,
+});
+contextBridge.exposeInMainWorld('desktopChannels', {
+  list: async () =>
+    parseDesktopChannels(
+      await ipcRenderer.invoke(DESKTOP_CHANNELS.LIST_CHANNEL),
+    ),
+  close: async (nodeId: unknown) =>
+    parseDesktopChannelClose(
+      await ipcRenderer.invoke(DESKTOP_CHANNELS.CLOSE_CHANNEL, nodeId),
+    ),
+  retry: async (nodeId: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_CHANNELS.RETRY_CHANNEL, nodeId)) === true,
 });
 contextBridge.exposeInMainWorld('desktopX402', {
   run: async (request: unknown) =>

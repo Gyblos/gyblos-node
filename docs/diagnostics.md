@@ -84,6 +84,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
   started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still
   prints and no error text is kept.
+- **Buyer channel usage.** Component `buyer-channel`, operation `record-usage`,
+  phase `write`: when the buyer cannot write the models used on a pool channel,
+  it records `CHANNEL_USAGE_WRITE_FAILED`. The record holds no model id, channel
+  id or error text, and never changes the paid request.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
@@ -115,12 +119,24 @@ unreadable file falls back to the defaults and never stops a withdraw.
   withdraw (`RECOVERY_REFUSED`, `RECOVERY_WITHDRAW_FAILED`) and unreadable
   withdraw state (`RECOVERY_STATE_FAILED`); phase `list` records unreadable
   withdraw state (`RECOVERY_STATE_FAILED`), and phases `list`, `start` and
-  `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-network`,
-  operation `switch`, records `NETWORK_SAVE_FAILED` (phase `save`),
-  `NETWORK_OPEN_FAILED` (phase `open`) and `NETWORK_RELOAD_FAILED` (phase
-  `reload`: the window did not finish reloading on the new network, and the app
-  relaunches on it). Records hold no channel, wallet, path or error message, and
-  a diagnostics failure never changes the withdraw or the switch.
+  `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-channels`,
+  operation `list`, phase `list`, records `CHANNEL_LIST_FAILED` when the buyer's
+  channel list cannot be read; an unavailable SOL balance is listed as unknown
+  and records nothing. Operation `close` records `CHANNEL_CLOSE_FAILED` (phase
+  `close`) when closing a channel on purpose fails before the buyer answers, and
+  also (phase `late-withdraw`) when the wallet withdraw started by a late
+  no-settlement answer fails; `CHANNEL_RETRY_FAILED` (phase `retry`) records
+  when asking the wallet to return a deposit again fails. These records hold no
+  model id or channel id and never change the withdraw; the seller's own answer,
+  including no answer, records nothing. Component `desktop-links`, operation
+  `open`, records `LINK_OPEN_FAILED` (phase `open` or `report-bug`) when the
+  system browser refuses a link the desktop built; the record holds no URL.
+  Component `desktop-network`, operation `switch`, records `NETWORK_SAVE_FAILED`
+  (phase `save`), `NETWORK_OPEN_FAILED` (phase `open`) and
+  `NETWORK_RELOAD_FAILED` (phase `reload`: the window did not finish reloading
+  on the new network, and the app relaunches on it). Records hold no channel,
+  wallet, path or error message, and a diagnostics failure never changes the
+  withdraw or the switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,

@@ -3,6 +3,10 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import {
+  recordChannelModel,
+  withChannelUsage,
+} from '@gyblos/node/buyer-channel-usage';
+import {
   UnsentSellerChoiceError,
   type BuyerSessionOptions,
   type createBuyerSessionManager,
@@ -319,12 +323,17 @@ export function makeManager(
     verify: trustedQuote(context, state),
     receipt: sessionReceipts(context, state),
   };
-  const manager = createBuyerSessionPool({
-    ...common,
-    inspect: inspectPool,
-    pool: () => chains.pool(role, poolDepositLimit(policy)),
-    withdrawExpired: chains.withdraw(role),
-  });
+  const manager = withChannelUsage(
+    createBuyerSessionPool({
+      ...common,
+      inspect: inspectPool,
+      pool: () => chains.pool(role, poolDepositLimit(policy)),
+      withdrawExpired: chains.withdraw(role),
+    }),
+    (nodeId, model) =>
+      recordChannelModel(batchPoolPathsIn(process.env), nodeId, model),
+    context.diagnostics,
+  );
   state.activeRequest = manager.ownsRequest;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
   const check = createSessionPreflight(
