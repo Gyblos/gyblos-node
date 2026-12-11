@@ -20,6 +20,7 @@ import {
   PreviewEmptyLine,
   previewHeldAtomic,
   previewLiveChannels,
+  previewVisibleChannels,
   previewUsdcDigits,
   setPreviewChannelState,
   showPreviewToast,
@@ -30,6 +31,7 @@ import {
 } from './PreviewKit';
 import { ScrollTable } from './ScrollTable';
 import { Button } from './UI';
+import { useDesktopWallet } from './WalletState';
 
 const HEADINGS = ['Seller', 'Used / deposit', 'Ends', 'State'] as const;
 const closable = ({ state }: PreviewChannel) =>
@@ -74,14 +76,14 @@ function RecoverDialog({ channel, close }: { channel: PreviewChannel; close(): v
   };
   return (
     <Modal title={'Return ' + returns} close={close}>
-      <p className="ui-help-text">This channel ended and its deposit is ready to come back, but your wallet has no SOL for the network fee.</p>
+      <p className="ui-help-text">{PREVIEW_COPY.recoverExplain}</p>
       <Facts compact>
         <Pair label="Seller" value={<code>{channel.seller}</code>} />
         <Pair label="Returns to your wallet" value={returns} />
         <Pair label="Network fee" value={SOL_FEE} />
         <Pair label="SOL in your wallet" value="0 SOL" />
       </Facts>
-      <Notice tone={TONE.WARNING}>Add at least {SOL_FEE} to your wallet, then try again.</Notice>
+      <Notice tone={TONE.WARNING}>{PREVIEW_COPY.recoverAddSol(SOL_FEE)}</Notice>
       <div className="preview-dirty-actions">
         <Button onClick={close}>Cancel</Button>
         <Button onClick={() => { close(); openPreviewFunds(FUNDS_HOST.PAYMENTS); }}>Add SOL</Button>
@@ -143,8 +145,19 @@ function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewC
   );
 }
 
+function ChannelLinks({ returned }: { returned: boolean }) {
+  const address = useDesktopWallet().address;
+  if (!returned && !address) return null;
+  return (
+    <p className="ui-help-text">
+      {returned && PREVIEW_COPY.channelsReturnedKept + ' '}
+      {address && <a className="ui-receipt-link" href={PREVIEW_POOL.EXPLORER_ADDRESS_URL + address} target="_blank" rel="noreferrer">{PREVIEW_COPY.channelsExplorer}</a>}
+    </p>
+  );
+}
+
 export function BillingChannels() {
-  const channels = usePreviewChannels();
+  const channels = previewVisibleChannels(usePreviewChannels());
   const max = usePreviewSetting('maxChannels');
   const stop = usePreviewSetting('whenExhausted') === PREVIEW_EXHAUSTED.STOP;
   const [recover, setRecover] = useState<PreviewChannel | null>(() =>
@@ -164,6 +177,12 @@ export function BillingChannels() {
         <p className="ui-help-text">{channelSummary(channels, max)}</p>
         {stop && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsStop}</Notice>}
         {needsSol && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsNeedSol}</Notice>}
+        {channels.some((item) => item.state === PREVIEW_CHANNEL_STATE.UNCERTAIN) && (
+          <Notice tone={TONE.INFO}>
+            {PREVIEW_COPY.channelsUncertain}{' '}
+            <a className="ui-receipt-link" href={PREVIEW_POOL.UNCERTAIN_DOCS_URL} target="_blank" rel="noreferrer">Learn more</a>
+          </Notice>
+        )}
         {channels.length
           ? (
               <ScrollTable caption="Payment channels" regionLabel="Payment channels table" headings={action ? [...HEADINGS, 'Action'] : HEADINGS} resetKey={String(channels.length)}>
@@ -171,6 +190,7 @@ export function BillingChannels() {
               </ScrollTable>
             )
           : <PreviewEmptyLine icon={Coins}>{PREVIEW_COPY.channelsEmpty}</PreviewEmptyLine>}
+        <ChannelLinks returned={channels.some((item) => item.state === PREVIEW_CHANNEL_STATE.CLOSED)} />
       </Section>
       <SettingsSummary />
       <MotionPresence>{recover && <RecoverDialog channel={recover} close={() => setRecover(null)} />}</MotionPresence>

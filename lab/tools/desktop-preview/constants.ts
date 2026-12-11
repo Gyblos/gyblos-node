@@ -121,6 +121,9 @@ export const PREVIEW_POOL = {
   CLOSE_QUERY: 'close',
   CLOSE_NO_ANSWER: 'no-answer',
   CLOSE_MS: 1500,
+  RETURNED_VISIBLE_MINUTES: 24 * 60,
+  EXPLORER_ADDRESS_URL: 'https://explorer.gyblos.com/addresses/',
+  UNCERTAIN_DOCS_URL: 'https://docs.gyblos.com/en/buyers/desktop-app#payments',
   CLOSE_DOCS_URL:
     'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel',
 } as const;

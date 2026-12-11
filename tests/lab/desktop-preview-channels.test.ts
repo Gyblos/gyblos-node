@@ -63,6 +63,13 @@ void test('ended channels return their deposit on their own', async () => {
   assert.match(html, /Returning 0\.42 USDC/);
   assert.match(html, /Returned 0\.75 USDC/);
   assert.match(html, /Ended 3 min ago/);
+  assert.match(html, /Closed 1 h ago/);
+  assert.doesNotMatch(html, /2d6e…b8a1/);
+  assert.match(html, /Returned channels stay here for 24 hours\./);
+  assert.match(
+    html,
+    /href="https:\/\/explorer\.gyblos\.com\/addresses\/[1-9A-HJ-NP-Za-km-z]+"[^>]*>See all channels in the Explorer</,
+  );
   assert.equal(html.match(/>Close</g)?.length, 1);
   assert.doesNotMatch(html, /Recover/);
 });
@@ -71,12 +78,22 @@ void test('only a return that lacks SOL offers Recover', async () => {
   const html = await channels({ [PREVIEW_POOL.QUERY]: PREVIEW_POOL.ACTION });
   assert.match(html, /Needs SOL to return 0\.62 USDC/);
   assert.equal(html.match(/>Recover</g)?.length, 1);
+  assert.match(html, /It retries on its own once SOL arrives\./);
+  assert.match(
+    html,
+    /Checking last payment: the buyer is confirming the last payment with this seller\. It resolves on its own; paid requests to that seller wait until then\./,
+  );
+  assert.match(
+    html,
+    /href="https:\/\/docs\.gyblos\.com\/en\/buyers\/desktop-app#payments"[^>]*>Learn more</,
+  );
   const dialog = await channels({
     [PREVIEW_POOL.QUERY]: PREVIEW_POOL.ACTION,
     review: PREVIEW_POOL.REVIEW_RECOVER,
   });
   assert.match(dialog, /Return 0\.62 USDC/);
   assert.match(dialog, /Add SOL/);
+  assert.match(dialog, /Try again only makes it retry sooner\./);
 });
 
 void test('closing a channel asks first, then shows closing, returned and no-answer states', async () => {

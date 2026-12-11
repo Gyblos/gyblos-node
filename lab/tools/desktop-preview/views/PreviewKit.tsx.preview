@@ -519,7 +519,12 @@ export const PREVIEW_COPY = {
   channelsHelp: "Each seller you pay gets its own channel with a deposit. What you don't use comes back to your wallet on its own after the channel ends.",
   channelsEmpty: 'No channels yet. Your first paid request opens one with its seller.',
   channelsStop: 'Stop is on: no new channels open. Requests use only the open channels below.',
-  channelsNeedSol: 'A channel needs a little SOL for the network fee to return its deposit.',
+  channelsNeedSol: 'A channel needs a little SOL for the network fee to return its deposit. It retries on its own once SOL arrives.',
+  channelsUncertain: 'Checking last payment: the buyer is confirming the last payment with this seller. It resolves on its own; paid requests to that seller wait until then.',
+  channelsReturnedKept: 'Returned channels stay here for 24 hours.',
+  channelsExplorer: 'See all channels in the Explorer',
+  recoverExplain: 'This channel ended and its deposit is ready to come back, but your wallet has no SOL for the network fee. It retries on its own once SOL arrives.',
+  recoverAddSol: (fee: string) => 'Add at least ' + fee + ' to your wallet. Try again only makes it retry sooner.',
   closeTitle: 'Close this channel?',
   closeExplain: (minutes: number) => "The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has " + minutes + ' minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.',
   closeDone: (amount: string) => 'Channel closed · ' + amount + ' USDC back to your wallet',
@@ -812,6 +817,7 @@ const PREVIEW_POOL_FIXTURES: Record<string, readonly PreviewChannel[]> = {
     previewChannel('c5', '7ab1…61f0', 'llama-3.2-3b', 580_000n, -3, PREVIEW_CHANNEL_STATE.EXPIRED),
     previewChannel('c6', 'e81a…33d4', 'gemma-3-4b', 580_000n, -21, PREVIEW_CHANNEL_STATE.RETURNING),
     previewChannel('c7', '90bc…7f15', 'mistral-7b', 250_000n, -95, PREVIEW_CHANNEL_STATE.CLOSED),
+    previewChannel('c13', '2d6e…b8a1', 'qwen3-0.6b', 400_000n, -1600, PREVIEW_CHANNEL_STATE.CLOSED),
   ],
   [PREVIEW_POOL.CLOSING]: [
     OPEN_CHANNEL,
@@ -841,13 +847,15 @@ export function setPreviewChannelState(id: string, state: PreviewChannelState) {
   previewChannels = channelsState().map((item) => (item.id === id ? { ...item, state } : item));
   channelListeners.forEach((listener) => listener());
 }
+export const previewVisibleChannels = (channels: readonly PreviewChannel[]) =>
+  channels.filter((item) => item.state !== PREVIEW_CHANNEL_STATE.CLOSED || -item.endsInMinutes <= PREVIEW_POOL.RETURNED_VISIBLE_MINUTES);
 export const previewLiveChannels = (channels: readonly PreviewChannel[]) =>
   channels.filter((item) => item.state !== PREVIEW_CHANNEL_STATE.CLOSED);
 export const previewHeldAtomic = (channels: readonly PreviewChannel[]) =>
   previewLiveChannels(channels).reduce((sum, item) => sum + item.depositAtomic - item.usedAtomic, 0n);
 export function previewChannelEnds({ endsInMinutes: minutes, state }: PreviewChannel) {
-  if (state === PREVIEW_CHANNEL_STATE.CLOSED) return 'Closed';
   const span = (value: number) => (value >= 60 ? Math.floor(value / 60) + ' h' : value + ' min');
+  if (state === PREVIEW_CHANNEL_STATE.CLOSED) return minutes < 0 ? 'Closed ' + span(-minutes) + ' ago' : 'Closed just now';
   return minutes > 0 ? 'in ' + span(minutes) : 'Ended ' + span(-minutes) + ' ago';
 }
 export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
