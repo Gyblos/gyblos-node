@@ -881,9 +881,11 @@ and `gyblos seller service restart` refuses it, or a definition it cannot read,
 with `SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
 `--memory` and `--cpu`). An npm update names the same reinstall path instead of
 restarting such a service. A checkout service left on the retired entry cannot
-start from the missing file: launchd keeps retrying it and systemd stops
-restarting it after its start limit. `npx gyblos` runs commands, but the service
-refuses to run from a temporary cache (npx, pnpm dlx, bunx).
+start from the missing file when the service manager next starts it: launchd
+keeps retrying it and systemd stops restarting it after its start limit.
+
+`npx gyblos` runs commands, but the service refuses to run from a temporary
+cache (npx, pnpm dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`
 archives of the same version.
