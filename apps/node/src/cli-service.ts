@@ -46,7 +46,7 @@ import {
   waitForTaskStop,
   windowsTaskRunning,
 } from './service-restart';
-import { stopWindowsService } from './service-run';
+import { stopWindowsService, type WindowsStopOptions } from './service-run';
 import { installedTaskHome, taskName } from './service-windows';
 import { requireCurrentService } from './status-system';
 
@@ -108,7 +108,10 @@ export interface ServiceSystem {
   // Windows: the account's SID, and a graceful stop of the home's running supervisor (false when none
   // runs).
   windowsUser: () => Promise<string>;
-  stopWindowsService: (home: string) => Promise<boolean>;
+  stopWindowsService: (
+    home: string,
+    options?: WindowsStopOptions,
+  ) => Promise<boolean>;
   // Windows: whether Task Scheduler still reports the task running.
   windowsTaskRunning: (task: string) => Promise<boolean>;
   // macOS: whether launchd still has the agent (gui/<uid>/<label>) loaded.
@@ -298,6 +301,21 @@ async function install(
   for (const note of plan.notes) output.stdout(`Note: ${note}\n`);
 }
 
+export async function stopWindowsSupervisor(
+  system: Pick<
+    ServiceSystem,
+    'accountHome' | 'stopWindowsService' | 'windowsTaskRunning'
+  >,
+  home: string,
+) {
+  if (await system.stopWindowsService(home)) return true;
+  const running = await system
+    .windowsTaskRunning(taskName(system.accountHome))
+    .catch(() => false);
+  if (!running) return false;
+  return system.stopWindowsService(home, { trustUnlockedPipe: true });
+}
+
 async function uninstall(
   system: ServiceSystem,
   options: ServiceOptions,
@@ -315,7 +333,7 @@ async function uninstall(
   }
   // Windows: the supervisor stops the seller gracefully first; removing the task would not.
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await system.stopWindowsService(await taskHome(system, output));
+    await stopWindowsSupervisor(system, await taskHome(system, output));
   // Stopping may fail when the service is already stopped; removal proceeds either way.
   for (const command of location.disable) await system.run(command);
   await rm(location.path);
@@ -342,7 +360,7 @@ async function restart(
     return;
   }
   if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
-    await system.stopWindowsService(await taskHome(system, output));
+    await stopWindowsSupervisor(system, await taskHome(system, output));
     const task = taskName(system.accountHome);
     try {
       await waitForTaskStop(system, task);

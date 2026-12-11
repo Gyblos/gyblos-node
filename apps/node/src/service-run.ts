@@ -146,8 +146,16 @@ async function retireOwnedPipe(
   }
 }
 
-export async function stopWindowsService(home: string) {
-  if (!(await supervisorLockHeld(home))) return false;
+export interface WindowsStopOptions {
+  trustUnlockedPipe?: boolean;
+}
+
+export async function stopWindowsService(
+  home: string,
+  options: WindowsStopOptions = {},
+) {
+  if (!(await supervisorLockHeld(home)) && options.trustUnlockedPipe !== true)
+    return false;
   const pipe = await servicePipe(home);
   return pipe ? requestStop(pipe) : false;
 }

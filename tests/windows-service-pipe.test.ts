@@ -249,6 +249,39 @@ void test(
 );
 
 void test(
+  'a pre-lock control pipe is trusted only when migration allows it',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
+      const pipe = pipeName(secret);
+      await writeFile(
+        join(service.home, HOME_FILES.servicePipe),
+        `${secret}\n`,
+        { mode: 0o600 },
+      );
+      const legacy = createServer((socket) => {
+        socket.setEncoding('utf8');
+        socket.on('data', (chunk: string) => {
+          if (chunk.trim() === SERVICE.stopRequest) socket.end();
+        });
+      });
+      await listen(legacy, pipe);
+      try {
+        assert.equal(await stopWindowsService(service.home), false);
+        assert.equal(
+          await stopWindowsService(service.home, { trustUnlockedPipe: true }),
+          true,
+        );
+      } finally {
+        await close(legacy);
+      }
+    });
+  },
+);
+
+void test(
   'a foreign-host service lock fails startup instead of looking like a live supervisor',
   { timeout: 30_000 },
   async () => {

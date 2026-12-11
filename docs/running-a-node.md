@@ -344,8 +344,10 @@ limit. On uninstall it stops the seller like a first Ctrl-C, through its named
 pipe, before removing the task. The supervisor writes a fresh random pipe secret
 in the private home on every start and removes that publication when it stops. A
 private lock file keeps one supervisor per home, and status, restart and
-uninstall trust the pipe only while that lock names a live supervisor. The task
-stops when you log out.
+uninstall trust the pipe only while that lock names a live supervisor. When a
+service installed before that lock is still running, restart or uninstall makes
+one migration stop attempt through its old pipe; a stopped service's unmarked
+pipe is not trusted. The task stops when you log out.
 
 <a id="seller-registration-beta-registration"></a>
 

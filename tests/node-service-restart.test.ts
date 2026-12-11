@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { stopWindowsSupervisor } from '@gyblos/node-app/cli-service';
 import {
   SERVICE,
   SERVICE_ERRORS,
@@ -17,7 +18,7 @@ import {
   waitForAgentUnload,
   waitForTaskStop,
 } from '@gyblos/node-app/service-restart';
-import { taskScriptHome } from '@gyblos/node-app/service-windows';
+import { taskName, taskScriptHome } from '@gyblos/node-app/service-windows';
 import {
   legacyService,
   requireCurrentService,
@@ -217,6 +218,33 @@ void test('a macOS restart that cannot reload the agent prints a pasteable boots
       restarted.output,
     );
   }));
+
+void test('a Windows restart falls back to a running pre-lock task without trusting a stopped one', async () => {
+  const attempts: boolean[] = [];
+  const states = [true, false];
+  const system = {
+    accountHome: 'C:\\Users\\seller',
+    stopWindowsService: async (
+      _home: string,
+      options?: { trustUnlockedPipe?: boolean },
+    ) => {
+      const trust = options?.trustUnlockedPipe === true;
+      attempts.push(trust);
+      return trust;
+    },
+    windowsTaskRunning: async (task: string) => {
+      assert.equal(task, taskName(system.accountHome));
+      return states.shift() ?? false;
+    },
+  };
+  assert.equal(await stopWindowsSupervisor(system, 'D:\\Seller'), true);
+  assert.deepEqual(attempts, [false, true]);
+
+  attempts.length = 0;
+  system.windowsTaskRunning = async () => false;
+  assert.equal(await stopWindowsSupervisor(system, 'D:\\Seller'), false);
+  assert.deepEqual(attempts, [false]);
+});
 
 void test('Windows reads the seller home the installed task runs, not the invoking shell', () => {
   const script = [

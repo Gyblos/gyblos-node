@@ -39,11 +39,16 @@ The supervisor removes any earlier publication before listening and withdraws
 its own publication before closing the pipe during an orderly shutdown. Status,
 restart and uninstall use the pipe file only while the process lock indicates a
 live same-host supervisor; a copied name left by a crash and then precreated
-therefore does not make its squatter the control plane. Windows can momentarily
-report a live pipe as absent while its pipe instances are recycled, so control
-connects retry that transient absence for a small bounded interval. Shutdown
-waits for the pipe server and its accepted connections to close before the
-supervisor exits. Control input is bounded to the fixed stop request size.
+therefore does not make its squatter the control plane. Services installed
+before the process lock have no ownership marker. Only while migrating one of
+those services, restart or uninstall may make one legacy stop attempt through an
+unmarked pipe if Task Scheduler still reports that service's task running; an
+unmarked pipe whose task is stopped is never trusted. The first lock-holding
+supervisor then restores the ownership-bound control plane. Windows can
+momentarily report a live pipe as absent while its pipe instances are recycled,
+so control connects retry that transient absence for a small bounded interval.
+Shutdown waits for the pipe server and its accepted connections to close before
+the supervisor exits. Control input is bounded to the fixed stop request size.
 
 After the pipe exists, its name can be enumerated locally; write access is the
 operating-system named-pipe DACL boundary. The platform default grants full
@@ -58,10 +63,15 @@ private process lock, private per-start pipe-name entropy, the restrictive write
 DACL, bounded restart behavior, service log ownership and graceful-stop
 ordering. A recorded pipe name can still be precreated after its supervisor
 exits, but it is then stale and must never be reused for a later start or
-trusted as the control plane without a live ownership indication. The process
-lock inherits the primitive's PID-plus-host identity limit: operating-system PID
-reuse can make a dead owner look live until the unrelated process exits.
-Renaming the seller command does not change that supervision contract.
+trusted as the control plane without a live ownership indication. The pre-lock
+migration exception is deliberately narrow: a running task is the only evidence
+that the older supervisor still owns its persistent pipe, and a squatter that
+wins the tiny crash-and-state-transition race can still make that one legacy
+stop attempt fail. It never applies after the task is stopped or once the
+service has started under the lock. The process lock inherits the primitive's
+PID-plus-host identity limit: operating-system PID reuse can make a dead owner
+look live until the unrelated process exits. Renaming the seller command does
+not change that supervision contract.
 
 ## References
 
