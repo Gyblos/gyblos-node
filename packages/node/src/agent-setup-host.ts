@@ -16,7 +16,8 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { FILE_MODES } from '@gyblos/config';
 
@@ -90,10 +91,9 @@ export async function writeAgentFile(
   home: string,
   environment: NodeJS.ProcessEnv = {},
 ) {
-  if (tool !== AGENT_TOOLS.CODEX)
-    return writeAgentFileUnlocked(tool, endpoint, home, environment);
   // Validate the endpoint before creating a tool directory or taking publication ownership.
-  codexProfiles(endpoint);
+  if (tool === AGENT_TOOLS.CODEX) codexProfiles(endpoint);
+  else agentText(tool, endpoint);
   const path = agentFilePath(tool, home, environment);
   await mkdir(dirname(path), { recursive: true });
   return withAgentSetupLock(dirname(path), () =>
@@ -132,7 +132,6 @@ async function writeAgentFileUnlocked(
           }),
         )
       : [];
-  await mkdir(dirname(path), { recursive: true });
   const backup = `${path}${AGENT_SETUP.backupSuffix}`;
   let saved = false;
   if (before !== undefined)
@@ -143,7 +142,12 @@ async function writeAgentFileUnlocked(
         throw error;
       },
     );
-  await replaced(path, text, before);
+  try {
+    await replaced(path, text, before);
+  } catch (error) {
+    if (saved) await rm(backup, { force: true });
+    throw error;
+  }
   for (const profile of profiles)
     await replaced(profile.file, profile.text, profile.previous);
   const stale =
@@ -196,7 +200,8 @@ function isProfileFile(name: string) {
 async function removeStaleProfiles(directory: string, kept: Set<string>) {
   const removed: string[] = [];
   const backups: string[] = [];
-  for (const name of await readdir(directory)) {
+  const names = await readdir(directory);
+  for (const name of names) {
     const file = join(directory, name);
     if (!isProfileFile(name)) continue;
     if (!(await lstat(file)).isFile()) continue;
@@ -210,7 +215,7 @@ async function removeStaleProfiles(directory: string, kept: Set<string>) {
     } catch {
       continue;
     }
-    const archived = await archiveProfile(file, text);
+    const archived = await archiveProfile(file, text, names);
     backups.push(archived.backup);
     if (archived.removed) removed.push(file);
   }
@@ -219,7 +224,7 @@ async function removeStaleProfiles(directory: string, kept: Set<string>) {
 
 // Reserve a unique backup before moving the actual pathname, preserving even a racing editor's inode.
 // Backups are retained; a detected edit is copied back only when no newer file occupies its old name.
-async function archiveProfile(file: string, snapshot: string) {
+async function archiveProfile(file: string, snapshot: string, names: string[]) {
   const backup = `${file}.${randomUUID()}${AGENT_SETUP.backupSuffix}`;
   const reservation = await open(backup, 'wx', FILE_MODES.privateFile);
   await reservation.close();
@@ -243,7 +248,48 @@ async function archiveProfile(file: string, snapshot: string) {
     );
     return { backup, removed: false };
   }
-  return { backup, removed: true };
+  const earlier = await identicalBackup(file, snapshot, names);
+  if (earlier === undefined) return { backup, removed: true };
+  await rm(backup, { force: true });
+  return { backup: earlier, removed: true };
+}
+
+async function identicalBackup(
+  file: string,
+  snapshot: string,
+  names: string[],
+) {
+  for (const name of names) {
+    const candidate = join(dirname(file), name);
+    if (
+      !name.startsWith(`${basename(file)}.`) ||
+      !name.endsWith(AGENT_SETUP.backupSuffix) ||
+      !(await lstat(candidate)).isFile()
+    )
+      continue;
+    if ((await readFile(candidate, 'utf8')) === snapshot) return candidate;
+  }
+  return undefined;
+}
+
+async function renameReplacing(
+  from: string,
+  to: string,
+  attempt = 1,
+): Promise<void> {
+  try {
+    await rename(from, to);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (
+      process.platform !== 'win32' ||
+      attempt >= AGENT_SETUP.renameAttempts ||
+      !AGENT_SETUP.renameRetryCodes.some((retry) => retry === code)
+    )
+      throw error;
+    await delay(AGENT_SETUP.renameRetryMs);
+    return renameReplacing(from, to, attempt + 1);
+  }
 }
 
 // The new text goes to a temporary file beside the real target and is renamed over it, so a crash never
@@ -253,6 +299,7 @@ async function replaced(
   text: string,
   before: string | undefined,
 ) {
+  if (before === text) return;
   const target = before === undefined ? path : await realpath(path);
   const temporary = `${target}.${randomUUID()}.tmp`;
   try {
@@ -261,7 +308,9 @@ async function replaced(
       mode: FILE_MODES.privateFile,
     });
     if (before !== undefined) await chmod(temporary, (await stat(target)).mode);
-    await rename(temporary, target);
+    if ((await existing(target)) !== before)
+      throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
+    await renameReplacing(temporary, target);
   } finally {
     await rm(temporary, { force: true });
   }

@@ -27,8 +27,11 @@ export const AGENT_SETUP = {
     codex: 'config.toml',
   },
   codexProfileSuffix: '.config.toml',
-  codexWriteLock: '.gyblos-config-write.lock',
+  writeLock: '.gyblos-config-write.lock',
   backupSuffix: '.before-gyblos',
+  renameAttempts: 5,
+  renameRetryMs: 50,
+  renameRetryCodes: ['EACCES', 'EBUSY', 'EPERM'],
 } as const;
 
 export interface AgentModel {

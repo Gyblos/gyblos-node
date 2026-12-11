@@ -21,7 +21,7 @@ export async function withAgentSetupLock<T>(
     .catch(() => undefined)
     .then(async () => {
       const lock = await acquireProcessLock(
-        join(canonical, AGENT_SETUP.codexWriteLock),
+        join(canonical, AGENT_SETUP.writeLock),
       ).catch(() => {
         throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
       });
