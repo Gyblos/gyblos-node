@@ -15,7 +15,7 @@ import {
 } from './agent-setup-model';
 import { usdcMint } from './network/model';
 import { x402ShortAmount } from './x402-model';
-import { USDC_API } from './x402/constants';
+import { USDC_AGENT_ERRORS, USDC_API } from './x402/constants';
 
 export {
   USDC_AGENT_ERRORS,
@@ -121,6 +121,12 @@ export function parseUsdcApiState(input: unknown): UsdcApiState {
       ? { setup: parseAgentSetupPreview(row.setup) }
       : {}),
   };
+}
+
+export function usdcApiNotice(state: UsdcApiState) {
+  return (
+    state.error ?? (state.keyFileUnsaved ? USDC_AGENT_ERRORS.KEY_UNSAVED : null)
+  );
 }
 
 export function usdcApiAmount(atomic: string, scope: BuyerKeyScope) {

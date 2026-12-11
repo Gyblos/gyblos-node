@@ -91,7 +91,7 @@ export const USDC_AGENT_ERRORS = {
   KEY_FILE:
     'The private key file could not be saved. Keep Gyblos open and press Connect to try again.',
   KEY_UNSAVED:
-    'A key you created could not be saved to its private key file. Keep Gyblos open and press Connect to save it; if you restart first, that key cannot be connected and you need a new key.',
+    'A key you created could not be saved to its private key file. Keep Gyblos open and press Connect to save it; if you restart first, Gyblos may be unable to connect that key, so create a new key.',
   FILE: 'The settings file could not be updated because it is not valid. Fix or move the file, then press Connect again.',
 } as const;
 export const USDC_API_ACTION = {

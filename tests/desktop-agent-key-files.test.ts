@@ -149,6 +149,7 @@ void test('connecting while the key file cannot be saved fails and keeps the not
   await f.run(USDC_API_ACTION.COPY_KEY, undefined, id);
   assert.equal(await readFile(paths.stored(id), 'utf8'), f.copied.at(-1));
 });
+
 void test('a key revoked after its file could not be saved is never written later', async (t) => {
   const f = await desktopAgentFixture();
   t.after(() => f.close());
@@ -309,6 +310,7 @@ void test('connecting a key whose file cannot be saved reports one more store re
     ],
   );
 });
+
 void test('a key file that cannot be saved reports one content-free record for the failed save', async (t) => {
   const records: DiagnosticRecord[] = [];
   const f = await desktopAgentFixture({

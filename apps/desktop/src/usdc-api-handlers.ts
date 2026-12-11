@@ -36,6 +36,7 @@ type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
   Partial<Pick<X402Client, 'agentEndpoint' | 'reconcileReviewedPool'>>;
 type Sender = { sender: unknown; senderFrame: unknown };
+type KeyRow = { id: string; revoked: boolean };
 class UsdcApiHost {
   private readonly secrets = new Map<string, string>();
   private readonly creating = new Map<
@@ -106,6 +107,7 @@ class UsdcApiHost {
       if (key.revoked) {
         this.secrets.delete(key.id);
         this.creating.delete(key.id);
+        this.unstored.delete(key.id);
       }
     const revoked = new Set(
       result.snapshot.keys.filter((key) => key.revoked).map((key) => key.id),
@@ -120,7 +122,7 @@ class UsdcApiHost {
           USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED,
         );
     }
-    if (command) await this.storeKeys();
+    if (command) await this.storeKeys(result.snapshot.keys);
     this.state = {
       snapshot: result.snapshot,
       policyId: this.binding.policyId,
@@ -130,16 +132,21 @@ class UsdcApiHost {
         .filter((key) => !key.revoked && this.copyable(key.id))
         .map((key) => key.id),
       error: null,
-      keyFileUnsaved: this.keyFileUnsaved(),
+      keyFileUnsaved: this.keyFileUnsaved(result.snapshot.keys),
       ...(this.state.policyId === this.binding.policyId && this.state.setup
         ? { setup: this.state.setup }
         : {}),
     };
     return structuredClone(this.state);
   }
-  private async storeKeys() {
+  private liveUnstored(keys: readonly KeyRow[]) {
+    return [...this.unstored].filter((id) =>
+      keys.some((key) => key.id === id && !key.revoked),
+    );
+  }
+  private async storeKeys(keys: readonly KeyRow[]) {
     if (!this.files) return;
-    for (const id of [...this.unstored]) {
+    for (const id of this.liveUnstored(keys)) {
       const secret = this.secrets.get(id);
       if (secret === undefined) {
         this.unstored.delete(id);
@@ -157,8 +164,8 @@ class UsdcApiHost {
         );
     }
   }
-  private keyFileUnsaved() {
-    return [...this.unstored].some((id) => this.secrets.has(id));
+  private keyFileUnsaved(keys: readonly KeyRow[]) {
+    return this.liveUnstored(keys).some((id) => this.secrets.has(id));
   }
   private copyable(id: string) {
     const deadline = this.creating.get(id);
@@ -305,7 +312,9 @@ class UsdcApiHost {
       )
     )
       throw new Error('Agent key is unavailable');
-    await this.storeKeys();
+    const keys = this.state.snapshot?.keys ?? [];
+    await this.storeKeys(keys);
+    this.state = { ...this.state, keyFileUnsaved: this.keyFileUnsaved(keys) };
     const secret =
       this.secrets.get(input.id) ??
       (await readAgentKey(this.files.profile, input.id).catch(() => undefined));
@@ -319,7 +328,7 @@ class UsdcApiHost {
     this.state = {
       ...this.state,
       setup,
-      keyFileUnsaved: this.keyFileUnsaved(),
+      keyFileUnsaved: this.keyFileUnsaved(keys),
     };
     return structuredClone(this.state);
   }
