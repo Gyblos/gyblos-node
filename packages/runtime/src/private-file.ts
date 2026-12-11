@@ -350,12 +350,10 @@ async function ownerAt(path: string): Promise<LockOwner | undefined> {
 }
 
 export async function processLockHeld(path: string) {
-  const inspected = await lstat(path).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return undefined;
-      throw error;
-    },
-  );
+  const inspected = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
   if (!inspected) return false;
   const owner = await ownerAt(path);
   if (!owner || owner.host !== hostname()) return false;
