@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 import { parseNetworkCatalog } from '@gyblos/node/catalog-model';
 
-import { NETWORK_CATALOG_IPC } from './catalog/ipc';
+import { NETWORK_CATALOG_IPC } from './catalog/constants';
 import {
   DESKTOP_CHANNELS,
   parseDesktopChannelClose,

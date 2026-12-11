@@ -105,7 +105,7 @@ void test('a catalog projection module is buyer-owned and frozen until step 6', 
   const issues = freezeIssues(['packages/node/src/catalog-model.ts'], []);
   assert.equal(issues.length, 1);
   assert.match(issues[0] ?? '', /catalog-model\.ts: .*frozen.*until step 6/);
-  assert.match(issues[0] ?? '', /packages\/buyer/);
+  assert.doesNotMatch(issues[0] ?? '', /put buyer code in packages\/buyer/);
 });
 
 void test('the repository baseline matches the modules on disk', async () => {

@@ -6,7 +6,7 @@ import {
   type NetworkCatalog,
 } from '@gyblos/node/catalog-model';
 
-import { NETWORK_CATALOG_IPC } from './ipc';
+import { NETWORK_CATALOG_IPC } from './constants';
 
 interface CatalogSession {
   summary(): NetworkCatalog | Promise<NetworkCatalog>;
