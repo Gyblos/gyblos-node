@@ -2,7 +2,11 @@
 // Product modules are parsed, never executed; runtime data must not enter reports.
 import { isAbsolute, relative } from 'node:path';
 
-import { cruise } from 'dependency-cruiser';
+import {
+  cruise,
+  type ICruiseOptions,
+  type IForbiddenRuleType,
+} from 'dependency-cruiser';
 
 import { boundaryConfig, layerOf, PRIVATE_PATH } from './config';
 import { crossAppEntrypointEntries } from './entrypoints';
@@ -148,23 +152,12 @@ export async function analyze(
   )
     throw new Error('Unsafe source path in boundary inventory.');
   const config = boundaryConfig(packageNames, appNames);
-  const allowedPaths = files
-    .map((file) => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('|');
-  const result = await cruise(files, {
-    ...config.options,
-    // Retain unknown dependency edges for validation, but never parse targets
-    // outside the vetted source inventory (including imported symlink targets).
-    doNotFollow: { path: `(^|/)node_modules/|^(?!(?:${allowedPaths})$)` },
-    baseDir: root,
-    ruleSet: { forbidden: config.forbidden },
-    validate: true,
-    outputType: 'json',
-  });
-  if (typeof result.output !== 'string')
-    throw new Error('Invalid dependency analysis output.');
-  const graph = parseGraph(result.output);
-  validateGraphModules(graph, files, root);
+  const graph = await cruiseGraph(
+    files,
+    root,
+    config.options,
+    config.forbidden,
+  );
   const entries = violationEntries(graph, root);
   entries.push(...(await crossAppEntrypointEntries(files, root)));
   const unique = [
@@ -174,4 +167,39 @@ export async function analyze(
     entries: validateEntries(unique),
     modules: graph.modules.length,
   };
+}
+
+async function cruiseGraph(
+  files: string[],
+  root: string,
+  options: ICruiseOptions,
+  forbidden: IForbiddenRuleType[],
+): Promise<BoundaryGraph> {
+  const allowedPaths = files
+    .map((file) => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  const result = await cruise(files, {
+    ...options,
+    // Retain unknown dependency edges for validation, but never parse targets
+    // outside the vetted source inventory (including imported symlink targets).
+    doNotFollow: { path: `(^|/)node_modules/|^(?!(?:${allowedPaths})$)` },
+    baseDir: root,
+    ruleSet: { forbidden },
+    validate: true,
+    outputType: 'json',
+  });
+  if (typeof result.output !== 'string')
+    throw new Error('Invalid dependency analysis output.');
+  const graph = parseGraph(result.output);
+  validateGraphModules(graph, files, root);
+  return graph;
+}
+
+export async function moduleGraph(
+  files: string[],
+  root: string,
+): Promise<BoundaryGraph> {
+  if (files.length === 0)
+    throw new Error('No source files found for module graph analysis.');
+  return cruiseGraph(files, root, boundaryConfig([], []).options, []);
 }
