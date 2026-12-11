@@ -212,3 +212,6 @@ Interface / supporting text 14 / 12 px; tables 13 px with 12 px headers.
   sidebar content edge.
 - Single-row actions in tables are 28 px icon buttons with an accessible name that
   includes the row.
+- Text buttons that share a table column have the same width: each fills the
+  column, so the widest label sets it; in the narrow card layout they share one
+  minimum width.

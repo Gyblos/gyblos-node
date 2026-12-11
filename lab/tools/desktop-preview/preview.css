@@ -621,3 +621,24 @@ html .app.desktop-frame .preview-chat-panel {
   border-block-start: 1px solid var(--line);
   border-start-start-radius: var(--pk-radius-sheet);
 }
+.desktop-frame .ui-data-table td .ui-button {
+  width: 100%;
+}
+@container (max-width: 700px) {
+  .desktop-frame .ui-data-table td .ui-button {
+    width: auto;
+    min-width: 96px;
+  }
+  html .app.desktop-frame .content .ui-table-region .ui-data-table td:empty {
+    display: none;
+  }
+  html
+    .app.desktop-frame
+    .content
+    .ui-table-region
+    .ui-data-table
+    tr:not(:has(td button))
+    > th[scope='row'] {
+    grid-column: 1 / -1;
+  }
+}
