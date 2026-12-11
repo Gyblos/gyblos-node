@@ -342,9 +342,17 @@ void test('when the command buyer cannot start, the refusal points to gyblos buy
   );
 });
 
-void test('a seller id prefix that is not lowercase hex prints the usage', async (t) => {
+void test('an uppercase seller id prefix matches like its lowercase form', async (t) => {
+  const f = await opened(t, 'ab'.repeat(32));
+  const result = run(f, ['ABAB']);
+  await result.code;
+  assert.equal(result.started(), 1);
+  assert.doesNotMatch(result.err.join(''), /Usage|No payment channel/);
+});
+
+void test('a seller id prefix that is not hex prints the usage', async (t) => {
   const f = await opened(t);
-  for (const query of ['34ZZ', '3434AB', '-34']) {
+  for (const query of ['34ZZ', '3434AG', '-34']) {
     const result = run(f, [query]);
     assert.equal(await result.code, 1, query);
     assert.equal(result.started(), 0);

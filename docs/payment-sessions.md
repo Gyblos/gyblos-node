@@ -750,33 +750,33 @@ minutes taken from the channel's `withdrawDelaySeconds` (also in each
 `listBuyerChannels` row and the `--json` listing), and it ends with a link to
 the
 [public explanation](https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel)
-of why a forced close waits. The prefix must be lowercase hex and match exactly
-one listed row. An uncertain row is refused with nothing sent, an opening row is
-refused, and a closed row only reports its return. Otherwise the command starts
-its own buyer, so it takes the buyer-home runtime lock and is refused while
-another buyer runs, and calls `closeChannel(sellerNodeId, signal)`. That pool
-operation runs as maintenance: it is refused with `PAYMENT_SESSION_BUSY` while
-any request is in flight, refuses a seller with no channel row with
-`PAYMENT_SESSION_INVALID`, a row whose opening is pending with
-`PAYMENT_SESSION_OPENING_PENDING`, and an uncertain, owned or pending row with
-`PAYMENT_SESSION_UNVERIFIED`, the same rows the expiry check skips. It asks that
-seller to settle through the same path as `/settle`. Only this call, from
-`gyblos buyer channels close` or the host's `closeChannel`, lets its CLOSE
-request wait `closeMs` (the seller's five operation steps plus a margin, in
-`BATCH_SESSION_DEFAULTS`) and adds the buyer's own `operationMs` observation, so
-only an unreachable or refusing seller falls back early. Every other CLOSE,
-including the one a renewal sends for the previous channel, still gives up at
-`operationMs`. A verified settlement frees the pool row as `/settle` does and
-returns `{ channelId, settlement: { chargedAtomic, refundedAtomic } }`. When the
-seller does not answer it returns `{ channelId }` with no settlement and the row
-stays as it was; the command then stops its buyer and runs the single-channel
-withdrawal (`buyerChannelWithdraw`, the desktop Recover path) for that channel,
-asking first on mainnet unless `--yes`. A requested close exits 2 and names the
-remaining grace; a running buyer then finishes it automatically (see above), and
-`gyblos buyer withdraw` with the buyer stopped also does. The running buyer
-exposes the same `closeChannel` on its host, refused while the buyer's router
-has an active request, so the desktop app can reuse it. If the command's own
-buyer cannot start, nothing is closed and the refusal points to
+of why a forced close waits. The prefix must be hex, in either case, and match
+exactly one listed row. An uncertain row is refused with nothing sent, an
+opening row is refused, and a closed row only reports its return. Otherwise the
+command starts its own buyer, so it takes the buyer-home runtime lock and is
+refused while another buyer runs, and calls
+`closeChannel(sellerNodeId, signal)`. That pool operation runs as maintenance:
+it is refused with `PAYMENT_SESSION_BUSY` while any request is in flight,
+refuses a seller with no channel row with `PAYMENT_SESSION_INVALID`, a row whose
+opening is pending with `PAYMENT_SESSION_OPENING_PENDING`, and an uncertain,
+owned or pending row with `PAYMENT_SESSION_UNVERIFIED`, the same rows the expiry
+check skips. It asks that seller to settle through the same path as `/settle`.
+Only this call, from `gyblos buyer channels close` or the host's `closeChannel`,
+lets its CLOSE request wait `closeMs` (the seller's five operation steps plus a
+margin, in `BATCH_SESSION_DEFAULTS`) and adds the buyer's own `operationMs`
+observation, so only an unreachable or refusing seller falls back early. Every
+other CLOSE, including the one a renewal sends for the previous channel, still
+gives up at `operationMs`. A verified settlement frees the pool row as `/settle`
+does and returns `{ channelId, settlement: { chargedAtomic, refundedAtomic } }`.
+When the seller does not answer it returns `{ channelId }` with no settlement
+and the row stays as it was; the command then stops its buyer and runs the
+single-channel withdrawal (`buyerChannelWithdraw`, the desktop Recover path) for
+that channel, asking first on mainnet unless `--yes`. A requested close exits 2
+and names the remaining grace; a running buyer then finishes it automatically
+(see above), and `gyblos buyer withdraw` with the buyer stopped also does. The
+running buyer exposes the same `closeChannel` on its host, refused while the
+buyer's router has an active request, so the desktop app can reuse it. If the
+command's own buyer cannot start, nothing is closed and the refusal points to
 `gyblos buyer withdraw`; a failure to stop that buyer afterwards keeps the close
 result and records a diagnostic ([diagnostics](diagnostics.md#coverage)).
 

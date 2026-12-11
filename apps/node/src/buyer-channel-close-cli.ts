@@ -278,7 +278,7 @@ function parseClose(argv: readonly string[]) {
       options: { yes: { type: 'boolean', default: false } },
       allowPositionals: true,
     });
-    const [query] = positionals;
+    const query = positionals[0]?.toLowerCase();
     return positionals.length === 1 && query && SELLER_ID_PREFIX.test(query)
       ? { query, yes: values.yes === true }
       : undefined;
