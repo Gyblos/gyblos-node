@@ -105,6 +105,10 @@ void test(
         .exec(plan.contents)![1]!
         .replaceAll('&amp;', '&');
       let starts = 0;
+      const serviceLog = () =>
+        readFile(join(home, 'service.log'), 'utf8').catch(
+          () => 'no service.log',
+        );
       const start = async () => {
         const supervisor = spawn(
           command.replace('%SystemRoot%', SYSTEM_ROOT),
@@ -120,9 +124,7 @@ void test(
         starts += 1;
         let log = '';
         for (let attempt = 0; attempt < 120; attempt++) {
-          log = await readFile(join(home, 'service.log'), 'utf8').catch(
-            () => '',
-          );
+          log = await serviceLog();
           if (log.split('gyblos service: started').length - 1 >= starts)
             return exited;
           await delay(250);
@@ -132,7 +134,7 @@ void test(
       const firstExited = await start();
       const firstPipe = await servicePipe(home);
       assert.ok(firstPipe);
-      assert.equal(await stopWindowsService(home), true);
+      assert.equal(await stopWindowsService(home), true, await serviceLog());
       await firstExited;
       assert.equal(await windowsServiceRunning(home), false);
 
@@ -140,7 +142,7 @@ void test(
       const secondPipe = await servicePipe(home);
       assert.ok(secondPipe);
       assert.notEqual(secondPipe, firstPipe);
-      assert.equal(await stopWindowsService(home), true);
+      assert.equal(await stopWindowsService(home), true, await serviceLog());
       await secondExited;
       assert.equal(await windowsServiceRunning(home), false);
       const log = await readFile(join(home, 'service.log'), 'utf8');
