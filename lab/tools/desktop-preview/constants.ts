@@ -111,12 +111,16 @@ export const PREVIEW_POOL = {
   SEVERAL: 'several',
   RETURNING: 'returning',
   ACTION: 'action',
+  CLOSING: 'closing',
   MAX_QUERY: 'max-channels',
   MAX_DEFAULT: 5,
   MAX_LIMIT: 16,
-  EXPIRING_MINUTES: 10,
   FEE_LAMPORTS: 10_000,
   REVIEW_RECOVER: 'recover',
+  REVIEW_CLOSE: 'close',
+  CLOSE_QUERY: 'close',
+  CLOSE_NO_ANSWER: 'no-answer',
+  CLOSE_MS: 1500,
 } as const;
 export const PREVIEW_CHANNEL_STATE = {
   OPENING: 'opening',
@@ -127,6 +131,8 @@ export const PREVIEW_CHANNEL_STATE = {
   CLOSED: 'closed',
   UNCERTAIN: 'uncertain',
   NEEDS_SOL: 'needs-sol',
+  CLOSING: 'closing',
+  NO_ANSWER: 'no-answer',
 } as const;
 export type PreviewChannelState =
   (typeof PREVIEW_CHANNEL_STATE)[keyof typeof PREVIEW_CHANNEL_STATE];

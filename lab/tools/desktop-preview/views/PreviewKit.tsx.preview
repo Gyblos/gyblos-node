@@ -519,6 +519,11 @@ export const PREVIEW_COPY = {
   channelsEmpty: 'No channels yet. Your first paid request opens one with its seller.',
   channelsStop: 'Stop is on: no new channels open. Requests use only the open channels below.',
   channelsNeedSol: 'A channel needs a little SOL for the network fee to return its deposit.',
+  closeTitle: 'Close this channel?',
+  closeSettle: (minutes: number) => "The seller is asked to settle now. If it doesn't answer, the deposit comes back through the automatic return in about " + minutes + ' minutes.',
+  closeNext: 'Your next request to this seller opens a new channel.',
+  closeDone: (amount: string) => 'Channel closed · ' + amount + ' USDC back to your wallet',
+  closeNoAnswer: (amount: string, minutes: number) => "The seller didn't answer · " + amount + ' USDC comes back through the automatic return in about ' + minutes + ' minutes',
 } as const;
 declare global {
   interface Window {
@@ -807,6 +812,12 @@ const PREVIEW_POOL_FIXTURES: Record<string, readonly PreviewChannel[]> = {
     previewChannel('c6', 'e81a…33d4', 'gemma-3-4b', 580_000n, -21, PREVIEW_CHANNEL_STATE.RETURNING),
     previewChannel('c7', '90bc…7f15', 'mistral-7b', 250_000n, -95, PREVIEW_CHANNEL_STATE.CLOSED),
   ],
+  [PREVIEW_POOL.CLOSING]: [
+    OPEN_CHANNEL,
+    previewChannel('c10', '7ab1…61f0', 'llama-3.2-3b', 310_000n, 37, PREVIEW_CHANNEL_STATE.CLOSING),
+    previewChannel('c11', 'e81a…33d4', 'gemma-3-4b', 120_000n, 25, PREVIEW_CHANNEL_STATE.CLOSED),
+    previewChannel('c12', '90bc…7f15', 'mistral-7b', 250_000n, 48, PREVIEW_CHANNEL_STATE.NO_ANSWER),
+  ],
   [PREVIEW_POOL.ACTION]: [
     OPEN_CHANNEL,
     previewChannel('c8', '7ab1…61f0', 'llama-3.2-3b', 380_000n, -64, PREVIEW_CHANNEL_STATE.NEEDS_SOL),
@@ -849,6 +860,8 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
     [PREVIEW_CHANNEL_STATE.CLOSED]: { tone: TONE.NEUTRAL, text: channel.usedAtomic < channel.depositAtomic ? 'Returned ' + returns : 'Closed · all used' },
     [PREVIEW_CHANNEL_STATE.UNCERTAIN]: { tone: TONE.WARNING, text: 'Checking last payment' },
     [PREVIEW_CHANNEL_STATE.NEEDS_SOL]: { tone: TONE.WARNING, text: 'Needs SOL to return ' + returns },
+    [PREVIEW_CHANNEL_STATE.CLOSING]: { tone: TONE.INFO, text: 'Closing…' },
+    [PREVIEW_CHANNEL_STATE.NO_ANSWER]: { tone: TONE.INFO, text: 'No answer · returning ' + returns },
   }[channel.state];
   return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED}>{tag.text}</Tag>;
 }

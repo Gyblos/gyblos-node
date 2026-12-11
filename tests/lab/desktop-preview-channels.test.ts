@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -13,6 +13,7 @@ import {
   PREVIEW_POOL,
 } from '../../lab/tools/desktop-preview/constants';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
 
 const CLEANUP_RETRIES = 10;
 const CLEANUP_RETRY_MS = 100;
@@ -44,12 +45,14 @@ async function channels(params: Record<string, string>) {
   return render(join(root, 'browser-' + serial++), url, DESKTOP.MIN_WIDTH);
 }
 
-void test('the Channels tab lists every pool channel with its state and no action unless one is needed', async () => {
+void test('the Channels tab lists every pool channel with its state and offers Close only on open channels', async () => {
   const html = await channels({ [PREVIEW_POOL.QUERY]: PREVIEW_POOL.SEVERAL });
   assert.match(html, /4 of 5 channels in use/);
   for (const state of ['Open', 'Ends soon', 'Opening'])
     assert.match(html, new RegExp('>' + state + '<'));
-  assert.doesNotMatch(html, /Recover|Close channel|Expired/);
+  assert.equal(html.match(/>Close</g)?.length, 3);
+  assert.doesNotMatch(html, /Close channel with 4f2d…9a7c/);
+  assert.doesNotMatch(html, /Recover|Expired/);
 });
 
 void test('ended channels return their deposit on their own', async () => {
@@ -60,6 +63,7 @@ void test('ended channels return their deposit on their own', async () => {
   assert.match(html, /Returning 0\.42 USDC/);
   assert.match(html, /Returned 0\.75 USDC/);
   assert.match(html, /Ended 3 min ago/);
+  assert.equal(html.match(/>Close</g)?.length, 1);
   assert.doesNotMatch(html, /Recover/);
 });
 
@@ -73,6 +77,72 @@ void test('only a return that lacks SOL offers Recover', async () => {
   });
   assert.match(dialog, /Return 0\.62 USDC/);
   assert.match(dialog, /Add SOL/);
+});
+
+void test('closing a channel asks first, then shows closing, returned and no-answer states', async () => {
+  const dialog = await channels({
+    [PREVIEW_POOL.QUERY]: PREVIEW_POOL.SEVERAL,
+    review: PREVIEW_POOL.REVIEW_CLOSE,
+  });
+  assert.match(dialog, /Close this channel\?/);
+  assert.match(dialog, /Spent so far/);
+  assert.match(dialog, /0\.75 USDC/);
+  assert.match(
+    dialog,
+    /The seller is asked to settle now\. If it doesn't answer, the deposit comes back through the automatic return in about 15 minutes\./,
+  );
+  assert.match(dialog, />Close channel</);
+  const states = await channels({ [PREVIEW_POOL.QUERY]: PREVIEW_POOL.CLOSING });
+  assert.match(states, /Closing…/);
+  assert.match(states, /Returned 0\.88 USDC/);
+  assert.match(states, /No answer · returning 0\.75 USDC/);
+  assert.equal(states.match(/>Close</g)?.length, 1);
+});
+
+async function closeFlow(
+  params: Record<string, string>,
+  settled: string,
+  toast: string,
+) {
+  const source = await readFile(
+    new URL(
+      '../../lab/tools/desktop-preview/check-close-channel.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  return probePreview({
+    root,
+    dist,
+    source,
+    invoke: `checkCloseChannel(${JSON.stringify('df01…a565')}, ${JSON.stringify(settled)}, ${JSON.stringify(toast)})`,
+    params: {
+      screen: 'payments',
+      tab: 'channels',
+      [PREVIEW_POOL.QUERY]: PREVIEW_POOL.SEVERAL,
+      ...params,
+    },
+    width: DESKTOP.MIN_WIDTH,
+  });
+}
+
+void test('a confirmed close settles and returns the rest, or falls back to the automatic return', async () => {
+  assert.deepEqual(
+    await closeFlow(
+      {},
+      'Returned 0.75 USDC',
+      'Channel closed · 0.75 USDC back to your wallet',
+    ),
+    { passed: 'yes', error: undefined },
+  );
+  assert.deepEqual(
+    await closeFlow(
+      { [PREVIEW_POOL.CLOSE_QUERY]: PREVIEW_POOL.CLOSE_NO_ANSWER },
+      'No answer · returning 0.75 USDC',
+      "The seller didn't answer · 0.75 USDC comes back through the automatic return in about 15 minutes",
+    ),
+    { passed: 'yes', error: undefined },
+  );
 });
 
 void test('an empty pool and Stop mode explain themselves', async () => {

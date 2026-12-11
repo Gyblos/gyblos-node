@@ -174,10 +174,15 @@ Billing -> Channels (`tab=channels`) lists every channel of the buyer's pool,
 one per seller: seller, used / deposit, when it ends and its state. `pool=empty`
 shows no channels, `pool=several` four open, ending soon and opening channels,
 `pool=returning` an ended channel, one returning its deposit and one returned,
-and `pool=action` a channel whose return needs SOL for the fee, the only row
-with an action (Recover); add `review=recover` to open its dialog. Combine with
-`exhausted=stop` for the Stop notice. Without `pool` the tab shows one open
-channel.
+and `pool=action` a channel whose return needs SOL for the fee (Recover); add
+`review=recover` to open its dialog. Every open or ending channel offers Close:
+its dialog asks the seller to settle now, with the automatic return as the
+fallback. Confirming shows Closing… and then the returned amount; add
+`close=no-answer` for a seller that does not answer, whose deposit then comes
+back through the automatic return. `review=close` opens the dialog for the first
+open channel, and `pool=closing` shows a closing, a returned and a no-answer
+channel. Combine with `exhausted=stop` for the Stop notice. Without `pool` the
+tab shows one open channel.
 
 In chat, `review=continued` shows the answer with the small note "Continued with
 a new 1.00 USDC channel with <seller>" (the deposit comes from settings).

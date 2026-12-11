@@ -1,6 +1,8 @@
 import { Coins, GearSix } from '@phosphor-icons/react';
 import { useState } from 'react';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+
 import { PREVIEW_CHANNEL_STATE, PREVIEW_EXHAUSTED, PREVIEW_POOL } from '../../../../lab/tools/desktop-preview/constants';
 import { ActionButton } from './ActionButton';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
@@ -31,6 +33,10 @@ import { ScrollTable } from './ScrollTable';
 import { Button } from './UI';
 
 const HEADINGS = ['Seller', 'Used / deposit', 'Ends', 'State'] as const;
+const RETURN_MINUTES = BATCH_SESSION_DEFAULTS.withdrawDelaySeconds / 60;
+const closable = ({ state }: PreviewChannel) =>
+  state === PREVIEW_CHANNEL_STATE.OPEN || state === PREVIEW_CHANNEL_STATE.EXPIRING;
+const needsAction = (item: PreviewChannel) => closable(item) || item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL;
 const SOL_FEE = (PREVIEW_POOL.FEE_LAMPORTS / 1_000_000_000).toFixed(5) + ' SOL';
 
 function channelSummary(channels: readonly PreviewChannel[], max: number) {
@@ -87,7 +93,35 @@ function RecoverDialog({ channel, close }: { channel: PreviewChannel; close(): v
   );
 }
 
-function ChannelRow({ channel, action, onRecover }: { channel: PreviewChannel; action: boolean; onRecover(): void }) {
+function closeChannel(channel: PreviewChannel) {
+  const returns = previewUsdcDigits(channel.depositAtomic - channel.usedAtomic);
+  const noAnswer = new URLSearchParams(location.search).get(PREVIEW_POOL.CLOSE_QUERY) === PREVIEW_POOL.CLOSE_NO_ANSWER;
+  setPreviewChannelState(channel.id, PREVIEW_CHANNEL_STATE.CLOSING);
+  window.setTimeout(() => {
+    setPreviewChannelState(channel.id, noAnswer ? PREVIEW_CHANNEL_STATE.NO_ANSWER : PREVIEW_CHANNEL_STATE.CLOSED);
+    showPreviewToast(noAnswer ? PREVIEW_COPY.closeNoAnswer(returns, RETURN_MINUTES) : PREVIEW_COPY.closeDone(returns));
+  }, PREVIEW_POOL.CLOSE_MS);
+}
+
+function CloseDialog({ channel, close }: { channel: PreviewChannel; close(): void }) {
+  return (
+    <Modal title={PREVIEW_COPY.closeTitle} close={close}>
+      <Facts compact>
+        <Pair label="Seller" value={<code>{channel.seller}</code>} />
+        <Pair label="Spent so far" value={previewUsdcDigits(channel.usedAtomic) + ' USDC'} />
+        <Pair label="Comes back to your wallet" value={previewUsdcDigits(channel.depositAtomic - channel.usedAtomic) + ' USDC'} />
+      </Facts>
+      <p className="ui-help-text">{PREVIEW_COPY.closeSettle(RETURN_MINUTES)}</p>
+      <p className="ui-help-text">{PREVIEW_COPY.closeNext}</p>
+      <div className="preview-dirty-actions">
+        <Button onClick={close}>Cancel</Button>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { close(); closeChannel(channel); }}>Close channel</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewChannel; action: boolean; onRecover(): void; onClose(): void }) {
   return (
     <TableRow>
       <th scope="row"><code>{channel.seller}</code> <span className="ui-help-text">{channel.model}</span></th>
@@ -96,11 +130,13 @@ function ChannelRow({ channel, action, onRecover }: { channel: PreviewChannel; a
       </DataCell>
       <DataCell label="Ends"><span className="preview-tabular">{previewChannelEnds(channel)}</span></DataCell>
       <DataCell label="State"><PreviewChannelTag channel={channel} /></DataCell>
-      {action && (
+      {action && !needsAction(channel) && <td role="cell" />}
+      {needsAction(channel) && (
         <DataCell label="Action">
           {channel.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL && (
             <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onRecover} aria-label={'Recover deposit from ' + channel.seller}>Recover</Button>
           )}
+          {closable(channel) && <Button onClick={onClose} aria-label={'Close channel with ' + channel.seller}>Close</Button>}
         </DataCell>
       )}
     </TableRow>
@@ -115,7 +151,12 @@ export function BillingChannels() {
     new URLSearchParams(location.search).get('review') === PREVIEW_POOL.REVIEW_RECOVER
       ? channels.find((item) => item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL) ?? null
       : null);
+  const [closing, setClosing] = useState<PreviewChannel | null>(() =>
+    new URLSearchParams(location.search).get('review') === PREVIEW_POOL.REVIEW_CLOSE
+      ? channels.find(closable) ?? null
+      : null);
   const needsSol = channels.some((item) => item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL);
+  const action = channels.some(needsAction);
   return (
     <>
       <Section title="Channels">
@@ -125,14 +166,15 @@ export function BillingChannels() {
         {needsSol && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsNeedSol}</Notice>}
         {channels.length
           ? (
-              <ScrollTable caption="Payment channels" regionLabel="Payment channels table" headings={needsSol ? [...HEADINGS, 'Action'] : HEADINGS} resetKey={String(channels.length)}>
-                {channels.map((item) => <ChannelRow key={item.id} channel={item} action={needsSol} onRecover={() => setRecover(item)} />)}
+              <ScrollTable caption="Payment channels" regionLabel="Payment channels table" headings={action ? [...HEADINGS, 'Action'] : HEADINGS} resetKey={String(channels.length)}>
+                {channels.map((item) => <ChannelRow key={item.id} channel={item} action={action} onRecover={() => setRecover(item)} onClose={() => setClosing(item)} />)}
               </ScrollTable>
             )
           : <PreviewEmptyLine icon={Coins}>{PREVIEW_COPY.channelsEmpty}</PreviewEmptyLine>}
       </Section>
       <SettingsSummary />
       <MotionPresence>{recover && <RecoverDialog channel={recover} close={() => setRecover(null)} />}</MotionPresence>
+      <MotionPresence>{closing && <CloseDialog channel={closing} close={() => setClosing(null)} />}</MotionPresence>
     </>
   );
 }
