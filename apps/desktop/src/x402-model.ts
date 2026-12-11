@@ -5,8 +5,10 @@ import {
   DEVNET,
   DEVNET_USDC,
   SOLANA_NETWORKS,
+  usdcNetwork,
   type SolanaNetwork,
 } from '@gyblos/config/network';
+import { isSellerLabel } from '@gyblos/node/catalog-model';
 import {
   sessionApproval,
   type SessionApproval,
@@ -20,14 +22,13 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { isSellerLabel } from './catalog/model';
 import { parseChannelSettings, type ChannelSettings } from './channel-settings';
 import {
   CHAT_FAILURE,
   chatFailureReason,
   type ChatFailureReason,
 } from './constants';
-import { recordNetwork, usdcMint, usdcNetwork } from './network/model';
+import { recordNetwork, usdcMint } from './network/model';
 import {
   parseX402ResultReply,
   type X402ResultReply,

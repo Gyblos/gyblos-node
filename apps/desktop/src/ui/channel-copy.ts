@@ -18,6 +18,10 @@ export const CHANNEL_COPY = {
   returnedKept: 'Returned channels stay here for 24 hours.',
   explorer: 'See all channels in the Explorer',
   learnMore: 'Learn more',
+  checking: 'Checking channels…',
+  unavailable: 'Not available yet',
+  noneOpen: 'No open channels.',
+  heldForSellers: ' USDC held for sellers',
   recoverExplain:
     'This channel ended and its deposit is ready to come back, but your wallet has no SOL for the network fee. It retries on its own once SOL arrives.',
   recoverAddSol: (fee: string) =>

@@ -1,7 +1,7 @@
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 
 import { NETWORKS, type ExplorerNetwork } from './config';
-import { NETWORK } from './constants';
+import { COOKIE, NETWORK } from './constants';
 
 export const mainnetOpen = (value: string | undefined) =>
   value === NETWORK.mainnetOn;
@@ -16,3 +16,21 @@ export const requestedNetwork = (
 
 export const refreshedNetworks = (open: boolean): ExplorerNetwork[] =>
   open ? [NETWORKS.devnet, NETWORKS.mainnet] : [NETWORKS.devnet];
+
+export const urlNetwork = (
+  value: string | null | undefined,
+): SolanaNetwork | null =>
+  Object.values(SOLANA_NETWORKS).find((network) => network === value) ?? null;
+
+export function urlNetworkCookie(search: URLSearchParams, secure: boolean) {
+  const value = urlNetwork(search.get(NETWORK.param));
+  if (!value) return null;
+  return {
+    name: NETWORK.cookie,
+    value,
+    path: COOKIE.path,
+    maxAge: COOKIE.maxAgeSeconds,
+    sameSite: COOKIE.sameSite,
+    secure,
+  };
+}

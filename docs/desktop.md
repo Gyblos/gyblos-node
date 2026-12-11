@@ -42,7 +42,9 @@ through `desktop:report-bug` to open the repository's bug form with
 `template=bug_report.yml` and `revision=Gyblos desktop <version>`. The renderer
 never passes a URL: main builds it from `app.getVersion()`. Explorer and docs
 links in the app go through `desktop:open-link` the same way, with a link kind
-and a validated seller node id or wallet address (`links/handlers.ts`).
+and a validated seller node id or wallet address (`links/handlers.ts`); main
+adds the app's current network to Explorer links as `?network=devnet` or
+`?network=mainnet`.
 
 **Billing → Channels** lists the buyer's pool from `desktop:channels-list`
 (`channels-model.ts`), polling every 10 seconds; returned channels hide 24 hours
@@ -69,7 +71,16 @@ close names its reason: a request in flight, an uncertain payment, a channel
 still opening, no open channel, or a stopped buyer. **Try again** on a Needs SOL
 row sends `desktop:channels-retry`, which runs that withdraw now unless the
 recovery intent is waiting for its ready time; it keeps the intent's signature
-and request. Explorer links open the Explorer's default network.
+and request.
+
+**Billing → Overview** reads the same list (one `useChannels` poll in
+`Payments.tsx`, shared with the Channels tab and running only while Overview or
+Channels is open). **In open channels** and the **Open channels** row sum
+deposit minus used over every channel that is not closed (`channelHoldings` in
+`channel-rows.ts`). **Available** is the wallet's USDC balance as the status bar
+shows it, without subtracting that sum: a channel deposit has already left the
+wallet. Until the first list arrives both read "Checking channels…"; if the list
+call fails before any list has arrived, they read "Not available yet".
 
 ## Run locally
 

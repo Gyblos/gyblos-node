@@ -32,7 +32,7 @@ import { ScrollTable } from './ScrollTable';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button } from './UI';
-import { useChannelRows } from './useChannels';
+import { useChannelRows, type useChannels } from './useChannels';
 import type { X402View } from './useX402';
 
 const HEADINGS = ['Seller', 'Model', 'Used / deposit', 'Ends', 'State'];
@@ -248,12 +248,12 @@ function ChannelTable({
 
 export function BillingChannels(props: {
   buyer?: X402View;
-  notify(message: string): void;
+  channels: ReturnType<typeof useChannels>;
   onAddFunds(): void;
   onSettings(): void;
 }) {
   const { channels, shown, rows, solLamports, action, has } = useChannelRows(
-    props.notify,
+    props.channels,
   );
   const [recover, setRecover] = useState<Row | null>(null);
   const [closing, setClosing] = useState<Row | null>(null);

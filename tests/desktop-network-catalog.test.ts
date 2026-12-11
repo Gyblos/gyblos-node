@@ -5,14 +5,14 @@ import { test } from 'node:test';
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { chatModelFamily } from '@gyblos/desktop/model-mark';
+import { createCatalogHandlers } from '@gyblos/desktop/network-catalog-handlers';
 import {
   CATALOG_STATE,
   emptyCatalog,
   NETWORK_CATALOG,
   parseNetworkCatalog,
   validCatalogQuery,
-} from '@gyblos/desktop/network-catalog';
-import { createCatalogHandlers } from '@gyblos/desktop/network-catalog-handlers';
+} from '@gyblos/node/catalog-model';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {

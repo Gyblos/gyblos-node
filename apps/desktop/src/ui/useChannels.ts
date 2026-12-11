@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { sellerLabel } from '../catalog/model';
+import { sellerLabel } from '@gyblos/node/catalog-model';
+
 import {
   CHANNEL_CLOSE_OUTCOME,
   type DesktopChannel,
@@ -20,8 +21,12 @@ import {
 const minutes = (seconds: number) =>
   Math.ceil((seconds * CHANNEL_ROWS.secondMs) / CHANNEL_ROWS.minuteMs);
 
-export function useChannels(notify: (message: string) => void) {
+export function useChannels(
+  notify: (message: string) => void,
+  enabled: boolean,
+) {
   const [list, setList] = useState<DesktopChannelList | null>(null);
+  const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [closing, setClosing] = useState<ReadonlySet<string>>(new Set());
   const [noAnswer, setNoAnswer] = useState<ReadonlyMap<string, number>>(
@@ -32,9 +37,11 @@ export function useChannels(notify: (message: string) => void) {
     const next = await window.desktopChannels?.list().catch(() => null);
     if (!active.current) return;
     if (next) setList(next);
+    setFailed(!next);
     setNow(Date.now());
   }, []);
   useEffect(() => {
+    if (!enabled) return;
     active.current = true;
     void refresh();
     const timer = window.setInterval(() => {
@@ -44,7 +51,7 @@ export function useChannels(notify: (message: string) => void) {
       active.current = false;
       window.clearInterval(timer);
     };
-  }, [refresh]);
+  }, [refresh, enabled]);
   async function close(row: DesktopChannel) {
     setClosing((current) => new Set(current).add(row.channelId));
     const result = await window.desktopChannels
@@ -75,7 +82,7 @@ export function useChannels(notify: (message: string) => void) {
     );
     await refresh();
   }
-  return { list, now, overlay: { closing, noAnswer }, close, retry };
+  return { list, failed, now, overlay: { closing, noAnswer }, close, retry };
 }
 
 function useSellerFingerprints(rows: readonly DesktopChannel[]) {
@@ -103,8 +110,7 @@ function useSellerFingerprints(rows: readonly DesktopChannel[]) {
   return fingerprints;
 }
 
-export function useChannelRows(notify: (message: string) => void) {
-  const channels = useChannels(notify);
+export function useChannelRows(channels: ReturnType<typeof useChannels>) {
   const shown = visibleChannels(channels.list?.channels ?? [], channels.now);
   const fingerprints = useSellerFingerprints(shown);
   const solLamports = channels.list?.solLamports ?? null;

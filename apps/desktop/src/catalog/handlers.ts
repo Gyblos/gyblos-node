@@ -2,10 +2,11 @@
 import {
   CATALOG_STATE,
   emptyCatalog,
-  NETWORK_CATALOG,
   validCatalogQuery,
   type NetworkCatalog,
-} from './model';
+} from '@gyblos/node/catalog-model';
+
+import { NETWORK_CATALOG_IPC } from './constants';
 
 interface CatalogSession {
   summary(): NetworkCatalog | Promise<NetworkCatalog>;
@@ -60,13 +61,13 @@ export function registerCatalogHandlers(
   window: CatalogWindow,
 ) {
   const handlers = createCatalogHandlers(session, window);
-  handle(NETWORK_CATALOG.STATUS_CHANNEL, (event, ...args) =>
+  handle(NETWORK_CATALOG_IPC.STATUS_CHANNEL, (event, ...args) =>
     handlers.summary(event, args),
   );
-  handle(NETWORK_CATALOG.LOOKUP_CHANNEL, (event, ...args) =>
+  handle(NETWORK_CATALOG_IPC.LOOKUP_CHANNEL, (event, ...args) =>
     handlers.lookup(event, args),
   );
-  handle(NETWORK_CATALOG.AUTO_LOOKUP_CHANNEL, (event, ...args) =>
+  handle(NETWORK_CATALOG_IPC.AUTO_LOOKUP_CHANNEL, (event, ...args) =>
     handlers.lookup(event, args, true),
   );
 }

@@ -2,9 +2,10 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
 import type { ChannelSettings } from '../channel-settings';
-import type { DesktopChannel } from '../channels-model';
+import type { DesktopChannel, DesktopChannelList } from '../channels-model';
 import { usdcDigits } from '../funding/model';
 import { DESKTOP_RECOVERY } from '../recovery/constants';
+import { CHANNEL_COPY } from './channel-copy';
 import { TONE, type Tone } from './status-tone';
 import { WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
 
@@ -150,21 +151,50 @@ export const visibleChannels = (rows: readonly DesktopChannel[], now: number) =>
 const liveChannels = (rows: readonly DesktopChannel[]) =>
   rows.filter((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
 
-export function channelSummary(rows: readonly DesktopChannel[], max: number) {
+export function channelHoldings(rows: readonly DesktopChannel[]) {
   const live = liveChannels(rows);
-  if (!live.length) return 'No open channels · up to ' + max + ' at once';
-  const held = live.reduce(
-    (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
-    0n,
+  const heldAtomic = String(
+    live.reduce(
+      (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
+      0n,
+    ),
   );
+  return {
+    count: live.length,
+    held: usdcDigits(heldAtomic),
+    channels: live.length === 1 ? '1 channel' : live.length + ' channels',
+  };
+}
+
+export function channelSummary(rows: readonly DesktopChannel[], max: number) {
+  const { count, held } = channelHoldings(rows);
+  if (!count) return 'No open channels · up to ' + max + ' at once';
   return (
-    live.length +
+    count +
     ' of ' +
     max +
     ' channels in use · ' +
-    usdcDigits(String(held)) +
-    ' USDC held for sellers'
+    held +
+    CHANNEL_COPY.heldForSellers
   );
+}
+
+export function channelsOverview(rows: readonly DesktopChannel[]) {
+  const { count, held, channels } = channelHoldings(rows);
+  if (!count) return CHANNEL_COPY.noneOpen;
+  return channels + ' · ' + held + CHANNEL_COPY.heldForSellers;
+}
+
+export function channelsOverviewView(
+  list: DesktopChannelList | null,
+  failed: boolean,
+) {
+  if (!list) {
+    const text = failed ? CHANNEL_COPY.unavailable : CHANNEL_COPY.checking;
+    return { held: null, detail: text, row: text };
+  }
+  const { held, channels } = channelHoldings(list.channels);
+  return { held, detail: channels, row: channelsOverview(list.channels) };
 }
 
 export async function sellerFingerprintHex(nodeId: string) {
