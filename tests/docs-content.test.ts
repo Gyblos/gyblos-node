@@ -496,26 +496,60 @@ void test('docs drift: every quoted version names the manifest that pins it', ()
   );
   assert.equal(pinMatches('10', '10.12.1'), true);
   assert.equal(pinMatches('5.9', '6.0.3'), false);
+  assert.equal(
+    stackPinIssues('pnpm 10', 'docs/stack.md', [
+      { label: 'pnpm', version: '10.12.1', location: 'package.json' },
+    ]).length,
+    0,
+  );
+  assert.equal(
+    stackPinIssues('pnpm 9', 'docs/stack.md', [
+      { label: 'pnpm', version: '10.12.1', location: 'package.json' },
+    ]).length,
+    1,
+  );
+  assert.equal(
+    stackPinIssues('the `@number0/iroh` 1.1.0 binding', 'docs/limitations.md', [
+      {
+        label: 'Iroh',
+        version: '1.2.0',
+        location: 'package.json',
+        package: '@number0/iroh',
+      },
+    ]).length,
+    1,
+  );
 });
 
-void test('docs drift: a baseline accepts the drift it names and fails once it is fixed', () => {
+void test('docs drift: a baseline accepts exactly the drift it recorded', () => {
   const owners = [
     { label: 'TS', version: '6.0.3', location: 'package.json' },
     { label: 'hono', version: '4.13.23', location: 'package.json' },
   ];
+  const recorded = { TS: { '5.9': '6.0.3' } };
   assert.deepEqual(
-    stackPinIssues('TS 5.9', 'docs/stack.md', owners, { TS: ['5.9'] }),
+    stackPinIssues('TS 5.9', 'docs/stack.md', owners, recorded),
     [],
   );
-  const stale = stackPinIssues('TS 6.0.3', 'docs/stack.md', owners, {
-    TS: ['5.9'],
-  });
-  assert.equal(stale.length, 1);
-  assert.match(stale[0]?.message ?? '', /remove it/);
-  const unknown = stackPinIssues('TS 5.9', 'docs/stack.md', owners, {
-    hono: ['4.13.13'],
-  });
-  assert.equal(unknown.length, 2);
+  const fixed = stackPinIssues('TS 6.0.3', 'docs/stack.md', owners, recorded);
+  assert.equal(fixed.length, 1);
+  assert.match(fixed[0]?.message ?? '', /remove it/);
+  const moved = stackPinIssues(
+    'TS 5.9',
+    'docs/stack.md',
+    [
+      { label: 'TS', version: '6.1.0', location: 'package.json' },
+      { label: 'hono', version: '4.13.23', location: 'package.json' },
+    ],
+    recorded,
+  );
+  assert.equal(moved.length, 2);
+  assert.match(
+    moved.map((issue) => issue.message).join('\n'),
+    /recorded against 6\.0\.3/,
+  );
+  const further = stackPinIssues('TS 5.10', 'docs/stack.md', owners, recorded);
+  assert.equal(further.length, 2);
 });
 
 void test('docs drift: quoted commands, variables, routes and flags name the code that owns them', () => {

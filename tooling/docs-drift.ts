@@ -1,8 +1,10 @@
 import {
   BASELINE_PATH,
+  readManifests,
   readOptional,
   repositoryScope,
   trackedFiles,
+  type DocPinBaseline,
   type DocsBaseline,
   type DocsIssue,
   type DocsSource,
@@ -12,6 +14,7 @@ export interface PinOwner {
   label: string;
   version: string;
   location: string;
+  package?: string;
 }
 
 export interface DocsCorpus {
@@ -56,7 +59,7 @@ export const STACK_PIN_OWNERS = [
   { label: 'semgrep', owner: 'semgrep/semgrep', scope: 'image' },
 ] as const;
 
-const DOCUMENTED_VERSION = /(\d+(?:\.\d+)+)/;
+const DOCUMENTED_VERSION = /(\d+(?:\.\d+)*)/;
 const PIN_PATTERNS: Record<string, string> = {
   Iroh: 'Iroh [^|\\n]*\\|\\s*(\\d+(?:\\.\\d+)+)',
 };
@@ -88,6 +91,29 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function pinPatterns(owner: PinOwner): RegExp[] {
+  const label =
+    PIN_PATTERNS[owner.label] ??
+    `(?<![\\w@/-])${escapeRegExp(owner.label)} ${DOCUMENTED_VERSION.source}`;
+  const patterns = [new RegExp(label, 'g')];
+  if (owner.package)
+    patterns.push(
+      new RegExp(
+        `(?<![\\w/-])\`?${escapeRegExp(owner.package)}\`? ${DOCUMENTED_VERSION.source}`,
+        'g',
+      ),
+    );
+  return patterns;
+}
+
+function baselineAccepts(
+  baseline: DocPinBaseline,
+  owner: PinOwner,
+  quoted: string,
+): boolean {
+  return baseline[owner.label]?.[quoted] === owner.version;
+}
+
 function flagPattern(name: string): RegExp {
   return new RegExp(`(?<![\\w-])${escapeRegExp(name)}(?![\\w-])`);
 }
@@ -101,38 +127,47 @@ export function stackPinIssues(
   text: string,
   source: string,
   owners: readonly PinOwner[],
-  baseline: Record<string, readonly string[]> = {},
+  baseline: DocPinBaseline = {},
 ): DocsIssue[] {
   const issues: DocsIssue[] = [];
   const seen = new Set<string>();
+  const reported = new Set<string>();
   text.split('\n').forEach((line, index) => {
-    for (const owner of owners) {
-      const pattern = new RegExp(
-        PIN_PATTERNS[owner.label] ??
-          `(?<![\\w@/-])${escapeRegExp(owner.label)} ${DOCUMENTED_VERSION.source}`,
-        'g',
-      );
-      for (const match of line.matchAll(pattern)) {
-        const quoted = match[1];
-        if (!quoted) continue;
-        seen.add(`${owner.label}=${quoted}`);
-        if (pinMatches(quoted, owner.version)) continue;
-        if ((baseline[owner.label] ?? []).includes(quoted)) continue;
-        issues.push({
-          source,
-          line: index + 1,
-          message: `"${owner.label} ${quoted}" does not match ${owner.label} ${owner.version} (${owner.location})`,
-        });
-      }
-    }
+    for (const owner of owners)
+      for (const pattern of pinPatterns(owner))
+        for (const match of line.matchAll(pattern)) {
+          const quoted = match[1];
+          if (!quoted) continue;
+          seen.add(`${owner.label}=${quoted}`);
+          const key = `${index}:${owner.label}:${quoted}`;
+          if (reported.has(key)) continue;
+          reported.add(key);
+          if (pinMatches(quoted, owner.version)) continue;
+          if (baselineAccepts(baseline, owner, quoted)) continue;
+          issues.push({
+            source,
+            line: index + 1,
+            message: `"${owner.label} ${quoted}" does not match ${owner.label} ${owner.version} (${owner.location})`,
+          });
+        }
   });
-  for (const [label, values] of Object.entries(baseline))
-    for (const value of values)
-      if (!seen.has(`${label}=${value}`))
+  for (const [label, accepted] of Object.entries(baseline))
+    for (const [quoted, version] of Object.entries(accepted))
+      if (!seen.has(`${label}=${quoted}`))
         issues.push({
           source: BASELINE_PATH,
           line: 1,
-          message: `baseline pin "${label} ${value}" no longer appears; remove it`,
+          message: `baseline pin "${label} ${quoted}" no longer appears; remove it`,
+        });
+      else if (
+        !owners.some(
+          (owner) => owner.label === label && owner.version === version,
+        )
+      )
+        issues.push({
+          source: BASELINE_PATH,
+          line: 1,
+          message: `baseline pin "${label} ${quoted}" was recorded against ${version}; the owner now pins a different version`,
         });
   return issues;
 }
@@ -194,119 +229,6 @@ export function docTokenIssues(
   return issues;
 }
 
-interface ManifestVersion {
-  version: string;
-  location: string;
-}
-
-interface Manifests {
-  versions: Map<string, ManifestVersion>;
-  roots: Map<string, ManifestVersion>;
-  scripts: Set<string>;
-}
-
-function dependencyVersions(
-  manifests: ReadonlyMap<string, string>,
-): Map<string, ManifestVersion> {
-  const versions = new Map<string, ManifestVersion>();
-  for (const [path, text] of manifests) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      continue;
-    }
-    if (typeof parsed !== 'object' || parsed === null) continue;
-    const manifest = parsed as Record<string, unknown>;
-    for (const field of [
-      'dependencies',
-      'devDependencies',
-      'optionalDependencies',
-    ]) {
-      const section = manifest[field];
-      if (typeof section !== 'object' || section === null) continue;
-      for (const [name, version] of Object.entries(section))
-        if (typeof version === 'string' && !versions.has(name))
-          versions.set(name, {
-            version,
-            location: `${field}.${name} in ${path}`,
-          });
-    }
-  }
-  return versions;
-}
-
-function rootVersions(
-  rootManifest: string,
-  semgrepWorkflow: string,
-): Map<string, ManifestVersion> {
-  const versions = new Map<string, ManifestVersion>();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rootManifest);
-  } catch {
-    return versions;
-  }
-  if (typeof parsed !== 'object' || parsed === null) return versions;
-  const manifest = parsed as Record<string, unknown>;
-  const engines = manifest.engines;
-  if (typeof engines === 'object' && engines !== null) {
-    const node = (engines as Record<string, unknown>).node;
-    if (typeof node === 'string')
-      versions.set('engines.node', {
-        version: node.replace(/^[^\d]*/, ''),
-        location: 'engines.node in package.json',
-      });
-  }
-  if (typeof manifest.packageManager === 'string') {
-    const version = manifest.packageManager.split('@')[1];
-    if (version)
-      versions.set('packageManager', {
-        version,
-        location: 'packageManager in package.json',
-      });
-  }
-  const image = /semgrep\/semgrep:(\d+(?:\.\d+)+)@/.exec(semgrepWorkflow);
-  if (image?.[1])
-    versions.set('semgrep/semgrep', {
-      version: image[1],
-      location: '.github/workflows/semgrep.yml',
-    });
-  return versions;
-}
-
-async function readManifests(
-  root: string,
-  tracked: readonly string[],
-): Promise<Manifests> {
-  const texts = new Map<string, string>();
-  for (const path of tracked
-    .filter((entry) => entry.endsWith('package.json'))
-    .sort((left, right) => left.split('/').length - right.split('/').length))
-    texts.set(path, await readOptional(root, path));
-  const scripts = new Set<string>();
-  for (const text of texts.values()) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      continue;
-    }
-    if (typeof parsed !== 'object' || parsed === null) continue;
-    const section = (parsed as Record<string, unknown>).scripts;
-    if (typeof section !== 'object' || section === null) continue;
-    for (const name of Object.keys(section)) scripts.add(name);
-  }
-  return {
-    versions: dependencyVersions(texts),
-    roots: rootVersions(
-      texts.get('package.json') ?? '',
-      await readOptional(root, '.github/workflows/semgrep.yml'),
-    ),
-    scripts,
-  };
-}
-
 async function codeText(
   root: string,
   paths: readonly string[],
@@ -331,6 +253,7 @@ export async function checkDocsDrift(root: string): Promise<DocsDriftReport> {
         label: entry.label,
         version: found.version,
         location: found.location,
+        ...(entry.scope === 'dependency' ? { package: entry.owner } : {}),
       });
   }
   const corpus: DocsCorpus = {
@@ -354,13 +277,22 @@ export async function checkDocsDrift(root: string): Promise<DocsDriftReport> {
   const issues: DocsIssue[] = [];
   for (const source of scope.docs)
     issues.push(...docTokenIssues(source.text, source.path, corpus));
-  const stack: DocsSource | undefined = scope.docs.find(
-    (source) => source.path === 'docs/stack.md',
-  );
-  if (stack)
+  for (const source of scope.docs)
     issues.push(
-      ...stackPinIssues(stack.text, stack.path, pins, scope.baseline.stackPins),
+      ...stackPinIssues(
+        source.text,
+        source.path,
+        pins,
+        source.path === 'docs/stack.md' ? scope.baseline.stackPins : {},
+      ),
     );
+  if (!scope.docs.some((source) => source.path === 'docs/stack.md'))
+    issues.push({
+      source: 'docs/stack.md',
+      line: 1,
+      message:
+        'the stack page is missing; the version pin check has nothing to read',
+    });
   return {
     issues,
     docs: scope.docs.length,

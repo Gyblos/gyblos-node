@@ -9,7 +9,11 @@ import {
   type DocsSource,
 } from './docs-repository';
 
-const DOC_LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const INLINE_LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const REFERENCE_LINK = /\[([^\]]*)\]\[([^\]]*)\]/g;
+const LINK_DEFINITION = /^\s{0,3}\[([^\]]+)\]:\s*(\S+)/;
+const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+const INLINE_CODE = /`[^`\n]*`/g;
 const REACHABILITY_ROOTS = ['AGENTS.md', 'docs/README.md'];
 const REPOSITORY_ROOTS = [
   '.agents/',
@@ -38,9 +42,56 @@ export interface DocsLinkReport {
   links: number;
 }
 
+export interface LinkTarget {
+  target: string;
+  line: number;
+}
+
+function proseLines(text: string): { line: string; number: number }[] {
+  const lines: { line: string; number: number }[] = [];
+  let fence: string | undefined;
+  text.split('\n').forEach((line, index) => {
+    const opening = FENCE.exec(line);
+    if (opening) {
+      const marker = opening[1] ?? '';
+      if (fence === undefined) fence = marker;
+      else if (marker.length >= fence.length && marker[0] === fence[0])
+        fence = undefined;
+      return;
+    }
+    if (fence !== undefined) return;
+    lines.push({ line, number: index + 1 });
+  });
+  return lines;
+}
+
+export function linkTargets(text: string): LinkTarget[] {
+  const definitions = new Map<string, string>();
+  const lines = proseLines(text);
+  for (const row of lines) {
+    const definition = LINK_DEFINITION.exec(row.line);
+    if (definition?.[1] && definition[2])
+      definitions.set(definition[1].toLowerCase(), definition[2]);
+  }
+  const targets: LinkTarget[] = [];
+  for (const row of lines) {
+    const prose = row.line.replace(INLINE_CODE, '');
+    if (LINK_DEFINITION.test(prose)) continue;
+    for (const match of prose.matchAll(INLINE_LINK))
+      targets.push({ target: match[1] ?? '', line: row.number });
+    for (const match of prose.matchAll(REFERENCE_LINK)) {
+      const label = (match[2] || match[1] || '').toLowerCase();
+      const target = definitions.get(label);
+      if (target !== undefined) targets.push({ target, line: row.number });
+    }
+  }
+  return targets;
+}
+
 function trackedPath(token: string): string {
   const withoutFragment = token.split('#')[0] ?? '';
-  const withoutLine = withoutFragment.replace(/:\d+(?:-\d+)?$/, '');
+  const withoutQuery = withoutFragment.split('?')[0] ?? '';
+  const withoutLine = withoutQuery.replace(/:\d+(?:-\d+)?$/, '');
   return withoutLine.replace(/^\.\//, '');
 }
 
@@ -56,6 +107,16 @@ function fileExists(
   return false;
 }
 
+function resolveLink(source: string, target: string): string | undefined {
+  if (!target || target.startsWith('#') || target.startsWith('/'))
+    return undefined;
+  if (EXTERNAL_LINK.test(target) || target.includes('<')) return undefined;
+  const token = trackedPath(target);
+  if (!token) return undefined;
+  const base = source.split('/').slice(0, -1).join('/');
+  return posix.normalize([base, token].filter(Boolean).join('/'));
+}
+
 export function linkIssues(
   sources: readonly DocsSource[],
   scope: LinkScope,
@@ -64,30 +125,23 @@ export function linkIssues(
   const broken = new Set<string>();
   const unresolved = new Set<string>();
   for (const source of sources) {
+    for (const link of linkTargets(source.text)) {
+      const resolved = resolveLink(source.path, link.target);
+      if (resolved === undefined) continue;
+      if (fileExists(resolved, scope.files, scope.directories)) continue;
+      broken.add(`${source.path} ${link.target}`);
+      if (scope.baseline.brokenLinks.includes(`${source.path} ${link.target}`))
+        continue;
+      issues.push({
+        source: source.path,
+        line: link.line,
+        message: `link "${link.target}" does not resolve to a tracked file`,
+      });
+    }
+    if (!DOC_PATH_SOURCES.test(source.path)) continue;
     const base = source.path.split('/').slice(0, -1).join('/');
-    source.text.split('\n').forEach((line, index) => {
-      for (const match of line.matchAll(DOC_LINK)) {
-        const target = match[1] ?? '';
-        if (!target || target.startsWith('#') || target.startsWith('/'))
-          continue;
-        if (EXTERNAL_LINK.test(target) || target.includes('<')) continue;
-        const token = trackedPath(target);
-        if (!token) continue;
-        const resolved = posix.normalize(
-          [base, token].filter(Boolean).join('/'),
-        );
-        if (fileExists(resolved, scope.files, scope.directories)) continue;
-        broken.add(`${source.path} ${target}`);
-        if (scope.baseline.brokenLinks.includes(`${source.path} ${target}`))
-          continue;
-        issues.push({
-          source: source.path,
-          line: index + 1,
-          message: `link "${target}" does not resolve to a tracked file`,
-        });
-      }
-      if (!DOC_PATH_SOURCES.test(source.path)) return;
-      for (const match of line.matchAll(/`([^`\n]+)`/g)) {
+    for (const row of proseLines(source.text)) {
+      for (const match of row.line.matchAll(/`([^`\n]+)`/g)) {
         for (const raw of (match[1] ?? '').split(/[\s,()]+/)) {
           if (!REPOSITORY_ROOTS.some((root) => raw.startsWith(root))) continue;
           const token = trackedPath(raw.replace(/[.,;:]+$/, ''));
@@ -108,12 +162,12 @@ export function linkIssues(
             continue;
           issues.push({
             source: source.path,
-            line: index + 1,
+            line: row.number,
             message: `path "${token}" does not resolve to a tracked file`,
           });
         }
       }
-    });
+    }
   }
   for (const entry of scope.baseline.brokenLinks)
     if (!broken.has(entry))
@@ -145,15 +199,10 @@ export function reachableDocuments(
     reached.add(current);
     const body = text.get(current);
     if (body === undefined) continue;
-    const base = current.split('/').slice(0, -1).join('/');
-    for (const match of body.matchAll(DOC_LINK)) {
-      const target = match[1] ?? '';
-      if (!target || target.startsWith('#') || target.startsWith('/')) continue;
-      if (EXTERNAL_LINK.test(target)) continue;
-      const resolved = posix.normalize(
-        [base, trackedPath(target)].filter(Boolean).join('/'),
-      );
-      if (text.has(resolved) && !reached.has(resolved)) pending.push(resolved);
+    for (const link of linkTargets(body)) {
+      const resolved = resolveLink(current, link.target);
+      if (resolved && text.has(resolved) && !reached.has(resolved))
+        pending.push(resolved);
     }
   }
   return reached;
@@ -189,7 +238,7 @@ export async function checkDocsLinks(root: string): Promise<DocsLinkReport> {
     issues,
     docs: scope.docs.length,
     links: scope.linked.reduce(
-      (total, source) => total + [...source.text.matchAll(DOC_LINK)].length,
+      (total, source) => total + linkTargets(source.text).length,
       0,
     ),
   };

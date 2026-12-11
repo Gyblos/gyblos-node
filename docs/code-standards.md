@@ -215,9 +215,9 @@ you touch a contract, and report remaining gaps accurately.
   change to output that the seller guide quotes updates the guide in the same
   PR. `tests/docs-content.test.ts` checks both.
 - State only what the current code does, and link to the single page that owns a
-  topic instead of copying it. `tests/docs-content.test.ts` checks that quoted
-  versions, `pnpm` scripts, `GYBLOS_*` variables, `/v1` routes and `gyblos`
-  flags exist in the code that owns them; `tests/docs-links.test.ts` checks that
-  every relative link and quoted repository path resolves and that every page is
-  reachable from `docs/README.md`. The repository docs index is
-  [docs/README.md](README.md).
+  topic instead of copying it. `tests/docs-content.test.ts` checks that every
+  version, `pnpm` script, `GYBLOS_*` variable, `/v1` route and `gyblos` flag
+  quoted in a `docs/*.md` page is the one the code defines, and
+  `tests/docs-links.test.ts` checks that every relative link and quoted
+  repository path resolves and that every page is reachable from
+  `docs/README.md`. The repository docs index is [docs/README.md](README.md).

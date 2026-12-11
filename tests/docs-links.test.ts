@@ -65,6 +65,49 @@ void test('docs links: a quoted repository path resolves from the root or the pa
   );
 });
 
+void test('docs links: code fences and inline code are examples, not links', () => {
+  const sources: DocsSource[] = [
+    {
+      path: 'docs/guide.md',
+      text: '```md\n[gone](../missing.md)\n```\n\nInline `[x](../missing.md)` stays code.\n',
+    },
+  ];
+  assert.deepEqual(linkIssues(sources, scope()), []);
+  const planted: DocsSource[] = [
+    { path: 'docs/guide.md', text: 'Real [gone](../missing.md) link.\n' },
+  ];
+  const issues = linkIssues(planted, scope());
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0]?.line, 1);
+});
+
+void test('docs links: reference-style links resolve and carry reachability', () => {
+  const sources: DocsSource[] = [
+    { path: 'docs/README.md', text: 'See [guide][g].\n\n[g]: guide.md\n' },
+    { path: 'docs/guide.md', text: 'body\n' },
+  ];
+  assert.deepEqual(linkIssues(sources, scope()), []);
+  assert.deepEqual(reachabilityIssues(sources), []);
+  const broken = linkIssues(
+    [
+      {
+        path: 'docs/README.md',
+        text: 'See [guide][g].\n\n[g]: missing.md\n',
+      },
+    ],
+    scope(),
+  );
+  assert.equal(broken.length, 1);
+  assert.match(broken[0]?.message ?? '', /missing\.md/);
+  assert.equal(
+    reachabilityIssues([
+      { path: 'docs/README.md', text: 'nothing\n' },
+      { path: 'docs/guide.md', text: 'body\n' },
+    ]).length,
+    1,
+  );
+});
+
 void test('docs links: a baseline entry that no longer breaks must be removed', () => {
   const sources: DocsSource[] = [
     { path: 'docs/guide.md', text: 'See [gone](../missing.md).\n' },

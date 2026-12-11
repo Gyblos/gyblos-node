@@ -154,7 +154,8 @@ For seller fees and channel closure, see
 - Relay-token handling is tested offline. A native bind and relay handshake are
   not covered by the offline suite.
 - One relay (`na1`) exists.
-- `@number0/iroh` 1.1.0 has no Intel Mac build and no DHT, pkarr or gossip API.
+- The JavaScript Iroh binding has no Intel Mac build and no DHT, pkarr or gossip
+  API.
 - The buyer masks the local home folder (when it is at least four characters),
   the user name inside a path (however short, so a one-letter account rewrites
   every one-letter segment) and a host name of at least six characters that
