@@ -5,8 +5,8 @@ import {
   type DesktopChannelClose,
   type DesktopChannelList,
 } from '../channels-model';
+import { SELLER_NODE_ID_PATTERN } from '../constants';
 import {
-  CHANNEL_CLOSE_LIMITS,
   CHANNEL_CLOSE_PHASES,
   CHANNEL_LIST_PHASES,
   type ChannelClosePhase,
@@ -45,7 +45,7 @@ function nodeIdArgument(args: readonly unknown[]) {
   const [nodeId] = args;
   return args.length === 1 &&
     typeof nodeId === 'string' &&
-    CHANNEL_CLOSE_LIMITS.nodeId.test(nodeId)
+    SELLER_NODE_ID_PATTERN.test(nodeId)
     ? nodeId
     : null;
 }

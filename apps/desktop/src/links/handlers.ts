@@ -1,3 +1,4 @@
+import { SELLER_NODE_ID_PATTERN } from '../constants';
 import {
   DESKTOP_LINK_DIAGNOSTICS,
   LINK_URLS,
@@ -5,7 +6,6 @@ import {
 } from './constants';
 import { DESKTOP_LINK } from './model';
 
-const NODE_ID = /^[0-9a-f]{64}$/;
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,32})?$/;
 
@@ -19,7 +19,7 @@ export function bugReportUrl(version: string) {
 }
 export function desktopLinkUrl(kind: unknown, value: unknown) {
   if (kind === DESKTOP_LINK.SELLER)
-    return typeof value === 'string' && NODE_ID.test(value)
+    return typeof value === 'string' && SELLER_NODE_ID_PATTERN.test(value)
       ? LINK_URLS.EXPLORER + LINK_URLS.SELLERS_PATH + value
       : null;
   if (kind === DESKTOP_LINK.ADDRESS)

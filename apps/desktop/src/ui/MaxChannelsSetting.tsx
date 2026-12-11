@@ -9,7 +9,10 @@ import type { X402View } from './useX402';
 
 const COPY = {
   label: 'Most channels open at once',
-  help: 'One channel per seller, from 1 to 16. At this number, a new seller waits until a channel returns its deposit.',
+  help:
+    'One channel per seller, from 1 to ' +
+    BATCH_SESSION_DEFAULTS.maxSessions +
+    '. At this number, a new seller waits until a channel returns its deposit.',
   invalid:
     'Enter a whole number from 1 to ' +
     BATCH_SESSION_DEFAULTS.maxSessions +

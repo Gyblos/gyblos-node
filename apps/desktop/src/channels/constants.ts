@@ -33,5 +33,4 @@ const CLOSE_REPLY_MS =
 export const CHANNEL_CLOSE_LIMITS = {
   replyMs: CLOSE_REPLY_MS,
   lateMs: 2 * CLOSE_REPLY_MS,
-  nodeId: /^[0-9a-f]{64}$/,
 } as const;

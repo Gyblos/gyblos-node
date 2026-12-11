@@ -162,6 +162,7 @@ export const CHAT_STORAGE = {
   ID_PATTERN: /^[A-Za-z0-9._:-]{1,128}$/,
   PAYMENT_SESSION_ID_PATTERN: /^[a-f0-9]{64}$/,
 } as const;
+export const SELLER_NODE_ID_PATTERN = /^[0-9a-f]{64}$/;
 export const CHAT_STORAGE_STATE = {
   LOADING: 'loading',
   SAVING: 'saving',

@@ -130,7 +130,7 @@ export const PREVIEW_POOL = {
   RETURNED_VISIBLE_MINUTES: 24 * 60,
   EXPLORER_ADDRESS_URL: 'https://explorer.gyblos.com/addresses/',
   EXPLORER_SELLER_URL: 'https://explorer.gyblos.com/sellers/',
-  UNCERTAIN_DOCS_URL: 'https://docs.gyblos.com/en/buyers/desktop-app#payments',
+  UNCERTAIN_DOCS_URL: 'https://docs.gyblos.com/en/buyers/desktop-app#channels',
   CLOSE_DOCS_URL:
     'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel',
 } as const;
