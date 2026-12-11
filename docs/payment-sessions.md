@@ -692,6 +692,7 @@ seller's authorizer signs the close and its fee payer pays for it.
 | Trigger                                                        | Actor and result                                                                                                                                                       |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                        |
+| Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, as withdrawal does.                               |
 | Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                     |
 | A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees. |
 | Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                         |
@@ -735,6 +736,32 @@ more than `expiredWithdrawAfterMs` past its expiry, is `returning`; an open one
 past expiry is `expired`; one within `BUYER_CHANNEL_LISTING.expiringMs` (10
 minutes) of expiry is `expiring`. Rows that never funded a channel (proved not
 created, released or empty) are left out unless uncertain.
+
+`gyblos buyer channels close <seller id prefix> [--yes]` ends one channel on
+purpose
+([command line](https://docs.gyblos.com/en/buyers/command-line#close-channel)).
+Before it acts it prints how a close works, with the forced-close grace in
+minutes taken from the channel's `withdrawDelaySeconds` (also in each
+`listBuyerChannels` row and the `--json` listing), and it ends with a link to
+the
+[public explanation](https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel)
+of why a forced close waits. The prefix must match exactly one listed row. An
+uncertain row is refused with nothing sent, an opening row is refused, and a
+closed row only reports its return. Otherwise the command starts its own buyer,
+so it takes the buyer-home runtime lock and is refused while another buyer runs,
+and calls `closeChannel(sellerNodeId, signal)`. That pool operation runs as
+maintenance: it is refused with `PAYMENT_SESSION_BUSY` while any request is in
+flight, refuses an uncertain or owned row with `PAYMENT_SESSION_UNVERIFIED`, and
+asks that seller to settle through the same path as `/settle`, bounded by
+`operationMs`. A verified settlement frees the pool row as `/settle` does and
+returns `{ channelId, settlement: { chargedAtomic, refundedAtomic } }`. When the
+seller does not answer it returns `{ channelId }` with no settlement and the row
+stays as it was; the command then stops its buyer and runs the single-channel
+withdrawal (`buyerChannelWithdraw`, the desktop Recover path) for that channel,
+asking first on mainnet unless `--yes`. A requested close exits 2 and names the
+remaining grace; `gyblos buyer withdraw` finishes it. The running buyer exposes
+the same `closeChannel` on its host, refused while the buyer's router has an
+active request, so the desktop app can reuse it.
 
 ## Failure and persistence boundaries
 
