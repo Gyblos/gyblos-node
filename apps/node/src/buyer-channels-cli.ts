@@ -6,10 +6,13 @@ import {
 } from '@gyblos/node/buyer-channels';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
-import { closeMain, type CloseDeps } from './buyer-channel-close-cli';
-import { BUYER_CHANNELS_COMMANDS } from './constants';
+import {
+  CHANNELS_UNREADABLE,
+  closeMain,
+  type CloseDeps,
+} from './buyer-channel-close-cli';
+import { BUYER_CHANNELS_COMMANDS, ID_PREFIX_CHARS } from './constants';
 
-const ID_PREFIX_CHARS = 8;
 const USAGE = `Usage: gyblos buyer channels [--json]\n       gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes]\n`;
 
 function textRows(rows: readonly BuyerChannelRow[]): string {
@@ -58,7 +61,7 @@ export async function main(
       (deps.now ?? Date.now)(),
     );
   } catch {
-    err('the payment channels could not be read; try again.\n');
+    err(CHANNELS_UNREADABLE);
     return 1;
   }
   out(

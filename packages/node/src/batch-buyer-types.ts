@@ -71,6 +71,7 @@ export interface BuyerBatchContext<Remote extends BatchDestination> {
     signal?: AbortSignal,
     onDelta?: (text: string) => Promise<void>,
     blocks?: import('@gyblos/transport-iroh/batch-client').BatchBlockClient,
+    deadlineMs?: number,
   ) => Promise<import('@gyblos/protocol/batch-channel').BatchChannelResult>;
   approve: (
     bill: import('@gyblos/protocol/payment-session').SessionBill,

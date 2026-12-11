@@ -80,6 +80,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Buyer channel close.** Component `buyer-channel`, operation `close`, phase
+  `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
+  started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still
+  prints and no error text is kept.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure

@@ -4,7 +4,7 @@ import {
   PAID_WITHDRAW_CODES,
   PAID_WITHDRAW_EXIT,
 } from '@gyblos/buyer/constants';
-import { buyerRole, paidChainFailure } from '@gyblos/buyer/paid-chain';
+import { paidChainFailure } from '@gyblos/buyer/paid-chain';
 import { chainForMint } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
@@ -21,22 +21,36 @@ import {
   loadLocalDiagnostics,
 } from '@gyblos/node/diagnostics-startup';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
-import { roleSigner } from '@gyblos/node/roles';
+import { loadRole, roleSigner } from '@gyblos/node/roles';
 import type { BatchRecoveryResult } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
+import {
+  createDiagnostics,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 
 import { startupMessage } from './buyer-free-main';
 import { mainnetQuestion, terminalConfirm } from './buyer-withdraw-paid';
-import { BUYER_CHANNEL_CLOSE_DOCS } from './constants';
+import {
+  BUYER_CHANNEL_CLOSE_DIAGNOSTICS,
+  BUYER_CHANNEL_CLOSE_DOCS,
+  BUYER_CHANNELS_COMMANDS,
+  ID_PREFIX_CHARS,
+  SECONDS_PER_MINUTE,
+} from './constants';
 
-const ID_PREFIX_CHARS = 8;
-const SECONDS_PER_MINUTE = 60;
-const CLOSE_USAGE =
-  'Usage: gyblos buyer channels close <seller id prefix> [--yes]\n';
+const CLOSE_USAGE = `Usage: gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes]\n`;
+const SELLER_ID_PREFIX = /^[0-9a-f]+$/;
+export const CHANNELS_UNREADABLE =
+  'the payment channels could not be read; try again.\n';
+const openingRefusal = (seller: string) =>
+  `The channel with seller ${seller} is still opening; nothing was closed. Try again in a minute.\n`;
+const uncertainRefusal = (seller: string) =>
+  `The channel with seller ${seller} has an uncertain payment; nothing was closed. Reconcile it first with \`gyblos buyer withdraw\`.\n`;
 
 interface CloseHost {
   closeChannel?: (
@@ -54,6 +68,7 @@ export interface CloseDeps {
   withdraw?: (channelId: string) => Promise<BatchRecoveryResult | null>;
   wallet?: () => Promise<{ mainnet: boolean; buyer: string }>;
   confirm?: (question: string) => Promise<boolean>;
+  diagnostics?: DiagnosticSink;
 }
 interface Output {
   out(text: string): void;
@@ -70,8 +85,8 @@ async function startOwnBuyer(): Promise<CloseHost> {
   return startBuyer({ port: 0 });
 }
 
-async function buyerWallet() {
-  const role = await buyerRole();
+async function buyerWallet(environment: HomeEnvironment) {
+  const role = await loadRole(P2P_ROLES.BUYER, environment);
   return {
     mainnet:
       role.role === P2P_ROLES.BUYER &&
@@ -80,27 +95,56 @@ async function buyerWallet() {
   };
 }
 
-async function withdrawOne(channelId: string) {
+async function localDiagnostics<T>(
+  environment: HomeEnvironment,
+  run: (sink: DiagnosticSink) => Promise<T>,
+) {
   const diagnostics = createLocalDiagnostics(
-    process.env,
+    environment,
     P2P_ROLES.BUYER,
-    await loadLocalDiagnostics(process.env).catch(() => ({})),
+    await loadLocalDiagnostics(environment).catch(() => ({})),
   );
   try {
-    return await buyerChannelWithdraw({ diagnostics: diagnostics.write })(
-      process.env,
-      () => roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER),
-      channelId,
-    );
+    return await run(diagnostics.write);
   } finally {
     await diagnostics.close().catch(() => {});
   }
 }
 
-function matching(rows: readonly BuyerChannelRow[], query: string, io: Output) {
-  const found = rows.filter((row) =>
-    row.sellerNodeId.startsWith(query.toLowerCase()),
+function withdrawOne(environment: HomeEnvironment, channelId: string) {
+  return localDiagnostics(environment, (sink) =>
+    buyerChannelWithdraw({ diagnostics: sink })(
+      environment,
+      () => roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER, environment),
+      channelId,
+    ),
   );
+}
+
+async function reportStopFailure(deps: CloseDeps) {
+  const { component, operation, phase, code } = BUYER_CHANNEL_CLOSE_DIAGNOSTICS;
+  const report = async (sink: DiagnosticSink) => {
+    createDiagnostics({
+      component,
+      operation,
+      phases: [phase],
+      codes: [code],
+      sink,
+    })
+      .start()
+      .report({ phase, code });
+  };
+  try {
+    await (deps.diagnostics
+      ? report(deps.diagnostics)
+      : localDiagnostics(deps.environment ?? process.env, report));
+  } catch {
+    return;
+  }
+}
+
+function matching(rows: readonly BuyerChannelRow[], query: string, io: Output) {
+  const found = rows.filter((row) => row.sellerNodeId.startsWith(query));
   if (found.length === 1) return found[0];
   io.err(
     found.length === 0
@@ -112,31 +156,29 @@ function matching(rows: readonly BuyerChannelRow[], query: string, io: Output) {
 
 function refusedState(row: BuyerChannelRow, seller: string, io: Output) {
   if (row.state === BUYER_CHANNEL_STATES.UNCERTAIN) {
-    io.err(
-      `The channel with seller ${seller} has an uncertain payment; nothing was closed. Reconcile it first with \`gyblos buyer withdraw\`.\n`,
-    );
+    io.err(uncertainRefusal(seller));
     return PAID_WITHDRAW_EXIT.FAILED;
   }
   if (row.state === BUYER_CHANNEL_STATES.OPENING) {
-    io.err(
-      `The channel with seller ${seller} is still opening; nothing was closed. Try again in a minute.\n`,
-    );
+    io.err(openingRefusal(seller));
     return PAID_WITHDRAW_EXIT.FAILED;
   }
   return undefined;
 }
 
 async function cooperative(
-  start: () => Promise<CloseHost>,
+  deps: CloseDeps,
   row: BuyerChannelRow,
   seller: string,
   io: Output,
 ): Promise<BuyerChannelClose | number> {
   let host: CloseHost;
   try {
-    host = await start();
+    host = await (deps.start ?? startOwnBuyer)();
   } catch (error) {
-    io.err(startupMessage(error) + '\n');
+    io.err(
+      `${startupMessage(error)}\nNothing was closed. With every buyer stopped, \`gyblos buyer withdraw\` can also close it on chain.\n`,
+    );
     return PAID_WITHDRAW_EXIT.FAILED;
   }
   try {
@@ -154,12 +196,14 @@ async function cooperative(
       code === SESSION_CODES.BUSY
         ? 'A request is in flight on this buyer; nothing was closed. Try again when it finishes.\n'
         : code === SESSION_CODES.UNVERIFIED
-          ? `The channel with seller ${seller} has an uncertain payment; nothing was closed. Reconcile it first with \`gyblos buyer withdraw\`.\n`
-          : `The channel with seller ${seller} could not be closed; try again.\n`,
+          ? uncertainRefusal(seller)
+          : code === SESSION_CODES.OPENING_PENDING
+            ? openingRefusal(seller)
+            : `The channel with seller ${seller} could not be closed; try again.\n`,
     );
     return PAID_WITHDRAW_EXIT.FAILED;
   } finally {
-    await host.close();
+    await host.close().catch(() => reportStopFailure(deps));
   }
 }
 
@@ -175,7 +219,8 @@ async function fallback(
   );
   let result: BatchRecoveryResult | null;
   try {
-    const wallet = await (deps.wallet ?? buyerWallet)();
+    const environment = deps.environment ?? process.env;
+    const wallet = await (deps.wallet ?? (() => buyerWallet(environment)))();
     if (
       wallet.mainnet &&
       !yes &&
@@ -184,7 +229,9 @@ async function fallback(
       io.err(PAID_WITHDRAW_CODES.NOT_CONFIRMED + '\n');
       return PAID_WITHDRAW_EXIT.FAILED;
     }
-    result = await (deps.withdraw ?? withdrawOne)(channelId);
+    result = await (
+      deps.withdraw ?? ((id: string) => withdrawOne(environment, id))
+    )(channelId);
   } catch (error) {
     io.err(paidChainFailure(error, PAID_WITHDRAW_CODES) + '\n');
     return PAID_WITHDRAW_EXIT.FAILED;
@@ -208,6 +255,12 @@ async function fallback(
     );
     return PAID_WITHDRAW_EXIT.FAILED;
   }
+  if (result.step === WITHDRAW_STEPS.NOTHING) {
+    io.out(
+      'Nothing was left to withdraw on chain for this channel; run `gyblos buyer channels` to see its state.\n',
+    );
+    return undefined;
+  }
   const wait =
     result.retryAfterSeconds === null
       ? ''
@@ -225,8 +278,8 @@ function parseClose(argv: readonly string[]) {
       options: { yes: { type: 'boolean', default: false } },
       allowPositionals: true,
     });
-    const [query] = positionals;
-    return positionals.length === 1 && query
+    const query = positionals[0]?.toLowerCase();
+    return positionals.length === 1 && query && SELLER_ID_PREFIX.test(query)
       ? { query, yes: values.yes === true }
       : undefined;
   } catch {
@@ -254,7 +307,7 @@ export async function closeMain(
       (deps.now ?? Date.now)(),
     );
   } catch {
-    io.err('the payment channels could not be read; try again.\n');
+    io.err(CHANNELS_UNREADABLE);
     return PAID_WITHDRAW_EXIT.FAILED;
   }
   const row = matching(rows, parsed.query, io);
@@ -281,12 +334,7 @@ async function closeRow(
   seller: string,
   io: Output,
 ) {
-  const closed = await cooperative(
-    deps.start ?? startOwnBuyer,
-    row,
-    seller,
-    io,
-  );
+  const closed = await cooperative(deps, row, seller, io);
   if (typeof closed === 'number') return closed;
   if (!closed.settlement)
     return fallback(deps, yes, closed.channelId, seller, io);

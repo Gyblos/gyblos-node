@@ -1,6 +1,8 @@
 import { BUYER_COMMANDS, BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
+import { BUYER_CHANNELS_COMMANDS } from './constants';
+
 type BuyerCommand = (typeof BUYER_COMMANDS)[keyof typeof BUYER_COMMANDS];
 type BuyerRoute = (args: readonly string[]) => Promise<unknown>;
 export type BuyerRoutes = Readonly<Record<BuyerCommand, BuyerRoute>>;
@@ -22,7 +24,7 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes]   (withdraws from closed payment channels; asks first on mainnet)
        gyblos buyer ${BUYER_COMMANDS.SELLERS} [--model <id>] [--json]   (lists sellers with model, price, free/paid and status)
        gyblos buyer ${BUYER_COMMANDS.CHANNELS} [--json]   (lists payment channels with state, used/deposit, end and what returns to the wallet)
-       gyblos buyer ${BUYER_COMMANDS.CHANNELS} close <seller id prefix> [--yes]   (closes one channel now: the seller settles, or the buyer withdraws)
+       gyblos buyer ${BUYER_COMMANDS.CHANNELS} ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes]   (closes one channel now: the seller settles, or the buyer withdraws)
        gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off   (saves a signed promo code for discounted or free quotes)
        gyblos buyer ${BUYER_COMMANDS.UPDATE}     (installs the latest gyblos release, keeping the buyer home, wallet and settings)
 
