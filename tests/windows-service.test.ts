@@ -177,12 +177,12 @@ void test('the daemon stops when its service supervisor disconnects', async () =
   const root = await mkdtemp(join(tmpdir(), 'gyblos-supervisor-drop-'));
   try {
     const child = join(root, 'daemon.mts');
-    const daemonModule = pathToFileURL(
-      join(REPOSITORY_ROOT, 'apps/node/src/daemon.ts'),
+    const runtime = pathToFileURL(
+      join(REPOSITORY_ROOT, 'packages/runtime/src/process.ts'),
     ).href;
     await writeFile(
       child,
-      `import { supervisorDisconnected } from ${JSON.stringify(daemonModule)};\nprocess.send?.('ready');\nawait supervisorDisconnected();\nprocess.stdout.write('orphan stopped\\n');\n`,
+      `import { shutdownSignal } from ${JSON.stringify(runtime)};\nimport { setTimeout as delay } from 'node:timers/promises';\nprocess.send?.('ready');\nawait delay(100);\nconst shutdown = shutdownSignal();\nconst result = await Promise.race([shutdown.signalled.then(() => 'orphan stopped'), delay(400).then(() => 'missed disconnect')]);\nshutdown.dispose();\nprocess.stdout.write(result + '\\n');\nprocess.exit(result === 'orphan stopped' ? 0 : 2);\n`,
     );
     const daemon = fork(child, [], {
       execArgv: ['--import', 'tsx'],

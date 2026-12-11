@@ -25,21 +25,9 @@ export function logUpdates(
   return { checked, stop: () => clearInterval(timer) };
 }
 
-export function supervisorDisconnected() {
-  return new Promise<void>((done) => {
-    if (typeof process.send !== 'function') return;
-    if (!process.connected) {
-      done();
-      return;
-    }
-    process.once('disconnect', done);
-  });
-}
-
 // Ctrl-C during startup still exits at once; after startup, the first signal stops the node and later
 // ones are absorbed until withdrawal and the public-sequence write finish.
 export async function main() {
-  const disconnected = supervisorDisconnected();
   const node = createNode();
   let shutdown: ReturnType<typeof shutdownSignal> | undefined;
   let updates: ReturnType<typeof logUpdates> | undefined;
@@ -47,7 +35,7 @@ export async function main() {
     await node.start();
     shutdown = shutdownSignal();
     updates = logUpdates();
-    await Promise.race([shutdown.signalled, disconnected]);
+    await shutdown.signalled;
   } finally {
     updates?.stop();
     try {
