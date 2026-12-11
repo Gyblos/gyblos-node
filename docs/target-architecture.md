@@ -371,9 +371,10 @@ privacy tests. The rest have no check yet and are verified by review; invariant
 7 is contradicted by today's code, and 3 is partial.
 
 1. No app imports another app. No role package imports the other role.
-2. No package below the apps reads `process.argv`, writes to standard output or
-   calls `process.exit`. Packages write to stderr legitimately; the callers that
-   run a module as an entrypoint pass the entry path in.
+2. No package below the apps reads `process.argv`, writes to standard output,
+   calls `process.exit` or sets `process.exitCode`. Packages write to stderr
+   legitimately; the callers that run a module as an entrypoint pass the entry
+   path in.
 3. Every command has a `--json` form whose output parses as one document and
    matches the operation's result contract. Today five commands accept `--json`
    and no failure emits a document; step 3 closes the gap.
