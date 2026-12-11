@@ -357,15 +357,19 @@ async function ownerAt(path: string): Promise<ProcessLockOwner | undefined> {
     : { pid, host: owner.host, tag };
 }
 
-export async function processLockLiveOwner(path: string) {
-  const inspected = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return undefined;
-    throw error;
+export function processLockLiveOwner(path: string) {
+  return guarded(async () => {
+    const inspected = await lstat(path).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      },
+    );
+    if (!inspected) return undefined;
+    const owner = await ownerAt(path);
+    if (!owner || owner.host !== hostname()) return undefined;
+    return (await stale(owner, inspected)) ? undefined : owner;
   });
-  if (!inspected) return undefined;
-  const owner = await ownerAt(path);
-  if (!owner || owner.host !== hostname()) return undefined;
-  return (await stale(owner, inspected)) ? undefined : owner;
 }
 
 export async function processLockHeld(path: string) {

@@ -156,9 +156,13 @@ void test('tasks are per account, whatever the case of its home; the pipe name i
   try {
     assert.equal(await servicePipe(home), undefined);
     const secret = 'a'.repeat(32);
-    await writeFile(join(home, 'service-pipe'), `${secret}\n`);
+    await writeFile(join(home, 'service-pipe'), `${secret}\n`, { mode: 0o600 });
     assert.equal(await servicePipe(home), pipeName(secret));
     await writeFile(join(home, 'service-pipe'), 'not-a-secret\n');
+    assert.equal(await servicePipe(home), undefined);
+    await writeFile(join(home, 'service-pipe'), `${secret}\n\n`, {
+      mode: 0o600,
+    });
     assert.equal(await servicePipe(home), undefined);
   } finally {
     await rm(home, { recursive: true, force: true });

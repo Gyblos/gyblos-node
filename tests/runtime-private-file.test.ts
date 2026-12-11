@@ -143,7 +143,10 @@ void test('a live process lock returns its owner tag', () =>
       JSON.stringify({ pid: process.pid, host: hostname(), tag: 1 }),
       { mode: 0o600 },
     );
+    await assert.rejects(processLockLiveOwner(path), refused);
     await assert.rejects(tryAcquireProcessLock(path), refused);
+    await writeFile(path, 'not a process lock', { mode: 0o600 });
+    await assert.rejects(processLockLiveOwner(path), refused);
   }));
 
 void test('a foreign-host lock is unjudgeable, not a live owner', () =>

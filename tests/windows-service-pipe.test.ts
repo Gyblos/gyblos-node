@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { connect, createServer, type Server } from 'node:net';
-import { hostname, tmpdir } from 'node:os';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -19,69 +18,20 @@ import {
   windowsServiceRunning,
 } from '@gyblos/node-app/service-run';
 import { pipeName } from '@gyblos/node-app/service-windows';
-import { STOP_MESSAGE } from '@gyblos/runtime';
 import { PROCESS_LOCK } from '@gyblos/runtime/constants';
 
-async function withRoot(run: (root: string) => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'gyblos-service-pipe-'));
-  const cwd = process.cwd();
-  process.chdir(root);
-  try {
-    await run(root);
-  } finally {
-    process.chdir(cwd);
-    await rm(root, { recursive: true, force: true });
-  }
-}
-
-async function fixture(root: string) {
-  const home = join(root, 'home');
-  await mkdir(home, { mode: 0o700 });
-  await writeFile(join(home, 'seller.env'), '', { mode: 0o600 });
-  const config = join(home, 'config.toml');
-  await writeFile(config, '');
-  const program = join(root, 'seller.mjs');
-  const record = join(root, 'seller.txt');
-  await writeFile(
-    program,
-    `import { appendFileSync } from 'node:fs';\nconst work = setInterval(() => {}, 1000);\nappendFileSync(${JSON.stringify(record)}, 'started\\n');\nprocess.on('message', (message) => {\n  if (message === ${JSON.stringify(STOP_MESSAGE)}) {\n    clearInterval(work);\n    process.exit(0);\n  }\n});\n`,
-  );
-  return {
-    args: ['--home', home, '--config', config],
-    home,
-    program,
-    record,
-  };
-}
-
-async function waitForStarts(path: string, count: number) {
-  for (let attempt = 0; attempt < 120; attempt++) {
-    const text = await readFile(path, 'utf8').catch(() => '');
-    if (text.split('\n').filter(Boolean).length >= count) return text;
-    await delay(25);
-  }
-  throw new Error(`${path} never recorded ${count} starts`);
-}
-
-function listen(server: Server, path: string) {
-  return new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(path, () => resolve());
-  });
-}
-
-function close(server: Server) {
-  return new Promise<void>((resolve) => server.close(() => resolve()));
-}
-
-const pipeFile = (home: string) => join(home, HOME_FILES.servicePipe);
-const readPipeSecret = async (home: string) =>
-  (await readFile(pipeFile(home), 'utf8')).trim();
-const writePipe = (home: string, secret: string) =>
-  writeFile(pipeFile(home), `${secret}\n`, { mode: 0o600 });
-const newPipe = () =>
-  pipeName(randomBytes(SERVICE.pipeSecretBytes).toString('hex'));
-const missing = (path: string) => readFile(path, 'utf8').catch(() => undefined);
+import {
+  close,
+  fixture,
+  listen,
+  missing,
+  newPipe,
+  pipeFile,
+  readPipeSecret,
+  waitForStarts,
+  withRoot,
+  writePipe,
+} from './support/windows-service-pipe';
 
 void test(
   'the supervisor creates a fresh pipe secret on first start and rotates it on restart',
@@ -290,6 +240,16 @@ void test(
           }),
           false,
         );
+        await rm(lock);
+        await writeFile(`${lock}${PROCESS_LOCK.guardSuffix}`, '', {
+          mode: 0o600,
+        });
+        assert.equal(
+          await stopWindowsService(service.home, {
+            trustMissingLockPipe: true,
+          }),
+          false,
+        );
       } finally {
         await close(legacy);
       }
@@ -326,36 +286,6 @@ void test(
       assert.equal(await missing(service.record), undefined);
       const log = await readFile(join(service.home, 'service.log'), 'utf8');
       assert.equal(log.includes('already running for this home'), false);
-    });
-  },
-);
-
-void test(
-  'an oversized control request is closed without stopping the seller',
-  { timeout: 30_000 },
-  async () => {
-    await withRoot(async (root) => {
-      const service = await fixture(root);
-      const running = serviceRun(service.args, { program: service.program });
-      await waitForStarts(service.record, 1);
-      const pipe = await servicePipe(service.home);
-      assert.ok(pipe);
-      const socket = connect(pipe);
-      socket.on('error', () => undefined);
-      await once(socket, 'connect');
-      const closing = once(socket, 'close').then(() => true);
-      socket.write('x'.repeat(1024));
-      const closed = await Promise.race([
-        closing,
-        delay(500).then(() => false),
-      ]);
-      try {
-        assert.equal(closed, true);
-      } finally {
-        socket.destroy();
-        assert.equal(await requestStop(pipe), true);
-        assert.equal(await running, 0);
-      }
     });
   },
 );

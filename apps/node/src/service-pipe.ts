@@ -1,9 +1,14 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, readFile, unlink } from 'node:fs/promises';
+import { lstat, unlink } from 'node:fs/promises';
+import { connect, type Socket } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { HOME_ENVIRONMENT, homeLayout } from '@gyblos/config/home';
+import { PROCESS_LOCK } from '@gyblos/runtime/constants';
 import {
+  PrivateFileError,
   processLockLiveOwner,
+  readPrivateFile,
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
@@ -16,12 +21,15 @@ const serviceFiles = (home: string) =>
   homeLayout({ [HOME_ENVIRONMENT.product]: home }).files;
 
 async function servicePipeSecret(home: string) {
-  const file = serviceFiles(home).servicePipe;
   try {
-    const secret = (await readFile(file, 'utf8')).trim();
-    return SECRET.test(secret) ? secret : undefined;
+    const text = await readPrivateFile(
+      serviceFiles(home).servicePipe,
+      SERVICE.pipeSecretBytes * 2 + 1,
+    );
+    const secret = text?.trim();
+    return secret && SECRET.test(secret) ? secret : undefined;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if (error instanceof PrivateFileError) return undefined;
     throw error;
   }
 }
@@ -37,28 +45,161 @@ async function supervisorLockOwner(home: string) {
   );
 }
 
-async function serviceLockPresent(home: string) {
+async function marked(path: string) {
   try {
-    await lstat(serviceFiles(home).serviceLock);
+    await lstat(path);
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ENOENT';
   }
 }
 
+async function serviceLockPresent(home: string) {
+  const lock = serviceFiles(home).serviceLock;
+  return (
+    (await marked(lock)) || (await marked(`${lock}${PROCESS_LOCK.guardSuffix}`))
+  );
+}
+
 export type WindowsStopOptions = { trustMissingLockPipe?: boolean };
 
-export async function trustedServicePipe(
+async function trustedServicePipe(
   home: string,
   options: WindowsStopOptions = {},
 ) {
   const secret = await servicePipeSecret(home);
   if (!secret) return undefined;
   const owner = await supervisorLockOwner(home);
-  if (owner) return owner.tag === secret ? pipeName(secret) : undefined;
+  if (owner)
+    return owner.tag === secret
+      ? { pipe: pipeName(secret), current: true }
+      : undefined;
   if (!options.trustMissingLockPipe || (await serviceLockPresent(home)))
     return undefined;
-  return pipeName(secret);
+  return { pipe: pipeName(secret), current: false };
+}
+
+const STOP_TIMEOUT = 'the seller did not stop in time';
+
+function connectPipe(pipe: string, timeoutMs: number) {
+  return new Promise<Socket>((done, fail) => {
+    const socket = connect(pipe);
+    let connected = false;
+    const timer = setTimeout(() => {
+      socket.destroy();
+      fail(new Error(STOP_TIMEOUT));
+    }, timeoutMs);
+    socket.on('error', (error: NodeJS.ErrnoException) => {
+      if (!connected) {
+        clearTimeout(timer);
+        fail(error);
+      }
+    });
+    socket.on('connect', () => {
+      connected = true;
+      clearTimeout(timer);
+      done(socket);
+    });
+  });
+}
+
+async function connectControlPipe(pipe: string, deadline?: number) {
+  const started = Date.now();
+  for (;;) {
+    const limit = Math.min(
+      started + SERVICE.pipeConnectRetryMs,
+      deadline ?? Number.POSITIVE_INFINITY,
+    );
+    try {
+      return await connectPipe(pipe, Math.max(1, limit - Date.now()));
+    } catch (error) {
+      const now = Date.now();
+      if (
+        (error as NodeJS.ErrnoException).code !== 'ENOENT' ||
+        now - started >= SERVICE.pipeConnectRetryMs ||
+        (deadline !== undefined && now >= deadline)
+      )
+        throw error;
+      await delay(SERVICE.pipeConnectRetryDelayMs);
+    }
+  }
+}
+
+// Asks the supervisor on this pipe to stop the seller and waits until it has; false when none runs.
+export async function requestStop(
+  pipe: string,
+  timeoutMs = (SERVICE.stopTimeoutSeconds + SERVICE.restartSeconds) *
+    SERVICE.secondMs,
+  confirm = true,
+) {
+  const deadline = Date.now() + timeoutMs;
+  let socket: Socket;
+  try {
+    socket = await connectControlPipe(pipe, deadline);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    socket.destroy();
+    throw new Error(STOP_TIMEOUT);
+  }
+  return new Promise<boolean>((done, fail) => {
+    const timer = setTimeout(() => {
+      socket.destroy();
+      fail(new Error(STOP_TIMEOUT));
+    }, remaining);
+    socket.on('error', (error: NodeJS.ErrnoException) => {
+      clearTimeout(timer);
+      fail(error);
+    });
+    socket.write(`${SERVICE.stopRequest}\n`);
+    let response = '';
+    socket.on('data', (chunk: Buffer) => {
+      response += chunk.toString('utf8');
+      if (Buffer.byteLength(response) > SERVICE.controlResponseMaxBytes) {
+        socket.destroy();
+        return;
+      }
+      if (confirm && response.trim() === SERVICE.stopResponse) {
+        clearTimeout(timer);
+        socket.end();
+        done(true);
+      }
+    });
+    // The supervisor closes the connection once the seller has stopped.
+    socket.on('close', (failed) => {
+      clearTimeout(timer);
+      if (failed) return;
+      if (!confirm || response.trim() === SERVICE.stopResponse) done(true);
+      else fail(new Error(STOP_TIMEOUT));
+    });
+    socket.resume();
+  });
+}
+
+export async function stopWindowsService(
+  home: string,
+  options: WindowsStopOptions = {},
+) {
+  const control = await trustedServicePipe(home, options);
+  return control
+    ? requestStop(control.pipe, undefined, control.current)
+    : false;
+}
+
+// Whether a supervisor answers on this home's pipe.
+export async function windowsServiceRunning(home: string) {
+  try {
+    const control = await trustedServicePipe(home);
+    if (!control) return false;
+    const socket = await connectControlPipe(control.pipe);
+    socket.destroy();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export interface ControlPipe {

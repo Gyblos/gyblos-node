@@ -1,8 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, openSync, writeSync } from 'node:fs';
-import { unlink } from 'node:fs/promises';
-import { connect, createServer, type Server, type Socket } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
@@ -21,84 +20,19 @@ import {
   newServicePipe,
   publishServicePipe,
   retireServicePipe,
-  trustedServicePipe,
   type ControlPipe,
-  type WindowsStopOptions,
 } from './service-pipe';
 import { taskName } from './service-windows';
-
-function connectPipe(pipe: string) {
-  return new Promise<Socket>((done, fail) => {
-    const socket = connect(pipe);
-    let connected = false;
-    socket.on('error', (error: NodeJS.ErrnoException) => {
-      if (!connected) fail(error);
-    });
-    socket.on('connect', () => {
-      connected = true;
-      done(socket);
-    });
-  });
-}
-
-async function connectControlPipe(pipe: string) {
-  const started = Date.now();
-  for (;;) {
-    try {
-      return await connectPipe(pipe);
-    } catch (error) {
-      if (
-        (error as NodeJS.ErrnoException).code !== 'ENOENT' ||
-        Date.now() - started >= SERVICE.pipeConnectRetryMs
-      )
-        throw error;
-      await delay(SERVICE.pipeConnectRetryDelayMs);
-    }
-  }
-}
-
-// Asks the supervisor on this pipe to stop the seller and waits until it has; false when none runs.
-export async function requestStop(
-  pipe: string,
-  timeoutMs = (SERVICE.stopTimeoutSeconds + SERVICE.restartSeconds) *
-    SERVICE.secondMs,
-) {
-  const deadline = Date.now() + timeoutMs;
-  let socket: Socket;
-  try {
-    socket = await connectControlPipe(pipe);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw error;
-  }
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) {
-    socket.destroy();
-    throw new Error('the seller did not stop in time');
-  }
-  return new Promise<boolean>((done, fail) => {
-    const timer = setTimeout(() => {
-      socket.destroy();
-      fail(new Error('the seller did not stop in time'));
-    }, remaining);
-    socket.on('error', (error: NodeJS.ErrnoException) => {
-      clearTimeout(timer);
-      fail(error);
-    });
-    socket.write(`${SERVICE.stopRequest}\n`);
-    // The supervisor closes the connection once the seller has stopped.
-    socket.on('close', (failed) => {
-      clearTimeout(timer);
-      if (!failed) done(true);
-    });
-    socket.resume();
-  });
-}
 
 // Resending the stop reaches a daemon still starting, which listens only once it has started.
 const STOP_RESEND_MS = 2000;
 
-export { servicePipe } from './service-pipe';
+export {
+  requestStop,
+  servicePipe,
+  stopWindowsService,
+  windowsServiceRunning,
+} from './service-pipe';
 export type { WindowsStopOptions } from './service-pipe';
 
 async function retireOwnedPipe(
@@ -110,27 +44,6 @@ async function retireOwnedPipe(
     await retireServicePipe(file);
   } catch {
     note('could not retire the service pipe');
-  }
-}
-
-export async function stopWindowsService(
-  home: string,
-  options: WindowsStopOptions = {},
-) {
-  const pipe = await trustedServicePipe(home, options);
-  return pipe ? requestStop(pipe) : false;
-}
-
-// Whether a supervisor answers on this home's pipe.
-export async function windowsServiceRunning(home: string) {
-  try {
-    const pipe = await trustedServicePipe(home);
-    if (!pipe) return false;
-    const socket = await connectControlPipe(pipe);
-    socket.destroy();
-    return true;
-  } catch {
-    return false;
   }
 }
 
@@ -157,7 +70,7 @@ class Supervisor {
   stop(socket: Socket) {
     // Once the supervisor has finished, nothing runs: answer at once.
     if (this.finished) {
-      socket.end();
+      socket.end(`${SERVICE.stopResponse}\n`);
       return;
     }
     this.waiting.push(socket);
@@ -214,7 +127,7 @@ class Supervisor {
 
   finish() {
     this.finished = true;
-    for (const socket of this.waiting) socket.end();
+    for (const socket of this.waiting) socket.end(`${SERVICE.stopResponse}\n`);
   }
 }
 
@@ -275,9 +188,20 @@ async function publishControlPipe(
 
 function stopServer(server: Server, supervisor: Supervisor) {
   const sockets = new Set<Socket>();
+  const pending = new Set<Socket>();
   server.on('connection', (socket) => {
     sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
+    socket.on('close', () => {
+      sockets.delete(socket);
+      pending.delete(socket);
+    });
+    if (pending.size >= SERVICE.controlPendingConnections) {
+      socket.destroy();
+      return;
+    }
+    pending.add(socket);
+    socket.setTimeout(SERVICE.controlIdleMs);
+    socket.on('timeout', () => socket.destroy());
     socket.setEncoding('utf8');
     let request = '';
     socket.on('data', (chunk: string) => {
@@ -286,13 +210,17 @@ function stopServer(server: Server, supervisor: Supervisor) {
         socket.destroy();
         return;
       }
-      if (request.trim() === SERVICE.stopRequest) supervisor.stop(socket);
+      if (request.trim() === SERVICE.stopRequest) {
+        pending.delete(socket);
+        socket.setTimeout(0);
+        supervisor.stop(socket);
+      }
     });
     socket.on('error', () => undefined);
   });
   return async () => {
     const closed = new Promise<void>((done) => server.close(() => done()));
-    for (const socket of sockets) socket.destroy();
+    for (const socket of sockets) if (!socket.writableEnded) socket.destroy();
     await closed;
   };
 }

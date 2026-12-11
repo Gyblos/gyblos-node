@@ -45,19 +45,31 @@ interval before the next supervisor replaces the earlier publication. Services
 installed before the process lock have no ownership marker. Only while migrating
 one of those services, restart or uninstall may make one legacy stop attempt
 through an unmarked pipe if Task Scheduler still reports that service's task
-running and no service lock file exists. Any malformed, foreign, dead or
-otherwise marked lock state remains fail-closed, and an unmarked pipe whose task
-is stopped is never trusted. The first lock-holding supervisor then restores the
-ownership-bound control plane. Windows can momentarily report a live pipe as
-absent while its pipe instances are recycled, so control connects retry that
-transient absence for a small bounded interval. Shutdown waits for the pipe
-server and its accepted connections to close before the supervisor exits.
-Control input is bounded to the fixed stop request size.
+running and no service lock file or takeover marker exists. Any malformed,
+foreign, dead or otherwise marked lock state remains fail-closed, and an
+unmarked pipe whose task is stopped is never trusted. The first lock-holding
+supervisor then restores the ownership-bound control plane. Windows can
+momentarily report a live pipe as absent while its pipe instances are recycled,
+so control connects retry that transient absence for a small bounded interval.
+Shutdown waits for the pipe server and its accepted connections to close before
+the supervisor exits. Control input is bounded to the fixed stop request size. A
+lock-owned supervisor confirms a stop only after the seller has stopped, and the
+matching control client treats a close without that confirmation as a failed
+stop. The pre-lock migration attempt keeps close-only semantics because those
+supervisors cannot send the confirmation. Connections that have not completed a
+stop request are capped and expire quickly, and control connects, including
+transient-absence retries, remain inside the caller's stop deadline.
 
 After the pipe exists, its name can be enumerated locally; write access is the
 operating-system named-pipe DACL boundary. The platform default grants full
 control to the creator owner, LocalSystem and administrators, so an unprivileged
-non-owner cannot write the stop request. LocalSystem and administrators are
+non-owner cannot write the stop request. The same platform default can still let
+a non-owner open a read-only connection. The pending-connection cap and idle
+expiry bound the resources such a connection can hold, but they cannot
+authenticate the client or guarantee control availability while a local attacker
+continuously occupies every pending slot. Tightening that DACL needs
+platform-native pipe security support and remains a separate hardening question
+outside this pipe-name squatting decision. LocalSystem and administrators are
 trusted and outside that unprivileged-local-account boundary.
 
 ## Consequences
