@@ -488,7 +488,6 @@ export const BUYER_CHANNEL_LISTING = { expiringMs: 10 * 60 * 1000 } as const;
 export const BUYER_CHANNEL_USAGE = {
   version: 1,
   maxModels: 8,
-  maxModelCharacters: 128,
   maxBytes: 4096,
 } as const;
 

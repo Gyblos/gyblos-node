@@ -6,9 +6,9 @@ import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import {
   controlAddress,
   controlArray,
+  controlIdentifier,
   controlInteger,
   controlObject,
-  controlText,
 } from '@gyblos/protocol/control-validation';
 import {
   createDiagnostics,
@@ -30,9 +30,6 @@ export interface ChannelUsage {
   closedAt: number | null;
 }
 
-const modelText = (value: unknown) =>
-  controlText(value, BUYER_CHANNEL_USAGE.maxModelCharacters);
-
 function parseUsage(value: unknown): ChannelUsage {
   const row = controlObject(value, [
     'version',
@@ -42,7 +39,7 @@ function parseUsage(value: unknown): ChannelUsage {
   ]);
   if (row.version !== BUYER_CHANNEL_USAGE.version) throw new Error();
   const models = controlArray(row.models, BUYER_CHANNEL_USAGE.maxModels).map(
-    modelText,
+    controlIdentifier,
   );
   if (new Set(models).size !== models.length) throw new Error();
   return {
@@ -90,6 +87,15 @@ async function currentUsage(
     : { channelId, models: [], closedAt: null };
 }
 
+function isModelId(model: string) {
+  try {
+    controlIdentifier(model);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function recordChannelModel(
   paths: BatchPoolPaths,
   nodeId: string,
@@ -99,11 +105,10 @@ export async function recordChannelModel(
     (item) => item.terms.sellerNodeId === nodeId,
   );
   const channelId = entry?.stored?.snapshot.channelId;
-  if (!channelId || model.length > BUYER_CHANNEL_USAGE.maxModelCharacters)
-    return;
+  if (!channelId || !isModelId(model)) return;
   const usage = await currentUsage(paths, nodeId, channelId);
   const models = [
-    modelText(model),
+    model,
     ...usage.models.filter((item) => item !== model),
   ].slice(0, BUYER_CHANNEL_USAGE.maxModels);
   await writeUsage(paths, nodeId, { ...usage, models });
@@ -114,10 +119,13 @@ export async function recordChannelClosed(
   nodeId: string,
   channelId: string,
   at: number,
+  endedAt: number = at,
 ) {
+  const held = await readChannelUsage(paths, nodeId);
   const usage = await currentUsage(paths, nodeId, channelId);
   if (usage.closedAt !== null || !channelId) return usage;
-  const closed = { ...usage, closedAt: at };
+  const seen = held?.channelId === channelId ? at : Math.min(at, endedAt);
+  const closed = { ...usage, closedAt: seen };
   await writeUsage(paths, nodeId, closed);
   return closed;
 }

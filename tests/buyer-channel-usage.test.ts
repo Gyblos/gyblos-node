@@ -16,7 +16,10 @@ import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   BUYER_CHANNEL_STATES,
   BUYER_CHANNEL_USAGE,
+  BUYER_CHANNEL_USAGE_DIAGNOSTICS,
 } from '@gyblos/node/constants';
+import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -145,4 +148,85 @@ void test('a closed channel lists the time the buyer first saw it closed, and ke
   assert.deepEqual(closed?.models, [quote.offer.selection.modelId]);
   const [later] = await listBuyerChannels(environment, first + 60_000);
   assert.equal(later?.closedAt, first);
+});
+
+void test('a closed channel the buyer never recorded counts as closed no later than its end', async (t) => {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '30000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+  });
+  await buyer.execute(
+    await f.offers[0]!.quote(1),
+    f.offers[0]!.input,
+    new AbortController().signal,
+  );
+  const sellerNodeId = f.a.terms.sellerNodeId;
+  await buyer.closeChannel(sellerNodeId, new AbortController().signal);
+  await buyer.close();
+  const environment = { GYBLOS_HOME: join(f.a.root, 'multi') };
+  const late = f.a.terms.expiresAt + 5 * 60 * 60 * 1000;
+  const [closed] = await listBuyerChannels(environment, late);
+  assert.equal(closed?.state, BUYER_CHANNEL_STATES.CLOSED);
+  assert.equal(closed?.closedAt, f.a.terms.expiresAt);
+  assert.deepEqual(closed?.models, []);
+});
+
+void test('only protocol model ids are stored, so the usage file always fits its read limit', async (t) => {
+  const { f } = await opened();
+  t.after(f.close);
+  const nodeId = f.a.terms.sellerNodeId;
+  const before = await readChannelUsage(f.paths, nodeId);
+  await recordChannelModel(f.paths, nodeId, 'é'.repeat(128));
+  await recordChannelModel(f.paths, nodeId, 'bad model');
+  assert.deepEqual(await readChannelUsage(f.paths, nodeId), before);
+  const longest = (index: number) =>
+    String(index).padEnd(PUBLIC_RECORD_LIMITS.maxIdentifierCharacters, 'x');
+  for (let index = 0; index < BUYER_CHANNEL_USAGE.maxModels; index++)
+    await recordChannelModel(f.paths, nodeId, longest(index));
+  const usage = await readChannelUsage(f.paths, nodeId);
+  assert.equal(usage?.models.length, BUYER_CHANNEL_USAGE.maxModels);
+  assert.equal(usage?.models[0], longest(BUYER_CHANNEL_USAGE.maxModels - 1));
+});
+
+void test('a failed usage write never changes the paid result or the close, and reports only its code', async () => {
+  const records: DiagnosticRecord[] = [];
+  let closed = 0;
+  const pool = withChannelUsage(
+    {
+      execute: async (quote: {
+        offer: { nodeId: string; selection: { modelId: string } };
+      }) => 'paid-result-' + quote.offer.nodeId,
+      close: async () => {
+        closed++;
+      },
+    },
+    async () => {
+      throw new Error('private-canary');
+    },
+    (record) => records.push(record),
+  );
+  assert.equal(
+    await pool.execute({
+      offer: { nodeId: 'ab', selection: { modelId: 'qwen3-0.6b' } },
+    }),
+    'paid-result-ab',
+  );
+  await pool.close();
+  assert.equal(closed, 1);
+  assert.deepEqual(
+    records.map((record) => record.code),
+    [BUYER_CHANNEL_USAGE_DIAGNOSTICS.codes.WRITE_FAILED],
+  );
+  assert.equal(
+    records[0]?.component,
+    BUYER_CHANNEL_USAGE_DIAGNOSTICS.component,
+  );
+  assert.equal(records[0]?.phase, BUYER_CHANNEL_USAGE_DIAGNOSTICS.phases.WRITE);
+  assert.doesNotMatch(JSON.stringify(records), /private-canary|qwen3/);
 });

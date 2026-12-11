@@ -14,9 +14,9 @@ import {
   controlAtomic,
   controlFail,
   controlHex,
+  controlIdentifier,
   controlInteger,
   controlObject,
-  controlText,
 } from '@gyblos/protocol/control-validation';
 
 export const DESKTOP_CHANNELS = {
@@ -60,8 +60,6 @@ const KEYS = [
   'models',
   'closedAt',
 ] as const;
-const modelText = (value: unknown) =>
-  controlText(value, BUYER_CHANNEL_USAGE.maxModelCharacters);
 
 function parseChannel(value: unknown): DesktopChannel {
   const row = controlObject(value, KEYS);
@@ -73,7 +71,7 @@ function parseChannel(value: unknown): DesktopChannel {
   const returns =
     row.returnsAtomic === null ? null : controlAtomic(row.returnsAtomic);
   const models = controlArray(row.models, BUYER_CHANNEL_USAGE.maxModels).map(
-    modelText,
+    controlIdentifier,
   );
   if (
     !state ||

@@ -113,9 +113,13 @@ async function usageOf(
   if (!row.channelId) return null;
   if (row.state !== BUYER_CHANNEL_STATES.CLOSED)
     return readChannelUsage(paths, row.sellerNodeId);
-  return recordChannelClosed(paths, row.sellerNodeId, row.channelId, now).catch(
-    () => readChannelUsage(paths, row.sellerNodeId),
-  );
+  return recordChannelClosed(
+    paths,
+    row.sellerNodeId,
+    row.channelId,
+    now,
+    row.expiresAt,
+  ).catch(() => readChannelUsage(paths, row.sellerNodeId));
 }
 
 export async function listBuyerChannels(
