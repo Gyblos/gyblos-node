@@ -2,9 +2,10 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
 import type { ChannelSettings } from '../channel-settings';
-import type { DesktopChannel } from '../channels-model';
+import type { DesktopChannel, DesktopChannelList } from '../channels-model';
 import { usdcDigits } from '../funding/model';
 import { DESKTOP_RECOVERY } from '../recovery/constants';
+import { CHANNEL_COPY } from './channel-copy';
 import { TONE, type Tone } from './status-tone';
 import { WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
 
@@ -160,7 +161,6 @@ export function channelHoldings(rows: readonly DesktopChannel[]) {
   );
   return {
     count: live.length,
-    heldAtomic,
     held: usdcDigits(heldAtomic),
     channels: live.length === 1 ? '1 channel' : live.length + ' channels',
   };
@@ -175,14 +175,26 @@ export function channelSummary(rows: readonly DesktopChannel[], max: number) {
     max +
     ' channels in use · ' +
     held +
-    ' USDC held for sellers'
+    CHANNEL_COPY.heldForSellers
   );
 }
 
 export function channelsOverview(rows: readonly DesktopChannel[]) {
   const { count, held, channels } = channelHoldings(rows);
-  if (!count) return 'No open channels.';
-  return channels + ' · ' + held + ' USDC held for sellers';
+  if (!count) return CHANNEL_COPY.noneOpen;
+  return channels + ' · ' + held + CHANNEL_COPY.heldForSellers;
+}
+
+export function channelsOverviewView(
+  list: DesktopChannelList | null,
+  failed: boolean,
+) {
+  if (!list) {
+    const text = failed ? CHANNEL_COPY.unavailable : CHANNEL_COPY.checking;
+    return { held: null, detail: text, row: text };
+  }
+  const { held, channels } = channelHoldings(list.channels);
+  return { held, detail: channels, row: channelsOverview(list.channels) };
 }
 
 export async function sellerFingerprintHex(nodeId: string) {

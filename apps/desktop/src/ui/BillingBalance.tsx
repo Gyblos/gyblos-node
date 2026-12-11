@@ -5,7 +5,7 @@ import type { DesktopChannelList } from '../channels-model';
 import { usdcDigits } from '../funding/model';
 import { ActionButton } from './ActionButton';
 import { requestBuyerFundingRefresh } from './buyer-funding-refresh';
-import { channelHoldings, channelsOverview } from './channel-rows';
+import { channelsOverviewView } from './channel-rows';
 import { BUTTON_VARIANT } from './constants';
 import type { Tab } from './PaymentTabs';
 import { spendingBySource } from './SpendingLimits';
@@ -20,7 +20,7 @@ import { useUsdcApiKeys } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
 
 type Observation = ReturnType<typeof useBuyerFunding>;
-type Channels = DesktopChannelList | null;
+type Channels = { list: DesktopChannelList | null; failed: boolean };
 
 export function BillingBalance({
   buyer,
@@ -98,7 +98,7 @@ function BalanceCards({
 }) {
   const { funding, loading } = observation;
   const available = statusBalanceDigits(funding);
-  const holdings = channels && channelHoldings(channels.channels);
+  const held = channelsOverviewView(channels.list, channels.failed);
   return (
     <StatGrid>
       <StatCard
@@ -117,8 +117,8 @@ function BalanceCards({
       <StatCard
         label="In open channels · USDC"
         help="Deposits held for sellers you are using. What you do not use comes back when the channel closes."
-        value={holdings ? holdings.held : null}
-        detail={holdings ? holdings.channels : 'Checking channels…'}
+        value={held.held}
+        detail={held.detail}
         icon={Vault}
       />
       <StatCard
@@ -146,9 +146,7 @@ export function ChannelsSummary({
           <span>
             Open channels
             <small className="ui-help-text">
-              {channels
-                ? channelsOverview(channels.channels)
-                : 'Checking channels…'}
+              {channelsOverviewView(channels.list, channels.failed).row}
             </small>
           </span>
           <Button onClick={() => onTab('channels')}>View channels</Button>

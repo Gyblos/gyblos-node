@@ -218,8 +218,8 @@ void test('Billing → Overview shows balances, paid models and payment methods 
 void test('Billing → Overview reads the channel list once, shared by the balance cards, the channels row and the Channels tab', async () => {
   const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
   assert.equal(payments.match(/useChannels\(/g)?.length, 1);
-  assert.match(payments, /<BillingBalance[^>]*channels=\{channels\.list\}/);
-  assert.match(payments, /<ChannelsSummary[^>]*channels=\{channels\.list\}/);
+  assert.match(payments, /<BillingBalance[^>]*channels=\{channels\}/);
+  assert.match(payments, /<ChannelsSummary[^>]*channels=\{channels\}/);
   assert.match(payments, /<ChannelsSummary[^>]*onTab=\{setTab\}/);
   assert.match(payments, /<BillingChannels[^>]*channels=\{channels\}/);
   const balance = await readFile(
@@ -227,6 +227,23 @@ void test('Billing → Overview reads the channel list once, shared by the balan
     'utf8',
   );
   assert.doesNotMatch(balance, /Not available yet|cannot list open channels/);
+  assert.doesNotMatch(balance, /'Checking channels…'|'No open channels\.'/);
+});
+
+void test('Billing polls the channel list only on Overview and Channels, and a failed first list call is recorded', async () => {
+  const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
+  assert.match(
+    payments,
+    /const CHANNEL_TABS: readonly Tab\[\] = \['overview', 'channels'\];/,
+  );
+  assert.match(
+    payments,
+    /useChannels\(props\.notify, CHANNEL_TABS\.includes\(tab\)\)/,
+  );
+  const hook = await readFile('apps/desktop/src/ui/useChannels.ts', 'utf8');
+  assert.match(hook, /if \(!enabled\) return;/);
+  assert.match(hook, /setFailed\(!next\);/);
+  assert.match(hook, /return \{ list, failed, now,/);
 });
 
 void test('the Limits tab replaces the API key table with one row that opens API keys', async () => {

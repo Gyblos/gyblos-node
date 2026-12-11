@@ -27,6 +27,8 @@ type Props = {
   onAddFunds(): void;
   notify(message: string): void;
 };
+const CHANNEL_TABS: readonly Tab[] = ['overview', 'channels'];
+
 export function Payments(props: Props) {
   const [tab, setTab] = useState<Tab>('overview');
   const [walletOpen, setWalletOpen] = useState(false);
@@ -36,7 +38,7 @@ export function Payments(props: Props) {
     tab === 'overview' || walletOpen,
     { followRefresh: true },
   );
-  const channels = useChannels(props.notify);
+  const channels = useChannels(props.notify, CHANNEL_TABS.includes(tab));
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />
@@ -59,7 +61,7 @@ export function Payments(props: Props) {
             <BillingBalance
               buyer={props.x402}
               observation={observation}
-              channels={channels.list}
+              channels={channels}
               notify={props.notify}
               onAddFunds={props.onAddFunds}
             />
@@ -68,7 +70,7 @@ export function Payments(props: Props) {
               buyer={props.x402}
               notify={props.notify}
             />
-            <ChannelsSummary channels={channels.list} onTab={setTab} />
+            <ChannelsSummary channels={channels} onTab={setTab} />
             <section className="ui-section" aria-label="Payment methods">
               <div className="ui-section-title">
                 <h2>Payment methods</h2>
