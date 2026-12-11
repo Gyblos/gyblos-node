@@ -43,7 +43,7 @@ import { paidSellerConfiguration } from '../support/paid-acceptance-config';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
-for (const scenario of ['restart', 'cooperative', 'live', 'desktop'])
+for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
   void test(
     scenario === 'cooperative'
       ? 'a delegated buyer restarted after a cooperative close keeps exactly the finalized signed prefix charged'
@@ -155,6 +155,14 @@ for (const scenario of ['restart', 'cooperative', 'live', 'desktop'])
             )?.snapshot.state === SESSION_STATES.CLOSED,
           AbortSignal.timeout(10000),
         );
+        await acceptanceWait(async () => {
+          const settled = await status();
+          return (
+            !settled.blocked &&
+            settled.keys[0]?.settledAtomic === '136' &&
+            settled.keys[0]?.reservedAtomic === '0'
+          );
+        }, AbortSignal.timeout(10000));
         await host.restartBuyer();
       } else if (scenario !== 'desktop')
         await acceptanceWait(
