@@ -145,11 +145,12 @@ carry no comments:
 - Plain http is accepted only for a loopback host while the app runs in
   development. Deployed Workers set `development: false`.
 - Per-client rate limits are keyed by the `CF-Connecting-IP` address (IPv6
-  reduced to its /64 prefix). A missing header puts every such request in one
-  shared bucket. The collector's node limit is keyed by node id, and the global
-  and read budgets use fixed keys. This assumes Cloudflare sets
-  `CF-Connecting-IP` on every request that reaches the Workers; the repo does
-  not verify this.
+  reduced to its /64 prefix; the key logic lives in `packages/runtime`). A
+  missing header puts every such request in one shared bucket. The collector's
+  node limit is keyed by node id. The discovery read budget and the collector's
+  global budget use fixed keys; the collector's stats read budget is per
+  address. This assumes Cloudflare sets `CF-Connecting-IP` on every request that
+  reaches the Workers; the repo does not verify this.
 
 ## Dependency rule
 
