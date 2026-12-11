@@ -105,11 +105,19 @@ void test(
       const args = /<Arguments>(.*)<\/Arguments>/
         .exec(plan.contents)![1]!
         .replaceAll('&amp;', '&');
-      let starts = 0;
       const serviceLog = () =>
         readFile(join(home, 'service.log'), 'utf8').catch(
           () => 'no service.log',
         );
+      const pipePublication = async () => {
+        const file = homeLayout({ [HOME_ENVIRONMENT.product]: home }).files
+          .servicePipe;
+        try {
+          return `service-pipe present, ${(await readFile(file, 'utf8')).length} bytes`;
+        } catch (error) {
+          return `service-pipe unreadable: ${(error as NodeJS.ErrnoException).message}`;
+        }
+      };
       const start = async () => {
         const supervisor = spawn(
           command.replace('%SystemRoot%', SYSTEM_ROOT),
@@ -122,38 +130,24 @@ void test(
           },
         );
         const exited = once(supervisor, 'exit');
-        starts += 1;
-        let log = '';
         for (let attempt = 0; attempt < 120; attempt++) {
-          log = await serviceLog();
-          if (log.split('gyblos service: started').length - 1 >= starts)
-            return exited;
+          const pipe = await servicePipe(home);
+          if (pipe) return { exited, pipe };
           await delay(250);
         }
-        assert.fail(`the supervisor never started: ${log}`);
+        assert.fail(
+          `the supervisor never published its pipe: ${await pipePublication()}\n${await serviceLog()}`,
+        );
       };
-      const pipePublication = async () => {
-        const file = homeLayout({ [HOME_ENVIRONMENT.product]: home }).files
-          .servicePipe;
-        try {
-          return `service-pipe present, ${(await readFile(file, 'utf8')).length} bytes`;
-        } catch (error) {
-          return `service-pipe unreadable: ${(error as NodeJS.ErrnoException).message}`;
-        }
-      };
-      const firstExited = await start();
-      const firstPipe = await servicePipe(home);
-      assert.ok(firstPipe, `${await pipePublication()}\n${await serviceLog()}`);
+      const first = await start();
       assert.equal(await stopWindowsService(home), true, await serviceLog());
-      await firstExited;
+      await first.exited;
       assert.equal(await windowsServiceRunning(home), false);
 
-      const secondExited = await start();
-      const secondPipe = await servicePipe(home);
-      assert.ok(secondPipe);
-      assert.notEqual(secondPipe, firstPipe);
+      const second = await start();
+      assert.notEqual(second.pipe, first.pipe);
       assert.equal(await stopWindowsService(home), true, await serviceLog());
-      await secondExited;
+      await second.exited;
       assert.equal(await windowsServiceRunning(home), false);
       const log = await readFile(join(home, 'service.log'), 'utf8');
       for (const text of [
