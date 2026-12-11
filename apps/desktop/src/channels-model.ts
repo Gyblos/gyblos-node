@@ -27,6 +27,7 @@ export type DesktopChannel = {
   depositAtomic: string;
   expiresAt: number;
   returnsAtomic: string | null;
+  withdrawDelaySeconds: number;
   legacy: boolean;
 };
 export type DesktopChannelList = {
@@ -42,6 +43,7 @@ const KEYS = [
   'depositAtomic',
   'expiresAt',
   'returnsAtomic',
+  'withdrawDelaySeconds',
   'legacy',
 ] as const;
 
@@ -70,6 +72,7 @@ function parseChannel(value: unknown): DesktopChannel {
     depositAtomic: String(deposit),
     expiresAt: controlInteger(row.expiresAt),
     returnsAtomic: returns,
+    withdrawDelaySeconds: controlInteger(row.withdrawDelaySeconds),
     legacy: row.legacy,
   };
 }
