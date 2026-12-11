@@ -208,6 +208,7 @@ function installDesktopServices(
         policy: () => x402.policy(),
         listed: () => resolveOffer.listedSellers(),
         step: (channelId, payer) => x402.recover(channelId, payer),
+        close: (nodeId) => x402.closeChannel(nodeId),
       });
       services.promo?.();
       services.promo = registerDesktopPromo({

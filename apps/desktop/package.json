@@ -10,6 +10,7 @@
     "./channels-constants": "./src/channels/constants.ts",
     "./channels-handlers": "./src/channels/handlers.ts",
     "./channels-list": "./src/channels/list.ts",
+    "./channels-close": "./src/channels/close.ts",
     "./recovery-view": "./src/recovery-view.ts",
     "./recovery-store": "./src/recovery-store.ts",
     "./network-view": "./src/network-view.ts",

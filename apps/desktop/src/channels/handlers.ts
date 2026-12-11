@@ -1,5 +1,17 @@
-import type { DesktopChannelList } from '../channels-model';
-import { CHANNEL_LIST_PHASES, type ChannelListPhase } from './constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import {
+  CHANNEL_CLOSE_OUTCOME,
+  type DesktopChannelClose,
+  type DesktopChannelList,
+} from '../channels-model';
+import {
+  CHANNEL_CLOSE_LIMITS,
+  CHANNEL_CLOSE_PHASES,
+  CHANNEL_LIST_PHASES,
+  type ChannelClosePhase,
+  type ChannelListPhase,
+} from './constants';
 
 interface Sender {
   sender: unknown;
@@ -19,6 +31,50 @@ export function channelListHandlers(ports: ChannelListPorts) {
       } catch {
         ports.failed(CHANNEL_LIST_PHASES.LIST);
         return null;
+      }
+    },
+  };
+}
+interface ChannelClosePorts {
+  accepts(event: Sender): boolean;
+  close(nodeId: string): Promise<DesktopChannelClose>;
+  retry(nodeId: string): Promise<boolean>;
+  failed(phase: ChannelClosePhase): void;
+}
+function nodeIdArgument(args: readonly unknown[]) {
+  const [nodeId] = args;
+  return args.length === 1 &&
+    typeof nodeId === 'string' &&
+    CHANNEL_CLOSE_LIMITS.nodeId.test(nodeId)
+    ? nodeId
+    : null;
+}
+export function channelCloseHandlers(ports: ChannelClosePorts) {
+  return {
+    async close(
+      event: Sender,
+      args: readonly unknown[],
+    ): Promise<DesktopChannelClose | null> {
+      const nodeId = nodeIdArgument(args);
+      if (!ports.accepts(event) || !nodeId) return null;
+      try {
+        return await ports.close(nodeId);
+      } catch {
+        ports.failed(CHANNEL_CLOSE_PHASES.CLOSE);
+        return {
+          outcome: CHANNEL_CLOSE_OUTCOME.FAILED,
+          code: SESSION_CODES.UNAVAILABLE,
+        };
+      }
+    },
+    async retry(event: Sender, args: readonly unknown[]) {
+      const nodeId = nodeIdArgument(args);
+      if (!ports.accepts(event) || !nodeId) return false;
+      try {
+        return await ports.retry(nodeId);
+      } catch {
+        ports.failed(CHANNEL_CLOSE_PHASES.RETRY);
+        return false;
       }
     },
   };

@@ -114,7 +114,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-channels`,
   operation `list`, phase `list`, records `CHANNEL_LIST_FAILED` when the buyer's
   channel list cannot be read; an unavailable SOL balance is listed as unknown
-  and records nothing. Component `desktop-network`, operation `switch`, records
+  and records nothing. Operation `close` records `CHANNEL_CLOSE_FAILED` (phase
+  `close`) when closing a channel on purpose fails before the buyer answers, and
+  `CHANNEL_RETRY_FAILED` (phase `retry`) when asking the wallet to return a
+  deposit again fails; the seller's own answer, including no answer, records
+  nothing. Component `desktop-network`, operation `switch`, records
   `NETWORK_SAVE_FAILED` (phase `save`), `NETWORK_OPEN_FAILED` (phase `open`) and
   `NETWORK_RELOAD_FAILED` (phase `reload`: the window did not finish reloading
   on the new network, and the app relaunches on it). Records hold no channel,

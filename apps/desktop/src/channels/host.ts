@@ -1,18 +1,26 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
+import { listBuyerChannels } from '@gyblos/node/buyer-channels';
 import { buyerSolBalance, localFundingRole } from '@gyblos/node/buyer-funding';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import type {
+  BuyerApiPolicy,
+  ChannelCloseReply,
+} from '@gyblos/protocol/buyer-api';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { DESKTOP_CHANNELS } from '../channels-model';
 import { desktopDiagnostics } from '../desktop-diagnostics';
+import { desktopChannelClose, desktopChannelRetry } from './close';
 import {
+  CHANNEL_CLOSE_CODES,
+  CHANNEL_CLOSE_DIAGNOSTICS,
+  CHANNEL_CLOSE_PHASES,
   CHANNEL_LIST_CODES,
   CHANNEL_LIST_DIAGNOSTICS,
   CHANNEL_LIST_PHASES,
 } from './constants';
-import { channelListHandlers } from './handlers';
+import { channelCloseHandlers, channelListHandlers } from './handlers';
 import { desktopChannelList } from './list';
 
 async function solLamports(
@@ -28,6 +36,8 @@ export function registerDesktopChannels(options: {
   environment: HomeEnvironment;
   sink: DiagnosticSink | undefined;
   policy(): BuyerApiPolicy | null;
+  close(nodeId: string): Promise<ChannelCloseReply>;
+  withdraw(channelId: string): Promise<void>;
 }) {
   const { window, environment } = options;
   const diagnostics = desktopDiagnostics({
@@ -58,7 +68,52 @@ export function registerDesktopChannels(options: {
   ipcMain.handle(DESKTOP_CHANNELS.LIST_CHANNEL, (event, ...args: unknown[]) =>
     handlers.list(event, args),
   );
+  const closing = registerChannelClose(options);
   return () => {
+    closing();
     ipcMain.removeHandler(DESKTOP_CHANNELS.LIST_CHANNEL);
+  };
+}
+function registerChannelClose(
+  options: Parameters<typeof registerDesktopChannels>[0],
+) {
+  const { window, environment } = options;
+  const diagnostics = desktopDiagnostics({
+    component: CHANNEL_CLOSE_DIAGNOSTICS.component,
+    operation: CHANNEL_CLOSE_DIAGNOSTICS.operation,
+    phases: Object.values(CHANNEL_CLOSE_PHASES),
+    codes: Object.values(CHANNEL_CLOSE_CODES),
+    sink: options.sink,
+  });
+  const rows = () => listBuyerChannels(environment, Date.now());
+  const handlers = channelCloseHandlers({
+    accepts: (event) =>
+      !window.isDestroyed() &&
+      event.sender === window.webContents &&
+      event.senderFrame === window.webContents.mainFrame,
+    close: desktopChannelClose({
+      rows,
+      close: options.close,
+      withdraw: options.withdraw,
+    }),
+    retry: desktopChannelRetry({ rows, withdraw: options.withdraw }),
+    failed: (phase) =>
+      diagnostics(
+        phase,
+        phase === CHANNEL_CLOSE_PHASES.CLOSE
+          ? CHANNEL_CLOSE_CODES.CLOSE_FAILED
+          : CHANNEL_CLOSE_CODES.RETRY_FAILED,
+        CHANNEL_CLOSE_DIAGNOSTICS.level,
+      ),
+  });
+  ipcMain.handle(DESKTOP_CHANNELS.CLOSE_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.close(event, args),
+  );
+  ipcMain.handle(DESKTOP_CHANNELS.RETRY_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.retry(event, args),
+  );
+  return () => {
+    ipcMain.removeHandler(DESKTOP_CHANNELS.CLOSE_CHANNEL);
+    ipcMain.removeHandler(DESKTOP_CHANNELS.RETRY_CHANNEL);
   };
 }

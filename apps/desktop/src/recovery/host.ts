@@ -4,7 +4,10 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { buyerSolBalance, localFundingRole } from '@gyblos/node/buyer-funding';
 import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import type {
+  BuyerApiPolicy,
+  ChannelCloseReply,
+} from '@gyblos/protocol/buyer-api';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { registerDesktopChannels } from '../channels/host';
@@ -34,6 +37,7 @@ interface RecoveryOptions {
   policy(): BuyerApiPolicy | null;
   listed(): Promise<ReadonlySet<string> | null>;
   step(channelId: string, payer: string): Promise<unknown>;
+  close(nodeId: string): Promise<ChannelCloseReply>;
 }
 type Report = (phase: RecoveryPhase, code: RecoveryCode) => void;
 function retryAt() {
@@ -162,6 +166,13 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
     environment,
     sink: options.sink,
     policy: options.policy,
+    close: options.close,
+    async withdraw(channelId) {
+      const held = (await intents.read())[channelId];
+      if (!held || held.done || held.halted)
+        await intents.update(channelId, { startedAt: Date.now() });
+      scheduled.schedule(Date.now(), channelId);
+    },
   });
   void Promise.all([intents.read(), liveChannels(environment)]).then(
     ([held, live]) => scheduled.runner.resume(held, live),

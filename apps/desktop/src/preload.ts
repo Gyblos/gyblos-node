@@ -2,7 +2,11 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 import { NETWORK_CATALOG, parseNetworkCatalog } from './catalog/model';
-import { DESKTOP_CHANNELS, parseDesktopChannels } from './channels-model';
+import {
+  DESKTOP_CHANNELS,
+  parseDesktopChannelClose,
+  parseDesktopChannels,
+} from './channels-model';
 import {
   parseChatArchiveLoad,
   parseChatArchiveStatus,
@@ -154,6 +158,12 @@ contextBridge.exposeInMainWorld('desktopChannels', {
     parseDesktopChannels(
       await ipcRenderer.invoke(DESKTOP_CHANNELS.LIST_CHANNEL),
     ),
+  close: async (nodeId: unknown) =>
+    parseDesktopChannelClose(
+      await ipcRenderer.invoke(DESKTOP_CHANNELS.CLOSE_CHANNEL, nodeId),
+    ),
+  retry: async (nodeId: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_CHANNELS.RETRY_CHANNEL, nodeId)) === true,
 });
 contextBridge.exposeInMainWorld('desktopX402', {
   run: async (request: unknown) =>

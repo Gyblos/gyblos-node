@@ -11,3 +11,19 @@ export type ChannelListPhase =
 export const CHANNEL_LIST_CODES = {
   LIST_FAILED: 'CHANNEL_LIST_FAILED',
 } as const;
+export const CHANNEL_CLOSE_DIAGNOSTICS = {
+  component: 'desktop-channels',
+  operation: 'close',
+  level: DIAGNOSTIC_LEVELS.ERROR,
+} as const;
+export const CHANNEL_CLOSE_PHASES = { CLOSE: 'close', RETRY: 'retry' } as const;
+export type ChannelClosePhase =
+  (typeof CHANNEL_CLOSE_PHASES)[keyof typeof CHANNEL_CLOSE_PHASES];
+export const CHANNEL_CLOSE_CODES = {
+  CLOSE_FAILED: 'CHANNEL_CLOSE_FAILED',
+  RETRY_FAILED: 'CHANNEL_RETRY_FAILED',
+} as const;
+export const CHANNEL_CLOSE_LIMITS = {
+  replyMs: 120_000,
+  nodeId: /^[0-9a-f]{64}$/,
+} as const;

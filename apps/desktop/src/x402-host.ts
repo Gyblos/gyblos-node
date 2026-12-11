@@ -24,6 +24,8 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { desktopPowerShell } from './agent-setup-host';
+import { closeThroughBuyer } from './channels/close';
+import { CHANNEL_CLOSE_LIMITS } from './channels/constants';
 import { registerFunding } from './funding/host';
 import { payerSync } from './payer-sync';
 import { DESKTOP_RECOVERY } from './recovery/constants';
@@ -151,6 +153,7 @@ function managedBuyer(
     managed,
     fork,
     post: (message: unknown) => service.post(message),
+    listen: (callback: (message: unknown) => void) => service.listen(callback),
   };
 }
 function recoveredStep(message: unknown, channelId: string) {
@@ -281,6 +284,13 @@ function ownedBudget(profile: string) {
     release: async () => (await ownership?.catch(() => null))?.release(),
   };
 }
+function channelCloser(
+  post: (message: unknown) => boolean,
+  listen: (callback: (message: unknown) => void) => (() => void) | null,
+) {
+  return (nodeId: string) =>
+    closeThroughBuyer({ post, listen }, nodeId, CHANNEL_CLOSE_LIMITS.replyMs);
+}
 function paidCopy(client: X402Client, wallet: PayingWallet) {
   return (value: string) => {
     if (value === client.policy()?.payer && !wallet.fundable(value))
@@ -301,7 +311,7 @@ export function registerDesktopX402(
   const { budget, release } = ownedBudget(profile);
   const client = new X402Client(budget, fetch, network);
   let connected = () => {};
-  const { environment, managed, fork, post } = managedBuyer(
+  const { environment, managed, fork, post, listen } = managedBuyer(
     profile,
     directory,
     client,
@@ -359,6 +369,7 @@ export function registerDesktopX402(
   return {
     policy: () => client.policy(),
     recover: recoveryStep(wallet, managed, fork),
+    closeChannel: channelCloser(post, listen),
     retire: () => managed.retire(),
     async close() {
       unsubscribe();

@@ -4,6 +4,10 @@ import {
   type BuyerChannelState,
 } from '@gyblos/node/constants';
 import {
+  CHANNEL_CLOSE_FAILURES,
+  type ChannelCloseFailure,
+} from '@gyblos/protocol/buyer-api';
+import {
   controlAddress,
   controlArray,
   controlAtomic,
@@ -15,6 +19,8 @@ import {
 
 export const DESKTOP_CHANNELS = {
   LIST_CHANNEL: 'desktop:channels-list',
+  CLOSE_CHANNEL: 'desktop:channels-close',
+  RETRY_CHANNEL: 'desktop:channels-retry',
   MAX_CHANNELS: BATCH_SESSION_DEFAULTS.maxSessions,
   NODE_ID_BYTES: 32,
 } as const;
@@ -92,8 +98,54 @@ export function parseDesktopChannels(
     return null;
   }
 }
+export const CHANNEL_CLOSE_OUTCOME = {
+  CLOSED: 'closed',
+  NO_ANSWER: 'no-answer',
+  FAILED: 'failed',
+} as const;
+export type DesktopChannelClose =
+  | { outcome: typeof CHANNEL_CLOSE_OUTCOME.CLOSED; refundedAtomic: string }
+  | {
+      outcome: typeof CHANNEL_CLOSE_OUTCOME.NO_ANSWER;
+      withdrawDelaySeconds: number;
+    }
+  | { outcome: typeof CHANNEL_CLOSE_OUTCOME.FAILED; code: ChannelCloseFailure };
+function parseClose(value: unknown): DesktopChannelClose {
+  const outcome =
+    value !== null && typeof value === 'object' && 'outcome' in value
+      ? value.outcome
+      : undefined;
+  if (outcome === CHANNEL_CLOSE_OUTCOME.CLOSED) {
+    const row = controlObject(value, ['outcome', 'refundedAtomic']);
+    return { outcome, refundedAtomic: controlAtomic(row.refundedAtomic) };
+  }
+  if (outcome === CHANNEL_CLOSE_OUTCOME.NO_ANSWER) {
+    const row = controlObject(value, ['outcome', 'withdrawDelaySeconds']);
+    return {
+      outcome,
+      withdrawDelaySeconds: controlInteger(row.withdrawDelaySeconds),
+    };
+  }
+  const row = controlObject(value, ['outcome', 'code']);
+  const code = CHANNEL_CLOSE_FAILURES.find((item) => item === row.code);
+  if (outcome !== CHANNEL_CLOSE_OUTCOME.FAILED || !code) return controlFail();
+  return { outcome, code };
+}
+export function parseDesktopChannelClose(
+  value: unknown,
+): DesktopChannelClose | null {
+  try {
+    return parseClose(value);
+  } catch {
+    return null;
+  }
+}
 declare global {
   interface Window {
-    desktopChannels?: { list(): Promise<DesktopChannelList | null> };
+    desktopChannels?: {
+      list(): Promise<DesktopChannelList | null>;
+      close(nodeId: string): Promise<DesktopChannelClose | null>;
+      retry(nodeId: string): Promise<boolean>;
+    };
   }
 }
