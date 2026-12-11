@@ -115,7 +115,7 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 ## Navigation and screens
 
-The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, and displays the installed version. Updates use host-validated release metadata.
+The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, a GitHub icon that reports a bug (main opens the bug form with the app version), and displays the installed version. Updates use host-validated release metadata.
 
 Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
@@ -176,7 +176,7 @@ path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h · 7d · 30d · All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
+Billing groups Overview, Channels, History and Limits. Channels is one table of the buyer's pool (cards at narrow width): the seller label links to the Explorer through the main process, the Model column uses `ModelMark`, and the state is a `Tag` whose in-progress states pass `busy` to show `InlineSpinner` in the tag color. Close appears only on open and ending channels, Recover only on a return that lacks SOL; text buttons in one table column share its width, and card rows without an action keep their cells in place. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h · 7d · 30d · All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.
