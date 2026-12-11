@@ -8,10 +8,6 @@ import { after, before, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 import { parseChatArchiveLoad } from '@gyblos/desktop/chat-archive-model';
-import {
-  CATALOG_STATE,
-  parseNetworkCatalog,
-} from '@gyblos/desktop/network-catalog';
 import { ONBOARDING_MARKER } from '@gyblos/desktop/onboarding-state';
 import {
   parseUsdcApiState,
@@ -20,6 +16,7 @@ import {
 import { parseWalletSummary, WALLET_STATUS } from '@gyblos/desktop/wallet';
 import { parseWalletCollection } from '@gyblos/desktop/wallet-settings-model';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
+import { CATALOG_STATE, parseNetworkCatalog } from '@gyblos/node/catalog-model';
 
 import { assertImportsInert } from '../support/inertness';
 

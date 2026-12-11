@@ -8,7 +8,8 @@ import {
   parseNetworkCatalog,
   validCatalogQuery,
   type NetworkCatalog,
-} from '../catalog/model';
+} from '@gyblos/node/catalog-model';
+
 import { announcedModels } from './announced-models';
 import { chatModelFamily } from './model-mark';
 import { priceRange } from './model-price';

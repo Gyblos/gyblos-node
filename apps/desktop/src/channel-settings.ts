@@ -3,9 +3,8 @@ import {
   CHANNEL_WHEN_EXHAUSTED,
   type ChannelWhenExhausted,
 } from '@gyblos/node/buyer-init-constants';
+import { isSellerLabel } from '@gyblos/node/catalog-model';
 import { buyerAtomic } from '@gyblos/protocol/buyer-api';
-
-import { isSellerLabel } from './catalog/model';
 
 export interface ChannelSettings {
   whenExhausted: ChannelWhenExhausted;
