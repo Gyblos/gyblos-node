@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { moduleGraph } from './boundaries/analyze';
 import { sourceFiles } from './boundaries/inventory';
 import {
+  assertingSources,
+  isProductSource,
+  missingEntrypoints,
   PRODUCT_ENTRYPOINTS,
   REACHABILITY_ROOTS,
   rootOf,
@@ -79,8 +82,18 @@ async function main() {
   const product = modules.filter(
     (module) => rootOf(module.source) === REACHABILITY_ROOTS.PRODUCT,
   ).length;
-  const unreachable = unreachableModules(modules, declaredEntrypoints())
-    .map((module) => ({ ...module, bytes: byteSize(module.source) }))
+  const entrypoints = declaredEntrypoints();
+  const missing = missingEntrypoints(modules, entrypoints);
+  if (missing.length > 0)
+    throw new Error(
+      `Declared product entrypoint is missing from the module graph: ${missing.join(', ')}.`,
+    );
+  const unreachable = unreachableModules(modules, entrypoints)
+    .map((module) => ({
+      ...module,
+      bytes: byteSize(module.source),
+      tests: assertingSources(modules, module.source, REACHABILITY_ROOTS.TESTS),
+    }))
     .sort(
       (left, right) =>
         right.bytes - left.bytes ||
@@ -90,12 +103,13 @@ async function main() {
     console.log(JSON.stringify({ product, unreachable }, null, 2));
     return;
   }
+  const orphans = unreachable.filter((module) => module.roots.length === 0);
   console.log(
-    `Reachability report: ${product} product modules; ${unreachable.length} unreachable from product entrypoints.`,
+    `Reachability report: ${product} product modules; ${unreachable.length} unreachable from product entrypoints (${orphans.length} with no importer at all).`,
   );
   for (const module of unreachable)
     console.log(
-      `${module.bytes}\t${module.source}\t${module.roots.length === 0 ? 'no root' : module.roots.join(',')}`,
+      `${module.bytes}\t${module.source}\t${module.roots.length === 0 ? 'no root' : module.roots.join(',')}\ttests=${module.tests.length}`,
     );
 }
 

@@ -150,11 +150,13 @@ structured report; `pnpm tooling:test` tests the checker and the lint rules.
 and `packages/` that no product entrypoint reaches. Entrypoints are the seller
 daemon and `gyblos` CLI, the buyer and desktop executables, the Workers, the
 Next application directories, framework `*.config.ts` files, and the app script
-directories plus any local script a `package.json` command names. Each
-unreachable module is listed with its byte size and the non-product roots that
-do reach it (`tests`, `lab`, `tooling`) or no root at all, so dead code and
-test-only code are visible before deletion. It is a report, not a gate: it exits
-0 and is not part of `pnpm check`.
+directories plus any local script under `apps/` or `packages/` that a
+`package.json` command names; a declared entrypoint that does not exist fails
+the report instead of silently orphaning its imports. Each unreachable module is
+listed with its byte size, the non-product roots that do reach it (`tests`,
+`lab`, `tooling`) or `no root` when nothing imports it, and the number of tests
+that reach it. The header separates the two cases. It is a report, not a gate:
+it exits 0 and is not part of `pnpm check`.
 
 ### Where `@gyblos/*` comes from
 

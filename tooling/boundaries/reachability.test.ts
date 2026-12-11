@@ -3,7 +3,14 @@ import test from 'node:test';
 
 import { moduleGraph } from './analyze';
 import { fixture } from './fixture';
-import { rootOf, scriptEntrypoints, unreachableModules } from './reachability';
+import {
+  assertingSources,
+  isProductSource,
+  missingEntrypoints,
+  rootOf,
+  scriptEntrypoints,
+  unreachableModules,
+} from './reachability';
 
 void test('module roots follow the product, test, lab and tooling split', () => {
   assert.equal(rootOf('packages/node/src/run.ts'), 'product');
@@ -149,5 +156,52 @@ void test('the checker resolves real imports and reports the dead file', async (
         { source: 'apps/x/src/dead.ts', roots: ['tests'] },
       ]);
     },
+  );
+});
+
+void test('only product paths can be declared as product entrypoints', () => {
+  assert.equal(isProductSource('apps/node/src/bin.ts'), true);
+  assert.equal(isProductSource('packages/node/src/index.ts'), true);
+  assert.equal(isProductSource('lab/tools/identity-fixtures.ts'), false);
+  assert.equal(isProductSource('tooling/check-boundaries.ts'), false);
+  assert.equal(isProductSource('tests/a.test.ts'), false);
+});
+
+void test('a declared entrypoint missing from the graph is reported', () => {
+  const modules = [{ source: 'apps/x/src/bin.ts', dependencies: [] }];
+  assert.deepEqual(
+    missingEntrypoints(modules, ['apps/x/src/bin.ts', 'apps/x/src/gone.ts']),
+    ['apps/x/src/gone.ts'],
+  );
+});
+
+void test('asserting sources name the tests that reach a module', () => {
+  const modules = [
+    {
+      source: 'tests/a.test.ts',
+      dependencies: ['packages/p/src/only-test.ts'],
+    },
+    {
+      source: 'tests/b.test.ts',
+      dependencies: ['packages/p/src/only-test.ts', 'packages/p/src/other.ts'],
+    },
+    { source: 'packages/p/src/only-test.ts', dependencies: [] },
+    { source: 'packages/p/src/other.ts', dependencies: [] },
+    {
+      source: 'lab/tool/run.ts',
+      dependencies: ['packages/p/src/only-test.ts'],
+    },
+  ];
+  assert.deepEqual(
+    assertingSources(modules, 'packages/p/src/only-test.ts', 'tests'),
+    ['tests/a.test.ts', 'tests/b.test.ts'],
+  );
+  assert.deepEqual(
+    assertingSources(modules, 'packages/p/src/other.ts', 'tests'),
+    ['tests/b.test.ts'],
+  );
+  assert.deepEqual(
+    assertingSources(modules, 'packages/p/src/other.ts', 'lab'),
+    [],
   );
 });

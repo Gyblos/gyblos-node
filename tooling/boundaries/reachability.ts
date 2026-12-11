@@ -52,6 +52,10 @@ const TEST_PATH = /(?:^|\/)test\//;
 const TEST_FILE = /\.test\.tsx?$/;
 const CONFIG_ENTRY = /(?:^|\/)[^/]+\.config\.tsx?$/;
 
+export function isProductSource(source: string): boolean {
+  return PRODUCT_PATH.test(source);
+}
+
 export function rootOf(source: string): ReachabilityRoot | null {
   if (
     TEST_FILE.test(source) ||
@@ -81,6 +85,46 @@ function rootsOf(
   return modules
     .filter((module) => rootOf(module.source) === root)
     .map((module) => module.source);
+}
+
+export function missingEntrypoints(
+  modules: readonly ReachabilityModule[],
+  entrypoints: readonly string[],
+): string[] {
+  const present = new Set(modules.map((module) => module.source));
+  return entrypoints.filter((entry) => !present.has(entry)).sort();
+}
+
+function reverseGraph(
+  modules: readonly ReachabilityModule[],
+): ReadonlyMap<string, readonly string[]> {
+  const reverse = new Map<string, string[]>();
+  for (const module of modules)
+    for (const dependency of module.dependencies)
+      reverse.set(dependency, [
+        ...(reverse.get(dependency) ?? []),
+        module.source,
+      ]);
+  return reverse;
+}
+
+export function assertingSources(
+  modules: readonly ReachabilityModule[],
+  source: string,
+  root: ReachabilityConsumer,
+): string[] {
+  const reverse = reverseGraph(modules);
+  const seen = new Set<string>();
+  const queue = [source];
+  while (queue.length > 0) {
+    const current = queue.pop();
+    if (current === undefined || seen.has(current)) continue;
+    seen.add(current);
+    queue.push(...(reverse.get(current) ?? []));
+  }
+  return [...seen]
+    .filter((candidate) => rootOf(candidate) === root)
+    .sort((left, right) => left.localeCompare(right, 'en'));
 }
 
 function reachableFrom(
