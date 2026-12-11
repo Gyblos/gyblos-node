@@ -78,6 +78,7 @@ import {
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
+import { ReportBugButton } from './ui/ReportBug';
 import { Settings } from './ui/Settings';
 import { StatusBalance } from './ui/StatusBalance';
 import { SystemStatus } from './ui/SystemStatus';
@@ -587,6 +588,7 @@ export function DesktopApp() {
             open={updateOpen}
             setOpen={setUpdateOpen}
           />
+          <ReportBugButton />
           <span className="preview-version">Gyblos {version}</span>
         </span>
       </footer>
