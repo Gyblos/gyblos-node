@@ -299,7 +299,7 @@ async function scenario(mode: 'opencode' | 'fetch' | 'mixed') {
   }
 }
 
-if (isMain(import.meta.url)) {
+if (isMain(import.meta.url, process.argv[1])) {
   await scenario('fetch');
   if (!process.argv.includes('--fetch-only')) {
     await scenario('opencode');
