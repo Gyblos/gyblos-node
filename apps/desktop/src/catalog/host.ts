@@ -8,8 +8,8 @@ import {
   createOfferResolver,
 } from '@gyblos/node/catalog-session';
 
-import { NETWORK_CATALOG_IPC } from './constants';
 import { registerCatalogHandlers } from './handlers';
+import { NETWORK_CATALOG_IPC } from './ipc';
 
 export function registerNetworkCatalog(
   window: BrowserWindow,

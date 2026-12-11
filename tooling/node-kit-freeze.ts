@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 export const NODE_SOURCE = 'packages/node/src/';
 export const BASELINE_PATH = 'tooling/node-kit-baseline.json';
-const ROLE_MODULE = /^(?:buyer|seller)(?:-[^/]*)?\.ts$/;
+const ROLE_MODULE = /^(?:buyer|seller|catalog)(?:-[^/]*)?\.ts$/;
 const NON_MODULE = /(?:\.test|\.d)\.ts$/;
 
 function basename(path: string): string {
@@ -32,7 +32,7 @@ export async function nodeSourceModules(root: string): Promise<string[]> {
 }
 
 function roleOf(name: string): 'buyer' | 'seller' {
-  return name.startsWith('buyer') ? 'buyer' : 'seller';
+  return name.startsWith('seller') ? 'seller' : 'buyer';
 }
 
 function frozenMessage(path: string): string {

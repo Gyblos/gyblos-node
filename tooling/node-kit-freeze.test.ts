@@ -94,6 +94,20 @@ void test('the bare buyer.ts and seller.ts names are role modules', () => {
   assert.match(issues[0] ?? '', /packages\/buyer/);
 });
 
+void test('a catalog projection module is buyer-owned and frozen until step 6', () => {
+  assert.deepEqual(
+    roleModules([
+      'packages/node/src/catalog-model.ts',
+      'packages/node/src/catalog-model.test.ts',
+    ]),
+    ['packages/node/src/catalog-model.ts'],
+  );
+  const issues = freezeIssues(['packages/node/src/catalog-model.ts'], []);
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /catalog-model\.ts: .*frozen.*until step 6/);
+  assert.match(issues[0] ?? '', /packages\/buyer/);
+});
+
 void test('the repository baseline matches the modules on disk', async () => {
   const baseline: unknown = JSON.parse(
     await readFile(join(ROOT, BASELINE_PATH), 'utf8'),

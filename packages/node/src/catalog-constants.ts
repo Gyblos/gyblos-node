@@ -1,3 +1,4 @@
+// Desktop read-only announcement bounds and fixed IPC; not inference authorization.
 export const CATALOG_STATE = {
   IDLE: 'idle',
   LOADING: 'loading',

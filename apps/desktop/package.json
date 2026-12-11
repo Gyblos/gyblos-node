@@ -101,7 +101,7 @@
     "./recovery-rows": "./src/recovery/rows.ts",
     "./recovery-runner": "./src/recovery/runner.ts",
     "./recovery-withdraw": "./src/recovery/withdraw.ts",
-    "./network-catalog": "./src/catalog/constants.ts",
+    "./network-catalog": "./src/catalog/ipc.ts",
     "./model-price": "./src/ui/model-price.ts",
     "./network-catalog-handlers": "./src/catalog/handlers.ts",
     "./announced-models": "./src/ui/announced-models.ts",
