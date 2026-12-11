@@ -5,9 +5,10 @@ export const LOOKUP_METHODS: ReadonlySet<string> = new Set([
   'indexOf',
   'lastIndexOf',
   'has',
+  'get',
 ]);
 
-const LOGICAL_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
+export const LOGICAL_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.BarBarToken,
   ts.SyntaxKind.AmpersandAmpersandToken,
   ts.SyntaxKind.QuestionQuestionToken,
@@ -91,7 +92,29 @@ function assignedHolder(left: ts.Expression): Holder | undefined {
   if (ts.isIdentifier(target)) return { name: target.text, topLevel: false };
   if (ts.isPropertyAccessExpression(target))
     return { name: target.name.text, topLevel: false };
+  if (ts.isElementAccessExpression(target)) {
+    const base = unwrapExpression(target.expression);
+    if (ts.isIdentifier(base))
+      return { name: `${base.text}[]`, topLevel: false };
+  }
   return undefined;
+}
+
+function isDestructured(object: ts.ObjectLiteralExpression): boolean {
+  const declaration = object.parent;
+  return (
+    ts.isVariableDeclaration(declaration) &&
+    declaration.initializer === object &&
+    ts.isObjectBindingPattern(declaration.name)
+  );
+}
+
+function destructuredHolder(
+  property: ts.PropertyAssignment,
+): Holder | undefined {
+  const key = property.name;
+  if (!ts.isIdentifier(key) && !ts.isStringLiteral(key)) return undefined;
+  return { name: key.text, topLevel: false };
 }
 
 export function heldBy(literal: ts.Node): Holder | undefined {
@@ -101,6 +124,13 @@ export function heldBy(literal: ts.Node): Holder | undefined {
     if (parent === undefined) return undefined;
     if (isInlineLookup(current, parent))
       return { name: INLINE_LOOKUP, topLevel: false };
+    if (
+      ts.isPropertyAssignment(parent) &&
+      parent.initializer === current &&
+      ts.isObjectLiteralExpression(parent.parent) &&
+      isDestructured(parent.parent)
+    )
+      return destructuredHolder(parent);
     if (
       ts.isVariableDeclaration(parent) ||
       ts.isParameter(parent) ||

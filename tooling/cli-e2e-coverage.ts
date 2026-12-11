@@ -35,10 +35,10 @@ export const CLI_E2E_EXCEPTION_KINDS = {
   PENDING: 'pending',
   OUT_OF_HARNESS: 'out-of-harness',
 } as const;
-export type CliE2eExceptionKind =
+type CliE2eExceptionKind =
   (typeof CLI_E2E_EXCEPTION_KINDS)[keyof typeof CLI_E2E_EXCEPTION_KINDS];
 
-export interface CliE2eException {
+interface CliE2eException {
   readonly kind: CliE2eExceptionKind;
   readonly reason: string;
 }
@@ -167,6 +167,21 @@ function testIssues(
   });
 }
 
+function coveredByLabIssues(
+  command: string,
+  files: ReadonlyMap<string, string>,
+  extensions: ReadonlySet<string>,
+): string[] {
+  const words = command.split(' ');
+  return [...files].flatMap(([path, content]) =>
+    LAB_TEST_FILE.test(path) && runsCommand(path, content, words, extensions)
+      ? [
+          `${command}: ${path} runs it without a skip, so it is covered; move it to tests and remove its exception`,
+        ]
+      : [],
+  );
+}
+
 function exceptionIssues(
   command: string,
   exception: CliE2eException,
@@ -211,7 +226,11 @@ export function cliE2eCoverageIssues(
           extensionWords(command, unique),
         ),
       );
-    else if (exception) issues.push(...exceptionIssues(command, exception));
+    else if (exception)
+      issues.push(
+        ...exceptionIssues(command, exception),
+        ...coveredByLabIssues(command, files, extensionWords(command, unique)),
+      );
     else
       issues.push(
         `${command}: no CLI E2E test and no reviewed exception; add a tests/lab/cli-e2e-*.test.ts case that runs it, or list it with a reason in tooling/cli-e2e-coverage-manifest.ts`,

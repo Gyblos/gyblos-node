@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 import { cliCommandPaths } from './cli-e2e-coverage';
 import {
   CLI_ARGUMENT_TABLES,
-  CLI_LITERAL_SITES,
   CLI_WORD_OWNERS,
   cliWords,
 } from './cli-e2e-coverage-manifest';
+import { CLI_LITERAL_SITES } from './cli-literal-sites';
 import {
   argumentTableIssues,
   cliOwnerSources,
@@ -145,7 +145,7 @@ void test('a reviewed site whose count differs from the occurrences is reported'
 
 void test('a reviewed site with no occurrence is stale', () => {
   const issues = issuesFor('const x = 1;\n', [
-    { path: FILE, value: 'status', count: 1, reason: REASON },
+    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
   ]);
   assert.equal(issues.length, 1);
   assert.match(issues[0] ?? '', /stale/);

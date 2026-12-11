@@ -60,8 +60,10 @@ export function runsCommand(
     true,
   );
   const constants = objectConstants(sourceFile);
+  const aliases = testAliases(sourceFile);
   const visit = (node: ts.Node): boolean => {
-    if (ts.isCallExpression(node) && isSkipped(node, constants)) return false;
+    if (ts.isCallExpression(node) && isSkipped(node, constants, aliases))
+      return false;
     if (
       ts.isCallExpression(node) &&
       !isReporting(node) &&
@@ -78,6 +80,8 @@ export function runsCommand(
 }
 
 const SKIP_NAMES: ReadonlySet<string> = new Set(['skip', 'todo']);
+const TEST_CALLEE = 'test';
+const SKIP_CALLEE = 'skip';
 const REPORTING_ROOTS: ReadonlySet<string> = new Set([
   'console',
   'assert',
@@ -95,9 +99,40 @@ function isReporting(call: ts.CallExpression): boolean {
   return ts.isIdentifier(root) && REPORTING_ROOTS.has(root.text);
 }
 
+function aliasKind(expression: ts.Expression): string | undefined {
+  const value = unwrapExpression(expression);
+  if (ts.isIdentifier(value))
+    return value.text === 'test'
+      ? TEST_CALLEE
+      : SKIP_NAMES.has(value.text)
+        ? SKIP_CALLEE
+        : undefined;
+  if (ts.isPropertyAccessExpression(value) && SKIP_NAMES.has(value.name.text))
+    return SKIP_CALLEE;
+  return undefined;
+}
+
+function testAliases(sourceFile: ts.SourceFile): ReadonlyMap<string, string> {
+  const aliases = new Map<string, string>();
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined
+    ) {
+      const kind = aliasKind(node.initializer);
+      if (kind !== undefined) aliases.set(node.name.text, kind);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return aliases;
+}
+
 function isSkipped(
   call: ts.CallExpression,
   constants: ReadonlyMap<string, ts.ObjectLiteralExpression>,
+  aliases: ReadonlyMap<string, string>,
 ): boolean {
   const callee = call.expression;
   if (ts.isPropertyAccessExpression(callee) && SKIP_NAMES.has(callee.name.text))
@@ -109,9 +144,11 @@ function isSkipped(
   )
     return true;
   if (ts.isIdentifier(callee) && SKIP_NAMES.has(callee.text)) return true;
+  if (ts.isIdentifier(callee) && aliases.get(callee.text) === SKIP_CALLEE)
+    return true;
   if (
     ts.isIdentifier(callee) &&
-    callee.text === 'test' &&
+    (callee.text === 'test' || aliases.get(callee.text) === TEST_CALLEE) &&
     call.arguments.length >= TEST_WITH_OPTIONS_ARGUMENTS
   ) {
     const options = call.arguments[1];

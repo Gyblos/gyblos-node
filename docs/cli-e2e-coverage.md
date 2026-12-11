@@ -41,9 +41,10 @@ the CLI dispatches on:
 The function is `cliCommandPaths` in
 [tooling/cli-e2e-coverage.ts](../tooling/cli-e2e-coverage.ts). The tables are
 listed in `CLI_COMMAND_TABLES`, typed by key, so a value added to one of them
-becomes a command the check requires. A group that is also a command, such as
-`buyer channels`, is covered only by a call whose next argument is not one of
-its subcommands.
+becomes a command the check requires. A table the CLI dispatches on that is not
+listed there is invisible to the check (see [Limits](#limits)). A group that is
+also a command, such as `buyer channels`, is covered only by a call whose next
+argument is not one of its subcommands.
 
 ## Argument values
 
@@ -51,45 +52,61 @@ Some constants are not command words but values a command takes: `ask`,
 `continue` and `stop` for `buyer when-exhausted`, `off` for `buyer auto` and
 `buyer code`, and the limits and `--json` of `seller promo`. Each table is
 listed in `CLI_ARGUMENT_TABLES` in the manifest with a reason. The check rejects
-an argument value that equals a command word, so a command cannot hide behind an
-approved table.
+an argument table value that equals a command word, at any depth of the table. A
+value that is not a command word is not dispatched as a command by the check; an
+argument table is reviewed with the pull request that changes it.
 
 ## The literal rule
 
 The check reads every regular `.ts` file directly in `apps/node/src`, except
-`*.test.ts`. It reports a string literal in these cases:
+`*.test.ts`. A file that does not parse fails the check; it is not skipped. It
+reports a string literal in these cases:
 
 - **Command word, anywhere.** A command word or argument value is an operand of
   `===`, `!==`, `==` or `!=`, a `case` clause, the first argument of `includes`,
-  `indexOf`, `lastIndexOf` or `has`, or the key of `Object.hasOwn`. It is also
-  held outside its owner: the initializer of a variable, a parameter, a
-  destructuring or parameter default, the right side of an assignment, a branch
-  of `?:`, `||`, `&&` or `??`, a property or element of one of these, the array
-  given to `new`, or an inline set or array used directly for a lookup. Or it
-  starts an argument array passed to a call, such as
-  `run('gyblos', ['seller', 'service'])`.
+  `indexOf`, `lastIndexOf`, `has` or `get`, the key of `Object.hasOwn`, or the
+  key of an element access such as `table['status']`. It is also held outside
+  its owner: the initializer of a variable, a parameter, a destructuring or
+  parameter default, the right side of an assignment (an identifier, a property
+  or an element of an identifier), a branch of `?:`, `||`, `&&` or `??`, a
+  property or element of one of these, the array given to `new`, or an inline
+  set or array used directly for a lookup. It is also reported when it is listed
+  inline and iterated with `for...of`, or used as the receiver of a method that
+  is not a lookup, and when it is any word of an argument array passed to a
+  call, such as `run('gyblos', ['--quiet', 'seller'])`.
 - **Matched against an argument.** Any string literal, word or not, that is
   compared with, looked up in or matched against a command-line argument. An
-  argument is a value rooted at `args`, `argv`, `rest` or `positionals`, or at
-  `process.argv`, through element access, `.slice()` or `.at()`, or through an
-  identifier that is initialized or destructured from one of these, or a
-  callback parameter of a call on one of these. It is checked to a fixed point
-  within the file. Matching methods are `includes`, `indexOf`, `lastIndexOf`,
-  `has`, `startsWith` and `endsWith`.
-- **Unparseable file.** A file that does not parse fails the check; it is not
-  skipped.
+  argument is a value rooted at `args`, `argv`, `rest` or `positionals`, or at a
+  property named `argv` (such as `process.argv`). It reaches an argument through
+  element access, a conditional, `??`, `||` or `&&`, a spread into an array
+  literal, or a call of `slice`, `at`, `shift`, `pop`, `filter`, `trim`,
+  `toLowerCase` or `toUpperCase`. An identifier initialized or destructured from
+  one of these, a `for...of` loop variable over one, and a callback parameter of
+  a call on one are arguments too. This is checked to a fixed point within the
+  file. Matching methods are `includes`, `indexOf`, `lastIndexOf`, `has`,
+  `startsWith` and `endsWith`. A list that is initialized in the same file as an
+  array literal or `new Set([...])` and then looked up with an argument
+  (`KNOWN.includes(args[0])`) is followed.
+- **Unparseable file.** A file that does not parse fails the check.
 
-An owner declaration is exempt only when it is an exported top-level constant of
-its own file, listed in `CLI_WORD_OWNERS`: for example `SELLER_COMMANDS` in
-`apps/node/src/constants.ts`. A nested constant with the same name is reported.
+Each hit carries a holder that names how the literal is used: `comparison`,
+`lookup` or `argument` for an occurrence of those kinds, `an inline lookup` and
+`an inline list` for an inline list, or the name of the declaration that holds
+it (`LOG_ROLES`, `SERVICE`, `routes[]` for an element of `routes`, or the key
+`cmd` of a destructured object literal).
 
-Other occurrences are listed in `CLI_LITERAL_SITES` with the path, the value,
-the holder, an exact count and a reason of at least 20 characters. The holder is
-the name of the declaration that holds the literal (`LOG_ROLES`, `SERVICE`), or
-empty for a comparison, a lookup or an argument array. A site binds that kind of
-occurrence only, so a comparison cannot reuse the count of a display label. A
-count that drifts from the occurrences fails. A site with no occurrence left is
-stale and fails. A duplicate site fails.
+An owner declaration is exempt only when it is a top-level `export const` of its
+own file, listed in `CLI_WORD_OWNERS`: for example `SELLER_COMMANDS` in
+`apps/node/src/constants.ts`. A nested constant with the same name is reported,
+and so is an owner declared with `let`.
+
+Other occurrences are listed in `CLI_LITERAL_SITES`
+([tooling/cli-literal-sites.ts](../tooling/cli-literal-sites.ts)) with the path,
+the value, the holder, an exact count and a reason of at least 20 characters.
+The holder must equal the holder the check reports, so a site binds that kind of
+occurrence only: a comparison cannot reuse the count of a display label. A count
+that drifts from the occurrences fails. A site with no occurrence left is stale
+and fails. A duplicate site fails.
 
 ## What the check verifies
 
@@ -104,13 +121,20 @@ For each derived command:
   `buyer.run(['buyer', 'channels', 'close', prefix])`. A call that continues
   with a subcommand of the command does not count for the command: a call with
   `buyer channels close` does not cover `buyer channels`, but
-  `['buyer', 'channels', '--json']` does. A call inside `test.skip(...)` or
-  `test.todo(...)`, or a call through a `skip` or `todo` identifier, a string
-  key such as `test['skip']`, or the `skip` property, does not count. A call
-  inside a test is skipped unless its options object is an inline object or a
-  `const` of the same file, with no spread, no computed key, and no `skip` or
-  `todo` other than `false` or `undefined`. A call inside an `assert` still
-  counts. A word mentioned in a constant does not count;
+  `['buyer', 'channels', '--json']` does. When the word after the command's
+  words is not a literal, the call counts only for a command that has no
+  subcommands;
+- a call inside a test is skipped, and does not count, when its options object
+  has a `skip` or `todo` other than `false` or `undefined`, or when the test is
+  registered through `test.skip(...)`, `test.todo(...)`, a `skip` or `todo`
+  identifier, a string key such as `test['skip']`, or an alias initialized from
+  one of them (`const it = test.skip`). A test's options are followed only when
+  they are an inline object or a top-level `const` of the same file, with no
+  spread and no computed key. A call inside an `assert` still counts. A word
+  mentioned in a constant does not count;
+- a `pending` or out-of-harness command with an ungated case in a
+  `tests/lab/cli-e2e-*.test.ts` file fails: the case runs the command, so the
+  command moves to `tests` and its exception is removed;
 - an exception has a kind and a reason of at least 20 characters;
 - an argument table has a reason of at least 20 characters and no command word;
 - `apps/node/src` and the two test directories are real directories, and every
@@ -131,10 +155,13 @@ command listed twice.
   (`NATIVE_CAPABILITY.transportSkip`): `setup`, `buyer init`, `seller start`,
   `buyer start`, `buyer chat`, `buyer when-exhausted`, `buyer withdraw` and
   `buyer channels close`. The check does not count a gated case as coverage,
-  because a skipped case proves nothing.
+  because a skipped case proves nothing. The pool-migration cases also need
+  `CLI_E2E_LEGACY_ROOT`.
 - `out-of-harness`: the local harness cannot run the command by design, because
   it needs the network, an operating-system service manager or a release
-  artifact. The reason says where the command is covered instead.
+  artifact, or because it is a process entry point rather than a user command
+  (such as `service-run` or `--version`). The reason says where the command is
+  covered instead.
 
 ## Running it
 
@@ -182,30 +209,37 @@ wallets. They need no funded wallet, devnet or deployment.
 - Argument values that reach a comparison through another route are not
   followed: through a function parameter
   (`function pick(value) { return value === 'promote' }`), a property of an
-  object, or a closure over another variable. A new command held in a constant
-  that is later used as a lookup set (`const KNOWN = new Set(['promote'])` and
-  then `KNOWN.has(args[0])`) is reported only when its word is a command word.
-  Dispatch of a new command must go through a command table.
-- A word held outside `apps/node/src`, in `packages/`, is not followed, and
-  neither is a word reached through an identifier defined elsewhere.
+  object other than `argv`, a closure over another variable, or a list imported
+  from another file. Dispatch of a new command must go through a command table.
 - Dispatch by identifier keys (`{ status: handler }[name]`), by a computed or
   concatenated string, or by a template with substitutions is not followed. A
-  word returned from a function is not followed either.
-- Options of a test are followed only when they are an inline object or a
-  `const` of the same file. An imported or spread options object, or an options
-  argument passed through a function parameter, does not count. A test
-  registered through an alias of `test` is not recognized as a test, so a `skip`
-  inside its options object is seen only in the inline form.
-- Flags are not checked as command words. `--help` and `-h` are compared as
-  literals in `apps/node/src/cli.ts` and reviewed there. The root CLI cannot
-  import the buyer help flags from `packages/buyer` (only the buyer executables
-  may), so this duplicate predates the check. Removing it needs a shared home
-  for the help flags; that is a follow-up.
+  word returned from a function is not followed either, and neither is an
+  argument looked up in a map built elsewhere.
+- A command table the CLI dispatches on must be listed in `CLI_COMMAND_TABLES`;
+  the check cannot see a table that is not listed there.
+- A word held in `packages/`, or in a `*.test.ts` file of `apps/node/src`, is
+  not followed.
+- Test options are followed only in the forms described above. A mutation of an
+  options constant (`options.skip = true`), a test name declared twice in the
+  same file (shadowing), a `t.skip()` called inside a test body, and an alias of
+  `test` other than the forms above are not followed.
+- Argument tables are reviewed, not checked for dispatch: a value that is not a
+  command word but is dispatched through an identifier is not required to have a
+  test. A reviewer checks each argument table entry in the pull request.
+- Exception reasons are not verified against the files. The pending ratchet
+  catches only an ungated covering case; it does not check that the case named
+  in a reason exists.
+- Flags are not checked as command words. `--help` and `-h` are compared or held
+  as literals in `apps/node/src/cli.ts` and `apps/node/src/cli-rpc.ts`, and
+  reviewed there. The root CLI cannot import the buyer help flags from
+  `packages/buyer` (only the buyer executables may), so this duplicate predates
+  the check. Removing it needs a shared home for the help flags; that is a
+  follow-up.
 - `runsCommand` counts any call in a covering file whose argument array starts
   with the command's words, not only calls that run the CLI. A reviewer checks
   that the call runs the CLI.
-- The owner names in the manifest are checked to be exported constants of their
-  files; that they are the same objects the command tables import is by
+- The owner names in the manifest are checked to be top-level exported constants
+  of their files; that they are the same objects the command tables import is by
   convention, not checked at runtime.
 - `CLI_LITERAL_SITES`, `CLI_WORD_OWNERS` and the exceptions are reviewed in the
   pull request that changes them; the check does not know who approved them.

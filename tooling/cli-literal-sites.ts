@@ -1,0 +1,149 @@
+import { USE } from './cli-literal-scan';
+import type { CliLiteralSite } from './cli-literal-words';
+
+export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'close',
+    holder: 'BUYER_CHANNEL_CLOSE_DIAGNOSTICS',
+    count: 1,
+    reason:
+      'The operation label of the buyer channel close diagnostics: a log field, not the close command.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'seller',
+    holder: 'SERVICE',
+    count: 1,
+    reason:
+      'The first word of the seller service argv in SERVICE.start, which copies ENTRY_COMMANDS.SELLER because constants.ts cannot import entry.ts without a cycle.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'seller',
+    holder: 'LOG_ROLES',
+    count: 1,
+    reason:
+      'The seller role name in LOG_ROLES: a log filter, not the seller command.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'buyer',
+    holder: 'LOG_ROLES',
+    count: 1,
+    reason:
+      'The buyer role name in LOG_ROLES: a log filter, not the buyer command.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'start',
+    holder: 'SERVICE',
+    count: 1,
+    reason:
+      'The second word of the seller service argv in SERVICE.start, copied from ENTRY_COMMANDS.START for the same cycle reason.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'service-run',
+    holder: 'SERVICE',
+    count: 1,
+    reason:
+      'The Windows task argument for the supervisor in SERVICE.run, copied from ENTRY_COMMANDS.SERVICE_RUN for the same cycle reason.',
+  },
+  {
+    path: 'apps/node/src/constants.ts',
+    value: 'stop',
+    holder: 'SERVICE',
+    count: 1,
+    reason:
+      'The named-pipe request word of the Windows supervisor in SERVICE.stopRequest: a protocol word, not a command.',
+  },
+  {
+    path: 'apps/node/src/cli-next.ts',
+    value: 'off',
+    holder: 'LISTING',
+    count: 1,
+    reason:
+      'The LISTING state shown to the seller while publishing is off: a display value, not the off argument.',
+  },
+  {
+    path: 'apps/node/src/buyer-chat-cli.ts',
+    value: 'free',
+    holder: 'mode',
+    count: 1,
+    reason:
+      'The mode label in the buyer chat header (Mode: free): a display value, not the buyer free command.',
+  },
+  {
+    path: 'apps/node/src/cli.ts',
+    value: '--help',
+    holder: USE.COMPARISON,
+    count: 1,
+    reason:
+      'The root help flag, not a command word; packages/buyer owns the buyer help flags, and this executable cannot import them (boundary rule).',
+  },
+  {
+    path: 'apps/node/src/cli.ts',
+    value: '-h',
+    holder: USE.COMPARISON,
+    count: 1,
+    reason:
+      'The short root help flag, not a command word; packages/buyer owns the buyer help flags, and this executable cannot import them (boundary rule).',
+  },
+  {
+    path: 'apps/node/src/cli-rpc.ts',
+    value: '--help',
+    holder: USE.LOOKUP,
+    count: 1,
+    reason:
+      'The help flag of the RPC command, kept in a set of flags the RPC help check tests; a flag, not a command word.',
+  },
+  {
+    path: 'apps/node/src/cli-rpc.ts',
+    value: '-h',
+    holder: USE.LOOKUP,
+    count: 1,
+    reason:
+      'The short help flag of the RPC command, kept in the same set of flags; a flag, not a command word.',
+  },
+  {
+    path: 'apps/node/src/cli-self-update.ts',
+    value: 'seller',
+    holder: USE.ARGUMENT,
+    count: 1,
+    reason:
+      'The first word of the argv the updater passes to another process to restart the seller service: a command path handed to gyblos itself, not a dispatch table.',
+  },
+  {
+    path: 'apps/node/src/cli-self-update.ts',
+    value: 'service',
+    holder: USE.ARGUMENT,
+    count: 1,
+    reason:
+      'The second word of the same restart argv (seller service restart), passed to another process rather than dispatched here.',
+  },
+  {
+    path: 'apps/node/src/cli-self-update.ts',
+    value: 'install',
+    holder: USE.ARGUMENT,
+    count: 1,
+    reason:
+      'The npm subcommand that installs the released gyblos package (npm install -g), not the seller service install command.',
+  },
+  {
+    path: 'apps/node/src/cli-self-update.ts',
+    value: '--json',
+    holder: USE.ARGUMENT,
+    count: 1,
+    reason:
+      "npm's own --json flag for npm ls, passed to npm; it is not a gyblos argument value.",
+  },
+  {
+    path: 'apps/node/src/gist-tool.ts',
+    value: 'list',
+    holder: USE.ARGUMENT,
+    count: 1,
+    reason:
+      'The subcommand of the GitHub CLI (gh gist list) that gist-tool runs, not a gyblos command.',
+  },
+];

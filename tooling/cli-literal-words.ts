@@ -19,7 +19,7 @@ export interface CliArgumentTable extends CliTableOwner {
 export interface CliLiteralSite {
   readonly path: string;
   readonly value: string;
-  readonly holder?: string;
+  readonly holder: string;
   readonly count: number;
   readonly reason: string;
 }
@@ -30,6 +30,12 @@ const CODE_EXTENSION = /\.(?:[cm]?[jt]sx?)$/i;
 
 function reviewKey(path: string, value: string, holder: string): string {
   return `${path}\u0000${value}\u0000${holder}`;
+}
+
+function nestedValues(value: unknown): unknown[] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return [value];
+  return Object.values(value).flatMap((item: unknown) => nestedValues(item));
 }
 
 export function literalWordIssues(
@@ -53,7 +59,7 @@ export function literalWordIssues(
   }
   const sites = new Map<string, CliLiteralSite>();
   for (const site of reviewed) {
-    const key = reviewKey(site.path, site.value, site.holder ?? '');
+    const key = reviewKey(site.path, site.value, site.holder);
     if (sites.has(key)) {
       issues.push(
         `${site.path}: '${site.value}' is listed more than once; merge the entries into one with the total count`,
@@ -106,6 +112,7 @@ export function wordOwnerIssues(
         statement.modifiers?.some(
           (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
         ) === true &&
+        (statement.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
         statement.declarationList.declarations.some(
           (declaration) =>
             ts.isIdentifier(declaration.name) &&
@@ -131,7 +138,7 @@ export function argumentTableIssues(
             `${table.name}: an argument table needs a reason of at least ${MIN_REASON_CHARACTERS} characters that says why it is not a command`,
           ]
         : [];
-    const words = Object.values(table.values).flatMap((value) =>
+    const words = nestedValues(table.values).flatMap((value) =>
       typeof value === 'string' && commandWords.has(value)
         ? [
             `${table.name}: '${value}' is a command word; an argument table must not hold one, so a command cannot hide behind it`,

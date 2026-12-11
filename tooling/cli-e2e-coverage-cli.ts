@@ -10,10 +10,10 @@ import {
 import {
   CLI_ARGUMENT_TABLES,
   CLI_E2E_COVERAGE,
-  CLI_LITERAL_SITES,
   CLI_WORD_OWNERS,
   cliWords,
 } from './cli-e2e-coverage-manifest';
+import { CLI_LITERAL_SITES } from './cli-literal-sites';
 import {
   argumentTableIssues,
   cliOwnerSources,
