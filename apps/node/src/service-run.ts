@@ -146,9 +146,7 @@ async function retireOwnedPipe(
   }
 }
 
-export interface WindowsStopOptions {
-  trustUnlockedPipe?: boolean;
-}
+export type WindowsStopOptions = { trustUnlockedPipe?: boolean };
 
 export async function stopWindowsService(
   home: string,
