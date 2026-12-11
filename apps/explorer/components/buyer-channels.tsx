@@ -9,10 +9,10 @@ import { DISPLAY, PAGING } from '../lib/constants';
 import { getDiscovery } from '../lib/discovery-render';
 import type { ZoneFormat } from '../lib/format';
 import type { ExplorerQuery } from '../lib/paging';
-import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
+import { githubByNode, namesByNode } from '../lib/seller-identity';
 import { Chip, type ChipColor } from './board/chip';
+import { Seller } from './channel-txs';
 import { Pager } from './pager';
-import { SellerCell } from './seller-cell';
 import {
   Addr,
   EmptyRow,
@@ -44,44 +44,6 @@ const STATE_COLORS: Record<ChannelState, ChipColor> = {
   closed: 'neutral',
 };
 type Row = ReturnType<typeof channelRow>;
-type Discovery = Awaited<ReturnType<typeof getDiscovery>>;
-
-function Seller({
-  row,
-  discovery,
-  query,
-}: {
-  row: Row;
-  discovery: Discovery;
-  query: ExplorerQuery;
-}) {
-  if (discovery.error)
-    return (
-      <span className="block ps-9 text-muted">Seller lookup unavailable</span>
-    );
-  if (row.seller)
-    return (
-      <SellerCell
-        nodeId={row.seller.nodeId}
-        github={githubByNode(discovery.network).get(row.seller.nodeId) ?? null}
-        name={namesByNode(discovery.network).get(row.seller.nodeId)}
-        href={sellerHref(row.seller.nodeId, query)}
-      >
-        <Addr value={row.seller.owner} />
-      </SellerCell>
-    );
-  return (
-    <span className="block ps-9 text-muted" title={row.payTo ?? undefined}>
-      {row.payTo ? (
-        <>
-          Recipient <Addr value={row.payTo} />
-        </>
-      ) : (
-        '—'
-      )}
-    </span>
-  );
-}
 
 function ChannelLine({
   row,
@@ -150,6 +112,8 @@ export async function BuyerChannels({
   if (table.error)
     return <Unavailable title={TITLE} anchors={[PAGING.anchors.channels]} />;
   const owners = sellerOwners(discovery.sellers);
+  const accounts = githubByNode(discovery.network);
+  const names = namesByNode(discovery.network);
   return (
     <>
       <SectionTitle
@@ -175,7 +139,15 @@ export async function BuyerChannels({
               key={row.key}
               row={row}
               format={format}
-              seller={<Seller row={row} discovery={discovery} query={query} />}
+              seller={
+                <Seller
+                  row={row}
+                  lookup={discovery.error === null}
+                  accounts={accounts}
+                  names={names}
+                  query={query}
+                />
+              }
             />
           );
         })}
