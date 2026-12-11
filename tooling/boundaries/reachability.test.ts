@@ -20,7 +20,6 @@ void test('module roots follow the product, test, lab and tooling split', () => 
   assert.equal(rootOf('packages/node/test/a.test.ts'), 'tests');
   assert.equal(rootOf('lab/harness/src/a.ts'), 'lab');
   assert.equal(rootOf('tooling/check.ts'), 'tooling');
-  assert.equal(rootOf('scripts/release.sh.ts'), 'tooling');
   assert.equal(rootOf('README.md'), null);
 });
 

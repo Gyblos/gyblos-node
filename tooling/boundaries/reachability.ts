@@ -1,3 +1,8 @@
+import {
+  LAB_PATH as LAB_PATH_SOURCE,
+  PRODUCT_PATH as PRODUCT_PATH_SOURCE,
+} from './config';
+
 export const PRODUCT_ENTRYPOINTS = [
   'apps/node/src/bin.ts',
   'apps/buyer/src/desktop-worker.ts',
@@ -13,7 +18,7 @@ export const PRODUCT_ENTRYPOINTS = [
   'apps/receipt-collector/src/main.ts',
 ] as const;
 
-export const PRODUCT_ENTRYPOINT_DIRECTORIES = [
+const PRODUCT_ENTRYPOINT_DIRECTORIES = [
   'apps/desktop/scripts',
   'apps/discovery-index/scripts',
   'apps/docs/app',
@@ -45,9 +50,9 @@ export interface UnreachableModule {
   roots: ReachabilityConsumer[];
 }
 
-const PRODUCT_PATH = /^(?:apps|packages)\//;
-const LAB_PATH = /^lab\//;
-const TOOLING_PATH = /^(?:tooling|scripts)\//;
+const PRODUCT_PATH = new RegExp(PRODUCT_PATH_SOURCE);
+const LAB_PATH = new RegExp(LAB_PATH_SOURCE);
+const TOOLING_PATH = /^tooling\//;
 const TEST_PATH = /(?:^|\/)test\//;
 const TEST_FILE = /\.test\.tsx?$/;
 const CONFIG_ENTRY = /^apps\/[^/]+\/[^/]+\.config\.tsx?$/;
