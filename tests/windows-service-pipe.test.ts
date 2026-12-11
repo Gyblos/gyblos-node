@@ -74,6 +74,15 @@ function close(server: Server) {
   return new Promise<void>((resolve) => server.close(() => resolve()));
 }
 
+const pipeFile = (home: string) => join(home, HOME_FILES.servicePipe);
+const readPipeSecret = async (home: string) =>
+  (await readFile(pipeFile(home), 'utf8')).trim();
+const writePipe = (home: string, secret: string) =>
+  writeFile(pipeFile(home), `${secret}\n`, { mode: 0o600 });
+const newPipe = () =>
+  pipeName(randomBytes(SERVICE.pipeSecretBytes).toString('hex'));
+const missing = (path: string) => readFile(path, 'utf8').catch(() => undefined);
+
 void test(
   'the supervisor creates a fresh pipe secret on first start and rotates it on restart',
   { timeout: 30_000 },
@@ -93,17 +102,12 @@ void test(
       const secondPipe = await servicePipe(service.home);
       assert.ok(secondPipe);
       assert.notEqual(secondPipe, firstPipe);
-      const secret = (
-        await readFile(join(service.home, HOME_FILES.servicePipe), 'utf8')
-      ).trim();
+      const secret = await readPipeSecret(service.home);
       assert.equal(secondPipe, pipeName(secret));
       assert.equal(await requestStop(secondPipe), true);
       assert.equal(await second, 0);
       assert.equal(
-        await readFile(
-          join(service.home, HOME_FILES.servicePipe),
-          'utf8',
-        ).catch(() => undefined),
+        await readFile(pipeFile(service.home), 'utf8').catch(() => undefined),
         undefined,
       );
       const log = await readFile(join(service.home, 'service.log'), 'utf8');
@@ -119,13 +123,7 @@ void test(
     await withRoot(async (root) => {
       const service = await fixture(root);
       const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
-      await writeFile(
-        join(service.home, HOME_FILES.servicePipe),
-        `${secret}\n`,
-        {
-          mode: 0o600,
-        },
-      );
+      await writePipe(service.home, secret);
       const squatted = createServer();
       await listen(squatted, pipeName(secret));
       try {
@@ -194,10 +192,7 @@ void test(
           pipe: pipeName(secret),
         });
         assert.equal(code, 1);
-        assert.equal(
-          await readFile(service.record, 'utf8').catch(() => undefined),
-          undefined,
-        );
+        assert.equal(await missing(service.record), undefined);
         const log = await readFile(join(service.home, 'service.log'), 'utf8');
         assert.ok(log.includes('could not claim the service pipe'));
         assert.equal(log.includes('already running for this home'), false);
@@ -218,25 +213,46 @@ void test(
       await waitForStarts(service.record, 1);
       const pipe = await servicePipe(service.home);
       assert.ok(pipe);
-      const secret = (
-        await readFile(join(service.home, HOME_FILES.servicePipe), 'utf8')
-      ).trim();
+      const secret = await readPipeSecret(service.home);
       assert.equal(await requestStop(pipe), true);
       assert.equal(await running, 0);
       const squatted = createServer();
       await listen(squatted, pipe);
       try {
-        await writeFile(
-          join(service.home, HOME_FILES.servicePipe),
-          `${secret}\n`,
-          {
-            mode: 0o600,
-          },
-        );
+        await writePipe(service.home, secret);
         assert.equal(await windowsServiceRunning(service.home), false);
         assert.equal(await stopWindowsService(service.home), false);
       } finally {
         await close(squatted);
+      }
+    });
+  },
+);
+
+void test(
+  'a copied pipe publication is not trusted under a new supervisor generation',
+  { timeout: 30_000 },
+  async () => {
+    await withRoot(async (root) => {
+      const service = await fixture(root);
+      const copiedSecret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
+      const copied = createServer();
+      await listen(copied, pipeName(copiedSecret));
+      const running = serviceRun(service.args, { program: service.program });
+      let pipe: string | undefined;
+      try {
+        await waitForStarts(service.record, 1);
+        pipe = await servicePipe(service.home);
+        assert.ok(pipe);
+        await writePipe(service.home, copiedSecret);
+        assert.equal(await windowsServiceRunning(service.home), false);
+        assert.equal(await stopWindowsService(service.home), false);
+        assert.equal(await requestStop(pipe), true);
+        assert.equal(await running, 0);
+      } finally {
+        if (pipe) await requestStop(pipe).catch(() => false);
+        assert.equal(await running.catch(() => 1), 0);
+        await close(copied);
       }
     });
   },
@@ -250,11 +266,7 @@ void test(
       const service = await fixture(root);
       const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
       const pipe = pipeName(secret);
-      await writeFile(
-        join(service.home, HOME_FILES.servicePipe),
-        `${secret}\n`,
-        { mode: 0o600 },
-      );
+      await writePipe(service.home, secret);
       const legacy = createServer((socket) => {
         socket.setEncoding('utf8');
         socket.on('data', (chunk: string) => {
@@ -297,9 +309,7 @@ void test(
         JSON.stringify({ pid: dead, host: 'another-host' }),
         { mode: 0o600 },
       );
-      const pipe = pipeName(
-        randomBytes(SERVICE.pipeSecretBytes).toString('hex'),
-      );
+      const pipe = newPipe();
       const attempt = serviceRun(service.args, {
         program: service.program,
         pipe,
@@ -313,10 +323,7 @@ void test(
         await attempt;
       }
       assert.equal(outcome, 'exit:1');
-      assert.equal(
-        await readFile(service.record, 'utf8').catch(() => undefined),
-        undefined,
-      );
+      assert.equal(await missing(service.record), undefined);
       const log = await readFile(join(service.home, 'service.log'), 'utf8');
       assert.equal(log.includes('already running for this home'), false);
     });
@@ -367,9 +374,7 @@ void test(
       await writeFile(`${lock}${PROCESS_LOCK.guardSuffix}`, '', {
         mode: 0o600,
       });
-      const pipe = pipeName(
-        randomBytes(SERVICE.pipeSecretBytes).toString('hex'),
-      );
+      const pipe = newPipe();
       const attempt = serviceRun(service.args, {
         program: service.program,
         pipe,
@@ -383,10 +388,7 @@ void test(
         await attempt;
       }
       assert.equal(outcome, 'exit:1');
-      assert.equal(
-        await readFile(service.record, 'utf8').catch(() => undefined),
-        undefined,
-      );
+      assert.equal(await missing(service.record), undefined);
     });
   },
 );

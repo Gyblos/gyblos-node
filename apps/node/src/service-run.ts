@@ -1,7 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, openSync, writeSync } from 'node:fs';
-import { lstat, readFile, unlink } from 'node:fs/promises';
+import { unlink } from 'node:fs/promises';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,7 +11,6 @@ import { NODE_ENVIRONMENT } from '@gyblos/config';
 import { HOME_ENVIRONMENT, homeLayout } from '@gyblos/config/home';
 import { STOP_MESSAGE } from '@gyblos/runtime';
 import {
-  processLockHeld,
   tryAcquireProcessLock,
   type ProcessLock,
 } from '@gyblos/runtime/private-file';
@@ -22,9 +21,11 @@ import {
   newServicePipe,
   publishServicePipe,
   retireServicePipe,
+  trustedServicePipe,
   type ControlPipe,
+  type WindowsStopOptions,
 } from './service-pipe';
-import { pipeName, taskName } from './service-windows';
+import { taskName } from './service-windows';
 
 function connectPipe(pipe: string) {
   return new Promise<Socket>((done, fail) => {
@@ -94,27 +95,11 @@ export async function requestStop(
   });
 }
 
-const SECRET = new RegExp(`^[0-9a-f]{${SERVICE.pipeSecretBytes * 2}}$`);
 // Resending the stop reaches a daemon still starting, which listens only once it has started.
 const STOP_RESEND_MS = 2000;
 
-const serviceFiles = (home: string) =>
-  homeLayout({ [HOME_ENVIRONMENT.product]: home }).files;
-
-export async function servicePipe(home: string) {
-  const file = serviceFiles(home).servicePipe;
-  try {
-    const secret = (await readFile(file, 'utf8')).trim();
-    return SECRET.test(secret) ? pipeName(secret) : undefined;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
-}
-
-async function supervisorLockHeld(home: string) {
-  return processLockHeld(serviceFiles(home).serviceLock).catch(() => false);
-}
+export { servicePipe } from './service-pipe';
+export type { WindowsStopOptions } from './service-pipe';
 
 async function retireOwnedPipe(
   file: string | undefined,
@@ -128,35 +113,19 @@ async function retireOwnedPipe(
   }
 }
 
-async function serviceLockPresent(home: string) {
-  try {
-    await lstat(serviceFiles(home).serviceLock);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ENOENT';
-  }
-}
-
-export type WindowsStopOptions = { trustMissingLockPipe?: boolean };
-
 export async function stopWindowsService(
   home: string,
   options: WindowsStopOptions = {},
 ) {
-  if (!(await supervisorLockHeld(home))) {
-    if (!options.trustMissingLockPipe || (await serviceLockPresent(home)))
-      return false;
-  }
-  const pipe = await servicePipe(home);
+  const pipe = await trustedServicePipe(home, options);
   return pipe ? requestStop(pipe) : false;
 }
 
 // Whether a supervisor answers on this home's pipe.
 export async function windowsServiceRunning(home: string) {
-  if (!(await supervisorLockHeld(home))) return false;
-  const pipe = await servicePipe(home).catch(() => undefined);
-  if (!pipe) return false;
   try {
+    const pipe = await trustedServicePipe(home);
+    if (!pipe) return false;
     const socket = await connectControlPipe(pipe);
     socket.destroy();
     return true;
@@ -286,6 +255,24 @@ export interface ServiceRunOptions {
   pipe?: string;
 }
 
+function serviceLockOptions(secret: string | undefined) {
+  return secret === undefined ? {} : { tag: secret };
+}
+
+async function publishControlPipe(
+  control: ControlPipe,
+  file: string,
+  close: () => Promise<void>,
+) {
+  if (!control.secret) return;
+  try {
+    await publishServicePipe(file, control.secret);
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
 function stopServer(server: Server, supervisor: Supervisor) {
   const sockets = new Set<Socket>();
   server.on('connection', (socket) => {
@@ -330,13 +317,16 @@ export async function serviceRun(
   let lock: ProcessLock | undefined;
   let pipeFile: string | undefined;
   const retirePipe = () => retireOwnedPipe(pipeFile, note);
+  const control: ControlPipe = pipe ? { path: pipe } : newServicePipe();
   try {
-    lock = await tryAcquireProcessLock(layout.files.serviceLock);
+    lock = await tryAcquireProcessLock(
+      layout.files.serviceLock,
+      serviceLockOptions(control.secret),
+    );
     if (!lock) {
       note('already running for this home');
       return EXIT.ok;
     }
-    const control: ControlPipe = pipe ? { path: pipe } : newServicePipe();
     if (control.secret) {
       pipeFile = layout.files.servicePipe;
       await retireServicePipe(pipeFile);
@@ -359,14 +349,7 @@ export async function serviceRun(
       note('could not claim the service pipe');
       return EXIT.failure;
     }
-    if (control.secret) {
-      try {
-        await publishServicePipe(layout.files.servicePipe, control.secret);
-      } catch (error) {
-        await close();
-        throw error;
-      }
-    }
+    await publishControlPipe(control, layout.files.servicePipe, close);
     note('started');
     const code = await supervisor.run();
     note('stopped');

@@ -22,6 +22,7 @@ import {
   acquireProcessLock,
   ensurePrivateDirectory,
   PrivateFileError,
+  processLockLiveOwner,
   readPrivateFile,
   tryAcquireProcessLock,
   writePrivateFile,
@@ -123,6 +124,26 @@ void test('a held process lock refuses a second holder and is released only by i
     const again = await tryAcquireProcessLock(path);
     assert.ok(again);
     await again.release();
+  }));
+
+void test('a live process lock returns its owner tag', () =>
+  withRoot(async (root) => {
+    await ensurePrivateDirectory(root);
+    const path = join(root, 'ledger.lock');
+    const lock = await acquireProcessLock(path, { tag: 'current' });
+    assert.deepEqual(await processLockLiveOwner(path), {
+      pid: process.pid,
+      host: hostname(),
+      tag: 'current',
+    });
+    await lock.release();
+    assert.equal(await processLockLiveOwner(path), undefined);
+    await writeFile(
+      path,
+      JSON.stringify({ pid: process.pid, host: hostname(), tag: 1 }),
+      { mode: 0o600 },
+    );
+    await assert.rejects(tryAcquireProcessLock(path), refused);
   }));
 
 void test('a foreign-host lock is unjudgeable, not a live owner', () =>
