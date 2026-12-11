@@ -1,6 +1,6 @@
 // Desktop agents use exactly the shared generator and writer for the connected buyer's real model list.
 import assert from 'node:assert/strict';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
@@ -187,9 +187,11 @@ void test('connecting a tool with another key replaces its key file', async (t) 
   );
   assert.equal(result.error, null);
   assert.deepEqual((await readdir(paths.directory)).sort(), [
+    `${f.id}.key`,
+    `${other}.key`,
     `opencode-${other}.key`,
     `pi-${f.id}.key`,
-  ]);
+  ].sort());
   assert.ok(
     (await readFile(result.setup!.path, 'utf8')).includes(
       written(AGENT_TOOLS.OPENCODE, paths.key(AGENT_TOOLS.OPENCODE, other)),
@@ -207,15 +209,90 @@ void test('revoking a key removes every key file that holds it', async (t) => {
   await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI, other);
   const revoked = await f.run(USDC_API_ACTION.REVOKE);
   assert.equal(revoked.error, null);
-  assert.deepEqual(await readdir(paths.directory), [`pi-${other}.key`]);
+  assert.deepEqual(
+    (await readdir(paths.directory)).sort(),
+    [`${other}.key`, `pi-${other}.key`].sort(),
+  );
 });
 
-void test('after a restart a key connects again from its key file, and a key without one is refused', async (t) => {
+void test('creating a key writes its private key file at once, owner-only, holding only the secret', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  const keyFile = paths.stored(f.id);
+  assert.equal(await readFile(keyFile, 'utf8'), await secretOf(f));
+  if (POSIX) {
+    assert.equal((await stat(keyFile)).mode & 0o777, 0o600);
+    assert.equal((await stat(paths.directory)).mode & 0o777, 0o700);
+  } else
+    assert.equal(
+      await paymentPathsArePrivate([paths.directory, keyFile]),
+      true,
+    );
+  assert.deepEqual(await readdir(paths.directory), [`${f.id}.key`]);
+});
+
+void test('revoking a key deletes the key file written when it was created', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const keyFile = desktopAgentPaths(f.files.profile).stored(f.id);
+  await stat(keyFile);
+  const revoked = await f.run(USDC_API_ACTION.REVOKE);
+  assert.equal(revoked.error, null);
+  await assert.rejects(stat(keyFile));
+});
+
+void test('a key whose file cannot be saved at creation stays connectable, reports it once and never leaks the secret', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  const output: string[] = [];
+  for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const)
+    t.mock.method(console, name, (...args: unknown[]) => {
+      output.push(args.map(String).join(' '));
+    });
+  await mkdir(dirname(paths.directory), { recursive: true });
+  await rm(paths.directory, { recursive: true, force: true });
+  await writeFile(paths.directory, 'not a folder');
+  const created = await f.host.run(f.event, [
+    {
+      action: USDC_API_ACTION.CREATE,
+      policyId: f.client.policy()?.policyId,
+      name: 'Blocked key',
+      limitAtomic: '0',
+    },
+  ]);
+  const id = created.snapshot?.keys.find((key) => key.id !== f.id)?.id;
+  assert.ok(id);
+  assert.equal(created.error, USDC_AGENT_ERRORS.KEY_FILE);
+  assert.equal(created.copyable.includes(id), true);
+  await f.run(USDC_API_ACTION.COPY_KEY, undefined, id);
+  const secret = f.copied.at(-1) ?? '';
+  assert.match(secret, /^gyb_[A-Za-z0-9_-]{43}$/);
+  assert.equal(JSON.stringify(created).includes(secret), false);
+  assert.equal(output.join('\n').includes(secret), false);
+  const blocked = await f.host.run(f.event, [
+    { action: USDC_API_ACTION.STATUS },
+  ]);
+  assert.equal(blocked.error, null);
+  await rm(paths.directory);
+  const saved = await f.host.run(f.event, [{ action: USDC_API_ACTION.STATUS }]);
+  assert.equal(saved.error, null);
+  assert.equal(await readFile(paths.stored(id), 'utf8'), secret);
+  const connected = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.PI,
+    id,
+  );
+  assert.equal(connected.error, null);
+  assert.equal(output.join('\n').includes(secret), false);
+});
+
+void test('a key created in the app connects after a restart from its own key file, and a key whose file is gone is refused', async (t) => {
   const f = await desktopAgentFixture();
   t.after(() => f.close());
   const secret = await secretOf(f);
-  const other = await createKey(f, 'Unsaved key');
-  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
+  const other = await createKey(f, 'Saved key');
   const restarted = f.restart();
   t.after(() => restarted.close());
   const again = await f.run(
@@ -226,13 +303,14 @@ void test('after a restart a key connects again from its key file, and a key wit
   );
   assert.equal(again.error, null);
   assert.equal(await readFile(again.setup!.keyFile, 'utf8'), secret);
+  await rm(desktopAgentPaths(f.files.profile).stored(other));
   const refused = await f.run(
     USDC_API_ACTION.WRITE_AGENT,
     AGENT_TOOLS.OPENCODE,
     other,
     restarted,
   );
-  assert.equal(refused.error, USDC_AGENT_ERRORS.KEY_UNAVAILABLE);
+  assert.equal(refused.error, USDC_AGENT_ERRORS.KEY_MISSING);
   assert.equal(refused.setup, undefined);
   await assert.rejects(
     stat(desktopAgentPaths(f.files.profile).key(AGENT_TOOLS.OPENCODE, other)),
@@ -249,7 +327,7 @@ void test('a refused settings file leaves no new key file behind', async (t) => 
   assert.equal(result.error, USDC_AGENT_ERRORS.FILE);
   assert.deepEqual(
     await readdir(desktopAgentPaths(f.files.profile).directory),
-    [],
+    [`${f.id}.key`],
   );
 });
 
