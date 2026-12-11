@@ -1,8 +1,6 @@
 import { Coins, GearSix } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-
 import { PREVIEW_CHANNEL_STATE, PREVIEW_EXHAUSTED, PREVIEW_POOL } from '../../../../lab/tools/desktop-preview/constants';
 import { ActionButton } from './ActionButton';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
@@ -14,6 +12,7 @@ import {
   FUNDS_HOST,
   Notice,
   openPreviewFunds,
+  PREVIEW_CLAIM_MINUTES,
   PREVIEW_COPY,
   PREVIEW_EXHAUSTED_OPTIONS,
   previewChannelEnds,
@@ -33,7 +32,6 @@ import { ScrollTable } from './ScrollTable';
 import { Button } from './UI';
 
 const HEADINGS = ['Seller', 'Used / deposit', 'Ends', 'State'] as const;
-const RETURN_MINUTES = BATCH_SESSION_DEFAULTS.withdrawDelaySeconds / 60;
 const closable = ({ state }: PreviewChannel) =>
   state === PREVIEW_CHANNEL_STATE.OPEN || state === PREVIEW_CHANNEL_STATE.EXPIRING;
 const needsAction = (item: PreviewChannel) => closable(item) || item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL;
@@ -99,7 +97,7 @@ function closeChannel(channel: PreviewChannel) {
   setPreviewChannelState(channel.id, PREVIEW_CHANNEL_STATE.CLOSING);
   window.setTimeout(() => {
     setPreviewChannelState(channel.id, noAnswer ? PREVIEW_CHANNEL_STATE.NO_ANSWER : PREVIEW_CHANNEL_STATE.CLOSED);
-    showPreviewToast(noAnswer ? PREVIEW_COPY.closeNoAnswer(returns, RETURN_MINUTES) : PREVIEW_COPY.closeDone(returns));
+    showPreviewToast(noAnswer ? PREVIEW_COPY.closeNoAnswer(PREVIEW_CLAIM_MINUTES) : PREVIEW_COPY.closeDone(returns));
   }, PREVIEW_POOL.CLOSE_MS);
 }
 
@@ -111,8 +109,10 @@ function CloseDialog({ channel, close }: { channel: PreviewChannel; close(): voi
         <Pair label="Spent so far" value={previewUsdcDigits(channel.usedAtomic) + ' USDC'} />
         <Pair label="Comes back to your wallet" value={previewUsdcDigits(channel.depositAtomic - channel.usedAtomic) + ' USDC'} />
       </Facts>
-      <p className="ui-help-text">{PREVIEW_COPY.closeSettle(RETURN_MINUTES)}</p>
-      <p className="ui-help-text">{PREVIEW_COPY.closeNext}</p>
+      <p className="ui-help-text">
+        {PREVIEW_COPY.closeExplain(PREVIEW_CLAIM_MINUTES)}{' '}
+        <a className="ui-receipt-link" href={PREVIEW_POOL.CLOSE_DOCS_URL} target="_blank" rel="noreferrer">Learn more</a>
+      </p>
       <div className="preview-dirty-actions">
         <Button onClick={close}>Cancel</Button>
         <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { close(); closeChannel(channel); }}>Close channel</Button>

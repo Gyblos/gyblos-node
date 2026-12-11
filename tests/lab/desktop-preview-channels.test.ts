@@ -89,13 +89,17 @@ void test('closing a channel asks first, then shows closing, returned and no-ans
   assert.match(dialog, /0\.75 USDC/);
   assert.match(
     dialog,
-    /The seller is asked to settle now\. If it doesn't answer, the deposit comes back through the automatic return in about 15 minutes\./,
+    /The seller is asked to settle now and your refund arrives right away\. If the seller doesn't answer, your wallet closes the channel on chain: the seller has 15 minutes to claim what you already spent, then the rest comes back to your wallet\. This needs a small SOL network fee\./,
   );
   assert.match(dialog, />Close channel</);
+  assert.match(
+    dialog,
+    /<a class="ui-receipt-link" href="https:\/\/docs\.gyblos\.com\/en\/buyers\/payment-channel-settings#close-a-channel" target="_blank" rel="noreferrer">Learn more<\/a>/,
+  );
   const states = await channels({ [PREVIEW_POOL.QUERY]: PREVIEW_POOL.CLOSING });
   assert.match(states, /Closing…/);
   assert.match(states, /Returned 0\.88 USDC/);
-  assert.match(states, /No answer · returning 0\.75 USDC/);
+  assert.match(states, /No answer · 0\.75 USDC back in about 15 min/);
   assert.equal(states.match(/>Close</g)?.length, 1);
 });
 
@@ -138,8 +142,8 @@ void test('a confirmed close settles and returns the rest, or falls back to the 
   assert.deepEqual(
     await closeFlow(
       { [PREVIEW_POOL.CLOSE_QUERY]: PREVIEW_POOL.CLOSE_NO_ANSWER },
-      'No answer · returning 0.75 USDC',
-      "The seller didn't answer · 0.75 USDC comes back through the automatic return in about 15 minutes",
+      'No answer · 0.75 USDC back in about 15 min',
+      "The seller didn't answer · the rest of your deposit comes back in about 15 minutes",
     ),
     { passed: 'yes', error: undefined },
   );

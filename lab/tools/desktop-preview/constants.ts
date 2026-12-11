@@ -121,6 +121,8 @@ export const PREVIEW_POOL = {
   CLOSE_QUERY: 'close',
   CLOSE_NO_ANSWER: 'no-answer',
   CLOSE_MS: 1500,
+  CLOSE_DOCS_URL:
+    'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel',
 } as const;
 export const PREVIEW_CHANNEL_STATE = {
   OPENING: 'opening',

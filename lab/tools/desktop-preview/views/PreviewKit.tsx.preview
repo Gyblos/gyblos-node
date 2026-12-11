@@ -4,6 +4,7 @@ export { Notice };
 import { ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
@@ -520,10 +521,9 @@ export const PREVIEW_COPY = {
   channelsStop: 'Stop is on: no new channels open. Requests use only the open channels below.',
   channelsNeedSol: 'A channel needs a little SOL for the network fee to return its deposit.',
   closeTitle: 'Close this channel?',
-  closeSettle: (minutes: number) => "The seller is asked to settle now. If it doesn't answer, the deposit comes back through the automatic return in about " + minutes + ' minutes.',
-  closeNext: 'Your next request to this seller opens a new channel.',
+  closeExplain: (minutes: number) => "The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has " + minutes + ' minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.',
   closeDone: (amount: string) => 'Channel closed · ' + amount + ' USDC back to your wallet',
-  closeNoAnswer: (amount: string, minutes: number) => "The seller didn't answer · " + amount + ' USDC comes back through the automatic return in about ' + minutes + ' minutes',
+  closeNoAnswer: (minutes: number) => "The seller didn't answer · the rest of your deposit comes back in about " + minutes + ' minutes',
 } as const;
 declare global {
   interface Window {
@@ -794,6 +794,7 @@ export function PreviewApplicationsPrompt() {
     </MotionPresence>
   );
 }
+export const PREVIEW_CLAIM_MINUTES = BATCH_SESSION_DEFAULTS.withdrawDelaySeconds / 60;
 export type PreviewChannel = { id: string; seller: string; model: string; depositAtomic: bigint; usedAtomic: bigint; endsInMinutes: number; state: PreviewChannelState };
 const previewChannel = (id: string, seller: string, model: string, usedAtomic: bigint, endsInMinutes: number, state: PreviewChannelState): PreviewChannel =>
   ({ id, seller, model, depositAtomic: 1_000_000n, usedAtomic, endsInMinutes, state });
@@ -861,7 +862,7 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
     [PREVIEW_CHANNEL_STATE.UNCERTAIN]: { tone: TONE.WARNING, text: 'Checking last payment' },
     [PREVIEW_CHANNEL_STATE.NEEDS_SOL]: { tone: TONE.WARNING, text: 'Needs SOL to return ' + returns },
     [PREVIEW_CHANNEL_STATE.CLOSING]: { tone: TONE.INFO, text: 'Closing…' },
-    [PREVIEW_CHANNEL_STATE.NO_ANSWER]: { tone: TONE.INFO, text: 'No answer · returning ' + returns },
+    [PREVIEW_CHANNEL_STATE.NO_ANSWER]: { tone: TONE.INFO, text: 'No answer · ' + returns + ' back in about ' + PREVIEW_CLAIM_MINUTES + ' min' },
   }[channel.state];
   return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED}>{tag.text}</Tag>;
 }
