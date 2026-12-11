@@ -9,6 +9,7 @@ import type {
   BuyerApiKeys,
   ConfirmKeyCharge,
 } from '@gyblos/node/buyer-api-keys';
+import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
@@ -69,6 +70,10 @@ export type BuyerExecutionFactory = (context: {
   preparePaidChat?: () => Promise<void>;
   inspectChannel?: import('./channel-eligibility-http').InspectBuyerChannel;
   reconcilePool?: () => Promise<void>;
+  closeChannel?(
+    nodeId: string,
+    signal: AbortSignal,
+  ): Promise<BuyerChannelClose>;
   token?: string;
   apiKeys?: BuyerApiKeys;
   confirmKeyCharge?: ConfirmKeyCharge;
@@ -245,6 +250,7 @@ function buyerHost(
     url: host.url,
     pauseWhenIdle: host.pauseWhenIdle,
     chat: execution?.chat(host.url) ?? freeChat(request, host.url),
+    closeChannel: execution?.closeChannel,
     receipts: receipts.health,
     telemetry: telemetry.health,
     close: () =>

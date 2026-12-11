@@ -14,6 +14,7 @@ import {
   PREVIEW_EXHAUSTED_STATE,
   PREVIEW_FAILURE,
   PREVIEW_FUNDING,
+  PREVIEW_POOL,
   PREVIEW_QUERY,
   PREVIEW_REFRESH,
   PREVIEW_SHORT_WALLET,
@@ -44,6 +45,15 @@ export function previewContinueAtomic(query: URLSearchParams) {
   } catch {
     return String(PREVIEW_CONTINUE.DEFAULT_ATOMIC);
   }
+}
+
+export function previewMaxChannels(query: URLSearchParams) {
+  const count = Number(query.get(PREVIEW_POOL.MAX_QUERY));
+  return Number.isInteger(count) &&
+    count >= 1 &&
+    count <= PREVIEW_POOL.MAX_LIMIT
+    ? count
+    : PREVIEW_POOL.MAX_DEFAULT;
 }
 
 export function previewExhaustedFixture(

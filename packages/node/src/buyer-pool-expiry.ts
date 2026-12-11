@@ -39,6 +39,9 @@ interface ExpiryFailure {
   code: ExpiryCatalog['codes'][keyof ExpiryCatalog['codes']];
 }
 
+const closeRequested = (entry: BatchPoolEntry) =>
+  entry.stored?.snapshot.state === SESSION_STATES.CLOSING;
+
 function expiredOpen(entry: BatchPoolEntry, now: number) {
   const stored = entry.stored;
   return (
@@ -51,7 +54,7 @@ function expiredOpen(entry: BatchPoolEntry, now: number) {
     stored.snapshot.channelId !== '' &&
     entry.requestId === null &&
     !entry.uncertain &&
-    now >= entry.terms.expiresAt
+    (closeRequested(entry) || now >= entry.terms.expiresAt)
   );
 }
 
@@ -84,8 +87,10 @@ async function returnOne(
     }
     if (
       !ports.options.withdrawExpired ||
-      ports.options.now() <
-        current.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs
+      (!closeRequested(current) &&
+        ports.options.now() <
+          current.terms.expiresAt +
+            BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     )
       return;
     failure = { phase: phases.WITHDRAW, code: codes.WITHDRAW_FAILED };

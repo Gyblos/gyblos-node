@@ -337,8 +337,13 @@ export function createUsdcApiHandlers(
   client: Client,
   owner: Owner,
   copy: (value: string, secret: boolean) => void,
-  files?: AgentSetupFiles,
-  sink?: DiagnosticSink,
+  files?: AgentSetupFiles & { sink?: DiagnosticSink },
 ) {
-  return new UsdcApiHost(client, owner, copy, files, usdcApiFailure(sink));
+  return new UsdcApiHost(
+    client,
+    owner,
+    copy,
+    files,
+    usdcApiFailure(files?.sink),
+  );
 }

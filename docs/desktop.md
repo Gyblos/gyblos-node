@@ -22,7 +22,7 @@ until then they are unsigned.
 | Plugins  | Web tools; unavailable services show as unavailable                                              |
 | API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
 | Usage    | Chat and agent usage history; pick 24h, 7d, 30d or All                                           |
-| Billing  | Overview and wallet access, payment history and spending limits                                  |
+| Billing  | Overview and wallet access, payment channels, payment history and spending limits                |
 | Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 
 The status bar shows **Update to** when the latest GitHub release is newer than
@@ -36,6 +36,40 @@ folder must be writable by the account; otherwise the window explains the manual
 step. Other platforms open the release page until their in-app install lands
 ([Network contact](#network-contact)); see
 [ADR 0008](adr/0008-desktop-in-app-updates.md).
+
+The status bar's GitHub icon, **Report a bug on GitHub**, asks the main process
+through `desktop:report-bug` to open the repository's bug form with
+`template=bug_report.yml` and `revision=Gyblos desktop <version>`. The renderer
+never passes a URL: main builds it from `app.getVersion()`. Explorer and docs
+links in the app go through `desktop:open-link` the same way, with a link kind
+and a validated seller node id or wallet address (`links/handlers.ts`).
+
+**Billing → Channels** lists the buyer's pool from `desktop:channels-list`
+(`channels-model.ts`), polling every 10 seconds; returned channels hide 24 hours
+after their recorded close time. The model column shows the models the buyer's
+paid requests used on that channel, most recent first, with **+N** for more and
+every name on hover, or "—". The buyer records them after each paid pool request
+in `channel-usage-v1.json` beside the channel's journal under
+`batch-channels/<nodeId>` (`@gyblos/node/buyer-channel-usage`), never in the
+payment journal or catalog; the file holds the channel id, at most 8 distinct
+model ids and `closedAt`, the time a channel listing first saw the channel
+closed, and starts over for a new channel. A returning channel shows **Needs
+SOL** when the wallet holds less than the signature fees the return still needs:
+two, or one once the wallet withdraw was requested (the recovery intent's
+`requested` flag); the buyer itself only records a withdraw failure as a
+diagnostic, so this state is derived from the wallet's SOL. **Close** sends
+`desktop:channels-close` with the seller node id: main asks the running buyer
+utility process to close the channel (`close-channel`) and waits up to the
+buyer's close window plus one operation (`CHANNEL_CLOSE_LIMITS.replyMs`, derived
+from `BATCH_SESSION_DEFAULTS`). When the seller doesn't answer it starts the
+same on-chain withdraw as recovery, also for a no-settlement reply that arrives
+after main stopped waiting, and only for the listed channel id. A close in
+progress counts as busy, so a settings or payer change waits for it. A refused
+close names its reason: a request in flight, an uncertain payment, a channel
+still opening, no open channel, or a stopped buyer. **Try again** on a Needs SOL
+row sends `desktop:channels-retry`, which runs that withdraw now unless the
+recovery intent is waiting for its ready time; it keeps the intent's signature
+and request. Explorer links open the Explorer's default network.
 
 ## Run locally
 
@@ -188,15 +222,17 @@ channel limit rather than a wallet shortfall.
 The same section holds **When a channel runs out**, one choice of **Continue
 with the same seller** (default, with a **Continue limit** of 5 USDC that must
 cover one deposit and counts only live channels), **Ask me** or **Stop: only use
-my current channel** (needs an open channel). The buyer utility process writes
-it with `set-when-exhausted` and the app reads it back with `channel-settings`
-after each managed connect; **Billing → Limits** shows it read-only. In Chat, an
-answer that continued on a new channel shows the deposit and the seller label. A
-never-sent refusal follows the current choice: Stop offers **Change setting**;
-Ask me offers **Open a channel**, whose dialog resends the question with a
-one-time replacement confirmation for the seller of the stored channel; the
-continue limit offers **Raise limit** or **Ask me**. These turns have no
-response details.
+my open channels** (needs an open channel). The buyer utility process writes it
+with `set-when-exhausted` and the app reads it back with `channel-settings`
+after each managed connect; **Billing → Limits** shows it read-only. Below it,
+**Most channels open at once** (1 to 16, default 5) is written with
+`set-max-channels` into `max_channels` and restarts the idle buyer the same way.
+In Chat, an answer that continued on a new channel shows the deposit and the
+seller label. A never-sent refusal follows the current choice: Stop offers
+**Change setting**; Ask me offers **Open a channel**, whose dialog resends the
+question with a one-time replacement confirmation for the seller of the stored
+channel; the continue limit offers **Raise limit** or **Ask me**. These turns
+have no response details.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
@@ -330,6 +366,10 @@ The renderer has no network access. The host process makes these contacts:
 | Metrics collector                                                                        | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does      | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
 | Solana devnet RPC                                                                        | On Testnet: the buyer's payment and identity checks                                                          |                                                                        |
 | Solana mainnet RPC (`MAINNET_RPC_URL`)                                                   | On Mainnet: the buyer's payment and identity checks                                                          |                                                                        |
+| Gyblos Explorer seller page (`explorer.gyblos.com/sellers/<node id>`)                    | Only when you open a seller from **Billing → Channels**                                                      |                                                                        |
+| Gyblos Explorer address page (`explorer.gyblos.com/addresses/<wallet>`)                  | Only when you choose **See all channels in the Explorer**; the URL carries the wallet's public address       |                                                                        |
+| Gyblos docs (`docs.gyblos.com`)                                                          | Only when you open a **Learn more** link                                                                     |                                                                        |
+| GitHub issues (`github.com/Gyblos/gyblos-node/issues/new`)                               | Only when you choose **Report a bug on GitHub**; the URL carries the app version                             |                                                                        |
 | Solana explorer (`explorer.solana.com`)                                                  | Only when you open a payment reference; Testnet links add `?cluster=devnet`                                  |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector

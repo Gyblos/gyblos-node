@@ -14,7 +14,7 @@ import { dirname, join, relative, sep } from 'node:path';
 const CANONICAL_SKILLS_ROOT = ['.agents', 'skills'] as const;
 const CLAUDE_SKILLS_ROOT = ['.claude', 'skills'] as const;
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
+const MIRROR_FIX = 'Run pnpm skills:materialize:replace.';
 export interface SkillLayoutIssue {
   path: string;
   message: string;
@@ -249,7 +249,7 @@ async function checkSkill(
     if (!isMissing(error)) throw error;
     return {
       path: pathLabel(root, distribution),
-      message: 'Claude skill mirror is missing.',
+      message: `Claude skill mirror is missing. ${MIRROR_FIX}`,
     };
   }
 
@@ -259,7 +259,7 @@ async function checkSkill(
     if (actualTarget !== expectedTarget)
       return {
         path: pathLabel(root, distribution),
-        message: `Symlink target must be ${expectedTarget}.`,
+        message: `Symlink target must be ${expectedTarget}. ${MIRROR_FIX}`,
       };
     return undefined;
   }
@@ -277,7 +277,7 @@ async function checkSkill(
   if (difference)
     return {
       path: pathLabel(root, distribution),
-      message: `Materialized skill differs: ${difference}.`,
+      message: `Materialized skill differs: ${difference}. ${MIRROR_FIX}`,
     };
   return undefined;
 }
@@ -302,7 +302,7 @@ export async function checkSkillLayout(
     if (!canonicalSet.has(name))
       issues.push({
         path: pathLabel(root, distributionSkill(root, name)),
-        message: 'Claude skill mirror has no canonical skill.',
+        message: `Claude skill mirror has no canonical skill. ${MIRROR_FIX}`,
       });
   }
   for (const name of canonical.names) {

@@ -35,6 +35,10 @@ export const STOP_MESSAGE = 'gyblos:stop';
 // The channel never keeps the process alive: the daemon's own work does.
 function onStopMessage(handler: () => void) {
   if (!process.send) return () => {};
+  if (!process.connected) {
+    handler();
+    return () => {};
+  }
   const listener = (message: unknown) => {
     if (message === STOP_MESSAGE) handler();
   };

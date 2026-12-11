@@ -1,7 +1,6 @@
 // Browser-only example data for the unchanged desktop renderer. No network, keys or filesystem APIs.
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
-import { modelArtwork } from '@gyblos/desktop/announced-models';
 import { apiExample } from '@gyblos/desktop/api-example';
 import {
   projectChatArchive,
@@ -67,7 +66,6 @@ export function createPreviewHost(search: string) {
   const chatModel = {
     id: model,
     name: model,
-    image: modelArtwork(model),
     free: true,
   };
   const payer = '11111111111111111111111111111111';

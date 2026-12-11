@@ -137,7 +137,6 @@ void test('desktop controller retains stopped partials and rejects late or cross
   const model = {
     id: 'synthetic',
     name: 'Synthetic',
-    image: { src: 'synthetic.svg' },
     free: true,
   };
   chat.startPayment('Synthetic question', model, 'turn-one');
@@ -161,7 +160,6 @@ void test('desktop pending partial survives archive restoration without resuming
   const model = {
     id: 'synthetic',
     name: 'Synthetic',
-    image: { src: 'synthetic.svg' },
     free: true,
   };
   chat.startPayment('Synthetic question', model, 'archive-one');
@@ -211,7 +209,6 @@ void test('live activity follows the first nonempty delta and terminal for its o
   const model = {
     id: 'local',
     name: 'Local',
-    image: { src: 'local.svg' },
     free: true,
   };
   const answer = () => chat.getSnapshot().sessions[0]?.messages.at(-1);

@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { networkModelGroups } from './announced-models';
+import { chatModelFamily } from './model-mark';
 import { priceRange } from './model-price';
 import type { ModelOption } from './model-types';
-import { ModelImage } from './ModelImage';
+import { ModelMark } from './ModelMark';
 import { ModelMenuBadges, ModelMenuTrail } from './ModelMenuBadges';
 import { SellerChoices } from './SellerChoices';
 import { SellerStrategies } from './SellerStrategies';
@@ -46,7 +47,7 @@ export function NetworkSellerMenu(props: SellerProps) {
         }}
         aria-haspopup={offers.length > 1 ? 'menu' : undefined}
         aria-expanded={offers.length > 1 ? expanded === name : undefined}
-        leading={<ModelImage artwork={offers[0]!.image} name={name} />}
+        leading={<ModelMark family={chatModelFamily(offers[0]!)} name={name} />}
         trailing={
           <ModelMenuTrail
             selected={

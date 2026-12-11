@@ -15,8 +15,10 @@ import { desktopX402Paths } from '@gyblos/config/home-desktop';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
-import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
-import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+import {
+  BUYER_SIDECAR,
+  type ChannelCloseReply,
+} from '@gyblos/protocol/buyer-api';
 import {
   acquireProcessLock,
   readPrivateFile,
@@ -25,6 +27,8 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { desktopPowerShell } from './agent-setup-host';
+import { closeThroughBuyer } from './channels/close';
+import { CHANNEL_CLOSE_LIMITS } from './channels/constants';
 import { registerFunding } from './funding/host';
 import { payerSync } from './payer-sync';
 import { DESKTOP_RECOVERY } from './recovery/constants';
@@ -135,6 +139,11 @@ function managedBuyer(
           'Could not save the payment channel setting.',
         ),
       readChannelSettings: () => read([BUYER_SIDECAR.CHANNEL_SETTINGS]),
+      setMaxChannels: (count) =>
+        write(
+          [BUYER_SIDECAR.SET_MAX_CHANNELS, String(count)],
+          'Could not save the most channels open at once.',
+        ),
       ...channelTermsWriter(write),
       setPayer: (address) =>
         write(
@@ -152,6 +161,7 @@ function managedBuyer(
     managed,
     fork,
     post: (message: unknown) => service.post(message),
+    listen: (callback: (message: unknown) => void) => service.listen(callback),
   };
 }
 function recoveredStep(message: unknown, channelId: string) {
@@ -282,6 +292,18 @@ function ownedBudget(profile: string) {
     release: async () => (await ownership?.catch(() => null))?.release(),
   };
 }
+function channelCloser(
+  post: (message: unknown) => boolean,
+  listen: (callback: (message: unknown) => void) => (() => void) | null,
+) {
+  return (nodeId: string, late: (reply: ChannelCloseReply) => void) =>
+    closeThroughBuyer(
+      { post, listen },
+      nodeId,
+      CHANNEL_CLOSE_LIMITS.replyMs,
+      late,
+    );
+}
 function paidCopy(client: X402Client, wallet: PayingWallet) {
   return (value: string) => {
     if (value === client.policy()?.payer && !wallet.fundable(value))
@@ -298,12 +320,12 @@ export function registerDesktopX402(
   >,
   wallet: PayingWallet,
   network: SolanaNetwork,
-  sink: DiagnosticSink | undefined,
+  sink: import('@gyblos/runtime/diagnostics').DiagnosticSink | undefined,
 ) {
   const { budget, release } = ownedBudget(profile);
   const client = new X402Client(budget, fetch, network);
   let connected = () => {};
-  const { environment, managed, fork, post } = managedBuyer(
+  const { environment, managed, fork, post, listen } = managedBuyer(
     profile,
     directory,
     client,
@@ -346,18 +368,13 @@ export function registerDesktopX402(
       ),
     resolveOffer.current,
   );
-  const apiKeys = createUsdcApiHandlers(
-    client,
-    owner,
-    writeClipboardText,
-    {
-      home: homedir(),
-      environment,
-      profile: app.getPath('userData'),
-      powershell: desktopPowerShell(process.env),
-    },
+  const apiKeys = createUsdcApiHandlers(client, owner, writeClipboardText, {
+    home: homedir(),
+    environment,
+    profile: app.getPath('userData'),
+    powershell: desktopPowerShell(process.env),
     sink,
-  );
+  });
   ipcMain.handle(USDC_API.CHANNEL, (event, ...args: unknown[]) =>
     apiKeys.run(event, args),
   );
@@ -367,6 +384,7 @@ export function registerDesktopX402(
   return {
     policy: () => client.policy(),
     recover: recoveryStep(wallet, managed, fork),
+    closeChannel: channelCloser(post, listen),
     retire: () => managed.retire(),
     async close() {
       unsubscribe();

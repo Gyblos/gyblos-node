@@ -18,11 +18,11 @@ import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import { registerAppHostServices } from './app-host';
 import { registerNetworkCatalog } from './catalog/host';
 import { registerChatArchive } from './chat-archive-host';
 import { refusalMessage, refusedSwitch } from './command-line';
 import { DESKTOP, PROBE_STATUS, STARTUP_WINDOW } from './constants';
-import { registerInstallLocation } from './install-location-host';
 import { networkFailure } from './network/diagnostics';
 import { registerDesktopNetwork, reloadDesktopWindow } from './network/host';
 import { networkSelector } from './network/session';
@@ -47,7 +47,6 @@ import { registerStartupProgress } from './startup-progress-host';
 import { settleDesktopStartup, startupHandoff } from './startup-window';
 import { BRAND_COLORS } from './theme';
 import { registerDesktopUpdate } from './update-host';
-import { registerDesktopVersion } from './version-host';
 import { WALLET } from './wallet/constants';
 import { registerDesktopWallet } from './wallet/host';
 import {
@@ -153,14 +152,6 @@ async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
         ),
   };
 }
-function registerAppHostServices(
-  window: BrowserWindow,
-  signal: AbortSignal,
-  sink: DiagnosticSink | undefined,
-) {
-  registerDesktopVersion(window, signal);
-  registerInstallLocation(window, signal, sink);
-}
 function installDesktopServices(
   services: DesktopServices,
   window: BrowserWindow,
@@ -209,6 +200,7 @@ function installDesktopServices(
         policy: () => x402.policy(),
         listed: () => resolveOffer.listedSellers(),
         step: (channelId, payer) => x402.recover(channelId, payer),
+        close: (nodeId, late) => x402.closeChannel(nodeId, late),
       });
       services.promo?.();
       services.promo = registerDesktopPromo({

@@ -9,18 +9,18 @@ these choices are summarized in [public-decisions.md](public-decisions.md).
 
 | Layer          | Technology                                                                                              | Version                            | Why                                                                                          |
 | -------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| Language       | TypeScript (strict), Node.js                                                                            | TS 5.9, Node 24.22.1               | One language across payments, buyer, seller and lab; the x402 and Solana SDKs are TypeScript |
+| Language       | TypeScript (strict), Node.js                                                                            | TS 6.0.3, Node 24.22.1             | One language across payments, buyer, seller and lab; the x402 and Solana SDKs are TypeScript |
 | Workspace      | pnpm workspaces                                                                                         | pnpm 10                            | A simple monorepo with no build orchestrator                                                 |
 | Payments       | x402 reusable channels                                                                                  | batch-settlement                   | Deposit once per seller and approve cumulative usage.                                        |
 | Chain          | Solana devnet and mainnet (`@solana/kit`, `@solana-program/token`), LiteSVM for offline program tests   | kit 5.1.0, litesvm 1.6.2           | Fast, cheap settlement; payment channels from the x402 SVM scheme                            |
-| P2P transport  | Iroh (`@number0/iroh`)                                                                                  | 1.1.0                              | Connect to a public key behind home NAT, QUIC, end-to-end encryption, relay fallback         |
+| P2P transport  | Iroh (`@number0/iroh`)                                                                                  | 1.2.0                              | Connect to a public key behind home NAT, QUIC, end-to-end encryption, relay fallback         |
 | HTTP           | Express (loopback x402 HTTP seller, lab facilitator), Node `http` (buyer endpoint)                      | express 4.22.3                     | Loopback-only servers with Host validation                                                   |
 | Inference      | Ollama, OpenAI-compatible servers and the Anthropic API as `Engine` adapters; `@huggingface/tokenizers` | tokenizers 0.2.0                   | The seller picks its engine; the buyer recounts tokens with a public tokenizer               |
-| Workers        | Hono on Cloudflare Workers with D1 and Drizzle (`apps/discovery-index`, `apps/metrics-collector`)       | hono 4.13.13, drizzle-orm 0.45.2   | Small public services with SQL storage and no servers to run                                 |
-| Desktop app    | Electron, React, Vite                                                                                   | electron 45.0.0, react 19.2.0      | One cross-platform app that bundles the local buyer                                          |
-| Web            | Next.js with Fumadocs (`apps/docs`), Next.js (`apps/explorer`), Tailwind CSS                            | next 16.4.5, fumadocs-core 16.17.9 | A static bilingual docs site and a server-rendered explorer                                  |
-| Telemetry      | OpenTelemetry metrics SDK (`packages/telemetry-otel`)                                                   | sdk-metrics 2.12.0                 | An optional exporter for content-free aggregate metrics                                      |
-| Quality        | ESLint, Prettier, Node test runner with `tsx`, dependency-cruiser                                       | eslint 9.39.1, prettier 3.9.10     | Typecheck, lint, boundaries and offline tests on every change                                |
+| Workers        | Hono on Cloudflare Workers with D1 and Drizzle (`apps/discovery-index`, `apps/metrics-collector`)       | hono 4.13.23, drizzle-orm 0.45.4   | Small public services with SQL storage and no servers to run                                 |
+| Desktop app    | Electron, React, Vite                                                                                   | electron 45.5.0, react 19.3.1      | One cross-platform app that bundles the local buyer                                          |
+| Web            | Next.js with Fumadocs (`apps/docs`), Next.js (`apps/explorer`), Tailwind CSS                            | next 16.4.6, fumadocs-core 16.19.7 | A static bilingual docs site and a server-rendered explorer                                  |
+| Telemetry      | OpenTelemetry metrics SDK (`packages/telemetry-otel`)                                                   | sdk-metrics 2.12.1                 | An optional exporter for content-free aggregate metrics                                      |
+| Quality        | ESLint, Prettier, Node test runner with `tsx`, dependency-cruiser                                       | eslint 10.15.0, prettier 3.10.1    | Typecheck, lint, boundaries and offline tests on every change                                |
 | Security scans | Semgrep CE, Gitleaks ([static-analysis.md](static-analysis.md))                                         | semgrep 1.183.0                    | Repository-specific rules and secret scanning on every pull request                          |
 
 ## Why Iroh
@@ -49,8 +49,8 @@ Limits that matter here:
 - A direct connection reveals each peer's IP to the other. Relay-only mode hides
   it from the other peer, not from the relay.
 - One relay (`na1`) is configured by default.
-- The JavaScript binding is narrower than the Rust crate: `@number0/iroh` 1.1.0
-  exposes no DHT, pkarr or gossip API and has no Intel Mac build.
+- The JavaScript binding is narrower than the Rust crate: it exposes no DHT,
+  pkarr or gossip API and has no Intel Mac build.
 
 Iroh docs: [what is iroh](https://docs.iroh.computer/what-is-iroh) ·
 [NAT traversal](https://docs.iroh.computer/concepts/nat-traversal) ·

@@ -45,6 +45,9 @@ export async function terminalConfirm(
   }
 }
 
+export const mainnetQuestion = (buyer: string) =>
+  `This signs Solana mainnet transactions with the buyer wallet ${buyer} and pays their fees in SOL; unspent deposits return to that wallet. Continue? [y/N]: `;
+
 export async function main(
   withdraw?: ReturnType<typeof buyerChainWithdraw>,
   print: (line: string) => void = console.log,
@@ -64,9 +67,7 @@ export async function main(
       role.role === P2P_ROLES.BUYER &&
       chainForMint(role.mint).network === SOLANA_NETWORKS.MAINNET &&
       !options.yes &&
-      !(await (options.confirm ?? terminalConfirm)(
-        `This signs Solana mainnet transactions with the buyer wallet ${role.buyer} and pays their fees in SOL; unspent deposits return to that wallet. Continue? [y/N]: `,
-      ))
+      !(await (options.confirm ?? terminalConfirm)(mainnetQuestion(role.buyer)))
     ) {
       console.error(PAID_WITHDRAW_CODES.NOT_CONFIRMED);
       process.exitCode = PAID_WITHDRAW_EXIT.FAILED;

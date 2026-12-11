@@ -125,13 +125,10 @@ export async function desktopAgentFixture(
   };
   const owner = { contents, mainFrame: () => frame, destroyed: () => false };
   const restart = () =>
-    createUsdcApiHandlers(
-      client,
-      owner,
-      (text) => copied.push(text),
-      files,
-      options.sink,
-    );
+    createUsdcApiHandlers(client, owner, (text) => copied.push(text), {
+      ...files,
+      sink: options.sink,
+    });
   const host = restart();
   const event = { sender: contents, senderFrame: frame };
   const created = await host.run(event, [

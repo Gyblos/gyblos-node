@@ -134,6 +134,7 @@ for (const scenario of ['restart', 'live', 'desktop'])
         }
       }
       assert.ok(cut.signal.aborted);
+      if (restart) host.finance.refuseClose(true);
       assert.ok(sellerStopped);
       await sellerStopped;
       if (restart) await host.restartBuyer();
@@ -264,6 +265,7 @@ for (const scenario of ['restart', 'live', 'desktop'])
           parsePaidChannelEligibility(eligibility).channelId,
           channelId,
         );
+        host.finance.refuseClose(false);
       }
       const follow = (content: string, token = delegated) =>
         request(host.buyer().url, {
