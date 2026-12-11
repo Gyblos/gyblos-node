@@ -85,27 +85,45 @@ type WindowsStopSystem = {
   windowsTaskState: (task: string) => Promise<WindowsTaskState>;
 };
 
+export type WindowsStopOutcome =
+  (typeof SERVICE.stopOutcomes)[keyof typeof SERVICE.stopOutcomes];
+
 export async function stopWindowsSupervisor(
   system: WindowsStopSystem,
   home: string,
-) {
-  if (await system.stopWindowsService(home)) return true;
+): Promise<WindowsStopOutcome> {
+  if (await system.stopWindowsService(home))
+    return SERVICE.stopOutcomes.confirmed;
   const state = await system
     .windowsTaskState(taskName(system.accountHome))
     .catch(() => undefined);
-  if (state !== SERVICE.taskStates.running) return false;
-  return system.stopWindowsService(home, { trustMissingLockPipe: true });
+  if (state !== SERVICE.taskStates.running) return SERVICE.stopOutcomes.none;
+  return (await system.stopWindowsService(home, {
+    trustMissingLockPipe: true,
+  }))
+    ? SERVICE.stopOutcomes.legacySignaled
+    : SERVICE.stopOutcomes.none;
 }
 
 export async function windowsSupervisorStopped(
   system: WindowsStopSystem,
   home: string,
+  clock: Clock = REAL_CLOCK,
 ) {
-  const stopped = await stopWindowsSupervisor(system, home).catch(() => false);
-  if (stopped) return true;
-  const state = await system
-    .windowsTaskState(taskName(system.accountHome))
-    .catch(() => undefined);
+  const outcome = await stopWindowsSupervisor(system, home).catch(
+    () => SERVICE.stopOutcomes.none,
+  );
+  if (outcome === SERVICE.stopOutcomes.confirmed) return true;
+  const task = taskName(system.accountHome);
+  if (outcome === SERVICE.stopOutcomes.legacySignaled) {
+    try {
+      await waitForTaskStop(system, task, undefined, clock);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const state = await system.windowsTaskState(task).catch(() => undefined);
   return state !== undefined && taskGone(state);
 }
 

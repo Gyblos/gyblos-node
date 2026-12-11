@@ -58,6 +58,11 @@ export const SERVICE = {
     ready: 'Ready',
     disabled: 'Disabled',
   },
+  stopOutcomes: {
+    confirmed: 'confirmed',
+    legacySignaled: 'legacy-signaled',
+    none: 'none',
+  },
   // How long one launchctl status probe may take before it is cut off.
   agentProbeMs: 5_000,
   description: 'Gyblos seller',

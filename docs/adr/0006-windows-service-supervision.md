@@ -58,8 +58,10 @@ the supervisor exits. Control input is bounded to the fixed stop request size. A
 lock-owned supervisor confirms a stop only after the seller has stopped, and the
 matching control client treats a close without that confirmation as a failed
 stop. The pre-lock migration attempt keeps close-only semantics because those
-supervisors cannot send the confirmation. Connections that have not completed a
-stop request are capped and expire quickly, and control connects, including
+supervisors cannot send the confirmation. That close is only a stop signal, not
+proof: removal still requires Task Scheduler to report the task gone within the
+same bounded wait used by restart. Connections that have not completed a stop
+request are capped and expire quickly, and control connects, including
 transient-absence retries, remain inside the caller's stop deadline. Task
 Scheduler's queued and unknown states are not evidence that a service is gone;
 when a stop cannot be confirmed, uninstall fails closed instead of deleting a
@@ -88,11 +90,12 @@ trusted as the control plane unless it matches the current live lock owner. The
 pre-lock migration exception is deliberately narrow: a running task is the only
 evidence that the older supervisor still owns its persistent pipe, and a
 squatter that wins the tiny crash-and-state-transition race can still make that
-one legacy stop attempt fail. It never applies after the task is stopped or once
-the service has started under the lock. The process lock inherits the
-primitive's PID-plus-host identity limit: operating-system PID reuse can make a
-dead owner look live until the unrelated process exits. Renaming the seller
-command does not change that supervision contract.
+one legacy stop attempt fail or delay migration, but the close alone cannot
+authorize removal. It never applies after the task is stopped or once the
+service has started under the lock. The process lock inherits the primitive's
+PID-plus-host identity limit: operating-system PID reuse can make a dead owner
+look live until the unrelated process exits. Renaming the seller command does
+not change that supervision contract.
 
 ## References
 
