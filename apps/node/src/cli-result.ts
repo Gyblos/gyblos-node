@@ -53,9 +53,9 @@ export function redactText(value: string): string {
 }
 
 function uniqueKey(key: string, taken: Record<string, unknown>): string {
-  if (!(key in taken)) return key;
+  if (!Object.hasOwn(taken, key)) return key;
   let suffix = 2;
-  while (`${key} (${suffix})` in taken) suffix += 1;
+  while (Object.hasOwn(taken, `${key} (${suffix})`)) suffix += 1;
   return `${key} (${suffix})`;
 }
 
