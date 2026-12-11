@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
@@ -68,20 +69,38 @@ async function closing(t: TestContext, uncertain = false) {
   return { f, buyer, signal, calls };
 }
 
-void test('a channel whose close was requested on chain is finished by the running buyer after its grace, before the channel expires', async (t) => {
+void test('a channel whose close was requested on chain is continued by the running buyer every check, before the channel expires', async (t) => {
   const { f, buyer, signal, calls } = await closing(t);
   const [row] = await inspectBatchPool(f.paths);
   assert.equal(row?.stored?.snapshot.state, SESSION_STATES.CLOSING);
   const start = f.a.now();
   assert.ok(start < row.terms.expiresAt);
   await buyer.returnExpired(signal);
-  assert.deepEqual(calls, [start]);
   f.a.time(start + (GRACE_SECONDS * MS_PER_SECOND) / 2);
   await buyer.returnExpired(signal);
-  assert.equal(calls.length, 1, 'untouched inside the grace window');
   f.a.time(start + GRACE_SECONDS * MS_PER_SECOND);
   await buyer.returnExpired(signal);
-  assert.equal(calls.length, 2, 'finished once the grace window passed');
+  assert.deepEqual(calls, [
+    start,
+    start + (GRACE_SECONDS * MS_PER_SECOND) / 2,
+    start + GRACE_SECONDS * MS_PER_SECOND,
+  ]);
+});
+
+void test('an ordinary expired closing channel is still checked on every tick after a waiting step', async (t) => {
+  const { f, buyer, signal, calls } = await closing(t);
+  const [row] = await inspectBatchPool(f.paths);
+  assert.ok(row);
+  const expired =
+    row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs;
+  f.a.time(expired);
+  await buyer.returnExpired(signal);
+  f.a.time(expired + BATCH_SESSION_DEFAULTS.expiredCheckMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(calls, [
+    expired,
+    expired + BATCH_SESSION_DEFAULTS.expiredCheckMs,
+  ]);
 });
 
 void test('a requested close with an uncertain payment is never withdrawn by the running buyer', async (t) => {

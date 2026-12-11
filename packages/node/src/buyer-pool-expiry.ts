@@ -62,7 +62,6 @@ async function returnOne(
   ports: ExpiryPorts,
   entry: BatchPoolEntry,
   signal: AbortSignal,
-  waits: Map<string, number>,
 ) {
   const id = entry.terms.sellerNodeId;
   const { phases, codes } = BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
@@ -86,12 +85,10 @@ async function returnOne(
       await ports.admission.serial(() => ports.resolve(id));
       return;
     }
-    const now = ports.options.now();
     if (
       !ports.options.withdrawExpired ||
-      now < (waits.get(id) ?? 0) ||
       (!closeRequested(current) &&
-        now <
+        ports.options.now() <
           current.terms.expiresAt +
             BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     )
@@ -107,13 +104,6 @@ async function returnOne(
         AbortSignal.timeout(BATCH_SESSION_DEFAULTS.openMs),
       ]),
     );
-    if (result?.retryAfterSeconds)
-      waits.set(
-        id,
-        now +
-          result.retryAfterSeconds *
-            BATCH_SESSION_DEFAULTS.millisecondsPerSecond,
-      );
     if (result?.settlement)
       await ports.admission.serial(() => ports.resolve(id));
   } catch {
@@ -129,23 +119,18 @@ async function returnOne(
   }
 }
 
-async function returnExpiredChannels(
-  ports: ExpiryPorts,
-  signal: AbortSignal,
-  waits: Map<string, number>,
-) {
+async function returnExpiredChannels(ports: ExpiryPorts, signal: AbortSignal) {
   const now = ports.options.now();
   for (const entry of await bounded(ports.options.inspect(), signal))
     if (expiredOpen(entry, now))
       await ports.admission.expire(entry.terms.sellerNodeId, () =>
-        returnOne(ports, entry, signal, waits),
+        returnOne(ports, entry, signal),
       );
 }
 export function startExpiryCheck(ports: ExpiryPorts, lifetime: AbortSignal) {
-  const waits = new Map<string, number>();
   const run = (signal: AbortSignal) =>
     ports.admission.track(
-      returnExpiredChannels(ports, AbortSignal.any([signal, lifetime]), waits),
+      returnExpiredChannels(ports, AbortSignal.any([signal, lifetime])),
     );
   const timer = setInterval(() => {
     void run(lifetime).catch(() => undefined);
