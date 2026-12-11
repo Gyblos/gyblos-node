@@ -103,4 +103,4 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
   );
   return output;
 }
-if (isMain(import.meta.url)) await buildPreview();
+if (isMain(import.meta.url, process.argv[1])) await buildPreview();

@@ -17,8 +17,8 @@ export const spawnChild = (
   options: SpawnOptions,
 ) => spawn(command, args, options);
 
-export const isMain = (moduleUrl: string) =>
-  !!process.argv[1] && pathToFileURL(process.argv[1]).href === moduleUrl;
+export const isMain = (moduleUrl: string, entryPath: string | undefined) =>
+  !!entryPath && pathToFileURL(entryPath).href === moduleUrl;
 
 // Windows also stops a console program with Ctrl+Break (SIGBREAK); SIGTERM never arrives there.
 const STOP_SIGNALS: readonly NodeJS.Signals[] =

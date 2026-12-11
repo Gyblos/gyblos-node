@@ -135,6 +135,65 @@ void test('standards lint rejects layout, opaque names and nonlocal relative imp
   );
 });
 
+void test('packages below the apps never own the process boundary', async () => {
+  const linter = new Linter();
+  const rule = 'gyblos/no-process-globals';
+  const configuration: Linter.Config[] = [
+    {
+      plugins: {
+        gyblos: standards as unknown as NonNullable<
+          Linter.Config['plugins']
+        >[string],
+      },
+      rules: { [rule]: 'error' },
+    },
+  ];
+  const packageFile = resolve('packages/runtime/src/fixture.js');
+  for (const code of [
+    'export const entry = process.argv[1];',
+    'process.exit(1);',
+    'process.exitCode = 1;',
+    'process.stdout.write("text");',
+    "process['exit'](1);",
+  ])
+    assert.equal(
+      linter
+        .verify(code, configuration, { filename: packageFile })
+        .filter((message) => message.ruleId === rule).length,
+      1,
+      code,
+    );
+  for (const code of [
+    'process.stderr.write("text");',
+    'export const platform = process.platform;',
+  ])
+    assert.deepEqual(
+      linter.verify(code, configuration, { filename: packageFile }),
+      [],
+      code,
+    );
+  for (const filename of [
+    resolve('apps/node/src/fixture.js'),
+    resolve('lab/harness/src/fixture.js'),
+    resolve('tests/support/fixture.js'),
+    resolve('tooling/fixture.js'),
+  ])
+    assert.deepEqual(
+      linter.verify(
+        'export const entry = process.argv[1]; process.exit(0);',
+        configuration,
+        { filename },
+      ),
+      [],
+      filename,
+    );
+  const results = await eslint.lintFiles(['packages/runtime/src/process.ts']);
+  assert.equal(
+    results.reduce((sum, result) => sum + result.errorCount, 0),
+    0,
+  );
+});
+
 void test('relative imports carry no code extension', async () => {
   const extension = 'gyblos/import-extensions';
   for (const code of [

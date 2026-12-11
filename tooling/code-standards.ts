@@ -23,6 +23,11 @@ type BindingPattern =
       )[];
     }
   | null;
+type MemberExpressionNode = {
+  object: { type: string; name?: string };
+  property: { type: string; name?: string; value?: unknown };
+  computed: boolean;
+};
 type SourceNode = {
   source: {
     type: string;
@@ -318,8 +323,49 @@ const noNewComments = {
   },
 };
 
+const PROCESS_MEMBERS = new Set(['argv', 'exit', 'exitCode', 'stdout']);
+
+function memberName(node: MemberExpressionNode) {
+  if (node.property.type === 'Identifier') return node.property.name;
+  if (node.computed && typeof node.property.value === 'string')
+    return node.property.value;
+  return undefined;
+}
+
+const noProcessGlobals = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      member:
+        'Only an app owns process.{{member}}; packages below the apps must not read or write it.',
+    },
+  },
+  create(context: RuleContext) {
+    const path = relative(REPOSITORY_ROOT, context.filename).replaceAll(
+      '\\',
+      '/',
+    );
+    if (!path.startsWith('packages/')) return {};
+    return {
+      MemberExpression(node: MemberExpressionNode) {
+        if (node.object.type !== 'Identifier' || node.object.name !== 'process')
+          return;
+        const member = memberName(node);
+        if (member === undefined || !PROCESS_MEMBERS.has(member)) return;
+        context.report({
+          node,
+          messageId: 'member',
+          data: { member },
+        });
+      },
+    };
+  },
+};
+
 export default {
   rules: {
+    'no-process-globals': noProcessGlobals,
     'no-new-comments': noNewComments,
     structure,
     'package-boundaries': packageBoundaries,
