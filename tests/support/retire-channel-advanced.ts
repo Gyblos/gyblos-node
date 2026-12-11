@@ -1,4 +1,4 @@
-import type { ObserveChannel } from '@gyblos/buyer/channel-eligibility';
+import type { ObserveChannel } from '@gyblos/buyer/channel-observer';
 import {
   BATCH_CHANNEL_STATUS,
   type BatchStoredSession,

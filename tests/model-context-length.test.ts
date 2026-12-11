@@ -190,7 +190,6 @@ void test('a route reaches index sellers and pin replacements only where its req
     lifetimeMs: 3_600_000,
     withdrawDelaySeconds: 60,
   };
-  const pooled = { ...session, totalDepositAtomic: '2000000' };
   const reroute = parseBuyerRoutingPolicy({
     onBusy: 'reroute',
     allowPinnedFallback: true,
@@ -202,24 +201,24 @@ void test('a route reaches index sellers and pin replacements only where its req
     fallback: undefined,
   });
   assert.deepEqual(
-    reach({ discovery: { ...discovery, open: true }, session: pooled }),
+    reach({ discovery: { ...discovery, open: true }, session }),
     { open: false, fallback: undefined },
   );
   assert.deepEqual(
     reach({
       discovery: { ...discovery, open: true, paidAuto: true },
-      session: pooled,
+      session,
       routing: reroute,
     }),
     { open: true, fallback: reroute },
   );
   assert.deepEqual(reach({ session, routing: reroute }), {
     open: false,
-    fallback: undefined,
+    fallback: reroute,
   });
   assert.deepEqual(
     reach({
-      session: pooled,
+      session,
       routing: parseBuyerRoutingPolicy({
         onBusy: 'wait',
         allowPinnedFallback: true,

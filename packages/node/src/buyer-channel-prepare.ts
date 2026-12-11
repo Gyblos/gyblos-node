@@ -88,7 +88,8 @@ export function refusedLongRequest(
   signal: AbortSignal,
 ) {
   if (signal.aborted) return error;
-  if (remotePreparationBusy(error)) return new UnsentSellerBusyError(nodeId);
+  if (remotePreparationBusy(error))
+    return new UnsentSellerBusyError(nodeId, true);
   return new UnsentLongRequestError(nodeId, error);
 }
 
@@ -225,7 +226,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
       if (error.code === PAID_EXECUTION_CODES.PEER)
         throw new UnsentChannelPeerError(terms.sellerNodeId);
       if (remotePreparationBusy(error))
-        throw new UnsentSellerBusyError(terms.sellerNodeId);
+        throw new UnsentSellerBusyError(terms.sellerNodeId, true);
     }
     if (extended) throw refusedLongRequest(terms.sellerNodeId, error, signal);
     throw error;

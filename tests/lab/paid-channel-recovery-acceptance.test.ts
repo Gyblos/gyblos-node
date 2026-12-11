@@ -2,21 +2,15 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
-import { batchSessionPathsIn } from '@gyblos/config';
 import { bounded } from '@gyblos/node/buyer-operation';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   BUYER_KEY_CODES,
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
-import {
-  ENGINE_DONE_REASONS,
-  MODEL_IDS,
-  P2P_ROLES,
-} from '@gyblos/protocol/constants';
+import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 import {
   controlAtomic,
   controlObject,
@@ -28,6 +22,7 @@ import {
   type SessionCode,
 } from '@gyblos/protocol/payment-session';
 
+import { buyerChannel } from '../support/buyer-channel';
 import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { HTTP_MULTI } from '../support/http-multiseller-constants';
 import { httpMultiHttpObservation } from '../support/http-multiseller-http';
@@ -40,7 +35,6 @@ import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
 const deadline = () => AbortSignal.timeout(30000);
-const paths = () => batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
 
 type Host = Awaited<ReturnType<typeof sessionProductHost>>;
 type Owner = (url: URL, init?: RequestInit) => Promise<Response>;
@@ -159,7 +153,7 @@ void test(
     assert.equal(paidTwo.payment.verdict, SESSION_VERDICTS.APPROVED);
     assert.equal(paidOne.payment.recorded, true);
     assert.equal(paidTwo.payment.recorded, true);
-    const stored = await inspectBatchSession(paths());
+    const stored = await buyerChannel();
     assert.ok(stored?.snapshot.channelId);
     assert.equal(stored.terms.depositAtomic, paidOne.session.depositAtomic);
     assert.equal(paidTwo.session.depositAtomic, paidOne.session.depositAtomic);
@@ -192,7 +186,7 @@ void test(
     const { host, first, second } = await twoClients(t);
     const opened = await first.ask(64, deadline());
     assert.equal(opened.status, 200, await opened.clone().text());
-    const stored = await inspectBatchSession(paths());
+    const stored = await buyerChannel();
     assert.ok(stored?.snapshot.channelId);
     const { channelId, cumulativeAtomic } = stored.snapshot;
     host.finance.settled.set(channelId, {
@@ -285,7 +279,7 @@ void test(
     const opened = await first.ask(64, deadline());
     assert.equal(opened.status, 200, await opened.clone().text());
     const openedPaid = paymentOf(await opened.json());
-    const stored = await inspectBatchSession(paths());
+    const stored = await buyerChannel();
     assert.ok(stored?.snapshot.channelId);
     const retired = stored.snapshot.channelId;
     const retire = retireChannelAsAdvanced(host);
@@ -374,7 +368,7 @@ void test(
       'one replacement deposit on top of the original channel',
     );
     assert.equal(host.engine.attempts(), 2);
-    const replaced = await inspectBatchSession(paths());
+    const replaced = await buyerChannel();
     assert.ok(replaced?.snapshot.channelId);
     assert.notEqual(replaced.snapshot.channelId, retired);
     assert.equal(replaced.priorSpentAtomic, stored.snapshot.cumulativeAtomic);

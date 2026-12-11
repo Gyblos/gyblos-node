@@ -1,5 +1,7 @@
 import { PromoSettingsError, setPromoCode } from '@gyblos/buyer/promo-settings';
 
+import { reportRetiredSettings } from './buyer-retired-notice';
+
 export async function main(args: string[]) {
   try {
     if (args.length !== 1)
@@ -7,7 +9,7 @@ export async function main(args: string[]) {
         'Usage: gyblos buyer code <promo code> | off',
       );
     const code = args[0] === 'off' ? null : args[0]!;
-    await setPromoCode(process.env, code);
+    reportRetiredSettings(await setPromoCode(process.env, code));
     console.log(
       code === null
         ? 'Promo code removed. Restart the buyer to apply.'

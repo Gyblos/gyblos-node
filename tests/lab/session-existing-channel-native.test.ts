@@ -9,6 +9,7 @@ import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config/network';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
 import {
@@ -99,7 +100,7 @@ async function nativePair(t: TestContext) {
   closers.push(seller.close);
   const wire = await batchLoopback(seller.service, terms, false);
   closers.push(wire.close);
-  const start = (fundedChannelId?: string) =>
+  const start = (stop = false) =>
     createBuyerSessionManager({
       endpoint: wire.endpoint,
       destination: () => wire.destination,
@@ -107,7 +108,7 @@ async function nativePair(t: TestContext) {
         depositAtomic: '20000',
         lifetimeMs: LIFETIME_MS,
         withdrawDelaySeconds: 900,
-        ...(fundedChannelId && { fundedChannelId }),
+        ...(stop && { whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP }),
       },
       inspect: () => inspectBatchSession(buyerPaths),
       backend: async () => buyerBackend,
@@ -139,12 +140,11 @@ async function nativePair(t: TestContext) {
 
 for (const ending of ['settled', 'expired'] as const)
   void test(
-    `a pinned session refuses to replace its ${ending} channel before any deposit, across restart`,
+    `a stop-mode session refuses to replace its ${ending} channel before any deposit, across restart`,
     {},
     async (t) => {
-      const { defer, vm, offers, channelId, signal, start, advance } =
-        await nativePair(t);
-      let buyer = start(channelId);
+      const { defer, vm, offers, signal, start, advance } = await nativePair(t);
+      let buyer = start(true);
       defer(() => buyer.close());
       await buyer.execute(await offers.quote(2), offers.input, signal());
       if (ending === 'settled') await buyer.settle(signal());
@@ -156,7 +156,7 @@ for (const ending of ['settled', 'expired'] as const)
           { code: SESSION_CODES.REPLACEMENT_REQUIRED },
         );
         await buyer.close();
-        buyer = start(channelId);
+        buyer = start(true);
       }
       assert.equal(vm.sends(), sends);
       assert.equal(offers.generations(), 2);

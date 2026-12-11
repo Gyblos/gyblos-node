@@ -1,0 +1,232 @@
+import { canonicalJson } from '@gyblos/protocol';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+  sessionFail,
+  UnsentChannelLimitError,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
+
+import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
+import { budget, covers, noteLive, type PoolLive } from './batch-pool-live';
+import {
+  openPoolStore,
+  poolChild,
+  poolPaths,
+  withPrior,
+} from './batch-pool-store';
+import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
+import { termsFor } from './batch-session-checks';
+import { sameBatchParties } from './batch-session-history';
+import { emptyPreparation } from './batch-session-opening-release';
+import { storedBatchSession } from './batch-session-state';
+import { BATCH_BUYER_CHECKPOINTS } from './constants';
+
+export interface PoolContext {
+  options: BatchPoolOptions;
+  total: string | undefined;
+  live: PoolLive;
+  backends: Map<string, ReturnType<BatchPoolOptions['backend']>>;
+  store: Awaited<ReturnType<typeof openPoolStore>>;
+  rowFor(id: string): PoolRow;
+}
+export async function refreshLive(context: PoolContext, id: string) {
+  noteLive(
+    context.live,
+    await poolChild(context.options.paths, context.rowFor(id)),
+  );
+}
+export async function replacePoolEntry(
+  context: PoolContext,
+  row: PoolRow,
+  checked: PaymentSessionTerms,
+) {
+  const { options, store, total, rowFor } = context;
+  const old = await poolChild(options.paths, row);
+  if (row.requestId || row.uncertain || !replaceableOpening(old))
+    return sessionFail(SESSION_CODES.BINDING);
+  if (
+    !covers(
+      budget(store.read().entries, total, context.live).availableAtomic,
+      checked.depositAtomic,
+    )
+  )
+    throw new UnsentChannelLimitError(checked.sellerNodeId);
+  if (
+    !sameBatchParties(row.terms, checked) ||
+    checked.expiresAt <= row.terms.expiresAt
+  )
+    return sessionFail(SESSION_CODES.BINDING);
+  await fundDeposit(context, checked);
+  await store.update((next) => {
+    const replacing = next.entries.find(
+      (entry) => entry.terms.sellerNodeId === checked.sellerNodeId,
+    )!;
+    replacing.terms = checked;
+    replacing.ready = false;
+    replacing.replacing = old.channelId;
+    replacing.refundedAtomic = '0';
+  });
+  context.live.unfunded.delete(checked.sellerNodeId);
+  row = rowFor(checked.sellerNodeId);
+  try {
+    const backend = await options.backend(poolPaths(options.paths, row));
+    if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
+    await backend.renew(old.channelId, checked, false, false, true);
+  } finally {
+    await store.prepare(row);
+    const record = await poolChild(options.paths, rowFor(checked.sellerNodeId));
+    if (batchOpeningAbsent(record))
+      context.live.unfunded.add(checked.sellerNodeId);
+    noteLive(context.live, record);
+  }
+  return rowFor(checked.sellerNodeId);
+}
+async function inFlightAtomic(context: PoolContext, sellerNodeId: string) {
+  let total = 0n;
+  for (const row of context.store.read().entries) {
+    if (
+      row.terms.sellerNodeId === sellerNodeId ||
+      context.live.unfunded.has(row.terms.sellerNodeId)
+    )
+      continue;
+    const stored = row.ready
+      ? storedBatchSession(await poolChild(context.options.paths, row))
+      : undefined;
+    if (
+      !stored ||
+      (stored.snapshot.state === SESSION_STATES.OPENING &&
+        !stored.notCreated &&
+        !stored.released)
+    )
+      total += BigInt(row.terms.depositAtomic);
+  }
+  return String(total);
+}
+export async function fundDeposit(
+  context: PoolContext,
+  terms: PaymentSessionTerms,
+) {
+  if (!context.options.fund) return;
+  await context.options.fund(
+    terms,
+    await inFlightAtomic(context, terms.sellerNodeId),
+  );
+}
+
+function renewalSpent(
+  record: Awaited<ReturnType<typeof poolChild>>,
+  retire: boolean,
+) {
+  if (retire) return BigInt(record.cumulativeAtomic);
+  if (record.state === SESSION_STATES.CLOSED && record.settlement)
+    return BigInt(record.settlement.chargedAtomic);
+  if (emptyPreparation(record)) return 0n;
+  return sessionFail(SESSION_CODES.UNVERIFIED);
+}
+function checkRenewalLimit(
+  context: PoolContext,
+  id: string,
+  retire: boolean,
+  depositAtomic: string,
+) {
+  if (context.total === undefined) return;
+  const entries = context.store.read().entries;
+  const others = budget(
+    entries.filter((entry) => entry.terms.sellerNodeId !== id),
+    context.total,
+    context.live,
+  );
+  const row = entries.find((entry) => entry.terms.sellerNodeId === id);
+  const retiring =
+    retire && row && !context.live.unfunded.has(id)
+      ? BigInt(row.terms.depositAtomic)
+      : 0n;
+  if (
+    BigInt(others.committedAtomic) +
+      (context.live.retired.get(id) ?? 0n) +
+      retiring +
+      BigInt(depositAtomic) >
+    BigInt(context.total)
+  )
+    throw new UnsentChannelLimitError(id);
+}
+export async function admitRenewal(
+  context: PoolContext,
+  id: string,
+  terms: PaymentSessionTerms,
+  retire: boolean,
+) {
+  context.rowFor(id);
+  checkRenewalLimit(context, id, retire, termsFor(terms).depositAtomic);
+}
+export async function renewPoolEntry(
+  context: PoolContext,
+  id: string,
+  expectedChannelId: string,
+  terms: PaymentSessionTerms,
+  retire: boolean,
+) {
+  const { options, store, rowFor } = context;
+  const checked = termsFor(terms);
+  const row = rowFor(id);
+  const old = await poolChild(options.paths, row);
+  if (
+    canonicalJson(row.terms) === canonicalJson(checked) &&
+    row.ready &&
+    old.history?.at(-1)?.channelId === expectedChannelId
+  )
+    return;
+  const unsent =
+    row.requestId !== null &&
+    !Object.hasOwn(old.requests, row.requestId) &&
+    Object.keys(old.pending).length === 0;
+  if (
+    ((row.requestId !== null || row.uncertain) && !unsent) ||
+    old.state === SESSION_STATES.CLOSING ||
+    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) ||
+    Object.hasOwn(old.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) ||
+    old.channelId !== expectedChannelId ||
+    checked.sellerNodeId !== row.terms.sellerNodeId ||
+    !sameBatchParties(row.terms, checked) ||
+    checked.expiresAt <= row.terms.expiresAt
+  )
+    return sessionFail(SESSION_CODES.BINDING);
+  const prior = BigInt(row.priorSpentAtomic ?? '0') + renewalSpent(old, retire);
+  checkRenewalLimit(context, id, retire, checked.depositAtomic);
+  await fundDeposit(context, checked);
+  await store.update((next) => {
+    const entry = next.entries.find((each) => each.terms.sellerNodeId === id)!;
+    entry.terms = checked;
+    entry.ready = false;
+    if (old.channelId) entry.replacing = old.channelId;
+    entry.refundedAtomic = '0';
+    entry.requestId = null;
+    entry.uncertain = false;
+    withPrior(entry, prior);
+  });
+  context.live.unfunded.delete(id);
+  let failure: unknown;
+  try {
+    const backend = await options.backend(poolPaths(options.paths, rowFor(id)));
+    if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
+    await backend.renew(old.channelId, checked, false, retire, true);
+  } catch (error) {
+    failure = error;
+  }
+  await store.prepare(rowFor(id)).catch((error: unknown) => {
+    if (failure === undefined) throw error;
+  });
+  await refreshLive(context, id).catch((error: unknown) => {
+    if (failure === undefined) throw error;
+  });
+  if (unsent && rowFor(id).ready)
+    await store.update((next) => {
+      const entry = next.entries.find(
+        (each) => each.terms.sellerNodeId === id,
+      )!;
+      entry.requestId = row.requestId;
+      entry.uncertain = true;
+    });
+  if (failure !== undefined) throw failure;
+}

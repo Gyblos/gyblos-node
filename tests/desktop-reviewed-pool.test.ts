@@ -59,7 +59,7 @@ void test('review reconciles a settled interrupted pool row before selecting the
         network: DEVNET,
         mint: DEVNET_USDC,
         payer: rig.terms.buyer,
-        totalDepositAtomic: total,
+        renewalBudgetAtomic: total,
         depositAtomic: '10000',
         lifetimeMs: 3600000,
       },

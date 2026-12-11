@@ -1,46 +1,48 @@
 // Lazy role-to-batch adapter composition; only a selected priced quote reaches the buyer's signing key.
+import { chainForMint } from '@gyblos/config/chain';
 import {
+  batchPoolChannelPaths,
   batchPoolPathsIn,
-  batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
 import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
+  recoverBatchBuyer,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BuyerPayer } from './buyer-payer';
+import { poolWalletFunding } from './buyer-wallet-check';
 import { roleSigner, type RoleConfig } from './roles';
 
 const filePayer: BuyerPayer = () =>
   roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER);
 
-export async function buyerSessionChain(
-  role: RoleConfig,
-  payer: BuyerPayer = filePayer,
-) {
-  if (role.role !== P2P_ROLES.BUYER)
-    return sessionFail(SESSION_CODES.UNAVAILABLE);
-  return openBatchBuyerBackend({
-    rpcUrl: role.rpcUrl,
-    payer: await payer(),
-    paths: batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-  });
-}
-
 // Loading the catalog needs no signer; only a verified positive quote may construct a channel backend.
 export async function buyerSessionPoolChain(
   role: RoleConfig,
-  totalDepositAtomic: string,
+  depositLimitAtomic: string | undefined,
   payer: BuyerPayer = filePayer,
 ) {
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
+  const paths = batchPoolPathsIn(process.env);
   return openBatchBuyerPool({
-    paths: batchPoolPathsIn(process.env),
-    totalDepositAtomic,
+    paths,
+    ...(depositLimitAtomic !== undefined && {
+      totalDepositAtomic: depositLimitAtomic,
+    }),
     now: Date.now,
+    fund: poolWalletFunding(async (terms, signal) => {
+      const backend = openBatchBuyerBackend({
+        paths: paths.legacy,
+        rpcUrl: role.rpcUrl,
+        payer: await payer(),
+      });
+      return backend.availableBalance?.(terms, signal) ?? null;
+    }),
     backend: async (paths) => {
       return openBatchBuyerBackend({
         paths,
@@ -49,4 +51,23 @@ export async function buyerSessionPoolChain(
       });
     },
   });
+}
+
+export function buyerExpiredWithdraw(
+  role: RoleConfig,
+  payer: BuyerPayer = filePayer,
+) {
+  return async (entry: BatchPoolEntry, signal: AbortSignal) =>
+    recoverBatchBuyer({
+      paths: entry.legacy
+        ? batchPoolPathsIn(process.env).legacy
+        : batchPoolChannelPaths(
+            batchPoolPathsIn(process.env),
+            entry.terms.sellerNodeId,
+          ),
+      payer: await payer(),
+      rpcUrl: role.rpcUrl,
+      policy: { network: chainForMint(role.mint).caip2, mint: role.mint },
+      signal,
+    });
 }

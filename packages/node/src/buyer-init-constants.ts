@@ -2,7 +2,15 @@
 export const BUYER_SELECTION_FILE = { maxBytes: 65_536 } as const;
 export const BUYER_CONFIG_TOML_CODES = {
   INVALID: 'INVALID_BUYER_CONFIG_TOML',
+  CHANNEL_ID_RETIRED: 'BUYER_CONFIG_CHANNEL_ID_RETIRED',
+  TOTAL_DEPOSIT_RETIRED: 'BUYER_CONFIG_TOTAL_DEPOSIT_RETIRED',
 } as const;
+export const RETIRED_CHANNEL_KEYS = {
+  CHANNEL_ID: 'channel_id',
+  TOTAL_DEPOSIT: 'total_deposit_usdc',
+} as const;
+export type RetiredChannelKey =
+  (typeof RETIRED_CHANNEL_KEYS)[keyof typeof RETIRED_CHANNEL_KEYS];
 export const BUYER_CONFIG_VERSION = 1;
 export const CHANNEL_WHEN_EXHAUSTED = {
   CONTINUE: 'continue',

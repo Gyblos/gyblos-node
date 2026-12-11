@@ -91,7 +91,11 @@ void test(
     });
     assert.match(output, /No retry was made/);
     assert.equal(host.engine.attempts(), 1);
-    assert.equal(host.finance.approvals(), 1);
+    assert.equal(
+      host.finance.approvals(),
+      2,
+      'the pool redelivers the same signed approval once to recover its acknowledgment',
+    );
     await host.restartBoth();
     questions = 0;
     await chatSession({
@@ -110,7 +114,7 @@ void test(
     assert.equal(
       host.finance.approvals(),
       3,
-      'recover original approval, then approve new usage',
+      'the recovered approval is not delivered again at startup; only the new usage is approved',
     );
     assert.deepEqual(host.finance.calls, ['deposit']);
     assert.match(output, /Approved this question/);

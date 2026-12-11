@@ -17,12 +17,7 @@ import {
 } from './session-requirements';
 import * as retiring from './session-retirement';
 import { routeScope, sessionRouter } from './session-routing';
-import { singleSessionExecutor } from './session-serial';
-import {
-  executeSingleRoute,
-  sessionPorts,
-  sessionSelection,
-} from './session-startup-ports';
+import { sessionPorts, sessionSelection } from './session-startup-ports';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
@@ -32,7 +27,7 @@ function sessionExecutor(
   manager: ReturnType<typeof makeManager>,
   state: SessionState,
   buyer: string,
-  router?: ReturnType<typeof sessionRouter>,
+  router: ReturnType<typeof sessionRouter>,
 ): Awaited<ReturnType<BuyerExecutionFactory>>['execute'] {
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
@@ -49,7 +44,6 @@ function sessionExecutor(
       () => retries.request(request),
       input,
       permission,
-      router,
       manager.previousSeller,
       model?.sellerChoice,
     );
@@ -71,18 +65,9 @@ function sessionExecutor(
       long,
       select,
     });
-    const routed = await (
-      router && !model?.sellerChoice
-        ? router.execute(ports, signal, routeScope(request))
-        : executeSingleRoute(
-            ports,
-            context.dependencies,
-            manager.unresolved,
-            request,
-            config.pinnedNodeId,
-            signal,
-          )
-    ).catch(long.fail((error) => retries.selectionError(error, unfit)));
+    const routed = await router
+      .execute(ports, signal, routeScope(request))
+      .catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
   };
 }
@@ -98,12 +83,9 @@ export async function startSessionQuoteRuntime(
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const manager = makeManager(context, options, policy, state);
-  const router =
-    policy.totalDepositAtomic === undefined
-      ? undefined
-      : sessionRouter(context, manager.unresolved);
+  const router = sessionRouter(context, manager.unresolved);
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
-    if (router?.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
+    if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
     return run();
   };
   const buyer = role.buyer;
@@ -119,9 +101,8 @@ export async function startSessionQuoteRuntime(
     confirmKeyCharge: manager.confirmKeyCharge,
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
-    reconcilePool: router
-      ? () => checkDesktopPool(manager, () => router.activeRequests() > 0)
-      : undefined,
+    reconcilePool: () =>
+      checkDesktopPool(manager, () => router.activeRequests() > 0),
     preparePaidChat:
       options.preparePaidTokenizer && prepared.config.request.maxAtomic !== '0'
         ? manager.preparePaidChat
@@ -129,7 +110,7 @@ export async function startSessionQuoteRuntime(
     token,
     requestMs: PAID_BUYER_HTTP_MS,
     classify: classifyPaidError,
-    execute: router ? execute : singleSessionExecutor(execute),
+    execute,
     chat: (url) => ({
       ...ownedChat(
         prepared.config.request.selection.modelId,
@@ -149,9 +130,9 @@ export async function startSessionQuoteRuntime(
     }),
     inspect: (_digest, signal = AbortSignal.timeout(PAID_BUYER_HTTP_MS)) =>
       inspect(() => manager.reconcile(signal)),
-    drain: router?.close,
+    drain: router.close,
     close: async () => {
-      await router?.close();
+      await router.close();
       await manager.close();
     },
   };

@@ -40,8 +40,6 @@ export interface BuyerFunding {
   channelId?: string;
   channelRemainingAtomic: string | null;
   renewalDepositAtomic?: string;
-  switchingAtomic?: string;
-  replacementAtomic?: string;
   poolLimited?: true;
   channelBlocker?: PaidChannelBlocker;
   solLamports?: string | null;
@@ -106,9 +104,7 @@ export function fundingBlocksSend(
 export function knownShortRenewal(
   observations: readonly (BuyerFunding | null)[],
 ) {
-  return observations.some(
-    (item) => !!item?.renewalDepositAtomic || !!item?.replacementAtomic,
-  );
+  return observations.some((item) => !!item?.renewalDepositAtomic);
 }
 export function addFundsTitle(funding: BuyerFunding | null) {
   return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
@@ -179,8 +175,6 @@ export function sellerResponseLimit(
   return (
     (funding && fundedRenewal(funding)) ??
     funding?.channelRemainingAtomic ??
-    funding?.switchingAtomic ??
-    funding?.replacementAtomic ??
     deposit
   );
 }
@@ -193,26 +187,14 @@ type FundingPolicy = {
 export function autoFundingAvailable(
   policy: FundingPolicy,
   observations: readonly (BuyerFunding | null)[],
-  paidAutoSelection = false,
 ) {
   const deposit = policy.depositAtomic;
   if (!deposit || !observations.length) return null;
   const capacity = observations.map((item) => {
     if (!item || item.payer !== policy.payer) return null;
-    if (item.channelBlocker) {
-      const fundedSwitch =
-        paidAutoSelection &&
-        item.channelBlocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
-        !item.poolLimited &&
-        !item.channelId &&
-        item.channelRemainingAtomic === null &&
-        item.replacementAtomic === undefined &&
-        item.switchingAtomic !== undefined &&
-        BigInt(item.switchingAtomic) >= BigInt(policy.maxAtomic);
-      return fundedSwitch || item.channelBlocker;
-    }
+    if (item.channelBlocker) return item.channelBlocker;
     if (item.poolLimited) return FUNDING.channelLimit;
-    const escrow = item.channelRemainingAtomic ?? item.switchingAtomic;
+    const escrow = item.channelRemainingAtomic;
     if (escrow != null && BigInt(escrow) >= BigInt(policy.maxAtomic))
       return true;
     if (
@@ -221,17 +203,8 @@ export function autoFundingAvailable(
     )
       return item.balanceAtomic === null ? null : Boolean(fundedRenewal(item));
     if (escrow != null) return FUNDING.channelLimit;
-    if (
-      item.replacementAtomic !== undefined &&
-      (BigInt(item.replacementAtomic) < BigInt(policy.maxAtomic) ||
-        BigInt(item.replacementAtomic) <
-          BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic))
-    )
-      return FUNDING.channelLimit;
     if (item.balanceAtomic === null) return null;
-    return (
-      BigInt(item.balanceAtomic) >= BigInt(item.replacementAtomic ?? deposit)
-    );
+    return BigInt(item.balanceAtomic) >= BigInt(deposit);
   });
   if (capacity.includes(true)) return true;
   const blocker = capacity.find(isPaidChannelBlocker);
@@ -239,14 +212,9 @@ export function autoFundingAvailable(
   if (capacity.includes(null)) return null;
   return capacity.includes(false) ? false : FUNDING.channelLimit;
 }
-export type ReplacementTerms = Pick<
-  BuyerFunding,
-  'switchingAtomic' | 'replacementAtomic'
->;
 export function pinnedFundingNotice(
   funding: BuyerFunding | null,
   policy: FundingPolicy | null | undefined,
-  consent?: ReplacementTerms,
   channels?: ChannelSettings,
 ) {
   if (
@@ -257,23 +225,8 @@ export function pinnedFundingNotice(
   const blocker = funding
     ? funding.channelBlocker
     : SESSION_CODES.STATUS_UNKNOWN;
-  const reviewedReplacement =
-    blocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
-    funding &&
-    consent &&
-    funding.channelRemainingAtomic === null &&
-    (consent.switchingAtomic !== undefined ||
-      consent.replacementAtomic !== undefined) &&
-    funding.switchingAtomic === consent.switchingAtomic &&
-    funding.replacementAtomic === consent.replacementAtomic;
-  if (blocker && !reviewedReplacement) return channelBlockerMessage(blocker);
-  const available = policy
-    ? autoFundingAvailable(policy, [
-        reviewedReplacement
-          ? { ...funding, channelBlocker: undefined }
-          : funding,
-      ])
-    : null;
+  if (blocker) return channelBlockerMessage(blocker);
+  const available = policy ? autoFundingAvailable(policy, [funding]) : null;
   if (
     available === true ||
     (available === false && !knownShortRenewal([funding]))
@@ -308,8 +261,6 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       'channelId',
       'channelBlocker',
       'poolLimited',
-      'switchingAtomic',
-      'replacementAtomic',
       'renewalDepositAtomic',
       'solLamports',
     ];
@@ -332,9 +283,7 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
           row.channelRemainingAtomic === null ||
           row.channelBlocker !== undefined ||
           row.renewalDepositAtomic === '0' ||
-          row.poolLimited ||
-          row.switchingAtomic !== undefined ||
-          row.replacementAtomic !== undefined)) ||
+          row.poolLimited)) ||
       (row.channelBlocker !== undefined &&
         !fundingBlocker(row.channelBlocker)) ||
       (row.poolLimited !== undefined && row.poolLimited !== true) ||
@@ -359,12 +308,6 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
         channelBlocker: fundingBlocker(row.channelBlocker),
       }),
       ...(row.poolLimited === true && { poolLimited: true }),
-      ...(row.replacementAtomic !== undefined && {
-        replacementAtomic: controlAtomic(row.replacementAtomic),
-      }),
-      ...(row.switchingAtomic !== undefined && {
-        switchingAtomic: controlAtomic(row.switchingAtomic),
-      }),
       ...(row.solLamports !== undefined && {
         solLamports:
           row.solLamports === null ? null : controlAtomic(row.solLamports),

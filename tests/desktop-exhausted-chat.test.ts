@@ -53,45 +53,23 @@ void test('a pinned send reaches the chat when the buyer will refuse it for the 
     channelRemainingAtomic: null,
     channelBlocker: SESSION_CODES.LIMIT,
   };
-  assert.equal(
-    pinnedFundingNotice(replacement, policy, undefined, ASK),
-    undefined,
-  );
-  assert.equal(
-    pinnedFundingNotice(replacement, policy, undefined, STOP),
-    undefined,
-  );
-  assert.equal(
-    pinnedFundingNotice(limit, policy, undefined, CONTINUE),
-    undefined,
-  );
-  assert.ok(pinnedFundingNotice(replacement, policy, undefined, CONTINUE));
+  assert.equal(pinnedFundingNotice(replacement, policy, ASK), undefined);
+  assert.equal(pinnedFundingNotice(replacement, policy, STOP), undefined);
+  assert.equal(pinnedFundingNotice(limit, policy, CONTINUE), undefined);
+  assert.ok(pinnedFundingNotice(replacement, policy, CONTINUE));
   const manual = { ...policy, automaticChannels: false };
-  assert.ok(pinnedFundingNotice(replacement, manual, undefined, ASK));
-  assert.ok(pinnedFundingNotice(replacement, manual, undefined, STOP));
+  assert.ok(pinnedFundingNotice(replacement, manual, ASK));
+  assert.ok(pinnedFundingNotice(replacement, manual, STOP));
   assert.ok(pinnedFundingNotice(replacement, policy));
-  assert.ok(pinnedFundingNotice(limit, policy, undefined, ASK));
+  assert.ok(pinnedFundingNotice(limit, policy, ASK));
   assert.ok(pinnedFundingNotice(limit, policy));
-  assert.ok(
-    pinnedFundingNotice(
-      { ...replacement, channelId: undefined, switchingAtomic: '1000000' },
-      policy,
-      undefined,
-      ASK,
-    ),
-  );
   for (const channelBlocker of [
     SESSION_CODES.STATUS_UNKNOWN,
     SESSION_CODES.CLOSED,
     SESSION_CODES.EXPIRED,
   ])
     assert.ok(
-      pinnedFundingNotice(
-        { ...replacement, channelBlocker },
-        policy,
-        undefined,
-        ASK,
-      ),
+      pinnedFundingNotice({ ...replacement, channelBlocker }, policy, ASK),
     );
 });
 

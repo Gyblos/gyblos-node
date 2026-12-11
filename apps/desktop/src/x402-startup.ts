@@ -182,13 +182,8 @@ async function restartWith(
   }
   await reconnect();
 }
-export function singleChannelBuyer(client: X402Client) {
-  const policy = client.policy();
-  return (
-    client.managed() &&
-    !!policy?.depositAtomic &&
-    policy.totalDepositAtomic === undefined
-  );
+export function managedChannelBuyer(client: X402Client) {
+  return client.managed() && !!client.policy()?.depositAtomic;
 }
 async function changeWhenExhausted(
   { service, client, budget, check }: ManagedPorts,
@@ -204,9 +199,9 @@ async function changeWhenExhausted(
   assertConfigurableBudget(await budget.summary());
   check();
   client.assertPolicyChange(owner, policyId);
-  if (!singleChannelBuyer(client))
+  if (!managedChannelBuyer(client))
     throw new PaidSellerLimitError(
-      'This setting requires a managed single-channel buyer.',
+      'This setting requires a paid buyer managed by this app.',
     );
   if (
     setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
@@ -286,7 +281,7 @@ export function automaticBuyer(
   ) => {
     check();
     owned = await connectManaged(ports, maxAtomic, autoPrices);
-    channels = singleChannelBuyer(client)
+    channels = managedChannelBuyer(client)
       ? parseChannelSettings(
           await service.readChannelSettings?.().catch(() => undefined),
         )

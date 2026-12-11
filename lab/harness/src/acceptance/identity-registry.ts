@@ -4,6 +4,10 @@ import { createServer, type Server } from 'node:http';
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 import { IDENTITY_RPC_LIMITS } from '@gyblos/identity/constants';
+import {
+  DEVNET_IDENTITY_REGISTRY,
+  type IdentityRegistry,
+} from '@gyblos/identity/registry';
 
 import { ACCEPTANCE_CODES } from './constants';
 import {
@@ -49,7 +53,10 @@ function listen(server: Server, signal: AbortSignal) {
     else server.listen(0, LOCALHOST);
   });
 }
-export async function createAcceptanceRegistry(signal: AbortSignal) {
+export async function createAcceptanceRegistry(
+  signal: AbortSignal,
+  registry: IdentityRegistry = DEVNET_IDENTITY_REGISTRY,
+) {
   assertAcceptanceActive(signal);
   let claims: RegistryClaim[] = [];
   let available = true;
@@ -88,6 +95,7 @@ export async function createAcceptanceRegistry(signal: AbortSignal) {
           call,
           claims.flatMap((claim) => claim.accounts),
           oversized,
+          registry.genesis,
         );
         const padding =
           oversized && call.method === 'getProgramAccounts'
@@ -142,7 +150,7 @@ export async function createAcceptanceRegistry(signal: AbortSignal) {
         acceptanceAssert(
           !closing && claims.length < REGISTRY_FIXTURE.maxBindings,
         );
-        const claim = await registryClaim(subject, sequence);
+        const claim = await registryClaim(subject, sequence, registry);
         assertAcceptanceActive(signal);
         acceptanceAssert(
           !closing && claims.length < REGISTRY_FIXTURE.maxBindings,

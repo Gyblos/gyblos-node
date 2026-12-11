@@ -6,12 +6,10 @@ import { Tag } from './Tag';
 export function SellerIdentity({
   model,
   remaining,
-  switching,
   verified,
 }: {
   model: CatalogModel;
   remaining?: string;
-  switching?: string;
   verified: boolean;
 }) {
   return (
@@ -26,11 +24,7 @@ export function SellerIdentity({
           </Tag>
         ) : (
           <Tag tone={TONE.WARNING} dot>
-            {!verified
-              ? 'Channel not verified'
-              : switching
-                ? 'Channel change'
-                : 'Deposit required'}
+            {verified ? 'Deposit required' : 'Channel not verified'}
           </Tag>
         )}
       </div>

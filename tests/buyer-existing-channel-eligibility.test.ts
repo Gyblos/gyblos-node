@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBatchBuyer } from '@gyblos/payments-upto/batch-session';
 import {
   OPENING_STATUS,
@@ -11,11 +12,11 @@ import {
 
 import { sessionRig } from './support/batch-session';
 
-async function pinnedRig(t: test.TestContext) {
+async function stopRig(t: test.TestContext) {
   const rig = await sessionRig();
   t.after(rig.dispose);
   let reads = 0;
-  const decide = (fundedChannelId: string, nodeId = rig.terms.sellerNodeId) =>
+  const decide = (nodeId = rig.terms.sellerNodeId) =>
     paidChannelEligibility(
       { GYBLOS_HOME: rig.root },
       {
@@ -27,7 +28,7 @@ async function pinnedRig(t: test.TestContext) {
         replacementAuthorized: true,
         renewalPolicy: {
           depositAtomic: rig.terms.depositAtomic,
-          fundedChannelId,
+          whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
         },
       },
       rig.now,
@@ -40,36 +41,28 @@ async function pinnedRig(t: test.TestContext) {
   return { rig, decide, reads: () => reads };
 }
 
-void test('an existing-channel-only pin refuses an authorized switch and any other channel before observing escrow', async (t) => {
-  const { rig, decide, reads } = await pinnedRig(t);
+void test('stop mode uses an open channel and refuses an authorized switch to another seller before observing escrow', async (t) => {
+  const { rig, decide, reads } = await stopRig(t);
   await rig.open();
   await rig.serve(1, '40');
-  const channelId = rig.buyer.snapshot().channelId;
-  assert.ok(channelId);
-  assert.equal((await decide(channelId)).blocker, null);
+  assert.ok(rig.buyer.snapshot().channelId);
+  assert.equal((await decide()).blocker, null);
   assert.equal(reads(), 1);
-  for (const [pin, nodeId] of [
-    [channelId, '56'.repeat(32)],
-    [rig.terms.payTo, rig.terms.sellerNodeId],
-  ] as const)
-    assert.equal(
-      (await decide(pin, nodeId)).blocker,
-      SESSION_CODES.REPLACEMENT_REQUIRED,
-    );
+  assert.equal(
+    (await decide('56'.repeat(32))).blocker,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
   assert.equal(reads(), 1);
 });
 
-void test('an existing-channel-only pin without a stored channel requires a replacement', async (t) => {
-  const { rig, decide, reads } = await pinnedRig(t);
-  assert.equal(
-    (await decide(rig.terms.payTo)).blocker,
-    SESSION_CODES.REPLACEMENT_REQUIRED,
-  );
+void test('stop mode without a stored channel requires a replacement', async (t) => {
+  const { decide, reads } = await stopRig(t);
+  assert.equal((await decide()).blocker, SESSION_CODES.REPLACEMENT_REQUIRED);
   assert.equal(reads(), 0);
 });
 
-void test('an opening outside the pin stays uncertain instead of asking for a replacement', async (t) => {
-  const { rig, decide, reads } = await pinnedRig(t);
+void test('an uncertain opening in stop mode stays uncertain instead of asking for a replacement', async (t) => {
+  const { rig, decide, reads } = await stopRig(t);
   await rig.buyer.dispose();
   const buyer = await createBatchBuyer({
     ...rig.buyerOptions,
@@ -78,9 +71,6 @@ void test('an opening outside the pin stays uncertain instead of asking for a re
   t.after(buyer.dispose);
   await buyer.open();
   assert.equal(await buyer.openingRecovery?.claim(), true);
-  assert.equal(
-    (await decide(rig.terms.payTo)).blocker,
-    SESSION_CODES.STATUS_UNKNOWN,
-  );
+  assert.equal((await decide()).blocker, SESSION_CODES.STATUS_UNKNOWN);
   assert.equal(reads(), 0);
 });

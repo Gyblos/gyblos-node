@@ -1,5 +1,3 @@
-import type { ChannelBlocker } from '@gyblos/protocol/buyer-api';
-
 import type { previewDesktopCatalog } from './seller-listings';
 
 export async function checkAutoSeller(
@@ -8,7 +6,6 @@ export async function checkAutoSeller(
   inputAtomicPerMtok: string,
   outputAtomicPerMtok: string,
   affordable: boolean,
-  replacement: ChannelBlocker,
   sendAction: string,
   partial = false,
   evidence?: 'zero' | 'unknown' | 'free',
@@ -85,11 +82,7 @@ export async function checkAutoSeller(
         channelRemainingAtomic: null,
       };
 
-    return {
-      ...wallet,
-      channelRemainingAtomic: null,
-      ...(offer && { channelBlocker: replacement, switchingAtomic: '20000' }),
-    };
+    return { ...wallet, channelRemainingAtomic: offer ? '20000' : null };
   };
   const run = buyer.run;
   buyer.run = async (input) => {
@@ -209,7 +202,7 @@ export async function checkAutoSeller(
       draft.value !== 'Synthetic Auto turn'
     )
       throw new Error(
-        'Overpriced seller used switching credit or consumed the draft',
+        'Overpriced seller used channel funds or consumed the draft',
       );
   } else {
     if (

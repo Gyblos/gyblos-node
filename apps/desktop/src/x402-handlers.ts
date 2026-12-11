@@ -28,7 +28,7 @@ import {
   type X402Result,
 } from './x402-model';
 import { replacementConfirmation, selectedSeller } from './x402-replacement';
-import { singleChannelBuyer, type ChannelTermsPort } from './x402-startup';
+import { managedChannelBuyer, type ChannelTermsPort } from './x402-startup';
 import { X402_ACTION } from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
@@ -247,7 +247,7 @@ async function checkPayment(
   }
 }
 function channelSettings(client: X402Client, managed?: ManagedBuyerPorts) {
-  return singleChannelBuyer(client) ? managed?.channelSettings?.() : undefined;
+  return managedChannelBuyer(client) ? managed?.channelSettings?.() : undefined;
 }
 async function failedAction(
   action: unknown,

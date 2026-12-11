@@ -7,15 +7,15 @@ import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { buyerChannel } from '../support/buyer-channel';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
@@ -32,9 +32,7 @@ async function strictChannel(t: TestContext) {
   const opened = await first.ask(64, deadline());
   assert.equal(opened.status, 200, await opened.clone().text());
   await opened.arrayBuffer();
-  const stored = await inspectBatchSession(
-    batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-  );
+  const stored = await buyerChannel();
   const channelId = stored?.snapshot.channelId;
   assert.ok(channelId);
   await host.stopBuyer();
@@ -49,7 +47,7 @@ async function strictChannel(t: TestContext) {
       ),
     ),
   );
-  assert.equal(saved.session?.fundedChannelId, channelId);
+  assert.equal(saved.session?.whenExhausted, CHANNEL_WHEN_EXHAUSTED.STOP);
   await host.restartBuyer();
   const deposits = () =>
     host.finance.calls.filter((call) => call === 'deposit').length;

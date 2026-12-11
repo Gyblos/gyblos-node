@@ -462,6 +462,29 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
 } as const;
 
+export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'return-expired',
+  phases: { RECONCILE: 'reconcile', WITHDRAW: 'withdraw' },
+  codes: {
+    RECONCILE_FAILED: 'EXPIRED_CHANNEL_RECONCILE_FAILED',
+    WITHDRAW_FAILED: 'EXPIRED_CHANNEL_WITHDRAW_FAILED',
+  },
+} as const;
+
+export const BUYER_CHANNEL_STATES = {
+  OPENING: 'opening',
+  OPEN: 'open',
+  EXPIRING: 'expiring',
+  EXPIRED: 'expired',
+  RETURNING: 'returning',
+  CLOSED: 'closed',
+  UNCERTAIN: 'uncertain',
+} as const;
+export type BuyerChannelState =
+  (typeof BUYER_CHANNEL_STATES)[keyof typeof BUYER_CHANNEL_STATES];
+export const BUYER_CHANNEL_LISTING = { expiringMs: 10 * 60 * 1000 } as const;
+
 export const BUYER_KEY_LEDGER_DIAGNOSTICS = {
   component: 'buyer-key-ledger',
   operation: 'persist',

@@ -8,7 +8,7 @@ import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerPayer } from '@gyblos/node/buyer-payer';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
-  buyerSessionChain,
+  buyerExpiredWithdraw,
   buyerSessionPoolChain,
 } from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
@@ -100,15 +100,14 @@ export async function endpointToken() {
 export interface BuyerStartupOptions {
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
-  observeChannel?: import('./channel-eligibility').ObserveChannel;
+  observeChannel?: import('./channel-observer').ObserveChannel;
   desktopChosenPrices?: boolean;
   preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (
     role: RoleConfig,
-    totalDepositAtomic: string,
+    depositLimitAtomic: string | undefined,
   ) => Promise<BatchBuyerPool>;
-  batch?: (role: RoleConfig) => Promise<BuyerSessionBackend>;
   payer?: BuyerPayer;
   bind?: typeof bindEndpoint;
   port?: number;
@@ -121,13 +120,12 @@ export interface BuyerStartupOptions {
 
 export function sessionChains(options: BuyerStartupOptions) {
   return {
-    batch:
-      options.batch ??
-      ((role: RoleConfig) => buyerSessionChain(role, options.payer)),
     pool:
       options.pool ??
-      ((role: RoleConfig, totalDepositAtomic: string) =>
-        buyerSessionPoolChain(role, totalDepositAtomic, options.payer)),
+      ((role: RoleConfig, depositLimitAtomic: string | undefined) =>
+        buyerSessionPoolChain(role, depositLimitAtomic, options.payer)),
+    withdraw: (role: RoleConfig) =>
+      options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),
   };
 }
 

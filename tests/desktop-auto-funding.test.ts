@@ -21,12 +21,6 @@ void test('Auto checks reusable channel funds before asking for a new deposit', 
     channelRemainingAtomic: null,
     faucetAvailable: true,
   };
-  assert.equal(
-    autoFundingAvailable({ ...policy, maxAtomic: '1' }, [
-      { ...zero, balanceAtomic: '1000000', replacementAtomic: '10' },
-    ]),
-    FUNDING.channelLimit,
-  );
   assert.equal(autoFundingAvailable(policy, [zero]), false);
   assert.equal(
     autoFundingAvailable(policy, [
@@ -141,21 +135,12 @@ void test('Auto and a pinned seller show the buyer reason for each verified refu
     channelBlockerMessage(SESSION_CODES.STATUS_UNKNOWN),
   );
   assert.equal(pinnedFundingNotice(funded, policy), undefined);
-  const switching = {
-    ...funded,
-    channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED,
-    switchingAtomic: '700000',
-  };
   assert.equal(
-    pinnedFundingNotice(switching, policy),
+    pinnedFundingNotice(
+      { ...funded, channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED },
+      policy,
+    ),
     channelBlockerMessage(SESSION_CODES.REPLACEMENT_REQUIRED),
-  );
-  assert.equal(
-    pinnedFundingNotice(switching, policy, { switchingAtomic: '700000' }),
-    undefined,
-  );
-  assert.ok(
-    pinnedFundingNotice(switching, policy, { switchingAtomic: '800000' }),
   );
 });
 
@@ -186,47 +171,5 @@ void test('a confirmed pinned seller requires spendable escrow or a verified and
       policy,
     ),
     undefined,
-  );
-});
-
-void test('paid Auto can select the sole remaining seller using verified switching credit', async () => {
-  const { pinnedFundingNotice } = await import('@gyblos/desktop/funding-model');
-  const policy = { payer, maxAtomic: '10000', depositAtomic: '1000000' };
-  const nextSeller = {
-    network: DEVNET,
-    payer,
-    balanceAtomic: null,
-    faucetAvailable: false,
-    channelRemainingAtomic: null,
-    switchingAtomic: '20000',
-    channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED,
-  };
-  assert.equal(autoFundingAvailable(policy, [nextSeller], true), true);
-  assert.equal(
-    autoFundingAvailable(policy, [nextSeller]),
-    nextSeller.channelBlocker,
-  );
-  assert.ok(pinnedFundingNotice(nextSeller, policy));
-  for (const observation of [
-    { ...nextSeller, switchingAtomic: '9999' },
-    { ...nextSeller, channelRemainingAtomic: '0' },
-    { ...nextSeller, switchingAtomic: undefined, replacementAtomic: '20000' },
-  ]) {
-    assert.equal(
-      autoFundingAvailable(
-        policy,
-        [{ ...observation, balanceAtomic: '2000000' }],
-        true,
-      ),
-      nextSeller.channelBlocker,
-    );
-  }
-  assert.equal(
-    autoFundingAvailable(
-      policy,
-      [{ ...nextSeller, channelBlocker: SESSION_CODES.CLOSED }],
-      true,
-    ),
-    SESSION_CODES.CLOSED,
   );
 });

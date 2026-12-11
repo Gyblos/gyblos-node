@@ -7,21 +7,19 @@ import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
-import {
-  BATCH_CHANNEL_STATUS,
-  inspectBatchSession,
-} from '@gyblos/payments-upto/batch-session';
+import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { buyerChannel, buyerChannelPaths } from '../support/buyer-channel';
 import { HTTP_MULTI_METHODS } from '../support/http-multiseller-constants';
 import {
   httpMultisellerHost,
@@ -37,8 +35,6 @@ import { retireChannelAsAdvanced } from '../support/retire-channel-advanced';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
-const paths = () => batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
-
 async function firstChannel(host: HttpMultisellerHost) {
   const [a] = host.sellers;
   let listed: string | undefined = a!.role.nodeId;
@@ -48,7 +44,7 @@ async function firstChannel(host: HttpMultisellerHost) {
       (row) => listed === undefined || row.nodeId === listed,
     );
   httpMultiAnswer(await httpMultiChat(host), 0);
-  const stored = await inspectBatchSession(paths());
+  const stored = await buyerChannel();
   assert.ok(stored?.snapshot.channelId);
   return {
     stored,
@@ -77,17 +73,11 @@ void test(
         [b!.role.nodeId, 'deposit'],
       ],
     );
-    const stored = await inspectBatchSession(paths());
+    const stored = await buyerChannel(b!.role.nodeId);
     assert.equal(stored?.terms.sellerNodeId, b!.role.nodeId);
-    assert.equal(
-      stored?.priorSpentAtomic,
-      first.stored.snapshot.cumulativeAtomic,
-    );
-    const record = JSON.parse(await readFile(paths().state, 'utf8'));
-    assert.equal(record.history.length, 1);
-    assert.equal(record.history[0].channelId, first.channelId);
-    assert.equal(record.history[0].retired, true);
-    assert.equal(record.history[0].settlement, null);
+    assert.equal(stored?.priorSpentAtomic, undefined);
+    const retired = await buyerChannel(a!.role.nodeId);
+    assert.equal(retired?.snapshot.channelId, first.channelId);
     httpMultiAnswer(await httpMultiChat(host), 1);
     assert.equal(host.ledger.calls.length, 2);
     assert.equal((await a!.health()).generations, 1);
@@ -104,7 +94,7 @@ void test(
     const { ask } = await buyerClient(host, request);
     const first = await ask(64);
     assert.equal(first.status, 200, await first.clone().text());
-    const stored = await inspectBatchSession(paths());
+    const stored = await buyerChannel();
     assert.ok(stored?.snapshot.channelId);
     const path = rolePathIn(
       process.env,
@@ -132,14 +122,16 @@ void test(
     }
     assert.deepEqual(host.finance.calls, calls);
     assert.equal(host.engine.attempts(), attempts);
-    const replacement = await inspectBatchSession(paths());
+    const replacement = await buyerChannel();
     assert.equal(replacement?.terms.sellerNodeId, stored.terms.sellerNodeId);
     assert.equal(replacement?.pending, false);
     assert.equal(
       replacement?.priorSpentAtomic,
       stored.snapshot.cumulativeAtomic,
     );
-    const record = JSON.parse(await readFile(paths().state, 'utf8'));
+    const record = JSON.parse(
+      await readFile((await buyerChannelPaths()).state, 'utf8'),
+    );
     assert.equal(record.history[0].channelId, stored.snapshot.channelId);
     assert.equal(record.history[0].retired, true);
   },
@@ -164,7 +156,9 @@ void test(
       [[a!.role.nodeId, 'deposit']],
     );
     assert.equal((await b!.health()).generations, 0);
-    const record = JSON.parse(await readFile(paths().state, 'utf8'));
+    const record = JSON.parse(
+      await readFile((await buyerChannelPaths()).state, 'utf8'),
+    );
     assert.equal(record.channelId, first.channelId);
     assert.equal(record.history, undefined);
   },
@@ -212,7 +206,7 @@ for (const pinned of [false, true])
       const { ask } = await buyerClient(host, request);
       const retire = retireChannelAsAdvanced(host);
       const settleEarly = async () => {
-        const stored = await inspectBatchSession(paths());
+        const stored = await buyerChannel();
         assert.ok(stored?.snapshot.channelId);
         return retire(stored);
       };

@@ -35,7 +35,7 @@ import { sessionNativeRpc } from '../support/session-native-rpc';
 
 for (const blocks of [false, true]) {
   void test(
-    `one pilot pair (${blocks ? 'v6' : 'v4'}) renews only after proved refunds and retains historical spending across restart`,
+    `one pilot pair (${blocks ? 'v6' : 'v4'}) renews only after proved refunds with full deposits and keeps historical spending as evidence across restart`,
     {},
     async (t) => {
       let now = 1_800_000_000_000;
@@ -131,40 +131,12 @@ for (const blocks of [false, true]) {
       await buyer.execute(await offers.quote(1), offers.input, signal());
       const first = await inspectBatchSession(buyerPaths);
       assert.ok(first);
-      const beforeRefusedRenewal = vm.sends();
-      await assert.rejects(
-        buyer.execute(
-          await offers.quote(18, { maxAtomic: '10000' }),
-          offers.input,
-          signal(),
-        ),
-        { code: SESSION_CODES.LIMIT },
-      );
-      assert.equal(
-        vm.sends(),
-        beforeRefusedRenewal,
-        'an inadmissible replacement must not close the open channel',
-      );
-      assert.deepEqual(await inspectBatchSession(buyerPaths), first);
-
       assert.equal(
         (await buyer.settle(signal()))?.chargedAtomic,
         String(charge),
       );
       const beforeRenew = vm.sends();
       now += 1_000;
-      const closedJournal = await readFile(buyerPaths.state, 'utf8');
-      await assert.rejects(
-        buyer.execute(await offers.quote(19), offers.input, signal()),
-        {
-          code: SESSION_CODES.LIMIT,
-        },
-      );
-      assert.ok(
-        (await readFile(buyerPaths.state, 'utf8')) === closedJournal,
-        'the previous settlement journal must remain unchanged',
-      );
-      assert.equal(vm.sends(), beforeRenew);
       await buyer.close();
       buyer = start();
       local.hideOriginal(true);
@@ -183,7 +155,7 @@ for (const blocks of [false, true]) {
       const second = await inspectBatchSession(buyerPaths);
       assert.ok(second);
       assert.notEqual(second.snapshot.channelId, first.snapshot.channelId);
-      assert.equal(second.terms.depositAtomic, String(20000 - charge));
+      assert.equal(second.terms.depositAtomic, '20000');
       assert.equal(second.priorSpentAtomic, String(charge));
       assert.equal(
         vm.sends(),
@@ -191,43 +163,6 @@ for (const blocks of [false, true]) {
         'exactly one new deposit, no transaction for usage',
       );
       assert.equal(offers.generations(), 2);
-      await buyer.close();
-      buyer = start(String(20000 - charge));
-      await assert.rejects(
-        buyer.execute(await offers.quote(21), offers.input, signal()),
-        { code: SESSION_CODES.LIMIT },
-      );
-      assert.equal(
-        offers.generations(),
-        2,
-        'a lower total cap includes prior generations before a new prompt',
-      );
-      assert.equal(vm.sends(), beforeRenew + 1);
-      await buyer.close();
-      buyer = start();
-      now += 1_000;
-      await buyer.execute(await offers.quote(3), offers.input, signal());
-      assert.equal(
-        (await inspectBatchSession(buyerPaths))?.snapshot.channelId,
-        second.snapshot.channelId,
-      );
-      assert.equal(vm.sends(), beforeRenew + 1);
-      const beforeExpensive = vm.sends();
-      const openJournal = await inspectBatchSession(buyerPaths);
-      await assert.rejects(
-        buyer.execute(
-          await offers.quote(22, { maxAtomic: String(20000 - charge) }),
-          offers.input,
-          signal(),
-        ),
-        { code: SESSION_CODES.LIMIT },
-      );
-      assert.equal(
-        vm.sends(),
-        beforeExpensive,
-        'a quote above the remaining authority must preserve the old channel',
-      );
-      assert.deepEqual(await inspectBatchSession(buyerPaths), openJournal);
       const beforeExpiry = vm.sends();
       now += 3_600_000;
       vm.time(Math.floor(now / 1_000));
@@ -235,8 +170,8 @@ for (const blocks of [false, true]) {
       const third = await inspectBatchSession(buyerPaths);
       assert.ok(third);
       assert.notEqual(third.snapshot.channelId, second.snapshot.channelId);
-      assert.equal(third.terms.depositAtomic, String(20000 - 3 * charge));
-      assert.equal(third.priorSpentAtomic, String(3 * charge));
+      assert.equal(third.terms.depositAtomic, '20000');
+      assert.equal(third.priorSpentAtomic, String(2 * charge));
       assert.equal(
         vm.sends(),
         beforeExpiry + 2,
@@ -252,13 +187,7 @@ for (const blocks of [false, true]) {
         raw.history[0].settlement.refundedAtomic,
         String(10000 - charge),
       );
-      const beforeRefusal = vm.sends();
-      const oversized = await offers.quote(5, { maxAtomic: '19900' });
-      await assert.rejects(buyer.execute(oversized, offers.input, signal()), {
-        code: SESSION_CODES.LIMIT,
-      });
-      assert.equal(vm.sends(), beforeRefusal);
-      assert.equal(offers.generations(), 4);
+      assert.equal(offers.generations(), 3);
     },
   );
 }

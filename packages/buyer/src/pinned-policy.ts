@@ -1,11 +1,10 @@
 interface PinnedPolicy {
-  session?: { totalDepositAtomic?: string };
+  session?: object;
   routing?: { allowPinnedFallback?: boolean };
 }
 
 export function pinnedFallback(config: PinnedPolicy) {
   return (
-    config.session?.totalDepositAtomic !== undefined &&
-    config.routing?.allowPinnedFallback === true
+    config.session !== undefined && config.routing?.allowPinnedFallback === true
   );
 }

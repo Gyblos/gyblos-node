@@ -1,5 +1,7 @@
 import {
   AutoSettingsError,
+  MAX_CHANNELS_USAGE,
+  setBuyerMaxChannels,
   setBuyerWhenExhausted,
   withAutoPrices,
 } from '@gyblos/buyer/auto-settings';
@@ -17,6 +19,8 @@ import {
 } from '@gyblos/node/node-config-price';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
+
+import { reportRetiredSettings } from './buyer-retired-notice';
 
 function autoUpdate(args: string[]) {
   const disable = args.length === 1 && args[0] === 'off';
@@ -49,16 +53,29 @@ function whenExhaustedUpdate(args: string[]) {
     return setBuyerWhenExhausted(process.env, { mode });
   throw new AutoSettingsError(usage);
 }
+function maxChannelsUpdate(args: string[]) {
+  if (args.length !== 1 || !/^\d+$/.test(args[0]!))
+    throw new AutoSettingsError(MAX_CHANNELS_USAGE);
+  return setBuyerMaxChannels(process.env, Number(args[0]));
+}
 type SettingsCommand =
-  typeof BUYER_COMMANDS.AUTO | typeof BUYER_COMMANDS.WHEN_EXHAUSTED;
+  | typeof BUYER_COMMANDS.AUTO
+  | typeof BUYER_COMMANDS.WHEN_EXHAUSTED
+  | typeof BUYER_COMMANDS.MAX_CHANNELS;
 const FAILURES: Record<SettingsCommand, string> = {
   [BUYER_COMMANDS.AUTO]: 'Could not configure Auto.',
   [BUYER_COMMANDS.WHEN_EXHAUSTED]:
     'Could not configure exhausted-channel behavior.',
+  [BUYER_COMMANDS.MAX_CHANNELS]: 'Could not limit open channels.',
 };
 async function configure(args: string[], mode: SettingsCommand) {
+  if (mode === BUYER_COMMANDS.MAX_CHANNELS) {
+    reportRetiredSettings(await maxChannelsUpdate(args));
+    console.log('Most channels open at once saved.');
+    return;
+  }
   if (mode === BUYER_COMMANDS.WHEN_EXHAUSTED) {
-    await whenExhaustedUpdate(args);
+    reportRetiredSettings(await whenExhaustedUpdate(args));
     console.log('Exhausted-channel behavior saved.');
     return;
   }
@@ -69,11 +86,15 @@ async function configure(args: string[], mode: SettingsCommand) {
     rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
   try {
-    const document = await readBuyerConfigDocument(process.env);
+    const document = await readBuyerConfigDocument(process.env, {
+      removeRetired: true,
+      validate: update,
+    });
     if (!document) throw new AutoSettingsError('Missing buyer settings.');
     const next = update(document.value);
     await lock.verify();
     await writeBuyerConfigDocument(document.path, next);
+    reportRetiredSettings(document.removed);
     console.log('Auto settings saved. Restart the buyer to apply them.');
   } finally {
     await lock.release();

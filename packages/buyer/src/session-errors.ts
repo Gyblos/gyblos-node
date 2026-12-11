@@ -21,7 +21,10 @@ import {
   UnsentLongRequestError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
-import { UnsentChannelLimitError } from '@gyblos/node/session-policy';
+import {
+  UnsentChannelCountError,
+  UnsentChannelLimitError,
+} from '@gyblos/node/session-policy';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
@@ -116,6 +119,12 @@ export function classifyPaidError(
       ...unavailable(error.code, true),
       status: HTTP_STATUS.badRequest,
       detail: channelBlockerMessage(error.code),
+    };
+  if (error instanceof UnsentChannelCountError)
+    return {
+      ...unavailable(error.code, true),
+      detail:
+        'The buyer already has the most open channels its settings allow (max_channels). Use a seller with an open channel, wait for a channel to close, or raise max_channels before sending again.',
     };
   if (error instanceof UnsentChannelLimitError)
     return {

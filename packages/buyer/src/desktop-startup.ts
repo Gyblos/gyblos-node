@@ -6,6 +6,7 @@ import {
   BUYER_SESSION_DEFAULT_POLICY,
 } from '@gyblos/config/batch-session';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import { readBuyerConfigFile } from '@gyblos/node/buyer-config-file';
 import {
   buyerInitDefaults,
   checkBuyerInit,
@@ -50,6 +51,37 @@ function desktopSession(raw: object) {
   }
   return session;
 }
+function desktopPolicy(
+  raw: unknown,
+  maximum: string,
+  autoPrices: TokenPricesV2 | null | undefined,
+) {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !('request' in raw) ||
+    !raw.request ||
+    typeof raw.request !== 'object' ||
+    !('maxAtomic' in raw.request)
+  )
+    throw new Error('Invalid buyer configuration');
+  controlAtomic(raw.request.maxAtomic);
+  const updated = {
+    ...raw,
+    request: { ...raw.request, maxAtomic: maximum },
+    session: desktopSession(raw),
+  };
+  const next =
+    autoPrices === undefined ? updated : withAutoPrices(updated, autoPrices);
+  const config = parseBuyerSelectionConfig(next);
+  if (
+    autoPrices &&
+    config.session &&
+    BigInt(maximum) > BigInt(config.session.depositAtomic)
+  )
+    throw new Error('The maximum per response exceeds the channel deposit.');
+  return next;
+}
 async function configureDesktopPolicy(
   options: BuyerInitOptions,
   maximum: string,
@@ -60,40 +92,38 @@ async function configureDesktopPolicy(
   );
   try {
     const document = await readBuyerConfigDocument(options.environment, {
+      removeRetired: true,
       repairLegacy: (value) =>
         value && typeof value === 'object' && !Array.isArray(value)
           ? { ...value, session: desktopSession(value) }
           : value,
+      validate: (value) => desktopPolicy(value, maximum, autoPrices),
     });
     if (!document) throw new Error('Missing buyer configuration');
-    const raw: unknown = document.value;
-    if (
-      !raw ||
-      typeof raw !== 'object' ||
-      !('request' in raw) ||
-      !raw.request ||
-      typeof raw.request !== 'object' ||
-      !('maxAtomic' in raw.request)
-    )
-      throw new Error('Invalid buyer configuration');
-    controlAtomic(raw.request.maxAtomic);
-    const updated = {
-      ...raw,
-      request: { ...raw.request, maxAtomic: maximum },
-      session: desktopSession(raw),
-    };
-    const next =
-      autoPrices === undefined ? updated : withAutoPrices(updated, autoPrices);
-    const config = parseBuyerSelectionConfig(next);
-    if (
-      autoPrices &&
-      config.session &&
-      BigInt(maximum) > BigInt(config.session.depositAtomic)
-    )
-      throw new Error('The maximum per response exceeds the channel deposit.');
+    const next = desktopPolicy(document.value, maximum, autoPrices);
     await lock.verify();
     options.signal?.throwIfAborted();
     await writeBuyerConfigDocument(document.path, next);
+  } finally {
+    await lock.release();
+  }
+}
+async function removeRetiredSettings(options: BuyerInitOptions) {
+  const current = await readBuyerConfigFile(options.environment, {
+    removeRetired: true,
+  }).catch(() => undefined);
+  if (current?.removed.length === 0) return;
+  const lock = await acquireProcessLock(
+    rolePathIn(options.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
+  );
+  try {
+    const document = await readBuyerConfigDocument(options.environment, {
+      removeRetired: true,
+    }).catch(() => undefined);
+    if (!document || document.removed.length === 0) return;
+    await lock.verify();
+    options.signal?.throwIfAborted();
+    await writeBuyerConfigDocument(document.path, document.value);
   } finally {
     await lock.release();
   }
@@ -111,6 +141,7 @@ export async function prepareDesktopBuyer(
     await initializeBuyer(buyerInitDefaults(options.network), options);
   if (maximum !== undefined)
     await configureDesktopPolicy(options, maximum, autoPrices);
+  else await removeRetiredSettings(options);
 }
 
 // The caller owns transport creation. Ordinary starts preserve existing settings.

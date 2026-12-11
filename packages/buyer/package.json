@@ -12,6 +12,7 @@
     "./chat-owned": "./src/chat-owned.ts",
     "./buyer-main": "./src/buyer-main.ts",
     "./channel-eligibility": "./src/channel-eligibility.ts",
+    "./channel-observer": "./src/channel-observer.ts",
     "./pinned-selection": "./src/pinned-selection.ts",
     "./session-errors": "./src/session-errors.ts",
     "./session-free": "./src/session-free.ts",
