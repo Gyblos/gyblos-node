@@ -380,7 +380,7 @@ Si el comprador confirma la cancelación antes de preparar el pago y enviar la s
 OpenRouter usa el mismo formato Chat Completions, más algunos campos propios. Un cliente o agente
 configurado para OpenRouter funciona cuando pones como URL base la Base URL de la app y como API key tu
 key de Gyblos. Esta sección de compatibilidad habla de `POST /v1/chat/completions`. `POST /v1/messages` y
-`POST /v1/responses` mantienen sus propias reglas de campos y rechazan campos de enrutamiento de OpenRouter
+`POST /v1/responses` mantienen sus propias reglas de campos y rechazan campos de solicitud de OpenRouter
 como `provider` y `usage`. Este es el contrato de compatibilidad admitido, no un subconjunto temporal:
 
 - `provider` y `route` se aceptan y se ignoran. No eligen, ordenan ni excluyen vendedores de Gyblos, y una

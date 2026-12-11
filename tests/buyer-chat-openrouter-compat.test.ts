@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { OPENROUTER, PAID_BUYER } from '@gyblos/buyer/constants';
+import {
+  FREE_BUYER_CODES,
+  OPENROUTER,
+  PAID_BUYER,
+} from '@gyblos/buyer/constants';
 import { parseFreeChat } from '@gyblos/buyer/free-chat';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
@@ -11,11 +15,21 @@ import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const ASK = [{ role: 'user', content: 'hi' }];
 const USAGE = { inputTokens: 7, outputTokens: 9 };
+const EXPECTED_USAGE = {
+  prompt_tokens: USAGE.inputTokens,
+  completion_tokens: USAGE.outputTokens,
+  total_tokens: USAGE.inputTokens + USAGE.outputTokens,
+};
 const RESULT: ChatResult = {
   text: 'ok',
   usage: USAGE,
   finishReason: ENGINE_DONE_REASONS.STOP,
 };
+const readChunks = async (response: { text(): Promise<string> }) =>
+  (await response.text())
+    .split('\n\n')
+    .filter((block) => block.includes('data: {'))
+    .map((block) => JSON.parse(block.slice(block.indexOf('data: ') + 6)));
 
 void test('the OpenRouter compatibility contract is exactly the owned accept-and-ignore list', () => {
   assert.deepEqual(
@@ -67,31 +81,46 @@ void test('provider and usage stay scoped to Chat Completions', async () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
-    for (const extra of [
-      { provider: { sort: 'price' } },
-      { usage: { include: true } },
-    ]) {
-      assert.equal(
-        (
-          await post('/v1/messages', {
-            model: 'synthetic',
-            max_tokens: 5,
-            messages: ASK,
-            ...extra,
-          })
-        ).status,
-        400,
-      );
-      assert.equal(
-        (
-          await post('/v1/responses', {
-            model: 'synthetic',
-            input: 'hi',
-            ...extra,
-          })
-        ).status,
-        400,
-      );
+    const messages = {
+      model: 'synthetic',
+      max_tokens: 5,
+      messages: ASK,
+    };
+    const responses = {
+      model: 'synthetic',
+      input: 'hi',
+    };
+    assert.equal((await post('/v1/messages', messages)).status, 200);
+    assert.equal((await post('/v1/responses', responses)).status, 200);
+    assert.equal(
+      (
+        await post('/v1/chat/completions', {
+          model: 'synthetic',
+          messages: ASK,
+          provider: { sort: 'price' },
+        })
+      ).status,
+      200,
+    );
+    for (const field of ['provider', 'usage'] as const) {
+      const extra =
+        field === 'provider' ? { sort: 'price' } : { include: true };
+      const refusedMessages = await post('/v1/messages', {
+        ...messages,
+        [field]: extra,
+      });
+      assert.equal(refusedMessages.status, 400);
+      const messagesError = (await refusedMessages.json()).error;
+      assert.equal(messagesError.code, FREE_BUYER_CODES.INVALID);
+      assert.equal(messagesError.param, field);
+      const refusedResponses = await post('/v1/responses', {
+        ...responses,
+        [field]: extra,
+      });
+      assert.equal(refusedResponses.status, 400);
+      const responsesError = (await refusedResponses.json()).error;
+      assert.equal(responsesError.code, FREE_BUYER_CODES.INVALID);
+      assert.equal(responsesError.param, field);
     }
   } finally {
     await server.close();
@@ -124,14 +153,9 @@ void test('the usage compatibility field never changes token usage or adds cost'
       assert.equal(response.status, 200);
       return (await response.json()).usage;
     };
-    const expected = {
-      prompt_tokens: USAGE.inputTokens,
-      completion_tokens: USAGE.outputTokens,
-      total_tokens: USAGE.inputTokens + USAGE.outputTokens,
-    };
-    assert.deepEqual(await readUsage(), expected);
-    assert.deepEqual(await readUsage({ include: false }), expected);
-    assert.deepEqual(await readUsage({ include: true }), expected);
+    assert.deepEqual(await readUsage(), EXPECTED_USAGE);
+    assert.deepEqual(await readUsage({ include: false }), EXPECTED_USAGE);
+    assert.deepEqual(await readUsage({ include: true }), EXPECTED_USAGE);
 
     const readStreamUsage = async (usage?: unknown) => {
       const response = await fetch(server.url, {
@@ -145,15 +169,11 @@ void test('the usage compatibility field never changes token usage or adds cost'
         }),
       });
       assert.equal(response.status, 200);
-      const chunks = (await response.text())
-        .split('\n\n')
-        .filter((block) => block.includes('data: {'))
-        .map((block) => JSON.parse(block.slice(block.indexOf('data: ') + 6)));
-      return chunks.at(-1).usage;
+      return (await readChunks(response)).at(-1).usage;
     };
-    assert.deepEqual(await readStreamUsage(), expected);
-    assert.deepEqual(await readStreamUsage({ include: false }), expected);
-    assert.deepEqual(await readStreamUsage({ include: true }), expected);
+    assert.deepEqual(await readStreamUsage(), EXPECTED_USAGE);
+    assert.deepEqual(await readStreamUsage({ include: false }), EXPECTED_USAGE);
+    assert.deepEqual(await readStreamUsage({ include: true }), EXPECTED_USAGE);
   } finally {
     await server.close();
   }
@@ -173,7 +193,13 @@ void test('a priced answer carries Gyblos payment details rather than usage cost
   const server = await startFreeBuyerHttp(
     async () => ({ ...RESULT, payment }),
     { selection: SELECTION, maxTokens: 10 },
-    { port: 0 },
+    {
+      port: 0,
+      stream: async (_input, _signal, onDelta) => {
+        await onDelta('ok');
+        return { ...RESULT, payment };
+      },
+    },
   );
   try {
     const response = await fetch(server.url, {
@@ -187,12 +213,23 @@ void test('a priced answer carries Gyblos payment details rather than usage cost
     });
     assert.equal(response.status, 200);
     const body = await response.json();
-    assert.deepEqual(body.usage, {
-      prompt_tokens: USAGE.inputTokens,
-      completion_tokens: USAGE.outputTokens,
-      total_tokens: USAGE.inputTokens + USAGE.outputTokens,
-    });
+    assert.deepEqual(body.usage, EXPECTED_USAGE);
     assert.deepEqual(body[PAID_BUYER.paymentField], payment);
+
+    const streamed = await fetch(server.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'synthetic',
+        messages: ASK,
+        stream: true,
+        usage: { include: true },
+      }),
+    });
+    assert.equal(streamed.status, 200);
+    const final = (await readChunks(streamed)).at(-1);
+    assert.deepEqual(final.usage, EXPECTED_USAGE);
+    assert.deepEqual(final[PAID_BUYER.paymentField], payment);
   } finally {
     await server.close();
   }

@@ -369,7 +369,7 @@ Errors use each API's own shape, so SDKs raise their usual exceptions. For other
 OpenRouter uses the same Chat Completions format, plus a few fields of its own. A client or agent set up
 for OpenRouter works when you set its base URL to the app's Base URL and its API key to your Gyblos key.
 This compatibility section is about `POST /v1/chat/completions`. `POST /v1/messages` and `POST /v1/responses`
-keep their own field rules and refuse OpenRouter routing fields such as `provider` and `usage`. This is the
+keep their own field rules and refuse OpenRouter request fields such as `provider` and `usage`. This is the
 supported compatibility contract, not a temporary subset:
 
 - `provider` and `route` are accepted and ignored. They don't choose, order or exclude Gyblos sellers, and a
