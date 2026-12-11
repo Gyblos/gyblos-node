@@ -9,6 +9,14 @@ import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 
+import {
+  checkDocsDrift,
+  docTokenIssues,
+  pinMatches,
+  STACK_PIN_OWNERS,
+  stackPinIssues,
+} from '../tooling/docs-drift';
+
 const ROOT = join(import.meta.dirname, '..');
 const CONTENT = join(ROOT, 'apps/docs/content/docs');
 const SPANISH = /\.es\.(mdx|json)$/;
@@ -468,4 +476,88 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
       'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
     ),
   );
+});
+
+void test('docs drift: every quoted version names the manifest that pins it', () => {
+  const owners = [
+    {
+      label: 'TS',
+      version: '6.0.3',
+      location: 'devDependencies.typescript in package.json',
+    },
+  ];
+  const document = '# Stack\n\n| Language | TypeScript | TS 5.9 | why |\n';
+  const issues = stackPinIssues(document, 'docs/stack.md', owners);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0]?.line, 3);
+  assert.match(
+    issues[0]?.message ?? '',
+    /"TS 5\.9" does not match TS 6\.0\.3 \(devDependencies\.typescript in package\.json\)/,
+  );
+  assert.equal(pinMatches('10', '10.12.1'), true);
+  assert.equal(pinMatches('5.9', '6.0.3'), false);
+});
+
+void test('docs drift: a baseline accepts the drift it names and fails once it is fixed', () => {
+  const owners = [
+    { label: 'TS', version: '6.0.3', location: 'package.json' },
+    { label: 'hono', version: '4.13.23', location: 'package.json' },
+  ];
+  assert.deepEqual(
+    stackPinIssues('TS 5.9', 'docs/stack.md', owners, { TS: ['5.9'] }),
+    [],
+  );
+  const stale = stackPinIssues('TS 6.0.3', 'docs/stack.md', owners, {
+    TS: ['5.9'],
+  });
+  assert.equal(stale.length, 1);
+  assert.match(stale[0]?.message ?? '', /remove it/);
+  const unknown = stackPinIssues('TS 5.9', 'docs/stack.md', owners, {
+    hono: ['4.13.13'],
+  });
+  assert.equal(unknown.length, 2);
+});
+
+void test('docs drift: quoted commands, variables, routes and flags name the code that owns them', () => {
+  const corpus = {
+    scripts: new Set(['check']),
+    code: "const name = 'GYBLOS_HOME';\nconst route = '/v1/health';\nconst flag = '--online';\n",
+    cli: "const flag = '--online';\n",
+  };
+  const document = [
+    '`pnpm check`',
+    '`GYBLOS_HOME`',
+    '`/v1/health`',
+    '`gyblos seller status --online`',
+  ].join('\n');
+  assert.deepEqual(docTokenIssues(document, 'docs/example.md', corpus), []);
+  const planted = [
+    '`pnpm publish-all`',
+    '`GYBLOS_MISSING`',
+    '`/v1/missing`',
+    '`gyblos seller status --missing`',
+  ].join('\n');
+  const issues = docTokenIssues(planted, 'docs/example.md', corpus);
+  assert.equal(issues.length, 4);
+  assert.deepEqual(
+    issues.map((issue) => issue.line),
+    [1, 2, 3, 4],
+  );
+  assert.match(issues[0]?.message ?? '', /pnpm publish-all.*package\.json/);
+  assert.match(issues[1]?.message ?? '', /GYBLOS_MISSING.*tracked source/);
+  assert.match(issues[2]?.message ?? '', /\/v1\/missing.*route literal/);
+  assert.match(issues[3]?.message ?? '', /--missing.*flag/);
+});
+
+void test('docs drift: docs/*.md keep their version, command, variable, route and flag owners', async () => {
+  const report = await checkDocsDrift(ROOT);
+  assert.deepEqual(
+    report.issues.map(
+      (issue) => `${issue.source}:${issue.line} ${issue.message}`,
+    ),
+    [],
+  );
+  assert.equal(report.pins, STACK_PIN_OWNERS.length);
+  assert.ok(report.docs >= 30);
+  assert.ok(report.tokens > 1000);
 });

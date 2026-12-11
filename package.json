@@ -23,6 +23,7 @@
     "build:native": "node --import tsx tooling/native-build-cli.ts",
     "build:npm": "node --import tsx tooling/npm-packages-cli.ts",
     "skills:check": "node --import tsx tooling/skills-cli.ts check",
+    "pr-body:check": "node --import tsx tooling/pr-body-cli.ts",
     "comments:check": "node --import tsx tooling/comments-cli.ts check",
     "typescript:check": "node --import tsx tooling/typescript-only-cli.ts",
     "workers:check": "node --import tsx tooling/workers-check-cli.ts",
