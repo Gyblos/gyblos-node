@@ -79,3 +79,62 @@ void test('a provider URL in detail keeps its origin and drops the key and path'
   assert.ok(!rendered.includes('/v2/'), rendered);
   assert.ok(rendered.includes('https://rpc.example'), rendered);
 });
+
+void test('a failure message is redacted like every other string', () => {
+  const { context, written } = capture();
+  writeResult(
+    context,
+    failureDocument(
+      CLI_FAILURE_CODES.REMOTE_FAILED,
+      'the call to https://rpc.example/v2/SECRETKEY failed',
+    ),
+  );
+
+  const rendered = written[0] ?? '';
+  assert.ok(!rendered.includes('SECRETKEY'), rendered);
+  assert.ok(rendered.includes('https://rpc.example'), rendered);
+});
+
+void test('a URL inside prose keeps the surrounding text', () => {
+  const { context, written } = capture();
+  writeResult(
+    context,
+    successDocument({
+      log: 'request failed at https://rpc.example/v2/KEY (retry 2)',
+    }),
+  );
+
+  const rendered = written[0] ?? '';
+  assert.ok(!rendered.includes('/v2/'), rendered);
+  assert.ok(rendered.includes('request failed at'), rendered);
+  assert.ok(rendered.includes('(retry 2)'), rendered);
+});
+
+void test('atomic amounts and timestamps survive the renderer', () => {
+  const { context, written } = capture();
+  writeResult(
+    context,
+    successDocument({ lamports: 1_000_000_000n, at: new Date(0) }),
+  );
+
+  assert.deepEqual(JSON.parse(written[0] ?? ''), {
+    ok: true,
+    version: CLI_RESULT_VERSION,
+    data: { lamports: '1000000000', at: '1970-01-01T00:00:00.000Z' },
+  });
+});
+
+void test('data the renderer cannot serialize becomes an UNEXPECTED failure', () => {
+  const { context, written } = capture();
+  const loop: Record<string, unknown> = { name: 'loop' };
+  loop.self = loop;
+
+  const exit = writeResult(context, successDocument(loop));
+
+  assert.equal(exit, EXIT.failure);
+  assert.equal(written.length, 1);
+  assert.equal(
+    JSON.parse(written[0] ?? '').code,
+    CLI_FAILURE_CODES.UNEXPECTED.code,
+  );
+});

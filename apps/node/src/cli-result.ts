@@ -53,6 +53,7 @@ export const CLI_FAILURE_CODES = {
 } as const;
 export type CliFailureEntry =
   (typeof CLI_FAILURE_CODES)[keyof typeof CLI_FAILURE_CODES];
+export type CliFailureCode = CliFailureEntry['code'];
 
 export interface CliSuccess {
   readonly ok: true;
@@ -63,7 +64,7 @@ export interface CliSuccess {
 export interface CliFailure {
   readonly ok: false;
   readonly version: number;
-  readonly code: string;
+  readonly code: CliFailureCode;
   readonly message: string;
   readonly remediation: string;
   readonly detail?: unknown;
@@ -72,22 +73,22 @@ export interface CliFailure {
 export type CliResult = CliSuccess | CliFailure;
 
 const URL_MARK = '://';
+const URL_PATTERN = /[a-z][a-z0-9+.-]*:\/\/[^\s]*/gi;
 
-function redactValue(value: unknown): unknown {
-  if (typeof value === 'string')
-    return value.includes(URL_MARK) ? urlOrigin(value) : value;
-  if (Array.isArray(value)) return value.map(redactValue);
-  if (value !== null && typeof value === 'object') {
-    const redacted: Record<string, unknown> = {};
-    for (const [key, inner] of Object.entries(value))
-      redacted[key] = redactValue(inner);
-    return redacted;
-  }
+export function redactText(value: string): string {
+  return value.includes(URL_MARK)
+    ? value.replace(URL_PATTERN, (found) => urlOrigin(found))
+    : value;
+}
+
+function replacer(_key: string, value: unknown): unknown {
+  if (typeof value === 'string') return redactText(value);
+  if (typeof value === 'bigint') return value.toString();
   return value;
 }
 
 export function successDocument(data: unknown): CliSuccess {
-  return { ok: true, version: CLI_RESULT_VERSION, data: redactValue(data) };
+  return { ok: true, version: CLI_RESULT_VERSION, data };
 }
 
 export function failureDocument(
@@ -102,8 +103,18 @@ export function failureDocument(
     message,
     remediation: entry.remediation,
   };
-  const redacted = redactValue(detail);
-  return redacted === undefined ? document : { ...document, detail: redacted };
+  return detail === undefined ? document : { ...document, detail };
+}
+
+function render(document: CliResult): { text: string; rendered: boolean } {
+  try {
+    return {
+      text: `${JSON.stringify(document, replacer, 2)}\n`,
+      rendered: true,
+    };
+  } catch {
+    return { text: '', rendered: false };
+  }
 }
 
 export function writeResult(
@@ -111,6 +122,20 @@ export function writeResult(
   result: CliResult,
   failureExit: number = EXIT.failure,
 ): number {
-  context.stdout(`${JSON.stringify(result, null, 2)}\n`);
-  return result.ok ? EXIT.ok : failureExit;
+  const rendered = render(result);
+  if (rendered.rendered) {
+    context.stdout(rendered.text);
+    return result.ok ? EXIT.ok : failureExit;
+  }
+  context.stdout(
+    `${JSON.stringify(
+      failureDocument(
+        CLI_FAILURE_CODES.UNEXPECTED,
+        'the result could not be rendered as JSON',
+      ),
+      null,
+      2,
+    )}\n`,
+  );
+  return failureExit;
 }
