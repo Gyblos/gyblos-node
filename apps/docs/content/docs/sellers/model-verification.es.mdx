@@ -73,3 +73,11 @@ incompletos. Si usas `--out`, elige una ruta que todavía no exista. La evidenci
 respuestas y cada comprobación, más cada respuesta que no se pudo puntuar y por qué, para que otra persona pueda
 revisar cómo se llegó al veredicto. `check` también rechaza un resultado cuyos recuentos de evidencia no pueden
 ajustarse al conjunto de pruebas publicado antes de mostrar el veredicto.
+
+## Comprobación breve con modelos de la misma familia
+
+Un operador también puede evaluar una oferta gratuita de Qwen3 con hasta cuatro preguntas breves y publicadas. El verificador elige preguntas que distinguen el modelo declarado de otros de su familia en las configuraciones de referencia medidas por el operador. Solicita el razonamiento desactivado. Una cuantización sin declarar o sin referencia, una variante con nombre, una respuesta inutilizable o resultados que se solapen pueden dejar la comprobación inconclusa.
+
+El operador recibe una señal local sin firma. `compatible` respalda la declaración frente a las alternativas medidas. `review` indica que conviene realizar la auditoría firmada. `inconclusive` indica que la comprobación breve no permitió distinguir el modelo. [Guía del operador](https://github.com/Gyblos/gyblos-node/blob/develop/docs/model-verifier.md#four-question-sibling-screen)
+
+A temperatura cero y con el razonamiento desactivado, la referencia usa la misma plantilla, semilla y ventana de contexto predeterminada que el motor de ofertas gratuitas de Gyblos.

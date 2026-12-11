@@ -20,6 +20,8 @@ export const MODEL_VERIFIER = {
 
 export const MODEL_VERIFIER_COMMANDS = {
   VERIFY: 'verify',
+  SCREEN: 'screen',
+  CALIBRATE_PROBES: 'calibrate-probes',
   ADDRESS: 'address',
   CHECK: 'check',
 } as const;
@@ -38,6 +40,8 @@ export const MODEL_VERIFIER_OUTPUT_DIAGNOSTICS = {
 
 export const MODEL_VERIFIER_CODES = {
   USAGE: 'USAGE',
+  CONNECTION_CLEANUP_FAILED: 'CONNECTION_CLEANUP_FAILED',
+  INVALID_PROBE_PROFILE: 'INVALID_PROBE_PROFILE',
   UNSUPPORTED_MODEL: 'UNSUPPORTED_MODEL',
   REFERENCE_UNAVAILABLE: 'REFERENCE_UNAVAILABLE',
   REFERENCE_CHANGED: 'REFERENCE_CHANGED',
@@ -71,3 +75,35 @@ export class SellerQuoteError extends Error {
     super(MODEL_VERIFIER_PHASES.QUOTE, { cause });
   }
 }
+
+export const PROBE_SCREEN = {
+  version: 2,
+  fitRounds: 5,
+  calibrationRounds: 64,
+  minimumCalibration: 19,
+  queries: 4,
+  minimumQueries: 2,
+  maxTokens: 16,
+  thinkingTokens: 512,
+  answerChars: 64,
+  profileBytes: 262_144,
+  maxProfiles: 12,
+  alpha: 0.05,
+  maxTemperature: 2,
+} as const;
+
+export const PROBE_SIGNALS = {
+  COMPATIBLE: 'compatible',
+  REVIEW: 'review',
+  INCONCLUSIVE: 'inconclusive',
+} as const;
+
+export const PROBE_DIAGNOSTICS = {
+  operation: 'run-verifier',
+  phases: {
+    read: 'read-profiles',
+    sample: 'reference-sampling',
+    sellerClose: 'seller-close',
+    endpointClose: 'endpoint-close',
+  },
+} as const;

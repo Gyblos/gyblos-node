@@ -6,6 +6,7 @@
   "exports": {
     "./challenge-set": "./src/challenge-set.ts",
     "./constants": "./src/constants.ts",
+    "./probes": "./src/probes.ts",
     "./scoring": "./src/scoring.ts",
     "./quotes": "./src/quotes.ts",
     "./reference": "./src/reference.ts",
