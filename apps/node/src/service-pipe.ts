@@ -131,7 +131,6 @@ async function connectControlPipe(pipe: string, deadline?: number) {
   }
 }
 
-// Asks the supervisor on this pipe to stop the seller and waits until it has; false when none runs.
 export async function requestStop(
   pipe: string,
   timeoutMs = (SERVICE.stopTimeoutSeconds + SERVICE.restartSeconds) *
@@ -174,7 +173,6 @@ export async function requestStop(
         done(true);
       }
     });
-    // The supervisor closes the connection once the seller has stopped.
     socket.on('close', (failed) => {
       clearTimeout(timer);
       if (failed) {
@@ -198,7 +196,6 @@ export async function stopWindowsService(
     : false;
 }
 
-// Whether a supervisor answers on this home's pipe.
 export async function windowsServiceRunning(home: string) {
   try {
     const control = await trustedServicePipe(home);
