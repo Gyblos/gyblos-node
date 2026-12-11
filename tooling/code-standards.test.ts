@@ -194,6 +194,52 @@ void test('packages below the apps never own the process boundary', async () => 
   );
 });
 
+void test('destructuring or importing the process boundary is reported too', () => {
+  const linter = new Linter();
+  const rule = 'gyblos/no-process-globals';
+  const configuration: Linter.Config[] = [
+    {
+      plugins: {
+        gyblos: standards as unknown as NonNullable<
+          Linter.Config['plugins']
+        >[string],
+      },
+      rules: { [rule]: 'error' },
+    },
+  ];
+  const packageFile = resolve('packages/runtime/src/fixture.js');
+  for (const code of [
+    'const { argv } = process;',
+    'const { exit } = process;',
+    'const { argv: entry } = process;',
+    'const { stdout } = process;',
+    'const { argv = [] } = process;',
+    "const { ['argv']: entry } = process;",
+    "import { argv } from 'node:process';",
+    "import { exit } from 'process';",
+    "import process from 'node:process';",
+    "import * as nodeProcess from 'node:process';",
+  ])
+    assert.ok(
+      linter
+        .verify(code, configuration, { filename: packageFile })
+        .some((message) => message.ruleId === rule),
+      code,
+    );
+  for (const code of [
+    'const { stderr } = process;',
+    'const { env } = process;',
+    'const { cwd } = process;',
+    'const { platform } = process;',
+    "import { stderr } from 'node:process';",
+  ])
+    assert.deepEqual(
+      linter.verify(code, configuration, { filename: packageFile }),
+      [],
+      code,
+    );
+});
+
 void test('relative imports carry no code extension', async () => {
   const extension = 'gyblos/import-extensions';
   for (const code of [

@@ -10,6 +10,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 type Identifier = { type: 'Identifier'; name: string };
+type KeyNode = { type: string; name?: string; value?: unknown };
 type BindingPattern =
   | Identifier
   | { type: 'RestElement'; argument: BindingPattern }
@@ -19,13 +20,13 @@ type BindingPattern =
       type: 'ObjectPattern';
       properties: (
         | { type: 'RestElement'; argument: BindingPattern }
-        | { type: 'Property'; value: BindingPattern }
+        | { type: 'Property'; key: KeyNode; value: BindingPattern }
       )[];
     }
   | null;
 type MemberExpressionNode = {
   object: { type: string; name?: string };
-  property: { type: string; name?: string; value?: unknown };
+  property: KeyNode;
   computed: boolean;
 };
 type SourceNode = {
@@ -325,20 +326,24 @@ const noNewComments = {
 
 const PROCESS_MEMBERS = new Set(['argv', 'exit', 'exitCode', 'stdout']);
 
-function memberName(node: MemberExpressionNode) {
-  if (node.property.type === 'Identifier') return node.property.name;
-  if (node.computed && typeof node.property.value === 'string')
-    return node.property.value;
-  return undefined;
+function memberName(key?: KeyNode) {
+  const name = key?.type === 'Identifier' ? key.name : key?.value;
+  return typeof name === 'string' && PROCESS_MEMBERS.has(name)
+    ? name
+    : undefined;
 }
 
 const noProcessGlobals = {
   meta: {
     type: 'problem',
     schema: [],
+    docs: {
+      description:
+        'Reports process.argv, process.exit, process.exitCode and process.stdout under packages/ through a member read, a destructuring of process or an import of node:process (default, named or namespace). Aliases, globalThis.process, Reflect.get and dynamic computed keys are not detected.',
+    },
     messages: {
       member:
-        'Only an app owns process.{{member}}; packages below the apps must not read or write it.',
+        'Only an app owns {{target}}; packages below the apps must not read or write it.',
     },
   },
   create(context: RuleContext) {
@@ -347,17 +352,36 @@ const noProcessGlobals = {
       '/',
     );
     if (!path.startsWith('packages/')) return {};
+    function report(node: object, target: string) {
+      context.report({ node, messageId: 'member', data: { target } });
+    }
+    function reportMember(node: object, key?: KeyNode) {
+      const member = memberName(key);
+      if (member !== undefined) report(node, `process.${member}`);
+    }
     return {
       MemberExpression(node: MemberExpressionNode) {
-        if (node.object.type !== 'Identifier' || node.object.name !== 'process')
+        if (node.object.type === 'Identifier' && node.object.name === 'process')
+          reportMember(node, node.property);
+      },
+      VariableDeclarator(node: { id?: BindingPattern; init?: KeyNode | null }) {
+        if (node.init?.type !== 'Identifier' || node.init.name !== 'process')
           return;
-        const member = memberName(node);
-        if (member === undefined || !PROCESS_MEMBERS.has(member)) return;
-        context.report({
-          node,
-          messageId: 'member',
-          data: { member },
-        });
+        if (node.id?.type !== 'ObjectPattern') return;
+        for (const property of node.id.properties)
+          if (property.type === 'Property')
+            reportMember(property, property.key);
+      },
+      ImportDeclaration(node: {
+        source: SourceNode['source'];
+        specifiers: { type: string; imported?: KeyNode }[];
+      }) {
+        const source = node.source?.value;
+        if (source !== 'node:process' && source !== 'process') return;
+        for (const specifier of node.specifiers)
+          if (specifier.type === 'ImportSpecifier')
+            reportMember(specifier, specifier.imported);
+          else report(specifier, source);
       },
     };
   },
