@@ -7,7 +7,6 @@ import { CHANNEL_ROWS, channelReturnsAtomic } from './channel-rows';
 import { BUTTON_VARIANT } from './constants';
 import { DesktopLinkAnchor } from './DesktopLink';
 import { FormActions } from './Form';
-import { shortReference } from './history-presentation';
 import { Facts, Pair } from './Management';
 import { Modal } from './Modal';
 import { Notice } from './Notice';
@@ -16,12 +15,14 @@ import { Button } from './UI';
 
 const usdc = (atomic: string) => usdcDigits(atomic) + ' USDC';
 
+type ChannelRow = { channel: DesktopChannel; seller: string };
+
 export function CloseChannelDialog({
-  channel,
+  row: { channel, seller },
   close,
   confirm,
 }: {
-  channel: DesktopChannel;
+  row: ChannelRow;
   close(): void;
   confirm(): void;
 }) {
@@ -32,10 +33,7 @@ export function CloseChannelDialog({
   return (
     <Modal title={CHANNEL_COPY.closeTitle} close={close}>
       <Facts compact>
-        <Pair
-          label="Seller"
-          value={<code>{shortReference(channel.sellerNodeId)}</code>}
-        />
+        <Pair label="Seller" value={<code>{seller}</code>} />
         <Pair label="Spent so far" value={usdc(channel.usedAtomic)} />
         <Pair
           label="Comes back to your wallet"
@@ -65,13 +63,13 @@ export function CloseChannelDialog({
 }
 
 export function RecoverChannelDialog({
-  channel,
+  row: { channel, seller },
   solLamports,
   close,
   addSol,
   retry,
 }: {
-  channel: DesktopChannel;
+  row: ChannelRow;
   solLamports: string | null;
   close(): void;
   addSol(): void;
@@ -83,10 +81,7 @@ export function RecoverChannelDialog({
     <Modal title={'Return ' + returns} close={close}>
       <p className="ui-help-text">{CHANNEL_COPY.recoverExplain}</p>
       <Facts compact>
-        <Pair
-          label="Seller"
-          value={<code>{shortReference(channel.sellerNodeId)}</code>}
-        />
+        <Pair label="Seller" value={<code>{seller}</code>} />
         <Pair label="Returns to your wallet" value={returns} />
         <Pair label="Network fee" value={fee} />
         <Pair

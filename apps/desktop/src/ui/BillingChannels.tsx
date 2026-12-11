@@ -6,7 +6,6 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { modelFamily } from '@gyblos/protocol/model-family';
 
 import type { AnnouncedModel } from '../catalog/model';
-import type { DesktopChannel } from '../channels-model';
 import { usdcDigits } from '../funding/model';
 import { DESKTOP_LINK } from '../links/model';
 import { ActionButton } from './ActionButton';
@@ -24,7 +23,6 @@ import { CloseChannelDialog, RecoverChannelDialog } from './ChannelDialogs';
 import { BUTTON_VARIANT } from './constants';
 import { DataCell, TableRow } from './DataTable';
 import { DesktopLinkAnchor } from './DesktopLink';
-import { shortReference } from './history-presentation';
 import { Section } from './Management';
 import { ModelMark } from './ModelMark';
 import { MotionPresence } from './Motion';
@@ -56,7 +54,7 @@ function ChannelRow({
   onClose(): void;
 }) {
   const { channel, view, model } = row;
-  const seller = shortReference(channel.sellerNodeId);
+  const seller = row.seller;
   const tag = channelTag(channel, view, noAnswerMinutes);
   return (
     <TableRow>
@@ -202,8 +200,8 @@ export function BillingChannels(props: {
     props.notify,
     props.models,
   );
-  const [recover, setRecover] = useState<DesktopChannel | null>(null);
-  const [closing, setClosing] = useState<DesktopChannel | null>(null);
+  const [recover, setRecover] = useState<Row | null>(null);
+  const [closing, setClosing] = useState<Row | null>(null);
   const settings = props.buyer?.state.channels;
   const max = settings?.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels;
   return (
@@ -231,8 +229,8 @@ export function BillingChannels(props: {
                 noAnswerMinutes={
                   channels.overlay.noAnswer.get(row.channel.channelId) ?? 0
                 }
-                onRecover={() => setRecover(row.channel)}
-                onClose={() => setClosing(row.channel)}
+                onRecover={() => setRecover(row)}
+                onClose={() => setClosing(row)}
               />
             ))}
           </ScrollTable>
@@ -251,20 +249,20 @@ export function BillingChannels(props: {
       <MotionPresence>
         {recover && (
           <RecoverChannelDialog
-            channel={recover}
+            row={recover}
             solLamports={solLamports}
             close={() => setRecover(null)}
             addSol={props.onAddFunds}
-            retry={() => void channels.retry(recover)}
+            retry={() => void channels.retry(recover.channel)}
           />
         )}
       </MotionPresence>
       <MotionPresence>
         {closing && (
           <CloseChannelDialog
-            channel={closing}
+            row={closing}
             close={() => setClosing(null)}
-            confirm={() => void channels.close(closing)}
+            confirm={() => void channels.close(closing.channel)}
           />
         )}
       </MotionPresence>

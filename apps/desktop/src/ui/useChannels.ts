@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { AnnouncedModel } from '../catalog/model';
+import { sellerLabel, type AnnouncedModel } from '../catalog/model';
 import {
   CHANNEL_CLOSE_OUTCOME,
   type DesktopChannel,
@@ -79,10 +79,7 @@ export function useChannels(notify: (message: string) => void) {
   return { list, now, overlay: { closing, noAnswer }, close, retry };
 }
 
-export function useSellerModels(
-  rows: readonly DesktopChannel[],
-  models: readonly AnnouncedModel[],
-) {
+function useSellerFingerprints(rows: readonly DesktopChannel[]) {
   const [fingerprints, setFingerprints] = useState<ReadonlyMap<string, string>>(
     new Map(),
   );
@@ -104,10 +101,7 @@ export function useSellerModels(
       current = false;
     };
   }, [key]);
-  return (nodeId: string) => {
-    const fingerprint = fingerprints.get(nodeId);
-    return fingerprint ? channelModel(fingerprint, models) : null;
-  };
+  return fingerprints;
 }
 
 export function useChannelRows(
@@ -116,13 +110,17 @@ export function useChannelRows(
 ) {
   const channels = useChannels(notify);
   const shown = visibleChannels(channels.list?.channels ?? [], channels.now);
-  const modelOf = useSellerModels(shown, models);
+  const fingerprints = useSellerFingerprints(shown);
   const solLamports = channels.list?.solLamports ?? null;
-  const rows = shown.map((channel) => ({
-    channel,
-    view: channelView(channel, channels.overlay, solLamports),
-    model: modelOf(channel.sellerNodeId),
-  }));
+  const rows = shown.map((channel) => {
+    const fingerprint = fingerprints.get(channel.sellerNodeId);
+    return {
+      channel,
+      view: channelView(channel, channels.overlay, solLamports),
+      model: fingerprint ? channelModel(fingerprint, models) : null,
+      seller: fingerprint ? sellerLabel(fingerprint) : '…',
+    };
+  });
   return {
     channels,
     shown,
