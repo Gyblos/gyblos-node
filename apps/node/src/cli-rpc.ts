@@ -9,7 +9,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
-import { EXIT, RPC_COMMANDS } from './constants';
+import { EXIT, HELP_FLAGS, RPC_COMMANDS } from './constants';
 
 export interface RpcCommandContext {
   env: Readonly<Record<string, string | undefined>>;
@@ -34,7 +34,7 @@ const STALE_MESSAGE = `gyblos seller rpc set: ${NODE_ENVIRONMENT.rpcUrl} already
 const STALE = Symbol('stale');
 const UNREADABLE =
   "gyblos seller rpc: this seller's role file cannot be read; nothing was changed.\n";
-const HELP = new Set(['--help', '-h']);
+const HELP = new Set<string>([HELP_FLAGS.LONG, HELP_FLAGS.SHORT]);
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(LOOPBACK_HOST_NAMES);
 
 const environment = (values: RpcCommandContext['env']) =>

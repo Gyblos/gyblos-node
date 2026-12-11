@@ -1,3 +1,12 @@
+import { BUYER_INIT_FLAGS, PAID_WITHDRAW_FLAGS } from '@gyblos/buyer/constants';
+import {
+  ARGUMENT_VALUES,
+  HELP_FLAGS,
+  SELLER_PROMO_LIMITS,
+} from '@gyblos/node-app/constants';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+
+import type { CliArgumentTable } from './cli-argv-dispatch';
 import {
   CLI_E2E_EXCEPTION_KINDS,
   type CliE2eCoverage,
@@ -5,8 +14,54 @@ import {
 
 const { OUT_OF_HARNESS, PENDING } = CLI_E2E_EXCEPTION_KINDS;
 
+export const CLI_ARGV_COMMAND_TABLES: readonly string[] = [
+  'ENTRY_COMMANDS',
+  'CLI_COMMANDS',
+  'CONFIG_COMMANDS',
+  'BUYER_COMMANDS',
+  'BUYER_CHANNELS_COMMANDS',
+  'SELLER_COMMANDS',
+  'SERVICE_COMMANDS',
+  'SELLER_PROMO_COMMANDS',
+  'VERIFY_COMMANDS',
+  'RPC_COMMANDS',
+];
+
+export const CLI_ARGUMENT_TABLES: readonly CliArgumentTable[] = [
+  {
+    name: 'BUYER_INIT_FLAGS',
+    values: BUYER_INIT_FLAGS,
+    reason: 'Options of `buyer init`: flags, not command words.',
+  },
+  {
+    name: 'PAID_WITHDRAW_FLAGS',
+    values: PAID_WITHDRAW_FLAGS,
+    reason: 'Flags of `buyer withdraw`: --yes and --help, not command words.',
+  },
+  {
+    name: 'CHANNEL_WHEN_EXHAUSTED',
+    values: CHANNEL_WHEN_EXHAUSTED,
+    reason: 'The mode argument of `buyer when-exhausted`, not a command word.',
+  },
+  {
+    name: 'SELLER_PROMO_LIMITS',
+    values: SELLER_PROMO_LIMITS,
+    reason: 'Limits and the --json flag of `seller promo`, not command words.',
+  },
+  {
+    name: 'HELP_FLAGS',
+    values: HELP_FLAGS,
+    reason: 'The root help flags, which print the usage text.',
+  },
+  {
+    name: 'ARGUMENT_VALUES',
+    values: ARGUMENT_VALUES,
+    reason: 'Argument values such as `off` for `buyer auto` and `buyer code`.',
+  },
+];
+
 const SERVICE_MANAGER =
-  'Registers the seller with the operating system service manager (systemd user unit, launchd agent or scheduled task), which the E2E child cannot do; tests/node-service-cli.test.ts and the Windows service tests cover it.';
+  'Registers the seller with the operating system service manager (systemd user unit, launchd agent or scheduled task), which the E2E harness does not run; tests/node-service-cli.test.ts, tests/node-service-restart.test.ts and the Windows service tests cover it.';
 
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
@@ -74,7 +129,17 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     'seller rpc': {
       kind: PENDING,
       reason:
-        'Follow-up: an E2E case that shows and sets the Solana RPC URL the seller uses.',
+        'Follow-up: an E2E case that shows the Solana RPC URL the seller uses.',
+    },
+    'seller rpc set': {
+      kind: PENDING,
+      reason:
+        'Follow-up: an E2E case that sets the Solana RPC URL the seller uses.',
+    },
+    'seller rpc reset': {
+      kind: PENDING,
+      reason:
+        'Follow-up: an E2E case that returns the Solana RPC URL to the public default.',
     },
     'seller verify github': {
       kind: PENDING,
@@ -139,7 +204,7 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     'buyer agent': {
       kind: PENDING,
       reason:
-        'Follow-up: an E2E case with a stub coding-agent binary on PATH; the command starts opencode, pi, codex or claude.',
+        'Follow-up: an E2E case for the coding-agent setup of opencode, pi, codex or claude; it prints the setup, and with --write it writes the files. No agent binary runs.',
     },
     'buyer code': {
       kind: PENDING,

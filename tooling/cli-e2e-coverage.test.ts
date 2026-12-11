@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -24,9 +24,9 @@ const REASON =
 const files = new Map<string, string>([
   [
     LAB,
-    "import { cliE2eHost } from '../support/cli-e2e-host';\nawait buyer.run(['buyer', 'chat']);\n",
+    "import { cliE2eHost } from '../support/cli-e2e-host';\nawait cliE2eHost(['buyer', 'chat']);\n",
   ],
-  [HELPER, "export const init = ['buyer', 'init'];\n"],
+  [HELPER, "export const init = run(['buyer', 'init']);\n"],
 ]);
 
 function coverage(
@@ -64,7 +64,56 @@ void test('a covering test file must run every word of the command', () => {
     files,
   );
   assert.equal(issues.length, 1);
-  assert.match(issues[0] ?? '', /^buyer withdraw: .*does not run 'withdraw'/);
+  assert.match(issues[0] ?? '', /^buyer withdraw: .*does not run it/);
+});
+
+void test('a command inside test.skip or test.todo does not cover the command', () => {
+  const skipped = new Map<string, string>([
+    [
+      LAB,
+      "void test.skip('renewal', async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
+    ],
+  ]);
+  const issues = cliE2eCoverageIssues(
+    ['buyer chat'],
+    coverage({ 'buyer chat': [LAB] }),
+    skipped,
+  );
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /^buyer chat: .*does not run it/);
+});
+
+void test('a support helper imported but never used does not cover the command', () => {
+  const unused = new Map<string, string>([
+    [
+      LAB,
+      "import { init } from '../support/cli-e2e-host';\nawait buyer.run(['buyer', 'chat']);\n",
+    ],
+    [HELPER, "export const init = run(['buyer', 'init']);\n"],
+  ]);
+  const issues = cliE2eCoverageIssues(
+    ['buyer init'],
+    coverage({ 'buyer init': [HELPER] }),
+    unused,
+  );
+  assert.equal(issues.length, 1);
+  assert.match(
+    issues[0] ?? '',
+    /^buyer init: .*is not imported by any CLI E2E lab test/,
+  );
+});
+
+void test('a command word mentioned in a constant does not cover the command', () => {
+  const mentioned = new Map<string, string>([
+    [LAB, "const MENTIONS = ['buyer', 'chat'];\nexport { MENTIONS };\n"],
+  ]);
+  const issues = cliE2eCoverageIssues(
+    ['buyer chat'],
+    coverage({ 'buyer chat': [LAB] }),
+    mentioned,
+  );
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /^buyer chat: .*does not run it/);
 });
 
 void test('a covering file must be a CLI E2E file that exists', () => {
@@ -92,7 +141,7 @@ void test('a support helper counts only when a CLI E2E lab test imports it', () 
     [],
   );
   const orphaned = new Map<string, string>([
-    [HELPER, "export const init = ['buyer', 'init'];\n"],
+    [HELPER, "export const init = run(['buyer', 'init']);\n"],
   ]);
   const issues = cliE2eCoverageIssues(
     ['buyer init'],
@@ -191,6 +240,8 @@ void test('the command list is derived from the command tables', () => {
     'seller update',
     'seller register',
     'seller rpc',
+    'seller rpc set',
+    'seller rpc reset',
     'seller verify github',
     'seller promo mint',
     'seller promo list',
@@ -236,7 +287,7 @@ void test('the checked-in manifest accounts for every derived CLI command', asyn
   );
 });
 
-void test('cliE2eFiles reads only CLI E2E lab tests and CLI E2E support helpers', async () => {
+void test('cliE2eFiles reads only regular CLI E2E lab tests and CLI E2E support helpers', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-cli-e2e-coverage-'));
   try {
     await mkdir(join(root, 'tests', 'lab'), { recursive: true });
@@ -245,6 +296,11 @@ void test('cliE2eFiles reads only CLI E2E lab tests and CLI E2E support helpers'
     await writeFile(join(root, 'tests', 'lab', 'other.test.ts'), 'b');
     await writeFile(join(root, 'tests', 'support', 'cli-e2e-helper.ts'), 'c');
     await writeFile(join(root, 'tests', 'support', 'fake-openai.ts'), 'd');
+    await writeFile(join(root, 'outside.ts'), 'e');
+    await symlink(
+      join(root, 'outside.ts'),
+      join(root, 'tests', 'lab', 'cli-e2e-linked.test.ts'),
+    );
     const found = await cliE2eFiles(root);
     assert.deepEqual([...found.keys()].sort(), [
       'tests/lab/cli-e2e-one.test.ts',

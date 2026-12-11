@@ -1,11 +1,14 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import ts from 'typescript';
+
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
 import {
   BUYER_CHANNELS_COMMANDS,
   CLI_COMMANDS,
   CONFIG_COMMANDS,
+  RPC_COMMANDS,
   SELLER_COMMANDS,
   SELLER_PROMO_COMMANDS,
   SERVICE_COMMANDS,
@@ -23,6 +26,7 @@ export const CLI_COMMAND_TABLES = {
   service: SERVICE_COMMANDS,
   promo: SELLER_PROMO_COMMANDS,
   verify: VERIFY_COMMANDS,
+  rpc: RPC_COMMANDS,
 } as const;
 export type CliCommandTables = typeof CLI_COMMAND_TABLES;
 
@@ -65,9 +69,14 @@ export function cliCommandPaths(
     service,
     promo,
     verify,
+    rpc,
   } = tables;
   const groups = new Map<string, SubcommandGroup>([
     [cli.CONFIG, { words: Object.values(config), bare: false }],
+    [
+      `${entry.SELLER} ${seller.RPC}`,
+      { words: Object.values(rpc), bare: true },
+    ],
     [
       `${entry.SELLER} ${seller.SERVICE}`,
       { words: Object.values(service), bare: false },
@@ -107,8 +116,98 @@ export function cliCommandPaths(
   ];
 }
 
-function runsWord(content: string, word: string): boolean {
-  return content.includes(`'${word}'`) || content.includes(`"${word}"`);
+function runsCommand(
+  path: string,
+  content: string,
+  words: readonly string[],
+): boolean {
+  const sourceFile = ts.createSourceFile(
+    path,
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const startsWithWords = (elements: ts.NodeArray<ts.Expression>) =>
+    words.every((word, index) => {
+      const element = elements[index];
+      return (
+        element !== undefined &&
+        (ts.isStringLiteral(element) ||
+          ts.isNoSubstitutionTemplateLiteral(element)) &&
+        element.text === word
+      );
+    });
+  const visit = (node: ts.Node): boolean => {
+    if (ts.isCallExpression(node) && isSkipped(node)) return false;
+    return (
+      (ts.isCallExpression(node) &&
+        node.arguments.some(
+          (argument) =>
+            ts.isArrayLiteralExpression(argument) &&
+            startsWithWords(argument.elements),
+        )) ||
+      ts.forEachChild(node, visit) === true
+    );
+  };
+  return visit(sourceFile);
+}
+
+function isSkipped(call: ts.CallExpression): boolean {
+  const callee = call.expression;
+  return (
+    ts.isPropertyAccessExpression(callee) &&
+    (callee.name.text === 'skip' || callee.name.text === 'todo')
+  );
+}
+
+function usesHelper(path: string, content: string, name: string): boolean {
+  const sourceFile = ts.createSourceFile(
+    path,
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const imported = new Set<string>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const clause = statement.importClause;
+    if (
+      clause === undefined ||
+      clause.isTypeOnly ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !statement.moduleSpecifier.text.endsWith(`/${name}`)
+    )
+      continue;
+    if (clause.name) imported.add(clause.name.text);
+    const bindings = clause.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings))
+      imported.add(bindings.name.text);
+    if (bindings && ts.isNamedImports(bindings))
+      for (const element of bindings.elements)
+        if (!element.isTypeOnly) imported.add(element.name.text);
+  }
+  let used = false;
+  const visit = (node: ts.Node): void => {
+    if (used || ts.isImportDeclaration(node)) return;
+    if (
+      ts.isIdentifier(node) &&
+      imported.has(node.text) &&
+      !isMemberName(node)
+    ) {
+      used = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return used;
+}
+
+function isMemberName(identifier: ts.Identifier): boolean {
+  return (
+    ts.isPropertyAccessExpression(identifier.parent) &&
+    identifier.parent.name === identifier
+  );
 }
 
 function importedByLabTest(
@@ -118,8 +217,7 @@ function importedByLabTest(
   const name = support.slice(support.lastIndexOf('/') + 1).replace(/\.ts$/, '');
   return [...files].some(
     ([path, content]) =>
-      LAB_TEST_FILE.test(path) &&
-      (content.includes(`/${name}'`) || content.includes(`/${name}"`)),
+      LAB_TEST_FILE.test(path) && usesHelper(path, content, name),
   );
 }
 
@@ -142,9 +240,10 @@ function testIssues(
       return [
         `${command}: ${path} is not imported by any CLI E2E lab test, so it runs nothing`,
       ];
-    return words
-      .filter((word) => !runsWord(content, word))
-      .map((word) => `${command}: ${path} does not run '${word}'`);
+    if (runsCommand(path, content, words)) return [];
+    return [
+      `${command}: ${path} does not run it: no call passes an argument array that starts with ${words.map((word) => `'${word}'`).join(', ')}`,
+    ];
   });
 }
 
@@ -205,13 +304,18 @@ export async function cliE2eFiles(root: string): Promise<Map<string, string>> {
     ['tests/lab', /^cli-e2e-[^/]+\.test\.ts$/],
     ['tests/support', /^cli-e2e-[^/]+\.ts$/],
   ];
-  for (const [directory, pattern] of directories)
-    for (const name of (await readdir(join(root, directory)))
-      .filter((entry) => pattern.test(entry))
-      .sort())
+  for (const [directory, pattern] of directories) {
+    const names = (
+      await readdir(join(root, directory), { withFileTypes: true })
+    )
+      .filter((entry) => entry.isFile() && pattern.test(entry.name))
+      .map((entry) => entry.name)
+      .sort();
+    for (const name of names)
       files.set(
         `${directory}/${name}`,
         await readFile(join(root, directory, name), 'utf8'),
       );
+  }
   return files;
 }

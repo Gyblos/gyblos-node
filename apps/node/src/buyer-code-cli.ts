@@ -1,6 +1,7 @@
 import { PromoSettingsError, setPromoCode } from '@gyblos/buyer/promo-settings';
 
 import { reportRetiredSettings } from './buyer-retired-notice';
+import { ARGUMENT_VALUES } from './constants';
 
 export async function main(args: string[]) {
   try {
@@ -8,7 +9,7 @@ export async function main(args: string[]) {
       throw new PromoSettingsError(
         'Usage: gyblos buyer code <promo code> | off',
       );
-    const code = args[0] === 'off' ? null : args[0]!;
+    const code = args[0] === ARGUMENT_VALUES.OFF ? null : args[0]!;
     reportRetiredSettings(await setPromoCode(process.env, code));
     console.log(
       code === null

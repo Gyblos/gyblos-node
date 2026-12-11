@@ -21,9 +21,10 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { reportRetiredSettings } from './buyer-retired-notice';
+import { ARGUMENT_VALUES } from './constants';
 
 function autoUpdate(args: string[]) {
-  const disable = args.length === 1 && args[0] === 'off';
+  const disable = args.length === 1 && args[0] === ARGUMENT_VALUES.OFF;
   if (!disable && args.length !== 2)
     throw new AutoSettingsError(
       'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off',
