@@ -3,13 +3,16 @@ import { test } from 'node:test';
 
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
-import { CLI_E2E } from '../support/cli-e2e-constants';
+import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import { cliE2eHost, type CliE2eHost } from '../support/cli-e2e-host';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
 const CHARGE = 8n;
 const PREFIX_CHARS = 8;
+const EXPIRED_CHECK_MS = '500';
+const AFTER_GRACE_MS = 20 * 60 * 1000;
 const EXPLAIN =
   "The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has 15 minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.\n";
 const DOCS =
@@ -63,10 +66,12 @@ void test(
 );
 
 void test(
-  'gyblos buyer channels close falls back to the buyer withdrawal when the seller does not answer',
+  'gyblos buyer channels close falls back to the buyer withdrawal when the seller does not answer, and the running buyer finishes it after the grace',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
-    const host = await cliE2eHost();
+    const host = await cliE2eHost({
+      [CLI_E2E_ENV.expiredCheckMs]: EXPIRED_CHECK_MS,
+    });
     try {
       const { seller, buyer, funded, prefix } = await openedChannel(host);
       assert.equal((await seller.current().stop()).code, 0);
@@ -89,7 +94,7 @@ void test(
       );
       assert.match(
         requested ?? '',
-        /^Close requested on chain\. The seller can still claim what was spent for about \d+ minutes; then run `gyblos buyer withdraw` to return the rest of the deposit to the wallet\.$/,
+        /^Close requested on chain\. The seller can still claim what was spent for about \d+ minutes; then the rest of the deposit comes back to the wallet automatically while the buyer runs \(`gyblos buyer start` or the desktop app\)\.$/,
       );
       assert.deepEqual(rest, ['']);
       assert.equal(host.chain.sent().length, sent + 1);
@@ -97,6 +102,19 @@ void test(
       assert.equal(row?.stored?.snapshot.state, 'closing');
       assert.equal(row?.uncertain, false);
       assert.equal(await buyer.balance(), funded - DEPOSIT);
+
+      await host.advance(AFTER_GRACE_MS);
+      await buyer.start();
+      const returned = await cliE2eUntil(
+        async () => {
+          const [entry] = await buyer.pool();
+          return entry?.stored?.snapshot.state === 'closed' ? entry : undefined;
+        },
+        () => buyer.current().finished()?.stderr,
+        'requested close finished by the running buyer',
+      );
+      assert.equal(returned.uncertain, false);
+      assert.equal(await buyer.balance(), funded);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
