@@ -20,6 +20,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
+import { HOME_ENVIRONMENT, homeLayout } from '@gyblos/config/home';
 import { SERVICE_KINDS } from '@gyblos/node-app/constants';
 import { DEFAULT_MEMORY_MAX, servicePlan } from '@gyblos/node-app/service';
 import {
@@ -131,9 +132,18 @@ void test(
         }
         assert.fail(`the supervisor never started: ${log}`);
       };
+      const pipePublication = async () => {
+        const file = homeLayout({ [HOME_ENVIRONMENT.product]: home }).files
+          .servicePipe;
+        try {
+          return `service-pipe present, ${(await readFile(file, 'utf8')).length} bytes`;
+        } catch (error) {
+          return `service-pipe unreadable: ${(error as NodeJS.ErrnoException).message}`;
+        }
+      };
       const firstExited = await start();
       const firstPipe = await servicePipe(home);
-      assert.ok(firstPipe);
+      assert.ok(firstPipe, `${await pipePublication()}\n${await serviceLog()}`);
       assert.equal(await stopWindowsService(home), true, await serviceLog());
       await firstExited;
       assert.equal(await windowsServiceRunning(home), false);
