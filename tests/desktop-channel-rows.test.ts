@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+
+import {
+  CHANNEL_VIEW,
+  channelEnds,
+  channelModel,
+  channelSettingsSummary,
+  channelSummary,
+  channelTag,
+  channelView,
+  sellerFingerprintHex,
+  visibleChannels,
+} from '@gyblos/desktop/channel-rows';
+import type { DesktopChannel } from '@gyblos/desktop/channels-model';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+
+const NOW = 100_000_000;
+const MINUTE = 60_000;
+const row = (patch: Partial<DesktopChannel> = {}): DesktopChannel => ({
+  sellerNodeId: 'ab'.repeat(32),
+  seller: 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb',
+  channelId: '4a1MyY9afvdYYH3Ybqb82aNyYyH3D53zM4RcRVHzxjGf',
+  state: BUYER_CHANNEL_STATES.OPEN,
+  usedAtomic: '250000',
+  depositAtomic: '1000000',
+  expiresAt: NOW + 42 * MINUTE,
+  returnsAtomic: '750000',
+  withdrawDelaySeconds: 900,
+  legacy: false,
+  ...patch,
+});
+const NONE = {
+  closing: new Set<string>(),
+  noAnswer: new Map<string, number>(),
+};
+
+void test('a returning channel needs SOL only when the wallet holds less than the network fee', () => {
+  const returning = row({ state: BUYER_CHANNEL_STATES.RETURNING });
+  assert.equal(channelView(returning, NONE, '9999'), CHANNEL_VIEW.NEEDS_SOL);
+  assert.equal(channelView(returning, NONE, '10000'), CHANNEL_VIEW.RETURNING);
+  assert.equal(channelView(returning, NONE, null), CHANNEL_VIEW.RETURNING);
+  assert.equal(channelView(row(), NONE, '0'), CHANNEL_VIEW.OPEN);
+});
+
+void test('a close in flight shows Closing, and a seller with no answer shows the automatic return until the channel closes', () => {
+  const id = row().channelId;
+  const closing = { ...NONE, closing: new Set([id]) };
+  assert.equal(channelView(row(), closing, null), CHANNEL_VIEW.CLOSING);
+  const noAnswer = { ...NONE, noAnswer: new Map([[id, 15]]) };
+  assert.equal(channelView(row(), noAnswer, null), CHANNEL_VIEW.NO_ANSWER);
+  assert.equal(
+    channelView(row({ state: BUYER_CHANNEL_STATES.CLOSED }), noAnswer, null),
+    CHANNEL_VIEW.CLOSED,
+  );
+});
+
+void test('every channel state reads with the approved wording and progress spinner', () => {
+  const tag = (view: ReturnType<typeof channelView>, patch = {}) =>
+    channelTag(row(patch), view, 15);
+  assert.deepEqual(tag(CHANNEL_VIEW.OPENING), {
+    tone: 'info',
+    text: 'Opening',
+    busy: true,
+  });
+  assert.equal(tag(CHANNEL_VIEW.OPEN).text, 'Open');
+  assert.equal(tag(CHANNEL_VIEW.EXPIRING).text, 'Ends soon');
+  assert.equal(tag(CHANNEL_VIEW.EXPIRED).text, 'Returns 0.75 USDC soon');
+  assert.equal(tag(CHANNEL_VIEW.RETURNING).text, 'Returning 0.75 USDC');
+  assert.equal(tag(CHANNEL_VIEW.RETURNING).busy, true);
+  assert.equal(tag(CHANNEL_VIEW.CLOSED).text, 'Returned 0.75 USDC');
+  assert.equal(
+    tag(CHANNEL_VIEW.CLOSED, { returnsAtomic: '0', usedAtomic: '1000000' })
+      .text,
+    'Closed · all used',
+  );
+  assert.equal(tag(CHANNEL_VIEW.UNCERTAIN).text, 'Checking last payment');
+  assert.equal(tag(CHANNEL_VIEW.UNCERTAIN, { returnsAtomic: null }).busy, true);
+  assert.equal(
+    tag(CHANNEL_VIEW.NEEDS_SOL).text,
+    'Needs SOL to return 0.75 USDC',
+  );
+  assert.equal(tag(CHANNEL_VIEW.NEEDS_SOL).busy, false);
+  assert.equal(tag(CHANNEL_VIEW.CLOSING).text, 'Closing…');
+  assert.equal(
+    tag(CHANNEL_VIEW.NO_ANSWER).text,
+    'No answer · 0.75 USDC back in about 15 min',
+  );
+});
+
+void test('ends reads ahead, ended or closed, and returned channels hide after 24 hours', () => {
+  assert.equal(channelEnds(row(), NOW), 'in 42 min');
+  assert.equal(
+    channelEnds(row({ expiresAt: NOW + 90 * MINUTE }), NOW),
+    'in 1 h',
+  );
+  assert.equal(
+    channelEnds(
+      row({ state: BUYER_CHANNEL_STATES.EXPIRED, expiresAt: NOW - 3 * MINUTE }),
+      NOW,
+    ),
+    'Ended 3 min ago',
+  );
+  const closed = row({ state: BUYER_CHANNEL_STATES.CLOSED });
+  assert.equal(channelEnds(closed, NOW), 'Closed just now');
+  assert.equal(
+    channelEnds({ ...closed, expiresAt: NOW - 95 * MINUTE }, NOW),
+    'Closed 1 h ago',
+  );
+  const old = { ...closed, expiresAt: NOW - 24 * 60 * MINUTE - 1 };
+  const recent = { ...closed, expiresAt: NOW - 24 * 60 * MINUTE };
+  const stale = row({
+    state: BUYER_CHANNEL_STATES.EXPIRED,
+    expiresAt: NOW - 2 * 24 * 60 * MINUTE,
+  });
+  assert.deepEqual(visibleChannels([old, recent, stale], NOW), [recent, stale]);
+});
+
+void test('the summary counts live channels and what they hold for sellers', () => {
+  assert.equal(channelSummary([], 5), 'No open channels · up to 5 at once');
+  assert.equal(
+    channelSummary(
+      [
+        row(),
+        row({ usedAtomic: '600000', returnsAtomic: '400000' }),
+        row({ state: BUYER_CHANNEL_STATES.CLOSED }),
+      ],
+      5,
+    ),
+    '2 of 5 channels in use · 1.15 USDC held for sellers',
+  );
+});
+
+void test('the model column comes from the paid listing of the same seller fingerprint', async () => {
+  const nodeId = 'ab'.repeat(32);
+  const fingerprint = createHash('sha256').update(nodeId).digest('hex');
+  assert.equal(await sellerFingerprintHex(nodeId), fingerprint);
+  const listing = (modelId: string, seller?: string, free = false) => ({
+    modelId,
+    free,
+    ...(seller && { sellerFingerprint: seller }),
+  });
+  assert.equal(
+    channelModel(fingerprint, [
+      listing('free-model', undefined, true),
+      listing('other', 'cd'.repeat(32)),
+      listing('qwen3-0.6b', fingerprint),
+    ]),
+    'qwen3-0.6b',
+  );
+  assert.equal(
+    channelModel(fingerprint, [listing('other', 'cd'.repeat(32))]),
+    null,
+  );
+});
+
+void test('the channel settings line names the limit, the choice and the continue limit', () => {
+  assert.equal(channelSettingsSummary(undefined), undefined);
+  assert.equal(
+    channelSettingsSummary({
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      continueBudgetAtomic: '2000000',
+      maxChannels: 5,
+    }),
+    'Up to 5 at once · Continue with the same seller · 2.00 USDC continue limit · Managed in Settings',
+  );
+  assert.equal(
+    channelSettingsSummary({
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
+      continueBudgetAtomic: null,
+      maxChannels: 3,
+    }),
+    'Up to 3 at once · Stop: only use my open channels · Managed in Settings',
+  );
+});

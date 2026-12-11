@@ -235,6 +235,7 @@ export const MAIN_NAV = [
 ] as const;
 export const BILLING_TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'channels', label: 'Channels' },
   { id: 'history', label: 'History' },
   { id: 'limits', label: 'Limits' },
 ] as const;

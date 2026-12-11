@@ -107,6 +107,7 @@
     "./network-catalog-handlers": "./src/catalog/handlers.ts",
     "./announced-models": "./src/ui/announced-models.ts",
     "./model-mark": "./src/ui/model-mark.ts",
+    "./channel-rows": "./src/ui/channel-rows.ts",
     "./chat-history": "./src/ui/chat-history.ts",
     "./chat-archive-model": "./src/chat-archive-model.ts",
     "./chat-archive-store": "./src/chat-archive-store.ts",

@@ -621,36 +621,3 @@ html .app.desktop-frame .preview-chat-panel {
   border-block-start: 1px solid var(--line);
   border-start-start-radius: var(--pk-radius-sheet);
 }
-.desktop-frame .ui-data-table td .ui-button {
-  width: 100%;
-}
-@container (max-width: 700px) {
-  .desktop-frame .ui-data-table td .ui-button {
-    width: auto;
-    min-width: 96px;
-  }
-  html .app.desktop-frame .content .ui-table-region .ui-data-table td:empty {
-    display: none;
-  }
-  html
-    .app.desktop-frame
-    .content
-    .ui-table-region
-    .ui-data-table
-    tr:not(:has(td button))
-    > th[scope='row'] {
-    grid-column: 1 / -1;
-  }
-}
-.desktop-frame .pk-tag .ui-inline-spinner {
-  width: 8px;
-  height: 8px;
-  border-width: 1.5px;
-  border-color: color-mix(in srgb, currentColor 30%, transparent);
-  border-top-color: currentColor;
-}
-.desktop-frame .preview-model-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}

@@ -135,7 +135,7 @@ function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewC
         </a>
       </th>
       <DataCell label="Model">
-        <span className="preview-model-cell"><ModelMark family={modelFamily(channel.model)} name={channel.model} />{channel.model}</span>
+        <span className="channel-model-cell"><ModelMark family={modelFamily(channel.model)} name={channel.model} />{channel.model}</span>
       </DataCell>
       <DataCell label="Used / deposit">
         <span className="preview-tabular">{previewUsdcDigits(channel.usedAtomic)} / {previewUsdcDigits(channel.depositAtomic)} USDC</span>

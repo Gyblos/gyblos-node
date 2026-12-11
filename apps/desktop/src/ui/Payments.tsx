@@ -1,6 +1,8 @@
 import { useState } from 'react';
 
+import type { AnnouncedModel } from '../catalog/model';
 import { BillingBalance } from './BillingBalance';
+import { BillingChannels } from './BillingChannels';
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
 import { PaidModels } from './PaidModels';
@@ -18,6 +20,7 @@ type Props = {
   chat: ChatController;
   onOpenChat(id: string): void;
   x402?: X402View;
+  models: readonly AnnouncedModel[];
   onChat(): void;
   onSettings(): void;
   onConnections(): void;
@@ -78,6 +81,9 @@ export function Payments(props: Props) {
             </section>
             <SellerRecovery payer={props.x402?.state.policy?.payer} />
           </>
+        )}
+        {tab === 'channels' && (
+          <BillingChannels {...props} buyer={props.x402} />
         )}
         {tab === 'history' && (
           <SpendingHistory
