@@ -381,9 +381,15 @@ OpenRouter usa el mismo formato Chat Completions, más algunos campos propios. U
 configurado para OpenRouter funciona cuando pones como URL base la Base URL de la app y como API key tu
 key de Gyblos:
 
-- `provider`, `route`, `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` y los
-  campos de muestreo `top_k`, `min_p`, `top_a` y `repetition_penalty` se aceptan y se ignoran. Eligen
-  entre los proveedores de OpenRouter o ajustan el muestreo, y no cambian lo que se le pide a un vendedor.
+- `provider` y `route` se aceptan y se ignoran. No eligen, ordenan ni excluyen vendedores de Gyblos, y una
+  preferencia de recolección de datos o de retención cero en `provider` no tiene efecto; la elección de
+  vendedor sigue la configuración del propio comprador. El vendedor que responde puede leer el prompt, como
+  explica [Datos y privacidad](/es/reference/data-and-privacy).
+- `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` y los campos de muestreo `top_k`,
+  `min_p`, `top_a` y `repetition_penalty` se aceptan y se ignoran. No cambian lo que se le pide a un vendedor.
+- El uso de tokens siempre va en la respuesta; `usage` no cambia eso ni agrega los campos de costo en
+  créditos de OpenRouter. Una respuesta pagada lleva los detalles de pago de Gyblos en `gyblos_payment`, no
+  el costo en créditos de OpenRouter en `usage.cost`.
 - `models`, una lista de respaldo de hasta 8 nombres, se respeta: la respuesta sale del primer nombre,
   empezando por `model`, que la app puede usar, y el `model` de la respuesta dice cuál. Si no puede usar
   ninguno, el 404 lista los nombres que sí puede.
