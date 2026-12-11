@@ -204,4 +204,4 @@ export async function unreadPeer(
   }
 }
 
-if (isMain(import.meta.url)) await readerMain();
+if (isMain(import.meta.url, process.argv[1])) await readerMain();

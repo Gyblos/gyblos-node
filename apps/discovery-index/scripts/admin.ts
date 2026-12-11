@@ -53,7 +53,7 @@ export function runAdmin(argv: readonly string[], output: AdminIo) {
   return 1;
 }
 
-if (isMain(import.meta.url))
+if (isMain(import.meta.url, process.argv[1]))
   process.exitCode = runForNetwork(
     process.argv.slice(2),
     (text) => process.stderr.write(text),

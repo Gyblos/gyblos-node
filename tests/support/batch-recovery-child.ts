@@ -204,4 +204,4 @@ function main() {
     );
   });
 }
-if (isMain(import.meta.url)) main();
+if (isMain(import.meta.url, process.argv[1])) main();
