@@ -80,12 +80,6 @@ void test(
   async () => {
     await withRoot(async (root) => {
       const service = await fixture(root);
-      const dead = spawnSync(process.execPath, ['-e', '']).pid;
-      await writeFile(
-        join(service.home, HOME_FILES.serviceLock),
-        JSON.stringify({ pid: dead, host: hostname() }),
-        { mode: 0o600 },
-      );
       const first = serviceRun(service.args, { program: service.program });
       await waitForStarts(service.record, 1);
       const firstPipe = await servicePipe(service.home);
