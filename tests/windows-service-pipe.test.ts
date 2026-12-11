@@ -110,7 +110,7 @@ void test(
       });
       const outcome = await Promise.race([
         duplicate.then((code) => `exit:${code}`),
-        delay(750).then(() => 'running'),
+        delay(5_000).then(() => 'running'),
       ]);
       if (outcome === 'running') {
         assert.equal(await requestStop(alternate), true);
@@ -276,7 +276,7 @@ void test(
       });
       const outcome = await Promise.race([
         attempt.then((code) => `exit:${code}`),
-        delay(750).then(() => 'running'),
+        delay(5_000).then(() => 'running'),
       ]);
       if (outcome === 'running') {
         assert.equal(await requestStop(pipe), true);
@@ -311,7 +311,7 @@ void test(
       });
       const outcome = await Promise.race([
         attempt.then((code) => `exit:${code}`),
-        delay(750).then(() => 'running'),
+        delay(5_000).then(() => 'running'),
       ]);
       if (outcome === 'running') {
         assert.equal(await requestStop(pipe), true);

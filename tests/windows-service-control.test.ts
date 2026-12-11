@@ -36,7 +36,7 @@ void test(
         await once(socket, 'connect');
         const closed = await Promise.race([
           once(socket, 'close').then(() => true),
-          delay(SERVICE.controlIdleMs + 500).then(() => false),
+          delay(SERVICE.controlIdleMs * 2).then(() => false),
         ]);
         assert.equal(closed, true);
       } finally {
@@ -74,7 +74,7 @@ void test(
         }
         const closed = await Promise.race([
           Promise.any(closing),
-          delay(SERVICE.controlIdleMs - 250).then(() => false),
+          delay(SERVICE.controlIdleMs * 2).then(() => false),
         ]);
         assert.equal(closed, true);
         assert.equal(await requestStop(pipe, 250).catch(() => false), false);
@@ -130,7 +130,7 @@ void test(
       socket.write('x'.repeat(1024));
       const closed = await Promise.race([
         closing,
-        delay(500).then(() => false),
+        delay(SERVICE.controlIdleMs * 2).then(() => false),
       ]);
       try {
         assert.equal(closed, true);

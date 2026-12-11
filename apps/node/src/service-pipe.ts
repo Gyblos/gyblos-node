@@ -105,22 +105,28 @@ function connectPipe(pipe: string, timeoutMs: number) {
 
 async function connectControlPipe(pipe: string, deadline?: number) {
   const started = Date.now();
+  let lastError: unknown;
   for (;;) {
     const limit = Math.min(
       started + SERVICE.pipeConnectRetryMs,
       deadline ?? Number.POSITIVE_INFINITY,
     );
+    const remaining = limit - Date.now();
+    if (remaining <= 0) {
+      if (lastError) throw lastError;
+      throw new Error(STOP_TIMEOUT);
+    }
     try {
-      return await connectPipe(pipe, Math.max(1, limit - Date.now()));
+      return await connectPipe(pipe, Math.max(1, remaining));
     } catch (error) {
-      const now = Date.now();
-      if (
-        (error as NodeJS.ErrnoException).code !== 'ENOENT' ||
-        now - started >= SERVICE.pipeConnectRetryMs ||
-        (deadline !== undefined && now >= deadline)
-      )
-        throw error;
-      await delay(SERVICE.pipeConnectRetryDelayMs);
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      lastError = error;
+      const wait = Math.min(
+        SERVICE.pipeConnectRetryDelayMs,
+        limit - Date.now(),
+      );
+      if (wait <= 0) throw error;
+      await delay(wait);
     }
   }
 }
@@ -171,7 +177,10 @@ export async function requestStop(
     // The supervisor closes the connection once the seller has stopped.
     socket.on('close', (failed) => {
       clearTimeout(timer);
-      if (failed) return;
+      if (failed) {
+        fail(new Error(STOP_TIMEOUT));
+        return;
+      }
       if (!confirm || response.trim() === SERVICE.stopResponse) done(true);
       else fail(new Error(STOP_TIMEOUT));
     });
