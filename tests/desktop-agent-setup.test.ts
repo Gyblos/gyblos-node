@@ -16,6 +16,9 @@ import {
   parseUsdcApiState,
   USDC_AGENT_ERRORS,
   USDC_API_ACTION,
+  USDC_API_DIAGNOSTIC_CODES,
+  USDC_API_DIAGNOSTIC_PHASES,
+  USDC_API_DIAGNOSTICS,
 } from '@gyblos/desktop/usdc-api-model';
 import {
   AGENT_TOOLS,
@@ -24,6 +27,7 @@ import {
   agentKeyShell,
   codexProfiles,
 } from '@gyblos/node/agent-setup';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { paymentPathsArePrivate } from '@gyblos/runtime/windows-acl';
 
 import { desktopAgentFixture } from './support/desktop-agent';
@@ -291,15 +295,18 @@ void test('a key whose file cannot be saved at creation stays connectable, repor
   ]);
   assert.equal(blocked.error, null);
   await rm(paths.directory);
-  const saved = await f.host.run(f.event, [{ action: USDC_API_ACTION.STATUS }]);
-  assert.equal(saved.error, null);
-  assert.equal(await readFile(paths.stored(id), 'utf8'), secret);
+  const polled = await f.host.run(f.event, [
+    { action: USDC_API_ACTION.STATUS },
+  ]);
+  assert.equal(polled.error, null);
+  await assert.rejects(stat(paths.stored(id)));
   const connected = await f.run(
     USDC_API_ACTION.WRITE_AGENT,
     AGENT_TOOLS.PI,
     id,
   );
   assert.equal(connected.error, null);
+  assert.equal(await readFile(paths.stored(id), 'utf8'), secret);
   assert.equal(output.join('\n').includes(secret), false);
 });
 
@@ -330,6 +337,76 @@ void test('a key created in the app connects after a restart from its own key fi
   await assert.rejects(
     stat(desktopAgentPaths(f.files.profile).key(AGENT_TOOLS.OPENCODE, other)),
   );
+});
+
+void test('revoking a key keeps removing its other key files when one cannot be removed', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.OPENCODE);
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
+  const [blocked] = (await readdir(paths.directory)).sort();
+  assert.ok(blocked);
+  await rm(join(paths.directory, blocked));
+  await mkdir(join(paths.directory, blocked));
+  const revoked = await f.run(USDC_API_ACTION.REVOKE);
+  assert.equal(revoked.error, null);
+  assert.deepEqual(await readdir(paths.directory), [blocked]);
+});
+
+void test('connecting reads a key from its tool file when the key own file cannot be read', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  const secret = await secretOf(f);
+  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
+  const restarted = f.restart();
+  t.after(() => restarted.close());
+  await rm(paths.stored(f.id));
+  await mkdir(paths.stored(f.id));
+  const connected = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.CODEX,
+    f.id,
+    restarted,
+  );
+  assert.equal(connected.error, null);
+  assert.equal(await readFile(connected.setup!.keyFile, 'utf8'), secret);
+});
+
+void test('a key file that cannot be saved reports one content-free record for the failed save', async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const f = await desktopAgentFixture({
+    sink: (record) => records.push(record),
+  });
+  t.after(() => f.close());
+  const paths = desktopAgentPaths(f.files.profile);
+  await mkdir(dirname(paths.directory), { recursive: true });
+  await rm(paths.directory, { recursive: true, force: true });
+  await writeFile(paths.directory, 'not a folder');
+  const created = await f.host.run(f.event, [
+    {
+      action: USDC_API_ACTION.CREATE,
+      policyId: f.client.policy()?.policyId,
+      name: 'Unsaved key',
+      limitAtomic: '0',
+    },
+  ]);
+  const id = created.snapshot?.keys.find((key) => key.id !== f.id)?.id;
+  assert.ok(id);
+  await f.run(USDC_API_ACTION.COPY_KEY, undefined, id);
+  const secret = f.copied.at(-1) ?? '';
+  assert.match(secret, /^gyb_[A-Za-z0-9_-]{43}$/);
+  assert.equal(records.length, 1);
+  const [record] = records;
+  assert.ok(record);
+  assert.equal(record.component, USDC_API_DIAGNOSTICS.component);
+  assert.equal(record.operation, USDC_API_DIAGNOSTICS.operation);
+  assert.equal(record.phase, USDC_API_DIAGNOSTIC_PHASES.STORE);
+  assert.equal(record.code, USDC_API_DIAGNOSTIC_CODES.KEY_FILE_STORE_FAILED);
+  const text = JSON.stringify(records);
+  assert.equal(text.includes(secret), false);
+  assert.equal(text.includes(f.home), false);
 });
 
 void test('a refused settings file leaves no new key file behind', async (t) => {

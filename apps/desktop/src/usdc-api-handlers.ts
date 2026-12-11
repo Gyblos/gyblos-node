@@ -5,6 +5,7 @@ import {
 } from '@gyblos/node/agent-setup';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { parseBuyerApiKeyCommand } from '@gyblos/protocol/buyer-api-keys';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import {
   readAgentKey,
@@ -303,6 +304,7 @@ export function createUsdcApiHandlers(
   owner: Owner,
   copy: (value: string, secret: boolean) => void,
   files?: AgentSetupFiles,
+  sink?: DiagnosticSink,
 ) {
-  return new UsdcApiHost(client, owner, copy, files);
+  return new UsdcApiHost(client, owner, copy, files, sink);
 }

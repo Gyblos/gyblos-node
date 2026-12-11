@@ -12,12 +12,17 @@ import { USDC_API_ACTION } from '@gyblos/desktop/usdc-api-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { devnetClient } from './desktop-network';
 import { SYNTHETIC_IDENTITY } from './personal-identity';
 
 export async function desktopAgentFixture(
-  options: { models?: () => Promise<Response>; inference?: boolean } = {},
+  options: {
+    models?: () => Promise<Response>;
+    inference?: boolean;
+    sink?: DiagnosticSink;
+  } = {},
 ) {
   const home = await mkdtemp(join(tmpdir(), 'gyb-desktop-agent-'));
   let stored: string | undefined;
@@ -120,7 +125,13 @@ export async function desktopAgentFixture(
   };
   const owner = { contents, mainFrame: () => frame, destroyed: () => false };
   const restart = () =>
-    createUsdcApiHandlers(client, owner, (text) => copied.push(text), files);
+    createUsdcApiHandlers(
+      client,
+      owner,
+      (text) => copied.push(text),
+      files,
+      options.sink,
+    );
   const host = restart();
   const event = { sender: contents, senderFrame: frame };
   const created = await host.run(event, [

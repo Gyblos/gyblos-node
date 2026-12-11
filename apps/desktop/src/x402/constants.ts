@@ -1,5 +1,9 @@
 // Bounds and fixed IPC names for the desktop's local-buyer spending permission.
 import { FREE_STREAM } from '@gyblos/protocol/constants';
+import {
+  DIAGNOSTIC_LEVELS,
+  type DiagnosticLevel,
+} from '@gyblos/runtime/constants';
 
 export const DESKTOP_X402 = {
   VERSION: 1,
@@ -101,3 +105,26 @@ export const USDC_API_ACTION = {
 } as const;
 export type UsdcApiAction =
   (typeof USDC_API_ACTION)[keyof typeof USDC_API_ACTION];
+export const USDC_API_DIAGNOSTICS = {
+  component: 'desktop-usdc-api',
+  operation: 'agent-key-file',
+} as const;
+export const USDC_API_DIAGNOSTIC_PHASES = {
+  STORE: 'store',
+  REMOVE: 'remove',
+} as const;
+export const USDC_API_DIAGNOSTIC_CODES = {
+  KEY_FILE_STORE_FAILED: 'USDC_API_KEY_FILE_STORE_FAILED',
+  KEY_FILE_REMOVE_FAILED: 'USDC_API_KEY_FILE_REMOVE_FAILED',
+} as const;
+export type UsdcApiDiagnosticPhase =
+  (typeof USDC_API_DIAGNOSTIC_PHASES)[keyof typeof USDC_API_DIAGNOSTIC_PHASES];
+export type UsdcApiDiagnosticCode =
+  (typeof USDC_API_DIAGNOSTIC_CODES)[keyof typeof USDC_API_DIAGNOSTIC_CODES];
+export const USDC_API_DIAGNOSTIC_CODE_LEVELS: Record<
+  UsdcApiDiagnosticCode,
+  DiagnosticLevel
+> = {
+  [USDC_API_DIAGNOSTIC_CODES.KEY_FILE_STORE_FAILED]: DIAGNOSTIC_LEVELS.WARN,
+  [USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED]: DIAGNOSTIC_LEVELS.ERROR,
+};

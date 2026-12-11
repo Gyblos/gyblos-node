@@ -22,6 +22,9 @@ export {
   USDC_AGENT_SETUP,
   USDC_API,
   USDC_API_ACTION,
+  USDC_API_DIAGNOSTIC_CODES,
+  USDC_API_DIAGNOSTIC_PHASES,
+  USDC_API_DIAGNOSTICS,
   type UsdcApiAction,
 } from './x402/constants';
 export interface UsdcApiState {
