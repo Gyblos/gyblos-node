@@ -4,6 +4,7 @@ export const LINK_URLS = {
   EXPLORER: 'https://explorer.gyblos.com',
   SELLERS_PATH: '/sellers/',
   ADDRESSES_PATH: '/addresses/',
+  NETWORK_PARAM: 'network',
   CLOSE_DOCS:
     'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel',
   CHANNELS_DOCS: 'https://docs.gyblos.com/en/buyers/desktop-app#channels',

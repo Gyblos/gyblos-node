@@ -21,21 +21,25 @@ export function statusBalanceKnown(funding: Balance) {
   return knownAtomic(funding) !== null;
 }
 
-function statusBalanceAmount(atomic: string) {
+function centsDigits(atomic: string) {
   const { CENTS_PER_USDC } = USDC_DISPLAY;
   const cents = BigInt(atomic) / (USDC_ATOMIC_UNITS_PER_USDC / CENTS_PER_USDC);
   return (
     cents / CENTS_PER_USDC +
     '.' +
-    String(cents % CENTS_PER_USDC).padStart(2, '0') +
-    ' USDC'
+    String(cents % CENTS_PER_USDC).padStart(2, '0')
   );
 }
 
-export function statusBalanceLabel(funding: Balance, loading: boolean) {
+export function statusBalanceDigits(funding: Balance) {
   const atomic = knownAtomic(funding);
-  if (atomic !== null) {
-    const amount = statusBalanceAmount(atomic);
+  return atomic === null ? null : centsDigits(atomic);
+}
+
+export function statusBalanceLabel(funding: Balance, loading: boolean) {
+  const digits = statusBalanceDigits(funding);
+  if (digits !== null) {
+    const amount = digits + ' USDC';
     return { text: amount, announce: amount + ' available' };
   }
   return loading

@@ -263,7 +263,11 @@ export const WINDOW = {
 } as const;
 export type BucketUnit = (typeof WINDOW.units)[keyof typeof WINDOW.units];
 
-export const COOKIE = { maxAgeSeconds: 31_536_000 } as const;
+export const COOKIE = {
+  maxAgeSeconds: 31_536_000,
+  path: '/',
+  sameSite: 'lax',
+} as const;
 
 export const TIME_ZONE = {
   cookie: 'gyblos_tz',
@@ -277,6 +281,7 @@ export type TimeZoneMode =
 
 export const NETWORK = {
   cookie: 'gyblos_network',
+  param: 'network',
   mainnetVariable: 'EXPLORER_MAINNET',
   mainnetOn: 'on',
 } as const;

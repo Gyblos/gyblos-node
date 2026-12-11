@@ -933,10 +933,12 @@ stored or logged.
   its metadata against the migrations.
 - `storage-queries.ts`, `storage-writes.ts`, `registration-queries.ts`,
   `uptime-d1.ts`, `github-claim-store-d1.ts`, `profile-store-d1.ts` and
-  `model-registry-d1.ts` build every query through Drizzle. `d1-client.ts` runs
-  only ORM-generated statements and native transactional batches. The admin
-  script uses the same schema and mutation builders, rendered through Drizzle's
-  SQLite dialect because the Wrangler CLI takes SQL rather than bind parameters.
+  `model-registry-d1.ts` build every query through Drizzle. `d1-client.ts` binds
+  the index schema to the shared Worker D1 client (`packages/worker/src/d1.ts`),
+  which runs only ORM-generated statements and native transactional batches. The
+  admin script uses the same schema and mutation builders, rendered through
+  Drizzle's SQLite dialect because the Wrangler CLI takes SQL rather than bind
+  parameters.
 - A publish is one D1 batch (one transaction) that admits the high-water mark
   and NodeId quota together before writing the record. A failed batch rolls both
   back.

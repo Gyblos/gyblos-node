@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import type { SolanaNetwork } from '@gyblos/config/network';
+import { usdcNetwork, type SolanaNetwork } from '@gyblos/config/network';
 import {
   fetchModels,
   fetchSellers,
@@ -17,17 +17,16 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
-import { usdcNetwork } from '../network/model';
 import {
   CATALOG_DIAGNOSTICS,
   CATALOG_STATE,
   NETWORK_CATALOG,
-} from './constants';
+} from './catalog-constants';
 import {
   emptyCatalog,
   type AnnouncedModel,
   type NetworkCatalog,
-} from './model';
+} from './catalog-model';
 
 type Pricing = DiscoveredSeller['catalog']['models'][number]['pricing'];
 
@@ -42,7 +41,7 @@ const isShown = (pricing: Pricing, network: SolanaNetwork) =>
 export function sellerFingerprint(nodeId: string) {
   return createHash('sha256').update(nodeId).digest('hex');
 }
-export { CATALOG_DIAGNOSTICS } from './constants';
+export { CATALOG_DIAGNOSTICS } from './catalog-constants';
 export type { BuyerSellerChoice as CatalogSellerChoice } from '@gyblos/protocol/buyer-api';
 
 function shownUntil(

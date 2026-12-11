@@ -1,5 +1,10 @@
 // Only the current main frame may inspect its buyer's public funding state or open the fixed faucet.
-import { DEVNET, MAINNET, SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  DEVNET,
+  MAINNET,
+  SOLANA_NETWORKS,
+  usdcNetwork,
+} from '@gyblos/config/network';
 import type {
   BuyerApiPolicy,
   BuyerSellerChoice,
@@ -8,7 +13,6 @@ import type {
 import { controlHex } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { usdcNetwork } from '../network/model';
 import { FUNDING, type BuyerFunding } from './model';
 
 interface Sender {
