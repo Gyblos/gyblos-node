@@ -251,6 +251,35 @@ void test('buyer update of an npm install runs npm for the latest version, confi
     );
   }));
 
+void test('an npm update with an outdated service says to reinstall it instead of restarting', () =>
+  withHome(async (home, output) => {
+    const update = fake({ service: 'active', outdated: true });
+    const code = await updateCommand(
+      'seller',
+      [],
+      {
+        env: released(home, { GYBLOS_INSTALLED_BY: 'npm' }),
+        cwd: home,
+        ...output,
+      },
+      update.system,
+    );
+    assert.equal(code, 1);
+    assert.deepEqual(
+      update.runs.map((run) => [run.command, ...run.args]),
+      [['npm', 'install', '-g', `gyblos@${LATEST}`]],
+    );
+    const error = output.err.join('');
+    assert.match(
+      error,
+      new RegExp(`v${LATEST.replaceAll('.', '\\.')} is installed`),
+    );
+    assert.match(error, /seller service uninstall/);
+    assert.match(error, /seller service install/);
+    assert.match(error, /--memory/);
+    assert.equal(error.includes('service restart'), false);
+  }));
+
 void test('an npm update without a service restarts nothing, and a version npm did not install fails', async () => {
   await withHome(async (home, output) => {
     const update = fake();
