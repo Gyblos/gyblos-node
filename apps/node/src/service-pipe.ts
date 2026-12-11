@@ -66,8 +66,9 @@ async function trustedServicePipe(
   home: string,
   options: WindowsStopOptions = {},
 ) {
-  const secret = await servicePipeSecret(home);
-  if (!secret) return undefined;
+  const pipe = await servicePipe(home);
+  if (!pipe) return undefined;
+  const secret = pipe.slice(SERVICE.pipePrefix.length);
   const owner = await supervisorLockOwner(home);
   if (owner)
     return owner.tag === secret
