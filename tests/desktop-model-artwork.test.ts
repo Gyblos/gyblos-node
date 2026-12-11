@@ -27,7 +27,11 @@ void test('chat models take the Explorer lab mark from their catalog id, model i
   assert.equal(mark('oss', 'gpt-oss 120B', MODEL_IDS.GPT_OSS_120B), 'openai');
   assert.equal(mark('offer-id', 'nemotron-nano'), 'nvidia');
   assert.equal(mark('unknown'), null);
-  assert.equal(mark('gpt-neox'), 'openai');
+  assert.equal(mark('gpt-neox'), null);
+  assert.equal(mark('gpt-j-6b'), null);
+  for (const openai of ['gpt-4o', 'gpt-3.5-turbo', 'gpt2', 'o1', 'o3-mini'])
+    assert.equal(mark(openai), 'openai', openai);
+  assert.equal(mark('o3x'), null);
   assert.equal(modelMarkUrl('qwen'), './assets/models/qwen.svg');
   for (const model of MODELS) assert.notEqual(chatModelFamily(model), null);
 });
