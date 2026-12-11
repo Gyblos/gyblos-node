@@ -116,7 +116,7 @@ void test('a key whose file cannot be saved at creation is saved by Connect, not
   assert.equal(output.join('\n').includes(secret), false);
 });
 
-void test('connecting a key whose file still cannot be saved returns its settings and keeps the notice', async (t) => {
+void test('connecting while the key file cannot be saved fails and keeps the notice; connecting after the save works clears it', async (t) => {
   const f = await desktopAgentFixture();
   t.after(() => f.close());
   const paths = desktopAgentPaths(f.files.profile);
@@ -133,13 +133,22 @@ void test('connecting a key whose file still cannot be saved returns its setting
   ]);
   const id = created.snapshot?.keys.find((key) => key.id !== f.id)?.id;
   assert.ok(id);
-  const connected = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI, id);
+  const blocked = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI, id);
+  assert.equal(blocked.error, USDC_AGENT_ERRORS.KEY_FILE);
+  assert.equal(blocked.setup, undefined);
+  assert.equal(blocked.keyFileUnsaved, true);
+  await rm(paths.directory);
+  const connected = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.PI,
+    id,
+  );
   assert.equal(connected.error, null);
   assert.ok(connected.setup);
-  assert.equal(connected.keyFileUnsaved, true);
-  await assert.rejects(stat(paths.stored(id)));
+  assert.equal(connected.keyFileUnsaved, false);
+  await f.run(USDC_API_ACTION.COPY_KEY, undefined, id);
+  assert.equal(await readFile(paths.stored(id), 'utf8'), f.copied.at(-1));
 });
-
 void test('a key revoked after its file could not be saved is never written later', async (t) => {
   const f = await desktopAgentFixture();
   t.after(() => f.close());
@@ -255,7 +264,9 @@ void test('a revoke that cannot remove a key file reports one remove record', as
   assert.equal(record.code, USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED);
   assert.equal(
     record.level,
-    USDC_API_DIAGNOSTIC_CODE_LEVELS[USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED],
+    USDC_API_DIAGNOSTIC_CODE_LEVELS[
+      USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED
+    ],
   );
 });
 
@@ -280,8 +291,12 @@ void test('connecting a key whose file cannot be saved reports one more store re
   const id = created.snapshot?.keys.find((key) => key.id !== f.id)?.id;
   assert.ok(id);
   assert.equal(records.length, 1);
-  const connected = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI, id);
-  assert.equal(connected.error, null);
+  const connected = await f.run(
+    USDC_API_ACTION.WRITE_AGENT,
+    AGENT_TOOLS.PI,
+    id,
+  );
+  assert.equal(connected.error, USDC_AGENT_ERRORS.KEY_FILE);
   assert.equal(records.length, 2);
   const record = records.at(-1);
   assert.ok(record);
@@ -289,10 +304,11 @@ void test('connecting a key whose file cannot be saved reports one more store re
   assert.equal(record.code, USDC_API_DIAGNOSTIC_CODES.KEY_FILE_STORE_FAILED);
   assert.equal(
     record.level,
-    USDC_API_DIAGNOSTIC_CODE_LEVELS[USDC_API_DIAGNOSTIC_CODES.KEY_FILE_STORE_FAILED],
+    USDC_API_DIAGNOSTIC_CODE_LEVELS[
+      USDC_API_DIAGNOSTIC_CODES.KEY_FILE_STORE_FAILED
+    ],
   );
 });
-
 void test('a key file that cannot be saved reports one content-free record for the failed save', async (t) => {
   const records: DiagnosticRecord[] = [];
   const f = await desktopAgentFixture({

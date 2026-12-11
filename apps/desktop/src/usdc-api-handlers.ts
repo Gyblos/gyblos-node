@@ -121,8 +121,6 @@ class UsdcApiHost {
         );
     }
     if (command) await this.storeKeys();
-    const unsaved =
-      result.created !== undefined && this.unstored.has(result.created.id);
     this.state = {
       snapshot: result.snapshot,
       policyId: this.binding.policyId,
@@ -131,7 +129,8 @@ class UsdcApiHost {
       copyable: result.snapshot.keys
         .filter((key) => !key.revoked && this.copyable(key.id))
         .map((key) => key.id),
-      error: unsaved ? USDC_AGENT_ERRORS.KEY_FILE : null,
+      error: null,
+      keyFileUnsaved: this.keyFileUnsaved(),
       ...(this.state.policyId === this.binding.policyId && this.state.setup
         ? { setup: this.state.setup }
         : {}),
@@ -157,6 +156,9 @@ class UsdcApiHost {
           USDC_API_DIAGNOSTIC_CODES.KEY_FILE_STORE_FAILED,
         );
     }
+  }
+  private keyFileUnsaved() {
+    return [...this.unstored].some((id) => this.secrets.has(id));
   }
   private copyable(id: string) {
     const deadline = this.creating.get(id);
@@ -304,7 +306,6 @@ class UsdcApiHost {
     )
       throw new Error('Agent key is unavailable');
     await this.storeKeys();
-    const unsaved = this.unstored.has(input.id);
     const secret =
       this.secrets.get(input.id) ??
       (await readAgentKey(this.files.profile, input.id).catch(() => undefined));
@@ -318,7 +319,7 @@ class UsdcApiHost {
     this.state = {
       ...this.state,
       setup,
-      error: unsaved ? USDC_AGENT_ERRORS.KEY_FILE : null,
+      keyFileUnsaved: this.keyFileUnsaved(),
     };
     return structuredClone(this.state);
   }

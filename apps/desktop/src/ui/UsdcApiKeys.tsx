@@ -24,6 +24,7 @@ import type { AgentSetupPreview } from '../agent-setup-model';
 import { usdcMint } from '../network/model';
 import {
   usdcApiAmount as amount,
+  USDC_AGENT_ERRORS,
   USDC_API,
   USDC_API_ACTION,
   usdcApiKeyPreview,
@@ -667,6 +668,9 @@ export function UsdcApiKeys({
           </>
         )}
         {state.error && !connection.error && <p role="alert">{state.error}</p>}
+        {state.keyFileUnsaved && (
+          <p role="alert">{USDC_AGENT_ERRORS.KEY_UNSAVED}</p>
+        )}
       </div>
     </WorkspaceLayout>
   );
