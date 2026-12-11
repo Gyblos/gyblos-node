@@ -1,3 +1,4 @@
+import { addressLookup } from './address-lookup';
 import type { ListedOwner } from './chain-txs-shape';
 import { explorerTxUrl, type ExplorerNetwork } from './config';
 import { CHAIN_CHANNELS, CHAIN_TXS, DISPLAY } from './constants';
@@ -38,6 +39,7 @@ export interface BuyerChannel {
   closeSignature: string | null;
 }
 export interface BuyerChannelPage {
+  payer: string;
   total: number;
   page: number;
   channels: BuyerChannel[];
@@ -46,6 +48,29 @@ export interface BuyerChannelPage {
 function atomic(value: unknown, where: string) {
   const read = BigInt(integerText(value, where));
   if (read < 0n) throw new SourceShapeError(where);
+  return read;
+}
+const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const SIGNATURE_BYTES = 64;
+const HEX_RADIX = 16;
+
+function address(value: unknown, where: string) {
+  const read = addressLookup(text(value, where));
+  if (!read) throw new SourceShapeError(where);
+  return read;
+}
+function signature(value: unknown, where: string) {
+  const read = text(value, where);
+  let number = 0n;
+  for (const character of read) {
+    const digit = BASE58.indexOf(character);
+    if (digit < 0) throw new SourceShapeError(where);
+    number = number * BigInt(BASE58.length) + BigInt(digit);
+  }
+  const zeros = read.length - read.replace(/^1+/, '').length;
+  const hex = number ? number.toString(HEX_RADIX) : '';
+  if (zeros + Math.ceil(hex.length / 2) !== SIGNATURE_BYTES)
+    throw new SourceShapeError(where);
   return read;
 }
 const when = (value: unknown, where: string) =>
@@ -65,9 +90,9 @@ function oneOf<T extends string>(
 function buyerChannel(value: unknown): BuyerChannel {
   const source = record(value, 'channel');
   return {
-    channel: text(source.channel, 'channel.channel'),
+    channel: address(source.channel, 'channel.channel'),
     recipients: list(source.recipients, 'channel.recipients').map((owner) =>
-      text(owner, 'channel.recipient'),
+      address(owner, 'channel.recipient'),
     ),
     openedAt: when(source.openedAt, 'channel.openedAt'),
     state: oneOf(source.state, CHANNEL_STATE_LABELS, 'channel.state'),
@@ -81,7 +106,7 @@ function buyerChannel(value: unknown): BuyerChannel {
       oneOf(present, CHANNEL_CLOSE_LABELS, 'channel.closeKind'),
     ),
     closeSignature: nullable(source.closeSignature, (present) =>
-      text(present, 'channel.closeSignature'),
+      signature(present, 'channel.closeSignature'),
     ),
   };
 }
@@ -93,6 +118,7 @@ export function parseChainChannels(value: unknown): BuyerChannelPage {
   if (!Number.isSafeInteger(total) || total < 0 || !Number.isSafeInteger(page))
     throw new SourceShapeError('channels.total');
   return {
+    payer: address(body.payer, 'channels.payer'),
     total,
     page,
     channels: list(body.channels, 'channels.channels').map(buyerChannel),

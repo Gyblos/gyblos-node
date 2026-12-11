@@ -20,9 +20,9 @@ const SIGNATURE = '5'.repeat(87);
 const PATH = `/addresses/${PAYER}`;
 
 const closed = {
-  channel: 'Channe1111111111111111111111111111111111111',
+  channel: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
   payee: OWNER,
-  recipients: [OWNER, 'Treasury'],
+  recipients: [OWNER, '4Ui1dfvqbFx9CtjXNcKajHdr7aKT1nbYRiYjB1s7umNy'],
   openedAt: Date.UTC(2026, 11, 1, 10),
   state: 'closed',
   depositAtomic: '1000000',
@@ -34,8 +34,8 @@ const closed = {
 };
 const open = {
   ...closed,
-  channel: 'Channe2222222222222222222222222222222222222',
-  recipients: ['Unlisted11111111111111111111111111111111111'],
+  channel: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+  recipients: ['9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin'],
   state: 'open',
   spentAtomic: '0',
   refundAtomic: null,
@@ -57,11 +57,13 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
-function serve(body: unknown, status = 200) {
+function serve(body: unknown, status = 200, ...later: unknown[]) {
   const urls: string[] = [];
+  const bodies = [body, ...later];
   globalThis.fetch = (input: string | URL | Request) => {
     urls.push(String(input));
-    return Promise.resolve(new Response(JSON.stringify(body), { status }));
+    const next = bodies[Math.min(urls.length, bodies.length) - 1];
+    return Promise.resolve(new Response(JSON.stringify(next), { status }));
   };
   return urls;
 }
@@ -97,6 +99,11 @@ void test('a channel answer is parsed strictly', () => {
     { ...closed, closeKind: 'reclaim' },
     { ...closed, recipients: 'x' },
     { ...closed, openedAt: 'today' },
+    { ...closed, channel: 'not-base58-0OIl' },
+    { ...closed, channel: '1111111111111111111111111111111' },
+    { ...closed, recipients: [OWNER, 'Treasury'] },
+    { ...closed, closeSignature: OWNER },
+    { ...closed, closeSignature: '0'.repeat(87) },
   ])
     assert.throws(() => parseChainChannels(answer([broken])));
   assert.throws(() => parseChainChannels({ ...answer([]), total: -1 }));
@@ -162,7 +169,32 @@ void test('the address page reads its channel page from the network collector an
   const failed = await getChannelTable(query, PAYER, NETWORKS.devnet);
   assert.equal(typeof failed.error, 'string');
   assert.deepEqual(failed.channels, []);
-  serve(answer([closed], 1, 3));
-  const mismatch = await getChannelTable(query, PAYER, NETWORKS.devnet);
-  assert.equal(typeof mismatch.error, 'string');
+  for (const wrong of [
+    answer([closed], 1, 3),
+    { ...answer([closed], 11, 2), payer: OWNER },
+    answer([], 11, 2),
+    answer([closed, open], 11, 2),
+  ]) {
+    serve(wrong);
+    const mismatch = await getChannelTable(query, PAYER, NETWORKS.devnet);
+    assert.equal(typeof mismatch.error, 'string');
+  }
+});
+
+void test('a channel page past the end shows page 1, as the other numbered tables do', async () => {
+  const urls = serve(answer([], 2, 5), 200, answer([closed, open], 2, 1));
+  const query = readQuery(
+    new URLSearchParams({ [PAGING.params.channels]: '5' }),
+    PATH,
+  );
+  const table = await getChannelTable(query, PAYER, NETWORKS.devnet);
+  assert.equal(table.error, null);
+  assert.deepEqual(urls, [
+    chainChannelsUrl(NETWORKS.devnet.collectorUrl, PAYER, 5),
+    chainChannelsUrl(NETWORKS.devnet.collectorUrl, PAYER, 1),
+  ]);
+  assert.equal(table.channels.length, 2);
+  assert.equal(table.pager.page, 1);
+  assert.equal(table.pager.pages, 1);
+  assert.equal(table.pager.rows, 'Rows 1–2 of 2');
 });
