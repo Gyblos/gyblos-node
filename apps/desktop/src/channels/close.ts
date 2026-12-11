@@ -13,6 +13,7 @@ import {
   CHANNEL_CLOSE_OUTCOME,
   type DesktopChannelClose,
 } from '../channels-model';
+import { CHANNEL_CLOSE_LIMITS } from './constants';
 
 interface Sidecar {
   post(message: unknown): boolean;
@@ -20,26 +21,39 @@ interface Sidecar {
 }
 const UNAVAILABLE: ChannelCloseReply = { code: SESSION_CODES.UNAVAILABLE };
 
+type LateReply = (reply: ChannelCloseReply) => void;
+
 export function closeThroughBuyer(
   buyer: Sidecar,
   nodeId: string,
   timeoutMs: number,
+  late?: LateReply,
 ): Promise<ChannelCloseReply> {
   const id = randomUUID();
   return new Promise((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop: (() => void) | null = null;
+    let waiting = true;
     const finish = (reply: ChannelCloseReply) => {
       clearTimeout(timer);
       stop?.();
-      resolve(reply);
+      if (waiting) resolve(reply);
+      else late?.(reply);
+    };
+    const giveUp = () => {
+      resolve(UNAVAILABLE);
+      if (!late) return finish(UNAVAILABLE);
+      waiting = false;
+      timer = setTimeout(() => {
+        stop?.();
+      }, CHANNEL_CLOSE_LIMITS.lateMs);
     };
     stop = buyer.listen((message) => {
       const reply = parseChannelCloseReply(message, id);
       if (reply !== undefined) finish(reply ?? UNAVAILABLE);
     });
     if (!stop) return finish(UNAVAILABLE);
-    timer = setTimeout(() => finish(UNAVAILABLE), timeoutMs);
+    timer = setTimeout(giveUp, timeoutMs);
     if (!buyer.post({ kind: BUYER_SIDECAR.CLOSE_CHANNEL, id, nodeId }))
       finish(UNAVAILABLE);
   });
@@ -55,8 +69,9 @@ const failed = (
 
 export function desktopChannelClose(ports: {
   rows(): Promise<BuyerChannelRow[]>;
-  close(nodeId: string): Promise<ChannelCloseReply>;
+  close(nodeId: string, late: LateReply): Promise<ChannelCloseReply>;
   withdraw(channelId: string): Promise<void>;
+  lateFailed(): void;
 }) {
   return async (nodeId: string): Promise<DesktopChannelClose> => {
     const row = (await ports.rows()).find(
@@ -66,8 +81,17 @@ export function desktopChannelClose(ports: {
       return failed(SESSION_CODES.UNVERIFIED);
     if (!row || !CLOSABLE.includes(row.state))
       return failed(SESSION_CODES.INVALID);
-    const reply = await ports.close(nodeId);
+    const unsettled = (reply: ChannelCloseReply) =>
+      !('code' in reply) &&
+      !reply.settlement &&
+      reply.channelId === row.channelId;
+    const reply = await ports.close(nodeId, (answer) => {
+      if (unsettled(answer))
+        void ports.withdraw(row.channelId).catch(ports.lateFailed);
+    });
     if ('code' in reply) return failed(reply.code);
+    if (reply.channelId !== row.channelId)
+      return failed(SESSION_CODES.UNAVAILABLE);
     if (reply.settlement)
       return {
         outcome: CHANNEL_CLOSE_OUTCOME.CLOSED,

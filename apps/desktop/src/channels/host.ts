@@ -19,6 +19,7 @@ import {
   CHANNEL_LIST_CODES,
   CHANNEL_LIST_DIAGNOSTICS,
   CHANNEL_LIST_PHASES,
+  type ChannelClosePhase,
 } from './constants';
 import { channelCloseHandlers, channelListHandlers } from './handlers';
 import { desktopChannelList } from './list';
@@ -36,7 +37,10 @@ export function registerDesktopChannels(options: {
   environment: HomeEnvironment;
   sink: DiagnosticSink | undefined;
   policy(): BuyerApiPolicy | null;
-  close(nodeId: string): Promise<ChannelCloseReply>;
+  close(
+    nodeId: string,
+    late: (reply: ChannelCloseReply) => void,
+  ): Promise<ChannelCloseReply>;
   withdraw(channelId: string): Promise<void>;
 }) {
   const { window, environment } = options;
@@ -86,6 +90,14 @@ function registerChannelClose(
     sink: options.sink,
   });
   const rows = () => listBuyerChannels(environment, Date.now());
+  const failed = (phase: ChannelClosePhase) =>
+    diagnostics(
+      phase,
+      phase === CHANNEL_CLOSE_PHASES.RETRY
+        ? CHANNEL_CLOSE_CODES.RETRY_FAILED
+        : CHANNEL_CLOSE_CODES.CLOSE_FAILED,
+      CHANNEL_CLOSE_DIAGNOSTICS.level,
+    );
   const handlers = channelCloseHandlers({
     accepts: (event) =>
       !window.isDestroyed() &&
@@ -95,16 +107,10 @@ function registerChannelClose(
       rows,
       close: options.close,
       withdraw: options.withdraw,
+      lateFailed: () => failed(CHANNEL_CLOSE_PHASES.LATE_WITHDRAW),
     }),
     retry: desktopChannelRetry({ rows, withdraw: options.withdraw }),
-    failed: (phase) =>
-      diagnostics(
-        phase,
-        phase === CHANNEL_CLOSE_PHASES.CLOSE
-          ? CHANNEL_CLOSE_CODES.CLOSE_FAILED
-          : CHANNEL_CLOSE_CODES.RETRY_FAILED,
-        CHANNEL_CLOSE_DIAGNOSTICS.level,
-      ),
+    failed,
   });
   ipcMain.handle(DESKTOP_CHANNELS.CLOSE_CHANNEL, (event, ...args: unknown[]) =>
     handlers.close(event, args),

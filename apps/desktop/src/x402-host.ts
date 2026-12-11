@@ -15,7 +15,10 @@ import { desktopX402Paths } from '@gyblos/config/home-desktop';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
-import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+import {
+  BUYER_SIDECAR,
+  type ChannelCloseReply,
+} from '@gyblos/protocol/buyer-api';
 import {
   acquireProcessLock,
   readPrivateFile,
@@ -293,8 +296,13 @@ function channelCloser(
   post: (message: unknown) => boolean,
   listen: (callback: (message: unknown) => void) => (() => void) | null,
 ) {
-  return (nodeId: string) =>
-    closeThroughBuyer({ post, listen }, nodeId, CHANNEL_CLOSE_LIMITS.replyMs);
+  return (nodeId: string, late: (reply: ChannelCloseReply) => void) =>
+    closeThroughBuyer(
+      { post, listen },
+      nodeId,
+      CHANNEL_CLOSE_LIMITS.replyMs,
+      late,
+    );
 }
 function paidCopy(client: X402Client, wallet: PayingWallet) {
   return (value: string) => {

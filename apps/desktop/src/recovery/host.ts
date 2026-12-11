@@ -37,7 +37,10 @@ interface RecoveryOptions {
   policy(): BuyerApiPolicy | null;
   listed(): Promise<ReadonlySet<string> | null>;
   step(channelId: string, payer: string): Promise<unknown>;
-  close(nodeId: string): Promise<ChannelCloseReply>;
+  close(
+    nodeId: string,
+    late: (reply: ChannelCloseReply) => void,
+  ): Promise<ChannelCloseReply>;
 }
 type Report = (phase: RecoveryPhase, code: RecoveryCode) => void;
 function retryAt() {

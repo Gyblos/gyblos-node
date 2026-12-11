@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   closeThroughBuyer,
   desktopChannelClose,
 } from '@gyblos/desktop/channels-close';
-import { CHANNEL_CLOSE_PHASES } from '@gyblos/desktop/channels-constants';
+import {
+  CHANNEL_CLOSE_LIMITS,
+  CHANNEL_CLOSE_PHASES,
+} from '@gyblos/desktop/channels-constants';
 import { channelCloseHandlers } from '@gyblos/desktop/channels-handlers';
 import {
   CHANNEL_CLOSE_OUTCOME,
@@ -108,6 +113,7 @@ void test('closing settles, falls back to the wallet withdraw when the seller is
     withdraw: async (channelId) => {
       withdrawn.push(channelId);
     },
+    lateFailed: () => {},
   });
   assert.deepEqual(await close(NODE), {
     outcome: CHANNEL_CLOSE_OUTCOME.CLOSED,
@@ -213,4 +219,88 @@ void test('the renderer accepts only a well-formed close outcome', () => {
     { outcome: CHANNEL_CLOSE_OUTCOME.FAILED, code: SESSION_CODES.BUSY, x: 1 },
   ])
     assert.equal(parseDesktopChannelClose(bad), null);
+});
+
+void test('the desktop waits at least as long as the buyer may take to settle a close', () => {
+  assert.ok(
+    CHANNEL_CLOSE_LIMITS.replyMs >
+      BATCH_SESSION_DEFAULTS.closeMs + BATCH_SESSION_DEFAULTS.operationMs,
+  );
+});
+
+function lateSidecar(reply: (id: string) => unknown, afterMs: number) {
+  let listener: ((message: unknown) => void) | null = null;
+  return {
+    listening: () => listener !== null,
+    post(message: unknown) {
+      const id =
+        message && typeof message === 'object' && 'id' in message
+          ? String(message.id)
+          : '';
+      setTimeout(() => listener?.(reply(id)), afterMs);
+      return true;
+    },
+    listen(callback: (message: unknown) => void) {
+      listener = callback;
+      return () => {
+        listener = null;
+      };
+    },
+  };
+}
+
+void test('a seller that answers after the desktop stopped waiting still gets the wallet withdraw for the same channel only', async () => {
+  const withdrawn: string[] = [];
+  const run = async (channelId: string, settled: boolean) => {
+    const buyer = lateSidecar(
+      (id) => ({
+        kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+        id,
+        channelId,
+        settlement: settled
+          ? { chargedAtomic: '250000', refundedAtomic: '750000' }
+          : null,
+      }),
+      20,
+    );
+    const close = desktopChannelClose({
+      rows: async () => [ROW],
+      close: (nodeId, late) => closeThroughBuyer(buyer, nodeId, 5, late),
+      withdraw: async (id) => {
+        withdrawn.push(id);
+      },
+      lateFailed: () => {},
+    });
+    assert.deepEqual(await close(NODE), {
+      outcome: CHANNEL_CLOSE_OUTCOME.FAILED,
+      code: SESSION_CODES.UNAVAILABLE,
+    });
+    await delay(60);
+    assert.equal(buyer.listening(), false);
+  };
+  await run(CHANNEL, false);
+  assert.deepEqual(withdrawn, [CHANNEL]);
+  await run(CHANNEL, true);
+  await run('5b2MyY9afvdYYH3Ybqb82aNyYyH3D53zM4RcRVHzxjGf', false);
+  assert.deepEqual(withdrawn, [CHANNEL]);
+});
+
+void test('a no-answer reply for another channel than the listed one withdraws nothing', async () => {
+  const withdrawn: string[] = [];
+  const close = desktopChannelClose({
+    rows: async () => [ROW],
+    close: async () => ({
+      channelId: '5b2MyY9afvdYYH3Ybqb82aNyYyH3D53zM4RcRVHzxjGf',
+      settlement: null,
+    }),
+    withdraw: async (id) => {
+      withdrawn.push(id);
+    },
+    lateFailed: () => {},
+  });
+  assert.deepEqual(await close(NODE), {
+    outcome: CHANNEL_CLOSE_OUTCOME.FAILED,
+    code: SESSION_CODES.UNAVAILABLE,
+  });
+  assert.deepEqual(withdrawn, []);
 });
