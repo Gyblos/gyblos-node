@@ -333,7 +333,10 @@ file names and the lab home; the other files hold one area each:
 ```text
 $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
               release, /data in the Docker image)
-  seller.env, service.log   the seller service's private environment and log
+  seller.env, service.log, service-pipe,
+             service-supervisor.lock
+                           the seller service's private environment, log and
+                           Windows control state
   buyer/     role.json, node.key, config.toml, api-keys.json,
              journals, locks, status, telemetry/, diagnostics/, receipts/,
              payments/, measurements
