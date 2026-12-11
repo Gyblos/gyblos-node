@@ -91,6 +91,7 @@ interface Selection {
   >;
   pinnedNodeId?: string;
   credentialBlocked?: boolean;
+  retiredSellerIds?: ReadonlySet<string>;
   activeRequest?(id: string, sellerNodeId: string): boolean;
   renewalFits?: boolean;
 }
@@ -108,7 +109,10 @@ async function missingChannel(
   others: Awaited<ReturnType<typeof inspectBatchPool>>,
   returning: () => Promise<boolean>,
 ) {
-  if (retiredSeller(others.find((row) => row.legacy)?.stored, selection.nodeId))
+  if (
+    selection.retiredSellerIds?.has(selection.nodeId) ||
+    retiredSeller(others.find((row) => row.legacy)?.stored, selection.nodeId)
+  )
     return unavailable(SESSION_CODES.CLOSED);
   if (
     stored?.terms.sellerNodeId !== selection.nodeId &&
@@ -134,6 +138,15 @@ function switchingChannel(stored: BatchStoredSession, selection: Selection) {
   return unavailable(
     selection.replacementAuthorized ? null : SESSION_CODES.REPLACEMENT_REQUIRED,
   );
+}
+function pendingBlocker(
+  entries: Awaited<ReturnType<typeof inspectBatchPool>>,
+  selection: Selection,
+) {
+  if (!entries.some((row) => blocksPoolRequest(row, selection))) return null;
+  return selection.retiredSellerIds?.has(selection.nodeId)
+    ? SESSION_CODES.CLOSED
+    : SESSION_CODES.STATUS_UNKNOWN;
 }
 function blocksPoolRequest(
   row: Awaited<ReturnType<typeof inspectBatchPool>>[number],
@@ -294,8 +307,8 @@ export async function paidChannelEligibility(
       inspectBatchPool(pool, { includeLegacy: true }),
       signal,
     );
-    if (entries.some((row) => blocksPoolRequest(row, selection)))
-      return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+    const blocked = pendingBlocker(entries, selection);
+    if (blocked) return unavailable(blocked);
     const matching = entries.find(
       (entry) => entry.terms.sellerNodeId === selection.nodeId,
     );

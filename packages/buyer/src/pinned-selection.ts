@@ -37,33 +37,47 @@ export function pinnedConfirmation(
 ): PinnedConfirmation {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  return (signal): Promise<PaidChannelEligibility> => {
-    const seller = config.sellers.find(
-      (entry) => entry.nodeId === config.pinnedNodeId,
-    );
-    if (
-      !seller ||
-      context.role.role !== P2P_ROLES.BUYER ||
-      pinnedFallback(config)
-    )
-      return Promise.resolve({ blocker: null, channelRemainingAtomic: null });
-    return paidChannelEligibility(
-      process.env,
-      {
-        payer: context.role.buyer,
-        network: config.request.network,
-        mint: config.request.asset,
-        maxAtomic: config.request.maxAtomic,
-        renewalPolicy: config.session,
-        pinnedNodeId: config.pinnedNodeId,
-        activeRequest: state.activeRequest,
-        nodeId: seller.nodeId,
-        owner: seller.owner,
-      },
-      options.channelClock ?? Date.now,
-      retiring.closedWhenRetired(state, observe, seller.nodeId),
-      signal,
-    );
+  const nothing: PaidChannelEligibility = {
+    blocker: null,
+    channelRemainingAtomic: null,
+  };
+  return async (signal): Promise<PaidChannelEligibility> => {
+    if (context.role.role !== P2P_ROLES.BUYER) return nothing;
+    const { buyer } = context.role;
+    const eligible = (seller: {
+      nodeId: string;
+      owner: string;
+    }): Promise<PaidChannelEligibility> =>
+      paidChannelEligibility(
+        process.env,
+        {
+          payer: buyer,
+          network: config.request.network,
+          mint: config.request.asset,
+          maxAtomic: config.request.maxAtomic,
+          renewalPolicy: config.session,
+          pinnedNodeId: config.pinnedNodeId,
+          activeRequest: state.activeRequest,
+          retiredSellerIds: retiring.retiredSellers(state),
+          nodeId: seller.nodeId,
+          owner: seller.owner,
+        },
+        options.channelClock ?? Date.now,
+        retiring.closedWhenRetired(state, observe, seller.nodeId),
+        signal,
+      );
+    if (config.pinnedNodeId) {
+      const seller = config.sellers.find(
+        (entry) => entry.nodeId === config.pinnedNodeId,
+      );
+      if (!seller || pinnedFallback(config)) return nothing;
+      return eligible(seller);
+    }
+    const results = await Promise.all(config.sellers.map(eligible));
+    return results.length > 0 &&
+      results.every((result) => result.blocker === SESSION_CODES.CLOSED)
+      ? (results[0] ?? nothing)
+      : nothing;
   };
 }
 function couldBeRetired(code: FreeSelectionFailure['decision']['code']) {
@@ -97,7 +111,6 @@ export function pinnedSelection<T>(
       return await select(excluded, current, policy);
     } catch (error) {
       if (
-        pin &&
         error instanceof FreeSelectionFailure &&
         couldBeRetired(error.decision.code) &&
         (
