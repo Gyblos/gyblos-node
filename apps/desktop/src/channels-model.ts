@@ -35,6 +35,7 @@ export type DesktopChannel = {
   returnsAtomic: string | null;
   withdrawDelaySeconds: number;
   legacy: boolean;
+  withdrawRequested: boolean;
 };
 export type DesktopChannelList = {
   channels: DesktopChannel[];
@@ -51,6 +52,7 @@ const KEYS = [
   'returnsAtomic',
   'withdrawDelaySeconds',
   'legacy',
+  'withdrawRequested',
 ] as const;
 
 function parseChannel(value: unknown): DesktopChannel {
@@ -66,7 +68,8 @@ function parseChannel(value: unknown): DesktopChannel {
     !state ||
     used > deposit ||
     (returns !== null && BigInt(returns) > deposit) ||
-    typeof row.legacy !== 'boolean'
+    typeof row.legacy !== 'boolean' ||
+    typeof row.withdrawRequested !== 'boolean'
   )
     return controlFail();
   return {
@@ -80,6 +83,7 @@ function parseChannel(value: unknown): DesktopChannel {
     returnsAtomic: returns,
     withdrawDelaySeconds: controlInteger(row.withdrawDelaySeconds),
     legacy: row.legacy,
+    withdrawRequested: row.withdrawRequested,
   };
 }
 export function parseDesktopChannels(

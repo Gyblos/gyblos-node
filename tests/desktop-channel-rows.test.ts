@@ -30,6 +30,7 @@ const row = (patch: Partial<DesktopChannel> = {}): DesktopChannel => ({
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,
   legacy: false,
+  withdrawRequested: false,
   ...patch,
 });
 const NONE = {
@@ -55,6 +56,25 @@ void test('a close in flight shows Closing, and a seller with no answer shows th
     channelView(row({ state: BUYER_CHANNEL_STATES.CLOSED }), noAnswer, null),
     CHANNEL_VIEW.CLOSED,
   );
+});
+
+void test('a returning channel short of SOL shows Needs SOL even while the seller gave no answer', () => {
+  const returning = row({ state: BUYER_CHANNEL_STATES.RETURNING });
+  const noAnswer = { ...NONE, noAnswer: new Map([[returning.channelId, 15]]) };
+  assert.equal(channelView(returning, noAnswer, '0'), CHANNEL_VIEW.NEEDS_SOL);
+  assert.equal(
+    channelView(returning, noAnswer, '10000'),
+    CHANNEL_VIEW.NO_ANSWER,
+  );
+});
+
+void test('a channel whose wallet withdraw was already requested needs SOL for only the last transaction', () => {
+  const requested = row({
+    state: BUYER_CHANNEL_STATES.RETURNING,
+    withdrawRequested: true,
+  });
+  assert.equal(channelView(requested, NONE, '5000'), CHANNEL_VIEW.RETURNING);
+  assert.equal(channelView(requested, NONE, '4999'), CHANNEL_VIEW.NEEDS_SOL);
 });
 
 void test('every channel state reads with the approved wording and progress spinner', () => {

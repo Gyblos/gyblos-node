@@ -42,6 +42,7 @@ export function registerDesktopChannels(options: {
     late: (reply: ChannelCloseReply) => void,
   ): Promise<ChannelCloseReply>;
   withdraw(channelId: string): Promise<void>;
+  requested(): Promise<ReadonlySet<string>>;
 }) {
   const { window, environment } = options;
   const diagnostics = desktopDiagnostics({
@@ -61,6 +62,7 @@ export function registerDesktopChannels(options: {
         environment,
         now: Date.now,
         solLamports: () => solLamports(environment, options.policy()),
+        requested: () => options.requested().catch(() => new Set<string>()),
       }),
     failed: (phase) =>
       diagnostics(

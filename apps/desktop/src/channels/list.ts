@@ -7,10 +7,16 @@ export async function desktopChannelList(options: {
   environment: HomeEnvironment;
   now(): number;
   solLamports(): Promise<string | null>;
+  requested(): Promise<ReadonlySet<string>>;
 }): Promise<DesktopChannelList> {
-  const [channels, solLamports] = await Promise.all([
+  const [rows, solLamports, requested] = await Promise.all([
     listBuyerChannels(options.environment, options.now()),
     options.solLamports().catch(() => null),
+    options.requested(),
   ]);
+  const channels = rows.map((row) => ({
+    ...row,
+    withdrawRequested: requested.has(row.channelId),
+  }));
   return { channels, solLamports };
 }

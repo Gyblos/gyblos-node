@@ -24,6 +24,7 @@ const ROW = {
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,
   legacy: false,
+  withdrawRequested: false,
 };
 const LIST = { channels: [ROW], solLamports: '5000' };
 
@@ -61,6 +62,7 @@ void test('the channel list parses every listed state and refuses anything malfo
     { ...LIST, channels: [{ ...ROW, sellerNodeId: 'xyz' }] },
     { ...LIST, channels: [{ ...ROW, seller: 'not an address' }] },
     { ...LIST, channels: [{ ...ROW, legacy: 'no' }] },
+    { ...LIST, channels: [{ ...ROW, withdrawRequested: 'no' }] },
     { ...LIST, channels: [{ ...ROW, withdrawDelaySeconds: -1 }] },
     { ...LIST, channels: [{ ...ROW, withdrawDelaySeconds: '900' }] },
     { ...LIST, channels: [{ ...ROW, note: 'x' }] },
@@ -107,6 +109,7 @@ void test('the channel list reads the buyer pool of the selected network home', 
       environment: { GYBLOS_HOME: home },
       now: () => 0,
       solLamports: async () => '7000',
+      requested: async () => new Set(),
     }),
     { channels: [], solLamports: '7000' },
   );
@@ -115,6 +118,7 @@ void test('the channel list reads the buyer pool of the selected network home', 
       environment: { GYBLOS_HOME: home },
       now: () => 0,
       solLamports: () => Promise.reject(new Error('synthetic canary')),
+      requested: async () => new Set(),
     }),
     { channels: [], solLamports: null },
   );

@@ -24,9 +24,6 @@ export const CHANNEL_ROWS = {
   pollMs: 10_000,
   hexRadix: 16,
   hexDigits: 2,
-  feeLamports:
-    DESKTOP_RECOVERY.CLOSE_TRANSACTIONS *
-    DESKTOP_RECOVERY.LAMPORTS_PER_SIGNATURE,
 } as const;
 export type ChannelOverlay = {
   closing: ReadonlySet<string>;
@@ -42,6 +39,16 @@ export const channelNeedsAction = (view: ChannelView) =>
   view === CHANNEL_VIEW.OPEN ||
   view === CHANNEL_VIEW.EXPIRING;
 
+export const channelFeeLamports = (
+  row: Pick<DesktopChannel, 'withdrawRequested'>,
+) =>
+  String(
+    (row.withdrawRequested
+      ? DESKTOP_RECOVERY.CLOSE_TRANSACTIONS - 1
+      : DESKTOP_RECOVERY.CLOSE_TRANSACTIONS) *
+      DESKTOP_RECOVERY.LAMPORTS_PER_SIGNATURE,
+  );
+
 export function channelView(
   row: DesktopChannel,
   overlay: ChannelOverlay,
@@ -50,13 +57,13 @@ export function channelView(
   if (row.state === BUYER_CHANNEL_STATES.CLOSED) return row.state;
   if (overlay.closing.has(row.channelId) && channelClosable(row))
     return CHANNEL_VIEW.CLOSING;
-  if (overlay.noAnswer.has(row.channelId)) return CHANNEL_VIEW.NO_ANSWER;
   if (
     row.state === BUYER_CHANNEL_STATES.RETURNING &&
     solLamports !== null &&
-    BigInt(solLamports) < BigInt(CHANNEL_ROWS.feeLamports)
+    BigInt(solLamports) < BigInt(channelFeeLamports(row))
   )
     return CHANNEL_VIEW.NEEDS_SOL;
+  if (overlay.noAnswer.has(row.channelId)) return CHANNEL_VIEW.NO_ANSWER;
   return row.state;
 }
 

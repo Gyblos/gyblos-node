@@ -3,7 +3,11 @@ import { usdcDigits } from '../funding/model';
 import { DESKTOP_LINK } from '../links/model';
 import { solAmount } from '../recovery-model';
 import { CHANNEL_COPY } from './channel-copy';
-import { CHANNEL_ROWS, channelReturnsAtomic } from './channel-rows';
+import {
+  CHANNEL_ROWS,
+  channelFeeLamports,
+  channelReturnsAtomic,
+} from './channel-rows';
 import { BUTTON_VARIANT } from './constants';
 import { DesktopLinkAnchor } from './DesktopLink';
 import { FormActions } from './Form';
@@ -76,7 +80,7 @@ export function RecoverChannelDialog({
   retry(): void;
 }) {
   const returns = usdc(channelReturnsAtomic(channel));
-  const fee = solAmount(String(CHANNEL_ROWS.feeLamports));
+  const fee = solAmount(channelFeeLamports(channel));
   return (
     <Modal title={'Return ' + returns} close={close}>
       <p className="ui-help-text">{CHANNEL_COPY.recoverExplain}</p>

@@ -176,6 +176,14 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
         await intents.update(channelId, { startedAt: Date.now() });
       scheduled.schedule(Date.now(), channelId);
     },
+    async requested() {
+      const held = Object.entries(await intents.read());
+      return new Set(
+        held
+          .filter(([, intent]) => intent.requested && !intent.done)
+          .map(([channelId]) => channelId),
+      );
+    },
   });
   void Promise.all([intents.read(), liveChannels(environment)]).then(
     ([held, live]) => scheduled.runner.resume(held, live),
