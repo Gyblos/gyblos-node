@@ -36,9 +36,9 @@ En Linux y macOS, status puede decir que el servicio lo instaló una versión an
 una entrada eliminada como `gyblos start` o `apps/node/src/main.ts`, o no se puede leer su definición —
 reinstálalo con `gyblos seller service uninstall` y luego `gyblos seller service install`, repitiendo cualquier
 `--memory` o `--cpu` con que lo instalaste
-([Actualiza el vendedor](/es/sellers/operate#actualiza-la-imagen-beta)). Hasta reinstalarlo, el servicio no
-atiende; el gestor de servicios puede seguir intentando arrancar la entrada que ya no existe o dejarlo como
-fallido.
+([Actualiza el vendedor](/es/sellers/operate#actualiza-la-imagen-beta)). Para una entrada eliminada, el
+servicio no vuelve a arrancar hasta reinstalarlo; el gestor de servicios puede seguir intentando arrancar la
+entrada que ya no existe o dejarlo como fallido.
 
 Si `exec` dice que el servicio está detenido o reiniciándose, ejecuta doctor:
 
