@@ -17,6 +17,7 @@ import {
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -48,6 +49,8 @@ function run(
   overrides: {
     pool?: () => Pool;
     closeChannel?: Pool['closeChannel'];
+    close?: () => Promise<void>;
+    start?: () => Promise<never>;
     withdraw?: (channelId: string) => Promise<BatchRecoveryResult | null>;
     mainnet?: boolean;
     confirm?: (question: string) => Promise<boolean>;
@@ -57,20 +60,26 @@ function run(
   const err: string[] = [];
   const withdrawn: string[] = [];
   const questions: string[] = [];
+  const records: DiagnosticRecord[] = [];
   let started = 0;
   const code = channelsMain(['close', ...args], {
     environment: { GYBLOS_HOME: join(f.a.root, 'multi') },
     now: f.a.now,
     out: (text) => out.push(text),
     err: (text) => err.push(text),
+    diagnostics: (record) => records.push(record),
     start: async () => {
       started++;
+      if (overrides.start) return overrides.start();
       const pool = (
         overrides.pool ?? (() => createBuyerSessionPool(f.options))
       )();
       return {
         closeChannel: overrides.closeChannel ?? pool.closeChannel,
-        close: pool.close,
+        close: async () => {
+          await pool.close();
+          await overrides.close?.();
+        },
       };
     },
     withdraw: async (channelId) => {
@@ -92,6 +101,7 @@ function run(
     err,
     withdrawn,
     questions,
+    records,
     started: () => started,
   };
 }
@@ -256,4 +266,91 @@ void test('an unknown or ambiguous seller id is refused before the buyer starts'
 void test('the explanation uses the channel grace period when it is not the default', () => {
   assert.equal(closeExplanation(1800), explain(30));
   assert.equal(closeExplanation(900), explain(15));
+});
+
+const NOT_CREATED: Omit<BatchRecoveryResult, 'channelId'> = {
+  step: WITHDRAW_STEPS.NOTHING,
+  transaction: null,
+  confirmed: true,
+  retryAfterSeconds: null,
+  settlement: null,
+  failure: null,
+  failurePhase: null,
+  notCreated: true,
+};
+
+void test('a failure to stop the command buyer after a settled close keeps the result and records only a content-free diagnostic', async (t) => {
+  const f = await opened(t);
+  const result = run(f, ['3434'], {
+    close: async () => {
+      throw new Error('synthetic secret stop failure /private/path');
+    },
+  });
+  assert.equal(await result.code, undefined);
+  assert.deepEqual(result.err, []);
+  assert.match(
+    result.out.join(''),
+    /Closed the channel with seller 34343434\./,
+  );
+  assert.deepEqual(
+    result.records.map(({ component, operation, phase, code }) => ({
+      component,
+      operation,
+      phase,
+      code,
+    })),
+    [
+      {
+        component: 'buyer-channel',
+        operation: 'close',
+        phase: 'cleanup',
+        code: 'CHANNEL_CLOSE_BUYER_STOP_FAILED',
+      },
+    ],
+  );
+  assert.equal(JSON.stringify(result.records).includes('secret'), false);
+  assert.equal(JSON.stringify(result.records).includes('/private'), false);
+});
+
+void test('a withdrawal with nothing to do says so instead of claiming a close was requested', async (t) => {
+  const f = await opened(t);
+  const result = run(f, ['3434', '--yes'], {
+    pool: offline(f),
+    withdraw: async (channelId) => ({ channelId, ...NOT_CREATED }),
+  });
+  assert.equal(await result.code, undefined);
+  const out = result.out.join('');
+  assert.doesNotMatch(out, /Close requested on chain/);
+  assert.match(
+    out,
+    /Nothing was left to withdraw on chain for this channel; run `gyblos buyer channels` to see its state\.\n/,
+  );
+});
+
+void test('when the command buyer cannot start, the refusal points to gyblos buyer withdraw', async (t) => {
+  const f = await opened(t);
+  const result = run(f, ['3434'], {
+    start: async () => {
+      throw new Error('synthetic startup failure');
+    },
+  });
+  assert.equal(await result.code, 1);
+  assert.deepEqual(result.withdrawn, []);
+  assert.match(
+    result.err.join(''),
+    /\nNothing was closed\. With every buyer stopped, `gyblos buyer withdraw` can also close it on chain\.\n$/,
+  );
+});
+
+void test('a seller id prefix that is not lowercase hex prints the usage', async (t) => {
+  const f = await opened(t);
+  for (const query of ['34ZZ', '3434AB', '-34']) {
+    const result = run(f, [query]);
+    assert.equal(await result.code, 1, query);
+    assert.equal(result.started(), 0);
+    assert.equal(
+      result.err.join(''),
+      'Usage: gyblos buyer channels close <seller id prefix> [--yes]\n',
+    );
+  }
 });
