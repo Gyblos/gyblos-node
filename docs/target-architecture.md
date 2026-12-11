@@ -63,9 +63,9 @@ use the same operations, on either role.
 | Buyer logic             | In `packages/buyer`; `apps/node` keeps argument parsing and process lifecycle (`buyer-*.ts`)                                                                                           | In a buyer package; `apps/node` (`buyer-*.ts`) is a thin command line              |
 | Buyer commands          | `gyblos buyer <command>` in the released executable; from a checkout, the `pnpm buyer*` scripts run it                                                                                 | `gyblos buyer <command>` in the released executable                                |
 | `packages/node`         | Both roles in one package: 44 `buyer-*` and 19 `seller-*` modules, the buyer-owned `catalog-*` network projection, `config.toml`, receipts and agent setup                             | A shared node kit with nothing specific to one role (step 6)                       |
-| Desktop app             | Bundles `apps/buyer` as a utility process, keeps its own Chat budget and permission state in `desktop-x402-v1.json`, and imports 18 `@gyblos/node` modules and none of `@gyblos/buyer` | A client of the buyer's local API; holds no financial state (step 7)               |
-| Local control           | Local buyer routes named in `@gyblos/protocol` (`buyer-api`), served only to the desktop app; the operator token is a private file in the buyer home, passed to the desktop over IPC   | One versioned local operator API per role, usable without the desktop app (step 7) |
-| Machine-readable output | `--json` on `logs`, `seller promo list`, `buyer sellers`, `buyer chat` and `buyer channels`; no failure emits a document                                                               | `--json` on every command, with codes from the owning catalog (step 3)             |
+| Desktop app             | Bundles `apps/buyer` as a utility process, keeps its own Chat budget and permission state in `desktop-x402-v1.json`, and imports `@gyblos/node` modules and none of `@gyblos/buyer`    | A client of the buyer's local API; holds no financial state (step 7)               |
+| Local control           | Local buyer routes (`buyer-api` in `@gyblos/protocol`), served by a local listener that the desktop app and the CLI both start; the operator token is a private file in the buyer home | One versioned local operator API per role, usable without the desktop app (step 7) |
+| Machine-readable output | `--json` on `logs`, `seller promo list`, `buyer sellers`, `buyer chat` and `buyer channels`; a failed `buyer chat` turn and `buyer withdraw` also print JSON                           | `--json` on every command, with codes from the owning catalog (step 3)             |
 | Agent access            | Inference through delegated keys; setup for four coding tools                                                                                                                          | The same, plus every operator task through the CLI or the local operator API       |
 
 ## Target shape
@@ -228,7 +228,9 @@ The control contract of a running role. It replaces the desktop-only wiring.
   drafts, appearance and the protected wallet's custody, with budgets,
   reservations, journals and keys read from the buyer (step 7). Today it
   persists its own Chat budget and reservation in `desktop-x402-v1.json`.
-- The renderer keeps no network access and never sees a credential.
+- The renderer keeps no network access (`connect-src 'none'` in the CSP) and
+  receives the wallet's private key only through an explicit, confirmed IPC
+  call.
 - The app stays buyer-only. The contract covers both roles, but the app does not
   offer selling; this is revisited after the mainnet launch.
 
@@ -384,8 +386,9 @@ privacy tests. The rest have no check yet and are verified by review; invariant
    legitimately; the callers that run a module as an entrypoint pass the entry
    path in.
 3. Every command has a `--json` form whose output parses as one document and
-   matches the operation's result contract. Today five commands accept `--json`
-   and no failure emits a document; step 3 closes the gap.
+   matches the operation's result contract. Today five commands accept `--json`,
+   and a failed `buyer chat` turn and `buyer withdraw` still print a document;
+   step 3 closes the gap.
 4. Every failure code in a result comes from one owning catalog.
 5. The local operator API accepts only loopback hosts and the operator token.
 6. No result, log or diagnostic contains a key, a token or a payment payload.
