@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
+
+import { CLI_E2E } from '../support/cli-e2e-constants';
+import { cliE2eHost, type CliE2eHost } from '../support/cli-e2e-host';
+import { NATIVE_CAPABILITY } from '../support/native-runtime';
+
+const DEPOSIT = 1_000_000n;
+const CHARGE = 8n;
+const PREFIX_CHARS = 8;
+const EXPLAIN =
+  "The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has 15 minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.\n";
+const DOCS =
+  'Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel\n';
+
+async function openedChannel(host: CliE2eHost) {
+  const seller = await host.seller();
+  const buyer = await host.buyer([seller]);
+  const funded = await buyer.balance();
+  await buyer.start(['--seller', seller.role.nodeId]);
+  const reply = await buyer.ask('synthetic question that opens a channel');
+  assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+  assert.equal(reply.payment?.cumulativeAtomic, String(CHARGE));
+  assert.equal((await buyer.current().stop()).code, 0);
+  assert.equal(await buyer.balance(), funded - DEPOSIT);
+  const prefix = seller.role.nodeId.slice(0, PREFIX_CHARS);
+  return { seller, buyer, funded, prefix };
+}
+
+void test(
+  'gyblos buyer channels close settles the channel with its seller and returns the unspent deposit to the wallet',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const { buyer, funded, prefix } = await openedChannel(host);
+      const closed = await buyer.run(['buyer', 'channels', 'close', prefix]);
+      assert.equal(closed.code, 0, closed.stdout + closed.stderr);
+      assert.equal(
+        closed.stdout,
+        EXPLAIN +
+          `Closed the channel with seller ${prefix}.\nSpent: ${atomicToUsdc(CHARGE)} USDC (paid to the seller)\nReturned to the wallet: ${atomicToUsdc(DEPOSIT - CHARGE)} USDC (final on chain)\n` +
+          DOCS,
+      );
+      const [row] = await buyer.pool();
+      assert.equal(row?.stored?.snapshot.state, 'closed');
+      assert.equal(row?.refundedAtomic, String(DEPOSIT - CHARGE));
+      assert.equal(row?.uncertain, false);
+      assert.equal(await buyer.balance(), funded - CHARGE);
+      const listed = await buyer.run(['buyer', 'channels', 'close', prefix]);
+      assert.equal(listed.code, 0, listed.stderr);
+      assert.equal(
+        listed.stdout,
+        `The channel with seller ${prefix} is already closed; ${atomicToUsdc(DEPOSIT - CHARGE)} USDC returned to the wallet.\n`,
+      );
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'gyblos buyer channels close falls back to the buyer withdrawal when the seller does not answer',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const { seller, buyer, funded, prefix } = await openedChannel(host);
+      assert.equal((await seller.current().stop()).code, 0);
+      const sent = host.chain.sent().length;
+      const closed = await buyer.run([
+        'buyer',
+        'channels',
+        'close',
+        prefix,
+        '--yes',
+      ]);
+      assert.equal(closed.code, 2, closed.stdout + closed.stderr);
+      const [explained, notice, requested, details, ...rest] =
+        closed.stdout.split('\n');
+      assert.equal(explained + '\n', EXPLAIN);
+      assert.equal(details + '\n', DOCS);
+      assert.equal(
+        notice,
+        `Seller ${prefix} did not answer, so the buyer closes the channel on chain itself, as \`gyblos buyer withdraw\` does.`,
+      );
+      assert.match(
+        requested ?? '',
+        /^Close requested on chain\. The seller can still claim what was spent for about \d+ minutes; then run `gyblos buyer withdraw` to return the rest of the deposit to the wallet\.$/,
+      );
+      assert.deepEqual(rest, ['']);
+      assert.equal(host.chain.sent().length, sent + 1);
+      const [row] = await buyer.pool();
+      assert.equal(row?.stored?.snapshot.state, 'closing');
+      assert.equal(row?.uncertain, false);
+      assert.equal(await buyer.balance(), funded - DEPOSIT);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);

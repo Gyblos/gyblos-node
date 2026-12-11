@@ -101,6 +101,10 @@ export async function startSessionQuoteRuntime(
     confirmKeyCharge: manager.confirmKeyCharge,
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
+    closeChannel: (nodeId, signal) =>
+      router.activeRequests()
+        ? sessionFail(SESSION_CODES.BUSY)
+        : manager.closeChannel(nodeId, signal),
     reconcilePool: () =>
       checkDesktopPool(manager, () => router.activeRequests() > 0),
     preparePaidChat:

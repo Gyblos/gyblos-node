@@ -27,6 +27,7 @@
     "./buyer-entry": "./src/buyer-entry.ts",
     "./buyer-free-main": "./src/buyer-free-main.ts",
     "./buyer-init": "./src/buyer-init.ts",
+    "./buyer-channel-close-cli": "./src/buyer-channel-close-cli.ts",
     "./buyer-channels-cli": "./src/buyer-channels-cli.ts",
     "./buyer-sellers-cli": "./src/buyer-sellers-cli.ts",
     "./buyer-setup": "./src/buyer-setup.ts",

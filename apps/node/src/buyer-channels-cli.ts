@@ -1,14 +1,16 @@
 import { parseArgs } from 'node:util';
 
-import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   listBuyerChannels,
   type BuyerChannelRow,
 } from '@gyblos/node/buyer-channels';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
+import { closeMain, type CloseDeps } from './buyer-channel-close-cli';
+import { BUYER_CHANNELS_COMMANDS } from './constants';
+
 const ID_PREFIX_CHARS = 8;
-const USAGE = 'Usage: gyblos buyer channels [--json]\n';
+const USAGE = `Usage: gyblos buyer channels [--json]\n       gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes]\n`;
 
 function textRows(rows: readonly BuyerChannelRow[]): string {
   if (rows.length === 0) return 'No payment channels.\n';
@@ -31,13 +33,10 @@ function textRows(rows: readonly BuyerChannelRow[]): string {
 
 export async function main(
   argv: readonly string[] = [],
-  deps: {
-    environment?: HomeEnvironment;
-    now?: () => number;
-    out?: (text: string) => void;
-    err?: (text: string) => void;
-  } = {},
+  deps: CloseDeps = {},
 ): Promise<number | undefined> {
+  if (argv[0] === BUYER_CHANNELS_COMMANDS.CLOSE)
+    return closeMain(argv.slice(1), deps);
   const out = deps.out ?? ((text: string) => process.stdout.write(text));
   const err = deps.err ?? ((text: string) => process.stderr.write(text));
   let json: boolean;

@@ -139,9 +139,10 @@ export async function multisellerLoopback(
   totalDepositAtomic: string | null = '20000',
   depositAtomic?: string,
   fund?: BatchPoolOptions['fund'],
+  nodes?: Parameters<typeof multisellerSession>[0],
 ) {
   const fixture = await multisellerSession(
-    undefined,
+    nodes,
     totalDepositAtomic,
     depositAtomic,
     fund,
