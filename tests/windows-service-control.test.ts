@@ -59,7 +59,7 @@ void test(
       const pipe = await servicePipe(service.home);
       assert.ok(pipe);
       const sockets: Socket[] = [];
-      const closing: Promise<boolean>[] = [];
+      const closing: Promise<number>[] = [];
       try {
         for (
           let index = 0;
@@ -69,14 +69,14 @@ void test(
           const socket = connect(pipe);
           socket.on('error', () => undefined);
           sockets.push(socket);
-          closing.push(once(socket, 'close').then(() => true));
+          closing.push(once(socket, 'close').then(() => index));
           await once(socket, 'connect');
         }
         const closed = await Promise.race([
           Promise.any(closing),
-          delay(SERVICE.controlIdleMs * 2).then(() => false),
+          delay(SERVICE.controlIdleMs * 2).then(() => -1),
         ]);
-        assert.equal(closed, true);
+        assert.equal(closed, SERVICE.controlPendingConnections);
         assert.equal(await requestStop(pipe, 250).catch(() => false), false);
       } finally {
         for (const socket of sockets) socket.destroy();
