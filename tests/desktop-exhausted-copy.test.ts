@@ -31,6 +31,7 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
     whenExhaustedSummary({
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
       continueBudgetAtomic: '12500000',
+      maxChannels: 5,
     }),
     'Continue with the same seller · 12.50 USDC limit · Managed in Settings',
   );
@@ -38,6 +39,7 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
     whenExhaustedSummary({
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
       continueBudgetAtomic: null,
+      maxChannels: 5,
     }),
     'Ask me · Managed in Settings',
   );
@@ -45,6 +47,7 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
     whenExhaustedSummary({
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
       continueBudgetAtomic: null,
+      maxChannels: 5,
     }),
     'Stop: only use my current channel · Managed in Settings',
   );

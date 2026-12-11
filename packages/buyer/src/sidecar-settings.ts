@@ -1,10 +1,12 @@
 import type { HomeEnvironment } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_SIDECAR_EXIT, buyerAtomic } from '@gyblos/protocol/buyer-api';
 
 import {
   OpenChannelDepositError,
   setBuyerChannelTerms,
+  setBuyerMaxChannels,
   setBuyerWhenExhausted,
   type BuyerChannelTerms,
   type BuyerWhenExhaustedSetting,
@@ -48,6 +50,19 @@ export async function writeWhenExhaustedJson(
     return false;
   }
 }
+export async function writeMaxChannelsJson(
+  environment: HomeEnvironment,
+  source: string | undefined,
+) {
+  const count = /^[1-9][0-9]?$/.test(source ?? '') ? Number(source) : 0;
+  if (count < 1 || count > BATCH_SESSION_DEFAULTS.maxSessions) return false;
+  try {
+    await setBuyerMaxChannels(environment, count);
+    return true;
+  } catch {
+    return false;
+  }
+}
 export async function channelSettingsJson(environment: HomeEnvironment) {
   try {
     const document = await readBuyerConfigDocument(environment);
@@ -57,6 +72,7 @@ export async function channelSettingsJson(environment: HomeEnvironment) {
     return JSON.stringify({
       whenExhausted: session.whenExhausted ?? null,
       continueBudgetAtomic: session.renewalBudgetAtomic ?? null,
+      maxChannels: session.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels,
     });
   } catch {
     return undefined;

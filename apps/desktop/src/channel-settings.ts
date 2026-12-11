@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   CHANNEL_WHEN_EXHAUSTED,
   type ChannelWhenExhausted,
@@ -9,6 +10,15 @@ import { isSellerLabel } from './catalog/model';
 export interface ChannelSettings {
   whenExhausted: ChannelWhenExhausted;
   continueBudgetAtomic: string | null;
+  maxChannels: number;
+}
+export function channelCount(value: unknown) {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= BATCH_SESSION_DEFAULTS.maxSessions
+    ? value
+    : null;
 }
 export interface ChannelContinued {
   depositAtomic: string;
@@ -34,24 +44,26 @@ export function parseChannelSettings(
   );
   const whenExhausted = mode(row.whenExhausted);
   const budget = row.continueBudgetAtomic;
-  if (!whenExhausted) return undefined;
+  const maxChannels = channelCount(row.maxChannels);
+  if (!whenExhausted || maxChannels === null) return undefined;
   if (whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE)
     return buyerAtomic(budget) && budget !== '0'
-      ? { whenExhausted, continueBudgetAtomic: budget }
+      ? { whenExhausted, continueBudgetAtomic: budget, maxChannels }
       : undefined;
   return budget === null
-    ? { whenExhausted, continueBudgetAtomic: null }
+    ? { whenExhausted, continueBudgetAtomic: null, maxChannels }
     : undefined;
 }
-export function parseWhenExhaustedSetting(
-  value: unknown,
-): WhenExhaustedSetting {
+export type ChannelSetting = WhenExhaustedSetting | { maxChannels: number };
+export function parseWhenExhaustedSetting(value: unknown): ChannelSetting {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Invalid channel setting');
   const row: Record<string, unknown> = Object.fromEntries(
     Object.entries(value),
   );
   const keys = Object.keys(row);
+  const maxChannels = channelCount(row.maxChannels);
+  if (keys.length === 1 && maxChannels !== null) return { maxChannels };
   const selected = mode(row.mode);
   if (
     selected === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&

@@ -136,6 +136,11 @@ function managedBuyer(
           'Could not save the payment channel setting.',
         ),
       readChannelSettings: () => read([BUYER_SIDECAR.CHANNEL_SETTINGS]),
+      setMaxChannels: (count) =>
+        write(
+          [BUYER_SIDECAR.SET_MAX_CHANNELS, String(count)],
+          'Could not save the most channels open at once.',
+        ),
       ...channelTermsWriter(write),
       setPayer: (address) =>
         write(

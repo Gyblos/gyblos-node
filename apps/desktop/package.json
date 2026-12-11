@@ -11,6 +11,7 @@
     "./channels-handlers": "./src/channels/handlers.ts",
     "./channels-list": "./src/channels/list.ts",
     "./channels-close": "./src/channels/close.ts",
+    "./channel-settings": "./src/channel-settings.ts",
     "./links-model": "./src/links/model.ts",
     "./links-host-model": "./src/links/handlers.ts",
     "./recovery-view": "./src/recovery-view.ts",

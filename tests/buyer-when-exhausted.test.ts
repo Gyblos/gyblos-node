@@ -6,6 +6,7 @@ import test from 'node:test';
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import {
   channelSettingsJson,
+  writeMaxChannelsJson,
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
@@ -173,8 +174,36 @@ void test('the Desktop worker setting boundary rejects malformed mode payloads',
     {
       whenExhausted: 'continue',
       continueBudgetAtomic: '5000000',
+      maxChannels: 5,
     },
   );
+});
+
+void test('the Desktop worker saves the most channels open at once only as a whole number from 1 to 16', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(
+    { ...answers(), maxUsdc: '0.01' },
+    { environment: fixture.environment, prepareRole: async () => role() },
+  );
+  const before = await readBuyerConfig(fixture.path);
+  for (const bad of ['0', '17', '2.5', 'five', '', '5 ', '-1'])
+    assert.equal(
+      await writeMaxChannelsJson(fixture.environment, bad),
+      false,
+      bad,
+    );
+  assert.equal(
+    await writeMaxChannelsJson(fixture.environment, undefined),
+    false,
+  );
+  assert.deepEqual(await readBuyerConfig(fixture.path), before);
+  assert.equal(await writeMaxChannelsJson(fixture.environment, '8'), true);
+  assert.equal(
+    JSON.parse((await channelSettingsJson(fixture.environment))!).maxChannels,
+    8,
+  );
+  assert.match(await readFile(fixture.path, 'utf8'), /max_channels = 8/);
 });
 
 void test('the when-exhausted CLI stores ask without pinning an open channel', async (t) => {

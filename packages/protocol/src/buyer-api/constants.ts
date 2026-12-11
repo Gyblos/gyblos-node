@@ -37,6 +37,7 @@ export const BUYER_SIDECAR = {
   SET_WHEN_EXHAUSTED: 'set-when-exhausted',
   CHANNEL_SETTINGS: 'channel-settings',
   SET_CHANNELS: 'set-channels',
+  SET_MAX_CHANNELS: 'set-max-channels',
   SET_PAYER: 'set-payer',
   SET_PROMO: 'set-promo',
   PROMO_STATUS: 'promo-status',
