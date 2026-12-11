@@ -35,7 +35,7 @@ definas `GYBLOS_COLLECTOR_URL`.
   confirmar **Show key** en el diálogo del sistema, y la copia solo cuando eliges **Copy**.
 - **Credenciales.** Una API key de motor va solo a su propio proveedor. Un token de relay va solo a un
   relay que lo exija. Ninguna se sube a Gyblos. Cuando creas una API key de Gyblos, la app de escritorio la
-  guarda en un archivo de key privado en su carpeta de datos que solo tu cuenta puede leer (en Windows, también pueden abrirlo SYSTEM y Administrators). Si el guardado falla, la app muestra un aviso hasta que el archivo se guarde; un reinicio o un cambio de comprador borra el aviso aunque el archivo siga sin guardar. Cada herramienta
+  guarda en un archivo de key privado en su carpeta de datos que solo tu cuenta puede leer (en Windows, también pueden abrirlo SYSTEM y Administrators). Si el guardado falla, la app muestra un aviso hasta que el archivo se guarde; un reinicio borra el aviso, y un cambio de comprador lo oculta aunque el archivo siga sin guardar. Cada herramienta
   de código conectada tiene su propia copia; la configuración de la herramienta apunta a esa copia y nunca
   contiene la key, y revocar la key borra los archivos. El comprador guarda un digest de cada API key de Gyblos
   y sus últimos cuatro caracteres para mostrarla, nunca la key completa.
