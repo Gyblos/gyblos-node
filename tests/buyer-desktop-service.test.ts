@@ -271,3 +271,59 @@ void test('a channel close reply parses only its own well-formed outcome', () =>
   ])
     assert.equal(parseChannelCloseReply(bad, 'r1'), null);
 });
+
+void test('a stop requested while a channel close runs is refused until the close replies', async () => {
+  const messages: unknown[] = [];
+  let receive = (_event: { data: unknown }) => {};
+  let settle = () => {};
+  let closed = 0;
+  const finished = runBuyerSidecar(
+    {
+      on: (_event, listener) => {
+        receive = listener;
+      },
+      postMessage: (message) => {
+        messages.push(message);
+      },
+    },
+    async () => ({
+      url: 'synthetic',
+      pauseWhenIdle: () => true,
+      close: async () => {
+        closed++;
+      },
+      closeChannel: () =>
+        new Promise<{ channelId: string }>((resolve) => {
+          settle = () => resolve({ channelId: CHANNEL });
+        }),
+    }),
+    async () => 'synthetic',
+    () => {},
+  );
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    receive({
+      data: {
+        kind: BUYER_SIDECAR.CLOSE_CHANNEL,
+        id: 'r1',
+        nodeId: 'ab'.repeat(32),
+      },
+    });
+    receive({ data: BUYER_SIDECAR.STOP_IF_IDLE });
+    assert.deepEqual(messages.at(-1), { kind: BUYER_SIDECAR.BUSY });
+    assert.equal(closed, 0);
+    settle();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(messages.at(-1), {
+      kind: BUYER_SIDECAR.CHANNEL_CLOSED,
+      id: 'r1',
+      channelId: CHANNEL,
+      settlement: null,
+    });
+    receive({ data: BUYER_SIDECAR.STOP_IF_IDLE });
+    assert.deepEqual(messages.at(-1), { kind: BUYER_SIDECAR.IDLE });
+  } finally {
+    receive({ data: BUYER_SIDECAR.STOP });
+    await finished;
+  }
+});

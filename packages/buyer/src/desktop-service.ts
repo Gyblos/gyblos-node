@@ -94,6 +94,7 @@ export async function runBuyerSidecar(
     stop = resolve;
   });
   let host: Host | undefined;
+  let closing = 0;
   const lifetime = new AbortController();
   port.on('message', (event) => {
     const delivered = payerKey(event.data);
@@ -103,11 +104,14 @@ export async function runBuyerSidecar(
     }
     const close = closeRequest(event.data);
     if (close) {
-      void closeChannel(port, host, close, lifetime);
+      closing++;
+      void closeChannel(port, host, close, lifetime).finally(() => {
+        closing--;
+      });
       return;
     }
     if (event.data === BUYER_SIDECAR.STOP_IF_IDLE) {
-      const idle = host?.pauseWhenIdle?.();
+      const idle = !closing && host?.pauseWhenIdle?.();
       port.postMessage({
         kind: idle ? BUYER_SIDECAR.IDLE : BUYER_SIDECAR.BUSY,
       });
