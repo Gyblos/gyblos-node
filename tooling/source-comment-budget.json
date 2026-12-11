@@ -768,7 +768,7 @@
   "packages/node/src/buyer-session.ts": 3,
   "packages/node/src/clock-check.ts": 10,
   "packages/node/src/configuration.ts": 3,
-  "packages/node/src/constants.ts": 96,
+  "packages/node/src/constants.ts": 91,
   "packages/node/src/control-offers.ts": 14,
   "packages/node/src/control-readiness.ts": 3,
   "packages/node/src/control-startup.ts": 6,
