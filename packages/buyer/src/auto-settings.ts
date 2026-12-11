@@ -1,6 +1,5 @@
 import {
   batchPoolPathsIn,
-  batchSessionPathsIn,
   ROLE_FILES,
   rolePathIn,
   type HomeEnvironment,
@@ -13,10 +12,7 @@ import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
-import {
-  inspectBatchPool,
-  inspectBatchSession,
-} from '@gyblos/payments-upto/batch-session';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { buyerAtomic } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
@@ -137,27 +133,6 @@ async function withChannelTerms(
   return next;
 }
 
-async function storedOpenChannel(environment: HomeEnvironment) {
-  const stored = await inspectBatchSession(
-    batchSessionPathsIn(environment, P2P_ROLES.BUYER),
-  ).catch(() => undefined);
-  if (
-    !stored ||
-    stored.notCreated ||
-    stored.openingReturned ||
-    stored.openingPending ||
-    stored.pending ||
-    stored.recoverable ||
-    stored.snapshot.state !== SESSION_STATES.OPEN ||
-    !stored.snapshot.channelId ||
-    Date.now() >= stored.terms.expiresAt
-  )
-    throw new AutoSettingsError(
-      'Existing-channel-only mode needs an open, unexpired funded channel.',
-    );
-  return stored.snapshot.channelId;
-}
-
 export type BuyerWhenExhaustedSetting =
   | { mode: typeof CHANNEL_WHEN_EXHAUSTED.CONTINUE; budgetAtomic: string }
   | { mode: typeof CHANNEL_WHEN_EXHAUSTED.ASK }
@@ -166,16 +141,11 @@ export type BuyerWhenExhaustedSetting =
 async function withWhenExhausted(
   value: unknown,
   setting: BuyerWhenExhaustedSetting,
-  environment: HomeEnvironment,
 ) {
   const config = parseBuyerSelectionConfig(value);
   if (!config.session)
     throw new AutoSettingsError(
       'Set a channel policy before configuring exhausted-channel behavior.',
-    );
-  if (config.session.totalDepositAtomic !== undefined)
-    throw new AutoSettingsError(
-      'Exhausted-channel behavior requires single-channel mode.',
     );
   if (
     setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
@@ -189,12 +159,9 @@ async function withWhenExhausted(
   const raw = record(value);
   const session = record(raw.session);
   delete session.renewalBudgetAtomic;
-  delete session.fundedChannelId;
   session.whenExhausted = setting.mode;
   if (setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE)
     session.renewalBudgetAtomic = setting.budgetAtomic;
-  if (setting.mode === CHANNEL_WHEN_EXHAUSTED.STOP)
-    session.fundedChannelId = await storedOpenChannel(environment);
   const next = { ...raw, session };
   parseBuyerSelectionConfig(next);
   return next;
@@ -212,11 +179,15 @@ function updateStoppedBuyer(
       const { exists } = await checkBuyerInit(environment);
       if (!exists)
         throw new AutoSettingsError('Run `gyblos buyer init` first.');
-      const document = await readBuyerConfigDocument(environment);
+      const document = await readBuyerConfigDocument(environment, {
+        removeRetired: true,
+        validate: update,
+      });
       if (!document) throw new AutoSettingsError('Missing buyer settings.');
       const next = await update(document.value);
       await lock.verify();
       await writeBuyerConfigDocument(document.path, next);
+      return document.removed;
     } finally {
       await lock.release();
     }
@@ -228,8 +199,35 @@ export function setBuyerWhenExhausted(
   setting: BuyerWhenExhaustedSetting,
 ) {
   return updateStoppedBuyer(environment, (raw) =>
-    withWhenExhausted(raw, setting, environment),
+    withWhenExhausted(raw, setting),
   );
+}
+
+export const MAX_CHANNELS_USAGE = `Usage: gyblos buyer max-channels <1-${BATCH_SESSION_DEFAULTS.maxSessions}>`;
+async function withMaxChannels(value: unknown, count: number) {
+  if (
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > BATCH_SESSION_DEFAULTS.maxSessions
+  )
+    throw new AutoSettingsError(MAX_CHANNELS_USAGE);
+  if (!parseBuyerSelectionConfig(value).session)
+    throw new AutoSettingsError(
+      'Set a channel policy before limiting open channels.',
+    );
+  const raw = record(value);
+  const next = {
+    ...raw,
+    session: { ...record(raw.session), maxChannels: count },
+  };
+  parseBuyerSelectionConfig(next);
+  return next;
+}
+export function setBuyerMaxChannels(
+  environment: HomeEnvironment,
+  count: number,
+) {
+  return updateStoppedBuyer(environment, (raw) => withMaxChannels(raw, count));
 }
 
 export function setBuyerChannelTerms(

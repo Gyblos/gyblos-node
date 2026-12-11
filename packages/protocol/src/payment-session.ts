@@ -29,6 +29,7 @@ export class UnsentChannelLimitError extends PaymentSessionError {
     super(SESSION_CODES.LIMIT);
   }
 }
+export class UnsentChannelCountError extends UnsentChannelLimitError {}
 
 export function sessionFail(code: SessionCode = SESSION_CODES.INVALID): never {
   throw new PaymentSessionError(code);

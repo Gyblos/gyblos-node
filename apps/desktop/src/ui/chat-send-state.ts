@@ -1,8 +1,4 @@
-import {
-  pinnedFundingNotice,
-  type BuyerFunding,
-  type ReplacementTerms,
-} from '../funding/model';
+import { pinnedFundingNotice, type BuyerFunding } from '../funding/model';
 import { chatBudgetReady, paidSellerLimitNotice } from '../x402-model';
 import { modelArtwork } from './announced-models';
 import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
@@ -15,7 +11,6 @@ type Props = {
   model: ModelOption;
   models: readonly ModelOption[];
   confirmedPolicy?: string;
-  replacement?: ReplacementTerms;
   funding: BuyerFunding | null;
   loading: boolean;
   reasoning: ReasoningSelection | null;
@@ -104,15 +99,7 @@ function buyerModelFor(x402: X402View | undefined, model: ModelOption) {
 }
 
 export function chatSendState(props: Props) {
-  const {
-    x402,
-    model,
-    models,
-    confirmedPolicy,
-    replacement,
-    funding,
-    loading,
-  } = props;
+  const { x402, model, models, confirmedPolicy, funding, loading } = props;
   const usingX402 = !!x402;
   const freeOnly =
     model.source === MODEL_SOURCE.ANNOUNCED &&
@@ -150,12 +137,7 @@ export function chatSendState(props: Props) {
     channelNotice: pinnedPaid
       ? loading
         ? 'Checking finalized channel status…'
-        : pinnedFundingNotice(
-            funding,
-            x402?.state.policy,
-            replacement,
-            x402?.state.channels,
-          )
+        : pinnedFundingNotice(funding, x402?.state.policy, x402?.state.channels)
       : undefined,
     buyerModel,
     composerModel,

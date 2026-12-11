@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 
-import type { BuyerFunding, ReplacementTerms } from '../funding/model';
+import type { BuyerFunding } from '../funding/model';
 import type { ChatController } from './chat-controller';
 import {
   resendTarget,
@@ -32,7 +32,6 @@ type Props = {
   activeId: string;
   connectedTools: ToolId[];
   confirmedPolicy?: string;
-  replacement?: ReplacementTerms;
   verify: () => Promise<BuyerFunding | null>;
   onAuthorize: () => DemoAuthorizationStatus;
   scroll: {
@@ -45,7 +44,7 @@ type Props = {
 
 export function useChatComposer(props: Props) {
   const { chat, session, x402, model, send, canSend, loadingHistory } = props;
-  const { connectedTools, confirmedPolicy, replacement, verify } = props;
+  const { connectedTools, confirmedPolicy, verify } = props;
   const { online, busy, active, activeId, scroll } = props;
   const { composerModel, thinking, freeOnly, x402Ready, pinnedPaid } = send;
   const tools = useChatTools(connectedTools);
@@ -60,7 +59,6 @@ export function useChatComposer(props: Props) {
       activeId,
       model,
       confirmedPolicy,
-      replacement,
       session.draftRevision,
       loadingHistory,
       online,
@@ -87,7 +85,6 @@ export function useChatComposer(props: Props) {
     canSend,
     busy,
     confirmedPolicy,
-    replacement,
     verify,
     verification,
     onAuthorize: props.onAuthorize,

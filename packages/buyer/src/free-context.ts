@@ -101,7 +101,7 @@ export function routeLimits(input: {
 export function routeReach(
   config: Pick<BuyerSelectionConfig, 'discovery' | 'session' | 'routing'>,
 ) {
-  const router = config.session?.totalDepositAtomic !== undefined;
+  const router = config.session !== undefined;
   return {
     open:
       config.discovery?.open === true &&

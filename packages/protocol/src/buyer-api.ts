@@ -26,7 +26,6 @@ export interface BuyerApiPolicy {
   model: string;
   maxTokens: number;
   maxAtomic: string;
-  totalDepositAtomic?: string;
   paidAuto?: true;
   autoPrices?: TokenPricesV2;
   autoRoutes?: { id: string; modelId: string; maxTokens: number }[];
@@ -96,8 +95,6 @@ export function parseBuyerApiPolicy(input: unknown): BuyerApiPolicy {
     value.maxTokens <= 0 ||
     !buyerAtomic(value.maxAtomic) ||
     (value.autoRoutes !== undefined && !Array.isArray(value.autoRoutes)) ||
-    (value.totalDepositAtomic !== undefined &&
-      !buyerAtomic(value.totalDepositAtomic)) ||
     (value.paidAuto !== undefined && value.paidAuto !== true) ||
     (value.automaticChannels !== undefined &&
       value.automaticChannels !== false) ||
@@ -128,9 +125,6 @@ export function parseBuyerApiPolicy(input: unknown): BuyerApiPolicy {
     model: value.model,
     maxTokens: value.maxTokens,
     maxAtomic: value.maxAtomic,
-    ...(value.totalDepositAtomic !== undefined && {
-      totalDepositAtomic: value.totalDepositAtomic,
-    }),
     ...(value.paidAuto === true && { paidAuto: true }),
     ...(value.automaticChannels === false && { automaticChannels: false }),
     network: value.network,
@@ -145,8 +139,7 @@ function parseTerms(value: Record<string, unknown>) {
     value.depositAtomic === '0' ||
     (value.renewalBudgetAtomic !== undefined &&
       (!buyerAtomic(value.renewalBudgetAtomic) ||
-        BigInt(value.renewalBudgetAtomic) < BigInt(value.depositAtomic) ||
-        value.totalDepositAtomic !== undefined)) ||
+        BigInt(value.renewalBudgetAtomic) < BigInt(value.depositAtomic))) ||
     typeof value.lifetimeMs !== 'number' ||
     !Number.isSafeInteger(value.lifetimeMs) ||
     value.lifetimeMs <= 0

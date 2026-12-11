@@ -162,11 +162,42 @@ gyblos buyer when-exhausted ask
 gyblos buyer when-exhausted stop
 ```
 
-Run it with the buyer stopped. `continue` automatically replaces a channel with the same seller up to the total
-you choose (5 USDC is the default). `ask` stops before each replacement; the command line
-has no confirmation step, so run `when-exhausted continue` to allow another deposit. `stop` uses only the currently open channel; when it runs out, paid requests fail before any new
+Run it with the buyer stopped. `continue` automatically replaces a channel with the same seller while the channels still open fit the limit
+you choose (5 USDC is the default); a closed and returned channel stops counting. `ask` stops before each replacement; the command line
+has no confirmation step, so run `when-exhausted continue` to allow another deposit. `stop` uses only the channels already open; when one runs out, paid requests to that seller fail before any new
 deposit or answer. API keys can't confirm replacements or change this setting. See
 [Payment channel settings](/en/buyers/payment-channel-settings) for all channel options and their defaults.
+
+## Limit how many channels are open at once [#max-channels]
+
+```sh
+gyblos buyer max-channels 3
+```
+
+Run it with the buyer stopped. It stores `max_channels`, from 1 to 16 (5 by default): once that many channels are
+open, a paid request to a seller you have no channel with stops before any deposit. See
+[Payment channel settings](/en/buyers/payment-channel-settings#max-channels).
+
+## List payment channels [#channels]
+
+```sh
+gyblos buyer channels [--json]
+```
+
+Lists every payment channel your buyer holds, one row per seller: NodeId, owner, state, USDC used of the
+deposit, when the channel ends and how much returns to your wallet. It only reads; it works whether the buyer is
+running or stopped and never changes a channel. `--json` prints the same listing as JSON for scripts, with
+amounts in atomic units (millionths of a USDC) and the end time in milliseconds.
+
+| State       | Meaning                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `opening`   | The deposit is being opened and is not confirmed yet.                                                        |
+| `open`      | Ready for paid answers.                                                                                      |
+| `expiring`  | Ends within 10 minutes.                                                                                      |
+| `expired`   | Ended; the seller normally closes it and the unused deposit returns to your wallet.                          |
+| `returning` | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close. |
+| `closed`    | Closed; the amount shown has returned to your wallet.                                                        |
+| `uncertain` | A paid request's outcome is not known yet; new requests wait until it is resolved. Its return is `unknown`.  |
 
 ## Recover a deposit [#withdraw]
 

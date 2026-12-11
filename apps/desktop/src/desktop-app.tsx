@@ -17,7 +17,6 @@ import {
   autoFundingNotice,
   fundingBlocksSend,
   knownShortRenewal,
-  type ReplacementTerms,
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
 import { Activity } from './ui/Activity';
@@ -203,7 +202,6 @@ export function DesktopApp() {
     (typeof UI_DIALOG)[keyof typeof UI_DIALOG] | null
   >(null);
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
-  const [replacement, setReplacement] = useState<ReplacementTerms>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
   const [marker, setMarker] = useState<OnboardingMarker | null | undefined>(
     undefined,
@@ -354,7 +352,7 @@ export function DesktopApp() {
         ),
       );
       if (attempt !== autoAttempt.current) return;
-      const available = autoFundingAvailable(policy, funding, !!paid);
+      const available = autoFundingAvailable(policy, funding);
       if (
         fundingBlocksSend(available) ||
         (available === false && (partial || knownShortRenewal(funding)))
@@ -493,7 +491,6 @@ export function DesktopApp() {
               onBrowseApplications={() => navigate(UI_VIEW.TOOLS)}
               models={chatModels}
               confirmedPolicy={confirmedPolicy}
-              replacement={replacement}
               onDefaultModel={() => setModel(MODELS[0])}
               autoModels={autoModels}
               onAutoModel={(name) => void chooseAuto(name)}
@@ -666,8 +663,7 @@ export function DesktopApp() {
               setModal(UI_DIALOG.ADD_FUNDS);
             }}
             close={() => setPaidModel(null)}
-            confirm={(policyId, consent) => {
-              setReplacement(consent);
+            confirm={(policyId) => {
               setConfirmedPolicy(policyId);
               setModel(paidModel);
               setPaidModel(null);

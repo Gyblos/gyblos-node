@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
 
-import type { ObserveChannel } from '@gyblos/buyer/channel-eligibility';
+import type { ObserveChannel } from '@gyblos/buyer/channel-observer';
 import {
   batchPoolPathsIn,
   batchSessionPathsIn,
@@ -20,6 +20,8 @@ import type {
 import * as sessions from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
+  PaymentSessionError,
+  SESSION_CODES,
   SESSION_STATES,
   type PaymentSessionTerms,
   type SessionSettlement,
@@ -70,23 +72,18 @@ export async function sessionProductPayments(
     inspect: () => sessions.inspectBatchSession(child),
     availableBalance: async () => walletBalance,
     observe,
-    renew: (
-      expectedChannelId,
-      terms,
-      totalBudgetAtomic,
-      switchSeller,
-      retire,
-    ) =>
-      sessions.renewBatchSession({
-        paths: child,
-        expectedChannelId,
-        terms,
-        totalBudgetAtomic,
-        switchSeller,
-        retire,
-        now,
-        observe,
-      }),
+    renew: (expectedChannelId, terms, switchSeller, retire, pooled) =>
+      switchSeller
+        ? Promise.reject(new PaymentSessionError(SESSION_CODES.BINDING))
+        : sessions.renewBatchSession({
+            paths: child,
+            expectedChannelId,
+            terms,
+            retire,
+            pooled,
+            now,
+            observe,
+          }),
     create: async (terms) => {
       buyerCreates++;
       return sessions.createBatchBuyer({
@@ -201,10 +198,10 @@ export async function sessionProductPayments(
     },
     observeChannel,
     buyer: async () => buyerAt(paths(P2P_ROLES.BUYER)),
-    pool: async (_role: unknown, totalDepositAtomic: string) =>
+    pool: async (_role: unknown, totalDepositAtomic: string | undefined) =>
       sessions.openBatchBuyerPool({
         paths: batchPoolPathsIn(process.env),
-        totalDepositAtomic,
+        ...(totalDepositAtomic !== undefined && { totalDepositAtomic }),
         now,
         backend: async (child) => buyerAt(child),
       }),

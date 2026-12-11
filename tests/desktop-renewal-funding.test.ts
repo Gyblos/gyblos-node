@@ -20,7 +20,7 @@ import { sessionRig } from './support/batch-session';
 
 const payer = '11111111111111111111111111111111';
 
-void test('the buyer reports renewal capacity separately from escrow under its remaining lifetime authority', async (t) => {
+void test('the buyer reports renewal capacity separately from escrow under the live limit', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   await rig.open();
@@ -43,11 +43,11 @@ void test('the buyer reports renewal capacity separately from escrow under its r
         new AbortController().signal,
       ),
     );
-  const funded = await eligibility('10040');
+  const funded = await eligibility('10000');
   assert.equal(funded.blocker, null);
   assert.equal(funded.channelRemainingAtomic, '9960');
   assert.equal(funded.renewalDepositAtomic, '10000');
-  assert.equal((await eligibility('10039')).renewalDepositAtomic, undefined);
+  assert.equal((await eligibility('9999')).renewalDepositAtomic, undefined);
 });
 
 void test('pinned Chat and paid Auto use the verified wallet and refundable escrow for an authorized renewal', async () => {
@@ -97,14 +97,14 @@ void test('pinned Chat and paid Auto use the verified wallet and refundable escr
     );
   const funded = await funding();
   assert.ok(funded);
-  assert.equal(autoFundingAvailable(policy, [funded], true), true);
+  assert.equal(autoFundingAvailable(policy, [funded]), true);
   assert.equal(pinnedFundingNotice(funded, policy), undefined);
   assert.equal(sellerResponseLimit(funded, '10000'), '10000');
   assert.equal(funded.channelRemainingAtomic, '9960');
   for (const insufficient of ['39', null]) {
     balance = insufficient;
     const short = await funding();
-    assert.notEqual(autoFundingAvailable(policy, [short], true), true);
+    assert.notEqual(autoFundingAvailable(policy, [short]), true);
     assert.ok(pinnedFundingNotice(short, policy));
     assert.equal(sellerResponseLimit(short, '10000'), '9960');
   }

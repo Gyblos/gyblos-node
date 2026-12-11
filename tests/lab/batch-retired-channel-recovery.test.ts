@@ -37,7 +37,7 @@ void test('a retired generation is withdrawn without touching its replacement', 
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await backend.renew(retired.channelId, renewed, false, true);
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({
@@ -109,7 +109,7 @@ void test('a seller-absent retired generation resumes after restart and credits 
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await backend.renew(retired.channelId, renewed, false, true);
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({
@@ -178,7 +178,7 @@ void test('a seller-absent retired generation resumes after restart and credits 
   const after = await pool.budget();
   assert.equal(
     BigInt(before.committedAtomic) - BigInt(after.committedAtomic),
-    40n,
+    1000n,
   );
   const rows = await pool.list();
   assert.equal(rows[0]?.requestId, uncertainRequestId);
@@ -219,7 +219,7 @@ void test('a seller close of a retired generation is accepted without another bu
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await backend.renew(retired.channelId, renewed, false, true);
   const closingSeller = await createBatchSeller(rig.financial.sellerOptions);
   let settled;
   try {
@@ -263,7 +263,7 @@ void test('unfiltered recovery returns one row for a retired generation and one 
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await backend.renew(retired.channelId, renewed, false, true);
   const buyer = await backend.create(renewed);
   const payload = await buyer.open();
   const seller = await openBatchSellerBackend({
@@ -317,7 +317,7 @@ void test('a standalone journal is not published as a catalog by a retired credi
   };
   const backend = await openBatchBuyerBackend({ ...rig.options });
   assert.ok(backend.renew);
-  await backend.renew(retired.channelId, renewed, '2000', false, true);
+  await backend.renew(retired.channelId, renewed, false, true);
   await assert.rejects(readFile(poolPaths.state), { code: 'ENOENT' });
   const withdraw = () => recoverBatchPool({ ...rig.options, paths: poolPaths });
   await withdraw();

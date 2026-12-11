@@ -206,8 +206,9 @@ export async function httpMultisellerHost(
     });
     config.session = {
       depositAtomic: HTTP_MULTI.depositAtomic,
-      ...(partialFallback && { renewalBudgetAtomic: HTTP_MULTI.totalAtomic }),
-      ...(totalAtomic !== null && { totalDepositAtomic: totalAtomic }),
+      ...((partialFallback || totalAtomic !== null) && {
+        renewalBudgetAtomic: totalAtomic ?? HTTP_MULTI.totalAtomic,
+      }),
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,
     };
@@ -232,10 +233,6 @@ export async function httpMultisellerHost(
         pool: ledger.pool,
         observeChannel: ledger.observeChannel,
         observeSettlement: ledger.observe,
-        batch:
-          totalAtomic === null
-            ? ledger.single
-            : async () => assert.fail('single-seller backend forbidden'),
       });
     };
     await start();

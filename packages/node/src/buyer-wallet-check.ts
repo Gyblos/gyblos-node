@@ -1,5 +1,12 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import type { BatchPoolOptions } from '@gyblos/payments-upto/batch-session';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
-import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+  sessionFail,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
 
 import { bounded } from './buyer-operation';
 import { InsufficientWalletBalanceError } from './buyer-paid-error';
@@ -29,4 +36,45 @@ export async function checkWalletBalance(
       mint: terms.mint,
       deposit_address: terms.buyer,
     });
+}
+
+export function poolWalletFunding(
+  read: (
+    terms: PaymentSessionTerms,
+    signal: AbortSignal,
+  ) => Promise<string | null>,
+): NonNullable<BatchPoolOptions['fund']> {
+  return async (terms, inFlightAtomic) => {
+    const signal = AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs);
+    let balance: string | null = null;
+    try {
+      const value = await bounded(read(terms, signal), signal);
+      balance = value === null ? null : controlAtomic(value);
+    } catch {
+      balance = null;
+    }
+    if (balance === null) return sessionFail(SESSION_CODES.UNAVAILABLE);
+    const free = BigInt(balance) - BigInt(inFlightAtomic);
+    if (free < BigInt(terms.depositAtomic))
+      throw new InsufficientWalletBalanceError({
+        required_atomic: terms.depositAtomic,
+        balance_atomic: String(free > 0n ? free : 0n),
+        network: terms.network,
+        mint: terms.mint,
+        deposit_address: terms.buyer,
+      });
+  };
+}
+
+export async function walletRefusal<T>(run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (error) {
+    if (
+      error instanceof PaymentSessionError &&
+      error.cause instanceof InsufficientWalletBalanceError
+    )
+      throw error.cause;
+    throw error;
+  }
 }

@@ -269,7 +269,7 @@ void test('an exhausted open buyer channel cannot authorize another response usi
   );
 });
 
-void test('an empty wallet can select B against the refund from a single channel with A', async (t) => {
+void test('another seller gets its own deposit while the single-slot channel with A stays', async (t) => {
   const { rig, environment, policy, seller } = await fundedChannel(t, '20000');
   const read = () =>
     switchingCredit(
@@ -277,12 +277,10 @@ void test('an empty wallet can select B against the refund from a single channel
       { ...policy, depositAtomic: rig.terms.depositAtomic },
       { ...seller, nodeId: '56'.repeat(32) },
     );
-  assert.deepEqual(await read(), { switchingAtomic: '19960' });
+  assert.equal(await read(), null);
   rig.time(rig.terms.expiresAt);
-  assert.deepEqual(await read(), { switchingAtomic: '19960' });
-  await rig.seller().close();
-  await rig.buyer.reconcile(rig.sellerOptions.observe);
-  assert.deepEqual(await read(), { replacementAtomic: '19960' });
+  assert.equal(await read(), null);
+  assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
 });
 
 void test('a pooled buyer keeps its full deposit for B before migrating its legacy channel with A', async (t) => {
@@ -292,7 +290,7 @@ void test('a pooled buyer keeps its full deposit for B before migrating its lega
       environment,
       {
         ...policy,
-        totalDepositAtomic: '20000',
+        renewalBudgetAtomic: '20000',
         depositAtomic: rig.terms.depositAtomic,
       },
       { ...seller, nodeId: '56'.repeat(32) },
@@ -307,7 +305,7 @@ void test('another seller needs a full deposit of shared authority even when the
     environment,
     {
       ...policy,
-      totalDepositAtomic: '15000',
+      renewalBudgetAtomic: '15000',
       depositAtomic: rig.terms.depositAtomic,
     },
     { ...seller, nodeId: '56'.repeat(32) },
@@ -341,7 +339,7 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
       payer,
       network: DEVNET,
       mint: DEVNET_USDC,
-      totalDepositAtomic: '20000',
+      renewalBudgetAtomic: '20000',
     }),
     rpcUrl: async () => 'https://example.invalid',
     balance: async () => '20000',
@@ -366,31 +364,23 @@ void test('a settled and spent channel of the same pooled seller cannot authoriz
   assert.deepEqual(
     await switchingCredit(
       environment,
-      { ...policy, depositAtomic: '10000', totalDepositAtomic: '10000' },
+      { ...policy, depositAtomic: '10000', renewalBudgetAtomic: '10000' },
       seller,
     ),
     { poolLimited: true },
   );
 });
 
-void test('a subminimum replacement is exposed as a reduced ceiling, never as available escrow', async (t) => {
-  const { rig, environment, policy, seller } = await fundedChannel(t);
-  assert.deepEqual(
-    await switchingCredit(
-      environment,
-      { ...policy, depositAtomic: rig.terms.depositAtomic },
-      { ...seller, nodeId: '56'.repeat(32) },
-    ),
-    { replacementAtomic: '960' },
-  );
-});
-
-void test('a seller switch under a continuation limit shows the deposit the switch will fund', async (t) => {
+void test('the continuation limit bounds every open deposit when another seller is chosen', async (t) => {
   const { rig, environment, policy, seller } = await fundedChannel(t, '20000');
   const { depositAtomic } = rig.terms;
-  const limited = { ...policy, depositAtomic, renewalBudgetAtomic: '5000000' };
   const other = { ...seller, nodeId: '56'.repeat(32) };
-  assert.deepEqual(await switchingCredit(environment, limited, other), {
-    replacementAtomic: '20000',
-  });
+  const read = (renewalBudgetAtomic: string) =>
+    switchingCredit(
+      environment,
+      { ...policy, depositAtomic, renewalBudgetAtomic },
+      other,
+    );
+  assert.equal(await read('5000000'), null);
+  assert.deepEqual(await read('30000'), { poolLimited: true });
 });

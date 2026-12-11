@@ -36,6 +36,10 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
   [FREE_BUYER_STARTUP.SELECTION_MISSING]: `create config.toml in the buyer home (.local/gyblos/buyer by default); see ${BUYER_DOCS}`,
   [FREE_BUYER_STARTUP.DEPOSIT_MINIMUM]: BUYER_DEPOSIT_MINIMUM_HINT,
   [FREE_BUYER_STARTUP.SESSION_REQUIRED]: `paid settings require a [channels] table in the buyer config.toml. Set deposit_usdc and lifetime_ms as described in docs/payment-sessions.md#explicit-startup-policy`,
+  [FREE_BUYER_STARTUP.CHANNEL_ID_RETIRED]:
+    'remove channel_id from [channels] in the buyer config.toml; when_exhausted = "stop" now uses any channel that is still open and opens no new one',
+  [FREE_BUYER_STARTUP.TOTAL_DEPOSIT_RETIRED]:
+    'remove total_deposit_usdc from [channels] in the buyer config.toml; the wallet balance and the continue limit (continue_budget_usdc) now bound deposits across sellers, and max_channels caps how many channels are open at once',
   [FREE_BUYER_STARTUP.SELECTION_INVALID]: `the buyer config.toml is not valid; compare it with ${BUYER_DOCS}`,
   [FREE_BUYER_STARTUP.STATS_INVALID]:
     'selection-stats.json in the buyer home is unreadable or invalid',

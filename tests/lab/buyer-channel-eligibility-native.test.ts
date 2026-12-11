@@ -7,11 +7,10 @@ import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
 } from '@gyblos/buyer/selection-config';
-import { batchSessionPathsIn, ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
@@ -20,6 +19,7 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { buyerChannel } from '../support/buyer-channel';
 import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { buyerClient } from '../support/session-product-client';
@@ -36,9 +36,7 @@ for (const expired of [false, true])
       const { ask, owner } = await buyerClient(host, request);
       const first = await ask(64);
       assert.equal(first.status, 200, await first.clone().text());
-      const existing = await inspectBatchSession(
-        batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-      );
+      const existing = await buyerChannel();
       assert.ok(existing?.snapshot.channelId);
       const { channelId, cumulativeAtomic } = existing.snapshot;
       if (expired)
@@ -90,9 +88,7 @@ void test(
     const { ask, owner } = await buyerClient(host, request);
     const first = await ask(64);
     assert.equal(first.status, 200, await first.clone().text());
-    const existing = await inspectBatchSession(
-      batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-    );
+    const existing = await buyerChannel();
     assert.ok(existing?.snapshot.channelId);
     const original = host.finance.observeChannel;
     host.finance.observeChannel = async (...args) => {
@@ -138,9 +134,7 @@ void test(
     const first = await buyerClient(host, request);
     const accepted = await first.ask(64);
     assert.equal(accepted.status, 200, await accepted.clone().text());
-    const stored = await inspectBatchSession(
-      batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
-    );
+    const stored = await buyerChannel();
     assert.ok(stored && BigInt(stored.snapshot.cumulativeAtomic) > 0n);
     const path = rolePathIn(
       process.env,
@@ -241,7 +235,7 @@ void test(
 );
 
 void test(
-  'a delegated key renews healthy exhausted escrow once under its operator budget across restart',
+  'a delegated key renews healthy exhausted escrow under the live limit across restart',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const request = globalThis.fetch;
@@ -254,10 +248,9 @@ void test(
     );
     t.after(host.close);
     const { ask, owner } = await buyerClient(host, request, '50000');
-    const paths = batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
     const first = await ask(64);
     assert.equal(first.status, 200, await first.clone().text());
-    const initial = await inspectBatchSession(paths);
+    const initial = await buyerChannel();
     assert.ok(initial?.snapshot.channelId);
     const configPath = rolePathIn(
       process.env,
@@ -295,16 +288,16 @@ void test(
     await host.restartBoth();
     const second = await ask(64);
     assert.equal(second.status, 200, await second.clone().text());
-    const renewed = await inspectBatchSession(paths);
+    const renewed = await buyerChannel();
     assert.ok(renewed?.snapshot.channelId);
     assert.notEqual(initial.snapshot.channelId, renewed.snapshot.channelId);
     assert.equal(renewed.priorSpentAtomic, initial.snapshot.cumulativeAtomic);
     assert.equal(host.finance.calls.filter((x) => x === 'deposit').length, 2);
+    const third = await ask(64);
+    assert.equal(third.status, 200, await third.clone().text());
+    assert.equal(host.engine.attempts(), 3);
+    assert.equal(host.finance.calls.filter((x) => x === 'deposit').length, 3);
     const calls = [...host.finance.calls];
-    const rejected = await ask(64);
-    assert.equal(rejected.ok, false);
-    assert.equal(host.engine.attempts(), 2);
-    assert.deepEqual(host.finance.calls, calls);
     await host.stopBuyer();
     const smaller = parseBuyerSelectionConfig(
       parseBuyerConfigToml(await readFile(configPath, 'utf8')),
@@ -317,9 +310,8 @@ void test(
     });
     await host.restartBoth();
     const lowered = await ask(64);
-    const denied = (await lowered.json()).error;
-    assert.equal(denied?.code, SESSION_CODES.LIMIT);
-    assert.equal(denied[BUYER_API.NEVER_SENT_FIELD], true);
+    assert.equal(lowered.status, 200, await lowered.clone().text());
+    assert.equal(host.engine.attempts(), 4);
     const status = parseBuyerApiKeysReply(
       await (
         await owner(new URL(BUYER_API_KEYS.PATH, host.buyer().url))
@@ -335,7 +327,7 @@ void test(
     await host.restartBoth();
     const remaining = await ask(64);
     assert.equal(remaining.status, 200, await remaining.clone().text());
-    assert.equal(host.engine.attempts(), 3);
+    assert.equal(host.engine.attempts(), 5);
     assert.deepEqual(host.finance.calls, calls);
   },
 );
@@ -372,8 +364,7 @@ void test(
     );
     const stale = await ask(64);
     assert.equal(stale.ok, false);
-    const paths = batchSessionPathsIn(process.env, P2P_ROLES.BUYER);
-    const stored = await inspectBatchSession(paths);
+    const stored = await buyerChannel();
     assert.equal(stored?.empty, true);
     assert.equal((await stale.json()).error[BUYER_API.NEVER_SENT_FIELD], true);
     assert.equal(host.engine.attempts(), 1);

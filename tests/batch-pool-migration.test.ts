@@ -73,18 +73,17 @@ function poolBackend(
       throw new Error('not required');
     },
     observe,
-    renew: async (expectedChannelId, terms, totalBudgetAtomic) =>
+    renew: async (expectedChannelId, terms) =>
       renewBatchSession({
         paths,
         expectedChannelId,
         terms,
-        totalBudgetAtomic,
         now: rig.now,
         observe,
       }),
   });
 }
-void test('a migrated channel with charged history rotates only within its committed authority', async () => {
+void test('a migrated channel with charged history rotates within the live limit and keeps its spending as evidence', async () => {
   const { rig, gen2, observe } = await returnedPoolJournal();
   const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.root });
   const pool = await openBatchBuyerPool({
@@ -95,16 +94,20 @@ void test('a migrated channel with charged history rotates only within its commi
   });
   try {
     assert.deepEqual(await pool.budget(), {
-      committedAtomic: '40',
-      availableAtomic: '1960',
+      committedAtomic: '1000',
+      availableAtomic: '1000',
     });
     assert.equal(await pool.resolve(gen2.sellerNodeId), true);
+    assert.deepEqual(await pool.budget(), {
+      committedAtomic: '0',
+      availableAtomic: '2000',
+    });
     const rotated = {
       ...gen2,
       depositAtomic: '1960',
       expiresAt: gen2.expiresAt + 1,
     };
-    await assert.rejects(pool.allocate({ ...rotated, depositAtomic: '1961' }), {
+    await assert.rejects(pool.allocate({ ...rotated, depositAtomic: '2001' }), {
       code: SESSION_CODES.LIMIT,
     });
     const allocated = await pool.allocate(rotated);
@@ -116,8 +119,8 @@ void test('a migrated channel with charged history rotates only within its commi
       2,
     );
     assert.deepEqual(await pool.budget(), {
-      committedAtomic: '2000',
-      availableAtomic: '0',
+      committedAtomic: '1960',
+      availableAtomic: '40',
     });
   } finally {
     await pool.dispose();

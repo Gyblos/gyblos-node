@@ -1,7 +1,6 @@
 // Rotates only a definitively closed financial generation under the existing private journal lock.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
-import { controlAtomic } from '@gyblos/protocol/control-validation';
 import {
   PAYMENT_SESSION,
   PaymentSessionError,
@@ -20,13 +19,9 @@ import {
 import { batchOpeningAbsent } from './batch-opening-proof';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
-import {
-  compatibleBuyerGeneration,
-  retirableGeneration,
-  sameBatchParties,
-} from './batch-session-history';
+import { retirableGeneration, sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
-import { priorBatchSpent, readBatchRecord } from './batch-session-state';
+import { readBatchRecord } from './batch-session-state';
 import type {
   BatchGeneration,
   BatchPaths,
@@ -40,9 +35,8 @@ export interface BatchRenewalOptions {
   terms: PaymentSessionTerms;
   now: () => number;
   observe(channelId: string): Promise<SessionSettlement | undefined>;
-  totalBudgetAtomic?: string;
-  switchSeller?: boolean;
   retire?: boolean;
+  pooled?: boolean;
 }
 
 export async function renewBatchSession(
@@ -60,22 +54,14 @@ export async function renewBatchSession(
       same &&
       (previous.history?.at(-1)?.channelId === options.expectedChannelId ||
         (unsigned && options.expectedChannelId === ''));
-    if (retried) {
-      checkBudget(
-        priorBatchSpent(previous),
-        terms.depositAtomic,
-        options.totalBudgetAtomic,
-      );
-      return;
-    }
+    if (retried) return;
     const retiring = retiringGeneration(previous, terms, unsigned, options);
     if (
       previous.channelId !== options.expectedChannelId ||
-      !canRenew(previous, terms, options, retiring)
+      !sameBatchParties(previous.terms, terms)
     )
       return sessionFail(SESSION_CODES.BINDING);
-    const absent =
-      options.totalBudgetAtomic !== undefined && !!batchOpeningAbsent(previous);
+    const absent = options.pooled === true && !!batchOpeningAbsent(previous);
     const exempt = unsigned || absent || retiring;
     if (
       !exempt &&
@@ -98,11 +84,6 @@ export async function renewBatchSession(
         canonicalJson(observed) !== canonicalJson(previous.settlement))
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
-    checkBudget(
-      spentBefore(previous, observed, retiring),
-      terms.depositAtomic,
-      options.totalBudgetAtomic,
-    );
     const serialized = preparedGeneration(
       previous,
       terms,
@@ -124,18 +105,6 @@ export async function renewBatchSession(
   } finally {
     await lock.release();
   }
-}
-
-function checkBudget(
-  spent: bigint,
-  deposit: string,
-  ceiling: string | undefined,
-) {
-  if (
-    ceiling !== undefined &&
-    spent + BigInt(deposit) > BigInt(controlAtomic(ceiling))
-  )
-    return sessionFail(SESSION_CODES.LIMIT);
 }
 
 function preparedGeneration(
@@ -197,17 +166,6 @@ function retiringGeneration(
   return options.retire === true && retirableGeneration(previous);
 }
 
-function spentBefore(
-  previous: BatchRecord,
-  observed: SessionSettlement | undefined,
-  retiring: boolean,
-) {
-  const charged = retiring
-    ? previous.cumulativeAtomic
-    : (observed?.chargedAtomic ?? '0');
-  return priorBatchSpent(previous) + BigInt(charged);
-}
-
 function retiredSeller(
   previous: BatchRecord,
   terms: PaymentSessionTerms,
@@ -219,23 +177,5 @@ function retiredSeller(
       (entry) =>
         entry.retired && entry.terms.sellerNodeId === terms.sellerNodeId,
     ) === true && !((unsigned || !!batchOpeningAbsent(previous)) && same)
-  );
-}
-
-function canRenew(
-  previous: BatchRecord,
-  terms: PaymentSessionTerms,
-  options: BatchRenewalOptions,
-  retiring: boolean,
-) {
-  return (
-    sameBatchParties(previous.terms, terms) ||
-    (options.switchSeller &&
-      options.totalBudgetAtomic !== undefined &&
-      (previous.settlement ||
-        retiring ||
-        batchOpeningAbsent(previous) ||
-        unsignedPreparation(previous)) &&
-      compatibleBuyerGeneration(previous.terms, terms))
   );
 }

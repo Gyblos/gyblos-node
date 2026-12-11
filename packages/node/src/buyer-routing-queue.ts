@@ -15,7 +15,40 @@ export interface BuyerWaitScope {
   signal: AbortSignal;
   dispose(): void;
 }
-export function createBuyerQueue(owners: Map<string, symbol>) {
+export function createIdleWaiters(owners: Map<string, symbol>) {
+  const checks = new Set<() => void>();
+  return {
+    idle(nodeId: string, owner: symbol, signal: AbortSignal) {
+      return new Promise<void>((resolve, reject) => {
+        const done = () => {
+          checks.delete(check);
+          signal.removeEventListener('abort', abort);
+        };
+        const check = () => {
+          const current = owners.get(nodeId);
+          if (current !== undefined && current !== owner) return;
+          done();
+          resolve();
+        };
+        const abort = () => {
+          done();
+          reject(signal.reason);
+        };
+        if (signal.aborted) return abort();
+        checks.add(check);
+        signal.addEventListener('abort', abort, { once: true });
+        check();
+      });
+    },
+    notify() {
+      for (const check of [...checks]) check();
+    },
+  };
+}
+export function createBuyerQueue(
+  owners: Map<string, symbol>,
+  released: () => void = () => {},
+) {
   const waiters = new Map<string, Waiter>();
   const scopes = new Map<AbortController, () => void>();
   return {
@@ -75,6 +108,7 @@ export function createBuyerQueue(owners: Map<string, symbol>) {
           waiting.finish();
         }
       }
+      released();
     },
     cancel(reason: unknown) {
       for (const controller of scopes.keys()) controller.abort(reason);

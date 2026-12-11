@@ -54,10 +54,9 @@ import { getBackend, type BuyerSessionBackend } from './session-backend';
 import {
   checkChannelAuthority,
   newSessionTerms,
+  opensNoChannel,
   parseBuyerSessionPolicy,
   replacementConfigured,
-  replacementSpendingAuthority,
-  sellerSwitchPolicy,
   UnsentChannelLimitError,
   type BuyerSessionPolicy,
 } from './session-policy';
@@ -100,7 +99,6 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
 }
 export interface Current<Remote extends BatchDestination> {
   terms: PaymentSessionTerms;
-  priorSpentAtomic: string;
   financial: SessionBuyer;
   host: ReturnType<typeof createBuyerBatchSession<Remote>>;
 }
@@ -122,7 +120,7 @@ async function openCurrent<Remote extends BatchDestination>(
 ): Promise<Current<Remote>> {
   const options = state.options;
   const stored = await bounded(options.inspect(), signal);
-  checkFundedChannel(options.policy.fundedChannelId, stored, quote);
+  checkFundedChannel(opensNoChannel(options.policy), stored, quote);
   if (stored?.notCreated || stored?.openingReturned) {
     if (!quote) return sessionFail(SESSION_CODES.CLOSED);
     return replaceReturned(state, quote, stored, signal, start, extended, () =>
@@ -149,7 +147,6 @@ async function openCurrent<Remote extends BatchDestination>(
       return sessionFail(SESSION_CODES.UNAVAILABLE);
     return {
       terms,
-      priorSpentAtomic: stored?.priorSpentAtomic ?? '0',
       financial,
       host: createBuyerBatchSession({
         ...options,
@@ -197,7 +194,6 @@ async function run<Remote extends BatchDestination>(
   checkChannelAuthority(
     options.policy,
     opened.terms,
-    opened.priorSpentAtomic,
     options.now(),
     quote.offer.nodeId,
   );
@@ -279,17 +275,7 @@ async function renewable<Remote extends BatchDestination>(
       : BigInt(opened.terms.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
   await checkWalletBalance(backend, plan.terms, signal, refundable);
   await start(() =>
-    backend.renew!(
-      plan.channelId,
-      plan.terms,
-      replacementSpendingAuthority(
-        sellerSwitchPolicy(state.options.policy, switching),
-        opened.priorSpentAtomic,
-        plan.spentAtomic,
-      ),
-      switching,
-      plan.retired,
-    ),
+    backend.renew!(plan.channelId, plan.terms, switching, plan.retired),
   );
   signal.throwIfAborted();
   await plan.verify();

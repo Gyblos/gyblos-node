@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+
+function field(value: unknown, key: string): unknown {
+  assert.ok(
+    typeof value === 'object' && value !== null && !Array.isArray(value),
+  );
+  return Object.entries(value).find(([name]) => name === key)?.[1];
+}
+
+function text(value: unknown) {
+  assert.equal(typeof value, 'string');
+  return String(value);
+}
+
+export function cliE2eReply(reply: { status: number; text: string }) {
+  const body: unknown = JSON.parse(reply.text);
+  const error = field(body, 'error');
+  if (error !== undefined)
+    return {
+      status: reply.status,
+      error: text(field(error, 'code')),
+      neverSent: field(error, 'gyblos_never_sent') === true,
+    };
+  const choices = field(body, 'choices');
+  assert.ok(Array.isArray(choices) && choices.length === 1);
+  const payment = field(body, 'gyblos_payment');
+  const session = payment === undefined ? undefined : field(payment, 'session');
+  const continuation =
+    session === undefined ? undefined : field(session, 'continuation');
+  return {
+    status: reply.status,
+    execution: text(field(body, 'gyblos_execution')),
+    content: text(field(field(choices[0], 'message'), 'content')),
+    payment:
+      payment === undefined || session === undefined
+        ? undefined
+        : {
+            verdict: text(field(payment, 'verdict')),
+            expectedAtomic: text(field(payment, 'expectedAtomic')),
+            approvedAtomic: text(field(session, 'approvedAtomic')),
+            cumulativeAtomic: text(field(session, 'cumulativeAtomic')),
+            depositAtomic: text(field(session, 'depositAtomic')),
+            continuation:
+              continuation === undefined
+                ? undefined
+                : {
+                    depositAtomic: text(field(continuation, 'depositAtomic')),
+                    sellerNodeId: text(field(continuation, 'sellerNodeId')),
+                  },
+          },
+  };
+}

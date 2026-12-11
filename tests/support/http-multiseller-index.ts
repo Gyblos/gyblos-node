@@ -3,20 +3,25 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import { createDiscoveryIndex } from '@gyblos/discovery-index/app';
 import { PUBLISH_MODES } from '@gyblos/discovery-index/constants';
 import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 
 import { HTTP_MULTI } from './http-multiseller-constants';
 
-export async function httpMultiIndex() {
+export async function httpMultiIndex(
+  network?: SolanaNetwork,
+  now: () => number = Date.now,
+) {
   const nodeIds = new Set<string>();
   const storage = createMemoryStorage();
   const app = createDiscoveryIndex({
     storage,
-    now: Date.now,
+    now,
     development: true,
     publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds },
+    ...(network && { network }),
   });
   let available = true;
   let reads = 0;

@@ -42,6 +42,7 @@ export {
   inspectBatchPool,
   poolAllowsSellerDeposit,
   poolFundingPending,
+  poolRenewalFits,
 } from './batch-pool';
 export type {
   BatchBuyerPool,

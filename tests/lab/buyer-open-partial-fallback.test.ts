@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { batchSessionPathsIn } from '@gyblos/config';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
-import {
-  FREE_CHAT_ROLES,
-  MODEL_IDS,
-  P2P_ROLES,
-} from '@gyblos/protocol/constants';
+import { batchPoolPathsIn } from '@gyblos/config';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import { FREE_CHAT_ROLES, MODEL_IDS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { acceptanceWait } from '../support/acceptance-wait';
+import { buyerChannel } from '../support/buyer-channel';
 import { HTTP_MULTI_METHODS } from '../support/http-multiseller-constants';
 import { httpMultisellerHost } from '../support/http-multiseller-host';
 import { httpMultiText } from '../support/http-multiseller-http';
@@ -73,9 +70,14 @@ void test(
       async () => (await a.health()).cancellations === 1,
       host.signal,
     );
-    const record = await inspectBatchSession(
-      batchSessionPathsIn(process.env, P2P_ROLES.BUYER),
+    await acceptanceWait(
+      async () =>
+        (await inspectBatchPool(batchPoolPathsIn(process.env))).every(
+          (row) => row.requestId === null && !row.uncertain,
+        ),
+      host.signal,
     );
+    const record = await buyerChannel();
     assert.ok(record?.snapshot.channelId);
     const { channelId, cumulativeAtomic } = record.snapshot;
     assert.ok(BigInt(cumulativeAtomic) > 0n);
@@ -101,7 +103,10 @@ void test(
     assert.equal((await b.health()).generations, 1);
     assert.deepEqual(
       host.ledger.calls.map((call) => [call.seller, call.type]),
-      [[a.role.nodeId, 'deposit']],
+      [
+        [a.role.nodeId, 'deposit'],
+        [a.role.nodeId, 'refund'],
+      ],
     );
   },
 );
