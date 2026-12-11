@@ -106,14 +106,14 @@ function connectPipe(pipe: string, timeoutMs: number) {
 }
 
 async function connectControlPipe(pipe: string, deadline?: number) {
-  const started = Date.now();
+  const started = performance.now();
   let lastError: unknown;
   for (;;) {
     const limit = Math.min(
       started + SERVICE.pipeConnectRetryMs,
       deadline ?? Number.POSITIVE_INFINITY,
     );
-    const remaining = limit - Date.now();
+    const remaining = limit - performance.now();
     if (remaining <= 0) {
       if (lastError) throw lastError;
       throw new Error(STOP_TIMEOUT);
@@ -125,7 +125,7 @@ async function connectControlPipe(pipe: string, deadline?: number) {
       lastError = error;
       const wait = Math.min(
         SERVICE.pipeConnectRetryDelayMs,
-        limit - Date.now(),
+        limit - performance.now(),
       );
       if (wait <= 0) throw error;
       await delay(wait);
@@ -139,7 +139,7 @@ export async function requestStop(
     SERVICE.secondMs,
   confirm = true,
 ) {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
   let socket: Socket;
   try {
     socket = await connectControlPipe(pipe, deadline);
@@ -147,7 +147,7 @@ export async function requestStop(
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
   }
-  const remaining = deadline - Date.now();
+  const remaining = deadline - performance.now();
   if (remaining <= 0) {
     socket.destroy();
     throw new Error(STOP_TIMEOUT);
