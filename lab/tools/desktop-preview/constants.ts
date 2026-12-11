@@ -105,6 +105,32 @@ export const PREVIEW_CHANNELS = {
   DEPOSIT: 'deposit',
 } as const;
 
+export const PREVIEW_POOL = {
+  QUERY: 'pool',
+  EMPTY: 'empty',
+  SEVERAL: 'several',
+  RETURNING: 'returning',
+  ACTION: 'action',
+  MAX_QUERY: 'max-channels',
+  MAX_DEFAULT: 5,
+  MAX_LIMIT: 16,
+  EXPIRING_MINUTES: 10,
+  FEE_LAMPORTS: 10_000,
+  REVIEW_RECOVER: 'recover',
+} as const;
+export const PREVIEW_CHANNEL_STATE = {
+  OPENING: 'opening',
+  OPEN: 'open',
+  EXPIRING: 'expiring',
+  EXPIRED: 'expired',
+  RETURNING: 'returning',
+  CLOSED: 'closed',
+  UNCERTAIN: 'uncertain',
+  NEEDS_SOL: 'needs-sol',
+} as const;
+export type PreviewChannelState =
+  (typeof PREVIEW_CHANNEL_STATE)[keyof typeof PREVIEW_CHANNEL_STATE];
+
 export const PREVIEW_CHANNEL_DIALOG = {
   QUERY: 'channel-dialog',
   OPEN: 'open',
@@ -180,6 +206,7 @@ export interface PreviewSettings {
   channelDepositAtomic: string;
   whenExhausted: PreviewExhaustedChoice;
   continueAtomic: string;
+  maxChannels: number;
 }
 declare global {
   interface Window {

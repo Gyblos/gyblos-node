@@ -1,0 +1,138 @@
+import { Coins, GearSix } from '@phosphor-icons/react';
+import { useState } from 'react';
+
+import { PREVIEW_CHANNEL_STATE, PREVIEW_EXHAUSTED, PREVIEW_POOL } from '../../../../lab/tools/desktop-preview/constants';
+import { ActionButton } from './ActionButton';
+import { BUTTON_VARIANT, UI_VIEW } from './constants';
+import { DataCell, TableRow } from './DataTable';
+import { Facts, Pair, Section } from './Management';
+import { Modal } from './Modal';
+import { MotionPresence } from './Motion';
+import {
+  FUNDS_HOST,
+  Notice,
+  openPreviewFunds,
+  PREVIEW_COPY,
+  PREVIEW_EXHAUSTED_OPTIONS,
+  previewChannelEnds,
+  PreviewChannelTag,
+  PreviewEmptyLine,
+  previewHeldAtomic,
+  previewLiveChannels,
+  previewUsdcDigits,
+  setPreviewChannelState,
+  showPreviewToast,
+  TONE,
+  usePreviewChannels,
+  usePreviewSetting,
+  type PreviewChannel,
+} from './PreviewKit';
+import { ScrollTable } from './ScrollTable';
+import { Button } from './UI';
+
+const HEADINGS = ['Seller', 'Used / deposit', 'Ends', 'State'] as const;
+const SOL_FEE = (PREVIEW_POOL.FEE_LAMPORTS / 1_000_000_000).toFixed(5) + ' SOL';
+
+function channelSummary(channels: readonly PreviewChannel[], max: number) {
+  const live = previewLiveChannels(channels);
+  if (!live.length) return 'No open channels · up to ' + max + ' at once';
+  return live.length + ' of ' + max + ' channels in use · ' + previewUsdcDigits(previewHeldAtomic(channels)) + ' USDC held for sellers';
+}
+
+function SettingsSummary() {
+  const max = usePreviewSetting('maxChannels');
+  const choice = usePreviewSetting('whenExhausted');
+  const limit = BigInt(usePreviewSetting('continueAtomic'));
+  const title = PREVIEW_EXHAUSTED_OPTIONS.find((option) => option.value === choice)?.title ?? '';
+  const parts = ['Up to ' + max + ' at once', title];
+  if (choice === PREVIEW_EXHAUSTED.CONTINUE) parts.push(previewUsdcDigits(limit) + ' USDC continue limit');
+  return (
+    <section className="ui-section" aria-label="Channel settings">
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            Channel settings
+            <small className="ui-help-text">{parts.join(' · ') + ' · Managed in Settings'}</small>
+          </span>
+          <ActionButton icon={<GearSix size={16} />} label="Open Settings" onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function RecoverDialog({ channel, close }: { channel: PreviewChannel; close(): void }) {
+  const returns = previewUsdcDigits(channel.depositAtomic - channel.usedAtomic) + ' USDC';
+  const retry = () => {
+    close();
+    setPreviewChannelState(channel.id, PREVIEW_CHANNEL_STATE.RETURNING);
+    showPreviewToast('Returning ' + returns + ' to your wallet');
+  };
+  return (
+    <Modal title={'Return ' + returns} close={close}>
+      <p className="ui-help-text">This channel ended and its deposit is ready to come back, but your wallet has no SOL for the network fee.</p>
+      <Facts compact>
+        <Pair label="Seller" value={<code>{channel.seller}</code>} />
+        <Pair label="Returns to your wallet" value={returns} />
+        <Pair label="Network fee" value={SOL_FEE} />
+        <Pair label="SOL in your wallet" value="0 SOL" />
+      </Facts>
+      <Notice tone={TONE.WARNING}>Add at least {SOL_FEE} to your wallet, then try again.</Notice>
+      <div className="preview-dirty-actions">
+        <Button onClick={close}>Cancel</Button>
+        <Button onClick={() => { close(); openPreviewFunds(FUNDS_HOST.PAYMENTS); }}>Add SOL</Button>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={retry}>Try again</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function ChannelRow({ channel, action, onRecover }: { channel: PreviewChannel; action: boolean; onRecover(): void }) {
+  return (
+    <TableRow>
+      <th scope="row"><code>{channel.seller}</code> <span className="ui-help-text">{channel.model}</span></th>
+      <DataCell label="Used / deposit">
+        <span className="preview-tabular">{previewUsdcDigits(channel.usedAtomic)} / {previewUsdcDigits(channel.depositAtomic)} USDC</span>
+      </DataCell>
+      <DataCell label="Ends"><span className="preview-tabular">{previewChannelEnds(channel)}</span></DataCell>
+      <DataCell label="State"><PreviewChannelTag channel={channel} /></DataCell>
+      {action && (
+        <DataCell label="Action">
+          {channel.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL && (
+            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onRecover} aria-label={'Recover deposit from ' + channel.seller}>Recover</Button>
+          )}
+        </DataCell>
+      )}
+    </TableRow>
+  );
+}
+
+export function BillingChannels() {
+  const channels = usePreviewChannels();
+  const max = usePreviewSetting('maxChannels');
+  const stop = usePreviewSetting('whenExhausted') === PREVIEW_EXHAUSTED.STOP;
+  const [recover, setRecover] = useState<PreviewChannel | null>(() =>
+    new URLSearchParams(location.search).get('review') === PREVIEW_POOL.REVIEW_RECOVER
+      ? channels.find((item) => item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL) ?? null
+      : null);
+  const needsSol = channels.some((item) => item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL);
+  return (
+    <>
+      <Section title="Channels">
+        <p className="ui-help-text">{PREVIEW_COPY.channelsHelp}</p>
+        <p className="ui-help-text">{channelSummary(channels, max)}</p>
+        {stop && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsStop}</Notice>}
+        {needsSol && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsNeedSol}</Notice>}
+        {channels.length
+          ? (
+              <ScrollTable caption="Payment channels" regionLabel="Payment channels table" headings={needsSol ? [...HEADINGS, 'Action'] : HEADINGS} resetKey={String(channels.length)}>
+                {channels.map((item) => <ChannelRow key={item.id} channel={item} action={needsSol} onRecover={() => setRecover(item)} />)}
+              </ScrollTable>
+            )
+          : <PreviewEmptyLine icon={Coins}>{PREVIEW_COPY.channelsEmpty}</PreviewEmptyLine>}
+      </Section>
+      <SettingsSummary />
+      <MotionPresence>{recover && <RecoverDialog channel={recover} close={() => setRecover(null)} />}</MotionPresence>
+    </>
+  );
+}

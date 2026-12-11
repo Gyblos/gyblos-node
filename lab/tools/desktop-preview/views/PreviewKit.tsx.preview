@@ -7,8 +7,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
-import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic } from '../../../../lab/tools/desktop-preview/funding';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
@@ -95,19 +95,19 @@ export const PREVIEW_EXHAUSTED_OPTIONS: readonly PreviewChoiceOption<PreviewExha
   {
     value: PREVIEW_EXHAUSTED.CONTINUE,
     title: 'Continue with the same seller',
-    description: 'A new channel with the same seller opens when this one runs out, up to the continue limit.',
+    description: 'When a channel runs out, a new one opens with the same seller, as long as open deposits stay within the continue limit.',
     icon: ArrowsClockwise,
   },
   {
     value: PREVIEW_EXHAUSTED.ASK,
     title: 'Ask me',
-    description: 'A paid request that needs a new channel stops and asks first.',
+    description: 'Replacing a channel that ran out or ended asks first. A new seller still opens on its own.',
     icon: Question,
   },
   {
     value: PREVIEW_EXHAUSTED.STOP,
-    title: 'Stop: only use my current channel',
-    description: 'When this channel runs out, requests stop until you change this.',
+    title: 'Stop: only use my open channels',
+    description: 'No new channels open. Requests use the channels open now and stop when they run out.',
     icon: Prohibit,
   },
 ];
@@ -355,6 +355,17 @@ export function PreviewKitShowcase() {
           <Tag>Revoked</Tag>
         </div>
       </Panel>
+      <Panel title="Payment channel states">
+        <div className="pk-row">
+          {Object.values(PREVIEW_CHANNEL_STATE).map((state) => (
+            <PreviewChannelTag key={state} channel={{ ...OPEN_CHANNEL, usedAtomic: 580_000n, state }} />
+          ))}
+        </div>
+      </Panel>
+      <Panel title="Seller confirmation channel terms">
+        <p className="ui-help-text">{PREVIEW_COPY.channelTermsOpen('0.75', '1.00', 60)}</p>
+        <p className="ui-help-text">{PREVIEW_COPY.channelTermsFirst('1.00', 60)}</p>
+      </Panel>
       <Panel title="Danger and hold to reveal">
         <div className="pk-row">
           <Button variant={BUTTON_VARIANT.DANGER}>Delete</Button>
@@ -494,9 +505,20 @@ export const PREVIEW_COPY = {
   unlockWallet: 'Your wallet is locked. Unlock it to copy the address and open a channel.',
   openChannel: (seller: string, deposit: string) => 'Open a channel with ' + seller + ' for ' + deposit + ' USDC?',
   continued: (seller: string, deposit: string) => 'Continued with a new ' + deposit + ' USDC channel with ' + seller + '.',
-  continueLimit: (limit: string, seller: string) => 'Continue limit reached: ' + limit + ' USDC for new channels with ' + seller + '.',
+  continueLimit: (limit: string, seller: string) => 'Continue limit reached: your open channels already hold ' + limit + ' USDC, so no new channel opens with ' + seller + '.',
   askReplacement: (seller: string, deposit: string) => 'Ask me is on. A new channel with ' + seller + ' for ' + deposit + ' USDC is needed to continue.',
-  stopChannel: 'Stopped: only your current channel is used. When it runs out, requests stop instead of opening a new channel.',
+  stopChannel: 'Stop is on: no new channels open. Requests use only your open channels and stop when they run out.',
+  continueLimitHelp: 'Most USDC held in all open channels at once. Your wallet balance is also a limit.',
+  exhaustedHelp: "Choose what happens when a seller's channel can't cover the next reply.",
+  exhaustedTip: 'Continue opens a new channel with the same seller within the continue limit. Ask me asks before replacing a channel. Stop opens no new channels.',
+  maxChannels: 'Most channels open at once',
+  maxChannelsHelp: 'One channel per seller, from 1 to 16. At this number, a new seller waits until a channel returns its deposit.',
+  channelTermsOpen: (remaining: string, deposit: string, minutes: number) => 'Your channel with this seller has ' + remaining + ' USDC left. When it runs out, a new one can hold up to ' + deposit + ' USDC for ' + minutes + ' minutes.',
+  channelTermsFirst: (deposit: string, minutes: number) => 'Your first message opens a channel with this seller: a ' + deposit + ' USDC deposit for ' + minutes + ' minutes. Channels with other sellers stay open.',
+  channelsHelp: "Each seller you pay gets its own channel with a deposit. What you don't use comes back to your wallet on its own after the channel ends.",
+  channelsEmpty: 'No channels yet. Your first paid request opens one with its seller.',
+  channelsStop: 'Stop is on: no new channels open. Requests use only the open channels below.',
+  channelsNeedSol: 'A channel needs a little SOL for the network fee to return its deposit.',
 } as const;
 declare global {
   interface Window {
@@ -527,6 +549,7 @@ function settingsState() {
       previewExhaustedDefault(query) ??
       PREVIEW_EXHAUSTED.CONTINUE,
     continueAtomic: previewContinueAtomic(query),
+    maxChannels: previewMaxChannels(query),
   };
   return window.previewSettings;
 }
@@ -766,24 +789,71 @@ export function PreviewApplicationsPrompt() {
     </MotionPresence>
   );
 }
-export type PreviewChannel = { id: string; seller: string; model: string; depositAtomic: bigint; usedAtomic: bigint; endsInMinutes: number };
-export const PREVIEW_OPEN_CHANNELS: readonly PreviewChannel[] = [
-  { id: 'c1', seller: 'df01…a565', model: 'qwen3-0.6b', depositAtomic: 1_000_000n, usedAtomic: 9n, endsInMinutes: 42 },
-];
-let previewChannels: readonly PreviewChannel[] = PREVIEW_OPEN_CHANNELS;
+export type PreviewChannel = { id: string; seller: string; model: string; depositAtomic: bigint; usedAtomic: bigint; endsInMinutes: number; state: PreviewChannelState };
+const previewChannel = (id: string, seller: string, model: string, usedAtomic: bigint, endsInMinutes: number, state: PreviewChannelState): PreviewChannel =>
+  ({ id, seller, model, depositAtomic: 1_000_000n, usedAtomic, endsInMinutes, state });
+const OPEN_CHANNEL = previewChannel('c1', 'df01…a565', 'qwen3-0.6b', 250_000n, 42, PREVIEW_CHANNEL_STATE.OPEN);
+const PREVIEW_POOL_FIXTURES: Record<string, readonly PreviewChannel[]> = {
+  [PREVIEW_POOL.EMPTY]: [],
+  [PREVIEW_POOL.SEVERAL]: [
+    OPEN_CHANNEL,
+    previewChannel('c2', '7ab1…61f0', 'llama-3.2-3b', 610_000n, 8, PREVIEW_CHANNEL_STATE.EXPIRING),
+    previewChannel('c3', 'b3c9…0e12', 'gemma-3-4b', 40_000n, 58, PREVIEW_CHANNEL_STATE.OPEN),
+    previewChannel('c4', '4f2d…9a7c', 'mistral-7b', 0n, 60, PREVIEW_CHANNEL_STATE.OPENING),
+  ],
+  [PREVIEW_POOL.RETURNING]: [
+    OPEN_CHANNEL,
+    previewChannel('c5', '7ab1…61f0', 'llama-3.2-3b', 580_000n, -3, PREVIEW_CHANNEL_STATE.EXPIRED),
+    previewChannel('c6', 'e81a…33d4', 'gemma-3-4b', 580_000n, -21, PREVIEW_CHANNEL_STATE.RETURNING),
+    previewChannel('c7', '90bc…7f15', 'mistral-7b', 250_000n, -95, PREVIEW_CHANNEL_STATE.CLOSED),
+  ],
+  [PREVIEW_POOL.ACTION]: [
+    OPEN_CHANNEL,
+    previewChannel('c8', '7ab1…61f0', 'llama-3.2-3b', 380_000n, -64, PREVIEW_CHANNEL_STATE.NEEDS_SOL),
+    previewChannel('c9', 'b3c9…0e12', 'gemma-3-4b', 120_000n, 30, PREVIEW_CHANNEL_STATE.UNCERTAIN),
+  ],
+};
+let previewChannels: readonly PreviewChannel[] | undefined;
 const channelListeners = new Set<() => void>();
+function channelsState() {
+  previewChannels ??= PREVIEW_POOL_FIXTURES[new URLSearchParams(location.search).get(PREVIEW_POOL.QUERY) ?? ''] ?? [{ ...OPEN_CHANNEL, usedAtomic: 9n }];
+  return previewChannels;
+}
 export function usePreviewChannels() {
   return useSyncExternalStore((listener) => {
     channelListeners.add(listener);
     return () => { channelListeners.delete(listener); };
-  }, () => previewChannels);
+  }, channelsState);
 }
-export function closePreviewChannel(id: string) {
-  previewChannels = previewChannels.filter((item) => item.id !== id);
+export function setPreviewChannelState(id: string, state: PreviewChannelState) {
+  previewChannels = channelsState().map((item) => (item.id === id ? { ...item, state } : item));
   channelListeners.forEach((listener) => listener());
 }
+export const previewLiveChannels = (channels: readonly PreviewChannel[]) =>
+  channels.filter((item) => item.state !== PREVIEW_CHANNEL_STATE.CLOSED);
+export const previewHeldAtomic = (channels: readonly PreviewChannel[]) =>
+  previewLiveChannels(channels).reduce((sum, item) => sum + item.depositAtomic - item.usedAtomic, 0n);
+export function previewChannelEnds({ endsInMinutes: minutes, state }: PreviewChannel) {
+  if (state === PREVIEW_CHANNEL_STATE.CLOSED) return 'Closed';
+  const span = (value: number) => (value >= 60 ? Math.floor(value / 60) + ' h' : value + ' min');
+  return minutes > 0 ? 'in ' + span(minutes) : 'Ended ' + span(-minutes) + ' ago';
+}
+export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
+  const returns = previewUsdcDigits(channel.depositAtomic - channel.usedAtomic) + ' USDC';
+  const tag = {
+    [PREVIEW_CHANNEL_STATE.OPENING]: { tone: TONE.INFO, text: 'Opening' },
+    [PREVIEW_CHANNEL_STATE.OPEN]: { tone: TONE.SUCCESS, text: 'Open' },
+    [PREVIEW_CHANNEL_STATE.EXPIRING]: { tone: TONE.WARNING, text: 'Ends soon' },
+    [PREVIEW_CHANNEL_STATE.EXPIRED]: { tone: TONE.NEUTRAL, text: 'Returns ' + returns + ' soon' },
+    [PREVIEW_CHANNEL_STATE.RETURNING]: { tone: TONE.INFO, text: 'Returning ' + returns },
+    [PREVIEW_CHANNEL_STATE.CLOSED]: { tone: TONE.NEUTRAL, text: channel.usedAtomic < channel.depositAtomic ? 'Returned ' + returns : 'Closed · all used' },
+    [PREVIEW_CHANNEL_STATE.UNCERTAIN]: { tone: TONE.WARNING, text: 'Checking last payment' },
+    [PREVIEW_CHANNEL_STATE.NEEDS_SOL]: { tone: TONE.WARNING, text: 'Needs SOL to return ' + returns },
+  }[channel.state];
+  return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED}>{tag.text}</Tag>;
+}
 function PreviewStatusBalance() {
-  const held = usePreviewChannels().reduce((sum, item) => sum + Number(item.depositAtomic - item.usedAtomic), 0);
+  const held = Number(previewHeldAtomic(usePreviewChannels()));
   const atomic = Math.max(0, usePreviewBalance() - held);
   const [checking, setChecking] = useState(false);
   const refresh = () => {
