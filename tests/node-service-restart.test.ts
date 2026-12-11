@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { stopWindowsSupervisor } from '@gyblos/node-app/cli-service';
 import {
   SERVICE,
   SERVICE_ERRORS,
@@ -15,6 +14,7 @@ import {
 } from '@gyblos/node-app/constants';
 import { ServiceError, serviceLocation } from '@gyblos/node-app/service';
 import {
+  stopWindowsSupervisor,
   waitForAgentUnload,
   waitForTaskStop,
 } from '@gyblos/node-app/service-restart';

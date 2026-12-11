@@ -42,11 +42,12 @@ import {
 import { readEnvironmentFile } from './service-environment';
 import {
   launchAgentLoaded,
+  stopWindowsSupervisor,
   waitForAgentUnload,
   waitForTaskStop,
   windowsTaskRunning,
 } from './service-restart';
-import { stopWindowsService, type WindowsStopOptions } from './service-run';
+import { stopWindowsService } from './service-run';
 import { installedTaskHome, taskName } from './service-windows';
 import { requireCurrentService } from './status-system';
 
@@ -108,10 +109,7 @@ export interface ServiceSystem {
   // Windows: the account's SID, and a graceful stop of the home's running supervisor (false when none
   // runs).
   windowsUser: () => Promise<string>;
-  stopWindowsService: (
-    home: string,
-    options?: WindowsStopOptions,
-  ) => Promise<boolean>;
+  stopWindowsService: typeof stopWindowsService;
   // Windows: whether Task Scheduler still reports the task running.
   windowsTaskRunning: (task: string) => Promise<boolean>;
   // macOS: whether launchd still has the agent (gui/<uid>/<label>) loaded.
@@ -299,21 +297,6 @@ async function install(
   await runAll(plan.enable, system, output);
   output.stdout(`Installed and started: ${plan.path}\n`);
   for (const note of plan.notes) output.stdout(`Note: ${note}\n`);
-}
-
-export async function stopWindowsSupervisor(
-  system: Pick<
-    ServiceSystem,
-    'accountHome' | 'stopWindowsService' | 'windowsTaskRunning'
-  >,
-  home: string,
-) {
-  if (await system.stopWindowsService(home)) return true;
-  const running = await system
-    .windowsTaskRunning(taskName(system.accountHome))
-    .catch(() => false);
-  if (!running) return false;
-  return system.stopWindowsService(home, { trustUnlockedPipe: true });
 }
 
 async function uninstall(

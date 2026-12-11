@@ -8,6 +8,8 @@ import { promisify } from 'node:util';
 
 import { SERVICE, SERVICE_ERRORS } from './constants';
 import { ServiceError } from './service';
+import type { WindowsStopOptions } from './service-run';
+import { taskName } from './service-windows';
 
 const execFileAsync = promisify(execFile);
 
@@ -54,6 +56,25 @@ const AGENT_STOP_LIMITS: StopLimits = {
     SERVICE.secondMs,
   pollMs: SERVICE.taskStopPollMs,
 };
+
+export async function stopWindowsSupervisor(
+  system: {
+    accountHome: string;
+    stopWindowsService: (
+      home: string,
+      options?: WindowsStopOptions,
+    ) => Promise<boolean>;
+    windowsTaskRunning: (task: string) => Promise<boolean>;
+  },
+  home: string,
+) {
+  if (await system.stopWindowsService(home)) return true;
+  const running = await system
+    .windowsTaskRunning(taskName(system.accountHome))
+    .catch(() => false);
+  if (!running) return false;
+  return system.stopWindowsService(home, { trustUnlockedPipe: true });
+}
 
 // Waits, within a bound, until the service no longer reports running.
 export async function waitUntilStopped(
