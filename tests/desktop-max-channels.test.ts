@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import {
+  channelCountText,
   parseChannelSettings,
   parseWhenExhaustedSetting,
 } from '@gyblos/desktop/channel-settings';
@@ -112,4 +113,11 @@ void test('the channel settings reply carries the most channels open at once', (
   });
   for (const maxChannels of [0, 17, 2.5, '5', undefined])
     assert.equal(parseChannelSettings({ ...SAVED, maxChannels }), undefined);
+});
+
+void test('the typed channel count accepts only a whole number from 1 to 16', () => {
+  assert.equal(channelCountText('5'), 5);
+  assert.equal(channelCountText('16'), 16);
+  for (const bad of ['', '0', '17', '1.5', ' 5', '05x', '-1', '1e1'])
+    assert.equal(channelCountText(bad), null);
 });

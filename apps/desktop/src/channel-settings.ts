@@ -20,6 +20,9 @@ export function channelCount(value: unknown) {
     ? value
     : null;
 }
+export function channelCountText(value: string) {
+  return /^[1-9][0-9]?$/.test(value) ? channelCount(Number(value)) : null;
+}
 export interface ChannelContinued {
   depositAtomic: string;
   seller: string;
