@@ -94,7 +94,7 @@ export async function requestStop(
   });
 }
 
-const SECRET = /^[0-9a-f]{32}$/;
+const SECRET = new RegExp(`^[0-9a-f]{${SERVICE.pipeSecretBytes * 2}}$`);
 // Resending the stop reaches a daemon still starting, which listens only once it has started.
 const STOP_RESEND_MS = 2000;
 
