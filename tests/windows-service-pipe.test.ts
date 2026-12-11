@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { HOME_FILES } from '@gyblos/config/home';
 import { SERVICE } from '@gyblos/node-app/constants';
 import {
   requestStop,
@@ -81,7 +82,7 @@ void test(
       const service = await fixture(root);
       const dead = spawnSync(process.execPath, ['-e', '']).pid;
       await writeFile(
-        join(service.home, SERVICE.serviceLockFile),
+        join(service.home, HOME_FILES.serviceLock),
         JSON.stringify({ pid: dead, host: hostname() }),
         { mode: 0o600 },
       );
@@ -98,12 +99,19 @@ void test(
       const secondPipe = await servicePipe(service.home);
       assert.ok(secondPipe);
       assert.notEqual(secondPipe, firstPipe);
-      assert.equal(await requestStop(secondPipe), true);
-      assert.equal(await second, 0);
       const secret = (
-        await readFile(join(service.home, SERVICE.pipeFile), 'utf8')
+        await readFile(join(service.home, HOME_FILES.servicePipe), 'utf8')
       ).trim();
       assert.equal(secondPipe, pipeName(secret));
+      assert.equal(await requestStop(secondPipe), true);
+      assert.equal(await second, 0);
+      assert.equal(
+        await readFile(
+          join(service.home, HOME_FILES.servicePipe),
+          'utf8',
+        ).catch(() => undefined),
+        undefined,
+      );
       const log = await readFile(join(service.home, 'service.log'), 'utf8');
       assert.equal(log.includes('could not release the service lock'), false);
     });
@@ -117,9 +125,13 @@ void test(
     await withRoot(async (root) => {
       const service = await fixture(root);
       const secret = randomBytes(SERVICE.pipeSecretBytes).toString('hex');
-      await writeFile(join(service.home, SERVICE.pipeFile), `${secret}\n`, {
-        mode: 0o600,
-      });
+      await writeFile(
+        join(service.home, HOME_FILES.servicePipe),
+        `${secret}\n`,
+        {
+          mode: 0o600,
+        },
+      );
       const squatted = createServer();
       await listen(squatted, pipeName(secret));
       try {
@@ -213,16 +225,20 @@ void test(
       const pipe = await servicePipe(service.home);
       assert.ok(pipe);
       const secret = (
-        await readFile(join(service.home, SERVICE.pipeFile), 'utf8')
+        await readFile(join(service.home, HOME_FILES.servicePipe), 'utf8')
       ).trim();
       assert.equal(await requestStop(pipe), true);
       assert.equal(await running, 0);
       const squatted = createServer();
       await listen(squatted, pipe);
       try {
-        await writeFile(join(service.home, SERVICE.pipeFile), `${secret}\n`, {
-          mode: 0o600,
-        });
+        await writeFile(
+          join(service.home, HOME_FILES.servicePipe),
+          `${secret}\n`,
+          {
+            mode: 0o600,
+          },
+        );
         assert.equal(await windowsServiceRunning(service.home), false);
         assert.equal(await stopWindowsService(service.home), false);
       } finally {
@@ -240,7 +256,7 @@ void test(
       const service = await fixture(root);
       const dead = spawnSync(process.execPath, ['-e', '']).pid;
       await writeFile(
-        join(service.home, SERVICE.serviceLockFile),
+        join(service.home, HOME_FILES.serviceLock),
         JSON.stringify({ pid: dead, host: 'another-host' }),
         { mode: 0o600 },
       );
@@ -281,6 +297,7 @@ void test(
       const pipe = await servicePipe(service.home);
       assert.ok(pipe);
       const socket = connect(pipe);
+      socket.on('error', () => undefined);
       await once(socket, 'connect');
       const closing = once(socket, 'close').then(() => true);
       socket.write('x'.repeat(1024));
@@ -306,7 +323,7 @@ void test(
     await withRoot(async (root) => {
       const service = await fixture(root);
       const dead = spawnSync(process.execPath, ['-e', '']).pid;
-      const lock = join(service.home, SERVICE.serviceLockFile);
+      const lock = join(service.home, HOME_FILES.serviceLock);
       await writeFile(lock, JSON.stringify({ pid: dead, host: hostname() }), {
         mode: 0o600,
       });

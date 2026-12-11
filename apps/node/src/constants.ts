@@ -88,11 +88,11 @@ export const SERVICE = {
   run: 'service-run',
   pipePrefix: '\\\\.\\pipe\\gyblos-seller-',
   stopRequest: 'stop',
+  controlRequestMaxBytes: 64,
+  pipeConnectRetryMs: 2_000,
+  pipeConnectRetryDelayMs: 25,
   logMode: 0o600,
   taskHashCharacters: 16,
-  // <home>/service-pipe: the random part of the supervisor's pipe name, 32 hex characters.
-  pipeFile: 'service-pipe',
-  serviceLockFile: 'service-supervisor.lock',
   pipeSecretBytes: 16,
 } as const;
 
