@@ -104,7 +104,7 @@ void test('words held in an array constant are reported', () => {
 void test('a table member, a non-word literal and a word passed to a call pass', () => {
   assert.deepEqual(
     issuesFor(
-      "if (args[0] === OWNED.SELLER) run();\nif (mode === 'json') run();\nconst label = flag ? 'free' : 'paid';\nif ('status' in listing) run();\nlog('status');\n",
+      "if (args[0] === OWNED.SELLER) run();\nif (mode === 'json') run();\nconst label = flag ? 'free' : 'paid';\nlog('status');\n",
     ),
     [],
   );

@@ -1,8 +1,25 @@
 import ts from 'typescript';
 
-import { unwrapExpression } from './cli-literal-holder';
+import { declarationCounts, initializersByName } from './cli-literal-argv';
+import { unwrapOperand } from './cli-literal-holder';
 
 const TEST_WITH_OPTIONS_ARGUMENTS = 3;
+const TEST_MODULE = 'node:test';
+const TEST_CALLEE = 'test';
+const SKIP_CALLEE = 'skip';
+const SKIP_NAMES: ReadonlySet<string> = new Set(['skip', 'todo']);
+const REPORTING_ROOTS: ReadonlySet<string> = new Set([
+  'console',
+  'assert',
+  'expect',
+]);
+
+interface TestScope {
+  readonly tests: ReadonlySet<string>;
+  readonly constants: ReadonlyMap<string, ts.ObjectLiteralExpression>;
+  readonly aliases: ReadonlyMap<string, string>;
+  readonly initializers: ReadonlyMap<string, readonly ts.Expression[]>;
+}
 
 function startsWithWords(
   elements: ts.NodeArray<ts.Expression>,
@@ -26,8 +43,47 @@ function startsWithWords(
   return !extensions.has(next.text);
 }
 
+function keyText(expression: ts.Expression): string | undefined {
+  const key = unwrapOperand(expression);
+  return ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)
+    ? key.text
+    : undefined;
+}
+
+function operand(expression: ts.Expression): ts.Expression {
+  const value = unwrapOperand(expression);
+  return ts.isBinaryExpression(value) &&
+    value.operatorToken.kind === ts.SyntaxKind.CommaToken
+    ? operand(value.right)
+    : value;
+}
+
+function testNames(
+  sourceFile: ts.SourceFile,
+  counts: ReadonlyMap<string, number>,
+): Set<string> {
+  const names = new Set<string>();
+  for (const statement of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== TEST_MODULE
+    )
+      continue;
+    const clause = statement.importClause;
+    if (clause?.name !== undefined) names.add(clause.name.text);
+    const bindings = clause?.namedBindings;
+    if (bindings !== undefined && ts.isNamedImports(bindings))
+      for (const element of bindings.elements)
+        if ((element.propertyName ?? element.name).text === TEST_CALLEE)
+          names.add(element.name.text);
+  }
+  return new Set([...names].filter((name) => counts.get(name) === 1));
+}
+
 function objectConstants(
   sourceFile: ts.SourceFile,
+  counts: ReadonlyMap<string, number>,
 ): Map<string, ts.ObjectLiteralExpression> {
   const found = new Map<string, ts.ObjectLiteralExpression>();
   for (const statement of sourceFile.statements) {
@@ -39,7 +95,8 @@ function objectConstants(
     for (const declaration of statement.declarationList.declarations) {
       if (!ts.isIdentifier(declaration.name) || !declaration.initializer)
         continue;
-      const value = unwrapExpression(declaration.initializer);
+      if (counts.get(declaration.name.text) !== 1) continue;
+      const value = unwrapOperand(declaration.initializer);
       if (ts.isObjectLiteralExpression(value))
         found.set(declaration.name.text, value);
     }
@@ -47,46 +104,83 @@ function objectConstants(
   return found;
 }
 
-export function runsCommand(
-  path: string,
-  content: string,
-  words: readonly string[],
-  extensions: ReadonlySet<string>,
-): boolean {
-  const sourceFile = ts.createSourceFile(
-    path,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const constants = objectConstants(sourceFile);
-  const aliases = testAliases(sourceFile);
-  const visit = (node: ts.Node): boolean => {
-    if (ts.isCallExpression(node) && isSkipped(node, constants, aliases))
-      return false;
-    if (
-      ts.isCallExpression(node) &&
-      !isReporting(node) &&
-      node.arguments.some(
-        (argument) =>
-          ts.isArrayLiteralExpression(argument) &&
-          startsWithWords(argument.elements, words, extensions),
-      )
-    )
-      return true;
-    return ts.forEachChild(node, visit) === true;
-  };
-  return visit(sourceFile);
+function aliasKind(
+  expression: ts.Expression,
+  tests: ReadonlySet<string>,
+): string | undefined {
+  const value = operand(expression);
+  if (ts.isIdentifier(value)) {
+    if (tests.has(value.text)) return TEST_CALLEE;
+    if (value.text === TEST_CALLEE || SKIP_NAMES.has(value.text))
+      return SKIP_CALLEE;
+    return undefined;
+  }
+  if (ts.isPropertyAccessExpression(value) && SKIP_NAMES.has(value.name.text))
+    return SKIP_CALLEE;
+  if (
+    ts.isElementAccessExpression(value) &&
+    SKIP_NAMES.has(keyText(value.argumentExpression) ?? '')
+  )
+    return SKIP_CALLEE;
+  return undefined;
 }
 
-const SKIP_NAMES: ReadonlySet<string> = new Set(['skip', 'todo']);
-const TEST_CALLEE = 'test';
-const SKIP_CALLEE = 'skip';
-const REPORTING_ROOTS: ReadonlySet<string> = new Set([
-  'console',
-  'assert',
-  'expect',
-]);
+function isTestIdentifier(
+  expression: ts.Expression,
+  tests: ReadonlySet<string>,
+): boolean {
+  const value = unwrapOperand(expression);
+  return ts.isIdentifier(value) && tests.has(value.text);
+}
+
+function testAliases(
+  sourceFile: ts.SourceFile,
+  tests: ReadonlySet<string>,
+  counts: ReadonlyMap<string, number>,
+): Map<string, string> {
+  const aliases = new Map<string, string>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+      if (ts.isIdentifier(node.name)) {
+        const kind = aliasKind(node.initializer, tests);
+        if (kind !== undefined && counts.get(node.name.text) === 1)
+          aliases.set(node.name.text, kind);
+      } else if (
+        ts.isObjectBindingPattern(node.name) &&
+        isTestIdentifier(node.initializer, tests)
+      ) {
+        for (const element of node.name.elements) {
+          const key = element.propertyName ?? element.name;
+          const keyName =
+            ts.isIdentifier(key) || ts.isStringLiteral(key)
+              ? key.text
+              : undefined;
+          if (
+            keyName !== undefined &&
+            SKIP_NAMES.has(keyName) &&
+            ts.isIdentifier(element.name) &&
+            counts.get(element.name.text) === 1
+          )
+            aliases.set(element.name.text, SKIP_CALLEE);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return aliases;
+}
+
+function scopeOf(sourceFile: ts.SourceFile): TestScope {
+  const counts = declarationCounts(sourceFile);
+  const tests = testNames(sourceFile, counts);
+  return {
+    tests,
+    constants: objectConstants(sourceFile, counts),
+    aliases: testAliases(sourceFile, tests, counts),
+    initializers: initializersByName(sourceFile),
+  };
+}
 
 function isReporting(call: ts.CallExpression): boolean {
   let root: ts.Expression = call.expression;
@@ -99,60 +193,45 @@ function isReporting(call: ts.CallExpression): boolean {
   return ts.isIdentifier(root) && REPORTING_ROOTS.has(root.text);
 }
 
-function aliasKind(expression: ts.Expression): string | undefined {
-  const value = unwrapExpression(expression);
-  if (ts.isIdentifier(value))
-    return value.text === 'test'
-      ? TEST_CALLEE
-      : SKIP_NAMES.has(value.text)
-        ? SKIP_CALLEE
-        : undefined;
-  if (ts.isPropertyAccessExpression(value) && SKIP_NAMES.has(value.name.text))
-    return SKIP_CALLEE;
+function arrayArguments(
+  argument: ts.Expression,
+  scope: TestScope,
+): ts.ArrayLiteralExpression[] {
+  const value = unwrapOperand(argument);
+  if (ts.isArrayLiteralExpression(value)) return [value];
+  if (!ts.isIdentifier(value)) return [];
+  return (scope.initializers.get(value.text) ?? [])
+    .map((initializer) => unwrapOperand(initializer))
+    .filter((initializer) => ts.isArrayLiteralExpression(initializer));
+}
+
+function calleeKind(name: string, scope: TestScope): string | undefined {
+  const alias = scope.aliases.get(name);
+  if (alias !== undefined) return alias;
+  if (scope.tests.has(name)) return TEST_CALLEE;
+  if (name === TEST_CALLEE || SKIP_NAMES.has(name)) return SKIP_CALLEE;
   return undefined;
 }
 
-function testAliases(sourceFile: ts.SourceFile): ReadonlyMap<string, string> {
-  const aliases = new Map<string, string>();
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer !== undefined
-    ) {
-      const kind = aliasKind(node.initializer);
-      if (kind !== undefined) aliases.set(node.name.text, kind);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return aliases;
-}
-
-function isSkipped(
-  call: ts.CallExpression,
-  constants: ReadonlyMap<string, ts.ObjectLiteralExpression>,
-  aliases: ReadonlyMap<string, string>,
-): boolean {
-  const callee = call.expression;
+function isSkipped(call: ts.CallExpression, scope: TestScope): boolean {
+  const callee = operand(call.expression);
   if (ts.isPropertyAccessExpression(callee) && SKIP_NAMES.has(callee.name.text))
     return true;
   if (
     ts.isElementAccessExpression(callee) &&
-    ts.isStringLiteral(callee.argumentExpression) &&
-    SKIP_NAMES.has(callee.argumentExpression.text)
+    SKIP_NAMES.has(keyText(callee.argumentExpression) ?? '')
   )
     return true;
-  if (ts.isIdentifier(callee) && SKIP_NAMES.has(callee.text)) return true;
-  if (ts.isIdentifier(callee) && aliases.get(callee.text) === SKIP_CALLEE)
-    return true;
-  if (
-    ts.isIdentifier(callee) &&
-    (callee.text === 'test' || aliases.get(callee.text) === TEST_CALLEE) &&
-    call.arguments.length >= TEST_WITH_OPTIONS_ARGUMENTS
-  ) {
-    const options = call.arguments[1];
-    return options === undefined || !runsOptions(options, constants);
+  if (ts.isIdentifier(callee)) {
+    const kind = calleeKind(callee.text, scope);
+    if (kind === SKIP_CALLEE) return true;
+    if (
+      kind === TEST_CALLEE &&
+      call.arguments.length >= TEST_WITH_OPTIONS_ARGUMENTS
+    ) {
+      const options = call.arguments[1];
+      return options === undefined || !runsOptions(options, scope);
+    }
   }
   return call.arguments.some(
     (argument) =>
@@ -161,13 +240,10 @@ function isSkipped(
   );
 }
 
-function runsOptions(
-  options: ts.Expression,
-  constants: ReadonlyMap<string, ts.ObjectLiteralExpression>,
-): boolean {
-  const expression = unwrapExpression(options);
+function runsOptions(options: ts.Expression, scope: TestScope): boolean {
+  const expression = unwrapOperand(options);
   const object = ts.isIdentifier(expression)
-    ? constants.get(expression.text)
+    ? scope.constants.get(expression.text)
     : expression;
   if (object === undefined || !ts.isObjectLiteralExpression(object))
     return false;
@@ -196,6 +272,43 @@ function skipsOption(property: ts.ObjectLiteralElementLike): boolean {
   return !(
     value.kind === ts.SyntaxKind.FalseKeyword ||
     (ts.isIdentifier(value) && value.text === 'undefined')
+  );
+}
+
+export function runsCommand(
+  path: string,
+  content: string,
+  words: readonly string[],
+  extensions: ReadonlySet<string>,
+): boolean {
+  const sourceFile = ts.createSourceFile(
+    path,
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const scope = scopeOf(sourceFile);
+  const visit = (node: ts.Node): boolean => {
+    if (ts.isCallExpression(node) && isSkipped(node, scope)) return false;
+    if (
+      ts.isCallExpression(node) &&
+      !isReporting(node) &&
+      node.arguments.some((argument) =>
+        arrayArguments(argument, scope).some((array) =>
+          startsWithWords(array.elements, words, extensions),
+        ),
+      )
+    )
+      return true;
+    return ts.forEachChild(node, visit) === true;
+  };
+  return visit(sourceFile);
+}
+
+function isCalled(identifier: ts.Identifier): boolean {
+  return (
+    ts.isCallExpression(identifier.parent) &&
+    identifier.parent.expression === identifier
   );
 }
 
@@ -232,11 +345,7 @@ export function usesHelper(
   let used = false;
   const visit = (node: ts.Node): void => {
     if (used || ts.isImportDeclaration(node)) return;
-    if (
-      ts.isIdentifier(node) &&
-      imported.has(node.text) &&
-      !isMemberName(node)
-    ) {
+    if (ts.isIdentifier(node) && imported.has(node.text) && isCalled(node)) {
       used = true;
       return;
     }
@@ -244,11 +353,4 @@ export function usesHelper(
   };
   visit(sourceFile);
   return used;
-}
-
-function isMemberName(identifier: ts.Identifier): boolean {
-  return (
-    ts.isPropertyAccessExpression(identifier.parent) &&
-    identifier.parent.name === identifier
-  );
 }

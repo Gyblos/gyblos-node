@@ -1,5 +1,12 @@
 import ts from 'typescript';
 
+export const USE = {
+  COMPARISON: 'comparison',
+  LOOKUP: 'lookup',
+  ARGUMENT: 'argument',
+} as const;
+export type UseKind = (typeof USE)[keyof typeof USE];
+
 export const LOOKUP_METHODS: ReadonlySet<string> = new Set([
   'includes',
   'indexOf',
@@ -23,7 +30,7 @@ interface Holder {
 
 export type StringNode = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral;
 
-export function unwrapExpression(node: ts.Expression): ts.Expression {
+export function unwrapOperand(node: ts.Expression): ts.Expression {
   let current = node;
   while (
     ts.isParenthesizedExpression(current) ||
@@ -87,17 +94,28 @@ function bindingHolder(
   };
 }
 
-function assignedHolder(left: ts.Expression): Holder | undefined {
-  const target = unwrapExpression(left);
-  if (ts.isIdentifier(target)) return { name: target.text, topLevel: false };
-  if (ts.isPropertyAccessExpression(target))
-    return { name: target.name.text, topLevel: false };
-  if (ts.isElementAccessExpression(target)) {
-    const base = unwrapExpression(target.expression);
-    if (ts.isIdentifier(base))
-      return { name: `${base.text}[]`, topLevel: false };
+function targetName(node: ts.Expression): string | undefined {
+  const target = unwrapOperand(node);
+  if (ts.isIdentifier(target)) return target.text;
+  if (ts.isPropertyAccessExpression(target)) {
+    const base = targetName(target.expression);
+    return base === undefined
+      ? target.name.text
+      : `${base}.${target.name.text}`;
   }
   return undefined;
+}
+
+function assignedHolder(left: ts.Expression): Holder | undefined {
+  const target = unwrapOperand(left);
+  if (ts.isElementAccessExpression(target)) {
+    const base = targetName(target.expression);
+    return base === undefined
+      ? undefined
+      : { name: `${base}[]`, topLevel: false };
+  }
+  const name = targetName(target);
+  return name === undefined ? undefined : { name, topLevel: false };
 }
 
 function isDestructured(object: ts.ObjectLiteralExpression): boolean {

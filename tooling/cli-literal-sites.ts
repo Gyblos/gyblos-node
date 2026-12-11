@@ -1,4 +1,4 @@
-import { USE } from './cli-literal-scan';
+import { USE } from './cli-literal-holder';
 import type { CliLiteralSite } from './cli-literal-words';
 
 export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
@@ -145,5 +145,29 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
     count: 1,
     reason:
       'The subcommand of the GitHub CLI (gh gist list) that gist-tool runs, not a gyblos command.',
+  },
+  {
+    path: 'apps/node/src/cli-register.ts',
+    value: 'code',
+    holder: USE.LOOKUP,
+    count: 1,
+    reason:
+      'A field of the discovery result checked with the in operator, not a command.',
+  },
+  {
+    path: 'apps/node/src/cli-status.ts',
+    value: 'github',
+    holder: USE.LOOKUP,
+    count: 1,
+    reason:
+      'A field of the status listing checked with the in operator, not a command.',
+  },
+  {
+    path: 'apps/node/src/init-file.ts',
+    value: 'code',
+    holder: USE.LOOKUP,
+    count: 2,
+    reason:
+      'The error code field of an operating-system error, checked with the in operator; a field name, not a command.',
   },
 ];

@@ -15,7 +15,7 @@ void test('a command in a test whose options constant skips it does not cover th
   const gated = new Map<string, string>([
     [
       LAB,
-      "const OPTIONS = { skip: NATIVE.transportSkip, timeout: 1 };\nvoid test('renewal', OPTIONS, async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
+      "import test from 'node:test';\nconst OPTIONS = { skip: NATIVE.transportSkip, timeout: 1 };\nvoid test('renewal', OPTIONS, async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
     ],
   ]);
   const issues = cliE2eCoverageIssues(
@@ -31,7 +31,7 @@ void test('a command in a test whose options constant does not skip it covers th
   const ungated = new Map<string, string>([
     [
       LAB,
-      "const OPTIONS = { timeout: 1 };\nvoid test('renewal', OPTIONS, async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
+      "import test from 'node:test';\nconst OPTIONS = { timeout: 1 };\nvoid test('renewal', OPTIONS, async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
     ],
   ]);
   assert.deepEqual(
@@ -87,7 +87,7 @@ void test('a subcommand call does not cover the command group it extends, and a 
   const subcommand = new Map<string, string>([
     [
       LAB,
-      "void test('close', async () => {\n  await buyer.run(['buyer', 'channels', 'close', id]);\n});\n",
+      "import test from 'node:test';\nvoid test('close', async () => {\n  await buyer.run(['buyer', 'channels', 'close', id]);\n});\n",
     ],
   ]);
   const fromSubcommand = cliE2eCoverageIssues(
@@ -100,7 +100,7 @@ void test('a subcommand call does not cover the command group it extends, and a 
   const flagged = new Map<string, string>([
     [
       LAB,
-      "void test('list', async () => {\n  await buyer.run(['buyer', 'channels', '--json']);\n  await buyer.run(['buyer', 'channels', 'close', id]);\n});\n",
+      "import test from 'node:test';\nvoid test('list', async () => {\n  await buyer.run(['buyer', 'channels', '--json']);\n  await buyer.run(['buyer', 'channels', 'close', id]);\n});\n",
     ],
   ]);
   assert.deepEqual(

@@ -20,7 +20,7 @@ void test('a pending command with an ungated lab case must move to tests', () =>
   const files = new Map([
     [
       LAB,
-      "void test('seller start runs', async () => { await cli(['seller', 'start']); });\n",
+      "import test from 'node:test';\nvoid test('seller start runs', async () => { await cli(['seller', 'start']); });\n",
     ],
   ]);
   const issues = cliE2eCoverageIssues(COMMANDS, COVERAGE, files);
@@ -32,7 +32,7 @@ void test('a pending command whose only lab case is gated stays pending', () => 
   const files = new Map([
     [
       LAB,
-      "void test('seller start runs', { skip: NATIVE_CAPABILITY.transportSkip }, async () => { await cli(['seller', 'start']); });\n",
+      "import test from 'node:test';\nvoid test('seller start runs', { skip: NATIVE_CAPABILITY.transportSkip }, async () => { await cli(['seller', 'start']); });\n",
     ],
   ]);
   assert.deepEqual(cliE2eCoverageIssues(COMMANDS, COVERAGE, files), []);

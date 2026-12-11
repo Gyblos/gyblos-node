@@ -16,6 +16,7 @@ import { ENTRY_COMMANDS } from '@gyblos/node-app/entry';
 
 import { realDirectory } from './cli-directories';
 import { runsCommand, usesHelper } from './cli-e2e-calls';
+import { MIN_REASON_CHARACTERS } from './cli-reasons';
 
 export const CLI_COMMAND_TABLES = {
   entry: ENTRY_COMMANDS,
@@ -48,7 +49,6 @@ export interface CliE2eCoverage {
   readonly exceptions: Readonly<Record<string, CliE2eException>>;
 }
 
-const MIN_REASON_CHARACTERS = 20;
 const LAB_TEST_FILE = /^tests\/lab\/cli-e2e-[^/]+\.test\.ts$/;
 const SUPPORT_FILE = /^tests\/support\/cli-e2e-[^/]+\.ts$/;
 
@@ -57,9 +57,27 @@ interface SubcommandGroup {
   readonly bare: boolean;
 }
 
+const DERIVED_TABLES: ReadonlySet<string> = new Set([
+  'entry',
+  'cli',
+  'config',
+  'buyer',
+  'buyerChannels',
+  'seller',
+  'service',
+  'promo',
+  'verify',
+  'rpc',
+]);
+
 export function cliCommandPaths(
   tables: CliCommandTables = CLI_COMMAND_TABLES,
 ): string[] {
+  for (const key of Object.keys(tables))
+    if (!DERIVED_TABLES.has(key))
+      throw new Error(
+        `${key} is listed in the command tables but cliCommandPaths does not derive it; add it to the derivation before it can be checked`,
+      );
   const {
     entry,
     cli,

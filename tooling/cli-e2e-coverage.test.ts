@@ -136,7 +136,7 @@ void test('a command in a test whose options set skip to false covers the comman
   const ungated = new Map<string, string>([
     [
       LAB,
-      "void test('renewal', { skip: false }, async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
+      "import test from 'node:test';\nvoid test('renewal', { skip: false }, async () => {\n  await buyer.run(['buyer', 'chat']);\n});\n",
     ],
   ]);
   assert.deepEqual(

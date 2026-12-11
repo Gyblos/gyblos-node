@@ -1,15 +1,17 @@
 import ts from 'typescript';
 
-import { argvNames, argvSide, namedInitializers } from './cli-literal-argv';
+import { argvNames, argvSide, initializersByName } from './cli-literal-argv';
 import {
   heldBy,
   isStringNode,
   LOOKUP_METHODS,
-  unwrapExpression,
+  unwrapOperand,
+  USE,
   type StringNode,
+  type UseKind,
 } from './cli-literal-holder';
 
-export interface LiteralOwner {
+interface LiteralOwner {
   readonly name: string;
   readonly file: string;
 }
@@ -22,13 +24,6 @@ export interface LiteralHit {
   readonly message: string;
 }
 
-export const USE = {
-  COMPARISON: 'comparison',
-  LOOKUP: 'lookup',
-  ARGUMENT: 'argument',
-} as const;
-export type UseKind = (typeof USE)[keyof typeof USE];
-
 const INLINE_LIST = 'an inline list';
 const MATCH_METHODS: ReadonlySet<string> = new Set([
   'includes',
@@ -37,6 +32,13 @@ const MATCH_METHODS: ReadonlySet<string> = new Set([
   'has',
   'startsWith',
   'endsWith',
+]);
+const REGISTER_METHODS: ReadonlySet<string> = new Set(['set', 'add', 'delete']);
+const REFLECT_KEY_METHODS: ReadonlySet<string> = new Set([
+  'get',
+  'has',
+  'set',
+  'deleteProperty',
 ]);
 const EQUALITY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
@@ -51,7 +53,7 @@ interface ScanState {
   readonly words: ReadonlySet<string>;
   readonly owners: readonly LiteralOwner[];
   readonly tracked: ReadonlySet<string>;
-  readonly initializers: ReadonlyMap<string, ts.Expression>;
+  readonly initializers: ReadonlyMap<string, readonly ts.Expression[]>;
   readonly hits: LiteralHit[];
   readonly reported: Set<number>;
 }
@@ -86,7 +88,7 @@ function wordUse(
   operand: ts.Expression,
   kind: UseKind,
 ): void {
-  const literal = unwrapExpression(operand);
+  const literal = unwrapOperand(operand);
   if (isStringNode(literal) && state.words.has(literal.text))
     report(
       state,
@@ -102,7 +104,7 @@ function argvUse(
   operand: ts.Expression,
   kind: UseKind,
 ): void {
-  const literal = unwrapExpression(operand);
+  const literal = unwrapOperand(operand);
   if (isStringNode(literal))
     report(
       state,
@@ -116,7 +118,7 @@ function argvUse(
 function arrayElements(
   node: ts.Expression,
 ): readonly ts.Expression[] | undefined {
-  const expression = unwrapExpression(node);
+  const expression = unwrapOperand(node);
   const argument = ts.isNewExpression(expression)
     ? (expression.arguments ?? [])[0]
     : expression;
@@ -126,12 +128,13 @@ function arrayElements(
 }
 
 function lookupLiterals(state: ScanState, receiver: ts.Expression): void {
-  const inline = unwrapExpression(receiver);
+  const inline = unwrapOperand(receiver);
   const named = ts.isIdentifier(inline)
-    ? state.initializers.get(inline.text)
-    : undefined;
-  for (const element of arrayElements(named ?? inline) ?? [])
-    argvUse(state, element, USE.LOOKUP);
+    ? (state.initializers.get(inline.text) ?? [])
+    : [];
+  for (const expression of [inline, ...named])
+    for (const element of arrayElements(expression) ?? [])
+      argvUse(state, element, USE.LOOKUP);
 }
 
 function reportWords(
@@ -141,7 +144,7 @@ function reportWords(
   message: (word: string) => string,
 ): void {
   for (const element of elements) {
-    const literal = unwrapExpression(element);
+    const literal = unwrapOperand(element);
     if (isStringNode(literal) && state.words.has(literal.text))
       report(state, literal, literal.text, holder, message(literal.text));
   }
@@ -160,25 +163,51 @@ function argvArrayUse(
   );
 }
 
+function matchUses(
+  state: ScanState,
+  receiver: ts.Expression,
+  argument: ts.Expression,
+): void {
+  if (argvSide(receiver, state.tracked)) argvUse(state, argument, USE.LOOKUP);
+  const literal = unwrapOperand(receiver);
+  if (isStringNode(literal) && argvSide(argument, state.tracked))
+    argvUse(state, literal, USE.LOOKUP);
+}
+
+function methodUses(
+  state: ScanState,
+  callee: ts.PropertyAccessExpression,
+  first: ts.Expression | undefined,
+  second: ts.Expression | undefined,
+): void {
+  const method = callee.name.text;
+  if (LOOKUP_METHODS.has(method) && first !== undefined) {
+    wordUse(state, first, USE.LOOKUP);
+    if (argvSide(first, state.tracked))
+      lookupLiterals(state, callee.expression);
+  }
+  if (REGISTER_METHODS.has(method) && first !== undefined)
+    wordUse(state, first, USE.LOOKUP);
+  if (method === 'hasOwnProperty' && first !== undefined)
+    wordUse(state, first, USE.LOOKUP);
+  if (method === 'hasOwn' && second !== undefined)
+    wordUse(state, second, USE.LOOKUP);
+  if (
+    ts.isIdentifier(callee.expression) &&
+    callee.expression.text === 'Reflect' &&
+    REFLECT_KEY_METHODS.has(method) &&
+    second !== undefined
+  )
+    wordUse(state, second, USE.LOOKUP);
+  if (first !== undefined && MATCH_METHODS.has(method))
+    matchUses(state, callee.expression, first);
+}
+
 function callUses(state: ScanState, call: ts.CallExpression): void {
   const [first, second] = call.arguments;
   const callee = call.expression;
-  if (ts.isPropertyAccessExpression(callee)) {
-    const method = callee.name.text;
-    if (LOOKUP_METHODS.has(method) && first !== undefined) {
-      wordUse(state, first, USE.LOOKUP);
-      if (argvSide(first, state.tracked))
-        lookupLiterals(state, callee.expression);
-    }
-    if (method === 'hasOwn' && second !== undefined)
-      wordUse(state, second, USE.LOOKUP);
-    if (
-      first !== undefined &&
-      MATCH_METHODS.has(method) &&
-      argvSide(callee.expression, state.tracked)
-    )
-      argvUse(state, first, USE.COMPARISON);
-  }
+  if (ts.isPropertyAccessExpression(callee))
+    methodUses(state, callee, first, second);
   for (const argument of call.arguments)
     if (ts.isArrayLiteralExpression(argument)) argvArrayUse(state, argument);
 }
@@ -208,11 +237,11 @@ function inlineListUses(state: ScanState, node: ts.Node): void {
 }
 
 function listWords(state: ScanState, expression: ts.Expression): void {
-  const list = unwrapExpression(expression);
-  if (!ts.isArrayLiteralExpression(list)) return;
+  const elements = arrayElements(expression);
+  if (elements === undefined) return;
   reportWords(
     state,
-    list.elements,
+    elements,
     INLINE_LIST,
     (word) =>
       `'${word}' is a command or argument word listed inline and used in code; build it from the table that owns the word, or add a reviewed site`,
@@ -256,6 +285,11 @@ function visit(state: ScanState, node: ts.Node): void {
     switchUses(state, node);
   } else if (ts.isCallExpression(node)) {
     callUses(state, node);
+  } else if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.InKeyword
+  ) {
+    wordUse(state, node.left, USE.LOOKUP);
   } else if (ts.isElementAccessExpression(node)) {
     wordUse(state, node.argumentExpression, USE.LOOKUP);
   }
@@ -284,7 +318,7 @@ export function scanLiterals(
     words,
     owners,
     tracked: argvNames(sourceFile),
-    initializers: namedInitializers(sourceFile),
+    initializers: initializersByName(sourceFile),
     hits: [],
     reported: new Set(),
   };

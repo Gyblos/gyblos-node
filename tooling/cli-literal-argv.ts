@@ -1,6 +1,6 @@
 import ts from 'typescript';
 
-import { LOGICAL_OPERATORS, unwrapExpression } from './cli-literal-holder';
+import { LOGICAL_OPERATORS, unwrapOperand } from './cli-literal-holder';
 
 const ARGV_ROOTS: ReadonlySet<string> = new Set([
   'args',
@@ -17,9 +17,10 @@ const DERIVED_ARGV_METHODS: ReadonlySet<string> = new Set([
   'toLowerCase',
   'toUpperCase',
   'trim',
+  'map',
 ]);
 
-function bindingNames(name: ts.BindingName): string[] {
+export function bindingNames(name: ts.BindingName): string[] {
   if (ts.isIdentifier(name)) return [name.text];
   const names: string[] = [];
   const elements: readonly ts.ArrayBindingElement[] = name.elements;
@@ -32,7 +33,7 @@ export function argvSide(
   node: ts.Expression,
   tracked: ReadonlySet<string>,
 ): boolean {
-  const expression = unwrapExpression(node);
+  const expression = unwrapOperand(node);
   if (ts.isIdentifier(expression))
     return ARGV_ROOTS.has(expression.text) || tracked.has(expression.text);
   if (ts.isPropertyAccessExpression(expression))
@@ -122,20 +123,46 @@ export function argvNames(sourceFile: ts.SourceFile): Set<string> {
   return tracked;
 }
 
-export function namedInitializers(
+export function initializersByName(
   sourceFile: ts.SourceFile,
-): Map<string, ts.Expression> {
-  const found = new Map<string, ts.Expression>();
+): Map<string, ts.Expression[]> {
+  const found = new Map<string, ts.Expression[]>();
   const visit = (node: ts.Node): void => {
     if (
       ts.isVariableDeclaration(node) &&
       ts.isIdentifier(node.name) &&
-      node.initializer !== undefined &&
-      !found.has(node.name.text)
+      node.initializer !== undefined
     )
-      found.set(node.name.text, node.initializer);
+      found.set(node.name.text, [
+        ...(found.get(node.name.text) ?? []),
+        node.initializer,
+      ]);
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
   return found;
+}
+
+export function declarationCounts(
+  sourceFile: ts.SourceFile,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  const add = (name: string): void => {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) || ts.isParameter(node))
+      for (const name of bindingNames(node.name)) add(name);
+    if (
+      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
+      node.name !== undefined
+    )
+      add(node.name.text);
+    if (ts.isImportClause(node) && node.name !== undefined) add(node.name.text);
+    if (ts.isImportSpecifier(node) || ts.isNamespaceImport(node))
+      add(node.name.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return counts;
 }

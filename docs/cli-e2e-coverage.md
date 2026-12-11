@@ -32,11 +32,11 @@ compares, looks up or holds it outside the table that owns it. See
 The check does not keep its own list. It derives the commands from the tables
 the CLI dispatches on:
 
-| Table                                                                                                                                                                                          | Commands it contributes                                                                                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENTRY_COMMANDS` (`apps/node/src/entry.ts`)                                                                                                                                                    | `setup`, `tokenizer`, `--version`, `service-run`, `seller start` and the `seller` and `buyer` groups                                          |
-| `CLI_COMMANDS`, `CONFIG_COMMANDS`, `SELLER_COMMANDS`, `SERVICE_COMMANDS`, `SELLER_PROMO_COMMANDS`, `VERIFY_COMMANDS`, `RPC_COMMANDS`, `BUYER_CHANNELS_COMMANDS` (`apps/node/src/constants.ts`) | `logs`, `doctor`, `config validate`, the seller subcommands, `seller rpc` with `set` and `reset`, `buyer channels` and `buyer channels close` |
-| `BUYER_COMMANDS` (`packages/buyer/src/constants.ts`)                                                                                                                                           | every `buyer` command, `buyer start` included                                                                                                 |
+| Table                                                                                                                                                                                          | Commands it contributes                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENTRY_COMMANDS` (`apps/node/src/entry.ts`)                                                                                                                                                    | `setup`, `tokenizer`, `--version`, `service-run`, `seller start` and the `seller` and `buyer` groups, whose subcommands come from the tables below |
+| `CLI_COMMANDS`, `CONFIG_COMMANDS`, `SELLER_COMMANDS`, `SERVICE_COMMANDS`, `SELLER_PROMO_COMMANDS`, `VERIFY_COMMANDS`, `RPC_COMMANDS`, `BUYER_CHANNELS_COMMANDS` (`apps/node/src/constants.ts`) | `logs`, `doctor`, `config validate`, the seller subcommands, `seller rpc` with `set` and `reset`, `buyer channels` and `buyer channels close`      |
+| `BUYER_COMMANDS` (`packages/buyer/src/constants.ts`)                                                                                                                                           | every `buyer` command, `buyer start` included                                                                                                      |
 
 The function is `cliCommandPaths` in
 [tooling/cli-e2e-coverage.ts](../tooling/cli-e2e-coverage.ts). The tables are
@@ -63,37 +63,42 @@ The check reads every regular `.ts` file directly in `apps/node/src`, except
 reports a string literal in these cases:
 
 - **Command word, anywhere.** A command word or argument value is an operand of
-  `===`, `!==`, `==` or `!=`, a `case` clause, the first argument of `includes`,
-  `indexOf`, `lastIndexOf`, `has` or `get`, the key of `Object.hasOwn`, or the
-  key of an element access such as `table['status']`. It is also held outside
-  its owner: the initializer of a variable, a parameter, a destructuring or
-  parameter default, the right side of an assignment (an identifier, a property
-  or an element of an identifier), a branch of `?:`, `||`, `&&` or `??`, a
-  property or element of one of these, the array given to `new`, or an inline
-  set or array used directly for a lookup. It is also reported when it is listed
-  inline and iterated with `for...of`, or used as the receiver of a method that
-  is not a lookup, and when it is any word of an argument array passed to a
-  call, such as `run('gyblos', ['--quiet', 'seller'])`.
+  `===`, `!==`, `==` or `!=`, a `case` clause, the key of an element access such
+  as `table['status']`, the left side of `in`, or the first argument of
+  `includes`, `indexOf`, `lastIndexOf`, `has`, `get`, `set`, `add`, `delete` or
+  `hasOwnProperty`. It is also the second argument of `Object.hasOwn`, or of
+  `Reflect.get`, `Reflect.has`, `Reflect.set` or `Reflect.deleteProperty`. It is
+  also held outside its owner: the initializer of a variable, a parameter, a
+  destructuring or parameter default, the right side of an assignment (an
+  identifier, a property or an element of one of them), a branch of `?:`, `||`,
+  `&&` or `??`, a property or element of one of these, the array given to `new`,
+  or an inline set or array used directly for a lookup. It is also reported when
+  it is listed inline and iterated with `for...of`, or used as the receiver of a
+  method that is not a lookup, and when it is any word of an argument array
+  passed to a call, such as `run('gyblos', ['--quiet', 'seller'])`.
 - **Matched against an argument.** Any string literal, word or not, that is
   compared with, looked up in or matched against a command-line argument. An
   argument is a value rooted at `args`, `argv`, `rest` or `positionals`, or at a
-  property named `argv` (such as `process.argv`). It reaches an argument through
-  element access, a conditional, `??`, `||` or `&&`, a spread into an array
-  literal, or a call of `slice`, `at`, `shift`, `pop`, `filter`, `trim`,
-  `toLowerCase` or `toUpperCase`. An identifier initialized or destructured from
-  one of these, a `for...of` loop variable over one, and a callback parameter of
-  a call on one are arguments too. This is checked to a fixed point within the
-  file. Matching methods are `includes`, `indexOf`, `lastIndexOf`, `has`,
-  `startsWith` and `endsWith`. A list that is initialized in the same file as an
-  array literal or `new Set([...])` and then looked up with an argument
-  (`KNOWN.includes(args[0])`) is followed.
+  property with one of these names (such as `process.argv` or `cfg.args`). It
+  reaches an argument through element access, a conditional, `??`, `||` or `&&`,
+  a spread into an array literal, or a call of `slice`, `at`, `shift`, `pop`,
+  `filter`, `map`, `trim`, `toLowerCase` or `toUpperCase`. An identifier
+  initialized or destructured from one of these, a `for...of` loop variable over
+  one, and a callback parameter of a call on one are arguments too. This is
+  checked to a fixed point within the file. Matching methods are `includes`,
+  `indexOf`, `lastIndexOf`, `has`, `startsWith` and `endsWith`; the literal they
+  match is a lookup, and so is a string literal that is the receiver of one of
+  them. A list initialized in the same file as an array literal or
+  `new Set([...])` under any declaration of its name, and then looked up with an
+  argument (`KNOWN.includes(args[0])`), is followed.
 - **Unparseable file.** A file that does not parse fails the check.
 
 Each hit carries a holder that names how the literal is used: `comparison`,
 `lookup` or `argument` for an occurrence of those kinds, `an inline lookup` and
 `an inline list` for an inline list, or the name of the declaration that holds
-it (`LOG_ROLES`, `SERVICE`, `routes[]` for an element of `routes`, or the key
-`cmd` of a destructured object literal).
+it: `LOG_ROLES`, `SERVICE`, `routes[]` for an element of `routes`,
+`state.routes[]` for an element of a property, or the key of the object-literal
+property that holds it, such as `cmd` in `{ cmd: 'seller' }`.
 
 An owner declaration is exempt only when it is a top-level `export const` of its
 own file, listed in `CLI_WORD_OWNERS`: for example `SELLER_COMMANDS` in
@@ -114,8 +119,8 @@ For each derived command:
 
 - it has exactly one entry: a covering test file or an exception;
 - a covering file is a `tests/lab/cli-e2e-*.test.ts` file, or a
-  `tests/support/cli-e2e-*.ts` helper that a CLI end-to-end lab test imports;
-  the file exists;
+  `tests/support/cli-e2e-*.ts` helper that a CLI end-to-end lab test imports and
+  calls; the file exists;
 - the file has a call, not rooted at `console`, `assert` or `expect`, whose
   argument array starts with the command's words, such as
   `buyer.run(['buyer', 'channels', 'close', prefix])`. A call that continues
@@ -123,15 +128,20 @@ For each derived command:
   `buyer channels close` does not cover `buyer channels`, but
   `['buyer', 'channels', '--json']` does. When the word after the command's
   words is not a literal, the call counts only for a command that has no
-  subcommands;
-- a call inside a test is skipped, and does not count, when its options object
-  has a `skip` or `todo` other than `false` or `undefined`, or when the test is
-  registered through `test.skip(...)`, `test.todo(...)`, a `skip` or `todo`
-  identifier, a string key such as `test['skip']`, or an alias initialized from
-  one of them (`const it = test.skip`). A test's options are followed only when
-  they are an inline object or a top-level `const` of the same file, with no
-  spread and no computed key. A call inside an `assert` still counts. A word
-  mentioned in a constant does not count;
+  subcommands. An argument array held in a variable of the same file counts as
+  the array it holds;
+- a call is skipped, and does not count, when it is `test.skip(...)` or
+  `test.todo(...)`, a call of an identifier named `skip` or `todo`, a call
+  through a string or template key (`test['skip']`), a comma expression, or an
+  alias or destructuring of one of these (`const it = test.skip`,
+  `const { skip } = test`); when an object-literal argument sets `skip` or
+  `todo` to anything other than `false` or `undefined`; when it is a `test` call
+  whose options cannot be read (an imported or spread object, a computed key, or
+  options declared more than once in the file); or when it is a `test` call and
+  `test` is not imported from `node:test` and declared once in the file. Options
+  are read only from an inline object or a top-level `const` of the same file. A
+  call rooted at `console`, `assert` or `expect` does not count, but a call
+  nested in its arguments does;
 - a `pending` or out-of-harness command with an ungated case in a
   `tests/lab/cli-e2e-*.test.ts` file fails: the case runs the command, so the
   command moves to `tests` and its exception is removed;
@@ -203,9 +213,9 @@ wallets. They need no funded wallet, devnet or deployment.
   `if (false)`, a helper that is never invoked, or code after a `return`. A call
   that only parses argv, such as `parseCommand(['seller', 'start'])`, counts as
   running the command. The lab run is the proof that a case runs.
-- A helper counts when a CLI end-to-end lab test imports it, even when every
-  test that calls it is gated. A command that only such a helper runs must be
-  listed as pending by hand, as `setup` and `buyer init` are.
+- A helper counts when a CLI end-to-end lab test imports and calls it, even when
+  every test that calls it is gated. A command that only such a helper runs must
+  be listed as pending by hand, as `setup` and `buyer init` are.
 - Argument values that reach a comparison through another route are not
   followed: through a function parameter
   (`function pick(value) { return value === 'promote' }`), a property of an
@@ -229,12 +239,12 @@ wallets. They need no funded wallet, devnet or deployment.
 - Exception reasons are not verified against the files. The pending ratchet
   catches only an ungated covering case; it does not check that the case named
   in a reason exists.
-- Flags are not checked as command words. `--help` and `-h` are compared or held
-  as literals in `apps/node/src/cli.ts` and `apps/node/src/cli-rpc.ts`, and
-  reviewed there. The root CLI cannot import the buyer help flags from
-  `packages/buyer` (only the buyer executables may), so this duplicate predates
-  the check. Removing it needs a shared home for the help flags; that is a
-  follow-up.
+- Flags are not command words, and the check does not derive them. `--help` and
+  `-h` are in no table; they are compared or held as literals in
+  `apps/node/src/cli.ts` and `apps/node/src/cli-rpc.ts`, and reviewed there. The
+  root CLI cannot import the buyer help flags from `packages/buyer` (only the
+  buyer executables may), so this duplicate predates the check. Removing it
+  needs a shared home for the help flags; that is a follow-up.
 - `runsCommand` counts any call in a covering file whose argument array starts
   with the command's words, not only calls that run the CLI. A reviewer checks
   that the call runs the CLI.
@@ -243,5 +253,27 @@ wallets. They need no funded wallet, devnet or deployment.
   convention, not checked at runtime.
 - `CLI_LITERAL_SITES`, `CLI_WORD_OWNERS` and the exceptions are reviewed in the
   pull request that changes them; the check does not know who approved them.
+- A case's options that come from another file (for example a shared
+  `NATIVE_TEST_OPTIONS`) are not read by the pending ratchet, so a case that
+  became ungated through such an object is not flagged; the pending entry is
+  then moved by hand. For coverage, options that cannot be read count as
+  skipped.
+- The pending ratchet does not follow support helpers: an ungated lab case that
+  calls a helper which runs a pending command is not flagged.
+- A word passed as a plain call argument is not reported, such as
+  `register('seller', run)` or `commands.push({ name: 'seller' })`. Neither is a
+  word key of an object literal indexed by an argument
+  (`{ seller: run }[args[0]]`), a regular expression tested against an argument
+  (`/^seller$/.test(args[0])`), or a method looked up by element access
+  (`args['includes']('seller')`).
+- A call in a test body counts even when a condition before it returns early
+  (`if (gate) return;`).
+- Chat slash commands (`CHAT_COMMANDS` in `packages/buyer`, such as `/settle`)
+  run inside `buyer chat`, which is pending; they are not derived as commands.
+- A reviewed site records a count per file, value and holder, not a line, so
+  moving an occurrence within the file keeps the site valid.
+- Argument names are tracked per file, not per scope: a name reused in another
+  function can be read as an argument. Such a false positive is resolved with a
+  reviewed site.
 - The usage text in `apps/node/src/cli.ts` is written by hand and is not checked
   against the tables.

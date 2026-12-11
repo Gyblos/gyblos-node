@@ -5,6 +5,7 @@ import ts from 'typescript';
 
 import { realDirectory } from './cli-directories';
 import { parseIssue, scanLiterals, type LiteralHit } from './cli-literal-scan';
+import { MIN_REASON_CHARACTERS } from './cli-reasons';
 
 export interface CliTableOwner {
   readonly name: string;
@@ -24,7 +25,6 @@ export interface CliLiteralSite {
   readonly reason: string;
 }
 
-const MIN_REASON_CHARACTERS = 20;
 const SOURCE_DIRECTORY = 'apps/node/src';
 const CODE_EXTENSION = /\.(?:[cm]?[jt]sx?)$/i;
 
@@ -33,8 +33,9 @@ function reviewKey(path: string, value: string, holder: string): string {
 }
 
 function nestedValues(value: unknown): unknown[] {
-  if (typeof value !== 'object' || value === null || Array.isArray(value))
-    return [value];
+  if (Array.isArray(value))
+    return value.flatMap((item: unknown) => nestedValues(item));
+  if (typeof value !== 'object' || value === null) return [value];
   return Object.values(value).flatMap((item: unknown) => nestedValues(item));
 }
 
@@ -170,6 +171,10 @@ export async function cliSourceFiles(
         `${path} has a code extension other than .ts; TypeScript is the only source language`,
       );
   }
+  if (files.size === 0)
+    throw new Error(
+      `${SOURCE_DIRECTORY} holds no TypeScript source file; the CLI literal check would pass with nothing to scan`,
+    );
   return files;
 }
 
