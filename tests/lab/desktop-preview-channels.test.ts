@@ -11,6 +11,7 @@ import { buildPreview } from '../../lab/tools/desktop-preview/build';
 import {
   PREVIEW_EXHAUSTED,
   PREVIEW_POOL,
+  PREVIEW_REPORT_BUG,
 } from '../../lab/tools/desktop-preview/constants';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
 import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
@@ -190,4 +191,32 @@ void test('Settings limits how many channels are open at once', async () => {
   );
   assert.match(html, /Most channels open at once/);
   assert.match(html, /id="max-channels"[^>]*value="8"/);
+});
+
+const REPORT_PROBE = `export async function checkReportBug(label) {
+  const opened = [];
+  window.open = (url) => { opened.push(String(url)); return null; };
+  for (let i = 0; i < 100 && !document.querySelector('[aria-label="' + label + '"]'); i++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  document.querySelector('[aria-label="' + label + '"]').click();
+  document.documentElement.dataset.probePassed = encodeURIComponent(opened.join(' '));
+}`;
+
+void test('the status bar reports a bug on GitHub with the bug form and the app version', async () => {
+  const result = await probePreview({
+    root,
+    dist,
+    source: REPORT_PROBE,
+    invoke: `checkReportBug(${JSON.stringify(PREVIEW_REPORT_BUG.LABEL)})`,
+    params: { screen: 'payments' },
+    width: DESKTOP.MIN_WIDTH,
+  });
+  assert.equal(result.error, undefined);
+  const url = new URL(decodeURIComponent(result.passed ?? ''));
+  assert.equal(url.origin + url.pathname, PREVIEW_REPORT_BUG.URL);
+  assert.equal(url.searchParams.get('template'), PREVIEW_REPORT_BUG.TEMPLATE);
+  assert.match(
+    url.searchParams.get(PREVIEW_REPORT_BUG.VERSION_FIELD) ?? '',
+    /^Gyblos desktop \d+\.\d+\.\d+/,
+  );
 });

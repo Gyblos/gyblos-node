@@ -105,6 +105,12 @@ export const PREVIEW_CHANNELS = {
   DEPOSIT: 'deposit',
 } as const;
 
+export const PREVIEW_REPORT_BUG = {
+  URL: 'https://github.com/Gyblos/gyblos-node/issues/new',
+  TEMPLATE: 'bug_report.yml',
+  VERSION_FIELD: 'revision',
+  LABEL: 'Report a bug on GitHub',
+} as const;
 export const PREVIEW_POOL = {
   QUERY: 'pool',
   EMPTY: 'empty',

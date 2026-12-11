@@ -50,7 +50,7 @@ This table governs the mockup. The preview and desktop share the shipped `Notice
 `statusTone`, `FilterChips`, `Delta`, `Savings`, `SegmentedBar`, `StatGrid`,
 `Panel`, `TableRow`, `AmountEditor`, `CompactAmount`, `PreviewAnswerSkeleton`,
 `Switch`, `PreviewFundsDialog`, `PreviewStatusBar`,
-`PreviewUpdateButton`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
+`PreviewUpdateButton`, `PreviewReportBug`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
 `PreviewEmptyLine`, `PreviewSectionIcon`, `Kbd`, `PreviewToaster` / `showPreviewToast`,
 `PreviewConversationPanel`, `PreviewConversationMenu`, `PreviewChatDetails`,
 `PreviewAgentLogos`, `PreviewShortWalletTurn`, `PreviewExhaustedTurn`, `PreviewContinuedNote`, `PreviewChannelDialog`, `PreviewChoiceCards` / `PREVIEW_EXHAUSTED_OPTIONS`, `PreviewChannelTag` / `previewChannelEnds`, `BillingChannels`, `PreviewFailedTurn`, `previewUsdcDigits`, `previewIcon`, `PreviewCopyButton`, `PreviewUpdateControl`, `PreviewProgress`, `PreviewApplicationsPrompt`
@@ -94,7 +94,7 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 | Dialog                             | `Modal` with `size` `sm` / `md` / `lg` and `origin` `center` / `top` / `bottom` / `left` / `right`, inside `MotionPresence`                                                                                                                                      | custom overlays, fixed widths or per-dialog animations                                     |
 | Grouped block, settings card       | `Panel`, `Section`, settings rows                                                                                                                                                                                                                                | new card classes                                                                           |
 | Page and side panel layout         | `WorkspaceLayout`, `PageBody`                                                                                                                                                                                                                                    | a second page gutter                                                                       |
-| App status, version, new version   | `PreviewStatusBar` (status trigger, version, `PreviewUpdateButton` when the host reports a newer one; read it with `usePreviewNewerVersion`)                                                                                                                     | status rows in the sidebar, a toolbar update banner                                        |
+| App status, version, new version   | `PreviewStatusBar` (status trigger, version, `PreviewUpdateButton` when the host reports a newer one; read it with `usePreviewNewerVersion`; `PreviewReportBug`, a GitHub icon before the version that opens the bug report form with the version filled in)     | status rows in the sidebar, a toolbar update banner                                        |
 | Copy action with confirmation      | `PreviewCopyButton` (`./PreviewKit`): hover, focus ring and a visible "Copied" for `PREVIEW.copyFeedbackMs` (2 s); `CopyField`, `CopyButton` and the wallet address row use it                                                                                   | sr-only status text, or a copy action with no visible result                               |
 | App update check                   | `PreviewUpdateControl` in `PreviewStatusBar`: "Update to <version>" only when a newer version exists (no idle check icon); it opens the progress dialog and starts the download, then "Downloading N%", "Update ready" or "Update failed"                        |
 | Update download progress           | `PreviewProgress` (`<progress>` with an accessible label) in the update dialog while the download runs                                                                                                                                                           | a spinner without a percentage                                                             |
@@ -112,7 +112,7 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
   the values for assistive technology).
 - Status bar (`PreviewStatusBar`): system status on the left; on the right the
   available wallet balance (opens Billing), one Refresh for balances and status,
-  then the version.
+  Report a bug on GitHub, then the version.
 - `FilterChips`: single-choice filter with optional counts; one Tab stop, arrow keys move.
   `segmented` draws one bordered track, like the explorer range control, for time
   ranges such as 24h / 7d / 30d / All.
