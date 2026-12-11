@@ -27,7 +27,10 @@ export interface AgentSetupFiles {
 }
 export class AgentKeyError extends Error {
   constructor(
-    readonly reason: Exclude<keyof typeof USDC_AGENT_ERRORS, 'FILE'>,
+    readonly reason: Exclude<
+      keyof typeof USDC_AGENT_ERRORS,
+      'FILE' | 'KEY_UNSAVED'
+    >,
   ) {
     super(reason);
     this.name = 'AgentKeyError';
@@ -53,7 +56,7 @@ export async function connectAgent(
   endpoint: AgentEndpoint,
   key: { id: string; secret: string },
   files: AgentSetupFiles,
-): Promise<AgentSetupPreview> {
+): Promise<{ preview: AgentSetupPreview; complete: boolean }> {
   const paths = desktopAgentPaths(files.profile);
   const keyPath = paths.key(tool, key.id);
   if (
@@ -105,9 +108,9 @@ export async function connectAgent(
     if (!written.existed) await rm(keyPath, { force: true });
     throw error;
   }
-  await removeAgentKeys(
+  const complete = await removeAgentKeys(
     files.profile,
     (file) => file.tool === tool && file.path !== keyPath,
-  ).catch(() => undefined);
-  return preview;
+  ).catch(() => false);
+  return { preview, complete };
 }
