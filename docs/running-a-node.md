@@ -874,12 +874,13 @@ the machine's own Ollama as in [Without Docker](#without-docker).
 `npm install -g gyblos@VERSION` and restarts the service on the new code (a
 service from an nvm-managed Node follows that Node version). On Windows it says
 to uninstall the service, run `npm install -g gyblos@latest` and install the
-service again, because Windows locks the running seller. A service that still
-starts the seller through the removed `gyblos start` command or the retired
-pre-`bin.ts` checkout entry is flagged by `gyblos seller status`, and
-`gyblos seller service restart` refuses it, or a definition it cannot read, with
-`SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
-`--memory` and `--cpu`). A checkout service left on the retired entry cannot
+service again, because Windows locks the running seller. On Linux and macOS, a
+service that still starts the seller through the removed `gyblos start` command
+or the retired pre-`bin.ts` checkout entry is flagged by `gyblos seller status`,
+and `gyblos seller service restart` refuses it, or a definition it cannot read,
+with `SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
+`--memory` and `--cpu`). An npm update names the same reinstall path instead of
+restarting such a service. A checkout service left on the retired entry cannot
 start from the missing file: launchd keeps retrying it and systemd stops
 restarting it after its start limit. `npx gyblos` runs commands, but the service
 refuses to run from a temporary cache (npx, pnpm dlx, bunx).
