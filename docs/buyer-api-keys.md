@@ -119,7 +119,9 @@ and writes a copy for each tool you connect, pointing that tool at it:
   this version connects again after a restart from its own key file. A key with
   no key file, such as a key created by an earlier version that was never
   connected, is refused until you create a new key. If the key file cannot be
-  saved when the key is created, the app keeps a notice until the file is saved.
+  saved when the key is created, the app shows a notice until the file is saved.
+  The notice stays only while the app is open with that buyer selected; a
+  restart or a switch of buyer clears it even if the file is still unsaved.
   Status refreshes do not retry the save. Creating, revoking or connecting the
   key saves it again while the app stays open. A restart before that may leave
   the key without a file, so Gyblos may be unable to connect it. Connecting a
