@@ -1070,9 +1070,9 @@ No existing offer, free/paid execution or golden vector is modified by this port
 [Session composition and limitations](../../docs/payment-sessions.md).
 
 Exact fee collection is not part of this active port.
-[ADR 0009](../../docs/adr/0009-exact-protocol-fee.md) records the migration
-semantics; implementing them requires a new explicitly versioned payment
-session, vectors and journal migration. Existing signed terms, vouchers,
+[ADR 0009](../../docs/adr/0009-exact-protocol-fee.md) proposes migration
+semantics; implementing them requires approval plus a new explicitly versioned
+payment session, vectors and journal migration. Existing signed terms, vouchers,
 receipts and channel distributions must never be reinterpreted under that
 future rule.
 

@@ -634,7 +634,7 @@
   "packages/config/src/hosts.ts": 2,
   "packages/config/src/index.ts": 1,
   "packages/config/src/limits.ts": 13,
-  "packages/config/src/network.ts": 5,
+  "packages/config/src/network.ts": 8,
   "packages/config/src/paths.ts": 1,
   "packages/config/src/payment-fees.ts": 2,
   "packages/config/src/transport.ts": 10,

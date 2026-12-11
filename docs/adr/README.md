@@ -14,4 +14,4 @@ documentation and code.
 | [0006](0006-windows-service-supervision.md)       | Supervise the Windows seller service in a per-home child process.              |
 | [0007](0007-startup-refusal-exit.md)              | Exit startup refusals as failures for supervision.                             |
 | [0008](0008-desktop-in-app-updates.md)            | The desktop app downloads a verified release, then installs it on Restart app. |
-| [0009](0009-exact-protocol-fee.md)                | Exact fee collection needs quantized 26-atom charges and a splitter migration. |
+| [0009](0009-exact-protocol-fee.md)                | Proposed exact-fee migration with quantized 26-atom charges and a splitter.    |

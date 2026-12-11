@@ -29,12 +29,15 @@ Behavior and recovery steps are in [payments.md](payments.md) and
 For seller fees and channel closure, see
 [Payment sessions](payment-sessions.md).
 
+**Protocol fee**
+
+- Active payment channels make the Gyblos fee approximate: the fixed integer
+  split cannot represent exact seller-net 4% collection, and flooring can leave
+  at most one atom of rounding dust in the payment program's own treasury. The
+  proposed migration is in [ADR 0009](adr/0009-exact-protocol-fee.md).
+
 **Uncertain outcomes**
 
-- Active payment channels make the Gyblos fee approximate: the integer split
-  cannot represent exact seller-net 4% collection, and rounding dust goes to the
-  payment program's own treasury. The migration decision is in
-  [ADR 0009](adr/0009-exact-protocol-fee.md).
 - A timeout, a 503 or a missing history entry doesn't prove that no payment
   happened. Uncertain payments block new ones until reconciled. There is no
   automatic retry or provider switch after settlement was attempted.

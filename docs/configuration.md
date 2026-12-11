@@ -456,8 +456,9 @@ variable or the relay token's variable stops it with
 A paid offer is sold on `node.network` over reusable x402 batch-settlement
 channels. Buyers pay the seller's price plus the protocol fee (`PROTOCOL_FEE` in
 `@gyblos/config`, 4%), rounded up. Collection is approximate in the active
-split; the exact-fee migration is in [ADR 0009](adr/0009-exact-protocol-fee.md).
-Startup accepts a paid offer only when:
+split; the proposed exact-fee migration is in
+[ADR 0009](adr/0009-exact-protocol-fee.md). Startup accepts a paid offer only
+when:
 
 - Its engine meters it: recounted with the model's pinned public tokenizer (only
   the catalog's Qwen3 hybrid models have one), or the provider's declared usage,
