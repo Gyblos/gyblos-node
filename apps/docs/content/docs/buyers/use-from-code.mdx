@@ -111,8 +111,9 @@ this version whose key file was saved. A key created by an earlier version conne
 for a tool you connected it to still exists; connecting another key to that tool replaces that file, so then
 create a new key. If the app can't save the key file when you create a key, it
 shows a notice until the file is saved, kept only while the app stays open with that buyer selected. Keep the app open and connect that key to a tool: connecting saves its key file again,
-and the connection also keeps the key working after a restart. If you restart or switch buyers before that, the notice disappears and Gyblos may be unable
-to connect the key, so create a new key.
+and the connection also keeps the key working after a restart. If you restart, switch networks, or switch to a buyer that uses another USDC token before that, the notice
+disappears and the unsaved key is discarded. Gyblos cannot connect it then, so create a new key. Any other switch
+of buyer only hides the notice.
 
 OpenCode's automatic conversation titles are disabled in the generated configuration; otherwise every new
 session would make an extra charged request. Claude Code's settings use the smallest served context size so

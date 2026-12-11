@@ -35,7 +35,7 @@ A development build from a source checkout uploads no receipts or observations u
   it only when you choose **Copy**.
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
   that requires one. Neither is uploaded to Gyblos. When you create a Gyblos API key, the desktop app saves
-  it in a private key file in its data folder that only your account can read (on Windows, SYSTEM and Administrators can open it too). If the save fails, the app shows a notice until the file is saved; a restart clears the notice, and a switch of buyer hides it even while the file is unsaved. Each connected coding
+  it in a private key file in its data folder that only your account can read (on Windows, SYSTEM and Administrators can open it too). If the save fails, the app shows a notice until the file is saved; a restart, a switch to another network, or a switch to a buyer that uses another USDC token clears the notice and discards the unsaved key; any other switch of buyer only hides it. Each connected coding
   tool gets its own copy; the tool's settings point to that copy and never contain the key, and revoking the
   key deletes the files. The buyer stores a digest of each Gyblos API key and its last four characters for
   display, never the full key.

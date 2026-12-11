@@ -121,8 +121,9 @@ and writes a copy for each tool you connect, pointing that tool at it:
   connected, is refused until you create a new key. If the key file cannot be
   saved when the key is created, the app shows a notice until the file is saved.
   The notice stays only while the app is open with that buyer selected; a
-  restart clears it, and a switch of buyer hides it, even if the file is still
-  unsaved. Status refreshes do not retry the save. Creating, revoking or
+  restart, a switch to another network, or a switch to a buyer that uses another
+  USDC token clears it and discards the unsaved key; any other switch of buyer
+  only hides it. Status refreshes do not retry the save. Creating, revoking or
   connecting the key saves it again while the app stays open. A restart before
   that may leave the key without a file, so Gyblos may be unable to connect it.
   Connecting a tool also writes that tool's own file, which works after a
