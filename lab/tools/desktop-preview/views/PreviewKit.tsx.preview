@@ -42,10 +42,10 @@ export type { Tone } from './status-tone';
 export { comparableMedian, feeLabel, similarFreeModel } from './market';
 export { CODE_LANGUAGE } from './code-highlight';
 
-export function Tag({ tone = TONE.NEUTRAL, dot = false, pill = false, children }: { tone?: Tone; dot?: boolean; pill?: boolean; children: ReactNode }) {
+export function Tag({ tone = TONE.NEUTRAL, dot = false, busy = false, pill = false, children }: { tone?: Tone; dot?: boolean; busy?: boolean; pill?: boolean; children: ReactNode }) {
   return (
     <span className="pk-tag" data-tone={tone} data-pill={pill || undefined}>
-      {dot && <span className="pk-dot" aria-hidden="true" />}
+      {busy ? <span className="turn-dots" aria-hidden="true"><i /><i /><i /></span> : dot && <span className="pk-dot" aria-hidden="true" />}
       {children}
     </span>
   );
@@ -858,6 +858,7 @@ export function previewChannelEnds({ endsInMinutes: minutes, state }: PreviewCha
   if (state === PREVIEW_CHANNEL_STATE.CLOSED) return minutes < 0 ? 'Closed ' + span(-minutes) + ' ago' : 'Closed just now';
   return minutes > 0 ? 'in ' + span(minutes) : 'Ended ' + span(-minutes) + ' ago';
 }
+const PREVIEW_BUSY_CHANNEL_STATES = new Set<PreviewChannelState>([PREVIEW_CHANNEL_STATE.OPENING, PREVIEW_CHANNEL_STATE.RETURNING, PREVIEW_CHANNEL_STATE.UNCERTAIN, PREVIEW_CHANNEL_STATE.CLOSING, PREVIEW_CHANNEL_STATE.NO_ANSWER]);
 export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
   const returns = previewUsdcDigits(channel.depositAtomic - channel.usedAtomic) + ' USDC';
   const tag = {
@@ -872,7 +873,7 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
     [PREVIEW_CHANNEL_STATE.CLOSING]: { tone: TONE.INFO, text: 'Closing…' },
     [PREVIEW_CHANNEL_STATE.NO_ANSWER]: { tone: TONE.INFO, text: 'No answer · ' + returns + ' back in about ' + PREVIEW_CLAIM_MINUTES + ' min' },
   }[channel.state];
-  return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED}>{tag.text}</Tag>;
+  return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED} busy={PREVIEW_BUSY_CHANNEL_STATES.has(channel.state)}>{tag.text}</Tag>;
 }
 function PreviewStatusBalance() {
   const held = Number(previewHeldAtomic(usePreviewChannels()));
