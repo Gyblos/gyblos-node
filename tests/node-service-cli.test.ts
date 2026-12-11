@@ -283,11 +283,7 @@ void test('uninstalling a legacy unit and installing again moves the service to 
     const removed = await service(run, ['uninstall'], system);
     assert.equal(removed.code, 0, removed.output);
     await assert.rejects(stat(path));
-    const installed = await service(
-      run,
-      ['install', '--memory', '3G'],
-      system,
-    );
+    const installed = await service(run, ['install', '--memory', '3G'], system);
     assert.equal(installed.code, 0, installed.output);
     const unit = await readFile(path, 'utf8');
     assert.match(unit, /^MemoryMax=3G$/m);

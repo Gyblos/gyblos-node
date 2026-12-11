@@ -63,6 +63,7 @@ void test('restart keeps the installed unit and its limits; without a service it
     const legacy = await service(run, ['restart'], system);
     assert.equal(legacy.code, 1, legacy.output);
     assert.match(legacy.output, new RegExp(SERVICE_ERRORS.OUTDATED));
+    assert.match(legacy.output, /apps\/node\/src\/main\.ts/);
     assert.match(legacy.output, /seller service uninstall/);
     assert.deepEqual(commands, []);
   }));
