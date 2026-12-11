@@ -23,7 +23,7 @@
   "apps/desktop/src/agent-setup-model.ts": 1,
   "apps/desktop/src/api-example.ts": 1,
   "apps/desktop/src/buyer-error.ts": 2,
-  "apps/desktop/src/catalog/constants.ts": 1,
+  "apps/desktop/src/catalog/constants.ts": 0,
   "apps/desktop/src/catalog/handlers.ts": 1,
   "apps/desktop/src/catalog/host.ts": 1,
   "apps/desktop/src/chat-archive-handlers.ts": 1,

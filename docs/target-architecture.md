@@ -142,10 +142,11 @@ and 19 `seller-*` modules, and step 6 moves them out. It also holds the network
 catalog projection (`catalog-*`): read-only discovery reads that the buyer owns
 and the desktop app uses from the kit, because the desktop app may not import
 `@gyblos/buyer`. That projection moves with the buyer package in step 6, or
-behind the buyer API in step 7. `pnpm node-kit:check` freezes that set until
-step 6: a new role-named module fails the check, and a removed one is dropped
-from `tooling/node-kit-baseline.json` so the ratchet shrinks as the split
-happens.
+behind the buyer API in step 7. Catalog reads are read-only and never authorize
+inference; paid inference still needs a payment session. `pnpm node-kit:check`
+freezes that set until step 6: a new role-named module fails the check, and a
+removed one is dropped from `tooling/node-kit-baseline.json` so the ratchet
+shrinks as the split happens.
 
 ### Operations
 
