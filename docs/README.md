@@ -80,6 +80,8 @@ is [apps/docs](../apps/docs/README.md).
   endpoints, security model and storage.
 - [Metrics collector](metrics-collector.md): the metrics collector Worker that
   receives receipts and observations and serves public stats.
+- [Free credits](free-credits.md): the free signup credit Worker: GitHub claims,
+  grant tokens, reservations and reports, its variables and operator setup.
 - [Public service alerts](public-service-alerts.md): uptime monitors, Worker
   problem-code alerts and their first checks.
 - [Repository maintenance](repository-maintenance.md): maintainer
