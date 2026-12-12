@@ -73,6 +73,21 @@ jobs:
       - run: pnpm docs:test
       - run: node --import tsx --test "tests/docs-*.test.ts"
 
+  cli-coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm cli-e2e:check
+
   static:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -259,7 +274,18 @@ jobs:
   # docs-only change count as passed.
   check:
     if: always()
-    needs: [changes, docs, static, test, lab, build, windows-package, windows]
+    needs:
+      [
+        changes,
+        docs,
+        cli-coverage,
+        static,
+        test,
+        lab,
+        build,
+        windows-package,
+        windows,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

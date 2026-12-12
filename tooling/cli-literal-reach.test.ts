@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { scanLiterals } from './cli-literal-scan';
+import { argumentTableIssues, literalWordIssues } from './cli-literal-words';
+
+const FILE = 'apps/node/src/example.ts';
+const WORDS: ReadonlySet<string> = new Set(['seller', 'status', 'close']);
+
+function issuesFor(source: string): string[] {
+  return literalWordIssues(new Map([[FILE, source]]), WORDS, [], []);
+}
+
+void test('a command word registered as a map key with set is reported', () => {
+  assert.equal(issuesFor("routes.set('seller', run);\n").length, 1);
+});
+
+void test('a command word tested with the in operator is reported', () => {
+  assert.equal(issuesFor("if ('status' in routes) run();\n").length, 1);
+});
+
+void test('a command word checked with hasOwnProperty is reported', () => {
+  assert.equal(issuesFor("routes.hasOwnProperty('close');\n").length, 1);
+});
+
+void test('a command word read with Reflect.get is reported', () => {
+  assert.equal(issuesFor("Reflect.get(routes, 'close');\n").length, 1);
+});
+
+void test('a non-word string tested as the receiver of startsWith against an argument is reported', () => {
+  assert.equal(
+    issuesFor("if ('promote'.startsWith(args[0])) run();\n").length,
+    1,
+  );
+});
+
+void test('an argv match with includes is a lookup, not a comparison', () => {
+  const holders = scanLiterals(
+    FILE,
+    "if (args.includes('promote')) run();\n",
+    WORDS,
+    [],
+  ).map((hit) => hit.holder);
+  assert.deepEqual(holders, ['lookup']);
+});
+
+void test('argv mapped with a callback stays argv', () => {
+  assert.equal(
+    issuesFor("if (args.map((s) => s.trim()).includes('promote')) run();\n")
+      .length,
+    1,
+  );
+});
+
+void test('a word held by an element of a property is named by its element holder', () => {
+  const holders = scanLiterals(
+    FILE,
+    "state.routes[0] = 'seller';\n",
+    WORDS,
+    [],
+  ).map((hit) => hit.holder);
+  assert.deepEqual(holders, ['state.routes[]']);
+});
+
+void test('every word of an inline set iterated with for...of is reported', () => {
+  assert.equal(
+    issuesFor("for (const c of new Set(['close'])) run(c);\n").length,
+    1,
+  );
+});
+
+void test('a named list declared again in another function is still followed', () => {
+  const issues = issuesFor(
+    "function a() { const KNOWN: string[] = []; return KNOWN; }\nfunction b() { const KNOWN = ['promote']; if (KNOWN.includes(args[0])) run(); }\n",
+  );
+  assert.equal(issues.filter((issue) => /'promote'/.test(issue)).length, 1);
+});
+
+void test('a word nested in an array inside an argument table is reported', () => {
+  const issues = argumentTableIssues(
+    [
+      {
+        name: 'NESTED',
+        file: 'apps/node/src/constants.ts',
+        reason: 'A nested list of values that are not commands at all.',
+        values: { modes: ['seller'] },
+      },
+    ],
+    new Set(['seller']),
+  );
+  assert.equal(issues.length, 1);
+});
+
+void test('a command word written with Reflect.set, Reflect.has or Reflect.deleteProperty is reported', () => {
+  assert.equal(issuesFor("Reflect.set(routes, 'close', run);\n").length, 1);
+  assert.equal(issuesFor("Reflect.has(routes, 'close');\n").length, 1);
+  assert.equal(
+    issuesFor("Reflect.deleteProperty(routes, 'close');\n").length,
+    1,
+  );
+});
+
+void test('a command word added to or deleted from a set is reported', () => {
+  assert.equal(issuesFor("routes.add('close');\n").length, 1);
+  assert.equal(issuesFor("routes.delete('close');\n").length, 1);
+});
+
+void test('a non-word string that is the receiver of endsWith against an argument is reported', () => {
+  const source =
+    "const [command] = process.argv.slice(2);\nif ('gyblos seller'.endsWith(command)) run();\n";
+  assert.equal(issuesFor(source).length, 1);
+});
+
+void test('a literal compared with the positionals root is reported even when it is not a command word', () => {
+  assert.equal(
+    issuesFor(
+      "const first = positionals[0];\nif (first === 'migrate') run();\n",
+    ).length,
+    1,
+  );
+});

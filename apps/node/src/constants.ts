@@ -4,7 +4,6 @@
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
 // 130 is the shell's code for a run stopped with Ctrl-C.
-export const CLI_JSON_FLAG = '--json';
 
 export const EXIT = {
   ok: 0,
@@ -51,6 +50,26 @@ export const SELLER_PROMO_COMMANDS = {
   MINT: 'mint',
   LIST: 'list',
 } as const;
+export const SELLER_COMMANDS = {
+  INIT: 'init',
+  STATUS: SELLER_STATUS,
+  UPDATE: SELLER_UPDATE,
+  REGISTER: 'register',
+  RPC: 'rpc',
+  VERIFY: 'verify',
+  NAME: 'name',
+  SERVICE: 'service',
+  PROMO: SELLER_PROMO,
+} as const;
+export const VERIFY_COMMANDS = { GITHUB: 'github' } as const;
+export const CLI_COMMANDS = {
+  LOGS: 'logs',
+  DOCTOR: 'doctor',
+  CONFIG: 'config',
+} as const;
+export const CONFIG_COMMANDS = { VALIDATE: 'validate' } as const;
+export const ARGUMENT_VALUES = { JSON: '--json', OFF: 'off' } as const;
+export const CLI_JSON_FLAG = ARGUMENT_VALUES.JSON;
 export const SELLER_PROMO_LIMITS = {
   MINT_ARGUMENTS: 3,
   BPS_PER_PERCENT: 100,

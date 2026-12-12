@@ -1,0 +1,1 @@
+export const MIN_REASON_CHARACTERS = 20;

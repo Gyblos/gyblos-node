@@ -37,7 +37,7 @@ pnpm version pinned in `package.json`.
 pnpm install --frozen-lockfile
 pnpm check          # typecheck + workers:check + lint + test:all + docs:build + docs:test; the gate before merge approval
 pnpm typecheck      # includes tests and the desktop renderer
-pnpm lint           # eslint + comments:check + typescript:check + prettier --check + tooling:test + skills:check + boundaries + node-kit:check + db:check
+pnpm lint           # eslint + comments:check + typescript:check + prettier --check + tooling:test + skills:check + boundaries + node-kit:check + cli-e2e:check + db:check
 pnpm test           # product suites tests/*.test.ts and packages/*/test (required checks)
 pnpm test:lab       # lab suites tests/lab/
 pnpm tooling:test   # boundary checker and lint rule tests
