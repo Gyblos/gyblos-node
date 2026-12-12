@@ -217,9 +217,10 @@ function parseSignedToken<T>(
       rest.length > 0
     )
       return fail();
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(
-      base64Decode(body),
-    );
+    const text = new TextDecoder('utf-8', {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(base64Decode(body));
     const payload = parsePayload(JSON.parse(text));
     if (text !== canonicalJson(payload)) return fail();
     if (decodeSignature(signature) === null) return fail();

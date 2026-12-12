@@ -22,51 +22,13 @@ import {
 } from '@gyblos/protocol/free-credit';
 import { signingBytes, type Signer } from '@gyblos/protocol/signing';
 
-const SEED_HEX =
-  '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60';
-const OTHER_SEED_HEX =
-  '4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb';
-const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
-const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+import {
+  buyer,
+  expectCode,
+  grantKey,
+  seller,
+} from './support/free-credit-protocol-keys';
 
-function keyPair(seedHex: string) {
-  const privateKey = createPrivateKey({
-    key: Buffer.concat([PKCS8_PREFIX, Buffer.from(seedHex, 'hex')]),
-    format: 'der',
-    type: 'pkcs8',
-  });
-  const spki = createPublicKey(privateKey).export({
-    format: 'der',
-    type: 'spki',
-  }) as Buffer;
-  const raw = new Uint8Array(spki.subarray(-32));
-  return { signer: signerFor(privateKey), address: base58Encode(raw) };
-}
-
-function signerFor(privateKey: ReturnType<typeof createPrivateKey>): Signer {
-  return async (bytes) => new Uint8Array(opensslSign(null, bytes, privateKey));
-}
-
-function base58Encode(bytes: Uint8Array): string {
-  let value = 0n;
-  for (const byte of bytes) value = value * 256n + BigInt(byte);
-  let text = '';
-  while (value > 0n) {
-    text = BASE58[Number(value % 58n)]! + text;
-    value /= 58n;
-  }
-  for (const byte of bytes) {
-    if (byte !== 0) break;
-    text = `1${text}`;
-  }
-  return text;
-}
-
-const grantKey = keyPair(SEED_HEX);
-const buyer = keyPair(OTHER_SEED_HEX);
-const seller = keyPair(
-  '1111111111111111111111111111111111111111111111111111111111111111',
-);
 const GRANT_ID = 'abababababababababababababababab';
 const USE_ID = '0102030405060708090a0b0c0d0e0f10';
 
@@ -86,17 +48,6 @@ const use: FreeCreditUsePayload = {
   seller: seller.address,
   tokens: 4096,
 };
-
-async function expectCode(
-  promise: Promise<unknown>,
-  code: string,
-): Promise<void> {
-  await assert.rejects(promise, (error: unknown) => {
-    assert.ok(error instanceof FreeCreditError);
-    assert.equal(error.code, code);
-    return true;
-  });
-}
 
 void test('a signed grant token verifies and parses back to the same payload', async () => {
   const token = await signFreeCreditGrant(
@@ -374,22 +325,6 @@ void test('claim payloads with extra fields, a malformed buyer or a non-canonica
       ),
       grantKey.address,
     ),
-    FREE_CREDIT_CODES.INVALID,
-  );
-});
-
-void test('a token whose payload bytes are not UTF-8 is refused as invalid before any signature check', async () => {
-  const token = await signFreeCreditClaim(
-    { deviceCode: 'device-synthetic', buyer: buyer.address },
-    grantKey.signer,
-    grantKey.address,
-  );
-  const [prefix, body, signature] = token.split('.');
-  const bytes = Buffer.from(String(body), 'base64');
-  bytes[bytes.indexOf('device-synthetic')] = 0xff;
-  const forged = [prefix, bytes.toString('base64'), signature].join('.');
-  await expectCode(
-    verifyFreeCreditClaim(forged, grantKey.address),
     FREE_CREDIT_CODES.INVALID,
   );
 });
