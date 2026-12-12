@@ -136,8 +136,9 @@ An owner declaration is exempt only when it is a top-level `export const` of its
 own file, listed in `CLI_WORD_OWNERS`: for example `SELLER_COMMANDS` in
 `apps/node/src/constants.ts`. A nested constant with the same name is reported,
 and so is an owner declared with `let`. Only a name declared once at the top
-level is exempt; a name declared more than once in the file is reported at every
-declaration. The exemption covers references to the owner's members (such as
+level is exempt. A name declared twice or more at the top level is reported at
+every declaration, and a nested declaration of an exempt name is reported too.
+The exemption covers references to the owner's members (such as
 `SELLER_COMMANDS.INIT`) when an argument is matched against them in the owner's
 file, and a string literal with the same value is still reported. A string key
 of an element access (`table['run']`) is still reported, since a key is a
