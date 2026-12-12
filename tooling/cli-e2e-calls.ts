@@ -3,23 +3,24 @@ import { posix } from 'node:path';
 import ts from 'typescript';
 
 import {
+  CALLEE_KIND,
   calleeKind,
-  keyText,
-  operand,
+  isSkipMember,
   scopeOf,
-  SKIP_CALLEE,
   SKIP_NAMES,
   SUITE_NAMES,
-  TEST_CALLEE,
   type TestScope,
 } from './cli-e2e-scope';
+import { declarationCounts } from './cli-literal-argv';
 import {
   isStringNode,
+  operand,
   propertyKeyText,
   unwrapOperand,
 } from './cli-literal-holder';
 
 const TEST_FILE = /\.test\.ts$/;
+const TS_EXTENSION = /\.ts$/;
 const REPORTING_ROOTS: ReadonlySet<string> = new Set([
   'console',
   'assert',
@@ -73,14 +74,12 @@ function isSkipped(
   inBody: boolean,
 ): boolean {
   const callee = operand(call.expression);
-  if (ts.isPropertyAccessExpression(callee) && SKIP_NAMES.has(callee.name.text))
-    return true;
+  if (isSkipMember(callee)) return true;
   if (
-    ts.isElementAccessExpression(callee) &&
-    SKIP_NAMES.has(keyText(callee.argumentExpression) ?? '')
+    ts.isIdentifier(callee) &&
+    (scope.mutable.has(callee.text) ||
+      calleeKind(callee.text, scope) === CALLEE_KIND.SKIP)
   )
-    return true;
-  if (ts.isIdentifier(callee) && calleeKind(callee.text, scope) === SKIP_CALLEE)
     return true;
   if (isTestCall(call, scope, inBody) || isSuiteCall(call, scope))
     return optionsSkip(call, scope);
@@ -110,13 +109,14 @@ function isTestCall(
   const callee = operand(call.expression);
   if (ts.isPropertyAccessExpression(callee))
     return (
-      callee.name.text === TEST_CALLEE &&
+      callee.name.text === CALLEE_KIND.TEST &&
       ((ts.isIdentifier(callee.expression) &&
         scope.namespaces.has(callee.expression.text)) ||
         inBody)
     );
   return (
-    ts.isIdentifier(callee) && calleeKind(callee.text, scope) === TEST_CALLEE
+    ts.isIdentifier(callee) &&
+    calleeKind(callee.text, scope) === CALLEE_KIND.TEST
   );
 }
 
@@ -152,7 +152,7 @@ function isNamedOption(property: ts.ObjectLiteralElementLike): boolean {
   if (ts.isShorthandPropertyAssignment(property)) return true;
   return (
     ts.isPropertyAssignment(property) &&
-    (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
+    propertyKeyText(property.name) !== undefined
   );
 }
 
@@ -196,6 +196,19 @@ export function runsCommand(
 
 type CallMatch = (call: ts.CallExpression, scope: TestScope) => boolean;
 
+function isFunctionLike(node: ts.Node): boolean {
+  return (
+    ts.isArrowFunction(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isMethodDeclaration(node)
+  );
+}
+
+function isSuiteCallback(node: ts.Node, scope: TestScope): boolean {
+  return ts.isCallExpression(node.parent) && isSuiteCall(node.parent, scope);
+}
+
 function runsInBody(
   sourceFile: ts.SourceFile,
   needsBody: boolean,
@@ -212,6 +225,8 @@ function runsInBody(
       body = inBody || testCall;
       childLive =
         live && (!needsBody || inBody || testCall || isSuiteCall(node, scope));
+    } else if (needsBody && !inBody && isFunctionLike(node)) {
+      childLive = live && isSuiteCallback(node, scope);
     }
     return (
       ts.forEachChild(node, (child) => visit(child, body, childLive)) === true
@@ -222,7 +237,8 @@ function runsInBody(
 
 function resolvesTo(path: string, specifier: string, module: string): boolean {
   if (!specifier.startsWith('.')) return false;
-  return posix.normalize(posix.join(posix.dirname(path), specifier)) === module;
+  const resolved = posix.normalize(posix.join(posix.dirname(path), specifier));
+  return resolved.replace(TS_EXTENSION, '') === module;
 }
 
 export function usesHelper(
@@ -230,13 +246,14 @@ export function usesHelper(
   content: string,
   helper: string,
 ): boolean {
-  const helperModule = helper.replace(/\.ts$/, '');
+  const helperModule = helper.replace(TS_EXTENSION, '');
   const sourceFile = ts.createSourceFile(
     path,
     content,
     ts.ScriptTarget.Latest,
     true,
   );
+  const counts = declarationCounts(sourceFile);
   const imported = new Set<string>();
   for (const statement of sourceFile.statements) {
     if (!ts.isImportDeclaration(statement)) continue;
@@ -250,8 +267,6 @@ export function usesHelper(
       continue;
     if (clause.name) imported.add(clause.name.text);
     const bindings = clause.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings))
-      imported.add(bindings.name.text);
     if (bindings && ts.isNamedImports(bindings))
       for (const element of bindings.elements)
         if (!element.isTypeOnly) imported.add(element.name.text);
@@ -260,6 +275,8 @@ export function usesHelper(
     sourceFile,
     true,
     (call) =>
-      ts.isIdentifier(call.expression) && imported.has(call.expression.text),
+      ts.isIdentifier(call.expression) &&
+      imported.has(call.expression.text) &&
+      counts.get(call.expression.text) === 1,
   );
 }

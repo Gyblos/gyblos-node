@@ -158,13 +158,17 @@ For each derived command:
   `test` on a namespace import of `node:test` (`nt.test(...)`), or a call of a
   property named `test` inside a running test (a subtest such as `t.test(...)`).
   A `describe` or `suite` counts as a suite only when it is imported from
-  `node:test` or called on its namespace import; a `describe.only(...)`, or a
-  suite reached through an alias or another object, does not, so its tests fail
-  closed. A call at the top level of a case file, in a plain function, in a
-  `describe` or `suite` body outside a test, or inside a call that is neither a
-  test nor a recognized suite does not count, so the `test(...)` call belongs in
-  the case file itself. A helper file is read as a whole: its calls count once a
-  running case calls the helper;
+  `node:test`, under its own name or under an import alias
+  (`import { describe as d }`), or called on its namespace import; a
+  `describe.only(...)`, a const alias of `describe` (`const d = describe`), or a
+  suite reached through another object does not, so its tests fail closed. A
+  call at the top level of a case file, in a plain function, in a `describe` or
+  `suite` body outside a test, or inside a call that is neither a test nor a
+  recognized suite does not count. A `test` registered inside a plain function,
+  an arrow held in a variable, or any function that is not the callback of a
+  recognized suite does not count, even when a suite calls that function, so the
+  `test(...)` call belongs in the case file itself. A helper file is read as a
+  whole: its calls count once a running case calls the helper;
 - the call is not rooted at `console`, `assert` or `expect`, and its argument
   array starts with the command's words, such as
   `buyer.run(['buyer', 'channels', 'close', prefix])`. A call that continues
@@ -173,22 +177,27 @@ For each derived command:
   `['buyer', 'channels', '--json']` does. When the word after the command's
   words is not a literal, the call counts only for a command that has no
   subcommands. An argument array held in a variable counts as the array it holds
-  only when the variable is a `const` declared once in the file; a `let`
-  variable, a variable declared twice, or one reassigned later does not count;
-- a call is skipped, and does not count, when it is `test.skip(...)` or
-  `test.todo(...)`, a call of an identifier named `skip` or `todo`, a call
-  through a string or template key (`test['skip']`), a comma expression, or an
-  alias or destructuring of one of these (`const it = test.skip`,
-  `const { skip } = test`); when an argument of a `test`, `describe` or `suite`
-  call other than its title or a function written in the call sets `skip` or
-  `todo` to anything other than `false` or `undefined`, in either position, so
-  both `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)`
-  are skipped; when that argument is an identifier that the file does not
-  declare as an object, so a title held in a variable (`test(TITLE, fn)`) is
-  read as skipped, which fails closed; when the options of such a call cannot be
-  read (an imported or spread object, a computed key, or options declared more
-  than once in the file); or when it is a `test` call and `test` is not imported
-  from `node:test` and declared once in the file. Options are read only from an
+  only when the variable is a `const` declared once in the file; a `let` or
+  `var` variable and a variable declared twice do not count;
+- a call is skipped, and does not count, when it is a call of a property named
+  `skip` or `todo` (`test.skip(...)`, `t.todo(...)`), a call of an identifier
+  named `skip` or `todo`, a call through a string or template key
+  (`test['skip']`), a comma expression, or an alias or destructuring of one of
+  these (`const it = test.skip`, `const { skip } = test`). A call through a name
+  that the file declares with `let` or `var`, assigns anywhere, or declares as a
+  `const` with a call as its initializer (`const it = test.skip.bind(test)`) is
+  read as skipped, so the function it receives does not count either. Any other
+  call with an object literal argument that sets `skip` or `todo` is skipped
+  too. When an argument of a `test`, `describe` or `suite` call other than its
+  title or a function written in the call sets `skip` or `todo` to anything
+  other than `false` or `undefined`, in either position, so both
+  `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)` are
+  skipped; when that argument is an identifier that the file does not declare as
+  an object, so a title held in a variable (`test(TITLE, fn)`) is read as
+  skipped, which fails closed; when the options of such a call cannot be read
+  (an imported or spread object, a computed key, or options declared more than
+  once in the file); or when it is a `test` call and `test` is not imported from
+  `node:test` and declared once in the file. Options are read only from an
   inline object or a top-level `const` of the same file. A call rooted at
   `console`, `assert` or `expect` does not count, but a call nested in its
   arguments does;
@@ -276,19 +285,22 @@ wallets. They need no funded wallet, devnet or deployment.
   not followed, so the calls in the second helper do not count. A helper that
   the case file declares itself
   (`async function open() { return cliE2eHost(); }`) is not followed either.
-  Every argument-array call in the lab case files sits directly in a test body
-  today, so none is missed for this reason.
+  Every argument-array call in the lab case files that starts with a command
+  word sits directly in a test body today, so none is missed for this reason.
 - A support helper that a running case calls credits every command it runs, not
-  only the calls the case makes. One ungated caller therefore covers all of
-  them. A helper is matched by a relative import that resolves, from the case
-  file, to the helper's path. A package import, or a sibling file with the same
-  name, is not the helper.
+  only the calls the case makes, including those in functions it never calls.
+  One ungated caller therefore covers all of them. A helper is matched by a
+  relative import that resolves, from the case file, to the helper's path, with
+  or without its `.ts` extension. A package import, a sibling file with the same
+  name, or an imported name that the case file declares again (`const run = ...`
+  in the test) is not the helper.
 - Test forms that are not credited, and so fail closed: `test.only(...)`,
-  `describe.only(...)`, a `describe` or `suite` reached through an alias or
-  another object, a `let` alias of `test`, a callback held in a variable
-  (`test('x', body)`), a namespace-imported helper (`host.cliE2eHost()`), an
-  alias of a helper, and `describe` hooks such as `before` and `after`. A case
-  that uses one of them is not counted.
+  `describe.only(...)`, a const alias of `describe` or `suite`, a suite reached
+  through another object, a `let` or `var` alias of `test`, a callback held in a
+  variable (`test('x', body)`), a namespace-imported helper
+  (`host.cliE2eHost()`), an alias of a helper, `test.describe(...)` on the
+  default import of `node:test`, and `describe` hooks such as `before` and
+  `after`. A case that uses one of them is not counted.
 - Argument values that reach a comparison through another route are not
   followed: through a function parameter
   (`function pick(value) { return value === 'promote' }`), a parameter default
@@ -297,6 +309,9 @@ wallets. They need no funded wallet, devnet or deployment.
   literal of an argument (`` `${args[0]}` === 'seller' ``), a property of an
   object other than `argv`, a closure over another variable, or a list imported
   from another file.
+- The elements of a `const` argument array can still be written
+  (`argv[1] = 'other'`); such a write is not followed, so the array is read as
+  it was declared.
 - Properties of a same-file object are followed only by name or string key
   (`ROUTES.run`, `ROUTES['run']`). A destructured property
   (`const { run } = ROUTES`), an array index (`ROUTES[0]`), a computed key, a

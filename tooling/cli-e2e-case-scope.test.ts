@@ -62,6 +62,11 @@ void test('a helper imported from another module with the same file name is not 
   assert.equal(usesHelper(CASE, content, SUPPORT), false);
 });
 
+void test('a helper imported with its .ts extension is used', () => {
+  const content = `${IMPORT}import { run } from '../support/cli-e2e-example.ts';\ntest('start', async () => {\n  await run();\n});\n`;
+  assert.equal(usesHelper(CASE, content, SUPPORT), true);
+});
+
 void test('a sibling file with the helper name in the case directory is not the helper', () => {
   const content = `${IMPORT}import { run } from './cli-e2e-example';\ntest('start', async () => {\n  await run();\n});\n`;
   assert.equal(usesHelper(CASE, content, SUPPORT), false);
@@ -208,5 +213,35 @@ void test('a describe whose options come before the body and set skip runs nothi
 
 void test('a test whose first argument is an undeclared identifier is read as skipped, not as a title', () => {
   const content = `${IMPORT}test(OPTIONS, async () => {\n  ${CALL}\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a support helper whose name a test body redeclares locally is not used', () => {
+  const content = `${IMPORT}${HELPER_IMPORT}test('start', async () => {\n  const run = async () => {};\n  await run();\n});\n`;
+  assert.equal(usesHelper(CASE, content, SUPPORT), false);
+});
+
+void test('a test registered in a plain function that a skipped suite calls does not run a case', () => {
+  const content = `${IMPORT}import { describe } from 'node:test';\nfunction cases() {\n  test('start', async () => {\n    ${CALL}\n  });\n}\ndescribe.skip('suite', () => {\n  cases();\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a test registered in a function that nothing calls does not run a case', () => {
+  const content = `${IMPORT}const unused = () => {\n  test('start', async () => {\n    ${CALL}\n  });\n};\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a let alias of a skip method that runs a subtest does not credit the subtest', () => {
+  const content = `${IMPORT}test('parent', async () => {\n  let sub = test.skip;\n  await sub('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a skip method bound with a call to a const does not credit the subtest', () => {
+  const content = `${IMPORT}test('parent', async () => {\n  const sub = test.skip.bind(test);\n  await sub('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('an alias reassigned to a skip method does not credit the subtest', () => {
+  const content = `${IMPORT}test('parent', async () => {\n  let sub = test;\n  sub = test.skip;\n  await sub('start', async () => {\n    ${CALL}\n  });\n});\n`;
   assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
 });

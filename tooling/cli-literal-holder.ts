@@ -66,6 +66,19 @@ export function isStringNode(node: ts.Node): node is StringNode {
   return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
 }
 
+export function keyText(expression: ts.Expression): string | undefined {
+  const key = unwrapOperand(expression);
+  return isStringNode(key) ? key.text : undefined;
+}
+
+export function operand(expression: ts.Expression): ts.Expression {
+  const value = unwrapOperand(expression);
+  return ts.isBinaryExpression(value) &&
+    value.operatorToken.kind === ts.SyntaxKind.CommaToken
+    ? operand(value.right)
+    : value;
+}
+
 function keepsValue(node: ts.Node): boolean {
   return (
     ts.isAsExpression(node) ||

@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { cliE2eFiles } from './cli-e2e-coverage';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 void test('cliE2eFiles reads only regular CLI E2E lab tests and CLI E2E support helpers', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-cli-e2e-coverage-'));
   try {
