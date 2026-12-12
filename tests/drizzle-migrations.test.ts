@@ -9,6 +9,7 @@ import { generateSQLiteDrizzleJson } from 'drizzle-kit/api';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 
 import * as discovery from '@gyblos/discovery-index/schema';
+import * as credits from '@gyblos/free-credits/schema';
 import * as collector from '@gyblos/metrics-collector/schema';
 
 const BASELINE_INDEX = 7;
@@ -16,6 +17,9 @@ const APPS = [
   {
     name: 'discovery-index',
     schema: discovery,
+    firstIndex: BASELINE_INDEX,
+    withoutRowid: true,
+    checkConstraints: true,
     baseline: {
       '0001_discovery_index.sql':
         'cdf12d641b8fa81a51dee7af3d16555566cf5122005c55aa1671db1f0acfe72f',
@@ -34,8 +38,22 @@ const APPS = [
     },
   },
   {
+    name: 'free-credits',
+    schema: credits,
+    firstIndex: 0,
+    withoutRowid: false,
+    checkConstraints: false,
+    baseline: {
+      '0000_free_credits.sql':
+        '0f6b48852f341b13cd130c514825d2afa11d9c504f80d6f0941bbbbb5c2f1b65',
+    },
+  },
+  {
     name: 'metrics-collector',
     schema: collector,
+    firstIndex: BASELINE_INDEX,
+    withoutRowid: true,
+    checkConstraints: true,
     baseline: {
       '0001_metrics_collector.sql':
         'ecad550458f54c51812b149f4ec4663152507a367b1aed69cdce705d51d15ec2',
@@ -144,7 +162,7 @@ for (const app of APPS) {
     const checks = tables.flatMap((table) =>
       Object.values(table.checkConstraints),
     );
-    assert.ok(checks.length > 0);
+    if (app.checkConstraints) assert.ok(checks.length > 0);
     for (const check of checks) assert.doesNotMatch(check.value, /\?/);
   });
 
@@ -161,10 +179,10 @@ for (const app of APPS) {
       );
     const { dialect, entries } = journal(app.name);
     assert.equal(dialect, 'sqlite');
-    assert.equal(entries[0]?.idx, BASELINE_INDEX);
+    assert.equal(entries[0]?.idx, app.firstIndex);
     assert.ok(`${entries[0].tag}.sql` in baseline);
     entries.forEach((entry, position) => {
-      assert.equal(entry.idx, BASELINE_INDEX + position);
+      assert.equal(entry.idx, app.firstIndex + position);
       assert.ok(entry.tag.startsWith(`${prefix(entry.idx)}_`), entry.tag);
       if (position > 0)
         assert.ok(entry.when > (entries[position - 1]?.when ?? 0), entry.tag);
@@ -218,7 +236,7 @@ for (const app of APPS) {
     const all = sqlFiles(app.name);
     const before = layout(Object.keys(app.baseline));
     const after = new Set(layout(all));
-    assert.ok(before.length > 0);
+    if (app.withoutRowid) assert.ok(before.length > 0);
     for (const table of before) assert.ok(after.has(table), table);
   });
 

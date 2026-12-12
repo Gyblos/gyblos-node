@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { recordMigrationHashes } from './d1-migration-hashes';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const D1_APPS = ['apps/discovery-index', 'apps/metrics-collector'] as const;
+const D1_APPS = [
+  'apps/discovery-index',
+  'apps/metrics-collector',
+  'apps/free-credits',
+] as const;
 
 function record(appDir: string) {
   for (const file of recordMigrationHashes(appDir))
