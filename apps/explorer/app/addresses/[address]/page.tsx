@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 
+import { BuyerChannels } from '../../../components/buyer-channels';
 import { TX_AMOUNT_HEAD, TxLine } from '../../../components/channel-txs';
 import { PageFrame } from '../../../components/page-frame';
 import { pagedRows, Pager } from '../../../components/pager';
@@ -136,6 +137,12 @@ export default async function AddressPage({
   return (
     <PageFrame title={`Gyblos address ${short(address)}`} crumb="Address">
       <AddressHeading address={address} page={page} network={network} />
+      <BuyerChannels
+        address={address}
+        query={query}
+        network={network}
+        format={format}
+      />
       {sellers.total > 0 && (
         <>
           <SectionTitle id={PAGING.anchors.sellers} title="Listed sellers" />
