@@ -20,6 +20,7 @@ import { basename, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { FILE_MODES } from '@gyblos/config';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import {
   AGENT_SETUP,
@@ -40,7 +41,8 @@ import {
   type AgentEndpoint,
   type AgentTool,
 } from './agent-setup';
-import { CODEX_MARKS } from './agent-setup-constants';
+import { AGENT_SETUP_DIAGNOSTICS, CODEX_MARKS } from './agent-setup-constants';
+import { cleanupReport, type CleanupReport } from './agent-setup-diagnostics';
 import { withAgentSetupLock } from './agent-setup-lock';
 
 // What to print for a tool: its file's gyblos part, or the environment for one shell.
@@ -90,14 +92,18 @@ export async function writeAgentFile(
   endpoint: AgentEndpoint,
   home: string,
   environment: NodeJS.ProcessEnv = {},
+  sink?: DiagnosticSink,
 ) {
   // Validate the endpoint before creating a tool directory or taking publication ownership.
   if (tool === AGENT_TOOLS.CODEX) codexProfiles(endpoint);
   else agentText(tool, endpoint);
   const path = agentFilePath(tool, home, environment);
   await mkdir(dirname(path), { recursive: true });
-  return withAgentSetupLock(dirname(path), () =>
-    writeAgentFileUnlocked(tool, endpoint, home, environment),
+  const report = cleanupReport(sink);
+  return withAgentSetupLock(
+    dirname(path),
+    () => writeAgentFileUnlocked(tool, endpoint, home, environment, report),
+    report,
   );
 }
 
@@ -105,7 +111,8 @@ async function writeAgentFileUnlocked(
   tool: Exclude<AgentTool, typeof AGENT_TOOLS.CLAUDE_CODE>,
   endpoint: AgentEndpoint,
   home: string,
-  environment: NodeJS.ProcessEnv = {},
+  environment: NodeJS.ProcessEnv,
+  report: CleanupReport,
 ) {
   const path = agentFilePath(tool, home, environment);
   if (
@@ -142,7 +149,9 @@ async function writeAgentFileUnlocked(
       () => true,
       async (error: NodeJS.ErrnoException) => {
         if (error.code !== 'EEXIST') {
-          await rm(backup, { force: true }).catch(() => undefined);
+          await rm(backup, { force: true }).catch(() =>
+            report(AGENT_SETUP_DIAGNOSTICS.phases.BACKUP),
+          );
           throw error;
         }
         const info = await lstat(backup).catch(() => undefined);
@@ -152,13 +161,16 @@ async function writeAgentFileUnlocked(
       },
     );
   try {
-    await replaced(path, text, before);
+    await replaced(path, text, before, report);
   } catch (error) {
-    if (saved) await rm(backup, { force: true }).catch(() => undefined);
+    if (saved)
+      await rm(backup, { force: true }).catch(() =>
+        report(AGENT_SETUP_DIAGNOSTICS.phases.BACKUP),
+      );
     throw error;
   }
   for (const profile of profiles)
-    await replaced(profile.file, profile.text, profile.previous);
+    await replaced(profile.file, profile.text, profile.previous, report);
   const stale =
     tool === AGENT_TOOLS.CODEX
       ? await removeStaleProfiles(
@@ -168,6 +180,7 @@ async function writeAgentFileUnlocked(
               profiles.map((profile) => realpath(profile.file)),
             ),
           ),
+          report,
         )
       : { removed: [], backups: [] };
   return {
@@ -184,12 +197,16 @@ async function writeAgentFileUnlocked(
 export async function writeClaudeCodeSettings(
   endpoint: AgentEndpoint,
   path: string,
+  sink?: DiagnosticSink,
 ) {
   const text = claudeCodeSettings(endpoint);
   const directory = dirname(path);
   await mkdir(directory, { recursive: true });
-  await withAgentSetupLock(directory, async () =>
-    replaced(path, text, await existing(path)),
+  const report = cleanupReport(sink);
+  await withAgentSetupLock(
+    directory,
+    async () => replaced(path, text, await existing(path), report),
+    report,
   );
   return path;
 }
@@ -209,7 +226,11 @@ function isProfileFile(name: string) {
   const model = name.slice(prefix.length, -suffix.length);
   return model.length === 0 || /^-[A-Za-z0-9_-]+$/.test(model);
 }
-async function removeStaleProfiles(directory: string, kept: Set<string>) {
+async function removeStaleProfiles(
+  directory: string,
+  kept: Set<string>,
+  report: CleanupReport,
+) {
   const removed: string[] = [];
   const backups: string[] = [];
   const names = await readdir(directory);
@@ -227,7 +248,7 @@ async function removeStaleProfiles(directory: string, kept: Set<string>) {
     } catch {
       continue;
     }
-    const archived = await archiveProfile(file, text, names);
+    const archived = await archiveProfile(file, text, names, report);
     backups.push(archived.backup);
     if (archived.removed) removed.push(file);
   }
@@ -236,14 +257,21 @@ async function removeStaleProfiles(directory: string, kept: Set<string>) {
 
 // Reserve a unique backup before moving the actual pathname, preserving even a racing editor's inode.
 // Backups are retained; a detected edit is copied back only when no newer file occupies its old name.
-async function archiveProfile(file: string, snapshot: string, names: string[]) {
+async function archiveProfile(
+  file: string,
+  snapshot: string,
+  names: string[],
+  report: CleanupReport,
+) {
   const backup = `${file}.${randomUUID()}${AGENT_SETUP.backupSuffix}`;
   const reservation = await open(backup, 'wx', FILE_MODES.privateFile);
   await reservation.close();
   try {
     await renameRetrying(file, backup);
   } catch (error) {
-    await rm(backup, { force: true }).catch(() => undefined);
+    await rm(backup, { force: true }).catch(() =>
+      report(AGENT_SETUP_DIAGNOSTICS.phases.BACKUP),
+    );
     throw error;
   }
   if ((await readFile(backup, 'utf8')) !== snapshot) {
@@ -336,6 +364,7 @@ async function replaced(
   path: string,
   text: string,
   before: string | undefined,
+  report: CleanupReport,
 ) {
   if (before === text) {
     if ((await existing(path)) !== before)
@@ -352,6 +381,8 @@ async function replaced(
     if (before !== undefined) await chmod(temporary, (await stat(target)).mode);
     await renameReplacing(temporary, target, before);
   } finally {
-    await rm(temporary, { force: true }).catch(() => undefined);
+    await rm(temporary, { force: true }).catch(() =>
+      report(AGENT_SETUP_DIAGNOSTICS.phases.TEMPORARY),
+    );
   }
 }

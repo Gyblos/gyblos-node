@@ -14,6 +14,7 @@ import {
   writeAgentFile,
   writeClaudeCodeSettings,
 } from '@gyblos/node/agent-setup-host';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { removeAgentKeys, writeAgentKey } from './agent-key-files';
 import type { AgentSetupPreview } from './agent-setup-model';
@@ -24,6 +25,7 @@ export interface AgentSetupFiles {
   environment: Readonly<NodeJS.ProcessEnv>;
   profile: string;
   powershell?: string;
+  diagnostics?: DiagnosticSink;
 }
 export class AgentKeyError extends Error {
   constructor(
@@ -79,7 +81,11 @@ export async function connectAgent(
   let preview: AgentSetupPreview;
   try {
     if (tool === AGENT_TOOLS.CLAUDE_CODE) {
-      const path = await writeClaudeCodeSettings(keyed, paths.claudeSettings);
+      const path = await writeClaudeCodeSettings(
+        keyed,
+        paths.claudeSettings,
+        files.diagnostics,
+      );
       preview = {
         tool,
         path,
@@ -92,6 +98,7 @@ export async function connectAgent(
         keyed,
         files.home,
         files.environment,
+        files.diagnostics,
       );
       preview = {
         tool,

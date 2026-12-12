@@ -189,6 +189,16 @@ unreadable file falls back to the defaults and never stops a withdraw.
   on stderr before its separate `ok:false` result; it is not stored in buyer,
   seller or lab diagnostic logs.
 
+- **Agent setup.** Component `agent-setup`, operation `write`, from the buyer
+  CLI's `buyer agent --write` and the desktop app's agent connection. When a
+  write cannot remove a file it created or no longer needs, it records one
+  `warn` `AGENT_SETUP_CLEANUP_FAILED` in the phase that owns the file: `backup`
+  (a `.before-gyblos` copy or an archived stale profile), `temporary` (the
+  staging file beside the target) or `lock` (releasing the write lock after the
+  file is written). The write still fails with its own error, or still succeeds
+  when the file was written. Records hold no path, tool name, endpoint or error
+  text, and a diagnostics failure never changes the write.
+
 - **Cleanup.** `withDiagnosticCleanup` records cleanup failures separately and
   preserves the original thrown value, including `undefined`. A cleanup failure
   after successful work still fails the operation. Nested receipt-startup

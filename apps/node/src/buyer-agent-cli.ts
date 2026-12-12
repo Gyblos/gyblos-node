@@ -13,6 +13,8 @@ import {
   type AgentTool,
 } from '@gyblos/node/agent-setup';
 import { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 export { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
 
@@ -82,7 +84,7 @@ export async function main(argv = process.argv.slice(2)) {
       console.log('Claude Code reads these from your shell; nothing to write.');
     if (values.write && tool !== AGENT_TOOLS.CLAUDE_CODE) {
       const { path, backup, profiles, removed, profileBackups } =
-        await writeAgentFile(tool!, endpoint, homedir(), process.env);
+        await writeWithDiagnostics(tool!, endpoint);
       console.log(
         backup
           ? `Updated ${path} (previous copy: ${backup}).`
@@ -98,6 +100,24 @@ export async function main(argv = process.argv.slice(2)) {
   } catch (error) {
     console.error(failure(error));
     process.exitCode = 1;
+  }
+}
+
+async function writeWithDiagnostics(
+  tool: Exclude<AgentTool, typeof AGENT_TOOLS.CLAUDE_CODE>,
+  endpoint: AgentEndpoint,
+) {
+  const diagnostics = await openLocalDiagnostics(process.env, P2P_ROLES.BUYER);
+  try {
+    return await writeAgentFile(
+      tool,
+      endpoint,
+      homedir(),
+      process.env,
+      diagnostics.write,
+    );
+  } finally {
+    await diagnostics.close().catch(() => undefined);
   }
 }
 
