@@ -162,7 +162,16 @@ export function declarationCounts(
     )
       add(node.name.text);
     if (ts.isImportClause(node) && node.name !== undefined) add(node.name.text);
-    if (ts.isImportSpecifier(node) || ts.isNamespaceImport(node))
+    if (
+      ts.isImportSpecifier(node) ||
+      ts.isNamespaceImport(node) ||
+      ts.isImportEqualsDeclaration(node)
+    )
+      add(node.name.text);
+    if (
+      (ts.isModuleDeclaration(node) || ts.isEnumDeclaration(node)) &&
+      ts.isIdentifier(node.name)
+    )
       add(node.name.text);
     ts.forEachChild(node, visit);
   };

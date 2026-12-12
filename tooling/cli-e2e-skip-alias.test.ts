@@ -43,6 +43,26 @@ void test('an alias of test declared inside a function does not make an imported
   assert.equal(runsCommand(PATH, content, WORDS, NONE), false);
 });
 
+void test('an alias of test declared inside a function does not make an import-equals name a test', () => {
+  const content = `import { test } from 'node:test';\nimport it = require('./noop');\nfunction make() { const it = test; return it; }\nit('a', async () => { ${CALL} });\n`;
+  assert.equal(runsCommand(PATH, content, WORDS, NONE), false);
+});
+
+void test('an alias of test declared inside a function does not make a namespace name a test', () => {
+  const content = `import { test } from 'node:test';\nfunction make() { const it = test; return it; }\nnamespace it { export const x = 1; }\nit('a', async () => { ${CALL} });\n`;
+  assert.equal(runsCommand(PATH, content, WORDS, NONE), false);
+});
+
+void test('an alias of test declared inside a function does not make an enum name a test', () => {
+  const content = `import { test } from 'node:test';\nfunction make() { const it = test; return it; }\nenum it { A }\nit('a', async () => { ${CALL} });\n`;
+  assert.equal(runsCommand(PATH, content, WORDS, NONE), false);
+});
+
+void test('an import-equals inside a namespace shadows an imported test name', () => {
+  const content = `import test from 'node:test';\nnamespace N { export const f = (...args: unknown[]): void => undefined; }\nnamespace M { import test = N.f; test('seller start', async () => { ${CALL} }); }\n`;
+  assert.equal(runsCommand(PATH, content, WORDS, NONE), false);
+});
+
 void test('an alias name declared again inside a test body runs nothing', () => {
   const content = `import test from 'node:test';\nconst it = test;\nvoid test('shadow', async () => {\n  const it = (name: string, fn: () => unknown) => undefined;\n  it('seller start', async () => { ${CALL} });\n});\n`;
   assert.equal(runsCommand(PATH, content, WORDS, NONE), false);

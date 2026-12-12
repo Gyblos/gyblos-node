@@ -4,8 +4,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { realDirectory } from './cli-directories';
 import { cliE2eFiles } from './cli-e2e-coverage';
 import { cliOwnerSources } from './cli-literal-words';
+
+void test('realDirectory refuses a path that climbs out of the repository', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-dir-climb-'));
+  try {
+    await mkdir(join(root, 'repo'), { recursive: true });
+    await assert.rejects(
+      realDirectory(join(root, 'repo'), '..'),
+      /inside the repository/,
+    );
+    await assert.rejects(
+      realDirectory(join(root, 'repo'), '../repo'),
+      /inside the repository/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 void test('cliE2eFiles reads only regular CLI E2E lab tests and CLI E2E support helpers', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-cli-e2e-coverage-'));
