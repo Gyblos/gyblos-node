@@ -5,6 +5,7 @@ import ts from 'typescript';
 import {
   CALLEE_KIND,
   calleeKind,
+  isFunctionLike,
   isSkipMember,
   scopeOf,
   SKIP_NAMES,
@@ -77,8 +78,7 @@ function isSkipped(
   if (isSkipMember(callee)) return true;
   if (
     ts.isIdentifier(callee) &&
-    (scope.mutable.has(callee.text) ||
-      calleeKind(callee.text, scope) === CALLEE_KIND.SKIP)
+    calleeKind(callee.text, scope) === CALLEE_KIND.SKIP
   )
     return true;
   if (isTestCall(call, scope, inBody) || isSuiteCall(call, scope))
@@ -196,17 +196,12 @@ export function runsCommand(
 
 type CallMatch = (call: ts.CallExpression, scope: TestScope) => boolean;
 
-function isFunctionLike(node: ts.Node): boolean {
-  return (
-    ts.isArrowFunction(node) ||
-    ts.isFunctionExpression(node) ||
-    ts.isFunctionDeclaration(node) ||
-    ts.isMethodDeclaration(node)
+function callbackOf(call: ts.CallExpression): ts.Node | undefined {
+  const functions = call.arguments.filter((argument) =>
+    isFunctionLike(argument),
   );
-}
-
-function isSuiteCallback(node: ts.Node, scope: TestScope): boolean {
-  return ts.isCallExpression(node.parent) && isSuiteCall(node.parent, scope);
+  const last = call.arguments[call.arguments.length - 1];
+  return functions.length === 1 && functions[0] === last ? last : undefined;
 }
 
 function runsInBody(
@@ -216,20 +211,30 @@ function runsInBody(
 ): boolean {
   const scope = scopeOf(sourceFile);
   const visit = (node: ts.Node, inBody: boolean, live: boolean): boolean => {
-    let body = inBody;
-    let childLive = live;
     if (ts.isCallExpression(node)) {
       if (isSkipped(node, scope, inBody)) return false;
       if (live && (inBody || !needsBody) && matches(node, scope)) return true;
       const testCall = isTestCall(node, scope, inBody);
-      body = inBody || testCall;
-      childLive =
-        live && (!needsBody || inBody || testCall || isSuiteCall(node, scope));
-    } else if (needsBody && !inBody && isFunctionLike(node)) {
-      childLive = live && isSuiteCallback(node, scope);
+      const suiteCall = isSuiteCall(node, scope);
+      const runs = live && (!needsBody || inBody || testCall || suiteCall);
+      const callback = callbackOf(node);
+      return (
+        ts.forEachChild(node, (child) =>
+          visit(
+            child,
+            inBody || testCall,
+            runs &&
+              (!needsBody ||
+                !isFunctionLike(child) ||
+                (child === callback && (testCall || suiteCall))),
+          ),
+        ) === true
+      );
     }
     return (
-      ts.forEachChild(node, (child) => visit(child, body, childLive)) === true
+      ts.forEachChild(node, (child) =>
+        visit(child, inBody, live && (!needsBody || !isFunctionLike(child))),
+      ) === true
     );
   };
   return visit(sourceFile, false, true);

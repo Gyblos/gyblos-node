@@ -245,3 +245,58 @@ void test('an alias reassigned to a skip method does not credit the subtest', ()
   const content = `${IMPORT}test('parent', async () => {\n  let sub = test;\n  sub = test.skip;\n  await sub('start', async () => {\n    ${CALL}\n  });\n});\n`;
   assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
 });
+
+void test('a test registered in a class constructor that nothing runs does not run a case', () => {
+  const content = `${IMPORT}class Cases {\n  constructor() {\n    test('start', async () => {\n      ${CALL}\n    });\n  }\n}\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a test registered in an object getter that nothing reads does not run a case', () => {
+  const content = `${IMPORT}const holder = {\n  get cases() {\n    test('start', async () => {\n      ${CALL}\n    });\n    return 1;\n  },\n};\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a chained alias of a skip method does not credit the subtest', () => {
+  const content = `${IMPORT}test('parent', async () => {\n  const first = test.skip;\n  const sub = first;\n  await sub('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a skip destructured from a namespace import does not credit the subtest', () => {
+  const content = `import * as nt from 'node:test';\nnt.test('parent', async () => {\n  const { skip: sub } = nt;\n  await sub('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a subtest callee chosen by a conditional that can be skip does not credit the subtest', () => {
+  const content = `${IMPORT}test('parent', async () => {\n  const sub = Math.random() > 2 ? test : test.skip;\n  await sub('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a skip method taken from a loop over an array does not credit the subtest', () => {
+  const content = `${IMPORT}test('parent', async () => {\n  for (const sub of [test.skip]) {\n    await sub('start', async () => {\n      ${CALL}\n    });\n  }\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a skip method passed as a callback parameter does not credit the subtest', () => {
+  const content = `${IMPORT}test('parent', async () => {\n  [test.skip].forEach((sub) => sub('start', async () => {\n    ${CALL}\n  }));\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a call inside a function written in a running test, which nothing calls, does not run a case', () => {
+  const content = `${IMPORT}test('parent', async () => {\n  const unused = async () => {\n    ${CALL}\n  };\n  void unused;\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a test inside a suite function argument that is not the callback does not run a case', () => {
+  const content = `import { describe } from 'node:test';\n${IMPORT}describe('suite', () => {}, () => {\n  test('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a test registered in a class static block does not run a case', () => {
+  const content = `${IMPORT}class Cases {\n  static {\n    test('start', async () => {\n      ${CALL}\n    });\n  }\n}\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a named function expression that shadows a support helper does not use the helper', () => {
+  const content = `${IMPORT}${HELPER_IMPORT}test('start', async () => {\n  const f = async function run(args: string[]) {\n    return run(args);\n  };\n  await f(['seller']);\n});\n`;
+  assert.equal(usesHelper(CASE, content, SUPPORT), false);
+});

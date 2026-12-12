@@ -164,11 +164,15 @@ For each derived command:
   suite reached through another object does not, so its tests fail closed. A
   call at the top level of a case file, in a plain function, in a `describe` or
   `suite` body outside a test, or inside a call that is neither a test nor a
-  recognized suite does not count. A `test` registered inside a plain function,
-  an arrow held in a variable, or any function that is not the callback of a
-  recognized suite does not count, even when a suite calls that function, so the
-  `test(...)` call belongs in the case file itself. A helper file is read as a
-  whole: its calls count once a running case calls the helper;
+  recognized suite does not count. In a case file, a function written in a test
+  body or in a suite counts only when it is the one function argument of a
+  `test` or `suite` call, and that argument is the last one. Any other function
+  does not count, even when it is called later: a function declared or held in a
+  variable, a method, a constructor, an accessor, a class static block, a second
+  function argument, a function passed to another call, or an immediately
+  invoked function. So the `test(...)` call belongs in the case file itself. A
+  helper file is read as a whole: its calls count once a running case calls the
+  helper;
 - the call is not rooted at `console`, `assert` or `expect`, and its argument
   array starts with the command's words, such as
   `buyer.run(['buyer', 'channels', 'close', prefix])`. A call that continues
@@ -182,15 +186,18 @@ For each derived command:
 - a call is skipped, and does not count, when it is a call of a property named
   `skip` or `todo` (`test.skip(...)`, `t.todo(...)`), a call of an identifier
   named `skip` or `todo`, a call through a string or template key
-  (`test['skip']`), a comma expression, or an alias or destructuring of one of
-  these (`const it = test.skip`, `const { skip } = test`). A call through a name
-  that the file declares with `let` or `var`, assigns anywhere, or declares as a
-  `const` with a call as its initializer (`const it = test.skip.bind(test)`) is
-  read as skipped, so the function it receives does not count either. Any other
-  call with an object literal argument that sets `skip` or `todo` is skipped
-  too. When an argument of a `test`, `describe` or `suite` call other than its
-  title or a function written in the call sets `skip` or `todo` to anything
-  other than `false` or `undefined`, in either position, so both
+  (`test['skip']`), or a comma expression. A call through a name that may hold a
+  skip is skipped too, and so is the function it receives. Such a name is one
+  that the file declares with `let` or `var`, assigns anywhere, takes as a
+  parameter or a loop variable, or declares with a `const` whose value contains
+  a skip, a test, a namespace of `node:test`, or a call. That includes an alias
+  or destructuring of a skip (`const it = test.skip`, `const { skip } = test`),
+  a `.bind` of one (`const it = test.skip.bind(test)`), and a chain of these. A
+  `const` that is a plain alias of `test` (`const t = test`) counts as `test`.
+  Any other call with an object literal argument that sets `skip` or `todo` is
+  skipped too. When an argument of a `test`, `describe` or `suite` call other
+  than its title or a function written in the call sets `skip` or `todo` to
+  anything other than `false` or `undefined`, in either position, so both
   `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)` are
   skipped; when that argument is an identifier that the file does not declare as
   an object, so a title held in a variable (`test(TITLE, fn)`) is read as
@@ -206,10 +213,12 @@ For each derived command:
   command moves to `tests` and its exception is removed;
 - an exception has a kind and a reason of at least 20 characters;
 - an argument table has a reason of at least 20 characters and no command word;
+- a command-table exemption has a reason of at least 20 characters;
 - `apps/node/src` and the two test directories are real directories, and every
   entry in them that the check reads is a regular file. A symbolic link or a
   subdirectory in `apps/node/src` fails, and so does a file with a code
-  extension other than `.ts`.
+  extension other than `.ts`. The owner files named in the manifest are read the
+  same way: a path that leaves the repository, or a symbolic link, fails.
 
 It also rejects a manifest entry for a command the tables no longer list, a
 command listed twice, and a `*_COMMANDS` variable in `apps/node/src` (at any
@@ -343,9 +352,15 @@ wallets. They need no funded wallet, devnet or deployment.
   not followed.
 - Test options are followed only in the forms described above. A mutation of an
   options constant (`options.skip = true`), a test name declared twice in the
-  same file (shadowing), a `t.skip()` called inside a test body, and an alias of
-  `test` made with `let`, which may be reassigned, is not followed. A `const`
-  alias of `test` or of a skip is followed (`const it = test`).
+  same file (shadowing), and a `t.skip()` called inside a test body are not
+  followed. A `const` alias of `test` (`const it = test`) counts as `test`; a
+  name bound with `let` or `var`, or derived from a skip, is read as skipped.
+- A command run inside a function that a case calls by name, such as
+  `const run = async () => { await cli(['seller', 'start']); }; await run();`,
+  is not credited: only the one function passed to a `test` or `suite` call
+  counts. Move the command call into the test body. A function held in a `const`
+  that reaches a skip only through another call (`const sub = () => makeSkip()`)
+  is not followed.
 - Argument tables are reviewed, not checked for dispatch: a value that is not a
   command word but is dispatched through an identifier is not required to have a
   test. A reviewer checks each argument table entry in the pull request.

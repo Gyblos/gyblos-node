@@ -154,7 +154,10 @@ export function declarationCounts(
     if (ts.isVariableDeclaration(node) || ts.isParameter(node))
       for (const name of bindingNames(node.name)) add(name);
     if (
-      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
+      (ts.isFunctionDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isClassExpression(node)) &&
       node.name !== undefined
     )
       add(node.name.text);

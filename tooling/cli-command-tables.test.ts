@@ -77,3 +77,14 @@ void test('a nested value of an argument table counts as a word of the CLI', () 
   };
   assert.equal(cliWords([table]).has('zz-nested-word'), true);
 });
+
+void test('a command table exemption with a reason shorter than the minimum is reported', () => {
+  const sources = new Map([
+    [
+      FILE,
+      "export const UPDATE_COMMANDS = { seller: 'gyblos seller update' };\n",
+    ],
+  ]);
+  const exempt = [{ name: 'UPDATE_COMMANDS', file: FILE, reason: 'too short' }];
+  assert.equal(undeclaredCommandTableIssues(sources, [], exempt).length, 1);
+});

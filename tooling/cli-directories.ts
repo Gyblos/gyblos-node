@@ -15,3 +15,19 @@ export async function realDirectory(
   }
   return current;
 }
+
+export async function realFile(
+  root: string,
+  relative: string,
+): Promise<string> {
+  const parts = relative.split('/');
+  if (parts.some((part) => part === '' || part === '.' || part === '..'))
+    throw new Error(`${relative} must be a path inside the repository`);
+  const directory = await realDirectory(root, parts.slice(0, -1).join('/'));
+  const path = join(directory, parts[parts.length - 1] ?? '');
+  if (!(await lstat(path)).isFile())
+    throw new Error(
+      `${relative} must be a regular file, not a symbolic link or a directory`,
+    );
+  return path;
+}

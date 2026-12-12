@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import ts from 'typescript';
 
-import { realDirectory } from './cli-directories';
+import { realDirectory, realFile } from './cli-directories';
 import { bindingNames } from './cli-literal-argv';
 import { parseIssue, scanLiterals, type LiteralHit } from './cli-literal-scan';
 import { MIN_REASON_CHARACTERS } from './cli-reasons';
@@ -161,7 +161,13 @@ export function undeclaredCommandTableIssues(
   exempt: readonly CliCommandTableExemption[],
 ): string[] {
   const known = [...derived, ...exempt];
-  return [...sources].flatMap(([path, content]) => {
+  const shortReasons = exempt
+    .filter((owner) => owner.reason.trim().length < MIN_REASON_CHARACTERS)
+    .map(
+      (owner) =>
+        `${owner.name} in ${owner.file} is an exemption without a reason of at least ${MIN_REASON_CHARACTERS} characters that says why it is not a dispatch table`,
+    );
+  const issues = [...sources].flatMap(([path, content]) => {
     const sourceFile = ts.createSourceFile(
       path,
       content,
@@ -177,6 +183,7 @@ export function undeclaredCommandTableIssues(
         : [],
     );
   });
+  return [...shortReasons, ...issues];
 }
 
 function variableNames(sourceFile: ts.SourceFile): string[] {
@@ -223,6 +230,9 @@ export async function cliOwnerSources(
 ): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   for (const owner of owners)
-    files.set(owner.file, await readFile(join(root, owner.file), 'utf8'));
+    files.set(
+      owner.file,
+      await readFile(await realFile(root, owner.file), 'utf8'),
+    );
   return files;
 }

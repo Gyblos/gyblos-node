@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { cliE2eFiles } from './cli-e2e-coverage';
+import { cliOwnerSources } from './cli-literal-words';
 
 void test('cliE2eFiles reads only regular CLI E2E lab tests and CLI E2E support helpers', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-cli-e2e-coverage-'));
@@ -50,6 +51,42 @@ void test('cliE2eFiles refuses a test directory that is a symbolic link', async 
     await mkdir(join(root, 'tests', 'support'), { recursive: true });
     await symlink(outside, join(root, 'tests', 'lab'));
     await assert.rejects(cliE2eFiles(root), /real directory/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test('cliOwnerSources refuses an owner file outside the repository', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-owner-outside-'));
+  try {
+    await mkdir(join(root, 'repo'), { recursive: true });
+    await writeFile(join(root, 'secret.ts'), 'export const X_COMMANDS = {};\n');
+    await assert.rejects(
+      cliOwnerSources(join(root, 'repo'), [
+        { name: 'X_COMMANDS', file: '../secret.ts' },
+      ]),
+      /inside the repository/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test('cliOwnerSources refuses an owner file that is a symbolic link', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-owner-link-'));
+  try {
+    await mkdir(join(root, 'repo', 'apps', 'node', 'src'), { recursive: true });
+    await writeFile(join(root, 'secret.ts'), 'export const X_COMMANDS = {};\n');
+    await symlink(
+      join(root, 'secret.ts'),
+      join(root, 'repo', 'apps', 'node', 'src', 'linked.ts'),
+    );
+    await assert.rejects(
+      cliOwnerSources(join(root, 'repo'), [
+        { name: 'X_COMMANDS', file: 'apps/node/src/linked.ts' },
+      ]),
+      /regular file/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
