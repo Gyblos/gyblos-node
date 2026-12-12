@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { globSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -27,15 +28,22 @@ void test('a catalog buyer writes max_usdc as a quoted string that reads back as
   );
 });
 
-void test('the catalog docs quote max_usdc as a string in every place that shows it', async () => {
+void test('every doc quotes max_usdc as a string, and the catalog docs show the free form', async () => {
   const root = join(import.meta.dirname, '..');
+  const docs = [
+    ...globSync('docs/**/*.md', { cwd: root }),
+    ...globSync('apps/docs/content/**/*.mdx', { cwd: root }),
+  ];
+  for (const path of docs) {
+    const text = await readFile(join(root, path), 'utf8');
+    assert.doesNotMatch(text, /max_usdc\s*=\s*[^\s"]/, path);
+  }
   for (const path of [
     'docs/running-a-node.md',
     'apps/docs/content/docs/buyers/command-line.mdx',
     'apps/docs/content/docs/buyers/command-line.es.mdx',
   ]) {
     const text = await readFile(join(root, path), 'utf8');
-    assert.doesNotMatch(text, /max_usdc = (?!")/, path);
     assert.match(text, /max_usdc = "0"/, path);
   }
 });
