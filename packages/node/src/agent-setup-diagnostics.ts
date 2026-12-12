@@ -1,4 +1,7 @@
-import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
 import {
   createDiagnostics,
   type DiagnosticSink,
@@ -25,6 +28,7 @@ export function cleanupReport(sink: DiagnosticSink | undefined): CleanupReport {
           phase,
           code: AGENT_SETUP_DIAGNOSTICS.codes.CLEANUP_FAILED,
           level: DIAGNOSTIC_LEVELS.WARN,
+          outcome: DIAGNOSTIC_OUTCOMES.CLEANUP_FAILURE,
         });
     } catch {
       return;
