@@ -183,9 +183,12 @@ function argvArrayUse(state: ScanState, argument: ts.Expression): void {
   const elements = ts.isSpreadElement(argument)
     ? arrayElements(argument.expression)
     : arrayElements(argument);
+  const listed = elements ?? [];
   const words = [
-    ...(elements ?? []),
-    ...propertyArrayElements(argument),
+    ...listed,
+    ...[argument, ...listed].flatMap((element) =>
+      propertyArrayElements(element),
+    ),
   ].filter((element) => !isHeldWord(element));
   reportWords(
     state,

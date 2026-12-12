@@ -212,3 +212,30 @@ void test('a command word in a list set into a constant is reported under the co
   assert.equal(issues.length, 1);
   assert.match(issues[0] ?? '', /held in 'KNOWN'/);
 });
+
+void test('a command word in an object argument reached through a branch, a spread, a nested object or an argument array is reported', () => {
+  const sources = [
+    "run(mainnet ? { command: 'gyblos', args: ['seller'] } : { command: 'gyblos', args: [] });\n",
+    "run({ ...(mainnet ? { args: ['seller'] } : {}) });\n",
+    "run({ opts: { args: ['seller'] } });\n",
+    "run({ ...{ args: ['seller'] } });\n",
+    "run({ args: { x: ['seller'] } as const });\n",
+    "run('gyblos', [{ args: ['seller'] }]);\n",
+  ];
+  assert.deepEqual(
+    sources.map((source) => issuesFor(source).length),
+    sources.map(() => 1),
+  );
+});
+
+void test('a command word held in a constant built by Array.of, Array or new Array is reported under the constant', () => {
+  for (const source of [
+    "const K = Array.of('seller');\n",
+    "const K = Array('seller');\n",
+    "const K = new Array('seller');\n",
+  ]) {
+    const issues = issuesFor(source);
+    assert.equal(issues.length, 1, source);
+    assert.match(issues[0] ?? '', /held in 'K'/, source);
+  }
+});

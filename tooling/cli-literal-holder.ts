@@ -89,6 +89,18 @@ export function isArrayFromCall(node: ts.Node): node is ts.CallExpression {
   );
 }
 
+export function isArrayConstructorCall(
+  node: ts.Node,
+): node is ts.CallExpression | ts.NewExpression {
+  if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return false;
+  const target =
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === 'of'
+      ? node.expression.expression
+      : node.expression;
+  return ts.isIdentifier(target) && target.text === 'Array';
+}
+
 function keepsValue(node: ts.Node): boolean {
   return (
     ts.isAsExpression(node) ||
@@ -217,6 +229,13 @@ export function heldBy(literal: ts.Node): Holder | undefined {
       continue;
     }
     if (isArrayFromCall(parent) && parent.arguments[0] === current) {
+      current = parent;
+      continue;
+    }
+    if (
+      isArrayConstructorCall(parent) &&
+      parent.arguments?.some((argument) => argument === current) === true
+    ) {
       current = parent;
       continue;
     }

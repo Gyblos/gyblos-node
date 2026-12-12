@@ -1,6 +1,7 @@
 import ts from 'typescript';
 
 import {
+  isArrayConstructorCall,
   isArrayFromCall,
   LOGICAL_OPERATORS,
   unwrapOperand,
@@ -35,24 +36,39 @@ export function propertyArrayElements(
   node: ts.Expression,
 ): readonly ts.Expression[] {
   const expression = unwrapOperand(node);
+  if (ts.isConditionalExpression(expression))
+    return [
+      ...propertyArrayElements(expression.whenTrue),
+      ...propertyArrayElements(expression.whenFalse),
+    ];
+  if (
+    ts.isBinaryExpression(expression) &&
+    LOGICAL_OPERATORS.has(expression.operatorToken.kind)
+  )
+    return [
+      ...propertyArrayElements(expression.left),
+      ...propertyArrayElements(expression.right),
+    ];
   if (!ts.isObjectLiteralExpression(expression)) return [];
-  return expression.properties.flatMap((property) =>
-    ts.isPropertyAssignment(property)
-      ? (arrayElements(property.initializer) ?? [])
-      : [],
-  );
+  return expression.properties.flatMap(objectMemberLists);
+}
+
+function objectMemberLists(
+  member: ts.ObjectLiteralElementLike,
+): readonly ts.Expression[] {
+  if (ts.isSpreadAssignment(member))
+    return propertyArrayElements(member.expression);
+  if (!ts.isPropertyAssignment(member)) return [];
+  return [
+    ...(arrayElements(member.initializer) ?? []),
+    ...propertyArrayElements(member.initializer),
+  ];
 }
 
 function arrayConstructorArguments(
   node: ts.Expression,
 ): readonly ts.Expression[] | undefined {
-  if (!ts.isNewExpression(node) && !ts.isCallExpression(node)) return undefined;
-  const target =
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === 'of'
-      ? node.expression.expression
-      : node.expression;
-  if (!ts.isIdentifier(target) || target.text !== 'Array') return undefined;
+  if (!isArrayConstructorCall(node)) return undefined;
   return node.arguments ?? [];
 }
 

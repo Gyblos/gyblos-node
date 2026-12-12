@@ -104,8 +104,11 @@ reports a string literal in these cases:
   `new Array(...)`, `Array.of(...)`, `Array.from(...)`, or the first argument of
   a `new` such as `new Set([...])`. A word in a branch of an element of such an
   array (`run('gyblos', [flag ? 'seller' : 'start'])`) counts. So does an array
-  given as a property of an object literal passed directly to a call or a `new`
-  (`run({ command: 'gyblos', args: ['seller'] })`, `run({ argv: ['seller'] })`).
+  given as a property of an object passed directly to a call or a `new`, or of
+  an object reached through a branch, a spread or another object, and an object
+  inside an argument array (`run({ command: 'gyblos', args: ['seller'] })`,
+  `run({ ...(mainnet ? { args: ['seller'] } : {}) })`,
+  `run({ opts: { args: ['seller'] } })`, `run({ argv: ['seller'] })`).
 - **Matched against an argument.** Any string literal, word or not, that is
   compared with, looked up in or matched against a command-line argument. An
   argument is a value rooted at `args`, `argv`, `rest` or `positionals`, or at a
@@ -151,7 +154,9 @@ The exemption covers references to the owner's members (such as
 `SELLER_COMMANDS.INIT`) when an argument is matched against them in the owner's
 file, and a string literal with the same value is still reported. A string key
 of an element access (`table['run']`) is still reported, since a key is a
-lookup.
+lookup. The words in an owner's own initializer are its data, including an array
+inside it passed to a call or `new`
+(`export const SELLER_COMMANDS = new Cmd(['seller'])`); they are not reported.
 
 Other occurrences are listed in `CLI_LITERAL_SITES`
 ([tooling/cli-literal-sites.ts](../tooling/cli-literal-sites.ts)) with the path,
@@ -370,12 +375,13 @@ syntactic.
 - A word held in a class field (`words = ['seller']`) or returned from a
   function (`return ['seller']`), and a list read through `this`
   (`this.known.includes(args[0])`), are not followed.
-- Three more forms are not followed: a comma expression
+- Four more forms are not followed: a comma expression
   (`run('gyblos', (0, ['seller']))`), a comparison with a conditional
-  (`args[0] === (flag ? 'seller' : 'start')`), and an object returned from a
+  (`args[0] === (flag ? 'seller' : 'start')`), an object returned from a
   function whose array is passed on later, such as the spawn specs that
   `apps/node/src/cli-self-update.ts` returns
-  (`return { command, args: [...] }`).
+  (`return { command, args: [...] }`), and a method or getter of an object
+  argument (`{ args() { return ['seller']; } }`).
 - A list copied from another list in the same file (`const K = [...A]`,
   `Array.from(A)`, or a spread of an identifier) is not followed. A command word
   held in `A` is still reported where it is held; only an argument value that is
@@ -485,8 +491,9 @@ syntactic.
   `register('seller', run)` or `commands.push({ name: 'seller' })`. Neither is a
   word key of an object literal indexed by an argument
   (`{ seller: run }[args[0]]`), a regular expression tested against an argument
-  (`/^seller$/.test(args[0])`), or a method looked up by element access
-  (`args['includes']('seller')`).
+  (`/^seller$/.test(args[0])`), a method looked up by element access
+  (`args['includes']('seller')`), or a tagged template
+  (`` run`gyblos seller` ``).
 - A call in a test body counts even when a condition before it returns early
   (`if (gate) return;`).
 - Chat slash commands (`CHAT_COMMANDS` in `packages/buyer`, such as `/settle`)
