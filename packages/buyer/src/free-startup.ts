@@ -25,6 +25,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { loadBuyerSelectionConfig } from './buyer-config-file';
+import { catalogSettingsFor } from './catalog-routes';
 import { ownedChat, type OwnedChat } from './chat-owned';
 import {
   BUYER_SELECTION_CODES,
@@ -200,7 +201,7 @@ function buyerHttp(
   diagnostics?: DiagnosticSink,
   contextTokens?: FreeBuyerDependencies['contextTokens'],
 ) {
-  const { request, models, session, discovery } = config;
+  const { request, models, session, discovery, catalogModels } = config;
   return listenOrRefuse(() =>
     startFreeBuyerHttp(
       (input, signal, _onDelta, model, permission) =>
@@ -212,6 +213,9 @@ function buyerHttp(
         selection: request.selection,
         maxTokens: request.maxTokens,
         ...(models ? { models } : {}),
+        ...(catalogModels && discovery
+          ? catalogSettingsFor(request, discovery)
+          : {}),
         ...(contextTokens ? { contextTokens } : {}),
         // The selected execution policy, not its price, determines admission after capability validation.
         tools: true,

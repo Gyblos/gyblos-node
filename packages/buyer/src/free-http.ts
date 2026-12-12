@@ -25,6 +25,7 @@ import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
+import { routedSettings } from './catalog-routes';
 import { admitChat } from './chat-admission';
 import {
   chatApi,
@@ -180,7 +181,7 @@ async function serveChat(
     const { input, payload, route, model } = routedInput(
       api,
       await readBody(request, controller.signal),
-      settings,
+      await routedSettings(settings),
       scoped.stream !== undefined,
       selectedSellerAllowed,
       request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===

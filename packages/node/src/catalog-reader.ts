@@ -144,6 +144,7 @@ export async function readAnnouncements(
   followPages = false,
   sink?: DiagnosticSink,
   listed?: Set<string>,
+  baseUrl: string = DISCOVERY_INDEX_URLS[network],
 ): Promise<NetworkCatalog> {
   const operation = createDiagnostics({
     component: CATALOG_DIAGNOSTICS.component,
@@ -158,7 +159,7 @@ export async function readAnnouncements(
   ]);
   const read = (cursor?: string) =>
     fetchSellers({
-      baseUrl: DISCOVERY_INDEX_URLS[network],
+      baseUrl,
       model,
       fetch,
       now,
@@ -211,6 +212,11 @@ export async function readAnnouncements(
   };
 }
 
+export interface CatalogBrowseOptions {
+  baseUrl?: string;
+  concurrency?: number;
+}
+
 export async function browseAnnouncements(
   fetch: DiscoveryFetch,
   now: () => number,
@@ -218,9 +224,12 @@ export async function browseAnnouncements(
   choices: Map<string, CatalogSellerChoice>,
   network: SolanaNetwork,
   listed?: Set<string>,
+  options: CatalogBrowseOptions = {},
 ): Promise<NetworkCatalog> {
+  const baseUrl = options.baseUrl ?? DISCOVERY_INDEX_URLS[network];
+  const width = options.concurrency ?? NETWORK_CATALOG.PAGE_CONCURRENCY;
   const names = await fetchModels({
-    baseUrl: DISCOVERY_INDEX_URLS[network],
+    baseUrl,
     fetch,
     signal,
     timeoutMs: NETWORK_CATALOG.REQUEST_MS,
@@ -231,12 +240,9 @@ export async function browseAnnouncements(
   for (
     let offset = 0;
     offset < Math.min(names.length, NETWORK_CATALOG.MAX_MODELS);
-    offset += NETWORK_CATALOG.PAGE_CONCURRENCY
+    offset += width
   ) {
-    const batch = names.slice(
-      offset,
-      offset + NETWORK_CATALOG.PAGE_CONCURRENCY,
-    );
+    const batch = names.slice(offset, offset + width);
     const pages = await Promise.allSettled(
       batch.map((name) =>
         readAnnouncements(
@@ -249,6 +255,7 @@ export async function browseAnnouncements(
           false,
           undefined,
           listed,
+          baseUrl,
         ),
       ),
     );

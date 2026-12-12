@@ -156,6 +156,8 @@ Other programs that speak the OpenAI or Anthropic API use the same address and t
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
+It lists the models the buyer configuration serves. With `catalog_models = true` in that configuration, it lists every free model the network lists with a seller, and a name it does not list gets a 404.
+
 ## Use a promo code [#promo-code]
 
 ```sh

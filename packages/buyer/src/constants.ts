@@ -76,6 +76,10 @@ export const BUYER_MODELS = {
   // How many names a refusal for an unknown model lists.
   listedInErrors: 16,
 } as const;
+export const CATALOG_ROUTES = {
+  refreshMs: 30_000,
+  concurrency: 4,
+} as const;
 export const BUYER_SELECTION = {
   statsFile: 'selection-stats.json',
   maxConfigBytes: BUYER_SELECTION_FILE.maxBytes,

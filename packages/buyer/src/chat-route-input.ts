@@ -3,6 +3,7 @@ import { isOpeningIntent } from '@gyblos/node/desktop-opening';
 import { BUYER_API, parseBuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 
+import type { CatalogRoutes } from './catalog-routes';
 import type { ChatApi } from './chat-api';
 import { withoutStop } from './chat-stop';
 import { FREE_BUYER_CODES, OPENROUTER } from './constants';
@@ -25,6 +26,7 @@ export interface ChatSettings {
   models?: readonly ModelRoute[];
   // The context every eligible seller of a route accepts, from verified catalogs; undefined if unknown.
   contextTokens?: RouteContext<ModelRoute>;
+  catalogRoutes?: CatalogRoutes;
 }
 function parseDesktopMode(
   body: unknown,

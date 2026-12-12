@@ -1110,8 +1110,15 @@ so a prompt sized to it fits whichever seller is chosen. One read that finds it
 serves 30 seconds; the field is left out when no seller's catalog can be read
 within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
 modes refuse to start unless every listed model meets the paid limits.
-`[channels]` is required for a positive `max_usdc`; guided setup includes a
-deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
+`catalog_models = true` (a root key that needs `[discovery]` and cannot be
+combined with `[[models]]`) serves every free model the discovery index lists
+with an available seller, instead of a fixed list. Each model is named by its
+id, with `:variant` and `@quantization` added when the seller sets them. The
+list is read from the index at most once every 30 seconds, with at most 4 model
+reads at a time; while a read fails, the last list keeps serving. With no free
+model listed, every name gets the 404. `[channels]` is required for a positive
+`max_usdc`; guided setup includes a deposit of 1 USDC and a one-hour lifetime,
+and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
@@ -1121,17 +1128,17 @@ accepts `manual_trust` and a signed `withdrawal`, `[discovery]` accepts
 `base_url`, `open` and `paid_auto`, `[identity]` accepts `reuse_ms`,
 `[[models]]` accepts `aliases` and `max_tokens`, and the file accepts an
 optional `promo_code`. Root keys come before the first table, so
-`pinned_node_id`, `quote_window_ms`, `failover` and `promo_code` stay above
-`[request]`. `when_exhausted` is `"continue"` with `continue_budget_usdc`
-(automatic same-seller replacement while the deposits of channels still open
-stay within that limit), `"ask"` alone (one owner confirmation per replacement),
-or `"stop"` alone (only channels already open; no new deposit). An omitted key
-means `"continue"` with a 5 USDC limit when the file is read, without rewriting
-the file. The command-line buyer refuses to start from a `[channels]` table that
-still sets `total_deposit_usdc` or `channel_id`, with a message to remove that
-line; any buyer settings command rewrites the file without it, and the desktop
-app removes it by itself when it starts the buyer. `routing` optionally
-configures busy-seller handling.
+`pinned_node_id`, `catalog_models`, `quote_window_ms`, `failover` and
+`promo_code` stay above `[request]`. `when_exhausted` is `"continue"` with
+`continue_budget_usdc` (automatic same-seller replacement while the deposits of
+channels still open stay within that limit), `"ask"` alone (one owner
+confirmation per replacement), or `"stop"` alone (only channels already open; no
+new deposit). An omitted key means `"continue"` with a 5 USDC limit when the
+file is read, without rewriting the file. The command-line buyer refuses to
+start from a `[channels]` table that still sets `total_deposit_usdc` or
+`channel_id`, with a message to remove that line; any buyer settings command
+rewrites the file without it, and the desktop app removes it by itself when it
+starts the buyer. `routing` optionally configures busy-seller handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
