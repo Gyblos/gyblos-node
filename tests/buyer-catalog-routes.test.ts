@@ -19,52 +19,12 @@ import {
 import {
   CATALOG_STATE,
   emptyCatalog,
-  type AnnouncedModel,
   type NetworkCatalog,
 } from '@gyblos/node/catalog-model';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { selectionFixture } from './support/buyer-selection';
-
-function announced(
-  modelId: string,
-  extra: Partial<AnnouncedModel> = {},
-): AnnouncedModel {
-  return {
-    modelId,
-    variant: null,
-    quantization: null,
-    contextTokens: 4096,
-    announcements: 1,
-    expiresAt: Number.MAX_SAFE_INTEGER,
-    free: true,
-    inputAtomicPerMtok: '0',
-    outputAtomicPerMtok: '0',
-    ...extra,
-  };
-}
-
-function catalog(models: AnnouncedModel[]): NetworkCatalog {
-  return {
-    state: CATALOG_STATE.READY,
-    query: '',
-    checkedAt: 1,
-    models,
-    truncated: false,
-  };
-}
-
-async function within<T>(work: Promise<T>, ms = 2000): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('still running')), ms);
-  });
-  try {
-    return await Promise.race([work, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+import { announced, catalog, within } from './support/catalog-routes-fixtures';
 
 void test('each free catalog model is a route named after it, with its variant and quantization; paid rows are not routes', () => {
   const routes = catalogModelRoutes(
