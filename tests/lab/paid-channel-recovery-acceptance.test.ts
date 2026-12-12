@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
-import { bounded } from '@gyblos/node/buyer-operation';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,

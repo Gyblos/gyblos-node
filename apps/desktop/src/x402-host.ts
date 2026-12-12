@@ -320,6 +320,7 @@ export function registerDesktopX402(
   >,
   wallet: PayingWallet,
   network: SolanaNetwork,
+  sink: import('@gyblos/runtime/diagnostics').DiagnosticSink | undefined,
 ) {
   const { budget, release } = ownedBudget(profile);
   const client = new X402Client(budget, fetch, network);
@@ -372,6 +373,7 @@ export function registerDesktopX402(
     environment,
     profile: app.getPath('userData'),
     powershell: desktopPowerShell(process.env),
+    sink,
   });
   ipcMain.handle(USDC_API.CHANNEL, (event, ...args: unknown[]) =>
     apiKeys.run(event, args),

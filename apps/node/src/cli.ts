@@ -2,26 +2,14 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
-import {
-  NODE_CONFIG_FILENAME,
-  NODE_CONFIG_SOURCES,
-  NODE_SETTINGS,
-  type NodeSettingKey,
-} from '@gyblos/node/constants';
-import { readNodeConfigFile, type NodeOffer } from '@gyblos/node/node-config';
-import {
-  resolveNodeConfig,
-  type NodeSettings,
-  type SettingOrigin,
-} from '@gyblos/node/node-config-resolve';
-import type { GenesisReader } from '@gyblos/node/seller-chain';
+import type { GenesisReader } from '@gyblos/node/chain-payments';
+import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
-import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import type { CliContext } from './cli-context';
 import { doctor } from './cli-doctor';
-import { COLUMN, issueLine, URL_HIDDEN, urlOrigin } from './cli-format';
 import { initCommand, terminalPrompt, type Prompt } from './cli-init';
+import { jsonFailure, jsonRequested } from './cli-json';
 import { logsCommand } from './cli-logs';
 import { promoCommand, writeStdout } from './cli-promo';
 import { registerCommand, type FundsWait } from './cli-register';
@@ -30,15 +18,22 @@ import { updateCommand } from './cli-self-update';
 import { nameCommand } from './cli-seller-name';
 import { serviceCommand, type ServiceSystem } from './cli-service';
 import { statusCommand } from './cli-status';
+import { validate } from './cli-validate';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
-import { EXIT, SELLER_PROMO, SELLER_STATUS, SELLER_UPDATE } from './constants';
+import {
+  CLI_FAILURE_CODES,
+  EXIT,
+  SELLER_PROMO,
+  SELLER_STATUS,
+  SELLER_UPDATE,
+} from './constants';
 import type { StatusSystem } from './status-system';
 
 export type { CliContext } from './cli-context';
 
 // `seller init`'s flags, declared once for parsing and for refusing them on other commands.
 const USAGE =
-  'Usage: gyblos seller start   (runs the seller daemon)\n       gyblos logs [--role buyer|seller|lab] [--follow] [--json]\n       gyblos setup --role seller --mint <mint>\n       gyblos tokenizer\n       gyblos --version\n       gyblos config validate [--config <path>]\n       gyblos doctor [--online]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n       gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run]   (as the seller account, never root)\n       gyblos seller service uninstall [--dry-run]\n       gyblos seller service restart [--dry-run]   (keeps the installed service settings)\n       gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--publish|--no-publish] [--force]\n       gyblos seller status [--online]   (--online also looks the seller up in the discovery index)\n       gyblos seller update   (installs the latest release in place, keeping this home, its keys and settings)\n       gyblos seller register\n       gyblos seller rpc [set|reset]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n       gyblos seller verify github <user> [--gist <url|id>]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller verify github --status | --cancel\n       gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n       gyblos seller name "<name>" | --clear | --status   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n       gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
+  'Usage: gyblos seller start   (runs the seller daemon)\n       gyblos logs [--role buyer|seller|lab] [--follow] [--json]\n       gyblos setup --role seller --mint <mint>\n       gyblos tokenizer [--json]\n       gyblos --version\n       gyblos config validate [--config <path>] [--json]\n       gyblos doctor [--online] [--json]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n       gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run] [--json]   (as the seller account, never root)\n       gyblos seller service uninstall [--dry-run] [--json]\n       gyblos seller service restart [--dry-run] [--json]   (keeps the installed service settings)\n       gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--publish|--no-publish] [--force] [--json]\n       gyblos seller status [--online] [--json]   (--online also looks the seller up in the discovery index)\n       gyblos seller update   (installs the latest release in place, keeping this home, its keys and settings)\n       gyblos seller register [--json]\n       gyblos seller rpc [set|reset] [--json]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n       gyblos seller verify github <user> [--gist <url|id>] [--json]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller verify github --status | --cancel [--json]\n       gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n       gyblos seller name "<name>" | --clear | --status [--json]   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n       gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
 
 const INIT_OPTIONS = {
   engine: { type: 'string' },
@@ -56,87 +51,6 @@ const INIT_OPTIONS = {
 const INIT_FLAG_NAMES = Object.keys(
   INIT_OPTIONS,
 ) as (keyof typeof INIT_OPTIONS)[];
-const URL_SETTINGS: ReadonlySet<NodeSettingKey> = new Set([
-  NODE_SETTINGS.RPC_URL,
-  NODE_SETTINGS.RELAY_URLS,
-  NODE_SETTINGS.DISCOVERY_URL,
-]);
-
-function describeValue(
-  setting: NodeSettingKey,
-  value: NodeSettings[keyof NodeSettings],
-) {
-  if (value === undefined) return '(unset)';
-  if (URL_SETTINGS.has(setting)) {
-    if (typeof value === 'string') return urlOrigin(value);
-    if (Array.isArray(value))
-      return value
-        .map((item) =>
-          typeof item === 'string' ? urlOrigin(item) : URL_HIDDEN,
-        )
-        .join(', ');
-  }
-  if (!Array.isArray(value)) return String(value);
-  return value.every((item) => typeof item === 'string')
-    ? value.join(', ')
-    : `${value.length} item(s)`;
-}
-
-// Values that came from the environment are never printed, only the variable that supplied them.
-function settingLine(settings: NodeSettings, origin: SettingOrigin) {
-  const value =
-    origin.source === NODE_CONFIG_SOURCES.ENV
-      ? `<from ${origin.name}>`
-      : describeValue(origin.setting, settings[origin.setting]);
-  const source =
-    origin.source === NODE_CONFIG_SOURCES.DEFAULT
-      ? 'default'
-      : `${origin.source} ${origin.name}`;
-  return `  ${origin.setting.padEnd(COLUMN)} ${value}  (${source})\n`;
-}
-
-function offerLine(entry: NodeOffer, index: number) {
-  const pricing =
-    entry.pricing.kind === OFFER_PRICING_KINDS.PAID
-      ? `${entry.pricing.inputPerMtok} in / ${entry.pricing.outputPerMtok} out ${entry.pricing.currency} per Mtok`
-      : `free, ${entry.pricing.dailyTokenCap} tokens/day, ${entry.pricing.perBuyerCap} per buyer`;
-  return `  [${index}] ${entry.model.id} (${entry.model.kind}) via ${entry.engine.kind} ${urlOrigin(entry.engine.url)}; reasoning ${entry.reasoning.join(',')}; ${pricing}\n`;
-}
-
-async function validate(path: string, context: CliContext) {
-  const parsed = await readNodeConfigFile(path);
-  if (!parsed.ok) {
-    context.stderr(`${path}: INVALID (${parsed.issues.length} issue(s))\n`);
-    for (const issue of parsed.issues) context.stderr(issueLine(issue));
-    return EXIT.failure;
-  }
-  const result = resolveNodeConfig({ file: parsed.config, env: context.env });
-  for (const warning of [...parsed.warnings, ...result.warnings])
-    context.stderr(`warning${issueLine(warning)}`);
-  if (!result.ok) {
-    context.stderr(
-      `${path}: file OK, environment INVALID (${result.issues.length} issue(s))\n`,
-    );
-    for (const issue of result.issues) context.stderr(issueLine(issue));
-    return EXIT.failure;
-  }
-  context.stdout(
-    `${path}: OK (version ${parsed.config.version})\nEffective settings:\n`,
-  );
-  for (const origin of result.origins)
-    context.stdout(settingLine(result.settings, origin));
-  context.stdout(`Offers: ${result.settings.offers.length}\n`);
-  result.settings.offers.forEach((entry, index) =>
-    context.stdout(offerLine(entry, index)),
-  );
-  context.stdout('Secrets (environment variable names only):\n');
-  for (const secret of result.secrets)
-    context.stdout(
-      `  ${secret.path.padEnd(COLUMN)} ${secret.env}  ${secret.present ? 'set' : 'not set'}\n`,
-    );
-  return EXIT.ok;
-}
-
 function parseCommand(args: readonly string[]) {
   try {
     return parseArgs({
@@ -147,6 +61,7 @@ function parseCommand(args: readonly string[]) {
         memory: { type: 'string' },
         cpu: { type: 'string' },
         'dry-run': { type: 'boolean' },
+        json: { type: 'boolean' },
         ...INIT_OPTIONS,
       },
       allowPositionals: true,
@@ -187,6 +102,7 @@ function runInit(values: CommandValues, context: CliContext) {
       cwd: context.cwd ?? process.cwd(),
       stdout: context.stdout,
       stderr: context.stderr,
+      json: values.json === true,
     },
     context.prompt,
   );
@@ -210,14 +126,18 @@ function runService(
       stdout: context.stdout,
       stderr: context.stderr,
       doctor: context.doctor,
+      json: values.json === true,
     },
     context.service,
   );
 }
 
-function runStatus(online: boolean, context: CliContext) {
+function runStatus(
+  options: { online: boolean; json: boolean },
+  context: CliContext,
+) {
   return statusCommand(
-    { online },
+    options,
     {
       env: context.env,
       cwd: context.cwd ?? process.cwd(),
@@ -233,15 +153,19 @@ const isBareRegister = ({
   values,
 }: NonNullable<ReturnType<typeof parseCommand>>) =>
   positionals.join(' ') === 'seller register' &&
-  Object.values(values).every((value) => value === undefined);
+  Object.entries(values).every(
+    ([key, value]) => key === 'json' || value === undefined,
+  );
 
-function runRegister(context: CliContext) {
+function runRegister(context: CliContext, json: boolean) {
   return registerCommand(
     {
       env: context.env,
       cwd: context.cwd ?? process.cwd(),
-      stdout: context.stdout,
-      stderr: context.stderr,
+      stdout: json ? () => undefined : context.stdout,
+      stderr: json ? () => undefined : context.stderr,
+      json,
+      ...(json ? { document: context.stdout } : {}),
     },
     {
       fetch: context.fetch ?? ((input, init) => fetch(input, init)),
@@ -262,6 +186,17 @@ function printUsage(
   return code;
 }
 
+function usageFailure(context: CliContext, json: boolean) {
+  if (!json) return printUsage(context, EXIT.failure);
+  return jsonFailure(
+    context,
+    CLI_FAILURE_CODES.USAGE,
+    'the command line was not understood',
+    EXIT.failure,
+    { usage: USAGE },
+  );
+}
+
 function sellerRoute(args: readonly string[], context: CliContext) {
   if (args[0] !== 'seller') return undefined;
   if (args[1] === 'rpc') return rpcCommand(args.slice(2), context);
@@ -278,15 +213,49 @@ function sellerRoute(args: readonly string[], context: CliContext) {
   return undefined;
 }
 
-export async function runCli(args: readonly string[], context: CliContext) {
+function configValidateRoute(
+  parsed: NonNullable<ReturnType<typeof parseCommand>>,
+  group: string | undefined,
+  command: string | undefined,
+  rest: readonly string[],
+  context: CliContext,
+  json: boolean,
+) {
+  if (
+    group !== 'config' ||
+    command !== 'validate' ||
+    rest.length ||
+    parsed.values.online !== undefined ||
+    usesServiceFlags(parsed.values)
+  )
+    return undefined;
+  // validate checks the file it is given (--config, else ./config.toml), not GYBLOS_CONFIG: doctor does that.
+  return validate(
+    resolve(
+      context.cwd ?? process.cwd(),
+      parsed.values.config ?? NODE_CONFIG_FILENAME,
+    ),
+    context,
+    json,
+  );
+}
+
+export async function runCli(
+  args: readonly string[],
+  context: CliContext,
+): Promise<number> {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
     return printUsage(context, EXIT.ok);
   if (args[0] === 'logs') return logsCommand(args.slice(1), context);
-  const routed = sellerRoute(args, context);
+  const json = jsonRequested(args);
+  const active: CliContext = json
+    ? { ...context, json, prompt: undefined }
+    : { ...context, json };
+  const routed = sellerRoute(args, active);
   if (routed) return routed;
   const parsed = parseCommand(args);
   const [group, command, ...rest] = parsed?.positionals ?? [];
-  if (parsed && isBareRegister(parsed)) return runRegister(context);
+  if (parsed && isBareRegister(parsed)) return runRegister(active, json);
   if (
     parsed &&
     group === 'seller' &&
@@ -297,7 +266,7 @@ export async function runCli(args: readonly string[], context: CliContext) {
     !usesServiceFlags(parsed.values) &&
     !(parsed.values.publish && parsed.values['no-publish'])
   ) {
-    return runInit(parsed.values, context);
+    return runInit(parsed.values, active);
   }
   if (
     parsed &&
@@ -308,9 +277,9 @@ export async function runCli(args: readonly string[], context: CliContext) {
     !usesServiceFlags(parsed.values) &&
     !usesInitFlags(parsed.values)
   )
-    return runStatus(parsed.values.online === true, context);
+    return runStatus({ online: parsed.values.online === true, json }, context);
   if (parsed && usesInitFlags(parsed.values))
-    return printUsage(context, EXIT.failure);
+    return usageFailure(context, json);
   if (
     parsed &&
     group === 'seller' &&
@@ -319,7 +288,7 @@ export async function runCli(args: readonly string[], context: CliContext) {
     parsed.values.config === undefined &&
     parsed.values.online === undefined
   ) {
-    const code = await runService(rest[0], parsed.values, context);
+    const code = await runService(rest[0], parsed.values, active);
     if (code !== undefined) return code;
   }
   // doctor reads exactly what node:start reads (GYBLOS_CONFIG or ./config.toml), so it takes no --config.
@@ -336,28 +305,16 @@ export async function runCli(args: readonly string[], context: CliContext) {
         cwd: context.cwd ?? process.cwd(),
         probes: context.doctor,
         online: parsed.values.online === true,
+        json,
       },
-      context,
+      active,
     );
     return ready ? EXIT.ok : EXIT.failure;
   }
-  if (
-    !parsed ||
-    group !== 'config' ||
-    command !== 'validate' ||
-    rest.length ||
-    parsed.values.online !== undefined ||
-    usesServiceFlags(parsed.values)
-  )
-    return printUsage(context, EXIT.failure);
-  // validate checks the file it is given (--config, else ./config.toml), not GYBLOS_CONFIG: doctor does that.
-  return validate(
-    resolve(
-      context.cwd ?? process.cwd(),
-      parsed.values.config ?? NODE_CONFIG_FILENAME,
-    ),
-    context,
-  );
+  const validated = parsed
+    ? configValidateRoute(parsed, group, command, rest, active, json)
+    : undefined;
+  return validated ?? usageFailure(context, json);
 }
 
 export async function main(args = process.argv.slice(2)) {
@@ -372,6 +329,14 @@ export async function main(args = process.argv.slice(2)) {
       prompt: terminal?.prompt,
       interrupt: terminal?.signal,
     });
+  } catch (error) {
+    if (!jsonRequested(args)) throw error;
+    process.exitCode = jsonFailure(
+      { stdout: (text) => process.stdout.write(text) },
+      CLI_FAILURE_CODES.UNEXPECTED,
+      'the command failed unexpectedly',
+      EXIT.failure,
+    );
   } finally {
     terminal?.close();
   }

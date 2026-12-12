@@ -8,8 +8,8 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { bounded } from './buyer-operation';
 import { InsufficientWalletBalanceError } from './buyer-paid-error';
+import { bounded } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
 
 export async function checkWalletBalance(

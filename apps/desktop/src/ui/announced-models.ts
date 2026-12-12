@@ -1,12 +1,12 @@
 // Each paid listing shows that seller’s price per million tokens. Selection requires confirmation.
-import { MODEL_IDS } from '@gyblos/protocol/constants';
-import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
-
+import { autoMayPayFor } from '@gyblos/core/auto-policy';
 import {
   CATALOG_STATE,
   sellerLabel,
   type NetworkCatalog,
-} from '../catalog/model';
+} from '@gyblos/node/catalog-model';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+
 import { DESKTOP_X402 } from '../x402/constants';
 import { MODEL_CATEGORY, MODEL_SOURCE } from './constants';
 import type { CatalogModel, ModelOption } from './model-types';
@@ -87,7 +87,6 @@ export function automaticOffersAvailable(
 ) {
   return offers.some(
     (item) =>
-      item.name === name &&
-      (item.free || (paidAuto && name === MODEL_IDS.QWEN3_0_6B)),
+      item.name === name && (item.free || autoMayPayFor(name, paidAuto)),
   );
 }

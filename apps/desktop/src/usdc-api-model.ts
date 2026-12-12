@@ -15,13 +15,17 @@ import {
 } from './agent-setup-model';
 import { usdcMint } from './network/model';
 import { x402ShortAmount } from './x402-model';
-import { USDC_API } from './x402/constants';
+import { USDC_AGENT_ERRORS, USDC_API } from './x402/constants';
 
 export {
   USDC_AGENT_ERRORS,
   USDC_AGENT_SETUP,
   USDC_API,
   USDC_API_ACTION,
+  USDC_API_DIAGNOSTIC_CODE_LEVELS,
+  USDC_API_DIAGNOSTIC_CODES,
+  USDC_API_DIAGNOSTIC_PHASES,
+  USDC_API_DIAGNOSTICS,
   type UsdcApiAction,
 } from './x402/constants';
 export interface UsdcApiState {
@@ -31,6 +35,7 @@ export interface UsdcApiState {
   model: string | null;
   copyable: string[];
   error: string | null;
+  keyFileUnsaved: boolean;
   setup?: AgentSetupPreview;
 }
 export function emptyUsdcApi(): UsdcApiState {
@@ -41,6 +46,7 @@ export function emptyUsdcApi(): UsdcApiState {
     model: null,
     copyable: [],
     error: null,
+    keyFileUnsaved: false,
   };
 }
 export function parseUsdcApiState(input: unknown): UsdcApiState {
@@ -51,11 +57,14 @@ export function parseUsdcApiState(input: unknown): UsdcApiState {
     'model',
     'copyable',
     'error',
+    'keyFileUnsaved',
     ...(input && typeof input === 'object' && Object.hasOwn(input, 'setup')
       ? ['setup']
       : []),
   ]);
   if (row.error !== null && typeof row.error !== 'string')
+    throw new Error('Invalid API status');
+  if (typeof row.keyFileUnsaved !== 'boolean')
     throw new Error('Invalid API status');
   if (
     !Array.isArray(row.copyable) ||
@@ -69,6 +78,7 @@ export function parseUsdcApiState(input: unknown): UsdcApiState {
       row.url !== null ||
       row.model !== null ||
       row.copyable.length ||
+      row.keyFileUnsaved ||
       row.setup !== undefined
     )
       throw new Error('Invalid API status');
@@ -106,10 +116,17 @@ export function parseUsdcApiState(input: unknown): UsdcApiState {
     model: row.model,
     copyable: row.copyable,
     error: row.error,
+    keyFileUnsaved: row.keyFileUnsaved,
     ...(row.setup !== undefined
       ? { setup: parseAgentSetupPreview(row.setup) }
       : {}),
   };
+}
+
+export function usdcApiNotice(state: UsdcApiState) {
+  return (
+    state.error ?? (state.keyFileUnsaved ? USDC_AGENT_ERRORS.KEY_UNSAVED : null)
+  );
 }
 
 export function usdcApiAmount(atomic: string, scope: BuyerKeyScope) {

@@ -5,8 +5,11 @@ import {
   DEVNET,
   DEVNET_USDC,
   SOLANA_NETWORKS,
+  usdcNetwork,
   type SolanaNetwork,
 } from '@gyblos/config/network';
+import { hasVerifiableTokenCounts } from '@gyblos/core/auto-policy';
+import { isSellerLabel } from '@gyblos/node/catalog-model';
 import {
   sessionApproval,
   type SessionApproval,
@@ -18,16 +21,14 @@ import {
   parseBuyerApiPolicy,
   type BuyerApiPolicy,
 } from '@gyblos/protocol/buyer-api';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { isSellerLabel } from './catalog/model';
 import { parseChannelSettings, type ChannelSettings } from './channel-settings';
 import {
   CHAT_FAILURE,
   chatFailureReason,
   type ChatFailureReason,
 } from './constants';
-import { recordNetwork, usdcMint, usdcNetwork } from './network/model';
+import { recordNetwork, usdcMint } from './network/model';
 import {
   parseX402ResultReply,
   type X402ResultReply,
@@ -118,7 +119,7 @@ export function paidSellerLimitNotice(
     return 'Select the seller and set a maximum per response in the app.';
   if (!policy.depositAtomic || !policy.lifetimeMs || !usdcMint(policy.mint))
     return 'Connect a buyer with a USDC payment channel configured in Billing.';
-  if (modelId !== MODEL_IDS.QWEN3_0_6B)
+  if (!hasVerifiableTokenCounts(modelId))
     return 'This model is unavailable for paid chat because its token counts cannot be verified.';
   if (!budget.active) return undefined;
   if (budget.policy?.policyId !== policy.policyId)

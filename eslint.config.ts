@@ -61,6 +61,7 @@ export default [
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-floating-promises': 'error',
       'gyblos/no-new-comments': 'error',
+      'gyblos/no-process-globals': 'error',
       'gyblos/import-extensions': 'error',
       '@typescript-eslint/consistent-type-assertions': [
         'error',

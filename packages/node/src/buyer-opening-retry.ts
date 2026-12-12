@@ -9,7 +9,7 @@ import {
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 
-import { bounded } from './buyer-operation';
+import { bounded } from './operation';
 
 export class UnsentSessionPreflightError extends BatchChannelError {}
 

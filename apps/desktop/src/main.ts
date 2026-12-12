@@ -175,7 +175,6 @@ function installDesktopServices(
     const profile = app.getPath('userData');
     const resolveOffer = registerNetworkCatalog(window, signal, network);
     registerDesktopUpdate(window, signal);
-    registerAppHostServices(window, signal, sink);
     registerDesktopOnboarding(window, signal, profile);
     services.chats = registerChatArchive(window, profile);
     const openBuyer = (selected: SolanaNetwork) => {
@@ -188,6 +187,7 @@ function installDesktopServices(
         resolveOffer,
         wallet,
         selected,
+        sink,
       );
       services.x402 = x402;
       services.recovery = registerDesktopRecovery({
@@ -211,34 +211,33 @@ function installDesktopServices(
     };
     openBuyer(network);
     const store = desktopNetworkStore(profile);
-    registerDesktopNetwork(
-      window,
-      networkSelector({
-        initial: network,
-        async retire() {
-          const current = services.x402;
-          if (!current || !(await current.retire())) return false;
-          services.x402 = null;
-          services.recovery?.();
-          services.recovery = null;
-          services.promo?.();
-          services.promo = null;
-          await current.close().catch(() => {});
-          return true;
-        },
-        persist: (selected) => store.write(selected),
-        async open(selected) {
-          resolveOffer.select(selected);
-          openBuyer(selected);
-        },
-        reload: () => reloadDesktopWindow(window),
-        relaunch() {
-          app.relaunch();
-          app.quit();
-        },
-        failed: networkFailure(sink),
-      }),
-    );
+    const selector = networkSelector({
+      initial: network,
+      async retire() {
+        const current = services.x402;
+        if (!current || !(await current.retire())) return false;
+        services.x402 = null;
+        services.recovery?.();
+        services.recovery = null;
+        services.promo?.();
+        services.promo = null;
+        await current.close().catch(() => {});
+        return true;
+      },
+      persist: (selected) => store.write(selected),
+      async open(selected) {
+        resolveOffer.select(selected);
+        openBuyer(selected);
+      },
+      reload: () => reloadDesktopWindow(window),
+      relaunch() {
+        app.relaunch();
+        app.quit();
+      },
+      failed: networkFailure(sink),
+    });
+    registerDesktopNetwork(window, selector);
+    registerAppHostServices(window, signal, sink, selector.current);
     services.node = registerDesktopNode(window, __dirname, signal);
   }
   return Promise.resolve();

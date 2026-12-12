@@ -4,7 +4,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { bounded } from './buyer-operation';
+import { bounded } from './operation';
 
 export async function closeBatchChannel<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,

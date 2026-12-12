@@ -27,6 +27,7 @@ import {
   USDC_API,
   USDC_API_ACTION,
   usdcApiKeyPreview,
+  usdcApiNotice,
 } from '../usdc-api-model';
 import { x402Asset, x402BudgetInput } from '../x402-model';
 import { AmountEditor } from './AmountEditor';
@@ -207,6 +208,7 @@ export function UsdcApiKeys({
     busy ||
     !!snapshot?.blocked ||
     (!!state.error && state.error !== connection.error);
+  const notice = usdcApiNotice(state);
   useEffect(() => setConfigured(new Set()), [state.policyId, guideKey?.id]);
   useEffect(() => setConnection({}), [tool, state.policyId, guideKey?.id]);
   useEffect(() => {
@@ -666,7 +668,7 @@ export function UsdcApiKeys({
             </MotionPresence>
           </>
         )}
-        {state.error && !connection.error && <p role="alert">{state.error}</p>}
+        {notice && !connection.error && <p role="alert">{notice}</p>}
       </div>
     </WorkspaceLayout>
   );

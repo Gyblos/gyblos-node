@@ -40,6 +40,17 @@ export const SOLANA_PINNED_PRICE_MINTS = {
   [SOLANA_NETWORKS.MAINNET]: [MAINNET_USDC],
 } as const satisfies Record<SolanaNetwork, readonly string[]>;
 
+export function usdcNetwork(policy: {
+  network: string;
+  mint: string;
+}): SolanaNetwork | null {
+  if (policy.network === DEVNET && policy.mint === DEVNET_USDC)
+    return SOLANA_NETWORKS.DEVNET;
+  if (policy.network === MAINNET && policy.mint === MAINNET_USDC)
+    return SOLANA_NETWORKS.MAINNET;
+  return null;
+}
+
 export const MAINNET_TREASURY_OWNER =
   'Cs2zdfUNonRdRGsiZUQQLdTxzxVvJZmgiX2mpLYKuEqP';
 

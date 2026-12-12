@@ -216,11 +216,6 @@ export const DEVELOPMENT_LIMITS = {
   windowMs: 60_000,
   maxBuckets: 2_000,
 } as const;
-// Requests must use https; development apps also accept http on a loopback host.
-export const INDEX_PROTOCOLS = {
-  SECURE: 'https:',
-  LOOPBACK: 'http:',
-} as const;
 export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(LOOPBACK_HOST_NAMES);
 // Public seller uptime (uptime.ts): five-minute slots, kept for the longest reported window.
 export const UPTIME = {

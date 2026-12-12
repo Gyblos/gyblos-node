@@ -35,7 +35,7 @@ import { paidSellerConfiguration } from '../support/paid-acceptance-config';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
-if (isMain(import.meta.url)) {
+if (isMain(import.meta.url, process.argv[1])) {
   const binary = process.env.OPENCODE_BIN;
   assert.ok(binary?.startsWith('/') && process.platform === 'darwin');
   const clientTimeoutMs = 55000;

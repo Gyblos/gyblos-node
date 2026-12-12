@@ -6,9 +6,9 @@ import test from 'node:test';
 
 import { SOLANA_CHAINS } from '@gyblos/config/chain';
 import { createNode } from '@gyblos/node';
+import { sellerChainPayments } from '@gyblos/node/chain-payments';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { loadRole, setupRole } from '@gyblos/node/roles';
-import { sellerChainPayments } from '@gyblos/node/seller-chain';
 import { OFFER_PRICING_KINDS, P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { paidSellerConfiguration } from './support/paid-acceptance-config';

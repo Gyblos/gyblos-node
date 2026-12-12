@@ -1,8 +1,8 @@
 // Routes session-enabled buyers and preserves free inference for older free-only profiles.
 import { buyerPaymentsUnresolved } from '@gyblos/node/buyer-chain';
-import { bounded } from '@gyblos/node/buyer-operation';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
+import { bounded } from '@gyblos/node/operation';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 

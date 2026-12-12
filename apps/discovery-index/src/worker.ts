@@ -10,6 +10,12 @@ import {
 } from '@gyblos/identity/registry';
 import { readRegistryIdentity } from '@gyblos/identity/resolution';
 import { createIdentityResolutionRpc } from '@gyblos/identity/resolution-rpc';
+import {
+  binding,
+  hasMethod,
+  isDatabase,
+  isLimiter,
+} from '@gyblos/worker/bindings';
 
 import {
   createDiscoveryIndex,
@@ -29,36 +35,14 @@ import {
 } from './constants';
 import { createD1GithubClaimStore } from './github-claim-store-d1';
 import { recheckGithubClaims } from './github-claims';
-import type { DiscoveryLimiters, RateLimiter } from './limits';
+import type { DiscoveryLimiters } from './limits';
 import { createD1ModelRegistry } from './model-registry-d1';
 import { rollupNetworkHours } from './network-history';
 import { createD1SellerProfileStore } from './profile-store-d1';
 import { parsePublishAllowlist } from './publishers';
 import { createD1RegistrationStore } from './registration-store-d1';
 import type { RegistryReader } from './registrations';
-import { createD1Storage, type D1Database } from './storage-d1';
-
-function binding(bindings: unknown, name: string): unknown {
-  return bindings && typeof bindings === 'object'
-    ? Reflect.get(bindings, name)
-    : undefined;
-}
-
-function hasMethod(value: unknown, method: string) {
-  return (
-    !!value &&
-    typeof value === 'object' &&
-    typeof Reflect.get(value, method) === 'function'
-  );
-}
-
-function isDatabase(value: unknown): value is D1Database {
-  return hasMethod(value, 'prepare') && hasMethod(value, 'batch');
-}
-
-function isLimiter(value: unknown): value is RateLimiter {
-  return hasMethod(value, 'limit');
-}
+import { createD1Storage } from './storage-d1';
 
 function isResponseCache(value: unknown): value is ResponseCache {
   return hasMethod(value, 'match') && hasMethod(value, 'put');

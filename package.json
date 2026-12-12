@@ -9,7 +9,7 @@
     "node": ">=24.22.1"
   },
   "scripts": {
-    "lint": "eslint . && pnpm comments:check && pnpm typescript:check && prettier . --check && pnpm tooling:test && pnpm skills:check && pnpm boundaries && pnpm db:check",
+    "lint": "eslint . && pnpm comments:check && pnpm typescript:check && prettier . --check && pnpm tooling:test && pnpm skills:check && pnpm boundaries && pnpm node-kit:check && pnpm db:check",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json && tsc -p apps/desktop/tsconfig.renderer.json && tsc -p apps/docs/tsconfig.json && tsc -p apps/explorer/tsconfig.json",
@@ -20,6 +20,7 @@
     "identity:devnet-run": "node --import tsx lab/tools/identity-devnet-run.ts",
     "identity:fixtures": "node --import tsx lab/tools/identity-fixtures.ts",
     "boundaries": "node --import tsx tooling/check-boundaries.ts",
+    "node-kit:check": "node --import tsx tooling/node-kit-freeze-cli.ts",
     "reachability": "node --import tsx tooling/reachability.ts",
     "build:native": "node --import tsx tooling/native-build-cli.ts",
     "build:npm": "node --import tsx tooling/npm-packages-cli.ts",
@@ -98,6 +99,7 @@
     "@gyblos/telemetry-file": "workspace:*",
     "@gyblos/telemetry-otel": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*",
+    "@gyblos/worker": "workspace:*",
     "@number0/iroh": "1.2.0",
     "@solana-program/token": "0.9.0",
     "@solana/kit": "5.1.0",

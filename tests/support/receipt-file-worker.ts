@@ -22,4 +22,4 @@ async function main() {
     if (process.connected) process.disconnect?.();
   }
 }
-if (isMain(import.meta.url)) void main();
+if (isMain(import.meta.url, process.argv[1])) void main();
