@@ -7,12 +7,14 @@ import { loadRole } from '@gyblos/node/roles';
 import { readGenesis, type GenesisReader } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
-import { failureEntry } from './cli-failure';
+import { failureEntry, RPC_ERRORS } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
+import { jsonSuccess } from './cli-json';
 import { failureDocument, successDocument, writeResult } from './cli-result';
 import {
   CLI_FAILURE_CODES,
+  CLI_JSON_FLAG,
   EXIT,
   RPC_COMMANDS,
   SELLER_ROLE_ERRORS,
@@ -27,8 +29,6 @@ export interface RpcCommandContext {
   genesis?: GenesisReader;
   json?: boolean;
 }
-
-const JSON_FLAG = '--json';
 
 const USAGE =
   'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public RPC of the seller network)\n';
@@ -83,7 +83,11 @@ async function save(
 ): Promise<{
   exit: number;
   data?: Record<string, unknown>;
-  failure?: { entry: ReturnType<typeof failureEntry>; message: string };
+  failure?: {
+    entry: ReturnType<typeof failureEntry>;
+    message: string;
+    code: string;
+  };
 }> {
   let url: string;
   try {
@@ -102,7 +106,11 @@ async function save(
     context.stderr(`${message}\n`);
     return {
       exit: EXIT.failure,
-      failure: { entry: failureEntry(ERRORS.URL), message },
+      failure: {
+        entry: failureEntry(RPC_ERRORS.INVALID_URL),
+        message,
+        code: RPC_ERRORS.INVALID_URL,
+      },
     };
   }
   const genesis = context.genesis ?? readGenesis;
@@ -114,7 +122,11 @@ async function save(
     context.stderr(`${message}\n`);
     return {
       exit: EXIT.failure,
-      failure: { entry: failureEntry(ERRORS.NETWORK), message },
+      failure: {
+        entry: failureEntry(RPC_ERRORS.NETWORK_MISMATCH),
+        message,
+        code: RPC_ERRORS.NETWORK_MISMATCH,
+      },
     };
   }
   try {
@@ -124,8 +136,9 @@ async function save(
     return {
       exit: EXIT.failure,
       failure: {
-        entry: failureEntry(ERRORS.UNWRITABLE),
+        entry: failureEntry(RPC_ERRORS.UNWRITABLE),
         message: UNWRITABLE.trim(),
+        code: RPC_ERRORS.UNWRITABLE,
       },
     };
   }
@@ -140,12 +153,6 @@ async function save(
     },
   };
 }
-
-const ERRORS = {
-  URL: 'RPC_INVALID_URL',
-  NETWORK: 'RPC_NETWORK_MISMATCH',
-  UNWRITABLE: 'RPC_UNWRITABLE',
-} as const;
 
 type RoleResult =
   | { readonly role: NonNullable<Awaited<ReturnType<typeof loadRole>>> }
@@ -169,8 +176,8 @@ export async function rpcCommand(
   args: readonly string[],
   context: RpcCommandContext,
 ) {
-  const json = args.includes(JSON_FLAG);
-  const words = args.filter((word) => word !== JSON_FLAG);
+  const json = args.includes(CLI_JSON_FLAG);
+  const words = args.filter((word) => word !== CLI_JSON_FLAG);
   const sink: RpcCommandContext = json
     ? { ...context, stdout: () => undefined, stderr: () => undefined }
     : context;
@@ -191,6 +198,7 @@ export async function rpcCommand(
   };
   const [action, ...rest] = words;
   if (words.length === 1 && HELP.has(action!)) {
+    if (json) return jsonSuccess(context, { usage: USAGE });
     sink.stdout(USAGE);
     return EXIT.ok;
   }
@@ -230,7 +238,9 @@ export async function rpcCommand(
   if (json && saved.failure)
     return writeResult(
       context,
-      failureDocument(saved.failure.entry, saved.failure.message),
+      failureDocument(saved.failure.entry, saved.failure.message, {
+        code: saved.failure.code,
+      }),
       saved.exit,
     );
   if (json && saved.data !== undefined)

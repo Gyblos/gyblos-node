@@ -32,7 +32,7 @@ const identityHeading = (
 function writeLimits(
   write: (text: string) => void,
   limits: NonNullable<Awaited<ReturnType<typeof sellerDoctor>>['limits']>,
-  offers: unknown,
+  offers: readonly unknown[] | undefined,
 ) {
   const { transport, maxFreeBuyers } = limits;
   write('Limits (effective; config.toml [limits] over the defaults):\n');

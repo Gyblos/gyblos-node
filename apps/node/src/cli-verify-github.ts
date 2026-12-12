@@ -22,7 +22,7 @@ import {
 import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
-import { jsonFailure, jsonSuccess } from './cli-json';
+import { documents, jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
   CLI_FAILURE_CODES,
@@ -47,7 +47,6 @@ import {
 import { gistFor, type ChosenGist } from './verify-github-gist';
 import {
   cancel,
-  documents,
   fail,
   indexFailure,
   lookUp,

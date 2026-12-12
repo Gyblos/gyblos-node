@@ -22,6 +22,7 @@ import { validate } from './cli-validate';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
 import {
   CLI_FAILURE_CODES,
+  CLI_JSON_FLAG,
   EXIT,
   SELLER_PROMO,
   SELLER_STATUS,
@@ -31,7 +32,7 @@ import type { StatusSystem } from './status-system';
 
 export type { CliContext } from './cli-context';
 
-const JSON_FLAG = '--json';
+const SEPARATOR = '--';
 
 // `seller init`'s flags, declared once for parsing and for refusing them on other commands.
 const USAGE =
@@ -179,6 +180,13 @@ function runRegister(context: CliContext, json: boolean) {
   );
 }
 
+function jsonRequested(args: readonly string[]) {
+  const separator = args.indexOf(SEPARATOR);
+  return (separator === -1 ? args : args.slice(0, separator)).includes(
+    CLI_JSON_FLAG,
+  );
+}
+
 function printUsage(
   context: CliContext,
   code: typeof EXIT.ok | typeof EXIT.failure,
@@ -249,7 +257,7 @@ export async function runCli(
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
     return printUsage(context, EXIT.ok);
   if (args[0] === 'logs') return logsCommand(args.slice(1), context);
-  const json = args.includes(JSON_FLAG);
+  const json = jsonRequested(args);
   const active: CliContext = json
     ? { ...context, json, prompt: undefined }
     : { ...context, json };
@@ -332,7 +340,7 @@ export async function main(args = process.argv.slice(2)) {
       interrupt: terminal?.signal,
     });
   } catch (error) {
-    if (!args.includes(JSON_FLAG)) throw error;
+    if (!jsonRequested(args)) throw error;
     process.exitCode = jsonFailure(
       { stdout: (text) => process.stdout.write(text) },
       CLI_FAILURE_CODES.UNEXPECTED,

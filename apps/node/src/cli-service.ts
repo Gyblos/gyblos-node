@@ -172,13 +172,17 @@ async function exists(path: string) {
 
 const UTF16_BOM = Buffer.from('\ufeff', 'utf16le');
 
+const quietOf = (output: ServiceOutput) => ({
+  quiet: output.json === true,
+});
+
 async function runAll(
   commands: readonly string[][],
   system: ServiceSystem,
   output: ServiceOutput,
 ) {
   for (const command of commands)
-    if ((await system.run(command)) !== EXIT.ok) {
+    if ((await system.run(command, quietOf(output))) !== EXIT.ok) {
       output.stderr(`command failed: ${command.join(' ')}\n`);
       throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
     }
@@ -284,7 +288,8 @@ async function uninstall(
   // Windows: the supervisor stops the seller gracefully first; removing the task would not.
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
     await stopWindowsForRemoval(system, await taskHome(system, output), output);
-  for (const command of location.disable) await system.run(command);
+  for (const command of location.disable)
+    await system.run(command, quietOf(output));
   await rm(location.path);
   for (const file of location.files ?? []) await rm(file, { force: true });
   await runAll(location.reload, system, output);
@@ -333,7 +338,7 @@ async function restart(
   } else if (kind === SERVICE_KINDS.LAUNCHD) {
     // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
     const [stop, ...start] = location.restart;
-    await system.run(stop!);
+    await system.run(stop!, quietOf(output));
     try {
       await waitForAgentUnload(system, `gui/${uid}/${SERVICE.label}`);
       await runAll(start, system, output);

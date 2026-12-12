@@ -52,14 +52,19 @@ vendedor Docker con Compose y un vendedor nativo mediante su servicio (consulta
 
 ### Salida legible por máquina [#json-output]
 
-Los comandos de arriba que listan `--json` escriben exactamente un documento JSON en la salida estándar en
-lugar de su texto habitual: `{"ok": true, "version": 1, "data": ...}` si sale bien, o
+Los comandos de vendedor y globales de arriba que listan `--json` (`tokenizer`, `config validate`,
+`doctor`, `seller status`, `seller register`, `seller rpc`, `seller verify github`, `seller name`,
+`seller init` y `seller service`) escriben exactamente un documento JSON en la salida estándar en lugar de
+su texto habitual: `{"ok": true, "version": 1, "data": ...}` si sale bien, o
 `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}`, con un `detail` opcional,
 si falla. `code` es uno de los valores de `CLI_FAILURE_CODES`, así que un script puede ramificar sin leer el
 mensaje. El código de salida es el mismo que sin `--json`. `seller status` y `doctor` informan un resultado
 negativo (`data.result`, `data.ready`) como datos de un comando completado y mantienen el código de salida
-1; su `ok` sigue en `true` porque el comando respondió. Los valores de URL conservan solo su origen, como
-en la salida de texto, así que una llave en la ruta de un proveedor nunca llega al documento.
+1; su `ok` sigue en `true` porque el comando respondió. Con `--json` estos comandos nunca hacen una pregunta
+en la terminal: toman flags, valores por defecto o las variables de entorno documentadas, y un script
+siempre recibe un documento. Los valores de URL conservan solo su origen, como en la salida de texto, así
+que una llave en la ruta de un proveedor nunca llega al documento. `seller promo list --json` y
+`logs --json` son formatos aparte, descritos en sus secciones.
 
 ### seller start [#start]
 
@@ -231,7 +236,7 @@ Docker, edita el archivo del host: el contenedor monta la configuración en solo
 | `--publish` / `--no-publish`         | Publicación; desactivada por defecto; usa uno u otro                                                                   |
 | `--force`                            | Reemplaza un archivo regular existente; nunca sigue un enlace simbólico                                                |
 
-En una terminal pregunta lo que falta; un script recibe los flags y los valores por defecto. Sin `--force`
+En una terminal, y sin `--json`, pregunta lo que falta; un script recibe los flags y los valores por defecto. Sin `--force`
 se niega a reemplazar un archivo existente. Comprueba la configuración con una credencial de relleno, así
 que no prueba que tu API key funcione. Su puerto de Ollama por defecto, `11435`, es distinto del de los
 instaladores, que usan `11434`.

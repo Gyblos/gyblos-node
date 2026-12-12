@@ -52,14 +52,18 @@ Stop a Docker seller with Compose and a native seller through its service (see
 
 ### Machine-readable output [#json-output]
 
-The commands above that list `--json` write exactly one JSON document to standard output instead of their
-usual text: `{"ok": true, "version": 1, "data": ...}` on success, or
+The seller and global commands above that list `--json` (`tokenizer`, `config validate`, `doctor`,
+`seller status`, `seller register`, `seller rpc`, `seller verify github`, `seller name`, `seller init` and
+`seller service`) write exactly one JSON document to standard output instead of their usual text:
+`{"ok": true, "version": 1, "data": ...}` on success, or
 `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}`, with an optional `detail`,
 on failure. `code` is one of the `CLI_FAILURE_CODES` values, so a script can branch without reading the
 message. The exit code is the same as without `--json`. `seller status` and `doctor` report a negative
 result (`data.result`, `data.ready`) as completed data and keep exit code 1; their `ok` stays `true`
-because the command answered. URL values keep only their origin, as in the text output, so a key in a
-provider path never reaches the document.
+because the command answered. With `--json` these commands never ask a terminal question: they take flags,
+defaults or the documented environment variables, and a script always gets one document. URL values keep
+only their origin, as in the text output, so a key in a provider path never reaches the document.
+`seller promo list --json` and `logs --json` are separate formats, described in their sections.
 
 ### seller start [#start]
 
@@ -228,7 +232,7 @@ instead: the container mounts the configuration read-only.
 | `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                     |
 | `--force`                            | Replace an existing regular file; never follows a symlink                                                          |
 
-On a terminal it asks for missing choices; a script gets the flags and defaults. Without `--force` it
+On a terminal, and without `--json`, it asks for missing choices; a script gets the flags and defaults. Without `--force` it
 refuses to replace an existing file. It checks the settings with a placeholder credential, so it doesn't
 prove that your API key works. Its default Ollama port, `11435`, differs from the installers, which use
 `11434`.

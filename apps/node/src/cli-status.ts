@@ -202,6 +202,7 @@ function summarizeStatus(input: {
 
 interface StatusJsonInput {
   output: StatusOutput;
+  legacyService: boolean;
   identity: { nodeId: string; owner: string };
   service: ServiceState;
   daemon: DaemonFile;
@@ -223,7 +224,7 @@ function emitStatusJson(input: StatusJsonInput) {
       owner: input.identity.owner,
       service: input.service,
       container: inContainer(input.output.env),
-      legacyService: false,
+      legacyService: input.legacyService,
       daemon: input.daemon,
       daemonStatus: input.daemonStatus,
       listing: input.listing,
@@ -339,6 +340,7 @@ export async function statusCommand(
   if (json)
     emitStatusJson({
       output,
+      legacyService: legacy,
       identity,
       service,
       daemon,

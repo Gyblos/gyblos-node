@@ -1,6 +1,6 @@
 import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
-import { jsonFailure, jsonSuccess } from './cli-json';
+import { documents, jsonFailure, jsonSuccess } from './cli-json';
 import { EXIT } from './constants';
 import {
   homeEnvironmentOf,
@@ -16,7 +16,7 @@ export function registerFailure(
 ) {
   if (json)
     return jsonFailure(
-      { stdout: output.document ?? output.stdout },
+      documents(output),
       failureEntry(code),
       `${code}: ${hint}`,
       EXIT.failure,
@@ -45,7 +45,7 @@ export async function registerSellerIdentity(
   if (!json) return { exit: EXIT.failure };
   return {
     exit: jsonFailure(
-      { stdout: output.document ?? output.stdout },
+      documents(output),
       failureEntry(refusal),
       'no usable seller role in this home',
       EXIT.failure,
@@ -61,16 +61,13 @@ export function emitRegisterSuccess(
   registered: boolean,
   payToDiffers: boolean,
 ) {
-  jsonSuccess(
-    { stdout: output.document ?? output.stdout },
-    {
-      nodeId: identity.nodeId,
-      owner: identity.owner,
-      discovery: urlOrigin(discovery.url),
-      registered,
-      already: !registered,
-      publishing: discovery.publish,
-      payToDiffers,
-    },
-  );
+  jsonSuccess(documents(output), {
+    nodeId: identity.nodeId,
+    owner: identity.owner,
+    discovery: urlOrigin(discovery.url),
+    registered,
+    already: !registered,
+    publishing: discovery.publish,
+    payToDiffers,
+  });
 }

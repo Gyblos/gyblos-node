@@ -17,3 +17,8 @@ export function jsonSuccess(
 ): number {
   return writeResult(output, successDocument(data));
 }
+
+export const documents = (output: {
+  stdout: (text: string) => void;
+  document?: (text: string) => void;
+}) => ({ stdout: output.document ?? output.stdout });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -7,8 +7,13 @@ import { runCli, type CliContext } from '@gyblos/node-app/cli';
 
 import { scenario } from './support/doctor-fixture';
 import { inDirectory, run as initRun } from './support/init-fixture';
-import { fakeSystem } from './support/service-cli';
-import { withHome } from './support/status-fixture';
+import { fakeSystem, readySeller } from './support/service-cli';
+import {
+  daemonReady,
+  installUnit,
+  system,
+  withHome,
+} from './support/status-fixture';
 import {
   ACCOUNT,
   GIST,
@@ -71,6 +76,29 @@ void test('seller service uninstall --json reports an absent service as data', (
     assert.equal(data.installed, false);
   }));
 
+void test('seller service install --json keeps child commands off stdout', () =>
+  scenario({}, async (runFixture) => {
+    await readySeller(runFixture);
+    const calls: unknown[] = [];
+    const { system: fake } = fakeSystem(runFixture);
+    const result = await run(['seller', 'service', 'install', '--json'], {
+      env: { GYBLOS_HOME: runFixture.home },
+      cwd: runFixture.root,
+      service: {
+        ...fake,
+        run: async (_argv: readonly string[], options?: unknown) => {
+          calls.push(options);
+          return 0;
+        },
+      },
+      doctor: { tokenizer: async () => undefined },
+    });
+    assert.equal(result.code, 0, result.stdout);
+    assert.ok(calls.length > 0);
+    for (const options of calls) assert.deepEqual(options, { quiet: true });
+    document(result.stdout);
+  }));
+
 void test('seller service install --json sends a rejected value to a usage failure', () =>
   scenario({}, async (runFixture) => {
     const { system: fake } = fakeSystem(runFixture);
@@ -110,6 +138,48 @@ void test('seller rpc --json shows only the origin and keeps the human line', ()
     assert.throws(() => JSON.parse(human.stdout));
   }));
 
+void test('seller rpc --help --json still writes one document', () =>
+  withHome(async (home) => {
+    const result = await run(['seller', 'rpc', '--help', '--json'], {
+      env: { GYBLOS_HOME: home.home },
+      cwd: home.root,
+    });
+    assert.equal(result.code, 0);
+    assert.ok(result.stdout.length > 0);
+    document(result.stdout);
+  }));
+
+void test('a seller name of --json stays a human run', () =>
+  withHome(
+    async (home) => {
+      const result = await run(['seller', 'name', '--', '--json'], {
+        env: { GYBLOS_HOME: home.home },
+        cwd: home.root,
+      });
+      assert.equal(result.code, 1);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /SELLER_ROLE_MISSING/);
+    },
+    { role: false },
+  ));
+
+void test('seller status --json reports a legacy service', () =>
+  withHome(async (home) => {
+    await installUnit(home);
+    await daemonReady(home);
+    await writeFile(
+      join(home.account, '.config/systemd/user/gyblos-seller.service'),
+      'ExecStart=node --import tsx apps/node/src/main.ts\n',
+    );
+    const result = await run(['seller', 'status', '--json'], {
+      env: { GYBLOS_HOME: home.home },
+      cwd: home.root,
+      status: system(home),
+    });
+    assert.equal(result.code, 0, result.stdout);
+    assert.equal(payload(result.stdout).legacyService, true);
+  }));
+
 void test('seller rpc set --json refuses a plain http remote URL as a usage failure', () =>
   withHome(async (home) => {
     const result = await run(['seller', 'rpc', 'set', '--json'], {
@@ -121,7 +191,12 @@ void test('seller rpc set --json refuses a plain http remote URL as a usage fail
     });
     assert.equal(result.code, 1);
     assert.equal(result.stdout.includes('secret'), false);
-    assert.equal(document(result.stdout).code, 'CLI_USAGE');
+    const resultDocument = document(result.stdout);
+    assert.equal(resultDocument.code, 'CLI_USAGE');
+    assert.equal(
+      (resultDocument.detail as Record<string, unknown>).code,
+      'RPC_INVALID_URL',
+    );
   }));
 
 void test('seller rpc --json without a role is a failure document', () =>

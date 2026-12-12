@@ -26,6 +26,7 @@ import {
 import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
+import { documents } from './cli-json';
 import { failureDocument, successDocument, writeResult } from './cli-result';
 import {
   CLI_FAILURE_CODES,
@@ -77,10 +78,6 @@ export function stopped(session: Session) {
   );
   return EXIT.interrupted;
 }
-
-export const documents = (output: SellerOutput) => ({
-  stdout: output.document ?? output.stdout,
-});
 
 const AGAIN = 'Run the same command again';
 // Why a claim is not verified, and what to do, by the index's reason.

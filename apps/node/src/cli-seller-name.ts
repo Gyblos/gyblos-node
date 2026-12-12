@@ -20,7 +20,7 @@ import {
 
 import { failureEntry } from './cli-failure';
 import { URL_HIDDEN } from './cli-format';
-import { jsonFailure, jsonSuccess } from './cli-json';
+import { documents, jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
   clockGapSeconds,
@@ -40,7 +40,7 @@ import {
   sellerIdentity,
   type SellerOutput,
 } from './seller-home';
-import { documents, fail, RETRY_LATER } from './verify-github-index';
+import { fail, RETRY_LATER } from './verify-github-index';
 
 export interface NameContext {
   env: SellerOutput['env'];
@@ -207,13 +207,7 @@ function indexHost(baseUrl: string) {
   }
 }
 
-function indexPlace(baseUrl: string) {
-  try {
-    return `the index at ${new URL(baseUrl).host}`;
-  } catch {
-    return URL_HIDDEN;
-  }
-}
+const indexPlace = (baseUrl: string) => `the index at ${indexHost(baseUrl)}`;
 
 function parseName(args: readonly string[]) {
   try {

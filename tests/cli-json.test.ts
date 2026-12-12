@@ -54,6 +54,7 @@ function document(output: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(output);
   assert.ok(parsed !== null && typeof parsed === 'object');
   assert.equal((output.match(/"ok":/g) ?? []).length, 1);
+  assert.equal((parsed as Record<string, unknown>).version, 1);
   return parsed as Record<string, unknown>;
 }
 

@@ -17,17 +17,22 @@ export interface ServiceSystem {
   nodePath: string;
   repository: string;
   launcher?: string;
-  run: (argv: readonly string[]) => Promise<number>;
+  run: (
+    argv: readonly string[],
+    options?: { quiet?: boolean },
+  ) => Promise<number>;
   windowsUser: () => Promise<string>;
   stopWindowsService: typeof stopWindowsService;
   windowsTaskState: typeof windowsTaskState;
   launchAgentLoaded: (target: string) => Promise<boolean>;
 }
 
-function runCommand(argv: readonly string[]) {
+function runCommand(argv: readonly string[], options?: { quiet?: boolean }) {
   return new Promise<number>((done) => {
     const [command, ...args] = argv;
-    const child = spawn(command!, args, { stdio: 'inherit' });
+    const child = spawn(command!, args, {
+      stdio: options?.quiet ? ['ignore', 'ignore', 'ignore'] : 'inherit',
+    });
     child.on('error', () => done(EXIT.failure));
     child.on('close', (code) => done(code ?? EXIT.failure));
   });
