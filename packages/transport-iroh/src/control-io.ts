@@ -13,6 +13,17 @@ export interface ControlStream {
   recv: Pick<BiStream['recv'], 'readExact' | 'read'>;
   send: Pick<BiStream['send'], 'writeAll' | 'finish'>;
 }
+export class ResponseWriteError extends Error {}
+export async function writeResponseFrame(
+  stream: ControlStream,
+  bytes: Uint8Array,
+) {
+  try {
+    await stream.send.writeAll([...bytes]);
+  } catch (cause) {
+    throw new ResponseWriteError('Response write failed', { cause });
+  }
+}
 export async function readControlFrame(stream: ControlStream, maximum: number) {
   const reader = new ControlFrameReader(maximum);
   const prefix = Uint8Array.from(

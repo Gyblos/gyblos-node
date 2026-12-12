@@ -194,6 +194,28 @@ function requestedNames(body: unknown): unknown[] {
   return [Reflect.get(body, 'model'), ...fallbacks];
 }
 
+export function namesNoModel(body: unknown): boolean {
+  return (
+    !!body &&
+    typeof body === 'object' &&
+    !Array.isArray(body) &&
+    !requestedNames(body).some((name) => typeof name === 'string')
+  );
+}
+
+export function unknownModelError(routes: readonly ModelRoute[]) {
+  const shown = routes
+    .slice(0, BUYER_MODELS.listedInErrors)
+    .map((item) => item.id);
+  return new FreeBuyerError(
+    FREE_BUYER_CODES.MODEL,
+    'model',
+    FREE_CHAT_DETAILS.unknownModel(
+      routes.length > shown.length ? [...shown, '…'] : shown,
+    ),
+  );
+}
+
 // The route a request names, and the name it used. An unknown name is a 404 listing the names served, but
 // only when a model list is configured; anything else (no object, no text name, or the one model's endpoint)
 // falls to the first route with no name, so the format's own parser refuses it with the 400 it always gave.
@@ -209,16 +231,7 @@ export function requestedModel(
   }
   if (!listed || !names.some((name) => typeof name === 'string'))
     return { route: routes[0] as ModelRoute };
-  const shown = routes
-    .slice(0, BUYER_MODELS.listedInErrors)
-    .map((item) => item.id);
-  throw new FreeBuyerError(
-    FREE_BUYER_CODES.MODEL,
-    'model',
-    FREE_CHAT_DETAILS.unknownModel(
-      routes.length > shown.length ? [...shown, '…'] : shown,
-    ),
-  );
+  throw unknownModelError(routes);
 }
 export function requestedRoute(
   routes: readonly ModelRoute[],

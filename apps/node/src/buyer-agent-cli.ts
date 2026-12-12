@@ -3,8 +3,10 @@ import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
+import { listCatalogRoutes } from '@gyblos/buyer/catalog-routes';
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
-import { endpointRoutes } from '@gyblos/buyer/model-routes';
+import { endpointRoutes, type ModelRoute } from '@gyblos/buyer/model-routes';
+import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { LOCALHOST, PORTS } from '@gyblos/config';
 import {
   AGENT_SETUP_CODES,
@@ -39,13 +41,17 @@ export async function agentEndpoint(
     () => undefined,
   );
   if (!config) throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
+  const routes =
+    config.catalogModels && config.discovery
+      ? await catalogAgentRoutes(config.request, config.discovery)
+      : endpointRoutes({
+          selection: config.request.selection,
+          maxTokens: config.request.maxTokens,
+          ...(config.models ? { models: config.models } : {}),
+        });
   return {
     origin: `http://${LOCALHOST}:${PORTS.buyerProxy}`,
-    models: endpointRoutes({
-      selection: config.request.selection,
-      maxTokens: config.request.maxTokens,
-      ...(config.models ? { models: config.models } : {}),
-    }).map((route) => ({
+    models: routes.map((route) => ({
       id: route.id,
       maxOutputTokens: route.maxTokens,
       ...(options.context ? { contextTokens: options.context } : {}),
@@ -54,11 +60,19 @@ export async function agentEndpoint(
   };
 }
 
+async function catalogAgentRoutes(
+  request: BuyerSelectionConfig['request'],
+  discovery: { baseUrl: string },
+): Promise<readonly ModelRoute[]> {
+  return listCatalogRoutes(request, discovery).catch(() => {
+    throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
+  });
+}
+
 const NEXT: Record<AgentTool, string> = {
   opencode: 'In OpenCode, pick a gyblos model with /models.',
   pi: 'In pi, pick a gyblos model with /model.',
-  codex:
-    'Run `codex --profile gyblos`, or `codex --profile gyblos-<model>` for another model.',
+  codex: 'Run `codex --profile gyblos-<model>` with the model you want.',
   claude:
     'Run these in the shell where you start Claude Code; switch with /model <name>.',
 };
@@ -83,7 +97,9 @@ async function writtenFiles(
     for (const profile of profileBackups ?? [])
       console.log(`Saved stale profile backup at ${profile}.`);
     for (const profile of removed ?? [])
-      console.log(`Removed ${profile} (a model no longer served).`);
+      console.log(
+        `Removed ${profile} (no longer generated for this endpoint).`,
+      );
   }
   return {
     files: [path, ...(profiles ?? [])],

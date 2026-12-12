@@ -28,10 +28,10 @@ import { acquireProcessLock } from '@gyblos/runtime/private-file';
 import { reportRetiredSettings } from './buyer-retired-notice';
 import { BUYER_SETTINGS_ERRORS, failureEntry } from './cli-failure';
 import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
-import { EXIT } from './constants';
+import { ARGUMENT_VALUES, EXIT } from './constants';
 
 function autoUpdate(args: string[]) {
-  const disable = args.length === 1 && args[0] === 'off';
+  const disable = args.length === 1 && args[0] === ARGUMENT_VALUES.OFF;
   if (!disable && args.length !== 2)
     throw new AutoSettingsError(
       'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off [--json]',

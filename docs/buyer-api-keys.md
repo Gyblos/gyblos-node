@@ -139,7 +139,10 @@ and writes a copy for each tool you connect, pointing that tool at it:
   existing symlink as a link. A refused settings file leaves no new key file.
 - Codex gets its provider in `config.toml` plus one managed profile file per
   model beside it, using the Responses interface with HTTP and stream retries
-  off.
+  off, because a retry would resend the prompt. Each file is replaced
+  atomically, but not all of them together: a write that fails midway (a full
+  disk, a read-only directory) can leave some files updated, and running the
+  command again finishes the job.
 - Each model keeps the context size the authenticated buyer reports. Without
   one, the configuration falls back to 8,192 context tokens and at most 4,096
   output tokens, or the buyer's lower output limit

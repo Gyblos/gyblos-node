@@ -81,12 +81,6 @@ async function existing(path: string) {
   }
 }
 
-// Writes the tool's file, keeping the first copy of what was there as <file>.before-gyblos (later runs
-// never replace it). Codex also gets one profile per model; stale profiles keep unique recoverable
-// backups, and an observed concurrent edit is restored without overwriting another save. All new text
-// is prepared first, so a refused file leaves all of
-// them as they were. Each file is replaced atomically, but not all of them together: a write failing
-// midway (a full disk, a read-only directory) can leave some updated, and running it again finishes.
 export async function writeAgentFile(
   tool: Exclude<AgentTool, typeof AGENT_TOOLS.CLAUDE_CODE>,
   endpoint: AgentEndpoint,
@@ -258,7 +252,6 @@ async function removeStaleProfiles(
 }
 
 // Reserve a unique backup before moving the actual pathname, preserving even a racing editor's inode.
-// Backups are retained; a detected edit is copied back only when no newer file occupies its old name.
 async function archiveProfile(
   file: string,
   snapshot: string,
