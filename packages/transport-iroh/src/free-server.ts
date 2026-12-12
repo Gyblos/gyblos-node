@@ -19,7 +19,7 @@ import {
 } from '@gyblos/protocol/free-execution-framing';
 
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
-import type { ControlStream } from './control-io';
+import { writeResponseFrame, type ControlStream } from './control-io';
 import { streamFreeResponse } from './free-stream-server';
 import { handleIrohConnection } from './iroh-connection';
 import { selectedRoute } from './paths';
@@ -69,7 +69,7 @@ function check(signal: AbortSignal, allowed: () => boolean) {
 async function deadline<T>(
   operation: Promise<T>,
   milliseconds: number,
-  cancel: () => void,
+  cancel: (reason?: Error) => void,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -77,8 +77,9 @@ async function deadline<T>(
       operation,
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          cancel();
-          reject(new FreeExecutionError(FREE_EXECUTION_CODES.TIMEOUT));
+          const timeout = new FreeExecutionError(FREE_EXECUTION_CODES.TIMEOUT);
+          cancel(timeout);
+          reject(timeout);
         }, milliseconds);
       }),
     ]);
@@ -109,7 +110,7 @@ async function readBoundedRequest(
   stream: ControlStream,
   signal: AbortSignal,
   milliseconds: number,
-  cancel: () => void,
+  cancel: (reason?: Error) => void,
 ) {
   const reading = readRequest(stream, signal);
   try {
@@ -126,7 +127,7 @@ async function sendStreamingResponse(
   signal: AbortSignal,
   check: () => void,
   limits: FreeStreamDeadlines,
-  cancel: () => void,
+  cancel: (reason?: Error) => void,
 ) {
   await streamFreeResponse(
     request,
@@ -135,7 +136,7 @@ async function sendStreamingResponse(
     signal,
     check,
     async (frame) => {
-      const writing = stream.send.writeAll([...frame]);
+      const writing = writeResponseFrame(stream, frame);
       try {
         await deadline(
           writing,
@@ -165,7 +166,7 @@ async function sendCompleteResponse(
   response: FreeExecutionResponse,
   check: () => void,
   limits: FreeStreamDeadlines,
-  cancel: () => void,
+  cancel: (reason?: Error) => void,
 ) {
   const bytes = encodeFreeExecutionResponse(response);
   const sending = (async () => {
@@ -198,14 +199,15 @@ export async function serveFreeExecutionStream(
   }
   const controller = new AbortController();
   let closed = false;
-  const cancel = () => {
-    controller.abort();
+  const cancel = (reason?: Error) => {
+    controller.abort(reason);
     if (!closed) {
       closed = true;
       close();
     }
   };
-  external.addEventListener('abort', cancel, { once: true });
+  const disconnect = () => cancel();
+  external.addEventListener('abort', disconnect, { once: true });
   if (external.aborted) cancel();
   const operation = Promise.resolve().then(async () => {
     check(controller.signal, routeAllowed);
@@ -251,7 +253,7 @@ export async function serveFreeExecutionStream(
   } finally {
     // An engine ignoring abort retains the shared request permit until its actual work settles.
     await operation.catch(() => undefined);
-    external.removeEventListener('abort', cancel);
+    external.removeEventListener('abort', disconnect);
     release();
   }
 }
