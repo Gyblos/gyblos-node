@@ -56,13 +56,19 @@ void test('an argument array held in a variable is followed when it runs the com
 void test('a support helper that is only referenced, not called, is not coverage', () => {
   const content =
     "import { runInit } from '../support/cli-e2e-init';\nvoid runInit;\n";
-  assert.equal(usesHelper(PATH, content, 'cli-e2e-init'), false);
+  assert.equal(
+    usesHelper(PATH, content, 'tests/support/cli-e2e-init.ts'),
+    false,
+  );
 });
 
 void test('a support helper that is called is coverage', () => {
   const content =
     "import test from 'node:test';\nimport { runInit } from '../support/cli-e2e-init';\nvoid test('seller init', () => runInit());\n";
-  assert.equal(usesHelper(PATH, content, 'cli-e2e-init'), true);
+  assert.equal(
+    usesHelper(PATH, content, 'tests/support/cli-e2e-init.ts'),
+    true,
+  );
 });
 
 void test('a pending command with a hoisted argument array in an ungated case must move to tests', () => {

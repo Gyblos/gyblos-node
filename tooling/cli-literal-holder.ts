@@ -149,9 +149,14 @@ function isDestructured(object: ts.ObjectLiteralExpression): boolean {
 function destructuredHolder(
   property: ts.PropertyAssignment,
 ): Holder | undefined {
-  const key = property.name;
-  if (!ts.isIdentifier(key) && !ts.isStringLiteral(key)) return undefined;
-  return { name: key.text, topLevel: false };
+  const name = propertyKeyText(property.name);
+  return name === undefined ? undefined : { name, topLevel: false };
+}
+
+export function propertyKeyText(name: ts.PropertyName): string | undefined {
+  return ts.isIdentifier(name) || ts.isStringLiteral(name)
+    ? name.text
+    : undefined;
 }
 
 export function heldBy(literal: ts.Node): Holder | undefined {

@@ -49,17 +49,27 @@ void test('a namespace test with inline skip runs nothing, and one without optio
 
 void test('a support helper called only inside a skipped test is not used by a running case', () => {
   const content = `${IMPORT}${HELPER_IMPORT}test('start', { skip: true }, async () => {\n  await run();\n});\n`;
-  assert.equal(usesHelper(CASE, content, 'cli-e2e-example'), false);
+  assert.equal(usesHelper(CASE, content, SUPPORT), false);
 });
 
 void test('a support helper called at the top level of a case file is not used', () => {
   const content = `${IMPORT}${HELPER_IMPORT}await run();\n`;
-  assert.equal(usesHelper(CASE, content, 'cli-e2e-example'), false);
+  assert.equal(usesHelper(CASE, content, SUPPORT), false);
+});
+
+void test('a helper imported from another module with the same file name is not used', () => {
+  const content = `${IMPORT}import { run } from '@other/pkg/cli-e2e-example';\ntest('start', async () => {\n  await run();\n});\n`;
+  assert.equal(usesHelper(CASE, content, SUPPORT), false);
+});
+
+void test('a sibling file with the helper name in the case directory is not the helper', () => {
+  const content = `${IMPORT}import { run } from './cli-e2e-example';\ntest('start', async () => {\n  await run();\n});\n`;
+  assert.equal(usesHelper(CASE, content, SUPPORT), false);
 });
 
 void test('a support helper called inside a running test is used', () => {
   const content = `${IMPORT}${HELPER_IMPORT}test('start', async () => {\n  await run();\n});\n`;
-  assert.equal(usesHelper(CASE, content, 'cli-e2e-example'), true);
+  assert.equal(usesHelper(CASE, content, SUPPORT), true);
 });
 
 const PENDING: CliE2eCoverage = {
@@ -134,6 +144,51 @@ void test('a case inside a describe whose options constant skips it runs nothing
 void test('a command called directly in a describe body, not in a test, does not run a case', () => {
   const content = `${IMPORT}import { describe } from 'node:test';\ndescribe('suite', () => {\n  ${CALL}\n});\n`;
   assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('an argument array declared twice in a file does not credit a command through the other declaration', () => {
+  const content = `${IMPORT}test('seller rpc', { skip: true }, async () => {\n  const args = ['seller', 'rpc'];\n  await run(args);\n});\ntest('buyer sellers', async () => {\n  const args = ['buyer', 'sellers'];\n  await run(args);\n});\n`;
+  assert.equal(runsCommand(CASE, content, ['seller', 'rpc'], NONE), false);
+});
+
+void test('an argument array reassigned after its declaration does not credit a command', () => {
+  const content = `${IMPORT}test('start', async () => {\n  let args = ['seller', 'start'];\n  args = ['buyer', 'x'];\n  await run(args);\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('describe.only is not a suite, so the tests inside it do not run with an options constant that skips it', () => {
+  const content = `${IMPORT}import { describe } from 'node:test';\nconst GATED = { skip: true };\ndescribe.only('suite', GATED, () => {\n  test('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a let alias of test that is reassigned to a skip does not run the case', () => {
+  const content = `${IMPORT}let t = test;\nt = test.skip;\nt('start', async () => {\n  ${CALL}\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a test method of an object that is not node:test does not run a case', () => {
+  const content = `const lab = { test(_name: string, _fn: () => void) {} };\nlab.test('start', async () => {\n  ${CALL}\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a test registered inside an unknown top-level call does not run a case', () => {
+  const content = `${IMPORT}const wrap = (fn: () => void) => fn();\nwrap(() => {\n  test('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a const argument array declared once runs the case', () => {
+  const content = `${IMPORT}test('start', async () => {\n  const args = ['seller', 'start'];\n  await run(args);\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), true);
+});
+
+void test('a subtest of a running test runs the case', () => {
+  const content = `${IMPORT}test('parent', async (t) => {\n  await t.test('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), true);
+});
+
+void test('a namespace suite runs the tests inside it', () => {
+  const content = `import * as nt from 'node:test';\nnt.describe('suite', () => {\n  nt.test('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), true);
 });
 
 void test('a test whose options come before the body and set skip runs nothing', () => {

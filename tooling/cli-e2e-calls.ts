@@ -1,26 +1,30 @@
+import { posix } from 'node:path';
+
 import ts from 'typescript';
 
-import { declarationCounts, initializersByName } from './cli-literal-argv';
-import { isStringNode, unwrapOperand } from './cli-literal-holder';
+import {
+  calleeKind,
+  keyText,
+  operand,
+  scopeOf,
+  SKIP_CALLEE,
+  SKIP_NAMES,
+  SUITE_NAMES,
+  TEST_CALLEE,
+  type TestScope,
+} from './cli-e2e-scope';
+import {
+  isStringNode,
+  propertyKeyText,
+  unwrapOperand,
+} from './cli-literal-holder';
 
-const TEST_MODULE = 'node:test';
 const TEST_FILE = /\.test\.ts$/;
-const SUITE_NAMES: ReadonlySet<string> = new Set(['describe', 'suite']);
-const TEST_CALLEE = 'test';
-const SKIP_CALLEE = 'skip';
-const SKIP_NAMES: ReadonlySet<string> = new Set(['skip', 'todo']);
 const REPORTING_ROOTS: ReadonlySet<string> = new Set([
   'console',
   'assert',
   'expect',
 ]);
-
-interface TestScope {
-  readonly tests: ReadonlySet<string>;
-  readonly constants: ReadonlyMap<string, ts.ObjectLiteralExpression>;
-  readonly aliases: ReadonlyMap<string, string>;
-  readonly initializers: ReadonlyMap<string, readonly ts.Expression[]>;
-}
 
 function startsWithWords(
   elements: ts.NodeArray<ts.Expression>,
@@ -38,143 +42,6 @@ function startsWithWords(
   if (next === undefined) return true;
   if (!isStringNode(next)) return extensions.size === 0;
   return !extensions.has(next.text);
-}
-
-function keyText(expression: ts.Expression): string | undefined {
-  const key = unwrapOperand(expression);
-  return isStringNode(key) ? key.text : undefined;
-}
-
-function operand(expression: ts.Expression): ts.Expression {
-  const value = unwrapOperand(expression);
-  return ts.isBinaryExpression(value) &&
-    value.operatorToken.kind === ts.SyntaxKind.CommaToken
-    ? operand(value.right)
-    : value;
-}
-
-function testNames(
-  sourceFile: ts.SourceFile,
-  counts: ReadonlyMap<string, number>,
-): Set<string> {
-  const names = new Set<string>();
-  for (const statement of sourceFile.statements) {
-    if (
-      !ts.isImportDeclaration(statement) ||
-      !ts.isStringLiteral(statement.moduleSpecifier) ||
-      statement.moduleSpecifier.text !== TEST_MODULE
-    )
-      continue;
-    const clause = statement.importClause;
-    if (clause?.name !== undefined) names.add(clause.name.text);
-    const bindings = clause?.namedBindings;
-    if (bindings !== undefined && ts.isNamedImports(bindings))
-      for (const element of bindings.elements)
-        if ((element.propertyName ?? element.name).text === TEST_CALLEE)
-          names.add(element.name.text);
-  }
-  return new Set([...names].filter((name) => counts.get(name) === 1));
-}
-
-function objectConstants(
-  sourceFile: ts.SourceFile,
-  counts: ReadonlyMap<string, number>,
-): Map<string, ts.ObjectLiteralExpression> {
-  const found = new Map<string, ts.ObjectLiteralExpression>();
-  for (const statement of sourceFile.statements) {
-    if (
-      !ts.isVariableStatement(statement) ||
-      (statement.declarationList.flags & ts.NodeFlags.Const) === 0
-    )
-      continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || !declaration.initializer)
-        continue;
-      if (counts.get(declaration.name.text) !== 1) continue;
-      const value = unwrapOperand(declaration.initializer);
-      if (ts.isObjectLiteralExpression(value))
-        found.set(declaration.name.text, value);
-    }
-  }
-  return found;
-}
-
-function aliasKind(
-  expression: ts.Expression,
-  tests: ReadonlySet<string>,
-): string | undefined {
-  const value = operand(expression);
-  if (ts.isIdentifier(value)) {
-    if (tests.has(value.text)) return TEST_CALLEE;
-    if (value.text === TEST_CALLEE || SKIP_NAMES.has(value.text))
-      return SKIP_CALLEE;
-    return undefined;
-  }
-  if (ts.isPropertyAccessExpression(value) && SKIP_NAMES.has(value.name.text))
-    return SKIP_CALLEE;
-  if (
-    ts.isElementAccessExpression(value) &&
-    SKIP_NAMES.has(keyText(value.argumentExpression) ?? '')
-  )
-    return SKIP_CALLEE;
-  return undefined;
-}
-
-function isTestIdentifier(
-  expression: ts.Expression,
-  tests: ReadonlySet<string>,
-): boolean {
-  const value = unwrapOperand(expression);
-  return ts.isIdentifier(value) && tests.has(value.text);
-}
-
-function testAliases(
-  sourceFile: ts.SourceFile,
-  tests: ReadonlySet<string>,
-  counts: ReadonlyMap<string, number>,
-): Map<string, string> {
-  const aliases = new Map<string, string>();
-  const visit = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
-      if (ts.isIdentifier(node.name)) {
-        const kind = aliasKind(node.initializer, tests);
-        if (kind !== undefined && counts.get(node.name.text) === 1)
-          aliases.set(node.name.text, kind);
-      } else if (
-        ts.isObjectBindingPattern(node.name) &&
-        isTestIdentifier(node.initializer, tests)
-      ) {
-        for (const element of node.name.elements) {
-          const key = element.propertyName ?? element.name;
-          const keyName =
-            ts.isIdentifier(key) || ts.isStringLiteral(key)
-              ? key.text
-              : undefined;
-          if (
-            keyName !== undefined &&
-            SKIP_NAMES.has(keyName) &&
-            ts.isIdentifier(element.name) &&
-            counts.get(element.name.text) === 1
-          )
-            aliases.set(element.name.text, SKIP_CALLEE);
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return aliases;
-}
-
-function scopeOf(sourceFile: ts.SourceFile): TestScope {
-  const counts = declarationCounts(sourceFile);
-  const tests = testNames(sourceFile, counts);
-  return {
-    tests,
-    constants: objectConstants(sourceFile, counts),
-    aliases: testAliases(sourceFile, tests, counts),
-    initializers: initializersByName(sourceFile),
-  };
 }
 
 function isReporting(call: ts.CallExpression): boolean {
@@ -200,15 +67,11 @@ function arrayArguments(
     .filter((initializer) => ts.isArrayLiteralExpression(initializer));
 }
 
-function calleeKind(name: string, scope: TestScope): string | undefined {
-  const alias = scope.aliases.get(name);
-  if (alias !== undefined) return alias;
-  if (scope.tests.has(name)) return TEST_CALLEE;
-  if (name === TEST_CALLEE || SKIP_NAMES.has(name)) return SKIP_CALLEE;
-  return undefined;
-}
-
-function isSkipped(call: ts.CallExpression, scope: TestScope): boolean {
+function isSkipped(
+  call: ts.CallExpression,
+  scope: TestScope,
+  inBody: boolean,
+): boolean {
   const callee = operand(call.expression);
   if (ts.isPropertyAccessExpression(callee) && SKIP_NAMES.has(callee.name.text))
     return true;
@@ -219,7 +82,7 @@ function isSkipped(call: ts.CallExpression, scope: TestScope): boolean {
     return true;
   if (ts.isIdentifier(callee) && calleeKind(callee.text, scope) === SKIP_CALLEE)
     return true;
-  if (isTestCall(call, scope) || isSuiteCall(call))
+  if (isTestCall(call, scope, inBody) || isSuiteCall(call, scope))
     return optionsSkip(call, scope);
   return call.arguments.some(
     (argument) =>
@@ -228,17 +91,30 @@ function isSkipped(call: ts.CallExpression, scope: TestScope): boolean {
   );
 }
 
-function isSuiteCall(call: ts.CallExpression): boolean {
+function isSuiteCall(call: ts.CallExpression, scope: TestScope): boolean {
   const callee = operand(call.expression);
   if (ts.isPropertyAccessExpression(callee))
-    return SUITE_NAMES.has(callee.name.text);
-  return ts.isIdentifier(callee) && SUITE_NAMES.has(callee.text);
+    return (
+      SUITE_NAMES.has(callee.name.text) &&
+      ts.isIdentifier(callee.expression) &&
+      scope.namespaces.has(callee.expression.text)
+    );
+  return ts.isIdentifier(callee) && scope.suites.has(callee.text);
 }
 
-function isTestCall(call: ts.CallExpression, scope: TestScope): boolean {
+function isTestCall(
+  call: ts.CallExpression,
+  scope: TestScope,
+  inBody: boolean,
+): boolean {
   const callee = operand(call.expression);
   if (ts.isPropertyAccessExpression(callee))
-    return callee.name.text === TEST_CALLEE;
+    return (
+      callee.name.text === TEST_CALLEE &&
+      ((ts.isIdentifier(callee.expression) &&
+        scope.namespaces.has(callee.expression.text)) ||
+        inBody)
+    );
   return (
     ts.isIdentifier(callee) && calleeKind(callee.text, scope) === TEST_CALLEE
   );
@@ -284,9 +160,7 @@ function skipsOption(property: ts.ObjectLiteralElementLike): boolean {
   if (ts.isShorthandPropertyAssignment(property))
     return SKIP_NAMES.has(property.name.text);
   if (!ts.isPropertyAssignment(property)) return false;
-  const key = property.name;
-  const name =
-    ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined;
+  const name = propertyKeyText(property.name);
   if (name === undefined || !SKIP_NAMES.has(name)) return false;
   const value = property.initializer;
   return !(
@@ -328,23 +202,35 @@ function runsInBody(
   matches: CallMatch,
 ): boolean {
   const scope = scopeOf(sourceFile);
-  const visit = (node: ts.Node, inBody: boolean): boolean => {
+  const visit = (node: ts.Node, inBody: boolean, live: boolean): boolean => {
+    let body = inBody;
+    let childLive = live;
     if (ts.isCallExpression(node)) {
-      if (isSkipped(node, scope)) return false;
-      if ((inBody || !needsBody) && matches(node, scope)) return true;
+      if (isSkipped(node, scope, inBody)) return false;
+      if (live && (inBody || !needsBody) && matches(node, scope)) return true;
+      const testCall = isTestCall(node, scope, inBody);
+      body = inBody || testCall;
+      childLive =
+        live && (!needsBody || inBody || testCall || isSuiteCall(node, scope));
     }
-    const body =
-      inBody || (ts.isCallExpression(node) && isTestCall(node, scope));
-    return ts.forEachChild(node, (child) => visit(child, body)) === true;
+    return (
+      ts.forEachChild(node, (child) => visit(child, body, childLive)) === true
+    );
   };
-  return visit(sourceFile, false);
+  return visit(sourceFile, false, true);
+}
+
+function resolvesTo(path: string, specifier: string, module: string): boolean {
+  if (!specifier.startsWith('.')) return false;
+  return posix.normalize(posix.join(posix.dirname(path), specifier)) === module;
 }
 
 export function usesHelper(
   path: string,
   content: string,
-  name: string,
+  helper: string,
 ): boolean {
+  const helperModule = helper.replace(/\.ts$/, '');
   const sourceFile = ts.createSourceFile(
     path,
     content,
@@ -359,7 +245,7 @@ export function usesHelper(
       clause === undefined ||
       clause.isTypeOnly ||
       !ts.isStringLiteral(statement.moduleSpecifier) ||
-      !statement.moduleSpecifier.text.endsWith(`/${name}`)
+      !resolvesTo(path, statement.moduleSpecifier.text, helperModule)
     )
       continue;
     if (clause.name) imported.add(clause.name.text);

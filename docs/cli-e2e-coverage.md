@@ -133,7 +133,9 @@ the key of an object-literal property that is destructured at once, such as
 An owner declaration is exempt only when it is a top-level `export const` of its
 own file, listed in `CLI_WORD_OWNERS`: for example `SELLER_COMMANDS` in
 `apps/node/src/constants.ts`. A nested constant with the same name is reported,
-and so is an owner declared with `let`.
+and so is an owner declared with `let`. The exemption covers the owner's values
+when an argument is matched against them in the owner's file. A string key of an
+element access (`table['run']`) is still reported, since a key is a lookup.
 
 Other occurrences are listed in `CLI_LITERAL_SITES`
 ([tooling/cli-literal-sites.ts](../tooling/cli-literal-sites.ts)) with the path,
@@ -152,12 +154,17 @@ For each derived command:
   `tests/support/cli-e2e-*.ts` helper that a CLI end-to-end lab test calls
   inside a running `test`; the file exists;
 - in a case file, the call sits inside a `test` that runs. A `test` is a call of
-  `test` imported from `node:test` and declared once in the file, or a call of a
-  property named `test` (`nt.test(...)`). A call at the top level of a case
-  file, in a plain function, in a `describe` or `suite` body outside a test, or
-  inside a wrapper that is not such a `test` does not count, so the `test(...)`
-  call belongs in the case file itself. A helper file is read as a whole: its
-  calls count once a running case calls the helper;
+  `test` imported from `node:test` and declared once in the file, a call of
+  `test` on a namespace import of `node:test` (`nt.test(...)`), or a call of a
+  property named `test` inside a running test (a subtest such as `t.test(...)`).
+  A `describe` or `suite` counts as a suite only when it is imported from
+  `node:test` or called on its namespace import; a `describe.only(...)`, or a
+  suite reached through an alias or another object, does not, so its tests fail
+  closed. A call at the top level of a case file, in a plain function, in a
+  `describe` or `suite` body outside a test, or inside a call that is neither a
+  test nor a recognized suite does not count, so the `test(...)` call belongs in
+  the case file itself. A helper file is read as a whole: its calls count once a
+  running case calls the helper;
 - the call is not rooted at `console`, `assert` or `expect`, and its argument
   array starts with the command's words, such as
   `buyer.run(['buyer', 'channels', 'close', prefix])`. A call that continues
@@ -165,22 +172,23 @@ For each derived command:
   `buyer channels close` does not cover `buyer channels`, but
   `['buyer', 'channels', '--json']` does. When the word after the command's
   words is not a literal, the call counts only for a command that has no
-  subcommands. An argument array held in a variable of the same file counts as
-  the array it holds;
+  subcommands. An argument array held in a variable counts as the array it holds
+  only when the variable is a `const` declared once in the file; a `let`
+  variable, a variable declared twice, or one reassigned later does not count;
 - a call is skipped, and does not count, when it is `test.skip(...)` or
   `test.todo(...)`, a call of an identifier named `skip` or `todo`, a call
   through a string or template key (`test['skip']`), a comma expression, or an
   alias or destructuring of one of these (`const it = test.skip`,
   `const { skip } = test`); when an argument of a `test`, `describe` or `suite`
-  call other than its title or its callback sets `skip` or `todo` to anything
-  other than `false` or `undefined`, in either position, so both
-  `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)` are
-  skipped; when that argument is an identifier that the file does not declare as
-  an object, so a title held in a variable (`test(TITLE, fn)`) is read as
-  skipped, which fails closed; when the options of such a call cannot be read
-  (an imported or spread object, a computed key, or options declared more than
-  once in the file); or when it is a `test` call and `test` is not imported from
-  `node:test` and declared once in the file. Options are read only from an
+  call other than its title or a function written in the call sets `skip` or
+  `todo` to anything other than `false` or `undefined`, in either position, so
+  both `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)`
+  are skipped; when that argument is an identifier that the file does not
+  declare as an object, so a title held in a variable (`test(TITLE, fn)`) is
+  read as skipped, which fails closed; when the options of such a call cannot be
+  read (an imported or spread object, a computed key, or options declared more
+  than once in the file); or when it is a `test` call and `test` is not imported
+  from `node:test` and declared once in the file. Options are read only from an
   inline object or a top-level `const` of the same file. A call rooted at
   `console`, `assert` or `expect` does not count, but a call nested in its
   arguments does;
@@ -195,8 +203,9 @@ For each derived command:
   extension other than `.ts`.
 
 It also rejects a manifest entry for a command the tables no longer list, a
-command listed twice, and a top-level `*_COMMANDS` constant in `apps/node/src`
-that is neither a listed command table nor an exemption with a reason.
+command listed twice, and a `*_COMMANDS` variable in `apps/node/src` (at any
+depth, including destructured ones) that is neither a listed command table nor
+an exemption with a reason.
 
 ## Exception kinds
 
@@ -271,12 +280,15 @@ wallets. They need no funded wallet, devnet or deployment.
   today, so none is missed for this reason.
 - A support helper that a running case calls credits every command it runs, not
   only the calls the case makes. One ungated caller therefore covers all of
-  them. A helper is matched by its import path, which only has to end in
-  `/<name>`, so another module with the same file name is matched too.
-- Test forms that are not credited, and so fail closed: `test.only(...)`, a
-  callback held in a variable (`test('x', body)`), a namespace-imported helper
-  (`host.cliE2eHost()`), an alias of a helper, and `describe` hooks such as
-  `before` and `after`. A case that uses one of them is not counted.
+  them. A helper is matched by a relative import that resolves, from the case
+  file, to the helper's path. A package import, or a sibling file with the same
+  name, is not the helper.
+- Test forms that are not credited, and so fail closed: `test.only(...)`,
+  `describe.only(...)`, a `describe` or `suite` reached through an alias or
+  another object, a `let` alias of `test`, a callback held in a variable
+  (`test('x', body)`), a namespace-imported helper (`host.cliE2eHost()`), an
+  alias of a helper, and `describe` hooks such as `before` and `after`. A case
+  that uses one of them is not counted.
 - Argument values that reach a comparison through another route are not
   followed: through a function parameter
   (`function pick(value) { return value === 'promote' }`), a parameter default
@@ -307,6 +319,8 @@ wallets. They need no funded wallet, devnet or deployment.
   `packages/buyer`. A `*_COMMANDS` name is checked on every variable declaration
   in `apps/node/src`, including destructured and function-local ones, and a name
   made at runtime is not seen. The check goes on the name alone.
+- A `*_COMMANDS` name declared as an enum member, a class static property, a
+  parameter default or an object key is not seen.
 - The table list (`CLI_COMMAND_TABLES`) and its derivation (`cliCommandPaths`)
   are kept by hand. A test gives each table a marker word and fails when a table
   stops contributing paths, but a new table still needs its derivation written.
@@ -315,7 +329,8 @@ wallets. They need no funded wallet, devnet or deployment.
 - Test options are followed only in the forms described above. A mutation of an
   options constant (`options.skip = true`), a test name declared twice in the
   same file (shadowing), a `t.skip()` called inside a test body, and an alias of
-  `test` other than the forms above are not followed.
+  `test` made with `let`, which may be reassigned, is not followed. A `const`
+  alias of `test` or of a skip is followed (`const it = test`).
 - Argument tables are reviewed, not checked for dispatch: a value that is not a
   command word but is dispatched through an identifier is not required to have a
   test. A reviewer checks each argument table entry in the pull request.

@@ -149,10 +149,9 @@ function calledByLabCase(
   support: string,
   files: ReadonlyMap<string, string>,
 ): boolean {
-  const name = support.slice(support.lastIndexOf('/') + 1).replace(/\.ts$/, '');
   return [...files].some(
     ([path, content]) =>
-      LAB_TEST_FILE.test(path) && usesHelper(path, content, name),
+      LAB_TEST_FILE.test(path) && usesHelper(path, content, support),
   );
 }
 
@@ -178,7 +177,7 @@ function testIssues(
     return [`${command}: covered by an empty list of test files`];
   const words = command.split(' ');
   return paths.flatMap((path) => {
-    if (!LAB_TEST_FILE.test(path) && !SUPPORT_FILE.test(path))
+    if (!isCaseFile(path))
       return [
         `${command}: ${path} is not a CLI E2E file (tests/lab/cli-e2e-*.test.ts or tests/support/cli-e2e-*.ts)`,
       ];

@@ -6,6 +6,7 @@ import {
   isStringNode,
   LOOKUP_METHODS,
   MATCH_METHODS,
+  propertyKeyText,
   REFLECT_KEY_METHODS,
   REGISTER_METHODS,
   unwrapOperand,
@@ -128,12 +129,6 @@ function objectsNamed(
   return (state.initializers.get(name) ?? [])
     .map((initializer) => unwrapOperand(initializer))
     .filter(ts.isObjectLiteralExpression);
-}
-
-function propertyKeyText(name: ts.PropertyName): string | undefined {
-  return ts.isIdentifier(name) || ts.isStringLiteral(name)
-    ? name.text
-    : undefined;
 }
 
 function stringInitializers(

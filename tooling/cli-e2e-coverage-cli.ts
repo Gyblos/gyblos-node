@@ -14,6 +14,7 @@ import {
   CLI_E2E_COVERAGE,
   CLI_WORD_OWNERS,
   cliWords,
+  commandWordsOf,
 } from './cli-e2e-coverage-manifest';
 import { CLI_LITERAL_SITES } from './cli-literal-sites';
 import {
@@ -29,9 +30,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 async function main(): Promise<void> {
   const commands = cliCommandPaths();
-  const commandWords = new Set(
-    commands.flatMap((command) => command.split(' ')),
-  );
+  const commandWords = commandWordsOf(commands);
   const sources = await cliSourceFiles(ROOT);
   const issues = [
     ...cliE2eCoverageIssues(
