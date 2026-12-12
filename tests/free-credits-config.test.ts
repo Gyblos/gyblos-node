@@ -54,14 +54,16 @@ void test('each limit overrides its default from a plain integer var', () => {
   assert.equal(config.minAccountAgeMonths, 12);
 });
 
-void test('limits that are not plain positive integers are refused', () => {
+void test('limits that are not plain positive integers, or exceed their maximum, are refused', () => {
   for (const [name, value] of [
     ['CREDIT_DAILY_CLAIM_CAP', '0'],
     ['CREDIT_DAILY_CLAIM_CAP', '50.5'],
     ['CREDIT_DAILY_CLAIM_CAP', 'fifty'],
     ['CREDIT_GRANT_TTL_DAYS', '-1'],
+    ['CREDIT_GRANT_TTL_DAYS', '366'],
     ['CREDIT_GRANT_VALUE_USD_MICROS', '1e7'],
     ['CREDIT_MIN_ACCOUNT_AGE_MONTHS', '0'],
+    ['CREDIT_MIN_ACCOUNT_AGE_MONTHS', '121'],
     ['CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION', '0'],
   ] as const)
     assert.equal(parseCreditConfig({ ...REQUIRED, [name]: value }), null, name);

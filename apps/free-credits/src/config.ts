@@ -19,7 +19,10 @@ export interface CreditConfig {
   minAccountAgeMonths: number;
 }
 
-const PLAIN_INTEGER = /^[0-9]{1,15}$/;
+const PLAIN_INTEGER = new RegExp(
+  `^[0-9]{1,${CREDIT_LIMITS.maxConfigIntegerDigits}}$`,
+  'u',
+);
 
 export function tokenBudget(
   grantValueUsdMicros: number,

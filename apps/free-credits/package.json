@@ -12,7 +12,6 @@
     "./config": "./src/config.ts",
     "./constants": "./src/constants.ts",
     "./d1-client": "./src/d1-client.ts",
-    "./github": "./src/github.ts",
     "./schema": "./src/schema.ts",
     "./worker": "./src/worker.ts"
   },

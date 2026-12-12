@@ -9,7 +9,7 @@ import { isRecord } from './records';
 
 export type GithubFetch = (url: string, init: RequestInit) => Promise<Response>;
 
-export interface DeviceCode {
+interface DeviceCode {
   deviceCode: string;
   userCode: string;
   verificationUri: string;
@@ -17,7 +17,7 @@ export interface DeviceCode {
   interval: number;
 }
 
-export type DevicePoll =
+type DevicePoll =
   | { status: typeof DEVICE_POLL_STATUS.PENDING; interval: number }
   | { status: typeof DEVICE_POLL_STATUS.AUTHORIZED; accessToken: string }
   | { status: typeof DEVICE_POLL_STATUS.DENIED }

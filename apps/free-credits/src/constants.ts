@@ -11,9 +11,9 @@ export const CREDIT_LIMITS = {
   maxBodyBytes: 4096,
   maxJsonDepth: 8,
   maxSignatureCharacters: 512,
-  maxGrantCharacters: 4096,
   maxGrantTtlDays: 365,
   maxMinAccountAgeMonths: 120,
+  maxConfigIntegerDigits: 15,
   minBudgetTokens: 1,
   utcDayCharacters: 10,
   githubPollIntervalSeconds: 5,
@@ -71,16 +71,16 @@ export const CREDIT_RESERVATION_STATES = {
   REPORTED: 'reported',
 } as const;
 
-export const CLAIM_STATUS = {
-  PENDING: 'pending',
-  GRANTED: 'granted',
-} as const;
-
 export const DEVICE_POLL_STATUS = {
   PENDING: 'pending',
   AUTHORIZED: 'authorized',
   DENIED: 'denied',
   EXPIRED: 'expired',
+} as const;
+
+export const CLAIM_STATUS = {
+  PENDING: DEVICE_POLL_STATUS.PENDING,
+  GRANTED: 'granted',
 } as const;
 
 export const GITHUB_DEVICE_ERRORS = {

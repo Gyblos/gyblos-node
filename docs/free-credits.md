@@ -139,8 +139,9 @@ before the first deploy.
   actual tokens, state (`reserved` or `reported`) and timestamps.
 
 The Worker stores no GitHub login, access token, email address or IP address.
-The device flow access token exists only inside one request. Invocation logs and
-traces are off in `wrangler.jsonc`.
+The device flow access token is used for one request to read the account and is
+not stored. GitHub keeps the OAuth authorization until the person revokes it in
+their GitHub settings. Invocation logs and traces are off in `wrangler.jsonc`.
 
 ## Errors
 
@@ -188,10 +189,23 @@ Worker, and `pnpm credits:db:generate` regenerates the migration from
 - A report is one D1 batch: the refund and the state change apply together or
   not at all. A failed report leaves the use `reserved`, and a retry refunds it
   exactly once.
-- A reserve applies its debit and its reservation as two statements. A failed
-  write is compensated, but a crash between the two can leave tokens debited
-  with no reservation row. Closing this needs one atomic statement; it is a
-  founder decision before deploy.
+- A reserve is one D1 batch: the debit and the reservation row apply together or
+  not at all. If the batch commits but its response is lost, the tokens stay
+  debited under a `reserved` row. A retry is refused as already recorded, and
+  the seller's report refunds the unused part.
+- A claim write that fails after its row commits is answered with the grant in
+  the same request: the Worker reads the claim row back and returns the grant it
+  names. If the response is lost on the network after success, a retry is
+  refused as `ALREADY_CLAIMED`, and the grant is not issued again. Whether to
+  re-issue to the same buyer is a product decision.
+- The seller reports `actualTokens` itself, and the Worker cannot check it.
+  Reporting 0 refunds the whole reservation. A single use is capped at 1,000,000
+  tokens.
+- The age rule counts the account creation date only. Any account at least the
+  configured number of months old passes, including dormant accounts.
+- Starts and polls share the IP limit. Each claim makes one start and at least
+  one poll, so 20 requests per minute per location allow about 12 polls at the
+  5-second interval.
 - Reserved tokens stay spent when no report arrives. The Worker has no
   reservation deadline. A deadline needs a product decision on late reports.
 - Use ids are global: a reservation id is the seller's use id, unique across all
