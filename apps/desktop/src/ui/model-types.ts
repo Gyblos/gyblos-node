@@ -1,5 +1,6 @@
 // Shared illustrative model presentation types; no live discovery contract is implied.
 import type { CatalogModelId } from '@gyblos/protocol/constants';
+import type { ModelCategory } from '@gyblos/protocol/model-categories';
 
 export type ChatModel = {
   id: string;
@@ -18,7 +19,7 @@ export type ModelOption = ChatModel & {
 
 export type CatalogModel = ModelOption & {
   family: string;
-  category: (typeof import('./constants').MODEL_CATEGORY)[keyof typeof import('./constants').MODEL_CATEGORY];
+  categories: readonly ModelCategory[];
   context: string;
   contextTokens?: number;
   variant?: string;

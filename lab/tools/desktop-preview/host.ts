@@ -92,7 +92,7 @@ export function createPreviewHost(search: string) {
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
   const answer =
-    'This is the desktop interface with example data.\n\nYour **API key** and **Base URL** are in API keys. The key’s spend limit is shared across its tools and models.\n\n- Open your preferred coding tool.\n- Follow its configuration guide.\n- Review usage in Usage and payments in Billing.';
+    'This is the desktop interface with example data.\n\nYour **API key** and **Base URL** are in Connect agents. The key’s spend limit is shared across its tools and models.\n\n- Open your preferred coding tool.\n- Follow its configuration guide.\n- Review usage in Usage and payments in Billing.';
 
   const conversations = new ChatController('preview-first-chat');
   const records: X402Record[] = [];
@@ -239,6 +239,10 @@ export function createPreviewHost(search: string) {
         request.action === X402_ACTION.START_BUYER ||
         request.action === X402_ACTION.CONNECT
       ) {
+        if (!connected && policy.maxAtomic === '0') {
+          active = true;
+          authorized = true;
+        }
         connected = true;
         selectedHome = true;
       }
@@ -279,8 +283,6 @@ export function createPreviewHost(search: string) {
           ? previewShortWalletSendGate(query, request)
           : previewExhaustedSendGate(request);
         if (gate) return { ...buyerState(), ...gate };
-      }
-      if (request.action === X402_ACTION.SEND) {
         await new Promise((resolve) =>
           window.setTimeout(resolve, PREVIEW.replyDelayMs),
         );

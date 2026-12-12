@@ -201,9 +201,18 @@ void test('opening chat discovers free and paid sellers of the same model withou
   const session = devnetCatalogSession(
     async (url) => {
       requests.push(new URL(url).pathname);
-      return new URL(url).pathname.endsWith('/models')
+      return new URL(url).pathname.endsWith('/models/catalog')
         ? jsonResponse(200, {
-            models: [{ id: 'qwen3:0.6b', sellers: 2 }],
+            models: [
+              {
+                id: 'qwen3:0.6b',
+                sellers: 2,
+                family: 'qwen',
+                lab: 'Qwen',
+                source: 'registry',
+                categories: ['agentic', 'coding', 'coding', 'invalid'],
+              },
+            ],
             generatedAt: DISCOVERY_NOW,
           })
         : jsonResponse(200, sellersBody([free.signed, paid.signed]));
@@ -211,9 +220,16 @@ void test('opening chat discovers free and paid sellers of the same model withou
     () => DISCOVERY_NOW,
     new AbortController().signal,
   );
-  const listings = chatNetworkOptions(
-    announcedModels(await session.browse(), DISCOVERY_NOW),
+  const snapshot = await session.browse();
+  const offers = announcedModels(parseNetworkCatalog(snapshot), DISCOVERY_NOW);
+  assert.deepEqual(
+    offers.map((item) => item.categories),
+    [
+      ['coding', 'agentic'],
+      ['coding', 'agentic'],
+    ],
   );
+  const listings = chatNetworkOptions(offers);
   assert.deepEqual(
     listings.map((row) => [row.name, row.free, row.input, row.output]),
     [
@@ -228,7 +244,7 @@ void test('opening chat discovers free and paid sellers of the same model withou
   const groups = networkModelGroups(listings);
   assert.deepEqual([...groups], [['qwen3:0.6b', listings]]);
   await session.browse();
-  assert.deepEqual(requests, ['/v1/models', '/v1/sellers']);
+  assert.deepEqual(requests, ['/v1/models/catalog', '/v1/sellers']);
 });
 
 void test('an exact-model lookup retains a verified paid seller from a later page and binds its funding inspection', async () => {

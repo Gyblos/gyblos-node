@@ -6,6 +6,11 @@ import {
   PUBLIC_RECORD_LIMITS,
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
+import {
+  sortedCategories,
+  type ModelCategory,
+} from '@gyblos/protocol/model-categories';
+import { MODEL_IDENTITY_SOURCE } from '@gyblos/protocol/model-family';
 import { parsePublicV2, verifyPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -260,7 +265,7 @@ export async function fetchSellers(
 // Model names are discovery hints. The seller pages still verify each signed listing.
 export async function fetchModels(
   input: Pick<FetchSellersInput, 'baseUrl' | 'fetch' | 'timeoutMs' | 'signal'>,
-): Promise<string[]> {
+): Promise<Map<string, ModelCategory[]>> {
   return withDeadline(
     {
       ...input,
@@ -285,13 +290,33 @@ export async function fetchModels(
         !Array.isArray(body.models)
       )
         return discoveryFail(DISCOVERY_ERROR_CODES.MALFORMED_RESPONSE);
-      const names = new Set<string>();
+      const models = new Map<string, ModelCategory[]>();
       for (const row of body.models) {
-        if (!isPlainObject(row, ['id', 'sellers']))
+        if (
+          !isPlainObject(row, [
+            'id',
+            'sellers',
+            'family',
+            'lab',
+            'source',
+            'categories',
+          ])
+        )
           return discoveryFail(DISCOVERY_ERROR_CODES.MALFORMED_RESPONSE);
-        names.add(checkModel(row.id));
+        const id = checkModel(row.id);
+        const categories =
+          row.source === MODEL_IDENTITY_SOURCE.REGISTRY &&
+          Array.isArray(row.categories)
+            ? sortedCategories(
+                row.categories.filter(
+                  (value: unknown): value is string =>
+                    typeof value === 'string',
+                ),
+              )
+            : [];
+        models.set(id, categories);
       }
-      return [...names];
+      return models;
     },
   );
 }

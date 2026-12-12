@@ -9,7 +9,7 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
 import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
-import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, previewHeldAtomic, previewLiveChannels, usePreviewChannels, type PreviewChannel, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewCopyButton, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
+import { previewRates, CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, previewHeldAtomic, previewLiveChannels, usePreviewChannels, type PreviewChannel, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewCopyButton, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
 import { ValueField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -358,7 +358,7 @@ function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
 }
 const PAID_STATE = { READY: 'ready', SESSION: 'session', EXTERNAL: 'external' } as const;
 type PaidDraft = { enabled: boolean; perAnswer: string; input: string; output: string };
-const PAID_SAVED: PaidDraft = { enabled: false, perAnswer: '0.01', input: '0.50', output: '2.00' };
+const PAID_SAVED: PaidDraft = previewRates;
 function PaidModels() {
   const fixture = new URLSearchParams(location.search).get('paid');
   const [session, setSession] = useState(fixture === PAID_STATE.SESSION);
@@ -374,6 +374,7 @@ function PaidModels() {
     setSaving(true);
     window.setTimeout(() => {
       setSaving(false);
+      Object.assign(previewRates, draft);
       setSaved(draft);
       showPreviewToast(draft.enabled ? 'Paid models on for chat and API keys' : 'Back to free models only');
     }, 1500);

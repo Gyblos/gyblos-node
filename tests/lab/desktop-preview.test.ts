@@ -383,3 +383,17 @@ void test('reviewing an uncertain turn leaves its reservation and response count
   assert.equal(parseX402Result(send).reply, undefined);
   assert.deepEqual((await state(X402_ACTION.STATUS)).summary, initial.summary);
 });
+
+void test('starting an unconfigured preview makes a free chat session available', async () => {
+  const call = await fixture('?connection-state=unconfigured&keys=empty');
+  const status = async () =>
+    parseX402Result(
+      await call('desktopX402', 'run', { action: X402_ACTION.STATUS }),
+    );
+  assert.equal((await status()).summary.active, false);
+  await call('desktopX402', 'run', { action: X402_ACTION.START_BUYER });
+  const started = await status();
+  assert.equal(started.summary.active, true);
+  assert.equal(started.policy?.maxAtomic, '0');
+  assert.equal(started.summary.policy?.policyId, started.policy?.policyId);
+});

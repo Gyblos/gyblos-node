@@ -372,7 +372,8 @@ export function ModelDropdown({
                 if (!first) return null;
                 const selected = name === model.name || list.some((item) => item.id === model.id);
                 const several = list.length > 1;
-                const locked = needsFunds(list) && !selected;
+                const reviewFunds = needsFunds(list) && !selected && !several && !first.offerId;
+                const locked = needsFunds(list) && !selected && !reviewFunds;
                 return (
                   <MenuItem
                     key={name}
@@ -381,11 +382,12 @@ export function ModelDropdown({
                     data-active={active === name || undefined}
                     role="menuitemradio"
                     checked={selected}
-                    aria-haspopup={several ? 'menu' : undefined}
+                    aria-haspopup={several ? 'menu' : reviewFunds ? 'dialog' : undefined}
                     aria-expanded={several && !locked ? active === name : undefined}
                     disabled={locked}
                     title={locked ? PREVIEW_COPY.needsFunds : undefined}
                     label={name}
+                    detail={reviewFunds ? 'Needs funds · Review options' : undefined}
                     badge={<ModelMenuBadges offers={list} countLabel={sellerCount(list)} locked={locked} />}
                     leading={<ModelMark family={chatModelFamily(first)} name={name} />}
                     trailing={

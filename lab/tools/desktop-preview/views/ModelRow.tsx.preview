@@ -1,3 +1,71 @@
+import { offerRestriction, selectedOffer, usePreviewBalance, useSpending, previewRates, comparableMedian, DetailSummary, feeLabel, Notice, PREVIEW_COPY, previewSetting, READY_SELLER_MODES, Savings, SELLER_MODES, Tag, TONE, type SellerMode } from './PreviewKit';
+import { useTooltip } from './Tooltip';
+import { SquaresFour, Code, Robot, Brain, Tag as TagIcon, Funnel, VectorThree, ListNumbers, Eye, Microphone, SpeakerHigh, Translate, ShieldCheck, Image, PaintBrush, ArrowsOut, VideoCamera, Waveform, FileText, Gift, Stack, type Icon } from '@phosphor-icons/react';
+
+const CATEGORY_ICONS = {
+  'general': SquaresFour,
+  'coding': Code,
+  'agentic': Robot,
+  'reasoning': Brain,
+  'classification': TagIcon,
+  'extraction': Funnel,
+  'embedding': VectorThree,
+  'reranking': ListNumbers,
+  'vision': Eye,
+  'speech-to-text': Microphone,
+  'text-to-speech': SpeakerHigh,
+  'translation': Translate,
+  'moderation': ShieldCheck,
+  'image-generation': Image,
+  'image-editing': PaintBrush,
+  'image-upscaling': ArrowsOut,
+  'video-generation': VideoCamera,
+  'audio-generation': Waveform,
+  'document-understanding': FileText,
+} satisfies Record<CatalogModel['categories'][number], Icon>;
+
+const CATEGORY_HINTS = {
+  'general': 'Answers questions, drafts text and summarizes conversations.',
+  'coding': 'Writes, explains and debugs code.',
+  'agentic': 'Plans steps and uses tools to complete tasks.',
+  'reasoning': 'Works through multi-step problems in logic and math.',
+  'classification': 'Assigns labels to text or other inputs.',
+  'extraction': 'Pulls structured fields from unstructured text.',
+  'embedding': 'Converts content into vectors for similarity search.',
+  'reranking': 'Reorders search results by relevance to a query.',
+  'vision': 'Interprets images and answers questions about them.',
+  'speech-to-text': 'Transcribes spoken audio into text.',
+  'text-to-speech': 'Reads text aloud in a synthetic voice.',
+  'translation': 'Converts text from one language to another.',
+  'moderation': 'Flags content that may violate safety rules.',
+  'image-generation': 'Creates images from written prompts.',
+  'image-editing': 'Changes parts of an existing image.',
+  'image-upscaling': 'Increases the resolution of an image.',
+  'video-generation': 'Creates video clips from prompts or images.',
+  'audio-generation': 'Creates sounds, music or other audio.',
+  'document-understanding': 'Reads layouts, tables and text in documents.',
+} satisfies Record<CatalogModel['categories'][number], string>;
+
+function PreviewCategoryHint({ category }: { category: CatalogModel['categories'][number] }) {
+  const label = categoryLabel(category);
+  const tip = useTooltip(label + ' · ' + CATEGORY_HINTS[category]);
+  return (
+    <>
+      <span role="img" aria-label={label} aria-describedby={tip.id} tabIndex={0}
+        style={{ anchorName: tip.anchor }} onFocus={tip.reset} onMouseEnter={tip.reset}
+        onKeyDown={(event) => { if (event.key === 'Escape') tip.dismiss(); }}>
+        {categoryIcon(category)}
+      </span>
+      {tip.tooltip}
+    </>
+  );
+}
+
+function categoryIcon(category: CatalogModel['categories'][number]) {
+  const SymbolIcon = CATEGORY_ICONS[category];
+  return <SymbolIcon size={16} aria-hidden="true" />;
+}
+
 // Preview-only: a model row summarizes its sellers; a side panel holds strategy, the seller table and pinning.
 const STRATEGIES = SELLER_MODES;
 type Strategy = SellerMode;
@@ -29,20 +97,24 @@ function pick(sellers: PreviewSeller[], strategy: Strategy) {
   if (strategy === 'Most reliable') return by((s) => -s.uptime);
   return by((s) => (s.input + s.output) * 10 + s.latency / 100 - s.uptime);
 }
-function ModelRow({ model, selected, canSelect, onSelect }: {
-  model: CatalogModel; selected: string; canSelect: boolean; onSelect(model: CatalogModel): void;
+function ModelRow({ spending, showFree, model, selected, canSelect, onSelect }: {
+  spending: ReturnType<typeof useSpending>; showFree(): void; model: CatalogModel; selected: string; canSelect: boolean; onSelect(model: CatalogModel): void;
 }) {
   const [open, setOpen] = useState(false);
   const [review, setReview] = useState(false);
   const [choice, setChoice] = useState(() => modelChoice.get(model.id) ?? { strategy: previewSetting('sellerMode'), pinned: null });
   const sellers = previewSellers(model);
-  const prices = sellers.map((s) => s.input);
+  const balance = usePreviewBalance();
+  const online = sellers.filter((seller) => seller.online);
+  const prices = online.map((s) => s.input);
   const min = Math.min(...prices);
   const cheapest = sellers.filter((s) => s.online).sort((a, b) => a.input - b.input)[0];
   const max = Math.max(...prices);
   const pinnedSeller = sellers.find((s) => s.id === choice.pinned);
   const unavailable = pinnedSeller && !pinnedSeller.online ? pinnedSeller : undefined;
   const active = unavailable ? pick(sellers, choice.strategy) : (pinnedSeller ?? pick(sellers, choice.strategy));
+  const reason = offerRestriction(active ? selectedOffer(model, active) : model, previewRates, spending) || (balance === 0 ? 'No funds available for this offer.' : '');
+  const blocked = !model.free && !!reason;
   const position = max > min && active ? ((active.input - min) / (max - min)) * 100 : 0;
   const latency = Math.round(sellers.reduce((sum, s) => sum + s.latency, 0) / sellers.length);
   const update = (next: { strategy: Strategy; pinned: string | null }) => {
@@ -57,10 +129,11 @@ function ModelRow({ model, selected, canSelect, onSelect }: {
         <ModelMark family={chatModelFamily(model)} name={model.name} />
         <span className="preview-model-copy">
           <strong>{model.name}{current && <Check size={14} aria-label="In use" />}</strong>
-          <small>{model.family + ' · ' + model.context + ' context'}</small>
+          <small>{model.family + ' · ' + model.context + ' · ' + online.length + ' online'}</small>
         </span>
+        <span className="preview-category-slot" aria-hidden="true" />
         <span className="preview-model-stats">
-          <small>{sellers.length} sellers · ~{latency} ms</small>
+          <small>{active?.quant} · ~{latency} ms</small>
           {!model.free && (
             <span className="preview-price-range" aria-label={'Input price from ' + usdPerMtok(min) + ' to ' + usdPerMtok(max)}>
               <span>{usdPerMtok(min)}</span>
@@ -71,20 +144,33 @@ function ModelRow({ model, selected, canSelect, onSelect }: {
         </span>
         <span className="preview-model-mode">{mode}</span>
         <span className="ui-price">
-          <strong>{model.free ? 'Free' : 'from ' + usdPerMtok(cheapest?.input ?? min)}</strong>
+          <strong>{model.free ? 'Free' : cheapest ? 'from ' + usdPerMtok(cheapest?.input ?? min) + ' / ' + usdPerMtok(cheapest.output) : 'Offline'}</strong>
           <small>{model.free ? 'Community supported' : cheapest && <Savings price={cheapest.input} median={comparableMedian(sellers, cheapest)} />}</small>
         </span>
         <CaretRight size={14} aria-hidden="true" />
       </button>
-      {review && <ChannelReview model={model.name} initial="unknown" close={() => setReview(false)} />}
+      <span className="preview-model-tags">
+        {model.categories.map((category) => <PreviewCategoryHint key={category} category={category} />)}
+      </span>
+      {review && <ChannelReview seller={active} model={model.name} initial="unknown" close={() => setReview(false)} />}
       <MotionPresence>{open && (
         <Modal title={model.name} size="lg" close={() => setOpen(false)}>
           <div className="preview-seller-drawer">
             <div className="preview-model-head-line">
               {!model.free && <Button onClick={() => {setOpen(false); setReview(true);}}>Check payment channel</Button>}
               <span className="ui-help-text">{model.family + ' · ' + model.context + ' context · ' + sellers.length + ' sellers'}</span>
-              {canSelect && !current && <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { setOpen(false); onSelect(model); }}>Use this model</Button>}
+              {canSelect && !current && active && !blocked && <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { setOpen(false); onSelect(selectedOffer(model, active)); }}>Use this model</Button>}
             </div>
+            {model.categories.length > 0 && <div className="preview-category-details">
+              {model.categories.map((category) => <Tag key={category}>{categoryIcon(category)}{categoryLabel(category)}</Tag>)}
+            </div>}
+            {blocked && <Notice tone={TONE.WARNING}>
+              {reason} Your current model stays selected.
+              <FormActions>
+                <Button onClick={() => { setOpen(false); window.previewNavigate?.(UI_VIEW.PAYMENTS); }}>Review billing</Button>
+                <Button variant={BUTTON_VARIANT.PRIMARY} onClick={showFree}>Show free models</Button>
+              </FormActions>
+            </Notice>}
             <div
               className="preview-strategy"
               role="radiogroup"
@@ -136,8 +222,9 @@ function ModelRow({ model, selected, canSelect, onSelect }: {
                 <small>
                   {choice.pinned
                     ? 'Always used first. If it goes offline, ' + choice.strategy + ' picks another.'
-                    : 'Now using ' + (active?.name ?? 'no seller') + '. Pin a seller to always use it first.'}
+                    : 'Pin a seller to always use it first.'}
                 </small>
+                {active && <small>{active.name} · {active.quant} · {model.free ? 'Free' : usdPerMtok(active.input) + ' / ' + usdPerMtok(active.output) + ' per 1M tokens'}</small>}
               </span>
               {choice.pinned && <Button onClick={() => update({ ...choice, pinned: null })}>Unpin</Button>}
             </div>
@@ -209,27 +296,26 @@ function SellerTable({ sellers, free, active, pinned, onPin }: {
   );
 }
 // Synthetic catalog sized to review lab, family and sort filters with pagination; real offers come from the discovery index.
-const PREVIEW_SERIES: readonly [lab: string, family: string, sizes: readonly string[]][] = [
-  ['Qwen', 'Qwen3', ['0.6B', '4B', '8B', '14B', '32B', '235B-A22B']],
-  ['Qwen', 'Qwen3 Coder', ['7B', '30B-A3B', '480B-A35B']],
-  ['Qwen', 'QwQ', ['32B']],
-  ['OpenAI', 'gpt-oss', ['120B']],
-  ['Meta', 'Llama 3', ['3.2 1B', '3.2 3B', '3.1 8B', '3.1 405B']],
-  ['Meta', 'Llama 4', ['Scout', 'Maverick']],
-  ['Google', 'Gemma 3', ['1B', '4B', '12B', '27B']],
-  ['Google', 'Gemma 4', ['4B', '12B']],
-  ['DeepSeek', 'DeepSeek V4', ['Pro', 'Lite']],
-  ['DeepSeek', 'DeepSeek R2', ['Distill 7B', 'Distill 32B', '671B']],
-  ['Mistral', 'Mistral Small', ['3.2 24B']],
-  ['Mistral', 'Devstral', ['Small 24B', 'Medium']],
-  ['Mistral', 'Magistral', ['Small 24B']],
+const PREVIEW_SERIES: readonly [lab: string, family: string, sizes: readonly string[], categories: CatalogModel['categories']][] = [
+  ['Qwen', 'Qwen3', ['0.6B', '4B', '8B', '14B', '32B', '235B-A22B'], ['general', 'coding', 'agentic']],
+  ['Qwen', 'Qwen3 Coder', ['7B', '30B-A3B', '480B-A35B'], ['coding', 'agentic']],
+  ['Qwen', 'QwQ', ['32B'], ['reasoning']],
+  ['OpenAI', 'gpt-oss', ['120B'], ['coding', 'agentic', 'reasoning']],
+  ['Meta', 'Llama 3', ['3.2 1B', '3.2 3B', '3.1 8B', '3.1 405B'], ['general']],
+  ['Meta', 'Llama 4', ['Scout', 'Maverick'], ['general', 'vision']],
+  ['Google', 'Gemma 3', ['1B', '4B', '12B', '27B'], ['general']],
+  ['Google', 'Gemma 4', ['4B', '12B'], ['general', 'vision', 'document-understanding']],
+  ['DeepSeek', 'DeepSeek V4', ['Pro', 'Lite'], ['coding', 'agentic']],
+  ['DeepSeek', 'DeepSeek R2', ['Distill 7B', 'Distill 32B', '671B'], ['reasoning']],
+  ['Mistral', 'Mistral Small', ['3.2 24B'], ['general', 'extraction']],
+  ['Mistral', 'Devstral', ['Small 24B', 'Medium'], ['coding', 'agentic']],
+  ['Mistral', 'Magistral', ['Small 24B'], ['reasoning']],
 ];
 const SHIPPED_FAMILY: Record<string, string> = { qwen: 'Qwen3', oss: 'gpt-oss', llama: 'Llama 3', gemma: 'Gemma 4', deepseek: 'DeepSeek V4' };
 const PREVIEW_CONTEXTS = ['32K', '40K', '128K', '256K'] as const;
-const PREVIEW_CATEGORIES = [MODEL_CATEGORY.EVERYDAY, MODEL_CATEGORY.REASONING, MODEL_CATEGORY.WRITING, MODEL_CATEGORY.CODING] as const;
 const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
   ...MODELS.map((model) => ({ model, family: SHIPPED_FAMILY[model.id] ?? model.family })),
-  ...PREVIEW_SERIES.flatMap(([lab, family, sizes], series) =>
+  ...PREVIEW_SERIES.flatMap(([lab, family, sizes, categories], series) =>
     sizes.map((size, index) => {
       const seed = series * 7 + index * 3;
       const free = seed % 4 === 0;
@@ -240,7 +326,7 @@ const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
           id: 'preview-' + (family + '-' + size).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           name: /^\d+\.\d/.test(size) ? family.split(' ')[0] + ' ' + size : family + ' ' + size,
           family: lab,
-          category: PREVIEW_CATEGORIES[seed % PREVIEW_CATEGORIES.length] ?? MODEL_CATEGORY.EVERYDAY,
+          categories,
           context: PREVIEW_CONTEXTS[seed % PREVIEW_CONTEXTS.length] ?? '32K',
           providers: 1 + ((seed * 5) % 18),
           free,
@@ -251,6 +337,7 @@ const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
     }),
   ),
 ];
+const PREVIEW_MODELS = PREVIEW_CATALOG.map(({model}) => model);
 const ALL_LABS = 'All labs';
 const ALL_FAMILIES = 'All families';
 const CATALOG_SORTS = ['Most sellers', 'Lowest price', 'Name'] as const;
@@ -261,7 +348,7 @@ function channelExample() {
   const value = new URLSearchParams(location.search).get('channel');
   return value === 'eligible' || value === 'settled' || value === 'unknown' ? value : undefined;
 }
-function ChannelReview({ model, initial, close }: { model: string; initial: ChannelExample; close(): void }) {
+function ChannelReview({ model, initial, close, seller }: { seller?: PreviewSeller; model: string; initial: ChannelExample; close(): void }) {
   const [state, setState] = useState(initial);
   const [checking, setChecking] = useState(false);
   const [wallet, setWallet] = useState(() => new URLSearchParams(location.search).get('wallet') ?? 'positive');
@@ -280,9 +367,9 @@ function ChannelReview({ model, initial, close }: { model: string; initial: Chan
       <div className="ui-form">
         <DetailSummary
           status={{label: checking ? 'Checking' : {eligible: 'Ready', settled: 'Settled', unknown: 'Needs review'}[state], tone: state === 'eligible' ? TONE.SUCCESS : TONE.WARNING}}
-          meta={model + ' · Seller 7ab1…61f0'}
+          meta={model + ' · Seller ' + (seller?.name ?? '7ab1…61f0')}
           totals={[{label: 'Per-response limit', value: '0.01 USDC'}, {label: 'Wallet balance', value: wallet === 'unknown' ? 'Unavailable' : wallet === 'zero' ? '0 USDC' : '2 USDC'}]}
-          rows={[{label: 'Current channel', value: '5Pt7…w9Qm'}, {label: 'Input / output per 1M tokens', value: '0.08 / 0.24 USDC'},
+          rows={[{label: 'Current channel', value: '5Pt7…w9Qm'}, {label: 'Input / output per 1M tokens', value: seller ? usdPerMtok(seller.input) + ' / ' + usdPerMtok(seller.output) : '0.08 / 0.24 USDC'},
             ...(wallet === 'unknown' ? [{label: 'Last verified wallet balance', value: '2 USDC · 10:45 UTC'}] : []),
             ...(review ? [{label: 'Reserved by API key', value: '0.01 USDC'}, {label: 'Usage approval', value: 'Unconfirmed'}, {label: 'Final settlement', value: 'Unconfirmed'}] : [])]}
         />
@@ -296,8 +383,8 @@ function ChannelReview({ model, initial, close }: { model: string; initial: Chan
     </Modal>
   );
 }
-function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
-  query: string; filter: ModelFilter; selected: string; canSelect: boolean; onSelect(model: CatalogModel): void;
+function PreviewCatalog({ setFilter, clearSearch, query, filter, selected, canSelect, onSelect }: {
+  clearSearch(): void; setFilter(value: ModelFilter): void; query: string; filter: ModelFilter; selected: string; canSelect: boolean; onSelect(model: CatalogModel): void;
 }) {
   const [channel, setChannel] = useState(channelExample);
   const [lab, setLab] = useState(ALL_LABS);
@@ -309,6 +396,7 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
   const labs = [ALL_LABS, ...new Set(PREVIEW_CATALOG.map((entry) => entry.model.family))];
   const families = [ALL_FAMILIES, ...new Set(PREVIEW_CATALOG.filter((entry) => lab === ALL_LABS || entry.model.family === lab).map((entry) => entry.family))];
   const minContext = CONTEXT_OPTIONS.find((option) => option.label === context)?.tokens ?? 0;
+  const spending = useSpending();
   const rows = PREVIEW_CATALOG.filter(
     (entry) =>
       matchesCatalog({ ...entry.model, family: entry.model.family + ' ' + entry.family }, query, filter) &&
@@ -319,7 +407,7 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
     .map((entry) => entry.model)
     .sort((a, b) => (sort === 'Name' ? a.name.localeCompare(b.name) : sort === 'Lowest price' ? a.input - b.input : b.providers - a.providers));
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
-  const filtered = lab !== ALL_LABS || family !== ALL_FAMILIES || context !== CONTEXT_FILTER.ANY;
+  const filtered = filter.freeOnly || filter.categories.length > 0 || lab !== ALL_LABS || family !== ALL_FAMILIES || context !== CONTEXT_FILTER.ANY;
   const reset = (apply: () => void) => {
     apply();
     setPage(1);
@@ -327,18 +415,36 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
   return (
     <>
       {channel && <ChannelReview model="Qwen3 0.6B" initial={channel} close={() => setChannel(undefined)} />}
+      <div className="ui-toolbar preview-rate-header">
+        <div className="preview-price-controls">
+          <Button aria-pressed={filter.freeOnly} onClick={() => reset(() => setFilter({ ...filter, freeOnly: !filter.freeOnly }))}>
+            <Gift size={15} aria-hidden="true" /> Free
+          </Button>
+          <CatalogFilter models={PREVIEW_MODELS} filter={filter} change={(next) => reset(() => setFilter(next))} />
+        </div>
+        <span className="ui-help-text">Input / output per 1M tokens · {feeLabel}</span>
+      </div>
       <div className="ui-toolbar preview-catalog-filters">
         <ChoiceMenu label="Model lab" value={lab} options={labs} onChange={(v) => reset(() => { setLab(v); setFamily(ALL_FAMILIES); })} />
         <ChoiceMenu label="Model family" value={family} options={families} onChange={(v) => reset(() => setFamily(v))} />
         <ChoiceMenu label="Model context" value={context} options={CONTEXT_OPTIONS.map((option) => option.label)} onChange={(v) => reset(() => setContext(v))} />
         <ChoiceMenu label="Sort models" value={sort} options={CATALOG_SORTS} onChange={(v) => reset(() => setSort(v))} />
         <span className="ui-help-text" aria-live="polite">{rows.length === 1 ? '1 model' : rows.length + ' models'}</span>
-        {filtered && <Button onClick={() => reset(() => { setLab(ALL_LABS); setFamily(ALL_FAMILIES); setContext(CONTEXT_FILTER.ANY); })}>Clear filters</Button>}
+        {filtered && <Button onClick={() => reset(() => { setFilter(MODEL_FILTER.ALL); setLab(ALL_LABS); setFamily(ALL_FAMILIES); setContext(CONTEXT_FILTER.ANY); })}>Clear filters</Button>}
       </div>
       <List label="Model catalog">
+        {rows.length > 0 && (
+          <div className="preview-model-columns">
+            <span>Model</span>
+            <span>Categories</span>
+            <span>Performance</span>
+            <span>Routing</span>
+            <span>Input / output</span>
+          </div>
+        )}
         {rows.length ? (
           rows.slice((current - 1) * size, current * size).map((model) => (
-            <ModelRow key={model.id} model={model} selected={selected} canSelect={canSelect} onSelect={onSelect} />
+            <ModelRow spending={spending} showFree={() => reset(() => { clearSearch(); setFilter(MODEL_FILTER.FREE); setFamily(ALL_FAMILIES); setLab(ALL_LABS); setContext(CONTEXT_FILTER.ANY); })} key={model.id} model={model} selected={selected} canSelect={canSelect} onSelect={onSelect} />
           ))
         ) : (
           <p className="ui-list-empty">No models match your search.</p>

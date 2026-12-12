@@ -25,6 +25,10 @@ failed and waits for Try again) or `recovery=done` adds a seller channel whose
 seller is gone to the Billing overview; `review=recovery` opens its Recover
 deposit dialog; add `sol=low` for a wallet without the SOL that recovery fees
 need. `fullscreen=1` hides the macOS window controls, as in full screen.
+In Chat, select a paid model with an empty balance to review the suggested
+free alternative before confirming. Use `alternative=none` to simulate an
+unavailable substitute and keep the previous selection and draft.
+
 Account-wide settings start off: use `fallback=on` for the free-model fallback
 and `testnet=hidden` for the post-launch network menu without Testnet. Use
 `promo=free` on the Settings screen for an active free promo code example, or
@@ -41,7 +45,13 @@ no checked recovery file, and `unavailable` without secure storage.
 and restoring are synthetic: no file dialog opens, **Change…** switches between
 two synthetic folders, and **Learn more** opens the docs in a new tab.
 
-The onboarding is the shipped two-step gate: **Set up wallet**, then **Save
+With `?onboarding=new&keys=empty`, choose Chat, Models or Connect agents.
+After setup or restore, the preview opens that destination. To try Codex
+from scratch, choose Connect an agent, select Codex, create a free-only key
+and test the simulated connection. Add `&check=fail` for a failed first
+check and a successful retry. No local tool configuration is written.
+
+The wallet portion uses the shipped two-step gate: **Set up wallet**, then **Save
 recovery file…**, which saves and checks the file in one host call. The ready
 screen shows the host-built label of the saved file.
 

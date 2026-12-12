@@ -1,5 +1,13 @@
 // Detached public model announcements only; excludes owners, node IDs, endpoints and errors.
-import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import {
+  MODEL_CATEGORIES,
+  PUBLIC_RECORD_LIMITS,
+} from '@gyblos/protocol/constants';
+import {
+  isModelCategory,
+  sortedCategories,
+  type ModelCategory,
+} from '@gyblos/protocol/model-categories';
 
 import { CATALOG_STATE, NETWORK_CATALOG } from './catalog-constants';
 
@@ -28,6 +36,7 @@ export interface AnnouncedModel {
   offerId?: string;
   sellerFingerprint?: string;
   modelId: string;
+  categories?: ModelCategory[];
   variant: string | null;
   quantization: string | null;
   contextTokens: number;
@@ -98,6 +107,9 @@ function parseModel(value: unknown): AnnouncedModel | null {
       ...(value && typeof value === 'object' && 'offerId' in value
         ? ['offerId', 'sellerFingerprint']
         : []),
+      ...(value && typeof value === 'object' && 'categories' in value
+        ? ['categories']
+        : []),
       'modelId',
       'variant',
       'quantization',
@@ -114,6 +126,10 @@ function parseModel(value: unknown): AnnouncedModel | null {
         typeof value.sellerFingerprint !== 'string' ||
         !/^[a-f0-9]{64}$/.test(value.sellerFingerprint) ||
         !/^[a-f0-9]{64}$/.test(value.offerId))) ||
+    (value.categories !== undefined &&
+      (!Array.isArray(value.categories) ||
+        value.categories.length > MODEL_CATEGORIES.length ||
+        !value.categories.every(isModelCategory))) ||
     !validCatalogQuery(value.modelId) ||
     !publicText(value.variant) ||
     !publicText(value.quantization) ||
@@ -138,6 +154,7 @@ function parseModel(value: unknown): AnnouncedModel | null {
         sellerFingerprint: value.sellerFingerprint,
       }),
     modelId: value.modelId,
+    ...(value.categories && { categories: sortedCategories(value.categories) }),
     variant: value.variant,
     quantization: value.quantization,
     contextTokens: value.contextTokens,

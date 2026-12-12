@@ -149,17 +149,9 @@ export const MODEL_SOURCE = {
   ANNOUNCED: 'announced',
   PREVIEW: 'preview',
 } as const;
-export const MODEL_CATEGORY = {
-  EVERYDAY: 'Everyday',
-  REASONING: 'Reasoning',
-  WRITING: 'Writing',
-  CODING: 'Coding',
-} as const;
 export const MODEL_FILTER = {
-  ALL: 'All models',
-  FREE: 'Free',
-  REASONING: MODEL_CATEGORY.REASONING,
-  CODING: MODEL_CATEGORY.CODING,
+  ALL: { categories: [], freeOnly: false },
+  FREE: { categories: [], freeOnly: true },
 } as const;
 
 export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
@@ -168,7 +160,7 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.QWEN3_30B_A3B,
     name: 'Qwen3 30B-A3B',
     family: 'Qwen',
-    category: MODEL_CATEGORY.EVERYDAY,
+    categories: ['general', 'coding', 'agentic'],
     context: '32K',
     providers: 12,
     free: true,
@@ -180,7 +172,7 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.GPT_OSS_20B,
     name: 'gpt-oss 20B',
     family: 'OpenAI',
-    category: MODEL_CATEGORY.REASONING,
+    categories: ['reasoning'],
     context: '128K',
     providers: 8,
     free: true,
@@ -192,7 +184,7 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.LLAMA_3_3_70B,
     name: 'Llama 3.3 70B',
     family: 'Meta',
-    category: MODEL_CATEGORY.WRITING,
+    categories: ['general'],
     context: '128K',
     providers: 7,
     free: false,
@@ -204,7 +196,7 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.GEMMA_4_26B,
     name: 'Gemma 4 26B',
     family: 'Google',
-    category: MODEL_CATEGORY.EVERYDAY,
+    categories: ['general'],
     context: '128K',
     providers: 5,
     free: false,
@@ -216,7 +208,7 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
     catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
     name: 'DeepSeek V4.1 Flash',
     family: 'DeepSeek',
-    category: MODEL_CATEGORY.CODING,
+    categories: ['coding', 'agentic'],
     context: '128K',
     providers: 16,
     free: false,
