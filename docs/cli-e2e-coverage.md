@@ -100,9 +100,12 @@ reports a string literal in these cases:
   `run(...['seller'])`. An argument array is an array literal, a spread of one,
   or one reached through a type assertion, `satisfies`, parentheses, a
   conditional or logical branch (`run('gyblos', flag ? ['seller'] : [])`,
-  `run('gyblos', ([] as string[]) || ['seller'])`), `Array(...)` or
-  `new Array(...)`, `Array.from(...)`, or the first argument of a `new` such as
-  `new Set([...])`.
+  `run('gyblos', ([] as string[]) || ['seller'])`), `Array(...)`,
+  `new Array(...)`, `Array.of(...)`, `Array.from(...)`, or the first argument of
+  a `new` such as `new Set([...])`. A word in a branch of an element of such an
+  array (`run('gyblos', [flag ? 'seller' : 'start'])`) counts. So does an array
+  given as a property of an object literal passed directly to a call or a `new`
+  (`run({ command: 'gyblos', args: ['seller'] })`, `run({ argv: ['seller'] })`).
 - **Matched against an argument.** Any string literal, word or not, that is
   compared with, looked up in or matched against a command-line argument. An
   argument is a value rooted at `args`, `argv`, `rest` or `positionals`, or at a
@@ -367,6 +370,12 @@ syntactic.
 - A word held in a class field (`words = ['seller']`) or returned from a
   function (`return ['seller']`), and a list read through `this`
   (`this.known.includes(args[0])`), are not followed.
+- Three more forms are not followed: a comma expression
+  (`run('gyblos', (0, ['seller']))`), a comparison with a conditional
+  (`args[0] === (flag ? 'seller' : 'start')`), and an object returned from a
+  function whose array is passed on later, such as the spawn specs that
+  `apps/node/src/cli-self-update.ts` returns
+  (`return { command, args: [...] }`).
 - A list copied from another list in the same file (`const K = [...A]`,
   `Array.from(A)`, or a spread of an identifier) is not followed. A command word
   held in `A` is still reported where it is held; only an argument value that is
@@ -467,9 +476,7 @@ syntactic.
   that becomes ungated is not flagged, so its command stays pending; the command
   is never reported as covered by it.
 - The check does not read `buyer.run({ argv: [...] })`, or an array built with a
-  spread (`[...['buyer'], 'sellers']`), as a command path. An array given as the
-  `argv` property of an options object is not read as an argument array either,
-  so a command word in it is not reported.
+  spread (`[...['buyer'], 'sellers']`), as a command path.
 - The literal rule does not know a receiver's type, so ordinary code can be
   flagged: `headers.get('name')` and `err.message.includes('list')` are reported
   because `name` and `list` are command words. Such a line gets a reviewed site

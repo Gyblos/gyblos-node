@@ -178,3 +178,37 @@ void test('a command word listed inline through a spread and iterated with for..
     1,
   );
 });
+
+void test('a command word in a branch of an argument array element is reported', () => {
+  const sources = [
+    "run('gyblos', [flag ? 'seller' : 'start']);\n",
+    "run('gyblos', [flag || 'seller']);\n",
+    "for (const word of [flag ? 'seller' : 'start']) run(word);\n",
+  ];
+  assert.deepEqual(
+    sources.map((source) => issuesFor(source).length),
+    sources.map(() => 1),
+  );
+});
+
+void test('a command word in an array property of an object argument is reported', () => {
+  const sources = [
+    "run('gyblos', { args: ['seller'] });\n",
+    "run({ command: 'gyblos', args: ['seller'] });\n",
+    "new Cmd({ argv: ['seller'] });\n",
+  ];
+  assert.deepEqual(
+    sources.map((source) => issuesFor(source).length),
+    sources.map(() => 1),
+  );
+});
+
+void test('a command word in Array.of passed as an argument array is reported', () => {
+  assert.equal(issuesFor("run('gyblos', Array.of('seller'));\n").length, 1);
+});
+
+void test('a command word in a list set into a constant is reported under the constant', () => {
+  const issues = issuesFor("const KNOWN = new Set(['seller']);\n");
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /held in 'KNOWN'/);
+});

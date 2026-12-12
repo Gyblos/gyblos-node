@@ -3,9 +3,7 @@ import ts from 'typescript';
 import { argvNames, argvSide, initializersByName } from './cli-literal-argv';
 import {
   heldBy,
-  isArrayFromCall,
   isStringNode,
-  LOGICAL_OPERATORS,
   LOOKUP_METHODS,
   MATCH_METHODS,
   propertyKeyText,
@@ -16,6 +14,7 @@ import {
   type StringNode,
   type UseKind,
 } from './cli-literal-holder';
+import { arrayElements, propertyArrayElements } from './cli-literal-lists';
 
 interface LiteralOwner {
   readonly name: string;
@@ -157,50 +156,6 @@ function argvUse(
       );
 }
 
-function arrayElements(
-  node: ts.Expression,
-): readonly ts.Expression[] | undefined {
-  const expression = unwrapOperand(node);
-  if (ts.isArrayLiteralExpression(expression))
-    return expression.elements.flatMap(spreadElements);
-  if (ts.isConditionalExpression(expression))
-    return [
-      ...(arrayElements(expression.whenTrue) ?? []),
-      ...(arrayElements(expression.whenFalse) ?? []),
-    ];
-  if (
-    ts.isBinaryExpression(expression) &&
-    LOGICAL_OPERATORS.has(expression.operatorToken.kind)
-  )
-    return [
-      ...(arrayElements(expression.left) ?? []),
-      ...(arrayElements(expression.right) ?? []),
-    ];
-  const constructed = arrayConstructorArguments(expression);
-  if (constructed !== undefined) return constructed.flatMap(spreadElements);
-  const argument = listArgument(expression);
-  return argument === undefined ? undefined : arrayElements(argument);
-}
-
-function arrayConstructorArguments(
-  node: ts.Expression,
-): readonly ts.Expression[] | undefined {
-  if (!ts.isNewExpression(node) && !ts.isCallExpression(node)) return undefined;
-  if (!ts.isIdentifier(node.expression) || node.expression.text !== 'Array')
-    return undefined;
-  return node.arguments ?? [];
-}
-
-function listArgument(expression: ts.Expression): ts.Expression | undefined {
-  if (ts.isNewExpression(expression)) return (expression.arguments ?? [])[0];
-  return isArrayFromCall(expression) ? expression.arguments[0] : undefined;
-}
-
-function spreadElements(element: ts.Expression): readonly ts.Expression[] {
-  if (!ts.isSpreadElement(element)) return [element];
-  return arrayElements(element.expression) ?? [];
-}
-
 function lookupLiterals(state: ScanState, receiver: ts.Expression): void {
   const inline = unwrapOperand(receiver);
   const named = ts.isIdentifier(inline)
@@ -228,14 +183,22 @@ function argvArrayUse(state: ScanState, argument: ts.Expression): void {
   const elements = ts.isSpreadElement(argument)
     ? arrayElements(argument.expression)
     : arrayElements(argument);
-  if (elements === undefined) return;
+  const words = [
+    ...(elements ?? []),
+    ...propertyArrayElements(argument),
+  ].filter((element) => !isHeldWord(element));
   reportWords(
     state,
-    elements,
+    words,
     USE.ARGUMENT,
     (word) =>
       `'${word}' is a command or argument word in a command-line argument array; build it from the table that owns the word, or add a reviewed site`,
   );
+}
+
+function isHeldWord(element: ts.Expression): boolean {
+  const literal = unwrapOperand(element);
+  return isStringNode(literal) && heldBy(literal) !== undefined;
 }
 
 function matchUses(
