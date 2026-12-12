@@ -15,7 +15,6 @@ import {
 } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
-import { bounded } from './buyer-operation';
 import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
 import {
   buyerQuoteKind,
@@ -47,6 +46,7 @@ import {
   type RouteRequest,
 } from './buyer-routing-wait';
 import { PAID_BUYER_CODES } from './constants';
+import { bounded } from './operation';
 
 export type { BuyerRouteScope, BuyerRouteSelection };
 

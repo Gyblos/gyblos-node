@@ -10,8 +10,8 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { buyerPoolLock, buyerWithdrawPolicy } from './buyer-withdraw';
 import { buyerWithdrawDiagnostics } from './buyer-withdraw-diagnostics';
+import { readGenesis, type GenesisReader } from './chain-payments';
 import { loadRole } from './roles';
-import { readGenesis, type GenesisReader } from './seller-chain';
 
 export async function withdrawBuyerChannel(
   options: Omit<BatchRecoveryOptions, 'paths'> & {

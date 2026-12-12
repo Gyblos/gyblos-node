@@ -6,13 +6,13 @@ import { UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import { uptoRecipientTokenAccounts } from '@gyblos/payments-upto';
 import { rateLimitedSolanaRpc } from '@gyblos/payments-upto/rpc-rate-limit';
 
+import { readGenesis, type GenesisReader } from './chain-payments';
 import {
   DOCTOR_STATUS,
   FEE_PAYER_FUNDING,
   GENESIS_READ_MS,
   type DoctorStatus,
 } from './constants';
-import { readGenesis, type GenesisReader } from './seller-chain';
 
 export interface PaymentAccountsQuery {
   rpcUrl: string;

@@ -38,7 +38,6 @@ import {
   disconnectChannel,
   disposeAbsent,
 } from './buyer-opening-state';
-import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
@@ -49,6 +48,7 @@ import {
   verifyQuestion,
 } from './buyer-session-renewal';
 import { checkWalletBalance } from './buyer-wallet-check';
+import { bounded } from './operation';
 import { sessionApproval } from './session-accounting';
 import { getBackend, type BuyerSessionBackend } from './session-backend';
 import {
