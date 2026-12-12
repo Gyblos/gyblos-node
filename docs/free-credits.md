@@ -205,7 +205,7 @@ Worker, and `pnpm credits:db:generate` regenerates the migration from
   grant. If the write had committed, the account is claimed and a retry is
   refused as `ALREADY_CLAIMED`. If it had not, the signed grant stays in
   `credit_grants` with no claim and no token, and a retry starts a new claim. In
-  both cases the daily slot stays taken, so the cap can count one claim too
+  that case the daily slot also stays taken, so the cap counts one claim too
   many. No token is delivered twice.
 - The seller reports `actualTokens` itself, and the Worker cannot check it.
   Reporting 0 refunds the whole reservation. A single use is capped at 1,000,000
