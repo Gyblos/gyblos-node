@@ -145,7 +145,9 @@ function runsOptions(options: ts.Expression, scope: TestScope): boolean {
   if (object === undefined || !ts.isObjectLiteralExpression(object))
     return false;
   return object.properties.every(
-    (property) => isNamedOption(property) && !skipsOption(property),
+    (property) =>
+      isNamedOption(property) &&
+      (!skipsOption(property) || requiresNativeTransport(property)),
   );
 }
 
@@ -154,6 +156,23 @@ function isNamedOption(property: ts.ObjectLiteralElementLike): boolean {
   return (
     ts.isPropertyAssignment(property) &&
     propertyKeyText(property.name) !== undefined
+  );
+}
+
+function requiresNativeTransport(
+  property: ts.ObjectLiteralElementLike,
+): boolean {
+  if (
+    !ts.isPropertyAssignment(property) ||
+    propertyKeyText(property.name) !== 'skip'
+  )
+    return false;
+  const value = property.initializer;
+  return (
+    ts.isPropertyAccessExpression(value) &&
+    ts.isIdentifier(value.expression) &&
+    value.expression.text === 'NATIVE_CAPABILITY' &&
+    value.name.text === 'transportSkip'
   );
 }
 
