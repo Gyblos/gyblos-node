@@ -19,10 +19,13 @@ import {
   IDENTITY_CLAIM,
 } from '@gyblos/protocol/identity-claim';
 
+import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
+import { documents, jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
+  CLI_FAILURE_CODES,
   EXIT,
   GIST_CHECKS,
   GIST_SOURCES,
@@ -68,6 +71,7 @@ export interface VerifyContext {
   prompt?: Prompt;
   interrupt?: AbortSignal;
   verify?: VerifyOptions;
+  json?: boolean;
 }
 
 const USAGE =
@@ -84,6 +88,13 @@ function reportAnswer(
     session.output.stdout(
       `Verified: GitHub account ${account} is linked to seller ${session.nodeId}.\n  Anyone can check the proof at ${url}\n`,
     );
+    if (session.output.json)
+      jsonSuccess(documents(session.output), {
+        nodeId: session.nodeId,
+        verified: true,
+        account,
+        gist: { account, id: gist },
+      });
     return EXIT.ok;
   }
   const reason = answer.reason ?? GITHUB_CLAIM_REASONS.GITHUB_UNAVAILABLE;
@@ -133,6 +144,14 @@ async function alreadyVerified(
   session.output.stdout(
     `Already verified: GitHub account ${account} is linked to seller ${session.nodeId}.\n  Proof: ${gistWebUrl(account, gist)}\n`,
   );
+  if (session.output.json)
+    jsonSuccess(documents(session.output), {
+      nodeId: session.nodeId,
+      verified: true,
+      already: true,
+      account,
+      gist: { account, id: gist },
+    });
   return EXIT.ok;
 }
 
@@ -227,6 +246,7 @@ function parseVerify(args: readonly string[]) {
         gist: { type: 'string' },
         status: { type: 'boolean' },
         cancel: { type: 'boolean' },
+        json: { type: 'boolean' },
       },
       allowPositionals: true,
     });
@@ -236,15 +256,35 @@ function parseVerify(args: readonly string[]) {
 }
 
 // `args` follow `seller verify`.
+function verifyUsage(
+  output: SellerOutput,
+  context: VerifyContext,
+  json: boolean,
+) {
+  if (json)
+    return jsonFailure(
+      { stdout: context.stdout },
+      CLI_FAILURE_CODES.USAGE,
+      'the command line was not understood',
+      EXIT.failure,
+      { usage: USAGE },
+    );
+  output.stderr(USAGE);
+  return EXIT.failure;
+}
+
 export async function verifyCommand(
   args: readonly string[],
   context: VerifyContext,
 ) {
+  const json = context.json === true;
   const output: SellerOutput = {
     env: context.env,
     cwd: context.cwd ?? process.cwd(),
-    stdout: context.stdout,
-    stderr: context.stderr,
+    stdout: json ? () => undefined : context.stdout,
+    stderr: json ? () => undefined : context.stderr,
+    json,
+    ...(json ? { document: context.stdout } : {}),
   };
   const system: VerifySystem = {
     ...context.verify,
@@ -263,8 +303,7 @@ export async function verifyCommand(
     modes.length !== 1 ||
     (gist !== undefined && user === undefined)
   ) {
-    output.stderr(USAGE);
-    return EXIT.failure;
+    return verifyUsage(output, context, json);
   }
   const account = user?.trim().toLowerCase();
   if (account !== undefined && !validAccount(account))
@@ -274,8 +313,20 @@ export async function verifyCommand(
       'That is not a GitHub user name (letters, digits and single hyphens, at most 39 characters)',
     );
   const environment = homeEnvironmentOf(output);
-  const identity = await sellerIdentity(environment, output);
-  if (!identity) return EXIT.failure;
+  let refusal: string | undefined;
+  const identity = await sellerIdentity(environment, output, (code) => {
+    refusal = code;
+  });
+  if (!identity) {
+    if (!json) return EXIT.failure;
+    return jsonFailure(
+      { stdout: context.stdout },
+      failureEntry(refusal),
+      'no usable seller role in this home',
+      EXIT.failure,
+      { code: refusal ?? null },
+    );
+  }
   const discovery = await discoverySettings(output, true);
   if (!discovery)
     return fail(

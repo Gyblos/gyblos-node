@@ -11,11 +11,12 @@ and layer boundaries (`pnpm boundaries`), import inertness
 (`tests/entrypoint-inertness.test.ts`), diagnostics privacy (the canary tests),
 and steps 1, 2, 4 and 5. What is partial: role symmetry, the shared node kit and
 the local operator API. What the code contradicts today, now stated plainly
-here: `--json` covers five commands, `packages/node` holds both roles' policy,
-`apps/node` is not a thin CLI, the desktop keeps its own budget and skips the
-buyer package, the operator token is a buyer-home file, and no `Router` port
-exists. Invariants 1 and 2 and part of 6 have a check. What remains a step,
-written below as plan: steps 3, 6, 7, 8 and 9.
+here: `--json` covers the seller and global commands plus five buyer and log
+commands, `packages/node` holds both roles' policy, `apps/node` is not a thin
+CLI, the desktop keeps its own budget and skips the buyer package, the operator
+token is a buyer-home file, and no `Router` port exists. Invariants 1 and 2 and
+part of 6 have a check. What remains a step, written below as plan: steps 3, 6,
+7, 8 and 9.
 
 The goal is one product that serves people and software agents equally: a person
 in the desktop app, an operator in a terminal and an agent with no window all
@@ -57,16 +58,16 @@ use the same operations, on either role.
 
 ## Today and target
 
-| Concern                 | Today                                                                                                                                                                                  | Target                                                                             |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Seller logic            | In `packages/node`; `apps/node` holds the 66-line seller daemon plus its status, registration, GitHub verification, service and update commands, not a thin CLI                        | In a seller package; `apps/node` becomes a thin command line (step 6)              |
-| Buyer logic             | In `packages/buyer`; `apps/node` keeps argument parsing and process lifecycle (`buyer-*.ts`)                                                                                           | In a buyer package; `apps/node` (`buyer-*.ts`) is a thin command line              |
-| Buyer commands          | `gyblos buyer <command>` in the released executable; from a checkout, the `pnpm buyer*` scripts run it                                                                                 | `gyblos buyer <command>` in the released executable                                |
-| `packages/node`         | Both roles in one package: 44 `buyer-*` and 19 `seller-*` modules, the buyer-owned `catalog-*` network projection, `config.toml`, receipts and agent setup                             | A shared node kit with nothing specific to one role (step 6)                       |
-| Desktop app             | Bundles `apps/buyer` as a utility process, keeps its own Chat budget and permission state in `desktop-x402-v1.json`, and imports `@gyblos/node` modules and none of `@gyblos/buyer`    | A client of the buyer's local API; holds no financial state (step 7)               |
-| Local control           | Local buyer routes (`buyer-api` in `@gyblos/protocol`), served by a local listener that the desktop app and the CLI both start; the operator token is a private file in the buyer home | One versioned local operator API per role, usable without the desktop app (step 7) |
-| Machine-readable output | `--json` on `logs`, `seller promo list`, `buyer sellers`, `buyer chat` and `buyer channels`; a failed `buyer chat` turn and `buyer withdraw` also print JSON                           | `--json` on every command, with codes from the owning catalog (step 3)             |
-| Agent access            | Inference through delegated keys; setup for four coding tools                                                                                                                          | The same, plus every operator task through the CLI or the local operator API       |
+| Concern                 | Today                                                                                                                                                                                        | Target                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Seller logic            | In `packages/node`; `apps/node` holds the 66-line seller daemon plus its status, registration, GitHub verification, service and update commands, not a thin CLI                              | In a seller package; `apps/node` becomes a thin command line (step 6)              |
+| Buyer logic             | In `packages/buyer`; `apps/node` keeps argument parsing and process lifecycle (`buyer-*.ts`)                                                                                                 | In a buyer package; `apps/node` (`buyer-*.ts`) is a thin command line              |
+| Buyer commands          | `gyblos buyer <command>` in the released executable; from a checkout, the `pnpm buyer*` scripts run it                                                                                       | `gyblos buyer <command>` in the released executable                                |
+| `packages/node`         | Both roles in one package: 44 `buyer-*` and 19 `seller-*` modules, the buyer-owned `catalog-*` network projection, `config.toml`, receipts and agent setup                                   | A shared node kit with nothing specific to one role (step 6)                       |
+| Desktop app             | Bundles `apps/buyer` as a utility process, keeps its own Chat budget and permission state in `desktop-x402-v1.json`, and imports `@gyblos/node` modules and none of `@gyblos/buyer`          | A client of the buyer's local API; holds no financial state (step 7)               |
+| Local control           | Local buyer routes (`buyer-api` in `@gyblos/protocol`), served by a local listener that the desktop app and the CLI both start; the operator token is a private file in the buyer home       | One versioned local operator API per role, usable without the desktop app (step 7) |
+| Machine-readable output | `--json` on the seller and global commands, `logs`, `seller promo list`, `buyer sellers`, `buyer chat` and `buyer channels`; a failed `buyer chat` turn and `buyer withdraw` also print JSON | `--json` on every command, with codes from the owning catalog (step 3)             |
+| Agent access            | Inference through delegated keys; setup for four coding tools                                                                                                                                | The same, plus every operator task through the CLI or the local operator API       |
 
 ## Target shape
 
@@ -189,9 +190,9 @@ command that exists when the step lands, under the names decided there:
   `seller start`, so existing compose files are unchanged; the documented
   commands use `gyblos seller start`.
 - Every command prints exactly one JSON document, the operation result, on
-  standard output with `--json`, and text for a person without it. Five commands
-  accept `--json` today; step 3 extends it to the rest and makes every failure
-  emit a document.
+  standard output with `--json`, and text for a person without it. The seller
+  and global commands accept `--json` today; step 3 extends it to the buyer
+  commands and makes every failure emit a document.
 - The exit code is `0` on success and nonzero on failure.
 - Every command runs without a terminal: each prompt has a flag or an
   environment variable, and a missing required value is a failure with a code,
@@ -386,9 +387,9 @@ privacy tests. The rest have no check yet and are verified by review; invariant
    legitimately; the callers that run a module as an entrypoint pass the entry
    path in.
 3. Every command has a `--json` form whose output parses as one document and
-   matches the operation's result contract. Today five commands accept `--json`,
-   and a failed `buyer chat` turn and `buyer withdraw` still print a document;
-   step 3 closes the gap.
+   matches the operation's result contract. The seller and global commands
+   accept `--json` today, and a failed `buyer chat` turn and `buyer withdraw`
+   still print a document; step 3 closes the remaining buyer gap.
 4. Every failure code in a result comes from one owning catalog.
 5. The local operator API accepts only loopback hosts and the operator token.
 6. No result, log or diagnostic contains a key, a token or a payment payload.
