@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { PAID_BUYER } from '@gyblos/buyer/constants';
+
+import { CLI_E2E } from '../support/cli-e2e-constants';
+import {
+  CLI_E2E_MODEL,
+  CLI_E2E_OFFERS,
+  cliE2eHost,
+} from '../support/cli-e2e-host';
+import { NATIVE_CAPABILITY } from '../support/native-runtime';
+
+void test(
+  'a buyer with catalog routes lists the free models its index serves and answers any other name with 404',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(CLI_E2E_OFFERS.FREE);
+      const buyer = await host.buyer([seller], (config) => {
+        config.catalogModels = true;
+      });
+      await buyer.start();
+      const auth = `${PAID_BUYER.authScheme} ${await buyer.token()}`;
+
+      const listed = await fetch(`${buyer.url}/v1/models`, {
+        headers: { authorization: auth },
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+      });
+      assert.equal(listed.status, 200);
+      const { data } = (await listed.json()) as { data: { id: string }[] };
+      assert.deepEqual(
+        data.map((model) => model.id),
+        [CLI_E2E_MODEL],
+      );
+
+      const unknown = await fetch(`${buyer.url}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: auth, 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        body: JSON.stringify({
+          model: 'not-in-the-catalog',
+          messages: [{ role: 'user', content: 'synthetic question' }],
+          max_tokens: 16,
+          stream: false,
+        }),
+      });
+      assert.equal(unknown.status, 404);
+      const refusal = (await unknown.json()) as { error: { code: string } };
+      assert.equal(refusal.error.code, 'FREE_BUYER_MODEL_NOT_FOUND');
+
+      const before = seller.generations();
+      const served = await fetch(`${buyer.url}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: auth, 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        body: JSON.stringify({
+          model: CLI_E2E_MODEL,
+          messages: [{ role: 'user', content: 'synthetic question' }],
+          max_tokens: 16,
+          stream: false,
+        }),
+      });
+      assert.equal(served.status, 200);
+      assert.equal(seller.generations(), before + 1);
+      assert.equal((await buyer.current().stop()).code, 0);
+    } finally {
+      await host.close();
+    }
+  },
+);
