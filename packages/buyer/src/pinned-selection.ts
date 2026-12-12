@@ -94,14 +94,13 @@ export function retiredConfirmation(
     if (role.role !== P2P_ROLES.BUYER) return nothing();
     const retired = retiring.retiredSellers(state);
     if (retired.size === 0) return nothing();
-    const sellers = config.sellers.filter((entry) => retired.has(entry.nodeId));
     const results = await Promise.all(
-      sellers.map((seller) => read(role.buyer, retired, seller, signal)),
+      config.sellers.map((seller) => read(role.buyer, retired, seller, signal)),
     );
-    return (
-      results.find((result) => result.blocker === SESSION_CODES.CLOSED) ??
-      nothing()
-    );
+    return results.length > 0 &&
+      results.every((result) => result.blocker === SESSION_CODES.CLOSED)
+      ? (results[0] ?? nothing())
+      : nothing();
   };
 }
 function couldBeRetired(code: FreeSelectionFailure['decision']['code']) {
