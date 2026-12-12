@@ -250,11 +250,14 @@ export async function runCli(
     return printUsage(context, EXIT.ok);
   if (args[0] === 'logs') return logsCommand(args.slice(1), context);
   const json = args.includes(JSON_FLAG);
-  const routed = sellerRoute(args, { ...context, json });
+  const active: CliContext = json
+    ? { ...context, json, prompt: undefined }
+    : { ...context, json };
+  const routed = sellerRoute(args, active);
   if (routed) return routed;
   const parsed = parseCommand(args);
   const [group, command, ...rest] = parsed?.positionals ?? [];
-  if (parsed && isBareRegister(parsed)) return runRegister(context, json);
+  if (parsed && isBareRegister(parsed)) return runRegister(active, json);
   if (
     parsed &&
     group === 'seller' &&
@@ -265,7 +268,7 @@ export async function runCli(
     !usesServiceFlags(parsed.values) &&
     !(parsed.values.publish && parsed.values['no-publish'])
   ) {
-    return runInit(parsed.values, context);
+    return runInit(parsed.values, active);
   }
   if (
     parsed &&
@@ -287,7 +290,7 @@ export async function runCli(
     parsed.values.config === undefined &&
     parsed.values.online === undefined
   ) {
-    const code = await runService(rest[0], parsed.values, context);
+    const code = await runService(rest[0], parsed.values, active);
     if (code !== undefined) return code;
   }
   // doctor reads exactly what node:start reads (GYBLOS_CONFIG or ./config.toml), so it takes no --config.
@@ -306,12 +309,12 @@ export async function runCli(
         online: parsed.values.online === true,
         json,
       },
-      context,
+      active,
     );
     return ready ? EXIT.ok : EXIT.failure;
   }
   const validated = parsed
-    ? configValidateRoute(parsed, group, command, rest, context, json)
+    ? configValidateRoute(parsed, group, command, rest, active, json)
     : undefined;
   return validated ?? usageFailure(context, json);
 }

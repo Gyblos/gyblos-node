@@ -168,14 +168,14 @@ void test('seller init --json reports an existing file as a usage failure', () =
     );
   }));
 
-void test('seller init --json reports a cancelled prompt as interrupted', () =>
+void test('seller init --json never asks a terminal question', () =>
   inDirectory(async (directory) => {
     const result = await initRun(directory, ['--json'], {
-      answers: ['ollama'],
-      cancelAt: 1,
+      answers: ['anthropic', ''],
     });
-    assert.equal(result.code, 130);
-    assert.equal(document(result.stdout).code, 'CLI_INTERRUPTED');
+    assert.equal(result.code, 0, result.stdout);
+    assert.deepEqual(result.questions, []);
+    assert.equal(payload(result.stdout).offer.engine, 'ollama');
   }));
 
 void test('seller name --json refuses a reserved name as a usage failure', () =>
