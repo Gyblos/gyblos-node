@@ -2,8 +2,8 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
+import type { GenesisReader } from '@gyblos/node/chain-payments';
 import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
-import type { GenesisReader } from '@gyblos/node/seller-chain';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 
 import type { CliContext } from './cli-context';

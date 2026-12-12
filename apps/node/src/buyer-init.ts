@@ -27,9 +27,9 @@ import {
   type BuyerInitField,
   type BuyerInitMode,
 } from '@gyblos/node/buyer-init-constants';
+import type { GenesisReader } from '@gyblos/node/chain-payments';
 import { atomicToUsdc } from '@gyblos/node/node-config';
 import { setupRole } from '@gyblos/node/roles';
-import type { GenesisReader } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 export interface BuyerInitTerminal {
@@ -231,7 +231,7 @@ export function terminalInitialize(
   network: SolanaNetwork,
   signal?: AbortSignal,
   genesis: GenesisReader = async (url) =>
-    (await import('@gyblos/node/seller-chain')).readGenesis(url),
+    (await import('@gyblos/node/chain-payments')).readGenesis(url),
 ) {
   return (answers: BuyerInitAnswers) =>
     initializeBuyer(answers, {

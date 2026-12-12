@@ -8,7 +8,7 @@ import {
   opencodeProvider,
   type AgentEndpoint,
 } from '@gyblos/node/agent-setup';
-import { bounded } from '@gyblos/node/buyer-operation';
+import { bounded } from '@gyblos/node/operation';
 
 import { DESKTOP_X402 } from './x402/constants';
 

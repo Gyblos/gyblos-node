@@ -5,9 +5,9 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { parseOfferV2 } from '@gyblos/protocol/offer-v2';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
-import { bounded } from './buyer-operation';
 import { PaidBuyerError } from './buyer-paid-error';
 import { BUYER_PAID_TIMEOUTS, PAID_BUYER_CODES } from './constants';
+import { bounded } from './operation';
 
 export interface BuyerQuoteWinner {
   nodeId: string;
