@@ -79,6 +79,16 @@ export function operand(expression: ts.Expression): ts.Expression {
     : value;
 }
 
+export function isArrayFromCall(node: ts.Node): node is ts.CallExpression {
+  return (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === 'Array' &&
+    node.expression.name.text === 'from'
+  );
+}
+
 function keepsValue(node: ts.Node): boolean {
   return (
     ts.isAsExpression(node) ||
@@ -88,7 +98,8 @@ function keepsValue(node: ts.Node): boolean {
     ts.isNonNullExpression(node) ||
     ts.isArrayLiteralExpression(node) ||
     ts.isObjectLiteralExpression(node) ||
-    ts.isPropertyAssignment(node)
+    ts.isPropertyAssignment(node) ||
+    ts.isSpreadElement(node)
   );
 }
 
@@ -202,6 +213,10 @@ export function heldBy(literal: ts.Node): Holder | undefined {
       ts.isArrayLiteralExpression(current) &&
       parent.arguments?.some((argument) => argument === current) === true
     ) {
+      current = parent;
+      continue;
+    }
+    if (isArrayFromCall(parent) && parent.arguments[0] === current) {
       current = parent;
       continue;
     }

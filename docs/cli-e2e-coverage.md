@@ -109,17 +109,18 @@ reports a string literal in these cases:
   checked to a fixed point within the file. Matching methods are `includes`,
   `indexOf`, `lastIndexOf`, `has`, `startsWith` and `endsWith`; the literal they
   match is a lookup, and so is a string literal that is the receiver of one of
-  them. A list initialized in the same file as an array literal or
-  `new Set([...])` under any declaration of its name, and then looked up with an
-  argument (`KNOWN.includes(args[0])`), is followed. A same-file constant that
-  holds a literal counts too: `const MIGRATE = 'migrate'` compared with an
-  argument (`command === MIGRATE`) or used in a `case` of a switch on one is
-  reported. A property of a same-file object literal read by name or string key
-  counts the same way (`command === ROUTES.run`, `ROUTES['run']`). A reference
-  to a member of a table the file itself owns is not reported when an argument
-  is matched against it in that file (`case ENTRY_COMMANDS.SELLER:` in
-  `entry.ts`), because that is the dispatch the table exists for. A string
-  literal with the same value in that file is still reported.
+  them. A list initialized in the same file as an array literal, a spread of one
+  (`[...new Set([...])]`), `new Set([...])` or `Array.from(...)` of one, under
+  any declaration of its name, and then looked up with an argument
+  (`KNOWN.includes(args[0])`), is followed. A same-file constant that holds a
+  literal counts too: `const MIGRATE = 'migrate'` compared with an argument
+  (`command === MIGRATE`) or used in a `case` of a switch on one is reported. A
+  property of a same-file object literal read by name or string key counts the
+  same way (`command === ROUTES.run`, `ROUTES['run']`). A reference to a member
+  of a table the file itself owns is not reported when an argument is matched
+  against it in that file (`case ENTRY_COMMANDS.SELLER:` in `entry.ts`), because
+  that is the dispatch the table exists for. A string literal with the same
+  value in that file is still reported.
 - **Unparseable file.** A file that does not parse fails the check.
 
 Each hit carries a holder that names how the literal is used: `comparison`,
@@ -448,9 +449,11 @@ syntactic.
   became ungated through such an object is not flagged; the pending entry is
   then moved by hand. For coverage, options that cannot be read count as
   skipped.
-- The pending ratchet reads only `tests/lab/cli-e2e-*` files and the helpers
-  they call. A case in another lab file that becomes ungated is not flagged, so
-  its command stays pending; the command is never reported as covered by it.
+- The pending ratchet reads only `tests/lab/cli-e2e-*` files and the
+  `tests/support/cli-e2e-*.ts` helpers. A file outside that pattern, even one a
+  support helper calls, is not read by the ratchet. A case in another lab file
+  that becomes ungated is not flagged, so its command stays pending; the command
+  is never reported as covered by it.
 - The check does not read `buyer.run({ argv: [...] })`, or an array built with a
   spread (`[...['buyer'], 'sellers']`), as a command path.
 - The literal rule does not know a receiver's type, so ordinary code can be

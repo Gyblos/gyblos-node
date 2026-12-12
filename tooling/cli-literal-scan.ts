@@ -3,6 +3,7 @@ import ts from 'typescript';
 import { argvNames, argvSide, initializersByName } from './cli-literal-argv';
 import {
   heldBy,
+  isArrayFromCall,
   isStringNode,
   LOOKUP_METHODS,
   MATCH_METHODS,
@@ -159,12 +160,20 @@ function arrayElements(
   node: ts.Expression,
 ): readonly ts.Expression[] | undefined {
   const expression = unwrapOperand(node);
-  const argument = ts.isNewExpression(expression)
-    ? (expression.arguments ?? [])[0]
-    : expression;
-  if (argument === undefined || !ts.isArrayLiteralExpression(argument))
-    return undefined;
-  return argument.elements;
+  if (ts.isArrayLiteralExpression(expression))
+    return expression.elements.flatMap(spreadElements);
+  const argument = listArgument(expression);
+  return argument === undefined ? undefined : arrayElements(argument);
+}
+
+function listArgument(expression: ts.Expression): ts.Expression | undefined {
+  if (ts.isNewExpression(expression)) return (expression.arguments ?? [])[0];
+  return isArrayFromCall(expression) ? expression.arguments[0] : undefined;
+}
+
+function spreadElements(element: ts.Expression): readonly ts.Expression[] {
+  if (!ts.isSpreadElement(element)) return [element];
+  return arrayElements(element.expression) ?? [];
 }
 
 function lookupLiterals(state: ScanState, receiver: ts.Expression): void {

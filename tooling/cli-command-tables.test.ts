@@ -108,6 +108,16 @@ void test('a command table exemption with a reason shorter than the minimum is r
   assert.equal(undeclaredCommandTableIssues(sources, [], exempt).length, 1);
 });
 
+void test('a class static property named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [
+      FILE,
+      "export class Note {\n  static NOTE_COMMANDS = { ADD: 'note' };\n}\n",
+    ],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
 void test('an enum named as a command table the coverage check does not derive is reported', () => {
   const sources = new Map([
     [FILE, "export enum NOTE_COMMANDS { ADD = 'note' }\n"],

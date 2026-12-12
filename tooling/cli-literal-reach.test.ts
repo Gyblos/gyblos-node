@@ -119,3 +119,37 @@ void test('a literal compared with the positionals root is reported even when it
     1,
   );
 });
+
+void test('a list spread from a set and matched against an argument is reported', () => {
+  assert.equal(
+    issuesFor(
+      "const KNOWN = [...new Set(['promote'])];\nif (KNOWN.includes(args[0])) run();\n",
+    ).length,
+    1,
+  );
+});
+
+void test('a list spread from another array literal and matched against an argument is reported', () => {
+  assert.equal(
+    issuesFor(
+      "const KNOWN = [...['promote']];\nif (KNOWN.includes(args[0])) run();\n",
+    ).length,
+    1,
+  );
+});
+
+void test('a list built with Array.from over a set and matched against an argument is reported', () => {
+  assert.equal(
+    issuesFor(
+      "const KNOWN = Array.from(new Set(['promote']));\nif (KNOWN.includes(args[0])) run();\n",
+    ).length,
+    1,
+  );
+});
+
+void test('a command word listed inline through a spread and iterated with for...of is reported', () => {
+  assert.equal(
+    issuesFor("for (const word of [...['seller']]) run(word);\n").length,
+    1,
+  );
+});

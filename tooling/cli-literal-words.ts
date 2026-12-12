@@ -243,7 +243,8 @@ function namedDeclaration(node: ts.Node): string | undefined {
     ts.isClassDeclaration(node) ||
     ts.isClassExpression(node) ||
     ts.isFunctionExpression(node) ||
-    ts.isFunctionDeclaration(node)
+    ts.isFunctionDeclaration(node) ||
+    ts.isPropertyDeclaration(node)
   ))
     return undefined;
   return identifierText(node.name);
