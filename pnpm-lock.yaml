@@ -52,6 +52,9 @@ importers:
       '@gyblos/explorer':
         specifier: workspace:*
         version: link:apps/explorer
+      '@gyblos/free-credits':
+        specifier: workspace:*
+        version: link:apps/free-credits
       '@gyblos/identity':
         specifier: workspace:*
         version: link:packages/identity
@@ -408,6 +411,28 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+
+  apps/free-credits:
+    dependencies:
+      '@gyblos/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:../../packages/worker
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+    devDependencies:
+      wrangler:
+        specifier: 4.168.0
+        version: 4.168.0(@types/node@26.6.11)
 
   apps/metrics-collector:
     dependencies:
