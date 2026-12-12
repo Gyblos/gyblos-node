@@ -48,8 +48,11 @@ The bodies and codes are listed in [Errors](#errors).
 - One claim per GitHub numeric account id, ever. The claim row keeps only the
   numeric id, the grant id and the UTC day of the claim.
 - At most `CREDIT_DAILY_CLAIM_CAP` claims are granted per UTC day across all
-  accounts (default 50). The slot is taken only after the account checks pass
-  and is released if the grant cannot be signed or stored.
+  accounts (default 50). The slot is taken only after the account checks pass.
+  It is released when the claim is refused, when the grant cannot be signed or
+  stored, or when the claim row is known not to have been written. While the
+  outcome of a failed claim write is unknown, the slot stays taken (see Known
+  limits).
 - Each grant expires `CREDIT_GRANT_TTL_DAYS` days after issue (default 30).
 - The IP limiter (`CREDITS_IP_LIMITER`, 20 requests per 60 seconds per
   `CF-Connecting-IP`) runs before GitHub is called on both claim routes.
@@ -198,6 +201,12 @@ Worker, and `pnpm credits:db:generate` regenerates the migration from
   names. If the response is lost on the network after success, a retry is
   refused as `ALREADY_CLAIMED`, and the grant is not issued again. Whether to
   re-issue to the same buyer is a product decision.
+- If a claim write fails and its read-back also fails, the reply is 503 with no
+  grant. If the write had committed, the account is claimed and a retry is
+  refused as `ALREADY_CLAIMED`. If it had not, the signed grant stays in
+  `credit_grants` with no claim and no token, and a retry starts a new claim. In
+  both cases the daily slot stays taken, so the cap can count one claim too
+  many. No token is delivered twice.
 - The seller reports `actualTokens` itself, and the Worker cannot check it.
   Reporting 0 refunds the whole reservation. A single use is capped at 1,000,000
   tokens.

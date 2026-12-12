@@ -11,13 +11,16 @@ import {
   ORIGIN,
 } from './support/free-credits-fixture';
 
-void test('an exhausted IP limit refuses an invalid body before it is parsed', async () => {
+void test('an exhausted IP limit refuses a body of the wrong type before it is parsed', async () => {
   const credit = fixture({ ipLimiter: limiter(false) });
-  const reply = await credit.post('/v1/claims/start', {
-    buyer: 'not-an-address',
+  const reply = await credit.app.request(`${ORIGIN}/v1/claims/start`, {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain', 'cf-connecting-ip': CLIENT_IP },
+    body: '{}',
   });
   assert.equal(reply.status, 429);
-  assert.equal(reply.body.error, CREDIT_CODES.RATE_LIMITED);
+  const body: Record<string, unknown> = JSON.parse(await reply.text());
+  assert.equal(body.error, CREDIT_CODES.RATE_LIMITED);
 });
 
 void test('the IP limiter refuses before GitHub is called', async () => {

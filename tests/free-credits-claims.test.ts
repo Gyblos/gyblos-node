@@ -236,6 +236,25 @@ void test('a claim whose row commits before its write fails is delivered once an
   assert.equal(credit.dump('credit_daily_claims')[0]?.claims, 1);
 });
 
+void test('a claim whose row commits and whose read-back also fails answers 503 with no grant, and keeps its slot while the outcome is unknown', async () => {
+  const credit = fixture();
+  credit.sqlite.failNext({
+    kind: 'statement',
+    marker: 'insert into "credit_claims"',
+  });
+  credit.sqlite.failNext({
+    kind: 'statement',
+    marker: 'select "grant_id" from "credit_claims"',
+  });
+  const reply = await credit.post('/v1/claims/complete', {
+    claimToken: await begin(credit),
+  });
+  assert.equal(reply.status, 503);
+  assert.equal(reply.body.grant, undefined);
+  assert.equal(credit.dump('credit_claims').length, 1);
+  assert.equal(credit.dump('credit_daily_claims')[0]?.claims, 1);
+});
+
 void test('two completes for one account at the same moment grant once and the loser leaves no grant', async () => {
   const credit = fixture();
   const first = await begin(credit);
