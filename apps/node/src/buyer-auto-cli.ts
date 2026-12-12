@@ -16,6 +16,7 @@ import {
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import {
   pricePerMtokToAtomicPerMtok,
@@ -130,7 +131,11 @@ async function configure(args: string[], mode: SettingsCommand, json: boolean) {
 }
 
 function settingsCode(error: unknown) {
-  if (error instanceof NodeError) return BUYER_SETTINGS_ERRORS.INVALID;
+  if (
+    error instanceof NodeError &&
+    error.code === NODE_ERROR_CODES.INVALID_PRICE
+  )
+    return BUYER_SETTINGS_ERRORS.INVALID;
   if (!(error instanceof AutoSettingsError)) return undefined;
   if (error.message.startsWith('Usage:')) return BUYER_SETTINGS_ERRORS.USAGE;
   if (
