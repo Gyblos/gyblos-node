@@ -154,11 +154,14 @@ The exemption covers references to the owner's members (such as
 `SELLER_COMMANDS.INIT`) when an argument is matched against them in the owner's
 file, and a string literal with the same value is still reported. A string key
 of an element access (`table['run']`) is still reported, since a key is a
-lookup. The words of an array passed directly to `new`, `Array.of(...)`,
-`Array(...)` or `Array.from(...)` in an owner's initializer are the owner's
-data, and are not reported
-(`export const SELLER_COMMANDS = new Cmd(['seller'])`). An array passed to a
-call, or inside an object literal of the initializer, is reported.
+lookup. In an owner's initializer, the owner's words are its data and are not
+reported when they are an array passed directly to `new`, `Array.of(...)`,
+`Array(...)` or `Array.from(...)`
+(`export const SELLER_COMMANDS = new Cmd(['seller'])`), or an array that is only
+a value of an object literal in it (`{ RUN: ['seller'] }`). An array passed to a
+call is reported, including one inside an object literal of the initializer
+(`{ RUN: run('gyblos', ['seller']) }`). So are an object passed to `new`, and an
+array from `Array.of(...)` passed to `new` (`new Cmd(Array.of('seller'))`).
 
 Other occurrences are listed in `CLI_LITERAL_SITES`
 ([tooling/cli-literal-sites.ts](../tooling/cli-literal-sites.ts)) with the path,
