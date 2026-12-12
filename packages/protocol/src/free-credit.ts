@@ -186,6 +186,18 @@ function decodeSignature(value: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
+function encodeToken(
+  prefix: string,
+  payload: unknown,
+  signature: string,
+): string {
+  return [
+    prefix,
+    base64Encode(new TextEncoder().encode(canonicalJson(payload))),
+    signature,
+  ].join('.');
+}
+
 function parseSignedToken<T>(
   value: unknown,
   prefix: string,
@@ -205,7 +217,9 @@ function parseSignedToken<T>(
       rest.length > 0
     )
       return fail();
-    const text = new TextDecoder().decode(base64Decode(body));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(
+      base64Decode(body),
+    );
     const payload = parsePayload(JSON.parse(text));
     if (text !== canonicalJson(payload)) return fail();
     if (decodeSignature(signature) === null) return fail();
@@ -258,11 +272,7 @@ export async function signFreeCreditGrant(
   const signature = await signFreeCreditMessage('grant', payload, signer);
   if (!(await verifyFreeCreditMessage('grant', payload, grantKey, signature)))
     return fail(FREE_CREDIT_CODES.SIGNATURE);
-  return [
-    FREE_CREDIT.prefix,
-    base64Encode(new TextEncoder().encode(canonicalJson(payload))),
-    signature,
-  ].join('.');
+  return encodeToken(FREE_CREDIT.prefix, payload, signature);
 }
 
 export async function verifyFreeCreditGrant(
@@ -284,11 +294,7 @@ export async function signFreeCreditClaim(
   const signature = await signFreeCreditMessage('claim', payload, signer);
   if (!(await verifyFreeCreditMessage('claim', payload, grantKey, signature)))
     return fail(FREE_CREDIT_CODES.SIGNATURE);
-  return [
-    FREE_CREDIT.claimPrefix,
-    base64Encode(new TextEncoder().encode(canonicalJson(payload))),
-    signature,
-  ].join('.');
+  return encodeToken(FREE_CREDIT.claimPrefix, payload, signature);
 }
 
 export async function verifyFreeCreditClaim(

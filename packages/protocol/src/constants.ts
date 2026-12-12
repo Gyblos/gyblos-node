@@ -231,7 +231,6 @@ export const FREE_CREDIT = {
   version: 1,
   prefix: 'gyblos-credit-v1',
   claimPrefix: 'gyblos-claim-v1',
-  segments: 3,
   maxTokenCharacters: 4096,
   idBytes: 16,
   signatureBytes: 64,

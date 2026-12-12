@@ -254,8 +254,8 @@ void test('the signing bytes for a grant match the golden vector', async () => {
   const vector = JSON.parse(
     await readFile(
       new URL(
-        '../packages/protocol/vectors/free-credit-grant-v1.json',
-        import.meta.url,
+        import.meta
+          .resolve('@gyblos/protocol/vectors/free-credit-grant-v1.json'),
       ),
       'utf8',
     ),
@@ -374,6 +374,22 @@ void test('claim payloads with extra fields, a malformed buyer or a non-canonica
       ),
       grantKey.address,
     ),
+    FREE_CREDIT_CODES.INVALID,
+  );
+});
+
+void test('a token whose payload bytes are not UTF-8 is refused as invalid before any signature check', async () => {
+  const token = await signFreeCreditClaim(
+    { deviceCode: 'device-synthetic', buyer: buyer.address },
+    grantKey.signer,
+    grantKey.address,
+  );
+  const [prefix, body, signature] = token.split('.');
+  const bytes = Buffer.from(String(body), 'base64');
+  bytes[bytes.indexOf('device-synthetic')] = 0xff;
+  const forged = [prefix, bytes.toString('base64'), signature].join('.');
+  await expectCode(
+    verifyFreeCreditClaim(forged, grantKey.address),
     FREE_CREDIT_CODES.INVALID,
   );
 });
