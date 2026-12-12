@@ -24,4 +24,5 @@ export interface CliContext {
   interrupt?: AbortSignal;
   genesis?: GenesisReader;
   verify?: VerifyOptions;
+  json?: boolean;
 }

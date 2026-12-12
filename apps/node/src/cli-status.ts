@@ -5,13 +5,12 @@
 // Prints counts, codes, public identifiers and URL origins; never a prompt, a buyer, a key, the home
 // location or a value from the environment.
 import { runMode } from '@gyblos/config';
-import { DISCOVERY_ERROR_CODES, fetchSellers } from '@gyblos/discovery-http';
 import { RECEIPT_STORAGE, SELLER_DAEMON_STATES } from '@gyblos/node/constants';
-import { listReceipts, receiptUploadHealth } from '@gyblos/node/receipts';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';
+import { jsonFailure, jsonSuccess } from './cli-json';
 import {
   commandsFor,
   LISTING,
@@ -19,13 +18,22 @@ import {
   sellerCommand,
   type Listing,
 } from './cli-next';
+import { discoveryLine, indexLines } from './cli-status-discovery';
+import {
+  activityReport,
+  daemonDocument,
+  iso,
+  line,
+  receiptQueueReport,
+  statusDocument,
+  type DiscoveryDocument,
+  type StatusDocumentInput,
+} from './cli-status-document';
 import { githubLine } from './cli-status-github';
-import { uptimeLine } from './cli-status-uptime';
 import { updateNotice } from './cli-update';
 import {
   EXIT,
   SERVICE_STATES,
-  STATUS,
   STATUS_RESULTS,
   type ServiceState,
   type StatusResult,
@@ -36,12 +44,7 @@ import {
   sellerIdentity,
   type SellerOutput,
 } from './seller-home';
-import {
-  outputRate,
-  receiptActivity,
-  type ActivityWindow,
-  type DaemonStatus,
-} from './status';
+import type { DaemonStatus } from './status';
 import {
   defaultStatusSystem,
   inContainer,
@@ -52,214 +55,8 @@ import {
   type StatusSystem,
 } from './status-system';
 
-const LISTED = 'listed in the index';
-const NOT_FOUND = 'not found in the index';
-
-const COLUMN = 13;
-const INDEX_LOOKUP = {
-  ABSENT: 'absent',
-  TRUNCATED: 'truncated',
-} as const;
-
 type StatusOutput = SellerOutput;
 type HomeEnvironment = StatusOutput['env'];
-
-const line = (label: string, value: string) =>
-  `  ${label.padEnd(COLUMN)} ${value}\n`;
-const iso = (time: number) =>
-  new Date(time).toISOString().replace(/\.\d+Z$/, 'Z');
-
-// Pages the index for one model until the NodeId shows up, the pages run out or the page budget is spent.
-async function lookUp(
-  system: StatusSystem,
-  baseUrl: string,
-  model: string,
-  nodeId: string,
-) {
-  let cursor: string | undefined;
-  for (let page = 0; page < STATUS.maxIndexPages; page++) {
-    const result = await fetchSellers({
-      baseUrl,
-      model,
-      fetch: system.fetch,
-      now: system.now,
-      timeoutMs: STATUS.indexTimeoutMs,
-      limit: STATUS.indexPageSize,
-      cursor,
-    });
-    const entry = result.sellers.find((item) => item.catalog.nodeId === nodeId);
-    if (entry) return { found: entry.presence.issuedAt };
-    if (!result.next) return INDEX_LOOKUP.ABSENT;
-    cursor = result.next;
-  }
-  return INDEX_LOOKUP.TRUNCATED;
-}
-
-// Every served model is looked up; one unreachable model does not hide a match on another.
-async function indexListing(
-  system: StatusSystem,
-  baseUrl: string,
-  models: ReadonlySet<string>,
-  nodeId: string,
-) {
-  if (!models.size) return { text: 'not looked up: no offer is serving yet' };
-  let unreachable = false;
-  let truncated = false;
-  for (const model of models) {
-    try {
-      const found = await lookUp(system, baseUrl, model, nodeId);
-      if (typeof found === 'object')
-        return { text: LISTED, presenceAt: found.found };
-      if (found === INDEX_LOOKUP.TRUNCATED) truncated = true;
-    } catch {
-      unreachable = true;
-    }
-  }
-  if (unreachable) return { text: 'index unreachable' };
-  return {
-    text: truncated
-      ? `not in the first ${STATUS.maxIndexPages * STATUS.indexPageSize} sellers of the index`
-      : NOT_FOUND,
-  };
-}
-
-// Why the index refused this seller's last publication, for the codes an operator can act on.
-const PUBLISH_HINTS: Readonly<Record<string, string>> = {
-  [DISCOVERY_ERROR_CODES.PUBLISH_NOT_ALLOWED]:
-    'the index does not accept this identity yet: run `gyblos seller register`',
-};
-const publishHint = (code: string) =>
-  Object.hasOwn(PUBLISH_HINTS, code) ? ` (${PUBLISH_HINTS[code]})` : '';
-
-async function discoveryLine(
-  online: boolean,
-  system: StatusSystem,
-  discovery: Awaited<ReturnType<typeof discoverySettings>>,
-  status: DaemonStatus | undefined,
-  nodeId: string,
-) {
-  if (!discovery)
-    return {
-      text: 'configuration invalid; run `gyblos doctor`',
-      listing: LISTING.UNKNOWN,
-    };
-  if (!discovery.publish) return { text: 'off', listing: LISTING.OFF };
-  const refused = status?.publicationError;
-  const on = `on (${urlOrigin(discovery.url)})${
-    refused ? `; publishing refused: ${refused}${publishHint(refused)}` : ''
-  }`;
-  if (!online) return { text: on, listing: LISTING.UNCHECKED };
-  const models = new Set(
-    (status?.offers ?? [])
-      .filter((offer) => offer.listed)
-      .map((offer) => offer.modelId),
-  );
-  const found = await indexListing(system, discovery.url, models, nodeId);
-  return {
-    text: `${on}; ${found.text}`,
-    listing:
-      found.text === LISTED
-        ? LISTING.LISTED
-        : found.text === NOT_FOUND
-          ? LISTING.ABSENT
-          : LISTING.UNKNOWN,
-    // Nothing serving, nothing looked up: the index is not asked about this NodeId either.
-    ...(models.size
-      ? {
-          github: await githubLine(system, discovery.url, nodeId),
-          uptime: await uptimeLine(
-            system,
-            discovery.url,
-            nodeId,
-            'presenceAt' in found && found.presenceAt !== undefined
-              ? { listed: true, at: found.presenceAt }
-              : { listed: false, absent: found.text === NOT_FOUND },
-          ),
-        }
-      : {}),
-  };
-}
-
-// The index's view of this NodeId with --online: its uptime and its GitHub claim.
-function indexLines(listing: Awaited<ReturnType<typeof discoveryLine>>) {
-  return [
-    'uptime' in listing && listing.uptime ? line('uptime', listing.uptime) : '',
-    'github' in listing && listing.github ? line('github', listing.github) : '',
-  ].join('');
-}
-
-function windowLine(window: ActivityWindow) {
-  const { completed, failed, cancelled, outputTokens } = window;
-  const rate = outputRate(window);
-  const speed =
-    rate === undefined ? '' : `; ~${rate.toFixed(1)} output tokens/s`;
-  return `${completed} completed, ${failed} failed, ${cancelled} cancelled; ${outputTokens} output tokens${speed}`;
-}
-
-async function activityLines(
-  homeEnvironment: HomeEnvironment,
-  nodeId: string,
-  now: number,
-) {
-  let entries;
-  try {
-    entries = await listReceipts({
-      environment: homeEnvironment,
-      role: P2P_ROLES.SELLER,
-      nodeId,
-      now: () => now,
-    });
-  } catch {
-    return line(
-      'receipts',
-      'unavailable (corrupt, locked or unsafe receipt file)',
-    );
-  }
-  const activity = receiptActivity(entries, now);
-  return [
-    line('last 24h', windowLine(activity.day)),
-    line(
-      `last ${RECEIPT_STORAGE.retentionMs / STATUS.dayMs} days`,
-      windowLine(activity.week),
-    ),
-    line(
-      'last request',
-      activity.lastAt === undefined ? 'none' : iso(activity.lastAt),
-    ),
-    ...activity.codes.map(([code, count]) => line('code', `${code} x${count}`)),
-  ].join('');
-}
-
-async function usageLines(
-  homeEnvironment: HomeEnvironment,
-  nodeId: string,
-  now: number,
-) {
-  return [
-    `Activity, from signed receipts (pending protected; at most ${RECEIPT_STORAGE.maxEntries} uploaded kept):\n`,
-    await receiptQueueLine(homeEnvironment, nodeId),
-    await activityLines(homeEnvironment, nodeId, now),
-  ].join('');
-}
-
-async function receiptQueueLine(environment: HomeEnvironment, nodeId: string) {
-  try {
-    const health = await receiptUploadHealth({
-      environment,
-      nodeId,
-      role: P2P_ROLES.SELLER,
-    });
-    return line(
-      'receipt queue',
-      `${health.pendingEntries} pending; ${health.pendingBytes} reserved bytes; ${health.rejectedWrites} rejected writes${health.full ? '; FULL: new receipts cannot be saved' : ''}`,
-    );
-  } catch {
-    return line(
-      'receipt queue',
-      'unavailable; receipt storage needs attention',
-    );
-  }
-}
 
 function daemonLine(daemon: DaemonFile) {
   if (daemon.kind === 'missing') return 'never started in this home';
@@ -313,14 +110,186 @@ function statusUpdate(
   );
 }
 
+interface StatusHeaderInput {
+  identity: { nodeId: string; owner: string };
+  service: ServiceState;
+  daemon: DaemonFile;
+  offers: readonly { modelId: string; engine: string; listed: boolean }[];
+  listing: DiscoveryDocument;
+  legacy: boolean;
+  output: StatusOutput;
+}
+
+function statusHeader(input: StatusHeaderInput) {
+  const container = inContainer(input.output.env);
+  const lines = [
+    `Seller ${input.identity.nodeId}\n`,
+    line('owner', input.identity.owner),
+    line('service', container ? `${input.service} (container)` : input.service),
+  ];
+  if (input.legacy)
+    lines.push(
+      `  This service was installed by an older release, or its definition cannot be read: reinstall it with \`${sellerCommand(runMode(input.output.env), 'seller service uninstall')}\`, then \`${sellerCommand(runMode(input.output.env), 'seller service install')}\`.\n`,
+    );
+  lines.push(line('daemon', daemonLine(input.daemon)));
+  for (const offer of input.offers)
+    lines.push(
+      line(
+        'offer',
+        `${offer.modelId} via ${offer.engine}: ${offer.listed ? 'serving' : 'not serving yet'}`,
+      ),
+    );
+  lines.push(
+    line(
+      'discovery',
+      commandsFor(runMode(input.output.env), input.listing.text),
+    ),
+  );
+  lines.push(indexLines(input.listing));
+  return lines;
+}
+
+function receiptsAndActivity(
+  receipts: { text: string },
+  activity: { text: string },
+) {
+  return [
+    `Activity, from signed receipts (pending protected; at most ${RECEIPT_STORAGE.maxEntries} uploaded kept):\n`,
+    receipts.text,
+    activity.text,
+  ];
+}
+
+function summarizeStatus(input: {
+  verdict: StatusResult;
+  failure: { code?: string; phase?: string } | undefined;
+  listing: DiscoveryDocument;
+  owner: string;
+  output: StatusOutput;
+  discovery: Awaited<ReturnType<typeof discoverySettings>>;
+  available: string | undefined;
+}) {
+  const lines: string[] = [];
+  let failureLine: string | undefined;
+  if (input.verdict === STATUS_RESULTS.FAILING && input.failure) {
+    const where = input.failure.phase ? ` at ${input.failure.phase}` : '';
+    const code = input.failure.code ?? 'no static code; see the daemon log';
+    const help = input.failure.code
+      ? codeHint(input.failure.code, input.output.env, input.discovery?.network)
+      : '';
+    failureLine = `${code}${help ? ` (${help})` : ''}`;
+    lines.push(`  The last start failed${where}: ${failureLine}\n`);
+  }
+  let next: string | undefined;
+  if (input.verdict === STATUS_RESULTS.RUNNING) {
+    next = nextFor(
+      input.listing.listing,
+      input.owner,
+      input.output,
+      input.discovery,
+    );
+    if (input.listing.listing === LISTING.LISTED)
+      lines.push('Selling: buyers can find this seller in the index.\n');
+    else if (next) lines.push(`Next: ${next}\n`);
+  }
+  if (input.verdict === STATUS_RESULTS.NOT_CONFIRMED)
+    lines.push(
+      '  Without a service, status.json shows the last state written; a stopped seller may still read "ready".\n',
+    );
+  if (input.available) lines.push(`Update: ${input.available}\n`);
+  return { lines, failure: input.failure, failureLine, next };
+}
+
+interface StatusJsonInput {
+  output: StatusOutput;
+  identity: { nodeId: string; owner: string };
+  service: ServiceState;
+  daemon: DaemonFile;
+  daemonStatus: DaemonStatus | undefined;
+  listing: DiscoveryDocument;
+  online: boolean;
+  receipts: { data: Record<string, unknown> };
+  activity: { data: Record<string, unknown> };
+  result: StatusResult;
+  summary: ReturnType<typeof summarizeStatus>;
+  available: string | undefined;
+}
+
+function emitStatusJson(input: StatusJsonInput) {
+  jsonSuccess(
+    input.output,
+    statusDocument({
+      nodeId: input.identity.nodeId,
+      owner: input.identity.owner,
+      service: input.service,
+      container: inContainer(input.output.env),
+      legacyService: false,
+      daemon: input.daemon,
+      daemonStatus: input.daemonStatus,
+      listing: input.listing,
+      online: input.online,
+      receipts: input.receipts,
+      activity: input.activity,
+      result: input.result,
+      failure: input.summary.failure,
+      failureLine: input.summary.failureLine,
+      next: input.summary.next,
+      update: input.available,
+    }),
+  );
+}
+
+async function statusSeller(
+  output: StatusOutput,
+  json: boolean,
+): Promise<
+  | {
+      sink: StatusOutput;
+      identity: NonNullable<Awaited<ReturnType<typeof sellerIdentity>>>;
+    }
+  | { exit: number }
+> {
+  let captured = '';
+  const sink: StatusOutput = json
+    ? {
+        ...output,
+        stdout: () => undefined,
+        stderr: (text) => {
+          captured += text;
+        },
+      }
+    : output;
+  let refusal: string | undefined;
+  const identity = await sellerIdentity(
+    homeEnvironmentOf(output),
+    sink,
+    (code) => {
+      refusal = code;
+    },
+  );
+  if (identity) return { sink, identity };
+  if (!json) return { exit: EXIT.failure };
+  return {
+    exit: jsonFailure(
+      output,
+      failureEntry(refusal),
+      captured.trim() || 'no usable seller role in this home',
+      EXIT.failure,
+      { code: refusal ?? null },
+    ),
+  };
+}
+
 export async function statusCommand(
-  options: { online: boolean },
+  options: { online: boolean; json?: boolean },
   output: StatusOutput,
   system: StatusSystem = defaultStatusSystem(),
 ) {
+  const json = options.json === true;
+  const found = await statusSeller(output, json);
+  if ('exit' in found) return found.exit;
+  const { sink, identity } = found;
   const homeEnvironment = homeEnvironmentOf(output);
-  const identity = await sellerIdentity(homeEnvironment, output);
-  if (!identity) return EXIT.failure;
   const now = system.now();
   // Started first so the request overlaps the local reads.
   const discoveryRead = discoverySettings(output);
@@ -331,26 +300,7 @@ export async function statusCommand(
     discoveryRead,
   ]);
   const status = daemon.kind === 'read' ? daemon.status : undefined;
-  output.stdout(`Seller ${identity.nodeId}\n`);
-  output.stdout(line('owner', identity.owner));
-  output.stdout(
-    line(
-      'service',
-      inContainer(output.env) ? `${service} (container)` : service,
-    ),
-  );
-  if (await legacyService(system))
-    output.stdout(
-      `  This service was installed by an older release, or its definition cannot be read: reinstall it with \`${sellerCommand(runMode(output.env), 'seller service uninstall')}\`, then \`${sellerCommand(runMode(output.env), 'seller service install')}\`.\n`,
-    );
-  output.stdout(line('daemon', daemonLine(daemon)));
-  for (const offer of status?.offers ?? [])
-    output.stdout(
-      line(
-        'offer',
-        `${offer.modelId} via ${offer.engine}: ${offer.listed ? 'serving' : 'not serving yet'}`,
-      ),
-    );
+  const legacy = await legacyService(system);
   const listing = await discoveryLine(
     options.online,
     system,
@@ -358,35 +308,48 @@ export async function statusCommand(
     status,
     identity.nodeId,
   );
-  output.stdout(
-    line('discovery', commandsFor(runMode(output.env), listing.text)),
-  );
-  output.stdout(indexLines(listing));
-  output.stdout(await usageLines(homeEnvironment, identity.nodeId, now));
+  const receipts = await receiptQueueReport(homeEnvironment, identity.nodeId);
+  const activity = await activityReport(homeEnvironment, identity.nodeId, now);
   const verdict = result(service, status);
-  output.stdout(`Result: ${verdict}\n`);
-  const failure = failureOf(status);
-  if (verdict === STATUS_RESULTS.FAILING && failure) {
-    const where = failure.phase ? ` at ${failure.phase}` : '';
-    const code = failure.code ?? 'no static code; see the daemon log';
-    const help = failure.code
-      ? codeHint(failure.code, output.env, discovery?.network)
-      : '';
-    output.stdout(
-      `  The last start failed${where}: ${code}${help ? ` (${help})` : ''}\n`,
-    );
-  }
-  if (verdict === STATUS_RESULTS.RUNNING) {
-    const next = nextFor(listing.listing, identity.owner, output, discovery);
-    if (listing.listing === LISTING.LISTED)
-      output.stdout('Selling: buyers can find this seller in the index.\n');
-    else if (next) output.stdout(`Next: ${next}\n`);
-  }
-  if (verdict === STATUS_RESULTS.NOT_CONFIRMED)
-    output.stdout(
-      '  Without a service, status.json shows the last state written; a stopped seller may still read "ready".\n',
-    );
   const available = await update;
-  if (available) output.stdout(`Update: ${available}\n`);
+  const summary = summarizeStatus({
+    verdict,
+    failure: failureOf(status),
+    listing,
+    owner: identity.owner,
+    output,
+    discovery,
+    available,
+  });
+  const body = [
+    ...statusHeader({
+      identity,
+      service,
+      daemon,
+      offers: status?.offers ?? [],
+      listing,
+      legacy,
+      output,
+    }),
+    ...receiptsAndActivity(receipts, activity),
+  ];
+  for (const text of body) sink.stdout(text);
+  sink.stdout(`Result: ${verdict}\n`);
+  for (const text of summary.lines) sink.stdout(text);
+  if (json)
+    emitStatusJson({
+      output,
+      identity,
+      service,
+      daemon,
+      daemonStatus: status,
+      listing,
+      online: options.online,
+      receipts,
+      activity,
+      result: verdict,
+      summary,
+      available,
+    });
   return verdict === STATUS_RESULTS.RUNNING ? EXIT.ok : EXIT.failure;
 }

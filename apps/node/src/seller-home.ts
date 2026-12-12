@@ -18,6 +18,8 @@ export interface SellerOutput {
   cwd: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  json?: boolean;
+  document?: (text: string) => void;
 }
 
 const ROLE_HINT =
@@ -35,8 +37,10 @@ export const homeEnvironmentOf = (
 export async function sellerIdentity(
   homeEnvironment: SellerOutput['env'],
   output: Pick<SellerOutput, 'stderr'>,
+  onRefuse?: (code: SellerRoleErrorCode) => void,
 ) {
   const refuse = (code: SellerRoleErrorCode) => {
+    onRefuse?.(code);
     output.stderr(
       `${code}: ${commandsFor(runMode(homeEnvironment), ROLE_HINT)}\n`,
     );

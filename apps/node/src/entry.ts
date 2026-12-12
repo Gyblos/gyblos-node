@@ -70,9 +70,13 @@ export async function run(
       return (await import('./daemon')).start();
     case ENTRY_COMMANDS.SETUP:
       return (await import('./setup')).main(rest);
-    case ENTRY_COMMANDS.TOKENIZER:
-      if (rest.length) return usage(args);
-      return (await import('./tokenizer')).main();
+    case ENTRY_COMMANDS.TOKENIZER: {
+      if (rest.some((word) => word !== '--json') || rest.length > 1)
+        return usage(args);
+      const code = await (await import('./tokenizer')).main(rest);
+      if (typeof code === 'number') process.exitCode = code;
+      return;
+    }
     case ENTRY_COMMANDS.SERVICE_RUN:
       process.exitCode = await (await import('./service-run')).serviceRun(rest);
       return;

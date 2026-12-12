@@ -7,9 +7,16 @@ import { loadRole } from '@gyblos/node/roles';
 import { readGenesis, type GenesisReader } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
-import { EXIT, RPC_COMMANDS } from './constants';
+import { failureDocument, successDocument, writeResult } from './cli-result';
+import {
+  CLI_FAILURE_CODES,
+  EXIT,
+  RPC_COMMANDS,
+  SELLER_ROLE_ERRORS,
+} from './constants';
 
 export interface RpcCommandContext {
   env: Readonly<Record<string, string | undefined>>;
@@ -18,7 +25,10 @@ export interface RpcCommandContext {
   prompt?: Prompt;
   // The chain an RPC serves; tests inject one so they never reach the network.
   genesis?: GenesisReader;
+  json?: boolean;
 }
+
+const JSON_FLAG = '--json';
 
 const USAGE =
   'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public RPC of the seller network)\n';
@@ -70,7 +80,11 @@ async function save(
   raw: string,
   chain: SolanaChain,
   check = true,
-) {
+): Promise<{
+  exit: number;
+  data?: Record<string, unknown>;
+  failure?: { entry: ReturnType<typeof failureEntry>; message: string };
+}> {
   let url: string;
   try {
     url = configurationRpcUrl(raw, NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION);
@@ -83,40 +97,71 @@ async function save(
     !parsed ||
     (parsed.protocol === 'http:' && !LOCAL_HOSTS.has(parsed.hostname))
   ) {
-    context.stderr(
-      'gyblos seller rpc: not an https URL (http only on this computer); nothing was changed.\n',
-    );
-    return EXIT.failure;
+    const message =
+      'gyblos seller rpc: not an https URL (http only on this computer); nothing was changed.';
+    context.stderr(`${message}\n`);
+    return {
+      exit: EXIT.failure,
+      failure: { entry: failureEntry(ERRORS.URL), message },
+    };
   }
   const genesis = context.genesis ?? readGenesis;
   const served = check
     ? await genesis(url).catch(() => undefined)
     : chain.genesis;
   if (served !== chain.genesis) {
-    context.stderr(
-      `gyblos seller rpc: ${urlOrigin(url)} did not answer as Solana ${chain.network}; nothing was changed.\n`,
-    );
-    return EXIT.failure;
+    const message = `gyblos seller rpc: ${urlOrigin(url)} did not answer as Solana ${chain.network}; nothing was changed.`;
+    context.stderr(`${message}\n`);
+    return {
+      exit: EXIT.failure,
+      failure: { entry: failureEntry(ERRORS.NETWORK), message },
+    };
   }
   try {
     await setRoleRpcUrl(P2P_ROLES.SELLER, url, environment(context.env));
   } catch {
     context.stderr(UNWRITABLE);
-    return EXIT.failure;
+    return {
+      exit: EXIT.failure,
+      failure: {
+        entry: failureEntry(ERRORS.UNWRITABLE),
+        message: UNWRITABLE.trim(),
+      },
+    };
   }
   context.stdout(`Saved: this seller now uses ${urlOrigin(url)}.\n${RESTART}`);
-  return EXIT.ok;
+  return {
+    exit: EXIT.ok,
+    data: {
+      network: chain.network,
+      rpc: urlOrigin(url),
+      saved: true,
+      restart: true,
+    },
+  };
 }
 
+const ERRORS = {
+  URL: 'RPC_INVALID_URL',
+  NETWORK: 'RPC_NETWORK_MISMATCH',
+  UNWRITABLE: 'RPC_UNWRITABLE',
+} as const;
+
+type RoleResult =
+  | { readonly role: NonNullable<Awaited<ReturnType<typeof loadRole>>> }
+  | { readonly message: string; readonly code: string };
+
 // The seller role, or the message saying why there is none: missing, or present but unreadable.
-async function sellerRole(context: RpcCommandContext) {
+async function sellerRole(context: RpcCommandContext): Promise<RoleResult> {
   try {
     const role = await loadRole(P2P_ROLES.SELLER, environment(context.env));
-    return role.role === P2P_ROLES.SELLER ? role : NO_SELLER;
+    return role.role === P2P_ROLES.SELLER
+      ? { role }
+      : { message: NO_SELLER, code: SELLER_ROLE_ERRORS.NOT_SELLER };
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT'
-      ? NO_SELLER
-      : UNREADABLE;
+      ? { message: NO_SELLER, code: SELLER_ROLE_ERRORS.MISSING }
+      : { message: UNREADABLE, code: SELLER_ROLE_ERRORS.UNREADABLE };
   }
 }
 
@@ -124,44 +169,95 @@ export async function rpcCommand(
   args: readonly string[],
   context: RpcCommandContext,
 ) {
-  const [action, ...rest] = args;
-  if (args.length === 1 && HELP.has(action!)) {
-    context.stdout(USAGE);
+  const json = args.includes(JSON_FLAG);
+  const words = args.filter((word) => word !== JSON_FLAG);
+  const sink: RpcCommandContext = json
+    ? { ...context, stdout: () => undefined, stderr: () => undefined }
+    : context;
+  const fail = (
+    entry: ReturnType<typeof failureEntry>,
+    message: string,
+    exit: number = EXIT.failure,
+    detail?: Record<string, unknown>,
+  ) => {
+    if (json)
+      return writeResult(
+        context,
+        failureDocument(entry, message, detail),
+        exit,
+      );
+    sink.stderr(`${message}\n`);
+    return exit;
+  };
+  const [action, ...rest] = words;
+  if (words.length === 1 && HELP.has(action!)) {
+    sink.stdout(USAGE);
     return EXIT.ok;
   }
   if (
     rest.length ||
     (action !== undefined &&
       !Object.values<string>(RPC_COMMANDS).includes(action))
-  ) {
-    context.stderr(USAGE);
-    return EXIT.failure;
-  }
-  const role = await sellerRole(context);
-  if (typeof role === 'string') {
-    context.stderr(role);
-    return EXIT.failure;
-  }
+  )
+    return fail(CLI_FAILURE_CODES.USAGE, USAGE.trim());
+  const found = await sellerRole(sink);
+  if ('message' in found)
+    return fail(failureEntry(found.code), found.message.trim(), EXIT.failure, {
+      code: found.code,
+    });
+  const role = found.role;
   const chain = chainForMint(role.mint);
   if (action === undefined) {
     const kind =
       role.rpcUrl === chain.rpcUrl ? ` (the public ${chain.network} RPC)` : '';
-    context.stdout(`This seller uses ${urlOrigin(role.rpcUrl)}${kind}.\n`);
+    if (json)
+      return writeResult(
+        context,
+        successDocument({
+          network: chain.network,
+          rpc: urlOrigin(role.rpcUrl),
+          public: role.rpcUrl === chain.rpcUrl,
+        }),
+      );
+    sink.stdout(`This seller uses ${urlOrigin(role.rpcUrl)}${kind}.\n`);
     return EXIT.ok;
   }
   // The public RPC is the default every seller starts with: no need to reach it to go back to it.
-  if (action === RPC_COMMANDS.RESET)
-    return save(context, chain.rpcUrl, chain, false);
-  const url = await urlOf(context, role.rpcUrl, chain);
-  if (url === STALE) {
-    context.stderr(STALE_MESSAGE);
-    return EXIT.failure;
-  }
-  if (url === undefined) {
-    context.stderr(
-      `gyblos seller rpc set: set ${NODE_ENVIRONMENT.rpcUrl}, or run it on a terminal to be asked.\n`,
+  const saved =
+    action === RPC_COMMANDS.RESET
+      ? await save(sink, chain.rpcUrl, chain, false)
+      : await savedFromInput(sink, role, chain, fail);
+  if (json && saved.failure)
+    return writeResult(
+      context,
+      failureDocument(saved.failure.entry, saved.failure.message),
+      saved.exit,
     );
-    return EXIT.failure;
-  }
+  if (json && saved.data !== undefined)
+    writeResult(context, successDocument(saved.data));
+  return saved.exit;
+}
+
+async function savedFromInput(
+  context: RpcCommandContext,
+  role: { rpcUrl: string },
+  chain: SolanaChain,
+  fail: (
+    entry: ReturnType<typeof failureEntry>,
+    message: string,
+    exit?: number,
+    detail?: Record<string, unknown>,
+  ) => number,
+) {
+  const url = await urlOf(context, role.rpcUrl, chain);
+  if (url === STALE)
+    return { exit: fail(CLI_FAILURE_CODES.USAGE, STALE_MESSAGE.trim()) };
+  if (url === undefined)
+    return {
+      exit: fail(
+        CLI_FAILURE_CODES.USAGE,
+        `gyblos seller rpc set: set ${NODE_ENVIRONMENT.rpcUrl}, or run it on a terminal to be asked.`,
+      ),
+    };
   return save(context, url, chain);
 }

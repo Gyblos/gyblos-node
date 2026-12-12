@@ -18,7 +18,9 @@ import {
   type SellerNameIssue,
 } from '@gyblos/protocol/profile-claim';
 
+import { failureEntry } from './cli-failure';
 import { URL_HIDDEN } from './cli-format';
+import { jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
   clockGapSeconds,
@@ -31,14 +33,14 @@ import {
   TERMINAL_HINT,
   UNVERIFIED,
 } from './cli-seller-name-text';
-import { EXIT, NAME_ERRORS, SELLER_NAME } from './constants';
+import { CLI_FAILURE_CODES, EXIT, NAME_ERRORS, SELLER_NAME } from './constants';
 import {
   discoverySettings,
   homeEnvironmentOf,
   sellerIdentity,
   type SellerOutput,
 } from './seller-home';
-import { fail, RETRY_LATER } from './verify-github-index';
+import { documents, fail, RETRY_LATER } from './verify-github-index';
 
 export interface NameContext {
   env: SellerOutput['env'];
@@ -47,6 +49,7 @@ export interface NameContext {
   stderr: (text: string) => void;
   fetch?: DiscoveryFetch;
   interrupt?: AbortSignal;
+  json?: boolean;
 }
 
 interface NameSession {
@@ -76,6 +79,13 @@ function indexFailure(session: NameSession, error: unknown) {
     );
   if (!(error instanceof DiscoveryError)) throw error;
   if (error.code === DISCOVERY_ERROR_CODES.CANCELLED) {
+    if (session.output.json)
+      return jsonFailure(
+        documents(session.output),
+        CLI_FAILURE_CODES.INTERRUPTED,
+        'Stopped. Nothing more was sent.',
+        EXIT.interrupted,
+      );
     session.output.stderr('Stopped. Nothing more was sent.\n');
     return EXIT.interrupted;
   }
@@ -132,6 +142,13 @@ async function send(session: NameSession, name: string | null) {
       ? `Name cleared: ${where} shows no name. ${HIDE_DELAY}.\n`
       : `Name set: ${where} shows "${name}". ${SHOW_DELAY}.\n  ${unverified}.\n`,
   );
+  if (session.output.json)
+    jsonSuccess(documents(session.output), {
+      nodeId: session.nodeId,
+      name,
+      cleared: name === null,
+      index: indexHost(session.baseUrl),
+    });
   return EXIT.ok;
 }
 
@@ -150,6 +167,18 @@ async function status(session: NameSession) {
         ? `Public name for ${where}: "${view.name}" (set ${new Date(view.issuedAt).toISOString()}).\n  ${commandsFor(runMode(session.output.env), UNVERIFIED)}.\n`
         : `No public name for ${where}.\n`,
     );
+    if (session.output.json)
+      jsonSuccess(documents(session.output), {
+        nodeId: session.nodeId,
+        claim: view
+          ? {
+              name: view.name,
+              issuedAt: new Date(view.issuedAt).toISOString(),
+            }
+          : null,
+        held: false,
+        index: indexHost(session.baseUrl),
+      });
     return EXIT.ok;
   } catch (error) {
     if (
@@ -157,9 +186,24 @@ async function status(session: NameSession) {
       error.code === DISCOVERY_ERROR_CODES.PROFILE_HELD
     ) {
       session.output.stdout(`${HELD_STATUS}: ${where}.\n`);
+      if (session.output.json)
+        jsonSuccess(documents(session.output), {
+          nodeId: session.nodeId,
+          claim: null,
+          held: true,
+          index: indexHost(session.baseUrl),
+        });
       return EXIT.ok;
     }
     return indexFailure(session, error);
+  }
+}
+
+function indexHost(baseUrl: string) {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return URL_HIDDEN;
   }
 }
 
@@ -175,7 +219,11 @@ function parseName(args: readonly string[]) {
   try {
     const parsed = parseArgs({
       args: [...args],
-      options: { clear: { type: 'boolean' }, status: { type: 'boolean' } },
+      options: {
+        clear: { type: 'boolean' },
+        status: { type: 'boolean' },
+        json: { type: 'boolean' },
+      },
       allowPositionals: true,
     });
     const { clear, status: showing } = parsed.values;
@@ -191,21 +239,34 @@ function parseName(args: readonly string[]) {
   }
 }
 
+function nameUsage(output: SellerOutput, context: NameContext, json: boolean) {
+  if (json)
+    return jsonFailure(
+      { stdout: context.stdout },
+      CLI_FAILURE_CODES.USAGE,
+      'the command line was not understood',
+      EXIT.failure,
+      { usage: USAGE },
+    );
+  output.stderr(USAGE);
+  return EXIT.failure;
+}
+
 export async function nameCommand(
   args: readonly string[],
   context: NameContext,
 ) {
+  const json = context.json === true;
   const output: SellerOutput = {
     env: context.env,
     cwd: context.cwd ?? process.cwd(),
-    stdout: context.stdout,
-    stderr: context.stderr,
+    stdout: json ? () => undefined : context.stdout,
+    stderr: json ? () => undefined : context.stderr,
+    json,
+    ...(json ? { document: context.stdout } : {}),
   };
   const parsed = parseName(args);
-  if (!parsed) {
-    output.stderr(USAGE);
-    return EXIT.failure;
-  }
+  if (!parsed) return nameUsage(output, context, json);
   let name: string | null = null;
   if (parsed.name !== null) {
     const checked = parseSellerName(parsed.name);
@@ -222,8 +283,20 @@ export async function nameCommand(
     name = checked.name;
   }
   const environment = homeEnvironmentOf(output);
-  const identity = await sellerIdentity(environment, output);
-  if (!identity) return EXIT.failure;
+  let refusal: string | undefined;
+  const identity = await sellerIdentity(environment, output, (code) => {
+    refusal = code;
+  });
+  if (!identity) {
+    if (!json) return EXIT.failure;
+    return jsonFailure(
+      { stdout: context.stdout },
+      failureEntry(refusal),
+      'no usable seller role in this home',
+      EXIT.failure,
+      { code: refusal ?? null },
+    );
+  }
   const discovery = await discoverySettings(output, true);
   if (!discovery)
     return fail(

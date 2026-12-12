@@ -2,6 +2,7 @@
 // the public NodeId and owner to share for discovery enrollment. Never prints the home location, the RPC
 // URL, the relay token or any key material.
 import { runMode } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   DOCTOR_CHECKS,
   DOCTOR_CODES,
@@ -12,6 +13,7 @@ import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 
 import { issueLine, urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';
+import { jsonSuccess } from './cli-json';
 import { commandsFor, solFunding } from './cli-next';
 import { discoverySettings } from './seller-home';
 
@@ -27,12 +29,55 @@ const identityHeading = (
     'Seller identity (public; `gyblos seller register` enrolls it in discovery):\n',
   );
 
+function writeLimits(
+  write: (text: string) => void,
+  limits: NonNullable<Awaited<ReturnType<typeof sellerDoctor>>['limits']>,
+  offers: unknown,
+) {
+  const { transport, maxFreeBuyers } = limits;
+  write('Limits (effective; config.toml [limits] over the defaults):\n');
+  write(`  connections ${transport.maxConnections} total\n`);
+  write(
+    `  requests    ${transport.requestsPerWindow}/min per buyer, ${transport.globalRequestsPerWindow}/min total\n`,
+  );
+  if (offers) write(`  free buyers ${maxFreeBuyers}/day across all offers\n`);
+  write(
+    `  long paid   ${limits.longRequests ? 'on' : 'off'} (over 128 output tokens or 64 KiB of input)\n`,
+  );
+}
+
+function doctorDocument(
+  report: Awaited<ReturnType<typeof sellerDoctor>>,
+  options: { env: Readonly<Record<string, string | undefined>> },
+  network: SolanaNetwork | undefined,
+) {
+  return {
+    ready: report.checks.every((check) => check.status !== DOCTOR_STATUS.FAIL),
+    checks: report.checks.map((check) => ({
+      status: check.status,
+      check: check.check,
+      code: check.code,
+      ...(check.offer === undefined ? {} : { offer: check.offer + 1 }),
+      hint:
+        check.code === DOCTOR_CODES.READY
+          ? ''
+          : codeHint(check.code, options.env, network),
+    })),
+    configIssues: report.configIssues,
+    seller: report.seller ?? null,
+    offers: report.offers ?? null,
+    publication: report.publication ? urlOrigin(report.publication) : null,
+    limits: report.limits ?? null,
+  };
+}
+
 export async function doctor(
   options: {
     env: Readonly<Record<string, string | undefined>>;
     cwd: string;
     probes?: DoctorProbes;
     online: boolean;
+    json?: boolean;
   },
   output: { stdout: (text: string) => void },
 ) {
@@ -42,9 +87,9 @@ export async function doctor(
     probes: options.probes,
     online: options.online,
   });
-  const { stdout } = output;
+  const write = options.json ? () => undefined : output.stdout;
   const network = (await discoverySettings(options))?.network;
-  stdout('Seller doctor (read-only)\n');
+  write('Seller doctor (read-only)\n');
   for (const check of report.checks) {
     const shown = check.code === DOCTOR_CODES.READY ? '' : check.code;
     // A per-offer check names its [[offers]] entry, counted from 1 as in the hints.
@@ -60,51 +105,40 @@ export async function doctor(
       check.code === DOCTOR_CODES.READY
         ? ''
         : where + codeHint(check.code, options.env, network);
-    stdout(
+    write(
       `  ${check.status.padEnd(STATUS_COLUMN)}  ${name.padEnd(CHECK_COLUMN)} ${shown.padEnd(CODE_COLUMN)}${help}`.trimEnd() +
         '\n',
     );
   }
-  for (const issue of report.configIssues)
-    stdout(`        ${issueLine(issue)}`);
+  for (const issue of report.configIssues) write(`        ${issueLine(issue)}`);
   if (report.seller) {
-    stdout(identityHeading(options.env));
-    stdout(`  nodeId  ${report.seller.nodeId}\n`);
-    stdout(`  owner   ${report.seller.owner}\n`);
+    write(identityHeading(options.env));
+    write(`  nodeId  ${report.seller.nodeId}\n`);
+    write(`  owner   ${report.seller.owner}\n`);
     if (report.seller.feePayer)
-      stdout(
+      write(
         `  fee payer  ${report.seller.feePayer}  (pays channel transactions once an offer has a price; send it about ${FEE_PAYER_FUNDING.suggestedSol} ${solFunding(network).sol} first)\n`,
       );
   }
   if (report.offers) {
-    stdout('Listing:\n');
+    write('Listing:\n');
     report.offers.forEach((offer, index) =>
-      stdout(`  offer[${index + 1}] ${offer.kind} ${offer.modelId}\n`),
+      write(`  offer[${index + 1}] ${offer.kind} ${offer.modelId}\n`),
     );
-    stdout(
+    write(
       `  publish ${report.publication ? urlOrigin(report.publication) : 'off'}\n`,
     );
   }
-  if (report.limits) {
-    const { transport, maxFreeBuyers } = report.limits;
-    stdout('Limits (effective; config.toml [limits] over the defaults):\n');
-    stdout(`  connections ${transport.maxConnections} total\n`);
-    stdout(
-      `  requests    ${transport.requestsPerWindow}/min per buyer, ${transport.globalRequestsPerWindow}/min total\n`,
-    );
-    if (report.offers)
-      stdout(`  free buyers ${maxFreeBuyers}/day across all offers\n`);
-    stdout(
-      `  long paid   ${report.limits.longRequests ? 'on' : 'off'} (over 128 output tokens or 64 KiB of input)\n`,
-    );
-  }
+  if (report.limits) writeLimits(write, report.limits, report.offers);
   const failures = report.checks.filter(
     (check) => check.status === DOCTOR_STATUS.FAIL,
   ).length;
-  stdout(
+  write(
     failures
       ? `Result: NOT READY (${failures} failure(s))\n`
       : 'Result: READY\n',
   );
+  if (options.json)
+    jsonSuccess(output, doctorDocument(report, options, network));
   return failures === 0;
 }

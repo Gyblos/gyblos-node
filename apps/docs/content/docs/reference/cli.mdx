@@ -25,22 +25,22 @@ Replace `COMMAND` with a command from the table below. The examples on this page
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `gyblos seller start`                       | None                                                                                           | Runs until stopped                                                                                                                     |
 | `gyblos setup`                              | `--role seller --mint MINT`                                                                    | 0 keys ready; non-zero on failure                                                                                                      |
-| `gyblos tokenizer`                          | None                                                                                           | 0 verified; non-zero on failure                                                                                                        |
+| `gyblos tokenizer`                          | `--json`                                                                                       | 0 verified; non-zero on failure                                                                                                        |
 | `gyblos --version`                          | None                                                                                           | 0                                                                                                                                      |
 | `gyblos --help` / `gyblos -h`               | None                                                                                           | 0 prints usage to stdout                                                                                                               |
-| `gyblos config validate`                    | `--config PATH`                                                                                | 0 valid; 1 invalid or usage error                                                                                                      |
-| `gyblos doctor`                             | `--online`                                                                                     | 0 no failed check, even with warnings; 1 a failure                                                                                     |
-| `gyblos seller status`                      | `--online`                                                                                     | 0 only for `RUNNING`; 1 for any other state or error                                                                                   |
+| `gyblos config validate`                    | `--config PATH`, `--json`                                                                      | 0 valid; 1 invalid or usage error                                                                                                      |
+| `gyblos doctor`                             | `--online`, `--json`                                                                           | 0 no failed check, even with warnings; 1 a failure                                                                                     |
+| `gyblos seller status`                      | `--online`, `--json`                                                                           | 0 only for `RUNNING`; 1 for any other state or error                                                                                   |
 | `gyblos seller update`                      | None                                                                                           | 0 updated or already current; 1 failure, or steps printed where it cannot update itself (Docker container, Windows npm install)        |
-| `gyblos seller register`                    | None                                                                                           | 0 registered or already registered; 1 failure                                                                                          |
-| `gyblos seller rpc`, `rpc set`, `rpc reset` | None                                                                                           | 0 shown or saved; 1 failure, nothing changed                                                                                           |
-| `gyblos seller verify github USER`          | `--gist URL`; or `--status`, `--cancel` without `USER`                                         | 0 verified, shown or cancelled; 1 not verified or failure                                                                              |
+| `gyblos seller register`                    | `--json`                                                                                       | 0 registered or already registered; 1 failure                                                                                          |
+| `gyblos seller rpc`, `rpc set`, `rpc reset` | `--json`                                                                                       | 0 shown or saved; 1 failure, nothing changed                                                                                           |
+| `gyblos seller verify github USER`          | `--gist URL`, `--json`; or `--status`, `--cancel` without `USER`                               | 0 verified, shown or cancelled; 1 not verified or failure                                                                              |
 | `gyblos seller promo mint`, `promo list`    | `mint COUNT DISCOUNT_BPS DAYS`; `list --json`                                                  | 0 minted or listed; 1 usage error, `promo-batches.json` unreadable or full, or `PRIVATE_FILE_UNAVAILABLE`                              |
-| `gyblos seller name NAME`                   | Or `--clear`, `--status` without `NAME`                                                        | 0 set, cleared or shown; 1 refused or failure                                                                                          |
-| `gyblos seller init`                        | See [`seller init`](#init-flags-for-a-native-checkout)                                         | 0 written; 1 failure; 130 prompt cancelled                                                                                             |
-| `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`                                                  | 0 success; 1 failure                                                                                                                   |
-| `gyblos seller service uninstall`           | `--dry-run`                                                                                    | 0 success; 1 failure                                                                                                                   |
-| `gyblos seller service restart`             | `--dry-run`                                                                                    | 0 success; 1 failure, not installed or outdated (`SERVICE_OUTDATED`)                                                                   |
+| `gyblos seller name NAME`                   | `--json`; or `--clear`, `--status` without `NAME`                                              | 0 set, cleared or shown; 1 refused or failure                                                                                          |
+| `gyblos seller init`                        | See [`seller init`](#init-flags-for-a-native-checkout); `--json`                               | 0 written; 1 failure; 130 prompt cancelled                                                                                             |
+| `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`, `--json`                                        | 0 success; 1 failure                                                                                                                   |
+| `gyblos seller service uninstall`           | `--dry-run`, `--json`                                                                          | 0 success; 1 failure                                                                                                                   |
+| `gyblos seller service restart`             | `--dry-run`, `--json`                                                                          | 0 success; 1 failure, not installed or outdated (`SERVICE_OUTDATED`)                                                                   |
 | `gyblos logs`                               | See [`logs`](#local-operational-logs)                                                          | 0 read completed; 1 usage error or unreadable data                                                                                     |
 | `gyblos buyer update`                       | None                                                                                           | Like `gyblos seller update`                                                                                                            |
 | `gyblos buyer COMMAND`                      | See [Run the buyer without the app](/en/buyers/command-line); `gyblos buyer --help` lists them | `start`, `free` and `chat` run until stopped; `withdraw` exits 2 when it must run again; otherwise 0 success, 1 usage error or failure |
@@ -49,6 +49,17 @@ There is no `gyblos stop`, and no general `--home`, `--relay`, `--rpc-url` or `-
 Stop a Docker seller with Compose and a native seller through its service (see
 [Operate and update](/en/sellers/operate)). Use the
 [environment variables](/en/reference/configuration#environment-overrides) for other overrides.
+
+### Machine-readable output [#json-output]
+
+The commands above that list `--json` write exactly one JSON document to standard output instead of their
+usual text: `{"ok": true, "version": 1, "data": ...}` on success, or
+`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}`, with an optional `detail`,
+on failure. `code` is one of the `CLI_FAILURE_CODES` values, so a script can branch without reading the
+message. The exit code is the same as without `--json`. `seller status` and `doctor` report a negative
+result (`data.result`, `data.ready`) as completed data and keep exit code 1; their `ok` stays `true`
+because the command answered. URL values keep only their origin, as in the text output, so a key in a
+provider path never reaches the document.
 
 ### seller start [#start]
 
@@ -62,8 +73,8 @@ It accepts no arguments; extra ones are rejected with a usage error.
 `gyblos setup --role seller --mint MINT` creates the seller's owner, node and payment keys and prints its
 public role. It keeps keys that already exist, and adds payment keys to a seller that lacks them. It
 contacts no RPC and funds nothing. `gyblos tokenizer` downloads and verifies the pinned public tokenizer
-and prints `Pinned tokenizer verified.` The installer runs both for you. `gyblos tokenizer` accepts no
-arguments; extra ones are rejected with a usage error.
+and prints `Pinned tokenizer verified.` The installer runs both for you. `gyblos tokenizer` accepts only
+`--json`; extra arguments are rejected with a usage error.
 
 ### --version [#version]
 

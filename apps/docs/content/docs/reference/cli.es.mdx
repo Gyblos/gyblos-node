@@ -25,22 +25,22 @@ Reemplaza `COMMAND` por un comando de la tabla siguiente. Los ejemplos de esta p
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gyblos seller start`                       | Ninguna                                                                                            | Corre hasta que lo detienes                                                                                                                              |
 | `gyblos setup`                              | `--role seller --mint MINT`                                                                        | 0 llaves listas; distinto de 0 si falla                                                                                                                  |
-| `gyblos tokenizer`                          | Ninguna                                                                                            | 0 verificado; distinto de 0 si falla                                                                                                                     |
+| `gyblos tokenizer`                          | `--json`                                                                                           | 0 verificado; distinto de 0 si falla                                                                                                                     |
 | `gyblos --version`                          | Ninguna                                                                                            | 0                                                                                                                                                        |
 | `gyblos --help` / `gyblos -h`               | Ninguna                                                                                            | 0 imprime el uso en la salida estándar                                                                                                                   |
-| `gyblos config validate`                    | `--config PATH`                                                                                    | 0 válido; 1 inválido o error de uso                                                                                                                      |
-| `gyblos doctor`                             | `--online`                                                                                         | 0 ninguna comprobación falló, aunque haya avisos; 1 un fallo                                                                                             |
-| `gyblos seller status`                      | `--online`                                                                                         | 0 solo con `RUNNING`; 1 con cualquier otro estado o error                                                                                                |
+| `gyblos config validate`                    | `--config PATH`, `--json`                                                                          | 0 válido; 1 inválido o error de uso                                                                                                                      |
+| `gyblos doctor`                             | `--online`, `--json`                                                                               | 0 ninguna comprobación falló, aunque haya avisos; 1 un fallo                                                                                             |
+| `gyblos seller status`                      | `--online`, `--json`                                                                               | 0 solo con `RUNNING`; 1 con cualquier otro estado o error                                                                                                |
 | `gyblos seller update`                      | Ninguna                                                                                            | 0 actualizado o ya al día; 1 fallo, o pasos impresos donde no puede actualizarse solo (contenedor Docker, instalación npm en Windows)                    |
-| `gyblos seller register`                    | Ninguna                                                                                            | 0 registrado o ya registrado; 1 fallo                                                                                                                    |
-| `gyblos seller rpc`, `rpc set`, `rpc reset` | Ninguna                                                                                            | 0 mostrado o guardado; 1 fallo, sin cambios                                                                                                              |
-| `gyblos seller verify github USER`          | `--gist URL`; o `--status`, `--cancel` sin `USER`                                                  | 0 verificado, mostrado o cancelado; 1 sin verificar o fallo                                                                                              |
+| `gyblos seller register`                    | `--json`                                                                                           | 0 registrado o ya registrado; 1 fallo                                                                                                                    |
+| `gyblos seller rpc`, `rpc set`, `rpc reset` | `--json`                                                                                           | 0 mostrado o guardado; 1 fallo, sin cambios                                                                                                              |
+| `gyblos seller verify github USER`          | `--gist URL`, `--json`; o `--status`, `--cancel` sin `USER`                                        | 0 verificado, mostrado o cancelado; 1 sin verificar o fallo                                                                                              |
 | `gyblos seller promo mint`, `promo list`    | `mint COUNT DISCOUNT_BPS DAYS`; `list --json`                                                      | 0 acuñado o listado; 1 error de uso, `promo-batches.json` ilegible o lleno, o `PRIVATE_FILE_UNAVAILABLE`                                                 |
-| `gyblos seller name NAME`                   | O `--clear`, `--status` sin `NAME`                                                                 | 0 puesto, quitado o mostrado; 1 rechazado o fallo                                                                                                        |
-| `gyblos seller init`                        | Consulta [`seller init`](#opciones-de-init-para-un-checkout-nativo)                                | 0 escrito; 1 fallo; 130 pregunta cancelada                                                                                                               |
-| `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`                                                      | 0 éxito; 1 fallo                                                                                                                                         |
-| `gyblos seller service uninstall`           | `--dry-run`                                                                                        | 0 éxito; 1 fallo                                                                                                                                         |
-| `gyblos seller service restart`             | `--dry-run`                                                                                        | 0 éxito; 1 fallo, no instalado o desactualizado (`SERVICE_OUTDATED`)                                                                                     |
+| `gyblos seller name NAME`                   | `--json`; o `--clear`, `--status` sin `NAME`                                                       | 0 puesto, quitado o mostrado; 1 rechazado o fallo                                                                                                        |
+| `gyblos seller init`                        | Consulta [`seller init`](#opciones-de-init-para-un-checkout-nativo); `--json`                      | 0 escrito; 1 fallo; 130 pregunta cancelada                                                                                                               |
+| `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`, `--json`                                            | 0 éxito; 1 fallo                                                                                                                                         |
+| `gyblos seller service uninstall`           | `--dry-run`, `--json`                                                                              | 0 éxito; 1 fallo                                                                                                                                         |
+| `gyblos seller service restart`             | `--dry-run`, `--json`                                                                              | 0 éxito; 1 fallo, no instalado o desactualizado (`SERVICE_OUTDATED`)                                                                                     |
 | `gyblos logs`                               | Consulta [`logs`](#logs-operativos-locales)                                                        | 0 lectura completa; 1 error de uso o datos ilegibles                                                                                                     |
 | `gyblos buyer update`                       | Ninguna                                                                                            | Como `gyblos seller update`                                                                                                                              |
 | `gyblos buyer COMMAND`                      | Consulta [Usa el comprador sin la app](/es/buyers/command-line); `gyblos buyer --help` los muestra | `start`, `free` y `chat` corren hasta que los detienes; `withdraw` sale con 2 cuando hay que ejecutarlo de nuevo; si no, 0 éxito, 1 error de uso o fallo |
@@ -49,6 +49,17 @@ No existe `gyblos stop`, ni flags generales `--home`, `--relay`, `--rpc-url` o `
 vendedor Docker con Compose y un vendedor nativo mediante su servicio (consulta
 [Operación](/es/sellers/operate)). Para otros ajustes usa las
 [variables de entorno](/es/reference/configuration#variables-que-prevalecen-sobre-el-archivo).
+
+### Salida legible por máquina [#json-output]
+
+Los comandos de arriba que listan `--json` escriben exactamente un documento JSON en la salida estándar en
+lugar de su texto habitual: `{"ok": true, "version": 1, "data": ...}` si sale bien, o
+`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}`, con un `detail` opcional,
+si falla. `code` es uno de los valores de `CLI_FAILURE_CODES`, así que un script puede ramificar sin leer el
+mensaje. El código de salida es el mismo que sin `--json`. `seller status` y `doctor` informan un resultado
+negativo (`data.result`, `data.ready`) como datos de un comando completado y mantienen el código de salida
+1; su `ok` sigue en `true` porque el comando respondió. Los valores de URL conservan solo su origen, como
+en la salida de texto, así que una llave en la ruta de un proveedor nunca llega al documento.
 
 ### seller start [#start]
 
@@ -63,7 +74,7 @@ No acepta argumentos; los extra se rechazan con un error de uso.
 imprime su rol público. Conserva las llaves que ya existen y añade las llaves de pago a un vendedor que no
 las tiene. No contacta ningún RPC ni fondea nada. `gyblos tokenizer` descarga y verifica el tokenizador
 público fijado e imprime `Pinned tokenizer verified.` El instalador ejecuta ambos por ti. `gyblos
-tokenizer` no acepta argumentos; los extra se rechazan con un error de uso.
+tokenizer` solo acepta `--json`; los argumentos extra se rechazan con un error de uso.
 
 ### --version [#version]
 
