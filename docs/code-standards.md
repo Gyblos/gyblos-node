@@ -1,7 +1,7 @@
 # Code standards
 
 Detailed conventions behind the short rules in [AGENTS.md](../AGENTS.md). If the
-two disagree, AGENTS.md wins. Lint enforces the rules in the table below;
+two disagree, AGENTS.md wins. `pnpm lint` enforces the executable subset;
 everything else on this page is checked in review.
 
 Related pages:
