@@ -13,7 +13,7 @@ import {
 } from './buyer-channel-close-cli';
 import { BUYER_CHANNELS_COMMANDS, ID_PREFIX_CHARS } from './constants';
 
-const USAGE = `Usage: gyblos buyer channels [--json]\n       gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes]\n`;
+const USAGE = `Usage: gyblos buyer channels [--json]\n       gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]\n`;
 
 function textRows(rows: readonly BuyerChannelRow[]): string {
   if (rows.length === 0) return 'No payment channels.\n';

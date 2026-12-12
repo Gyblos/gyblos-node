@@ -9,7 +9,7 @@ import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 import type { CliContext } from './cli-context';
 import { doctor } from './cli-doctor';
 import { initCommand, terminalPrompt, type Prompt } from './cli-init';
-import { jsonFailure } from './cli-json';
+import { jsonFailure, jsonRequested } from './cli-json';
 import { logsCommand } from './cli-logs';
 import { promoCommand, writeStdout } from './cli-promo';
 import { registerCommand, type FundsWait } from './cli-register';
@@ -22,7 +22,6 @@ import { validate } from './cli-validate';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
 import {
   CLI_FAILURE_CODES,
-  CLI_JSON_FLAG,
   EXIT,
   SELLER_PROMO,
   SELLER_STATUS,
@@ -31,8 +30,6 @@ import {
 import type { StatusSystem } from './status-system';
 
 export type { CliContext } from './cli-context';
-
-const SEPARATOR = '--';
 
 // `seller init`'s flags, declared once for parsing and for refusing them on other commands.
 const USAGE =
@@ -177,13 +174,6 @@ function runRegister(context: CliContext, json: boolean) {
       waitForFunds: context.waitForFunds,
       interrupt: context.interrupt,
     },
-  );
-}
-
-function jsonRequested(args: readonly string[]) {
-  const separator = args.indexOf(SEPARATOR);
-  return (separator === -1 ? args : args.slice(0, separator)).includes(
-    CLI_JSON_FLAG,
   );
 }
 

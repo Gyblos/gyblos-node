@@ -20,7 +20,96 @@ import {
   createLocalDiagnostics,
   loadLocalDiagnostics,
 } from '@gyblos/node/diagnostics-startup';
+import {
+  WITHDRAW_PHASES,
+  type BatchRecoveryResult,
+} from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+
+import { failureEntry, WITHDRAW_ERRORS, withdrawCode } from './cli-failure';
+import {
+  jsonArguments,
+  jsonFailure,
+  jsonSuccess,
+  stdoutOutput,
+} from './cli-json';
+import { CLI_FAILURE_CODES, EXIT, type CliFailureEntry } from './constants';
+
+const WITHDRAW_ENTRIES: Readonly<Record<string, CliFailureEntry>> = {
+  [WITHDRAW_ERRORS.USAGE]: CLI_FAILURE_CODES.USAGE,
+  [withdrawCode(PAID_WITHDRAW_CODES.NOT_CONFIRMED)]: CLI_FAILURE_CODES.USAGE,
+  [withdrawCode(PAID_WITHDRAW_CODES.ROLE)]: CLI_FAILURE_CODES.CONFIG_MISSING,
+  [withdrawCode(PAID_WITHDRAW_CODES.NETWORK)]: CLI_FAILURE_CODES.CONFIG_INVALID,
+  [withdrawCode(PAID_WITHDRAW_CODES.INCOMPLETE)]:
+    CLI_FAILURE_CODES.REMOTE_FAILED,
+  [withdrawCode(PAID_WITHDRAW_CODES.REFUSED)]:
+    CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE,
+  [withdrawCode(PAID_WITHDRAW_CODES.FAILED)]: CLI_FAILURE_CODES.REMOTE_FAILED,
+  [withdrawCode(PAID_WITHDRAW_CODES.PHASES[WITHDRAW_PHASES.POOL])]:
+    CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE,
+  [withdrawCode(PAID_WITHDRAW_CODES.PHASES[WITHDRAW_PHASES.OPENING])]:
+    CLI_FAILURE_CODES.REMOTE_FAILED,
+  [withdrawCode(PAID_WITHDRAW_CODES.PHASES[WITHDRAW_PHASES.OBSERVATION])]:
+    CLI_FAILURE_CODES.REMOTE_FAILED,
+  [withdrawCode(PAID_WITHDRAW_CODES.PHASES[WITHDRAW_PHASES.WITHDRAWAL])]:
+    CLI_FAILURE_CODES.REMOTE_FAILED,
+};
+
+export function withdrawEntry(code: string): CliFailureEntry {
+  return WITHDRAW_ENTRIES[code] ?? failureEntry(code);
+}
+
+function notConfirmed(
+  output: { stdout: (text: string) => void },
+  json: boolean,
+) {
+  if (!json) {
+    console.error(PAID_WITHDRAW_CODES.NOT_CONFIRMED);
+    return PAID_WITHDRAW_EXIT.FAILED;
+  }
+  return jsonFailure(
+    output,
+    withdrawEntry(withdrawCode(PAID_WITHDRAW_CODES.NOT_CONFIRMED)),
+    PAID_WITHDRAW_CODES.NOT_CONFIRMED,
+    PAID_WITHDRAW_EXIT.FAILED,
+    { code: withdrawCode(PAID_WITHDRAW_CODES.NOT_CONFIRMED) },
+  );
+}
+
+function finish(
+  output: { stdout: (text: string) => void },
+  json: boolean,
+  results: readonly BatchRecoveryResult[],
+  summary: Record<string, number>,
+  retryAfterSeconds: number | null,
+  stopped: readonly string[],
+) {
+  const again = results.some(
+    (result) => AGAIN.includes(result.step) || !result.confirmed,
+  );
+  if (json && stopped.length)
+    return jsonFailure(
+      output,
+      withdrawEntry(withdrawCode(stopped[0]!)),
+      stopped.join('\n'),
+      PAID_WITHDRAW_EXIT.FAILED,
+      {
+        code: withdrawCode(stopped[0]!),
+        summary,
+        retryAfterSeconds,
+        results,
+      },
+    );
+  if (json) {
+    jsonSuccess(output, { results, summary, retryAfterSeconds });
+    return again ? PAID_WITHDRAW_EXIT.AGAIN : EXIT.ok;
+  }
+  if (stopped.length) {
+    for (const code of stopped) console.error(code);
+    return PAID_WITHDRAW_EXIT.FAILED;
+  }
+  return again ? PAID_WITHDRAW_EXIT.AGAIN : undefined;
+}
 
 // Steps after which the channel still needs another run.
 const AGAIN: readonly UptoBuyerWithdrawStep[] = [
@@ -54,8 +143,12 @@ export async function main(
   options: {
     yes?: boolean;
     confirm?: (question: string) => Promise<boolean>;
+    json?: boolean;
+    output?: (text: string) => void;
   } = {},
 ) {
+  const json = options.json === true;
+  const output = options.output ? { stdout: options.output } : stdoutOutput();
   const diagnostics = createLocalDiagnostics(
     process.env,
     P2P_ROLES.BUYER,
@@ -67,16 +160,18 @@ export async function main(
       role.role === P2P_ROLES.BUYER &&
       chainForMint(role.mint).network === SOLANA_NETWORKS.MAINNET &&
       !options.yes &&
-      !(await (options.confirm ?? terminalConfirm)(mainnetQuestion(role.buyer)))
+      (json ||
+        !(await (options.confirm ?? terminalConfirm)(
+          mainnetQuestion(role.buyer),
+        )))
     ) {
-      console.error(PAID_WITHDRAW_CODES.NOT_CONFIRMED);
-      process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+      process.exitCode = notConfirmed(output, json);
       return undefined;
     }
     const results = await (
       withdraw ?? buyerChainWithdraw(undefined, undefined, diagnostics.write)
     )(role, async (result) => {
-      print(JSON.stringify(result));
+      if (!json) print(JSON.stringify(result));
     });
     const summary = Object.fromEntries(
       Object.values(WITHDRAW_STEPS).map((step) => [
@@ -88,21 +183,35 @@ export async function main(
       .map((result) => result.retryAfterSeconds)
       .filter((seconds) => seconds !== null);
     const retryAfterSeconds = waits.length ? Math.min(...waits) : null;
-    print(JSON.stringify({ summary, retryAfterSeconds }));
+    if (!json) print(JSON.stringify({ summary, retryAfterSeconds }));
     const stopped = [
       ...(summary[WITHDRAW_STEPS.REFUSED] ? [PAID_WITHDRAW_CODES.REFUSED] : []),
       ...(summary[WITHDRAW_STEPS.FAILED] ? [PAID_WITHDRAW_CODES.FAILED] : []),
     ];
-    for (const code of stopped) console.error(code);
-    if (stopped.length) process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
-    else if (
-      results.some((result) => AGAIN.includes(result.step) || !result.confirmed)
-    )
-      process.exitCode = PAID_WITHDRAW_EXIT.AGAIN;
+    const exit = finish(
+      output,
+      json,
+      results,
+      summary,
+      retryAfterSeconds,
+      stopped,
+    );
+    if (exit !== undefined) process.exitCode = exit;
     return results;
   } catch (error) {
-    console.error(paidChainFailure(error, PAID_WITHDRAW_CODES));
-    process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+    const message = paidChainFailure(error, PAID_WITHDRAW_CODES);
+    if (json)
+      process.exitCode = jsonFailure(
+        output,
+        withdrawEntry(withdrawCode(message)),
+        message,
+        PAID_WITHDRAW_EXIT.FAILED,
+        { code: withdrawCode(message) },
+      );
+    else {
+      console.error(message);
+      process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+    }
     return undefined;
   } finally {
     await diagnostics.close().catch(() => {});
@@ -110,18 +219,35 @@ export async function main(
 }
 
 const USAGE =
-  'Usage: gyblos buyer withdraw [--yes]\nWithdraws from closed payment channels. On mainnet it asks before it signs; --yes confirms for scripts.';
+  'Usage: gyblos buyer withdraw [--yes] [--json]\nWithdraws from closed payment channels. On mainnet it asks before it signs; --yes confirms for scripts.';
 export async function withdrawCommand(args: readonly string[]) {
-  if (args.includes(PAID_WITHDRAW_FLAGS.HELP)) {
+  const { json, args: words } = jsonArguments(args);
+  const output = stdoutOutput();
+  if (words.includes(PAID_WITHDRAW_FLAGS.HELP)) {
+    if (json) {
+      process.exitCode = jsonSuccess(output, { usage: USAGE });
+      return undefined;
+    }
     console.log(USAGE);
     return undefined;
   }
-  if (args.some((argument) => argument !== PAID_WITHDRAW_FLAGS.YES)) {
-    console.error(USAGE);
-    process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+  if (words.some((argument) => argument !== PAID_WITHDRAW_FLAGS.YES)) {
+    if (json)
+      process.exitCode = jsonFailure(
+        output,
+        withdrawEntry(WITHDRAW_ERRORS.USAGE),
+        USAGE,
+        PAID_WITHDRAW_EXIT.FAILED,
+        { code: WITHDRAW_ERRORS.USAGE },
+      );
+    else {
+      console.error(USAGE);
+      process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
+    }
     return undefined;
   }
   return main(undefined, undefined, {
-    yes: args.includes(PAID_WITHDRAW_FLAGS.YES),
+    yes: words.includes(PAID_WITHDRAW_FLAGS.YES),
+    json,
   });
 }
