@@ -6,6 +6,7 @@ import {
   CALLEE_KIND,
   calleeKind,
   isFunctionLike,
+  isGeneratorFunction,
   isSkipMember,
   scopeOf,
   SKIP_NAMES,
@@ -197,8 +198,8 @@ export function runsCommand(
 type CallMatch = (call: ts.CallExpression, scope: TestScope) => boolean;
 
 function callbackOf(call: ts.CallExpression): ts.Node | undefined {
-  const functions = call.arguments.filter((argument) =>
-    isFunctionLike(argument),
+  const functions = call.arguments.filter(
+    (argument) => isFunctionLike(argument) && !isGeneratorFunction(argument),
   );
   const last = call.arguments[call.arguments.length - 1];
   return functions.length === 1 && functions[0] === last ? last : undefined;

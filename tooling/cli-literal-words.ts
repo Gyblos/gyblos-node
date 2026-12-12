@@ -174,7 +174,7 @@ export function undeclaredCommandTableIssues(
       ts.ScriptTarget.Latest,
       true,
     );
-    return variableNames(sourceFile).flatMap((name) =>
+    return declaredNames(sourceFile).flatMap((name) =>
       name.endsWith('_COMMANDS') &&
       !known.some((owner) => owner.name === name && owner.file === path)
         ? [
@@ -186,10 +186,18 @@ export function undeclaredCommandTableIssues(
   return [...shortReasons, ...issues];
 }
 
-function variableNames(sourceFile: ts.SourceFile): string[] {
+function declaredNames(sourceFile: ts.SourceFile): string[] {
   const names: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isVariableDeclaration(node)) names.push(...bindingNames(node.name));
+    if (
+      (ts.isEnumDeclaration(node) ||
+        ts.isModuleDeclaration(node) ||
+        ts.isClassDeclaration(node)) &&
+      node.name !== undefined &&
+      ts.isIdentifier(node.name)
+    )
+      names.push(node.name.text);
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);

@@ -300,3 +300,13 @@ void test('a named function expression that shadows a support helper does not us
   const content = `${IMPORT}${HELPER_IMPORT}test('start', async () => {\n  const f = async function run(args: string[]) {\n    return run(args);\n  };\n  await f(['seller']);\n});\n`;
   assert.equal(usesHelper(CASE, content, SUPPORT), false);
 });
+
+void test('a generator test callback runs nothing, because node:test never iterates it', () => {
+  const content = `${IMPORT}test('start', function* () {\n  yield cli(['seller', 'start']);\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('an async generator test callback runs nothing, because node:test never iterates it', () => {
+  const content = `${IMPORT}test('start', async function* () {\n  yield cli(['seller', 'start']);\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});

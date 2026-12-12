@@ -56,6 +56,15 @@ export function isFunctionLike(node: ts.Node): boolean {
   );
 }
 
+export function isGeneratorFunction(node: ts.Node): boolean {
+  return (
+    (ts.isFunctionExpression(node) ||
+      ts.isFunctionDeclaration(node) ||
+      ts.isMethodDeclaration(node)) &&
+    node.asteriskToken !== undefined
+  );
+}
+
 export function isSkipMember(expression: ts.Expression): boolean {
   const value = operand(expression);
   if (ts.isPropertyAccessExpression(value))

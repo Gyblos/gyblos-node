@@ -225,9 +225,9 @@ For each derived command:
   same way: a path that leaves the repository, or a symbolic link, fails.
 
 It also rejects a manifest entry for a command the tables no longer list, a
-command listed twice, and a `*_COMMANDS` variable in `apps/node/src` (at any
-depth, including destructured ones) that is neither a listed command table nor
-an exemption with a reason.
+command listed twice, and a `*_COMMANDS` variable, enum, namespace or class in
+`apps/node/src` (at any depth, including destructured variables) that is neither
+a listed command table nor an exemption with a reason.
 
 ## Exception kinds
 
@@ -290,9 +290,15 @@ wallets. They need no funded wallet, devnet or deployment.
 ## Limits
 
 - The check reads words, not behavior. A dead call still counts: a call under
-  `if (false)`, a helper that is never invoked, or code after a `return`. A call
+  `if (false)` or behind `false && ...`, a helper that is never invoked, a
+  method of a class that is never instantiated, or code after a `return`. A call
   that only parses argv, such as `parseCommand(['seller', 'start'])`, counts as
   running the command. The lab run is the proof that a case runs.
+- A reviewed site is keyed by path, value, holder and count, not by line. A
+  change to a reviewed occurrence that keeps its holder and count can pass the
+  check, for example replacing `if ('code' in discovery)` with a line that
+  dispatches on `'code'`. The diff reviewer must see that change. Binding a site
+  to its line text would close this gap; that is an open decision.
 - A helper is followed one level. A case must call it inside a running `test`,
   and the helper's own calls then count. A helper that calls another helper is
   not followed, so the calls in the second helper do not count. A helper that
@@ -344,9 +350,10 @@ wallets. They need no funded wallet, devnet or deployment.
   argument looked up in a map built elsewhere.
 - A command table with a name that does not end in `_COMMANDS` is not seen, and
   neither is one outside `apps/node/src`, such as `CHAT_COMMANDS` in
-  `packages/buyer`. A `*_COMMANDS` name is checked on every variable declaration
-  in `apps/node/src`, including destructured and function-local ones, and a name
-  made at runtime is not seen. The check goes on the name alone.
+  `packages/buyer`. A `*_COMMANDS` name is checked on every variable, enum,
+  namespace and class declaration in `apps/node/src`, including destructured and
+  function-local variables, and a name made at runtime is not seen. The check
+  goes on the name alone.
 - A `*_COMMANDS` name declared as an enum member, a class static property, a
   parameter default or an object key is not seen.
 - The table list (`CLI_COMMAND_TABLES`) and its derivation (`cliCommandPaths`)

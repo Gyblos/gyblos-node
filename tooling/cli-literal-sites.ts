@@ -80,7 +80,7 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
     holder: USE.COMPARISON,
     count: 1,
     reason:
-      'The root help flag, not a command word; packages/buyer owns the buyer help flags, and this executable cannot import them (boundary rule).',
+      'The root help flag, not a command word; this seller root reads its own flag; the buyer help flags are BUYER_HELP_FLAGS in packages/buyer/src/constants.ts.',
   },
   {
     path: 'apps/node/src/cli.ts',
@@ -88,7 +88,7 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
     holder: USE.COMPARISON,
     count: 1,
     reason:
-      'The short root help flag, not a command word; packages/buyer owns the buyer help flags, and this executable cannot import them (boundary rule).',
+      'The short root help flag, not a command word; this seller root reads its own flag; the buyer help flags are BUYER_HELP_FLAGS in packages/buyer/src/constants.ts.',
   },
   {
     path: 'apps/node/src/cli.ts',

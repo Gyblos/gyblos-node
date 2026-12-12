@@ -88,3 +88,24 @@ void test('a command table exemption with a reason shorter than the minimum is r
   const exempt = [{ name: 'UPDATE_COMMANDS', file: FILE, reason: 'too short' }];
   assert.equal(undeclaredCommandTableIssues(sources, [], exempt).length, 1);
 });
+
+void test('an enum named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "export enum NOTE_COMMANDS { ADD = 'note' }\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a namespace named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "export namespace NOTE_COMMANDS { export const ADD = 'note'; }\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a class named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "export class NOTE_COMMANDS { static ADD = 'note'; }\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
