@@ -218,7 +218,11 @@ function reachesValue(
   return found;
 }
 
-function valuation(flow: Flow, names: NodeTestNames): Valuation {
+function valuation(
+  flow: Flow,
+  names: NodeTestNames,
+  counts: ReadonlyMap<string, number>,
+): Valuation {
   const valued = new Set<string>();
   const aliases = new Set<string>();
   const isTestName = (name: string): boolean =>
@@ -235,7 +239,12 @@ function valuation(flow: Flow, names: NodeTestNames): Valuation {
     changed = false;
     for (const { names: bound, source, aliasable } of flow.derived) {
       const target = unwrapOperand(source);
-      if (aliasable && ts.isIdentifier(target) && isTestName(target.text)) {
+      if (
+        aliasable &&
+        ts.isIdentifier(target) &&
+        isTestName(target.text) &&
+        bound.every((name) => counts.get(name) === 1)
+      ) {
         const fresh = bound.filter((name) => !aliases.has(name));
         for (const name of fresh) aliases.add(name);
         if (fresh.length > 0) changed = true;
@@ -254,7 +263,7 @@ export function scopeOf(sourceFile: ts.SourceFile): TestScope {
   const counts = declarationCounts(sourceFile);
   const names = nodeTestNames(sourceFile, counts);
   const flow = flowOf(sourceFile);
-  const { valued, aliases } = valuation(flow, names);
+  const { valued, aliases } = valuation(flow, names, counts);
   return {
     tests: names.tests,
     suites: names.suites,

@@ -20,7 +20,7 @@ export async function realFile(
   root: string,
   relative: string,
 ): Promise<string> {
-  const parts = relative.split('/');
+  const parts = relative.split(/[\\/]/);
   if (parts.some((part) => part === '' || part === '.' || part === '..'))
     throw new Error(`${relative} must be a path inside the repository`);
   const directory = await realDirectory(root, parts.slice(0, -1).join('/'));

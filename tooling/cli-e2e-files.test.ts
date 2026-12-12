@@ -72,6 +72,22 @@ void test('cliOwnerSources refuses an owner file outside the repository', async 
   }
 });
 
+void test('cliOwnerSources refuses an owner file that climbs out with backslashes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-owner-backslash-'));
+  try {
+    await mkdir(join(root, 'repo'), { recursive: true });
+    await writeFile(join(root, 'secret.ts'), 'export const X_COMMANDS = {};\n');
+    await assert.rejects(
+      cliOwnerSources(join(root, 'repo'), [
+        { name: 'X_COMMANDS', file: '..\\secret.ts' },
+      ]),
+      /inside the repository/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 void test('cliOwnerSources refuses an owner file that is a symbolic link', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-owner-link-'));
   try {

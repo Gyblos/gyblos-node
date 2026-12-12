@@ -186,25 +186,28 @@ For each derived command:
 - a call is skipped, and does not count, when it is a call of a property named
   `skip` or `todo` (`test.skip(...)`, `t.todo(...)`), a call of an identifier
   named `skip` or `todo`, a call through a string or template key
-  (`test['skip']`), or a comma expression. A call through a name that may hold a
-  skip is skipped too, and so is the function it receives. Such a name is one
-  that the file declares with `let` or `var`, assigns anywhere, takes as a
-  parameter or a loop variable, or declares with a `const` whose value contains
-  a skip, a test, a namespace of `node:test`, or a call. That includes an alias
+  (`test['skip']`), or a comma expression whose last operand is a skip
+  (`(0, test.skip)(...)`). A call through a name that may hold a skip is skipped
+  too, and so is the function it receives. Such a name is one that the file
+  declares with `let` or `var`, assigns anywhere, takes as a parameter or a loop
+  variable, or declares with a `const` whose value contains a skip, a test, a
+  namespace of `node:test`, a call outside a function, or a name that is already
+  skip-bound (a name used inside a function body counts too). That includes an alias
   or destructuring of a skip (`const it = test.skip`, `const { skip } = test`),
   a `.bind` of one (`const it = test.skip.bind(test)`), and a chain of these. A
-  `const` that is a plain alias of `test` (`const t = test`) counts as `test`.
-  Any other call with an object literal argument that sets `skip` or `todo` is
-  skipped too. When an argument of a `test`, `describe` or `suite` call other
-  than its title or a function written in the call sets `skip` or `todo` to
-  anything other than `false` or `undefined`, in either position, so both
-  `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)` are
-  skipped; when that argument is an identifier that the file does not declare as
-  an object, so a title held in a variable (`test(TITLE, fn)`) is read as
-  skipped, which fails closed; when the options of such a call cannot be read
-  (an imported or spread object, a computed key, or options declared more than
-  once in the file); or when it is a `test` call and `test` is not imported from
-  `node:test` and declared once in the file. Options are read only from an
+  `const` that is a plain alias of `test` (`const t = test`) counts as `test`
+  when its name is declared once in the file; a name declared twice is read as
+  skipped. Any other call with an object literal argument that sets `skip` or
+  `todo` is skipped too. When an argument of a `test`, `describe` or `suite`
+  call other than its title or a function written in the call sets `skip` or
+  `todo` to anything other than `false` or `undefined`, in either position, so
+  both `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)`
+  are skipped; when that argument is an identifier that the file does not
+  declare as an object, so a title held in a variable (`test(TITLE, fn)`) is
+  read as skipped, which fails closed; when the options of such a call cannot be
+  read (an imported or spread object, a computed key, or options declared more
+  than once in the file); or when it is a `test` call and `test` is not imported
+  from `node:test` and declared once in the file. Options are read only from an
   inline object or a top-level `const` of the same file. A call rooted at
   `console`, `assert` or `expect` does not count, but a call nested in its
   arguments does;
@@ -351,10 +354,16 @@ wallets. They need no funded wallet, devnet or deployment.
 - A word held in `packages/`, or in a `*.test.ts` file of `apps/node/src`, is
   not followed.
 - Test options are followed only in the forms described above. A mutation of an
-  options constant (`options.skip = true`), a test name declared twice in the
-  same file (shadowing), and a `t.skip()` called inside a test body are not
-  followed. A `const` alias of `test` (`const it = test`) counts as `test`; a
-  name bound with `let` or `var`, or derived from a skip, is read as skipped.
+  options constant (`options.skip = true`) and a `t.skip()` called inside a test
+  body are not followed. A test name declared twice in the same file (shadowing)
+  is not followed either, so its calls are not credited. A `const` alias of
+  `test` (`const it = test`) counts as `test` when its name is declared once; a
+  name declared twice, a name bound with `let` or `var`, or one derived from a
+  skip, is read as skipped, so its calls are not credited.
+- A call `x.test(...)` counts as a test call whatever `x` is, so
+  `const r = { test: test.skip }; r.test('seller start', ...)` is credited. No
+  case in the repository calls `.test(` on such an object; a case that does
+  needs its own review.
 - A command run inside a function that a case calls by name, such as
   `const run = async () => { await cli(['seller', 'start']); }; await run();`,
   is not credited: only the one function passed to a `test` or `suite` call
