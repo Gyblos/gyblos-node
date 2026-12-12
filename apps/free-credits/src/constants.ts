@@ -10,11 +10,11 @@ export const CREDIT_DEFAULTS = {
 export const CREDIT_LIMITS = {
   maxBodyBytes: 4096,
   maxJsonDepth: 8,
-  maxDeviceCodeCharacters: 256,
   maxSignatureCharacters: 512,
   maxGrantCharacters: 4096,
   maxGrantTtlDays: 365,
   maxMinAccountAgeMonths: 120,
+  minBudgetTokens: 1,
   utcDayCharacters: 10,
   githubPollIntervalSeconds: 5,
   githubSlowDownSeconds: 5,
@@ -35,15 +35,16 @@ export const CREDIT_STATUS = {
   TOO_MANY_REQUESTS: 429,
   SERVICE_UNAVAILABLE: 503,
 } as const;
-export type CreditStatus = (typeof CREDIT_STATUS)[keyof typeof CREDIT_STATUS];
 
 export const CREDIT_CODES = {
   UNAVAILABLE: 'CREDITS_UNAVAILABLE',
   HTTPS_REQUIRED: 'HTTPS_REQUIRED',
   INVALID_REQUEST: 'INVALID_REQUEST',
+  NOT_FOUND: 'NOT_FOUND',
   BODY_TOO_LARGE: 'BODY_TOO_LARGE',
   UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
   RATE_LIMITED: 'RATE_LIMITED',
+  INVALID_CLAIM: 'INVALID_CLAIM',
   ACCOUNT_TOO_NEW: 'ACCOUNT_TOO_NEW',
   ALREADY_CLAIMED: 'ALREADY_CLAIMED',
   DAILY_LIMIT_REACHED: 'DAILY_LIMIT_REACHED',
@@ -64,6 +65,30 @@ export const CREDIT_CODES = {
   USAGE_EXCEEDS_RESERVATION: 'USAGE_EXCEEDS_RESERVATION',
 } as const;
 export type CreditCode = (typeof CREDIT_CODES)[keyof typeof CREDIT_CODES];
+
+export const CREDIT_RESERVATION_STATES = {
+  RESERVED: 'reserved',
+  REPORTED: 'reported',
+} as const;
+
+export const CLAIM_STATUS = {
+  PENDING: 'pending',
+  GRANTED: 'granted',
+} as const;
+
+export const DEVICE_POLL_STATUS = {
+  PENDING: 'pending',
+  AUTHORIZED: 'authorized',
+  DENIED: 'denied',
+  EXPIRED: 'expired',
+} as const;
+
+export const GITHUB_DEVICE_ERRORS = {
+  AUTHORIZATION_PENDING: 'authorization_pending',
+  SLOW_DOWN: 'slow_down',
+  ACCESS_DENIED: 'access_denied',
+  EXPIRED_TOKEN: 'expired_token',
+} as const;
 
 export const CREDIT_BINDINGS = {
   DATABASE: 'CREDITS_DB',

@@ -47,6 +47,9 @@ export function createCreditsApp(deps: CreditsDeps) {
   const ready = readyDeps(deps);
   const app = new Hono();
   app.onError((error, context) => failure(error, context));
+  app.notFound((context) =>
+    errorResponse(context, CREDIT_CODES.NOT_FOUND, CREDIT_STATUS.NOT_FOUND),
+  );
   app.use('*', async (context, next) => {
     requireHttps(context.req.url);
     await next();
@@ -54,7 +57,8 @@ export function createCreditsApp(deps: CreditsDeps) {
   app.post(CREDIT_PATHS.CLAIM_START, async (context) => {
     const deps = requireReady(ready);
     await limitByIp(deps, context);
-    return context.json(await startClaim(deps));
+    const body = await readJsonBody(context.req.raw);
+    return context.json(await startClaim(deps, body));
   });
   app.post(CREDIT_PATHS.CLAIM_COMPLETE, async (context) => {
     const deps = requireReady(ready);

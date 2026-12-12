@@ -1,3 +1,4 @@
+import { FREE_CREDIT, V2_PRICING } from '@gyblos/protocol/constants';
 import { publicAddress } from '@gyblos/protocol/public-validation';
 
 import {
@@ -19,6 +20,16 @@ export interface CreditConfig {
 }
 
 const PLAIN_INTEGER = /^[0-9]{1,15}$/;
+
+export function tokenBudget(
+  grantValueUsdMicros: number,
+  priceUsdMicrosPerMillion: number,
+): number {
+  return Number(
+    (BigInt(grantValueUsdMicros) * BigInt(V2_PRICING.tokensPerUnit)) /
+      BigInt(priceUsdMicrosPerMillion),
+  );
+}
 
 function text(vars: Record<string, unknown>, name: string): string | null {
   const value = vars[name];
@@ -110,6 +121,12 @@ export function parseCreditConfig(
     ttlDays === null ||
     dailyCap === null ||
     minMonths === null
+  )
+    return null;
+  const budget = tokenBudget(grantValue, tokenPrice);
+  if (
+    budget < CREDIT_LIMITS.minBudgetTokens ||
+    budget > FREE_CREDIT.maxBudgetTokens
   )
     return null;
   return {

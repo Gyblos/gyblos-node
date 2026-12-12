@@ -1,4 +1,11 @@
-import { CREDIT_LIMITS, CREDIT_STATUS, GITHUB } from './constants';
+import {
+  CREDIT_LIMITS,
+  CREDIT_STATUS,
+  DEVICE_POLL_STATUS,
+  GITHUB,
+  GITHUB_DEVICE_ERRORS,
+} from './constants';
+import { isRecord } from './records';
 
 export type GithubFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -11,10 +18,10 @@ export interface DeviceCode {
 }
 
 export type DevicePoll =
-  | { status: 'pending'; interval: number }
-  | { status: 'authorized'; accessToken: string }
-  | { status: 'denied' }
-  | { status: 'expired' };
+  | { status: typeof DEVICE_POLL_STATUS.PENDING; interval: number }
+  | { status: typeof DEVICE_POLL_STATUS.AUTHORIZED; accessToken: string }
+  | { status: typeof DEVICE_POLL_STATUS.DENIED }
+  | { status: typeof DEVICE_POLL_STATUS.EXPIRED };
 
 export interface GithubAccount {
   id: number;
@@ -33,9 +40,8 @@ function unavailable(): never {
 }
 
 function record(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    return unavailable();
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) return unavailable();
+  return value;
 }
 
 function text(value: unknown): string {
@@ -106,19 +112,22 @@ export async function pollDeviceFlow(
     }),
   );
   if (body.access_token !== undefined)
-    return { status: 'authorized', accessToken: text(body.access_token) };
+    return {
+      status: DEVICE_POLL_STATUS.AUTHORIZED,
+      accessToken: text(body.access_token),
+    };
   switch (body.error) {
-    case 'authorization_pending':
-      return { status: 'pending', interval };
-    case 'slow_down':
+    case GITHUB_DEVICE_ERRORS.AUTHORIZATION_PENDING:
+      return { status: DEVICE_POLL_STATUS.PENDING, interval };
+    case GITHUB_DEVICE_ERRORS.SLOW_DOWN:
       return {
-        status: 'pending',
+        status: DEVICE_POLL_STATUS.PENDING,
         interval: interval + CREDIT_LIMITS.githubSlowDownSeconds,
       };
-    case 'access_denied':
-      return { status: 'denied' };
-    case 'expired_token':
-      return { status: 'expired' };
+    case GITHUB_DEVICE_ERRORS.ACCESS_DENIED:
+      return { status: DEVICE_POLL_STATUS.DENIED };
+    case GITHUB_DEVICE_ERRORS.EXPIRED_TOKEN:
+      return { status: DEVICE_POLL_STATUS.EXPIRED };
     default:
       return unavailable();
   }

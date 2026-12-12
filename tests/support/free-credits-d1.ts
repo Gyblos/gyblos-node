@@ -38,6 +38,12 @@ class Statement implements D1PreparedStatement {
   }
 
   async run(): Promise<D1Result> {
+    if (/\bRETURNING\b/iu.test(this.query)) {
+      const results = this.sqlite
+        .prepare(this.query)
+        .all(...this.values) as D1Row[];
+      return { meta: { changes: results.length }, results };
+    }
     const result = this.sqlite.prepare(this.query).run(...this.values);
     return { meta: { changes: Number(result.changes) } };
   }

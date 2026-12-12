@@ -1,8 +1,12 @@
 import { and, eq, sql } from 'drizzle-orm';
 
-import { FREE_CREDIT, V2_PRICING } from '@gyblos/protocol/constants';
+import { FREE_CREDIT } from '@gyblos/protocol/constants';
 import {
+  FreeCreditError,
+  signFreeCreditClaim,
   signFreeCreditGrant,
+  verifyFreeCreditClaim,
+  type FreeCreditClaimPayload,
   type FreeCreditGrantPayload,
 } from '@gyblos/protocol/free-credit';
 import {
@@ -10,8 +14,14 @@ import {
   publicObject,
 } from '@gyblos/protocol/public-validation';
 
-import type { CreditConfig } from './config';
-import { CREDIT_CODES, CREDIT_LIMITS, CREDIT_STATUS } from './constants';
+import { tokenBudget } from './config';
+import {
+  CLAIM_STATUS,
+  CREDIT_CODES,
+  CREDIT_LIMITS,
+  CREDIT_STATUS,
+  DEVICE_POLL_STATUS,
+} from './constants';
 import type { CreditsDatabase } from './d1-client';
 import type { CreditsReady } from './deps';
 import {
@@ -25,49 +35,66 @@ import { creditClaims, creditDailyClaims, creditGrants } from './schema';
 
 class ClaimConflict extends Error {}
 
-export function utcDay(now: number): string {
+function utcDay(now: number): string {
   return new Date(now).toISOString().slice(0, CREDIT_LIMITS.utcDayCharacters);
 }
 
-export function accountIsOldEnough(
+function accountIsOldEnough(
   createdAt: number,
   now: number,
   months: number,
 ): boolean {
-  const cutoff = new Date(now);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
-  return createdAt <= cutoff.getTime();
+  const current = new Date(now);
+  const year = current.getUTCFullYear();
+  const month = current.getUTCMonth() - months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const cutoff = Date.UTC(
+    year,
+    month,
+    Math.min(current.getUTCDate(), lastDay),
+    current.getUTCHours(),
+    current.getUTCMinutes(),
+    current.getUTCSeconds(),
+    current.getUTCMilliseconds(),
+  );
+  return createdAt <= cutoff;
 }
 
-export function tokenBudget(config: CreditConfig): number {
-  return Math.floor(
-    (config.grantValueUsdMicros * V2_PRICING.tokensPerUnit) /
-      config.tokenPriceUsdMicrosPerMillion,
-  );
+function parseStartBody(body: unknown): string {
+  const row = invalidRequestOnFailure(() => publicObject(body, ['buyer']));
+  return invalidRequestOnFailure(() => publicAddress(row.buyer));
 }
 
-function parseCompleteBody(body: unknown): {
-  deviceCode: string;
-  buyer: string;
-} {
-  const row = invalidRequestOnFailure(() =>
-    publicObject(body, ['deviceCode', 'buyer']),
-  );
-  const { deviceCode } = row;
-  if (
-    typeof deviceCode !== 'string' ||
-    deviceCode === '' ||
-    deviceCode.length > CREDIT_LIMITS.maxDeviceCodeCharacters
-  )
+function parseCompleteBody(body: unknown): string {
+  const row = invalidRequestOnFailure(() => publicObject(body, ['claimToken']));
+  if (typeof row.claimToken !== 'string')
     refuse(CREDIT_STATUS.BAD_REQUEST, CREDIT_CODES.INVALID_REQUEST);
-  const buyer = invalidRequestOnFailure(() => publicAddress(row.buyer));
-  return { deviceCode, buyer };
+  return row.claimToken;
 }
 
-export async function startClaim(deps: CreditsReady) {
+async function verifiedClaim(
+  deps: CreditsReady,
+  claimToken: string,
+): Promise<FreeCreditClaimPayload> {
+  try {
+    return await verifyFreeCreditClaim(claimToken, deps.config.grantPublicKey);
+  } catch (error) {
+    if (error instanceof FreeCreditError)
+      refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.INVALID_CLAIM);
+    throw error;
+  }
+}
+
+export async function startClaim(deps: CreditsReady, body: unknown) {
+  const buyer = parseStartBody(body);
   const device = await startDeviceFlow(deps.github, deps.config.githubClientId);
+  const claimToken = await signFreeCreditClaim(
+    { deviceCode: device.deviceCode, buyer },
+    deps.signer,
+    deps.config.grantPublicKey,
+  );
   return {
-    deviceCode: device.deviceCode,
+    claimToken,
     userCode: device.userCode,
     verificationUri: device.verificationUri,
     expiresIn: device.expiresIn,
@@ -76,21 +103,21 @@ export async function startClaim(deps: CreditsReady) {
 }
 
 export async function completeClaim(deps: CreditsReady, body: unknown) {
-  const { deviceCode, buyer } = parseCompleteBody(body);
+  const claim = await verifiedClaim(deps, parseCompleteBody(body));
   const poll = await pollDeviceFlow(
     deps.github,
     deps.config.githubClientId,
-    deviceCode,
+    claim.deviceCode,
     CREDIT_LIMITS.githubPollIntervalSeconds,
   );
-  if (poll.status === 'pending')
-    return { status: 'pending', interval: poll.interval };
-  if (poll.status === 'denied')
+  if (poll.status === DEVICE_POLL_STATUS.PENDING)
+    return { status: CLAIM_STATUS.PENDING, interval: poll.interval };
+  if (poll.status === DEVICE_POLL_STATUS.DENIED)
     refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.ACCESS_DENIED);
-  if (poll.status === 'expired')
+  if (poll.status === DEVICE_POLL_STATUS.EXPIRED)
     refuse(CREDIT_STATUS.GONE, CREDIT_CODES.DEVICE_CODE_EXPIRED);
   const account = await readAccount(deps.github, poll.accessToken);
-  return grantFor(deps, account, buyer);
+  return grantFor(deps, account, claim.buyer);
 }
 
 async function hasClaim(db: CreditsDatabase, githubUserId: number) {
@@ -137,7 +164,10 @@ function grantPayload(
     version: FREE_CREDIT.version,
     grantId: deps.randomHex(FREE_CREDIT.idBytes),
     buyer,
-    budgetTokens: tokenBudget(deps.config),
+    budgetTokens: tokenBudget(
+      deps.config.grantValueUsdMicros,
+      deps.config.tokenPriceUsdMicrosPerMillion,
+    ),
     valueUsdMicros: deps.config.grantValueUsdMicros,
     priceUsdMicrosPerMillionTokens: deps.config.tokenPriceUsdMicrosPerMillion,
     issuedAt,
@@ -206,7 +236,11 @@ async function grantFor(
     await insertGrant(db, payload, now);
     insertedGrantId = payload.grantId;
     await insertClaim(db, account.id, payload.grantId, day, now);
-    return { status: 'granted', grant: token, expiresAt: payload.expiresAt };
+    return {
+      status: CLAIM_STATUS.GRANTED,
+      grant: token,
+      expiresAt: payload.expiresAt,
+    };
   } catch (error) {
     if (insertedGrantId !== null)
       await deleteGrant(db, insertedGrantId).catch(() => undefined);

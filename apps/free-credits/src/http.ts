@@ -34,6 +34,30 @@ export function requireHttps(url: string): void {
     refuse(CREDIT_STATUS.BAD_REQUEST, CREDIT_CODES.HTTPS_REQUIRED);
 }
 
+async function readBounded(request: Request): Promise<Uint8Array | null> {
+  if (request.body === null) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let next = await reader.read();
+  while (!next.done) {
+    total += next.value.byteLength;
+    if (total > CREDIT_LIMITS.maxBodyBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(next.value);
+    next = await reader.read();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 export async function readJsonBody(request: Request): Promise<unknown> {
   if (!isJsonContentType(request.headers.get('content-type') ?? undefined))
     refuse(
@@ -43,8 +67,8 @@ export async function readJsonBody(request: Request): Promise<unknown> {
   const declared = Number(request.headers.get('content-length') ?? '0');
   if (declared > CREDIT_LIMITS.maxBodyBytes)
     refuse(CREDIT_STATUS.PAYLOAD_TOO_LARGE, CREDIT_CODES.BODY_TOO_LARGE);
-  const bytes = await request.arrayBuffer();
-  if (bytes.byteLength > CREDIT_LIMITS.maxBodyBytes)
+  const bytes = await readBounded(request);
+  if (bytes === null)
     refuse(CREDIT_STATUS.PAYLOAD_TOO_LARGE, CREDIT_CODES.BODY_TOO_LARGE);
   const fail = () =>
     refuse(CREDIT_STATUS.BAD_REQUEST, CREDIT_CODES.INVALID_REQUEST);

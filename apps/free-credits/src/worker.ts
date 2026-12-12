@@ -11,11 +11,10 @@ import {
 } from './constants';
 import { createD1Orm } from './d1-client';
 import type { CreditsDeps } from './deps';
+import { isRecord } from './records';
 
 function vars(bindings: unknown): Record<string, unknown> {
-  return bindings && typeof bindings === 'object'
-    ? (bindings as Record<string, unknown>)
-    : {};
+  return isRecord(bindings) ? bindings : {};
 }
 
 function randomHex(bytes: number): string {
@@ -37,7 +36,7 @@ async function grantSigner(secret: unknown): Promise<Signer | null> {
     new Uint8Array(await crypto.subtle.sign('Ed25519', key, bytes));
 }
 
-export async function dependenciesFor(bindings: unknown): Promise<CreditsDeps> {
+async function dependenciesFor(bindings: unknown): Promise<CreditsDeps> {
   const database = binding(bindings, CREDIT_BINDINGS.DATABASE);
   const ip = binding(bindings, CREDIT_BINDINGS.IP_LIMITER);
   const grant = binding(bindings, CREDIT_BINDINGS.GRANT_LIMITER);

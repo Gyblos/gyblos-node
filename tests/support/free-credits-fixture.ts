@@ -246,11 +246,11 @@ export async function claimGrant(
   githubId: number,
 ): Promise<string> {
   credit.github.state.userId = githubId;
-  const started = await credit.post('/v1/claims/start');
-  const deviceCode = String(started.body.deviceCode);
-  const claimed = await credit.post('/v1/claims/complete', {
-    deviceCode,
+  const started = await credit.post('/v1/claims/start', {
     buyer: who.address,
+  });
+  const claimed = await credit.post('/v1/claims/complete', {
+    claimToken: String(started.body.claimToken),
   });
   if (claimed.status !== 200)
     throw new Error(`claim failed: ${claimed.status}`);

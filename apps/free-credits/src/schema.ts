@@ -1,5 +1,7 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+import { CREDIT_RESERVATION_STATES } from './constants';
+
 export const creditGrants = sqliteTable('credit_grants', {
   id: text('id').primaryKey(),
   buyer: text('buyer').notNull(),
@@ -33,7 +35,12 @@ export const creditReservations = sqliteTable(
     seller: text('seller').notNull(),
     reservedTokens: integer('reserved_tokens').notNull(),
     actualTokens: integer('actual_tokens'),
-    state: text('state', { enum: ['reserved', 'reported'] }).notNull(),
+    state: text('state', {
+      enum: [
+        CREDIT_RESERVATION_STATES.RESERVED,
+        CREDIT_RESERVATION_STATES.REPORTED,
+      ],
+    }).notNull(),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },

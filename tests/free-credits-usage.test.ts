@@ -173,6 +173,22 @@ void test('replaying the same signed reserve is refused and debits only once', a
   assert.equal(remaining(credit), BUDGET - 4096);
 });
 
+void test('a replay of a recorded reserve is refused as already recorded even when the budget is spent', async () => {
+  const { credit, grant } = await claimedFixture();
+  const first = await reserveBody(grant, { useId: USE_A, tokens: 1_000_000 });
+  assert.equal((await credit.post('/v1/grants/reserve', first)).status, 200);
+  const second = await reserveBody(grant, {
+    useId: USE_B,
+    tokens: 1_000_000,
+  });
+  assert.equal((await credit.post('/v1/grants/reserve', second)).status, 200);
+  assert.equal(remaining(credit), 0);
+  const replay = await credit.post('/v1/grants/reserve', first);
+  assert.equal(replay.status, 409);
+  assert.equal(replay.body.error, CREDIT_CODES.USE_ALREADY_RECORDED);
+  assert.equal(remaining(credit), 0);
+});
+
 void test('a reserve larger than the remaining budget is refused with no reservation row', async () => {
   const { credit, grant } = await claimedFixture();
   for (const [useId, tokens] of [
@@ -302,7 +318,7 @@ void test('a refund that fails in storage leaves the use reserved so a retry ref
   await credit.post('/v1/grants/reserve', await reserveBody(grant));
   credit.sqlite.raw.exec(`
     CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_tokens ON credit_grants
-    WHEN (SELECT COUNT(*) FROM credit_reservations WHERE state = 'reported') > 0
+    WHEN NEW.remaining_tokens > OLD.remaining_tokens
     BEGIN SELECT RAISE(ABORT, 'injected refund failure'); END;
   `);
   const failed = await credit.post(
@@ -311,7 +327,38 @@ void test('a refund that fails in storage leaves the use reserved so a retry ref
   );
   assert.equal(failed.status, 503);
   assert.equal(credit.dump('credit_reservations')[0]?.state, 'reserved');
+  assert.equal(remaining(credit), BUDGET - 4096);
   credit.sqlite.raw.exec('DROP TRIGGER fail_refund');
+  const retried = await credit.post(
+    '/v1/grants/report',
+    await reportBody(USE_A, 1000),
+  );
+  assert.equal(retried.status, 200);
+  assert.equal(remaining(credit), BUDGET - 1000);
+});
+
+void test('a report whose refund fails and whose rollback also fails leaves nothing applied, and a retry refunds exactly once', async () => {
+  const { credit, grant } = await claimedFixture();
+  await credit.post('/v1/grants/reserve', await reserveBody(grant));
+  credit.sqlite.raw.exec(`
+    CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_tokens ON credit_grants
+    WHEN NEW.remaining_tokens > OLD.remaining_tokens
+    BEGIN SELECT RAISE(ABORT, 'injected refund failure'); END;
+    CREATE TRIGGER fail_rollback BEFORE UPDATE OF state ON credit_reservations
+    WHEN NEW.state = 'reserved' AND OLD.state = 'reported'
+    BEGIN SELECT RAISE(ABORT, 'injected rollback failure'); END;
+  `);
+  const failed = await credit.post(
+    '/v1/grants/report',
+    await reportBody(USE_A, 1000),
+  );
+  assert.equal(failed.status, 503);
+  assert.equal(credit.dump('credit_reservations')[0]?.state, 'reserved');
+  assert.equal(remaining(credit), BUDGET - 4096);
+  credit.sqlite.raw.exec(`
+    DROP TRIGGER fail_refund;
+    DROP TRIGGER fail_rollback;
+  `);
   const retried = await credit.post(
     '/v1/grants/report',
     await reportBody(USE_A, 1000),

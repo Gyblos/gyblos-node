@@ -102,3 +102,21 @@ void test('a missing GitHub client id or grant public key fails closed', () => {
     null,
   );
 });
+
+void test('a grant whose budget is zero tokens or above the protocol maximum fails closed', () => {
+  assert.equal(
+    parseCreditConfig({
+      ...REQUIRED,
+      CREDIT_GRANT_VALUE_USD_MICROS: '1',
+    }),
+    null,
+  );
+  assert.equal(
+    parseCreditConfig({
+      ...REQUIRED,
+      CREDIT_GRANT_VALUE_USD_MICROS: '999999999999999',
+      CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION: '1',
+    }),
+    null,
+  );
+});
