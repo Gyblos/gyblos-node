@@ -15,7 +15,6 @@ import {
 const model = {
   id: 'sample-model',
   name: 'Sample model',
-  image: { src: '/synthetic-model.svg' },
   free: true,
 };
 function started() {

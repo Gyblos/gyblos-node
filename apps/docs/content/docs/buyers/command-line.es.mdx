@@ -43,7 +43,8 @@ gyblos buyer init
 Necesita una terminal interactiva. Pulsa Enter en la primera pregunta para usar cualquier vendedor registrado en
 la red. La configuración crea la identidad y los ajustes del comprador, muestra un resumen y pregunta antes de
 guardar. Empieza con un máximo por respuesta de cero, así que el comprador solo usa ofertas gratuitas. No envía
-ningún pago ni cambia nada que ya exista.
+ningún pago ni cambia nada que ya exista. `gyblos buyer init --json` no pregunta nada: guarda las respuestas por
+defecto para la red y escribe [un documento de resultado](#json-output).
 
 ## Lista vendedores [#sellers]
 
@@ -81,6 +82,22 @@ Deposit USDC to: <your buyer wallet address>
 Con `--json`, el mismo turno es una línea JSON con `code`, `gyblos_never_sent`, `required_atomic`,
 `balance_atomic`, `network`, `mint` y `deposit_address`. Un turno que nunca se envió nunca se reporta como
 posiblemente enviado.
+
+## Salida legible por máquina [#json-output]
+
+`gyblos buyer init`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw` y
+`channels close` aceptan `--json`. En lugar de su texto habitual escriben exactamente un documento JSON en
+la salida estándar: `{"ok": true, "version": 1, "data": ...}` si salen bien, o
+`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` con un `detail` opcional si
+fallan. `code` es uno de los valores de `CLI_FAILURE_CODES`, y `detail.code` nombra el motivo propio del
+comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el mismo que sin
+`--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra ejecución.
+
+`--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
+defecto sin preguntar nada, y en mainnet `buyer withdraw --json` y `channels close --json` se niegan en
+lugar de preguntar, así que pasa `--yes` para firmar. Los valores de URL conservan solo su origen, así que
+una llave en la ruta de un proveedor nunca llega al documento. `buyer sellers --json`,
+`buyer channels --json` (el listado) y `buyer chat --json` son formatos aparte, descritos en sus secciones.
 
 ## Usa Solana mainnet [#mainnet]
 
@@ -146,6 +163,7 @@ curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 
 ```sh
 gyblos buyer code <promo-code>
+gyblos buyer code off
 ```
 
 Ejecútalo con el comprador detenido. Un código promocional es un token firmado que entrega un vendedor; al
@@ -190,9 +208,12 @@ gyblos buyer channels [--json]
 ```
 
 Muestra cada canal de pago que tiene tu comprador, una fila por vendedor: NodeId, propietario, estado, USDC
-usados del depósito, cuándo termina el canal y cuánto vuelve a tu billetera. Solo lee; funciona con el comprador
-en ejecución o detenido y nunca cambia un canal. `--json` imprime el mismo listado como JSON para scripts, con los
-importes en unidades atómicas (millonésimas de USDC) y el fin en milisegundos.
+usados del depósito, cuándo termina el canal y cuánto vuelve a tu billetera. Funciona con el comprador en
+ejecución o detenido y nunca cambia un canal; la primera vez que ve un canal cerrado, anota esa hora junto al
+canal. `--json` imprime el mismo listado como JSON para scripts, con los importes en unidades atómicas
+(millonésimas de USDC) y las horas en milisegundos. También muestra `models`, los modelos que usaron tus
+peticiones de pago en el canal, del más reciente al más antiguo, y `closedAt`, cuándo se vio cerrado por primera
+vez (`null` hasta entonces).
 
 | Estado      | Significado                                                                                                                            |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -204,10 +225,44 @@ importes en unidades atómicas (millonésimas de USDC) y el fin en milisegundos.
 | `closed`    | Cerrado; el importe mostrado ya volvió a tu billetera.                                                                                 |
 | `uncertain` | Aún no se conoce el resultado de una petición de pago; las peticiones nuevas esperan hasta resolverlo. Su retorno es `unknown`.        |
 
+## Cierra un canal ahora [#close-channel]
+
+```sh
+gyblos buyer channels close <seller id prefix> [--yes] [--json]
+```
+
+Termina un canal de pago ahora en vez de esperar a que venza. Indica el comienzo del NodeId del vendedor tal como
+lo muestra `gyblos buyer channels`; un prefijo que no coincide con ningún canal, o con más de uno, se rechaza antes
+de hacer nada. Ejecútalo con el comprador detenido: el comando inicia su propio comprador para llegar al vendedor,
+y se niega mientras la app de escritorio o `gyblos buyer start` usan el mismo directorio del comprador.
+
+Muestra lo que va a pasar y luego cierra el canal (el comando escribe en inglés):
+
+> Se le pide al vendedor que liquide ahora y tu reembolso llega de inmediato. Si el vendedor no responde, tu billetera cierra el canal en la cadena: el vendedor tiene 15 minutos para reclamar lo que ya gastaste y luego el resto vuelve a tu billetera. Esto requiere una pequeña comisión de red en SOL.
+
+Los minutos siguen el `withdraw_delay_seconds` del canal. Cuando el vendedor liquida, el comando muestra lo gastado
+y lo devuelto, ya final en la cadena, y termina con un enlace a
+[Cerrar un canal](/es/buyers/payment-channel-settings#close-a-channel), que explica la ventana de espera:
+
+```text
+Closed the channel with seller 1a2b3c4d.
+Spent: 0.000008 USDC (paid to the seller)
+Returned to the wallet: 0.999992 USDC (final on chain)
+Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel
+```
+
+Si el vendedor no responde, el comando lo dice y cierra ese canal en la cadena por su cuenta, como hace
+[`gyblos buyer withdraw`](#withdraw). Pide el cierre, muestra cuánto tiempo puede el vendedor reclamar aún lo
+gastado y termina con el código 2. Tras esa espera, el comprador termina el cierre por su cuenta mientras está en
+marcha (la app de escritorio o `gyblos buyer start`) y el resto del depósito vuelve a tu billetera. En mainnet pregunta antes de firmar; `--yes` se salta la pregunta.
+
+Nunca se cierra un canal con un pago incierto: ejecuta antes `gyblos buyer withdraw` para conciliarlo. Un canal que
+aún se está abriendo también se rechaza, y uno cerrado solo muestra lo que volvió a tu billetera.
+
 ## Recupera un depósito [#withdraw]
 
 ```sh
-gyblos buyer withdraw
+gyblos buyer withdraw [--yes] [--json]
 ```
 
 Una respuesta de pago deja un depósito en un canal de pago con el vendedor. Normalmente el vendedor cierra el

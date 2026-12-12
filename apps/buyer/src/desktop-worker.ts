@@ -13,6 +13,7 @@ import { endpointToken } from '@gyblos/buyer/session-requirements';
 import {
   channelSettingsJson,
   writeChannelTermsJson,
+  writeMaxChannelsJson,
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
 import { solanaChain } from '@gyblos/config/chain';
@@ -74,6 +75,10 @@ export async function startBuyerWorker() {
       process.stdout.write(settings, () => done()),
     );
     process.exit(0);
+  }
+  if (process.argv[2] === BUYER_SIDECAR.SET_MAX_CHANNELS) {
+    const success = await writeMaxChannelsJson(process.env, process.argv[3]);
+    process.exit(success ? 0 : 1);
   }
   if (process.argv[2] === BUYER_SIDECAR.SET_CHANNELS)
     process.exit(await writeChannelTermsJson(process.env, process.argv[3]));

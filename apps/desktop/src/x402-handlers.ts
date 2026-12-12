@@ -1,3 +1,4 @@
+import { autoMayPayFor } from '@gyblos/core/auto-policy';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   BUYER_API,
@@ -5,15 +6,15 @@ import {
   type BuyerApiPolicy,
   type BuyerSellerChoice,
 } from '@gyblos/protocol/buyer-api';
-import { MODEL_IDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Fixed main-frame actions; explorer destinations come only from confirmed stored records.
 import {
   parseWhenExhaustedSetting,
+  type ChannelSetting,
   type ChannelSettings,
-  type WhenExhaustedSetting,
 } from './channel-settings';
 import type { X402Budget } from './x402-budget';
 import type { DesktopSellerChoice, X402Client } from './x402-client';
@@ -70,7 +71,7 @@ export interface ManagedBuyerPorts extends ChannelTermsPort {
   changing?(): boolean;
   channelSettings?(): ChannelSettings | undefined;
   configureWhenExhausted?(
-    setting: WhenExhaustedSetting,
+    setting: ChannelSetting,
     policyId: string,
   ): Promise<void>;
   review?: (
@@ -145,7 +146,7 @@ async function selectedOffer(
         'This buyer cannot serve the selected model.',
       );
     if (policy.maxAtomic === '0') return undefined;
-    return policy.paidAuto && route.modelId === MODEL_IDS.QWEN3_0_6B
+    return autoMayPayFor(route.modelId, policy.paidAuto === true)
       ? BUYER_API.AUTO
       : OFFER_PRICING_KINDS.FREE;
   }

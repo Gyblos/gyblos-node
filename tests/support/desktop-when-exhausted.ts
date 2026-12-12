@@ -5,14 +5,17 @@ import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 export const CONTINUE = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
   continueBudgetAtomic: '5000000',
+  maxChannels: 5,
 };
 export const ASK = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
   continueBudgetAtomic: null,
+  maxChannels: 5,
 };
 export const STOP = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
   continueBudgetAtomic: null,
+  maxChannels: 5,
 };
 export function singleChannel(): BuyerApiPolicy {
   return {

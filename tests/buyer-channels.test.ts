@@ -87,6 +87,7 @@ void test('an open channel well before its end is open and returns its unused de
     depositAtomic: '1000000',
     expiresAt: EXPIRES_AT,
     returnsAtomic: '750000',
+    withdrawDelaySeconds: 900,
     legacy: false,
   });
 });

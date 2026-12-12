@@ -46,7 +46,8 @@ recovery file…**, which saves and checks the file in one host call. The ready
 screen shows the host-built label of the saved file.
 
 Open `?screen=models&channel=unknown` to review paid channel status. The fixture
-also accepts `eligible`, `expired` and `settled`. **Check status** on the
+also accepts `eligible` and `settled`; an expired channel no longer opens a
+review dialog, it is listed under Billing -> Channels. **Check status** on the
 unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
 `wallet=zero` to inspect wallet evidence independently. The
 `reservation=pending` fixture shows the reserved amount, usage approval and
@@ -160,13 +161,33 @@ With `channels=off` the deposit stays visible but disabled.
 
 Settings -> Payment channels also holds one three-way choice, "When a channel
 runs out": Continue with the same seller (default), Ask me, or Stop: only use my
-current channel. Continue shows an editable "Continue limit" (5 USDC total by
-default, at least the deposit per channel), and its value is saved to the same
-preview state as the deposit. Use `exhausted=ask` or `exhausted=stop` for the
-other two choices and `continue=12` for an edited limit (`continue=0.5` shows
-the inline error when the deposit is 1 USDC). The Billing -> Limits screen no
-longer edits a renewal budget; it shows the choice read-only with a link to
-Settings.
+open channels. Continue shows an editable "Continue limit" (5 USDC held in all
+open channels by default, at least the deposit per channel), and its value is
+saved to the same preview state as the deposit. Use `exhausted=ask` or
+`exhausted=stop` for the other two choices and `continue=12` for an edited limit
+(`continue=0.5` shows the inline error when the deposit is 1 USDC). The Billing
+-> Limits screen no longer edits a renewal budget; it shows the choice read-only
+with a link to Settings. "Most channels open at once" (1 to 16, default 5;
+`max-channels=8`) follows the choice.
+
+Billing -> Channels (`tab=channels`) lists every channel of the buyer's pool,
+one per seller: seller, used / deposit, when it ends and its state. `pool=empty`
+shows no channels, `pool=several` four open, ending soon and opening channels,
+`pool=returning` an ended channel, one returning its deposit and one returned,
+and `pool=action` a channel whose return needs SOL for the fee (Recover); add
+`review=recover` to open its dialog; the return retries on its own once SOL
+arrives, and Add SOL and Try again are shortcuts. A channel whose last payment
+is being confirmed shows a help notice with a Learn more link to the docs.
+Returned channels stay listed for 24 hours (`pool=returning` includes an older
+one that is hidden), and "See all channels in the Explorer" opens the wallet's
+explorer.gyblos.com address page. Every open or ending channel offers Close: its
+dialog asks the seller to settle now, with the automatic return as the fallback.
+Confirming shows Closing… and then the returned amount; add `close=no-answer`
+for a seller that does not answer, whose deposit then comes back through the
+automatic return. `review=close` opens the dialog for the first open channel,
+and `pool=closing` shows a closing, a returned and a no-answer channel. Combine
+with `exhausted=stop` for the Stop notice. Without `pool` the tab shows one open
+channel.
 
 In chat, `review=continued` shows the answer with the small note "Continued with
 a new 1.00 USDC channel with <seller>" (the deposit comes from settings).

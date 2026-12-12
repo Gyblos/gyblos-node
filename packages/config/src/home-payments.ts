@@ -78,6 +78,7 @@ export const BATCH_POOL_FILES = {
   lock: 'batch-pool.lock',
   channels: 'batch-channels',
   runtimeLock: 'buyer-runtime.lock',
+  usage: 'channel-usage-v1.json',
 } as const;
 export function batchPoolPathsIn(environment: HomeEnvironment) {
   const legacy = batchSessionPathsIn(environment, 'buyer');
@@ -99,6 +100,7 @@ export function batchPoolChannelPaths(paths: BatchPoolPaths, nodeId: string) {
     state: join(directory, BATCH_SESSION_FILES.state),
     lock: join(directory, BATCH_SESSION_FILES.lock),
     scan: join(directory, BATCH_SESSION_FILES.scan),
+    usage: join(directory, BATCH_POOL_FILES.usage),
   };
 }
 

@@ -1,0 +1,283 @@
+// Projects verified listings. Paid offers retain a main-process binding to one seller and price pair.
+import { createHash } from 'node:crypto';
+
+import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
+import { usdcNetwork, type SolanaNetwork } from '@gyblos/config/network';
+import {
+  fetchModels,
+  fetchSellers,
+  supersedes,
+  type DiscoveredSeller,
+  type DiscoveryFetch,
+} from '@gyblos/discovery-http';
+import type { BuyerSellerChoice as CatalogSellerChoice } from '@gyblos/protocol/buyer-api';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  createDiagnostics,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
+
+import {
+  CATALOG_DIAGNOSTICS,
+  CATALOG_STATE,
+  NETWORK_CATALOG,
+} from './catalog-constants';
+import {
+  emptyCatalog,
+  type AnnouncedModel,
+  type NetworkCatalog,
+} from './catalog-model';
+
+type Pricing = DiscoveredSeller['catalog']['models'][number]['pricing'];
+
+const isFree = (pricing: Pricing) =>
+  pricing.inputAtomicPerMtok === '0' && pricing.outputAtomicPerMtok === '0';
+
+// A paid listing is shown only when its price is in an asset this app can show and pay.
+const isShown = (pricing: Pricing, network: SolanaNetwork) =>
+  isFree(pricing) ||
+  usdcNetwork({ network: pricing.network, mint: pricing.asset }) === network;
+
+export function sellerFingerprint(nodeId: string) {
+  return createHash('sha256').update(nodeId).digest('hex');
+}
+export { CATALOG_DIAGNOSTICS } from './catalog-constants';
+export type { BuyerSellerChoice as CatalogSellerChoice } from '@gyblos/protocol/buyer-api';
+
+function shownUntil(
+  seller: DiscoveredSeller,
+  model: DiscoveredSeller['catalog']['models'][number],
+  modelId: string,
+  checkedAt: number,
+  network: SolanaNetwork,
+) {
+  const expiresAt = Math.min(
+    seller.catalog.expiresAt,
+    seller.presence.expiresAt,
+  );
+  return model.modelId !== modelId ||
+    expiresAt <= checkedAt ||
+    !isShown(model.pricing, network)
+    ? null
+    : expiresAt;
+}
+function project(
+  sellers: DiscoveredSeller[],
+  modelId: string,
+  checkedAt: number,
+  network: SolanaNetwork,
+  choices?: Map<string, CatalogSellerChoice>,
+  listed?: Set<string>,
+) {
+  const models = new Map<string, AnnouncedModel>();
+  let truncated = false;
+  for (const seller of sellers) {
+    const seen = new Set<string>();
+    for (const model of seller.catalog.models) {
+      const expiresAt = shownUntil(seller, model, modelId, checkedAt, network);
+      if (expiresAt === null) continue;
+      listed?.add(seller.catalog.nodeId);
+      const key = JSON.stringify([
+        model.modelId,
+        model.variant,
+        model.quantization,
+        model.contextTokens,
+        isFree(model.pricing)
+          ? null
+          : [
+              seller.catalog.nodeId,
+              seller.catalog.owner,
+              model.pricing.inputAtomicPerMtok,
+              model.pricing.outputAtomicPerMtok,
+            ],
+      ]);
+      const { inputAtomicPerMtok, outputAtomicPerMtok } = model.pricing;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const held = models.get(key);
+      if (held) {
+        held.announcements += 1;
+        held.expiresAt = Math.min(held.expiresAt, expiresAt);
+      } else if (models.size < NETWORK_CATALOG.MAX_MODELS) {
+        const offerId = isFree(model.pricing)
+          ? undefined
+          : createHash('sha256').update(key).digest('hex');
+        if (offerId)
+          choices?.set(offerId, {
+            nodeId: seller.catalog.nodeId,
+            owner: seller.catalog.owner,
+            modelId,
+            variant: model.variant,
+            quantization: model.quantization,
+            contextTokens: model.contextTokens,
+            inputAtomicPerMtok,
+            outputAtomicPerMtok,
+            expiresAt,
+          });
+        models.set(key, {
+          ...(offerId && {
+            offerId,
+            sellerFingerprint: sellerFingerprint(seller.catalog.nodeId),
+          }),
+          modelId: model.modelId,
+          variant: model.variant,
+          quantization: model.quantization,
+          contextTokens: model.contextTokens,
+          announcements: 1,
+          expiresAt,
+          free: isFree(model.pricing),
+          inputAtomicPerMtok,
+          outputAtomicPerMtok,
+        });
+      } else truncated = true;
+    }
+  }
+  return { models: [...models.values()], truncated };
+}
+export async function readAnnouncements(
+  fetch: DiscoveryFetch,
+  model: string,
+  now: () => number,
+  signal: AbortSignal,
+  network: SolanaNetwork,
+  choices?: Map<string, CatalogSellerChoice>,
+  followPages = false,
+  sink?: DiagnosticSink,
+  listed?: Set<string>,
+): Promise<NetworkCatalog> {
+  const operation = createDiagnostics({
+    component: CATALOG_DIAGNOSTICS.component,
+    operation: CATALOG_DIAGNOSTICS.operation,
+    phases: [CATALOG_DIAGNOSTICS.phase],
+    codes: [CATALOG_DIAGNOSTICS.code],
+    sink,
+  }).start();
+  const deadline = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(NETWORK_CATALOG.REQUEST_MS),
+  ]);
+  const read = (cursor?: string) =>
+    fetchSellers({
+      baseUrl: DISCOVERY_INDEX_URLS[network],
+      model,
+      fetch,
+      now,
+      signal: deadline,
+      limit: NETWORK_CATALOG.MAX_ANNOUNCEMENTS,
+      timeoutMs: NETWORK_CATALOG.REQUEST_MS,
+      cursor,
+    });
+  let page = await read();
+  const sellers = new Map(page.sellers.map((row) => [row.catalog.nodeId, row]));
+  const cursors = new Set<string>();
+  while (
+    page.next !== null &&
+    followPages &&
+    cursors.size + 1 < NETWORK_CATALOG.MAX_LOOKUP_PAGES &&
+    !cursors.has(page.next)
+  ) {
+    cursors.add(page.next);
+    try {
+      page = await read(page.next);
+    } catch {
+      signal.throwIfAborted();
+      operation.report({
+        phase: CATALOG_DIAGNOSTICS.phase,
+        code: CATALOG_DIAGNOSTICS.code,
+        level: DIAGNOSTIC_LEVELS.WARN,
+      });
+      break;
+    }
+    for (const row of page.sellers) {
+      const held = sellers.get(row.catalog.nodeId);
+      if (!held || supersedes(row, held)) sellers.set(row.catalog.nodeId, row);
+    }
+  }
+  const checkedAt = now();
+  const result = project(
+    [...sellers.values()],
+    model,
+    checkedAt,
+    network,
+    choices,
+    listed,
+  );
+  return {
+    state: result.models.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
+    query: model,
+    checkedAt,
+    models: result.models,
+    truncated: result.truncated || page.next !== null,
+  };
+}
+
+export async function browseAnnouncements(
+  fetch: DiscoveryFetch,
+  now: () => number,
+  signal: AbortSignal,
+  choices: Map<string, CatalogSellerChoice>,
+  network: SolanaNetwork,
+  listed?: Set<string>,
+): Promise<NetworkCatalog> {
+  const names = await fetchModels({
+    baseUrl: DISCOVERY_INDEX_URLS[network],
+    fetch,
+    signal,
+    timeoutMs: NETWORK_CATALOG.REQUEST_MS,
+  });
+  const models: AnnouncedModel[] = [];
+  let truncated = names.length > NETWORK_CATALOG.MAX_MODELS;
+  let loaded = false;
+  for (
+    let offset = 0;
+    offset < Math.min(names.length, NETWORK_CATALOG.MAX_MODELS);
+    offset += NETWORK_CATALOG.PAGE_CONCURRENCY
+  ) {
+    const batch = names.slice(
+      offset,
+      offset + NETWORK_CATALOG.PAGE_CONCURRENCY,
+    );
+    const pages = await Promise.allSettled(
+      batch.map((name) =>
+        readAnnouncements(
+          fetch,
+          name,
+          now,
+          signal,
+          network,
+          choices,
+          false,
+          undefined,
+          listed,
+        ),
+      ),
+    );
+    for (const page of pages) {
+      if (page.status === 'rejected') {
+        truncated = true;
+        continue;
+      }
+      loaded = true;
+      truncated ||= page.value.truncated;
+      models.push(...page.value.models);
+    }
+    if (signal.aborted || models.length >= NETWORK_CATALOG.MAX_MODELS) {
+      truncated ||=
+        models.length > NETWORK_CATALOG.MAX_MODELS ||
+        offset + batch.length < names.length;
+      break;
+    }
+  }
+  if (!loaded && names.length) return emptyCatalog(CATALOG_STATE.ERROR);
+  const checkedAt = now();
+  const live = models
+    .filter((row) => row.expiresAt > checkedAt)
+    .slice(0, NETWORK_CATALOG.MAX_MODELS);
+  return {
+    state: live.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
+    query: '',
+    checkedAt,
+    models: live,
+    truncated,
+  };
+}

@@ -20,7 +20,6 @@ const qwen = {
   catalogId: MODEL_IDS.QWEN3_30B_A3B,
   name: 'Synthetic Qwen',
   free: true,
-  image: { src: '/synthetic.svg' },
 };
 const oss = { ...qwen, id: 'oss', catalogId: MODEL_IDS.GPT_OSS_20B };
 

@@ -38,7 +38,6 @@ import {
   disconnectChannel,
   disposeAbsent,
 } from './buyer-opening-state';
-import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
@@ -49,6 +48,7 @@ import {
   verifyQuestion,
 } from './buyer-session-renewal';
 import { checkWalletBalance } from './buyer-wallet-check';
+import { bounded } from './operation';
 import { sessionApproval } from './session-accounting';
 import { getBackend, type BuyerSessionBackend } from './session-backend';
 import {
@@ -371,11 +371,14 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       if (!stored || stored.notCreated) return undefined;
       return (await current(state, undefined, signal)).host.reconcile(signal);
     },
-    async settle(signal: AbortSignal) {
+    async settle(signal: AbortSignal, closeMs?: number) {
       const stored = await options.inspect();
       if (!stored || stored.notCreated) return undefined;
       const opened = await current(state, undefined, signal);
-      return (await opened.host.reconcile(signal)) ?? opened.host.close(signal);
+      return (
+        (await opened.host.reconcile(signal)) ??
+        opened.host.close(signal, closeMs)
+      );
     },
     async close() {
       state.lifetime.abort();

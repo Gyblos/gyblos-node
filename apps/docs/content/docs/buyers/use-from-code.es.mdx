@@ -32,7 +32,7 @@ Estos límites se aplican al chat y a todas las claves API de este comprador, as
 también los respetan. El máximo por respuesta es el límite del comprador para toda respuesta pagada, no solo
 para Auto, y se mantiene cuando desactivas las ofertas pagadas. Auto pide ofertas firmadas a vendedores
 verificados. Se sigue respetando el saldo de cada clave API, y una clave con límite `0` solo puede usar ofertas
-gratis. De forma predeterminada, el comprador continúa con el mismo vendedor hasta 5 USDC en canales abiertos; un canal cerrado cuyo reembolso ya volvió deja de contar. Para cambiar ese límite o lo que ocurre cuando un canal se agota, deja que terminen las peticiones del comprador administrado por la app y abre **Settings → Payment channels**. Si tienes un presupuesto activo de Chat de pago, elige antes **Billing → Limits → Manage chat budget → Finish session**. En **When a channel runs out**, deja **Continue with the same seller** y fija su **Continue limit**, o elige **Ask me** o **Stop: only use my current channel** (consulta [Ajustes del canal de pago](/es/buyers/payment-channel-settings)). Tus herramientas no pueden confirmar un reemplazo con **Ask me**, así que se detienen en vez de abrir uno; pueden seguir usando el saldo del canal ya financiado. Con la continuación activada, OpenCode y tus clientes API pueden seguir con el mismo vendedor cuando el canal se queda sin saldo para la próxima respuesta. El comprador verifica la liquidación y abre un solo reemplazo dentro del límite por depósito, el límite de continuación y el límite de la clave. Las tarifas por token pueden cambiar dentro de los máximos de entrada y salida que aprobaste. Si no alcanza el presupuesto o el pago requiere revisión, la herramienta recibe un error. Un cambio de vendedor en Auto autorizado por el titular abre un canal con el nuevo vendedor dentro del saldo de tu billetera, el límite de continuación y el máximo de canales abiertos a la vez; el canal anterior sigue disponible. Para que
+gratis. De forma predeterminada, el comprador continúa con el mismo vendedor hasta 5 USDC en canales abiertos; un canal cerrado cuyo reembolso ya volvió deja de contar. Para cambiar ese límite o lo que ocurre cuando un canal se agota, deja que terminen las peticiones del comprador administrado por la app y abre **Settings → Payment channels**. Si tienes un presupuesto activo de Chat de pago, elige antes **Billing → Limits → Manage chat budget → Finish session**. En **When a channel runs out**, deja **Continue with the same seller** y fija su **Continue limit**, o elige **Ask me** o **Stop: only use my open channels** (consulta [Ajustes del canal de pago](/es/buyers/payment-channel-settings)). Tus herramientas no pueden confirmar un reemplazo con **Ask me**, así que se detienen en vez de abrir uno; pueden seguir usando el saldo del canal ya financiado. Con la continuación activada, OpenCode y tus clientes API pueden seguir con el mismo vendedor cuando el canal se queda sin saldo para la próxima respuesta. El comprador verifica la liquidación y abre un solo reemplazo dentro del límite por depósito, el límite de continuación y el límite de la clave. Las tarifas por token pueden cambiar dentro de los máximos de entrada y salida que aprobaste. Si no alcanza el presupuesto o el pago requiere revisión, la herramienta recibe un error. Un cambio de vendedor en Auto autorizado por el titular abre un canal con el nuevo vendedor dentro del saldo de tu billetera, el límite de continuación y el máximo de canales abiertos a la vez; el canal anterior sigue disponible. Para que
 Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **Save**.
 
 ## Requisitos previos [#antes-de-empezar]
@@ -65,8 +65,8 @@ Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **
 
 La app nunca vuelve a mostrar la key completa. La key completa solo se puede copiar mientras su diálogo de creación está abierto y dentro de los 10 minutos posteriores a crearla. Una key aparece como vista enmascarada, `gyb_••••abcd`, con
 sus últimos cuatro caracteres. Las keys creadas con una versión anterior muestran `gyb_••••` y siguen
-funcionando. Después de reiniciar, una herramienta que ya tiene la key sigue funcionando, pero la app no
-puede volver a copiarla. La key nunca aparece en el archivo de configuración de una herramienta ni en el
+funcionando. Después de reiniciar, la app no puede volver a copiar la key, pero aún puedes conectarla: la app
+guarda cada key nueva en un archivo de key privado en cuanto la creas, salvo que falle el guardado (ver **Connect again** más abajo). La key nunca aparece en el archivo de configuración de una herramienta ni en el
 historial del chat. **Revoke key**, en el diálogo que abre el botón de engranaje (**Manage**) de la key, detiene las solicitudes nuevas con
 esa key y borra sus archivos de key; lo que ya gastó queda registrado.
 
@@ -82,7 +82,8 @@ La app conecta OpenCode, Codex CLI, pi y Claude Code por ti, con todos los model
 2. En **Choose an API key**, elige la key que usará la herramienta.
 3. Elige **Connect OpenCode**, **Connect Codex**, **Connect Pi** o **Connect Claude Code**.
 
-La app guarda la key en un archivo de key privado en su carpeta de datos, `agent-keys/<herramienta>-<ID de la key>.key`.
+La app guarda la key en un archivo de key privado en su carpeta de datos en cuanto la creas, `agent-keys/<ID de la key>.key`.
+Conectar una herramienta agrega una copia para esa herramienta, `agent-keys/<herramienta>-<ID de la key>.key`.
 Solo tu cuenta de usuario puede leerlo: en macOS y Linux el archivo tiene modo `0600`, y en Windows solo
 tu cuenta, SYSTEM y Administrators pueden abrirlo. La configuración de la herramienta apunta a ese archivo
 y nunca contiene la key:
@@ -111,8 +112,14 @@ Conectar una herramienta con otra key reemplaza el archivo de key de esa herrami
 borra sus archivos de key, así que una key revocada no se queda en tus herramientas. Si una herramienta
 informa "This API key was not issued by this Gyblos buyer or is for the other network", está usando una key
 de una instalación anterior o de la otra red: en la app, elige **Connect again**. Después de reiniciar,
-**Connect again** funciona con una key que la app ya guardó para una herramienta. Una key creada en una
-sesión anterior y nunca conectada no se puede conectar; crea una key nueva.
+**Connect again** funciona con cualquier key que creaste con esta versión y cuyo archivo de key se guardó. Una key
+creada con una versión anterior solo se conecta mientras exista el archivo de key de una herramienta a la que la
+conectaste; conectar otra key a esa herramienta reemplaza ese archivo, así que crea una key nueva. Si la app no puede guardar el archivo de key al crear una key, muestra un aviso hasta que el archivo se guarde; el aviso solo se mantiene mientras la app esté abierta con ese comprador. Mantén
+la app abierta y conecta esa key a una herramienta: conectarla guarda otra vez su archivo de key, y la conexión
+también mantiene la key funcionando después de reiniciar. Si antes reinicias, cambias de red o cambias a un comprador que usa otro token USDC, el aviso se borra y la app
+descarta la key sin guardar. Salvo que una herramienta conserve su archivo de esa key, Gyblos no puede conectarla,
+así que crea una key nueva. Cualquier otro cambio de
+comprador solo oculta el aviso.
 
 La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
 contrario, cada sesión nueva haría una petición cobrada extra. La configuración de Claude Code usa el menor

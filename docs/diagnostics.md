@@ -80,6 +80,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Buyer channel close.** Component `buyer-channel`, operation `close`, phase
+  `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
+  started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still
+  prints and no error text is kept.
+- **Buyer channel usage.** Component `buyer-channel`, operation `record-usage`,
+  phase `write`: when the buyer cannot write the models used on a pool channel,
+  it records `CHANNEL_USAGE_WRITE_FAILED`. The record holds no model id, channel
+  id or error text, and never changes the paid request.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
@@ -111,12 +119,24 @@ unreadable file falls back to the defaults and never stops a withdraw.
   withdraw (`RECOVERY_REFUSED`, `RECOVERY_WITHDRAW_FAILED`) and unreadable
   withdraw state (`RECOVERY_STATE_FAILED`); phase `list` records unreadable
   withdraw state (`RECOVERY_STATE_FAILED`), and phases `list`, `start` and
-  `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-network`,
-  operation `switch`, records `NETWORK_SAVE_FAILED` (phase `save`),
-  `NETWORK_OPEN_FAILED` (phase `open`) and `NETWORK_RELOAD_FAILED` (phase
-  `reload`: the window did not finish reloading on the new network, and the app
-  relaunches on it). Records hold no channel, wallet, path or error message, and
-  a diagnostics failure never changes the withdraw or the switch.
+  `open` record `RECOVERY_HANDLER_FAILED`. Component `desktop-channels`,
+  operation `list`, phase `list`, records `CHANNEL_LIST_FAILED` when the buyer's
+  channel list cannot be read; an unavailable SOL balance is listed as unknown
+  and records nothing. Operation `close` records `CHANNEL_CLOSE_FAILED` (phase
+  `close`) when closing a channel on purpose fails before the buyer answers, and
+  also (phase `late-withdraw`) when the wallet withdraw started by a late
+  no-settlement answer fails; `CHANNEL_RETRY_FAILED` (phase `retry`) records
+  when asking the wallet to return a deposit again fails. These records hold no
+  model id or channel id and never change the withdraw; the seller's own answer,
+  including no answer, records nothing. Component `desktop-links`, operation
+  `open`, records `LINK_OPEN_FAILED` (phase `open` or `report-bug`) when the
+  system browser refuses a link the desktop built; the record holds no URL.
+  Component `desktop-network`, operation `switch`, records `NETWORK_SAVE_FAILED`
+  (phase `save`), `NETWORK_OPEN_FAILED` (phase `open`) and
+  `NETWORK_RELOAD_FAILED` (phase `reload`: the window did not finish reloading
+  on the new network, and the app relaunches on it). Records hold no channel,
+  wallet, path or error message, and a diagnostics failure never changes the
+  withdraw or the switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
   (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,
@@ -141,6 +161,15 @@ unreadable file falls back to the defaults and never stops a withdraw.
   kept: it can hold transactions, addresses or RPC URLs. A failed attempt does
   not establish the outcome of earlier attempts. Check confirmed chain state and
   local recovery status before considering a retry.
+
+- **Desktop buyer API key files.** Component `desktop-usdc-api`, operation
+  `agent-key-file`. A failed save of a new key's file records one
+  `USDC_API_KEY_FILE_STORE_FAILED` (`warn`) in phase `store`, when a create,
+  revoke or connect command runs. A failed removal of a revoked key's file
+  records one `USDC_API_KEY_FILE_REMOVE_FAILED` (`error`) in phase `remove`,
+  when a create or revoke command runs. A failed removal of the previous file a
+  tool replaces records the same code in phase `remove` when a connect command
+  runs. Records carry no key, path or error text.
 
 - **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
@@ -168,6 +197,20 @@ unreadable file falls back to the defaults and never stops a withdraw.
   category. The one-shot verifier command emits the content-free record as JSON
   on stderr before its separate `ok:false` result; it is not stored in buyer,
   seller or lab diagnostic logs.
+
+- **Agent setup.** Component `agent-setup`, operation `write`, from
+  `gyblos buyer agent <tool> --write` (buyer records in
+  `<GYBLOS_HOME>/buyer/diagnostics`) and from the desktop app's agent
+  connection. When the writer cannot remove a backup or staging file it created,
+  or cannot release its write lock, it records one `warn`
+  `AGENT_SETUP_CLEANUP_FAILED` with outcome `cleanup_failure`, in the phase of
+  the file: `backup` (a `.before-gyblos` copy or an archived stale profile),
+  `temporary` (the staging file beside the target) or `lock` (the write lock,
+  whether the write succeeded or failed). The write keeps its own result: it
+  still fails with its own error, or still succeeds when the file was written.
+  Records hold no path, tool name, endpoint or error text, and a diagnostics
+  failure never changes the write. The desktop app's removal of an agent key
+  file is not recorded by this component.
 
 - **Cleanup.** `withDiagnosticCleanup` records cleanup failures separately and
   preserves the original thrown value, including `undefined`. A cleanup failure

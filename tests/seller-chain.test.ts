@@ -16,10 +16,10 @@ import {
   PROTOCOL_FEE,
 } from '@gyblos/config';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { sellerChainPayments } from '@gyblos/node/chain-payments';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { loadRole, setupRole } from '@gyblos/node/roles';
-import { sellerChainPayments } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { offline } from './support/upto-seller-rpc';

@@ -28,7 +28,6 @@ import {
   verifyUnsentPoolQuote,
   type PreparedChannel,
 } from './buyer-channel-prepare';
-import { bounded, disposeWhenReady } from './buyer-operation';
 import {
   allocateFunded,
   checkPoolBudget,
@@ -41,12 +40,13 @@ import {
 } from './buyer-pool-admission';
 import { startExpiryCheck, type ExpiryOptions } from './buyer-pool-expiry';
 import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
-import { summarizePool } from './buyer-pool-summary';
+import { closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
+import { bounded, disposeWhenReady } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<
@@ -272,22 +272,20 @@ async function execute<Remote extends BatchDestination>(
     return sessionFail(SESSION_CODES.UNVERIFIED);
   return result;
 }
-function summarize<Remote extends BatchDestination>(
+function maintained<Remote extends BatchDestination, T>(
   state: State<Remote>,
   signal: AbortSignal,
-  close: boolean,
+  run: (ports: Parameters<typeof summarizePool>[0]) => Promise<T>,
 ) {
-  return summarizePool(
-    {
-      inspect: state.options.inspect,
-      pool: () => catalog(state),
-      host: (entry) => manager(state, entry),
-      lifetime: state.lifetime.signal,
-      operationMs: state.operationMs,
-    },
-    signal,
-    close,
-  );
+  const ports: Parameters<typeof summarizePool>[0] = {
+    inspect: state.options.inspect,
+    pool: () => catalog(state),
+    host: (entry) => manager(state, entry),
+    lifetime: state.lifetime.signal,
+    operationMs: state.operationMs,
+    closeMs: BATCH_SESSION_DEFAULTS.closeMs,
+  };
+  return state.admission.maintain(() => run(ports), signal);
 }
 async function run<Remote extends BatchDestination>(
   state: State<Remote>,
@@ -390,9 +388,11 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       onDelta?: (text: string) => Promise<void>,
     ) => run(state, quote, input, signal, onDelta),
     reconcile: (signal: AbortSignal) =>
-      state.admission.maintain(() => summarize(state, signal, false), signal),
+      maintained(state, signal, (ports) => summarizePool(ports, signal, false)),
     settle: (signal: AbortSignal) =>
-      state.admission.maintain(() => summarize(state, signal, true), signal),
+      maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
+    closeChannel: (nodeId: string, signal: AbortSignal) =>
+      maintained(state, signal, (ports) => closeSeller(ports, nodeId, signal)),
     close: () => (state.closing ??= close(state)),
   };
 }

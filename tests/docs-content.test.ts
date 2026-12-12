@@ -9,6 +9,14 @@ import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 
+import {
+  checkDocsDrift,
+  docTokenIssues,
+  pinMatches,
+  STACK_PIN_OWNERS,
+  stackPinIssues,
+} from '../tooling/docs-drift';
+
 const ROOT = join(import.meta.dirname, '..');
 const CONTENT = join(ROOT, 'apps/docs/content/docs');
 const SPANISH = /\.es\.(mdx|json)$/;
@@ -45,7 +53,7 @@ const QUOTED_OUTPUT = [
     'Sign and submit this registration? (yes/no):',
     'apps/node/src/cli-register-identity.ts',
   ],
-  ['listed in the index', 'apps/node/src/cli-status.ts'],
+  ['listed in the index', 'apps/node/src/cli-status-discovery.ts'],
   ['SELLER_RELAY_OFFLINE', 'packages/node/src/constants.ts'],
   [
     'DISCOVERY_IDENTITY_NOT_REGISTERED',
@@ -468,4 +476,163 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
       'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
     ),
   );
+});
+
+void test('docs drift: every quoted version names the manifest that pins it', () => {
+  const owners = [
+    {
+      label: 'TS',
+      version: '6.0.3',
+      location: 'devDependencies.typescript in package.json',
+    },
+  ];
+  const document = '# Stack\n\n| Language | TypeScript | TS 5.9 | why |\n';
+  const issues = stackPinIssues(document, 'docs/stack.md', owners);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0]?.line, 3);
+  assert.match(
+    issues[0]?.message ?? '',
+    /"TS 5\.9" does not match TS 6\.0\.3 \(devDependencies\.typescript in package\.json\)/,
+  );
+  assert.equal(pinMatches('10', '10.12.1'), true);
+  assert.equal(pinMatches('5.9', '6.0.3'), false);
+  assert.equal(
+    stackPinIssues('pnpm 10', 'docs/stack.md', [
+      { label: 'pnpm', version: '10.12.1', location: 'package.json' },
+    ]).length,
+    0,
+  );
+  assert.equal(
+    stackPinIssues('pnpm 9', 'docs/stack.md', [
+      { label: 'pnpm', version: '10.12.1', location: 'package.json' },
+    ]).length,
+    1,
+  );
+  assert.equal(
+    stackPinIssues('the `@number0/iroh` 1.1.0 binding', 'docs/limitations.md', [
+      {
+        label: 'Iroh',
+        version: '1.2.0',
+        location: 'package.json',
+        package: '@number0/iroh',
+      },
+    ]).length,
+    1,
+  );
+  const prose = [
+    { label: 'next', version: '16.4.6', location: 'package.json' },
+    { label: 'kit', version: '5.1.0', location: 'package.json' },
+  ];
+  assert.deepEqual(
+    stackPinIssues(
+      'The buyer retries the next 3 requests, then kit 2 more.',
+      'docs/running-a-node.md',
+      prose,
+    ),
+    [],
+  );
+  assert.equal(
+    stackPinIssues('```\nexpress 3.0.0\n```\n', 'docs/example.md', [
+      { label: 'express', version: '4.22.3', location: 'package.json' },
+    ]).length,
+    0,
+  );
+  assert.equal(
+    stackPinIssues('next 16.4.5 ships', 'docs/example.md', prose).length,
+    1,
+  );
+  assert.equal(
+    stackPinIssues(
+      'Node.js 24.20.0 and Semgrep Community Edition 1.180.0',
+      'docs/example.md',
+      [
+        {
+          label: 'Node',
+          version: '24.22.1',
+          location: 'engines.node in package.json',
+        },
+        {
+          label: 'semgrep',
+          version: '1.183.0',
+          location: '.github/workflows/semgrep.yml',
+        },
+      ],
+    ).length,
+    2,
+  );
+});
+
+void test('docs drift: a baseline accepts exactly the drift it recorded', () => {
+  const owners = [
+    { label: 'TS', version: '6.0.3', location: 'package.json' },
+    { label: 'hono', version: '4.13.23', location: 'package.json' },
+  ];
+  const recorded = { TS: { '5.9': '6.0.3' } };
+  assert.deepEqual(
+    stackPinIssues('TS 5.9', 'docs/stack.md', owners, recorded),
+    [],
+  );
+  const fixed = stackPinIssues('TS 6.0.3', 'docs/stack.md', owners, recorded);
+  assert.equal(fixed.length, 1);
+  assert.match(fixed[0]?.message ?? '', /remove it/);
+  const moved = stackPinIssues(
+    'TS 5.9',
+    'docs/stack.md',
+    [
+      { label: 'TS', version: '6.1.0', location: 'package.json' },
+      { label: 'hono', version: '4.13.23', location: 'package.json' },
+    ],
+    recorded,
+  );
+  assert.equal(moved.length, 2);
+  assert.match(
+    moved.map((issue) => issue.message).join('\n'),
+    /recorded against 6\.0\.3/,
+  );
+  const further = stackPinIssues('TS 5.10', 'docs/stack.md', owners, recorded);
+  assert.equal(further.length, 2);
+});
+
+void test('docs drift: quoted commands, variables, routes and flags name the code that owns them', () => {
+  const corpus = {
+    scripts: new Set(['check']),
+    code: "const name = 'GYBLOS_HOME';\nconst route = '/v1/health';\nconst flag = '--online';\n",
+    cli: "const flag = '--online';\n",
+  };
+  const document = [
+    '`pnpm check`',
+    '`GYBLOS_HOME`',
+    '`/v1/health`',
+    '`gyblos seller status --online`',
+  ].join('\n');
+  assert.deepEqual(docTokenIssues(document, 'docs/example.md', corpus), []);
+  const planted = [
+    '`pnpm publish-all`',
+    '`GYBLOS_MISSING`',
+    '`/v1/missing`',
+    '`gyblos seller status --missing`',
+  ].join('\n');
+  const issues = docTokenIssues(planted, 'docs/example.md', corpus);
+  assert.equal(issues.length, 4);
+  assert.deepEqual(
+    issues.map((issue) => issue.line),
+    [1, 2, 3, 4],
+  );
+  assert.match(issues[0]?.message ?? '', /pnpm publish-all.*package\.json/);
+  assert.match(issues[1]?.message ?? '', /GYBLOS_MISSING.*tracked source/);
+  assert.match(issues[2]?.message ?? '', /\/v1\/missing.*route literal/);
+  assert.match(issues[3]?.message ?? '', /--missing.*flag/);
+});
+
+void test('docs drift: docs/*.md keep their version, command, variable, route and flag owners', async () => {
+  const report = await checkDocsDrift(ROOT);
+  assert.deepEqual(
+    report.issues.map(
+      (issue) => `${issue.source}:${issue.line} ${issue.message}`,
+    ),
+    [],
+  );
+  assert.equal(report.pins, STACK_PIN_OWNERS.length);
+  assert.ok(report.docs >= 30);
+  assert.ok(report.tokens > 1000);
 });

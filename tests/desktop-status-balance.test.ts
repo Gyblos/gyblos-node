@@ -7,6 +7,7 @@ import {
   subscribeBuyerFundingRefresh,
 } from '@gyblos/desktop/buyer-funding-refresh';
 import {
+  statusBalanceDigits,
   statusBalanceKnown,
   statusBalanceLabel,
   statusRefreshMessage,
@@ -22,6 +23,13 @@ void test('the status bar shows the wallet balance in USDC, rounded down to cent
   assert.equal(shown('999999'), '0.99 USDC');
   assert.equal(shown('1005000'), '1.00 USDC');
   assert.equal(shown('0'), '0.00 USDC');
+});
+
+void test('the Overview Available card shows the status bar amount without its unit', () => {
+  assert.equal(statusBalanceDigits({ balanceAtomic: '12345678' }), '12.34');
+  assert.equal(statusBalanceDigits({ balanceAtomic: '0' }), '0.00');
+  assert.equal(statusBalanceDigits({ balanceAtomic: null }), null);
+  assert.equal(statusBalanceDigits(null), null);
 });
 
 void test('the status bar balance names unknown states instead of showing a number', () => {

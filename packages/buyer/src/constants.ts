@@ -220,6 +220,10 @@ export const PAID_WITHDRAW_CODES = {
       'PAID_WITHDRAW_SIGNING: a channel’s withdrawal could not be signed or sent; check the wallet SOL and the RPC, then run again',
   },
 } as const;
+export const BUYER_SETTINGS_MESSAGES = {
+  INIT_REQUIRED: 'Run `gyblos buyer init` first.',
+  MISSING: 'Missing buyer settings.',
+} as const;
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
 export const PAID_BUYER = {
   // The whole request, from selection to the seller's terminal.

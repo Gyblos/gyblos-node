@@ -4,12 +4,17 @@
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
 // 130 is the shell's code for a run stopped with Ctrl-C.
+export const CLI_JSON_FLAG = '--json';
+
 export const EXIT = {
   ok: 0,
   failure: 1,
   interrupted: 130,
   buyerWalletShortfall: 3,
 } as const;
+
+export const SECONDS_PER_MINUTE = 60;
+export const ID_PREFIX_CHARS = 8;
 
 export const SERVICE_KINDS = {
   SYSTEMD_USER: 'systemd-user',
@@ -29,6 +34,16 @@ export type ServiceCommand =
 // `seller rpc`'s subcommands (cli-rpc.ts); with none it shows the RPC in use.
 export const RPC_COMMANDS = { SET: 'set', RESET: 'reset' } as const;
 
+export const BUYER_CHANNELS_COMMANDS = { CLOSE: 'close' } as const;
+export const BUYER_CHANNEL_CLOSE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'close',
+  phase: 'cleanup',
+  code: 'CHANNEL_CLOSE_BUYER_STOP_FAILED',
+} as const;
+export const BUYER_CHANNEL_CLOSE_DOCS =
+  'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel';
+
 export const SELLER_PROMO = 'promo';
 export const SELLER_STATUS = 'status';
 export const SELLER_UPDATE = 'update';
@@ -39,7 +54,7 @@ export const SELLER_PROMO_COMMANDS = {
 export const SELLER_PROMO_LIMITS = {
   MINT_ARGUMENTS: 3,
   BPS_PER_PERCENT: 100,
-  JSON_FLAG: '--json',
+  JSON_FLAG: CLI_JSON_FLAG,
 } as const;
 
 // Owner read/write only for files the service creates (launchd's log, the daemon's state).
@@ -52,6 +67,18 @@ export const SERVICE = {
   // service.
   taskStopWaitMs: 30_000,
   taskStopPollMs: 500,
+  taskStateProbeMs: 5_000,
+  taskStates: {
+    running: 'Running',
+    queued: 'Queued',
+    ready: 'Ready',
+    disabled: 'Disabled',
+  },
+  stopOutcomes: {
+    confirmed: 'confirmed',
+    legacySignaled: 'legacy-signaled',
+    none: 'none',
+  },
   // How long one launchctl status probe may take before it is cut off.
   agentProbeMs: 5_000,
   description: 'Gyblos seller',
@@ -88,10 +115,15 @@ export const SERVICE = {
   run: 'service-run',
   pipePrefix: '\\\\.\\pipe\\gyblos-seller-',
   stopRequest: 'stop',
+  stopResponse: 'stopped',
+  controlRequestMaxBytes: 64,
+  controlResponseMaxBytes: 64,
+  controlIdleMs: 1_000,
+  controlPendingConnections: 8,
+  pipeConnectRetryMs: 2_000,
+  pipeConnectRetryDelayMs: 25,
   logMode: 0o600,
   taskHashCharacters: 16,
-  // <home>/service-pipe: the random part of the supervisor's pipe name, 32 hex characters.
-  pipeFile: 'service-pipe',
   pipeSecretBytes: 16,
 } as const;
 
@@ -153,6 +185,7 @@ export const SERVICE_ERRORS = {
   ALREADY_INSTALLED: 'SERVICE_ALREADY_INSTALLED',
   NOT_INSTALLED: 'SERVICE_NOT_INSTALLED',
   RESTART_INCOMPLETE: 'SERVICE_RESTART_INCOMPLETE',
+  UNINSTALL_INCOMPLETE: 'SERVICE_UNINSTALL_INCOMPLETE',
   DOCTOR_NOT_READY: 'SERVICE_DOCTOR_NOT_READY',
   COMMAND_FAILED: 'SERVICE_COMMAND_FAILED',
   EPHEMERAL_INSTALL: 'SERVICE_EPHEMERAL_INSTALL',
@@ -322,6 +355,51 @@ export const NAME_ERRORS = {
   CONFIG_INVALID: 'NAME_CONFIG_INVALID',
   SIGNING_FAILED: 'NAME_SIGNING_FAILED',
 } as const;
+export const CLI_RESULT_VERSION = 1;
+
+export const CLI_FAILURE_CODES = {
+  USAGE: { code: 'CLI_USAGE', remediation: 'Run the command with --help.' },
+  CONFIG_MISSING: {
+    code: 'CLI_CONFIG_MISSING',
+    remediation: 'Run `gyblos seller init` or `gyblos buyer init` first.',
+  },
+  CONFIG_INVALID: {
+    code: 'CLI_CONFIG_INVALID',
+    remediation: 'Correct the reported settings and run the command again.',
+  },
+  PRIVATE_FILE_UNREADABLE: {
+    code: 'CLI_PRIVATE_FILE_UNREADABLE',
+    remediation: 'Check that the home directory belongs to this account.',
+  },
+  ALREADY_RUNNING: {
+    code: 'CLI_ALREADY_RUNNING',
+    remediation: 'Stop the other process using this home.',
+  },
+  SERVICE_UNSUPPORTED: {
+    code: 'CLI_SERVICE_UNSUPPORTED',
+    remediation: 'Install the background service by hand on this platform.',
+  },
+  REMOTE_FAILED: {
+    code: 'CLI_REMOTE_FAILED',
+    remediation: 'Check the network and the configured endpoint.',
+  },
+  CREDENTIALS_REJECTED: {
+    code: 'CLI_CREDENTIALS_REJECTED',
+    remediation: 'Supply valid credentials for this provider.',
+  },
+  INTERRUPTED: {
+    code: 'CLI_INTERRUPTED',
+    remediation: 'The command was stopped with Ctrl-C. Run it again.',
+  },
+  UNEXPECTED: {
+    code: 'CLI_UNEXPECTED',
+    remediation: 'Report this with the command you ran; nothing changed.',
+  },
+} as const;
+export type CliFailureEntry =
+  (typeof CLI_FAILURE_CODES)[keyof typeof CLI_FAILURE_CODES];
+export type CliFailureCode = CliFailureEntry['code'];
+
 export const SELLER_NAME = {
   indexTimeoutMs: 15_000,
   showDelaySeconds: 10,
@@ -329,7 +407,7 @@ export const SELLER_NAME = {
   aheadNoteSeconds: 3,
   secondsShownUpTo: 120,
   minutesShownUpTo: 120,
-  secondsPerMinute: 60,
+  secondsPerMinute: SECONDS_PER_MINUTE,
   msPerSecond: 1000,
   garbled: /[?\ufffd]/,
   quoteMarks: /[\u2018\u201b\u2032`\u00b4]/,

@@ -80,5 +80,6 @@ export const PRIVATE_FILE_CODES = {
 // A process lock file holds only its owner record; the guard beside it serializes takeovers.
 export const PROCESS_LOCK = {
   maxBytes: 1024,
+  maxPid: 2_147_483_647,
   guardSuffix: '.takeover',
 } as const;

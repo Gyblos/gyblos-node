@@ -37,8 +37,8 @@ import {
   sessionReceiptPayment,
 } from './batch-receipts';
 import { verifyDecline } from './buyer-declined-request';
-import { bounded } from './buyer-operation';
 import { PaidUndeliveredError } from './buyer-paid-error';
+import { bounded } from './operation';
 import { sessionApproval } from './session-accounting';
 
 function priced(

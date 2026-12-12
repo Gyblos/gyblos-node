@@ -216,6 +216,12 @@ export function readPrivateFile(
   });
 }
 
+export const PRIVATE_TEMPORARY_SUFFIX = /\.[\da-f-]{36}\.tmp$/;
+
+export function privateTemporaryPath(path: string): string {
+  return `${path}.${randomUUID()}.tmp`;
+}
+
 // Exclusive publication links the fully synced stage without replacing an existing destination.
 export function writePrivateFile(
   path: string,
@@ -229,7 +235,7 @@ export function writePrivateFile(
       dirname(path),
       constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
     );
-    const temporary = `${path}.${randomUUID()}.tmp`;
+    const temporary = privateTemporaryPath(path);
     try {
       owned(await parent.stat(), FILE_MODES.privateDirectory);
       const file = await open(temporary, NEW_FILE, FILE_MODES.privateFile);
@@ -290,12 +296,13 @@ export function writePrivateFileOnce(
 export interface ProcessLock {
   // Fails if the lock file at the path is no longer the one this process holds.
   verify(): Promise<void>;
-  release(): Promise<void>;
+  release(options?: { preserve?: boolean }): Promise<void>;
 }
 
-interface LockOwner {
+export interface ProcessLockOwner {
   pid: number;
   host: string;
+  tag?: string;
 }
 
 // Lock paths this process holds or is acquiring, so it never acquires one twice.
@@ -328,31 +335,60 @@ async function ownFile(inspected: Stats) {
   }
 }
 
-async function stale(owner: LockOwner, inspected: Stats) {
+async function stale(owner: ProcessLockOwner, inspected: Stats) {
   if (owner.host !== hostname()) return false;
   if (owner.pid === process.pid) return !(await ownFile(inspected));
   return !alive(owner.pid);
 }
-async function ownerAt(path: string): Promise<LockOwner | undefined> {
+async function ownerAt(path: string): Promise<ProcessLockOwner | undefined> {
   const text = await readPrivateFile(path, PROCESS_LOCK.maxBytes);
   if (text === undefined) return undefined;
   const owner: unknown = JSON.parse(text);
   if (
-    owner &&
-    typeof owner === 'object' &&
-    'pid' in owner &&
-    'host' in owner &&
-    Number.isSafeInteger(owner.pid) &&
-    typeof owner.host === 'string'
+    !owner ||
+    typeof owner !== 'object' ||
+    !('pid' in owner) ||
+    !('host' in owner) ||
+    !Number.isSafeInteger(owner.pid) ||
+    Number(owner.pid) <= 0 ||
+    Number(owner.pid) > PROCESS_LOCK.maxPid ||
+    typeof owner.host !== 'string'
   )
-    return { pid: Number(owner.pid), host: owner.host };
-  return fail();
+    return fail();
+  const tag = 'tag' in owner ? owner.tag : undefined;
+  if (tag !== undefined && typeof tag !== 'string') return fail();
+  const pid = Number(owner.pid);
+  return tag === undefined
+    ? { pid, host: owner.host }
+    : { pid, host: owner.host, tag };
+}
+
+export function processLockLiveOwner(path: string) {
+  return guarded(async () => {
+    const inspected = await lstat(path).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      },
+    );
+    if (!inspected) return undefined;
+    const owner = await ownerAt(path);
+    if (!owner || owner.host !== hostname()) return undefined;
+    return (await stale(owner, inspected)) ? undefined : owner;
+  });
+}
+
+export async function processLockHeld(path: string) {
+  return Boolean(await processLockLiveOwner(path));
 }
 
 // Replaces a dead owner's lock. Takeovers are serialized by an exclusive guard file, and the file
 // moved aside must be the one judged dead, so a fresh lock is never removed; anything else, and a
 // guard left by a crash mid-takeover, is refused until removed by hand.
-async function takeOver(path: string): Promise<Created | undefined> {
+async function takeOver(
+  path: string,
+  tag?: string,
+): Promise<Created | undefined> {
   const guard = await open(
     `${path}${PROCESS_LOCK.guardSuffix}`,
     NEW_FILE,
@@ -371,7 +407,7 @@ async function takeOver(path: string): Promise<Created | undefined> {
       fail();
     }
     await unlink(aside);
-    return await create(path);
+    return await create(path, tag);
   } finally {
     await guard.close().catch(() => {});
     await unlink(`${path}${PROCESS_LOCK.guardSuffix}`);
@@ -385,7 +421,10 @@ interface Created {
 
 // The file is recorded as this process's own before its owner record is written, so no takeover
 // in this process can judge it stale.
-async function create(path: string): Promise<Created | undefined> {
+async function create(
+  path: string,
+  tag?: string,
+): Promise<Created | undefined> {
   let file: FileHandle;
   try {
     file = await open(path, NEW_FILE, FILE_MODES.privateFile);
@@ -397,9 +436,11 @@ async function create(path: string): Promise<Created | undefined> {
   try {
     id = identity(await file.stat());
     OWN_FILES.set(id, file);
-    await file.writeFile(
-      JSON.stringify({ pid: process.pid, host: hostname() }),
-    );
+    const owner =
+      tag === undefined
+        ? { pid: process.pid, host: hostname() }
+        : { pid: process.pid, host: hostname(), tag };
+    await file.writeFile(JSON.stringify(owner));
     await file.sync();
     return { file, id };
   } catch (error) {
@@ -412,7 +453,7 @@ async function create(path: string): Promise<Created | undefined> {
 
 export function acquireProcessLock(
   path: string,
-  options: { allowTakeover?: boolean } = {},
+  options: { allowTakeover?: boolean; tag?: string } = {},
 ): Promise<ProcessLock> {
   let key: string;
   try {
@@ -426,8 +467,10 @@ export function acquireProcessLock(
   HELD.add(key);
   return guarded(async () => {
     const created =
-      (await create(path)) ??
-      (options.allowTakeover === false ? undefined : await takeOver(path));
+      (await create(path, options.tag)) ??
+      (options.allowTakeover === false
+        ? undefined
+        : await takeOver(path, options.tag));
     if (!created) return fail();
     const { file, id } = created;
     const verify = () =>
@@ -444,13 +487,13 @@ export function acquireProcessLock(
     let released = false;
     return {
       verify,
-      release: () =>
+      release: (options: { preserve?: boolean } = {}) =>
         guarded(async () => {
           if (released) return;
           released = true;
           try {
             await sameFile(file, path, PROCESS_LOCK.maxBytes);
-            await unlink(path);
+            if (!options.preserve) await unlink(path);
           } finally {
             HELD.delete(key);
             OWN_FILES.delete(id);
@@ -462,4 +505,16 @@ export function acquireProcessLock(
     HELD.delete(key);
     throw error;
   });
+}
+
+export async function tryAcquireProcessLock(
+  path: string,
+  options: { allowTakeover?: boolean; tag?: string } = {},
+) {
+  try {
+    return await acquireProcessLock(path, options);
+  } catch (error) {
+    if (await processLockHeld(path).catch(() => false)) return undefined;
+    throw error;
+  }
 }

@@ -79,7 +79,6 @@ void test('desktop HTTP streaming shows a partial, stops the original execution 
   const model = {
     id: 'synthetic',
     name: 'Synthetic',
-    image: { src: 'synthetic.svg' },
     free: true,
   };
   const contents = {};

@@ -2,6 +2,12 @@
 // the strict UTF-8 and JSON steps other bodies share. It must not verify records (protocol does) or echo
 // input; every publish failure is INVALID_RECORD.
 import {
+  checkJsonDepth,
+  decodeUtf8 as decodeStrictUtf8,
+  parseJson as parseStrictJson,
+} from '@gyblos/worker/json';
+
+import {
   DISCOVERY_INDEX_LIMITS,
   INDEX_ERRORS,
   type IndexErrorCode,
@@ -15,51 +21,23 @@ export interface PublishBody {
   json: string;
 }
 
-const CONTENT_TYPE = /^application\/json(?:\s*;\s*charset=utf-8)?$/i;
 // The body is exactly one `record` member; whitespace around it is not stored.
 const BODY_SHAPE =
   /^[ \t\n\r]*\{[ \t\n\r]*"record"[ \t\n\r]*:([^]*)\}[ \t\n\r]*$/;
 const TRAILING_SPACE = /[ \t\n\r]+$/;
 
-export function isJsonContentType(value: string | undefined) {
-  return CONTENT_TYPE.test(value ?? '');
-}
-
 export function decodeUtf8(
   bytes: ArrayBuffer,
   code: IndexErrorCode = INDEX_ERRORS.INVALID_RECORD,
 ): string {
-  try {
-    // ignoreBOM keeps a BOM in the text, so JSON parsing rejects it.
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-      bytes,
-    );
-  } catch {
-    return indexFail(code);
-  }
+  return decodeStrictUtf8(bytes, () => indexFail(code));
 }
 
 export function parseJson(
   text: string,
   code: IndexErrorCode = INDEX_ERRORS.INVALID_RECORD,
 ): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return indexFail(code);
-  }
-}
-
-// Iterative, so hostile nesting cannot overflow the stack before it is rejected.
-function checkDepth(value: unknown) {
-  const pending = [{ value, depth: 0 }];
-  while (pending.length) {
-    const item = pending.pop()!;
-    if (item.depth > DISCOVERY_INDEX_LIMITS.maxJsonDepth) indexFail();
-    if (item.value && typeof item.value === 'object')
-      for (const child of Object.values(item.value))
-        pending.push({ value: child, depth: item.depth + 1 });
-  }
+  return parseStrictJson(text, () => indexFail(code));
 }
 
 // JSON.stringify's compact form in the value's own member order: no whitespace and minimal
@@ -84,7 +62,7 @@ export function compactJson(value: unknown): string {
 export function readPublishBody(bytes: ArrayBuffer): PublishBody {
   const text = decodeUtf8(bytes);
   const body = parseJson(text);
-  checkDepth(body);
+  checkJsonDepth(body, DISCOVERY_INDEX_LIMITS.maxJsonDepth, () => indexFail());
   if (
     !body ||
     typeof body !== 'object' ||

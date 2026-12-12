@@ -1,9 +1,9 @@
 import { DEVNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
-import { readAnnouncements } from '@gyblos/desktop/network-catalog-reader';
-import { createCatalogSession } from '@gyblos/desktop/network-catalog-session';
 import type { X402Budget } from '@gyblos/desktop/x402-budget';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { buyerEnvironment } from '@gyblos/desktop/x402-managed';
+import { readAnnouncements } from '@gyblos/node/catalog-reader';
+import { createCatalogSession } from '@gyblos/node/catalog-session';
 import { buyerUsdcBalance } from '@gyblos/payments-upto/buyer-funding';
 
 type Announcements = Parameters<typeof readAnnouncements>;

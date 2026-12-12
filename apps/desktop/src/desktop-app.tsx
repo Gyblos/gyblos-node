@@ -46,9 +46,10 @@ import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
 import { FormField, FormInput } from './ui/Form';
 import { Modal } from './ui/Modal';
+import { chatModelFamily } from './ui/model-mark';
 import { usdPerMtok } from './ui/model-price';
 import type { CatalogModel as Model, View } from './ui/model-types';
-import { ModelImage } from './ui/ModelImage';
+import { ModelMark } from './ui/ModelMark';
 import { Models } from './ui/Models';
 import {
   animateChange,
@@ -77,6 +78,7 @@ import {
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
+import { ReportBugButton } from './ui/ReportBug';
 import { Settings } from './ui/Settings';
 import { StatusBalance } from './ui/StatusBalance';
 import { SystemStatus } from './ui/SystemStatus';
@@ -368,7 +370,6 @@ export function DesktopApp() {
       id: 'auto/' + name,
       automatic: true,
       name,
-      image: listing.image,
       family: 'Auto',
       context: listing.context,
       category: listing.category,
@@ -586,6 +587,7 @@ export function DesktopApp() {
             open={updateOpen}
             setOpen={setUpdateOpen}
           />
+          <ReportBugButton />
           <span className="preview-version">Gyblos {version}</span>
         </span>
       </footer>
@@ -674,7 +676,10 @@ export function DesktopApp() {
           paidModel && (
             <Modal title="Use a paid model?" close={() => setPaidModel(null)}>
               <div className="paid-model-summary">
-                <ModelImage name={paidModel.name} artwork={paidModel.image} />
+                <ModelMark
+                  family={chatModelFamily(paidModel)}
+                  name={paidModel.name}
+                />
                 <strong>{paidModel.name}</strong>
               </div>
               <div className="paid-terms">

@@ -83,12 +83,16 @@ void test('each platform restarts its service in place: launchd bootout then boo
 });
 
 void test('Windows waits for the stopped task to end before running it again, within a bound', async () => {
-  const states = [true, true, false];
+  const states = [
+    SERVICE.taskStates.running,
+    SERVICE.taskStates.queued,
+    SERVICE.taskStates.ready,
+  ];
   const asked: string[] = [];
   const system = {
-    windowsTaskRunning: async (task: string) => {
+    windowsTaskState: async (task: string) => {
       asked.push(task);
-      return states.shift() ?? false;
+      return states.shift() ?? SERVICE.taskStates.ready;
     },
   };
   await waitForTaskStop(system, 'Gyblos\\Seller-abc', {
@@ -98,7 +102,7 @@ void test('Windows waits for the stopped task to end before running it again, wi
   assert.equal(asked.length, 3);
   await assert.rejects(
     waitForTaskStop(
-      { windowsTaskRunning: async () => true },
+      { windowsTaskState: async () => SERVICE.taskStates.running },
       'Gyblos\\Seller-abc',
       { waitMs: 5, pollMs: 1 },
     ),
@@ -133,7 +137,12 @@ void test('macOS waits for launchd to unload within its stop window, longer than
   const windows = fakeClock();
   await assert.rejects(
     waitForTaskStop(
-      { windowsTaskRunning: async () => windows.now() < unloadAtMs },
+      {
+        windowsTaskState: async () =>
+          windows.now() < unloadAtMs
+            ? SERVICE.taskStates.running
+            : SERVICE.taskStates.ready,
+      },
       'Gyblos\\Seller-abc',
       undefined,
       windows,

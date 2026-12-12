@@ -152,3 +152,35 @@ void test('a late idle reply restores the listener after actual exit when the ed
   assert.equal(restores, 1);
   await buyer.close();
 });
+void test('a listener hears only the running buyer and stops after it unsubscribes', async () => {
+  const worker = new Worker();
+  const buyer = new ManagedBuyer(
+    () => worker,
+    () => {},
+  );
+  assert.equal(
+    buyer.listen(() => {}),
+    null,
+  );
+  const opening = buyer.start('/tmp/synthetic-buyer-home');
+  worker.emit('spawn');
+  worker.emit('message', {
+    kind: BUYER_SIDECAR.READY,
+    url: 'http://127.0.0.1:8090/v1/chat/completions',
+    token: 'synthetic-private-bearer',
+  });
+  await opening;
+  const heard: unknown[] = [];
+  const stop = buyer.listen((message) => heard.push(message));
+  worker.emit('message', { kind: BUYER_SIDECAR.CHANNEL_CLOSED, id: 'r1' });
+  stop?.();
+  worker.emit('message', { kind: BUYER_SIDECAR.CHANNEL_CLOSED, id: 'r2' });
+  assert.deepEqual(heard, [{ kind: BUYER_SIDECAR.CHANNEL_CLOSED, id: 'r1' }]);
+  const closing = buyer.close();
+  worker.emit('exit', 0);
+  await closing;
+  assert.equal(
+    buyer.listen(() => {}),
+    null,
+  );
+});

@@ -20,6 +20,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
+import { HOME_ENVIRONMENT, homeLayout } from '@gyblos/config/home';
 import { SERVICE_KINDS } from '@gyblos/node-app/constants';
 import { DEFAULT_MEMORY_MAX, servicePlan } from '@gyblos/node-app/service';
 import {
@@ -95,39 +96,58 @@ void test(
         await run(schtasks, ['/Delete', '/TN', name, '/F']);
       }
 
-      // `gyblos seller service install` writes the task's script and the pipe's secret before starting it.
       for (const extra of plan.extra ?? []) {
         await mkdir(dirname(extra.path), { recursive: true });
         await writeFile(extra.path, extra.contents);
       }
-      await servicePipe(home, true);
       // The task's action, exactly as Task Scheduler would start it.
       const command = /<Command>(.*)<\/Command>/.exec(plan.contents)![1]!;
       const args = /<Arguments>(.*)<\/Arguments>/
         .exec(plan.contents)![1]!
         .replaceAll('&amp;', '&');
-      const supervisor = spawn(
-        command.replace('%SystemRoot%', SYSTEM_ROOT),
-        [args],
-        {
-          cwd: home,
-          env: { ...process.env, USERPROFILE: account },
-          stdio: 'ignore',
-          windowsVerbatimArguments: true,
-        },
-      );
-      const exited = once(supervisor, 'exit');
-      let running = false;
-      for (let attempt = 0; attempt < 120 && !running; attempt++) {
-        running = await windowsServiceRunning(home);
-        if (!running) await delay(250);
-      }
-      assert.ok(
-        running,
-        `the supervisor never answered on its pipe: ${await readFile(join(home, 'service.log'), 'utf8').catch(() => 'no service.log')}`,
-      );
-      assert.equal(await stopWindowsService(home), true);
-      await exited;
+      const serviceLog = () =>
+        readFile(join(home, 'service.log'), 'utf8').catch(
+          () => 'no service.log',
+        );
+      const pipePublication = async () => {
+        const file = homeLayout({ [HOME_ENVIRONMENT.product]: home }).files
+          .servicePipe;
+        try {
+          return `service-pipe present, ${(await readFile(file, 'utf8')).length} bytes`;
+        } catch (error) {
+          return `service-pipe unreadable: ${(error as NodeJS.ErrnoException).message}`;
+        }
+      };
+      const start = async () => {
+        const supervisor = spawn(
+          command.replace('%SystemRoot%', SYSTEM_ROOT),
+          [args],
+          {
+            cwd: home,
+            env: { ...process.env, USERPROFILE: account },
+            stdio: 'ignore',
+            windowsVerbatimArguments: true,
+          },
+        );
+        const exited = once(supervisor, 'exit');
+        for (let attempt = 0; attempt < 120; attempt++) {
+          const pipe = await servicePipe(home);
+          if (pipe) return { exited, pipe };
+          await delay(250);
+        }
+        assert.fail(
+          `the supervisor never published its pipe: ${await pipePublication()}\n${await serviceLog()}`,
+        );
+      };
+      const first = await start();
+      assert.equal(await stopWindowsService(home), true, await serviceLog());
+      await first.exited;
+      assert.equal(await windowsServiceRunning(home), false);
+
+      const second = await start();
+      assert.notEqual(second.pipe, first.pipe);
+      assert.equal(await stopWindowsService(home), true, await serviceLog());
+      await second.exited;
       assert.equal(await windowsServiceRunning(home), false);
       const log = await readFile(join(home, 'service.log'), 'utf8');
       for (const text of [

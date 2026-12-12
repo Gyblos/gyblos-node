@@ -57,6 +57,7 @@ pushes, force pushes and branch deletion are blocked.
 | Desktop packages (`desktop-packages.yml`)         | Manual, PRs that change desktop packaging, release tags | no       |
 | Desktop platforms (`desktop-platforms.yml`)       | Manual                                                  | no       |
 | Release seller image (`release-seller-image.yml`) | Release tags                                            | no       |
+| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push   | no       |
 
 The required check contexts are `CI / check`, `Security / Secrets`,
 `Security / Dependencies` and `Static analysis / Semgrep CE`. `CI / check`
@@ -77,6 +78,9 @@ Windows jobs) succeeded or was skipped.
   includes development dependencies and blocks high and critical advisories; an
   unavailable advisory service fails the check. Triage applicability before
   changing dependencies, and never hide a result with a forced bulk upgrade.
+- **PR body** checks that a pull request description links the issue it resolves
+  (`Closes #N` or `Part of #N`) or states that no issue exists. It is advisory
+  until the founder promotes it to a required check context.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.

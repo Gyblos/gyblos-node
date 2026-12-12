@@ -19,7 +19,7 @@ explorador muestra una versión corta.
 
 Las horas, como las de actualización, las de las transacciones y los períodos de las ofertas, se muestran en la zona horaria de tu navegador. Cada hora suelta lleva su diferencia respecto a UTC; las horas de tablas y gráficos usan la zona que indica el pie de página (y, en pantallas anchas, junto al selector). El selector **Local** y **UTC** del encabezado cambia esto en todas las páginas, incluido dónde empieza cada día en los gráficos y las tablas, y el explorador recuerda tu elección en una cookie (consulta [datos y privacidad](/es/reference/data-and-privacy#zona-horaria-del-explorador)).
 
-El selector **Network** del encabezado elige qué red de Solana muestran todas las páginas, devnet o mainnet. Cada red tiene sus propios vendedores, modelos, uso y pagos, leídos de su propio índice de descubrimiento y su propio recolector de métricas, y los enlaces a Solana Explorer se abren en esa red. Cambiar la red en la página de una transacción, un vendedor o un modelo abre esa lista en la nueva red, con el rango de la página, porque el registro puede existir solo en la otra. En cualquier otra página, la página se mantiene pero vuelve a la primera página de sus transacciones y tablas. Mainnet aparece como _soon_ hasta que se abre en el explorador; desde entonces el explorador se abre en mainnet y recuerda en una cookie si eliges devnet (consulta [datos y privacidad](/es/reference/data-and-privacy#red-del-explorador)).
+El selector **Network** del encabezado elige qué red de Solana muestran todas las páginas, devnet o mainnet. Cada red tiene sus propios vendedores, modelos, uso y pagos, leídos de su propio índice de descubrimiento y su propio recolector de métricas, y los enlaces a Solana Explorer se abren en esa red. Cambiar la red en la página de una transacción, un vendedor o un modelo abre esa lista en la nueva red, con el rango de la página, porque el registro puede existir solo en la otra. En cualquier otra página, la página se mantiene pero vuelve a la primera página de sus transacciones y tablas. Mainnet aparece como _soon_ hasta que se abre en el explorador; desde entonces el explorador se abre en mainnet y recuerda en una cookie si eliges devnet (consulta [datos y privacidad](/es/reference/data-and-privacy#red-del-explorador)). Un enlace puede indicar la red con `?network=devnet` o `?network=mainnet`: se abre en esa red y el explorador la recuerda como tu elección. Cualquier otro valor se ignora.
 
 Todos los períodos terminan ahora. **24h** abarca las últimas 24 horas, **7d** y **30d** los últimos 7 y 30 días, y **All** todo el historial publicado. Los gráficos y las tablas dividen el período en tu zona: por hora en **24h**, por día en **7d** y **30d**, y por semana en **All** (por mes cuando el historial supera las 100 semanas, y por año pasados los 100 meses). El primer día de **7d** y **30d** suele ser parcial e indica desde qué hora; la última barra es la hora, el día o la semana en curso, marcada "so far". Durante el primer minuto de cada hora, el período termina en la hora en punto, así que todavía no hay barra "so far". Los períodos siguen horas completas: en una zona cuya diferencia con UTC no es de horas enteras, como UTC+5:30 o UTC+5:45, cada día empieza en la hora UTC completa que contiene la medianoche local. Un cero observado y un período sin observaciones tienen marcas distintas. Los pagos y las liquidaciones muestran el importe registrado cuando está disponible. Un período vacío muestra cero solo si el índice de la cadena ya lo leyó completo.
 
@@ -98,3 +98,15 @@ La página de un vendedor lista los canales cuyo destinatario de pago es la dire
 el vendedor. El vendedor elige esa dirección, así que no está verificada. Si otro vendedor listado declara
 la misma dirección, el explorador lo avisa, y los canales pueden ser de cualquiera de los dos. Los montos se
 leen como en [Transacciones de canales](#transacciones-de-canales).
+
+## Canales de un comprador [#canales-del-comprador]
+
+La página de una dirección lista, en **Payment channels**, los canales de Gyblos que esa dirección abrió
+como comprador, del más reciente al más antiguo, 10 por página. **Deposit** es el USDC que depositó,
+**Spent** lo que el vendedor liquidó de él y **Refund** el depósito no gastado, que vuelve al comprador
+cuando se paga el canal cerrado. **State** es Open, Closing (el comprador pidió cerrarlo) o Closed. **Transaction** abre la
+transacción de cierre en Solana Explorer: **Settle** cuando el vendedor liquidó y cerró el canal,
+**Withdraw** cuando el comprador lo retiró. El vendedor aparece como vendedor listado cuando el
+destinatario del pago del canal es la dirección de dueño de exactamente un vendedor listado, y enlaza a la
+página de ese vendedor. La lista se lee del recolector de métricas y está tan completa como su índice de
+la cadena.

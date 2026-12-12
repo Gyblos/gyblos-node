@@ -30,7 +30,7 @@ If a later page fails, the desktop app can write a local diagnostic code without
 These limits apply to chat and to every API key on this buyer, so your coding tools follow them too. The maximum
 per response is the buyer's limit for every paid answer, not only Auto's, and it stays when you turn paid offers
 off. Auto asks verified sellers for signed offers. The remaining budget of each API key still applies, and a key
-with a limit of `0` can only use free offers. By default the buyer continues with the same seller up to 5 USDC held in open channels; a closed channel whose refund is back stops counting. To change that limit or what happens when a channel runs out, let the app-managed buyer finish its current requests and open **Settings → Payment channels**. If a paid Chat budget is active, choose **Billing → Limits → Manage chat budget → Finish session** first. Under **When a channel runs out**, keep **Continue with the same seller** and set its **Continue limit**, or choose **Ask me** or **Stop: only use my current channel** (see [Payment channel settings](/en/buyers/payment-channel-settings)). Your tools can't confirm a replacement under **Ask me**, so they stop instead of opening one; they can still use the funded channel’s available balance. With continuation on, OpenCode and API clients can keep using the same seller when a channel has too little escrow for the next response. The buyer verifies settlement and opens one replacement within the per-deposit cap, the continue limit and the key’s limit. Token prices may change within your approved input and output ceilings. If the budget runs out or a payment needs review, the tool receives an error. An owner-authorized Auto seller switch opens a channel with the new seller within your wallet balance, the continue limit and the most channels open at once; the previous channel stays available. To return Auto to free offers only, turn off **Use paid models**
+with a limit of `0` can only use free offers. By default the buyer continues with the same seller up to 5 USDC held in open channels; a closed channel whose refund is back stops counting. To change that limit or what happens when a channel runs out, let the app-managed buyer finish its current requests and open **Settings → Payment channels**. If a paid Chat budget is active, choose **Billing → Limits → Manage chat budget → Finish session** first. Under **When a channel runs out**, keep **Continue with the same seller** and set its **Continue limit**, or choose **Ask me** or **Stop: only use my open channels** (see [Payment channel settings](/en/buyers/payment-channel-settings)). Your tools can't confirm a replacement under **Ask me**, so they stop instead of opening one; they can still use the funded channel’s available balance. With continuation on, OpenCode and API clients can keep using the same seller when a channel has too little escrow for the next response. The buyer verifies settlement and opens one replacement within the per-deposit cap, the continue limit and the key’s limit. Token prices may change within your approved input and output ceilings. If the budget runs out or a payment needs review, the tool receives an error. An owner-authorized Auto seller switch opens a channel with the new seller within your wallet balance, the continue limit and the most channels open at once; the previous channel stays available. To return Auto to free offers only, turn off **Use paid models**
 and choose **Save**.
 
 ## Prerequisites [#before-you-start]
@@ -60,8 +60,9 @@ and choose **Save**.
    30 seconds and kept out of Windows Clipboard History and Cloud Clipboard.
 
 The app never shows the full key again. The full key can be copied only while its create dialog is open and within 10 minutes after creation. A key appears as a masked preview, `gyb_••••abcd`, with its last
-four characters. Keys created by an earlier version show `gyb_••••` and keep working. After a restart, a tool
-that already has the key keeps working, but the app can't copy the key again. The key never appears in a
+four characters. Keys created by an earlier version show `gyb_••••` and keep working. After a restart, the
+app can't copy the key again, but you can still connect it: the app saves each new key in a private key
+file as soon as you create it, unless the save fails (see **Connect again** below). The key never appears in a
 tool's settings file or in chat history. **Revoke key**, in the dialog that a key's gear button (**Manage**) opens, stops new requests
 with that key and deletes its key files; what it already spent stays recorded.
 
@@ -77,7 +78,8 @@ The app connects OpenCode, Codex CLI, pi and Claude Code for you, with every mod
 2. Under **Choose an API key**, pick the key the tool will use.
 3. Choose **Connect OpenCode**, **Connect Codex**, **Connect Pi** or **Connect Claude Code**.
 
-The app saves the key in a private key file in its data folder, `agent-keys/<tool>-<key ID>.key`. Only your
+The app saves the key in a private key file in its data folder as soon as you create it, `agent-keys/<key ID>.key`.
+Connecting a tool adds a copy for that tool, `agent-keys/<tool>-<key ID>.key`. Only your
 user account can read it: on macOS and Linux the file has mode `0600`, and on Windows only your account,
 SYSTEM and Administrators can open it. The tool's settings point to that file and never contain the key:
 
@@ -104,9 +106,14 @@ The app then shows the settings file, the key file and the next step:
 Connecting a tool with another key replaces that tool's key file, and revoking a key deletes its key files,
 so a revoked key doesn't stay in your tools. If a tool reports "This API key was not issued by this Gyblos
 buyer or is for the other network", it is using a key from an earlier install or from the other network: in
-the app, choose **Connect again**. After a restart, **Connect again** works for a key the app already saved
-for a tool. A key that was never connected and was created in an earlier session can't be connected;
-create a new key.
+the app, choose **Connect again**. After a restart, **Connect again** works for any key you created with
+this version whose key file was saved. A key created by an earlier version connects only while the key file
+for a tool you connected it to still exists; connecting another key to that tool replaces that file, so then
+create a new key. If the app can't save the key file when you create a key, it
+shows a notice until the file is saved, kept only while the app stays open with that buyer selected. Keep the app open and connect that key to a tool: connecting saves its key file again,
+and the connection also keeps the key working after a restart. If you restart, switch networks, or switch to a buyer that uses another USDC token before that, the notice
+clears and the app discards the unsaved key. Unless a tool still holds its key file for it, Gyblos cannot connect
+it, so create a new key. Any other switch of buyer only hides the notice.
 
 OpenCode's automatic conversation titles are disabled in the generated configuration; otherwise every new
 session would make an extra charged request. Claude Code's settings use the smallest served context size so

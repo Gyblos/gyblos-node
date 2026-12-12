@@ -12,8 +12,8 @@ import {
   DEVNET_GYBLOS_TREASURY,
   PROTOCOL_FEE,
 } from '@gyblos/config';
+import type { SellerPayments } from '@gyblos/node/chain-payments';
 import { roleSigner, type RoleConfig } from '@gyblos/node/roles';
-import type { SellerPayments } from '@gyblos/node/seller-chain';
 import type {
   BuyerSessionBackend,
   SellerSessionBackend,

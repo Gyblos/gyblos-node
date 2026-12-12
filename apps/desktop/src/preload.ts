@@ -1,7 +1,14 @@
 // Exposes fixed probe, public wallet status/copy and bounded setup/backup interactions; no signing or raw IPC.
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { NETWORK_CATALOG, parseNetworkCatalog } from './catalog/model';
+import { parseNetworkCatalog } from '@gyblos/node/catalog-model';
+
+import { NETWORK_CATALOG_IPC } from './catalog/constants';
+import {
+  DESKTOP_CHANNELS,
+  parseDesktopChannelClose,
+  parseDesktopChannels,
+} from './channels-model';
 import {
   parseChatArchiveLoad,
   parseChatArchiveStatus,
@@ -17,6 +24,7 @@ import {
 } from './constants';
 import { FUNDING, parseBuyerFunding } from './funding/model';
 import { parseInstallPrompt } from './install-location';
+import { DESKTOP_LINKS } from './links/model';
 import { parseDesktopNetwork } from './network-model';
 import { DESKTOP_NETWORK } from './network/model';
 import { LOCAL_NODE, parseLocalNodeState } from './node-status';
@@ -148,6 +156,25 @@ contextBridge.exposeInMainWorld('desktopRecovery', {
     (await ipcRenderer.invoke(DESKTOP_RECOVERY.OPEN_CHANNEL, channelId)) ===
     true,
 });
+contextBridge.exposeInMainWorld('desktopLinks', {
+  open: async (kind: unknown, value?: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_LINKS.OPEN_CHANNEL, kind, value)) ===
+    true,
+  reportBug: async () =>
+    (await ipcRenderer.invoke(DESKTOP_LINKS.REPORT_BUG_CHANNEL)) === true,
+});
+contextBridge.exposeInMainWorld('desktopChannels', {
+  list: async () =>
+    parseDesktopChannels(
+      await ipcRenderer.invoke(DESKTOP_CHANNELS.LIST_CHANNEL),
+    ),
+  close: async (nodeId: unknown) =>
+    parseDesktopChannelClose(
+      await ipcRenderer.invoke(DESKTOP_CHANNELS.CLOSE_CHANNEL, nodeId),
+    ),
+  retry: async (nodeId: unknown) =>
+    (await ipcRenderer.invoke(DESKTOP_CHANNELS.RETRY_CHANNEL, nodeId)) === true,
+});
 contextBridge.exposeInMainWorld('desktopX402', {
   run: async (request: unknown) =>
     parseX402Result(await ipcRenderer.invoke(DESKTOP_X402.CHANNEL, request)),
@@ -165,15 +192,15 @@ contextBridge.exposeInMainWorld('desktopX402', {
 contextBridge.exposeInMainWorld('desktopCatalog', {
   summary: async () =>
     parseNetworkCatalog(
-      await ipcRenderer.invoke(NETWORK_CATALOG.STATUS_CHANNEL),
+      await ipcRenderer.invoke(NETWORK_CATALOG_IPC.STATUS_CHANNEL),
     ),
   lookupAuto: async (model: unknown) =>
     parseNetworkCatalog(
-      await ipcRenderer.invoke(NETWORK_CATALOG.AUTO_LOOKUP_CHANNEL, model),
+      await ipcRenderer.invoke(NETWORK_CATALOG_IPC.AUTO_LOOKUP_CHANNEL, model),
     ),
   lookup: async (model: unknown) =>
     parseNetworkCatalog(
-      await ipcRenderer.invoke(NETWORK_CATALOG.LOOKUP_CHANNEL, model),
+      await ipcRenderer.invoke(NETWORK_CATALOG_IPC.LOOKUP_CHANNEL, model),
     ),
 });
 

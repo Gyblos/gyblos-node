@@ -4,9 +4,8 @@
 // doctor with exactly the environment the service will have (seller.env, GYBLOS_HOME and GYBLOS_CONFIG), so
 // a unit that cannot start is never enabled. Prints paths and variable names, never a value from the file.
 import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, resolve, sep } from 'node:path';
 
 import {
@@ -18,10 +17,16 @@ import {
 import { homeLayout } from '@gyblos/config/home';
 import { nodeConfigPath } from '@gyblos/node/node-config-file';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
-import { userSid } from '@gyblos/runtime/windows-acl';
 
 import { doctor } from './cli-doctor';
+import { failureEntry } from './cli-failure';
+import { jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
+import {
+  defaultServiceSystem,
+  ephemeralLauncher,
+  type ServiceSystem,
+} from './cli-service-system';
 import {
   EXIT,
   SERVICE,
@@ -41,14 +46,16 @@ import {
 } from './service';
 import { readEnvironmentFile } from './service-environment';
 import {
-  launchAgentLoaded,
+  stopWindowsForRemoval,
+  stopWindowsSupervisor,
   waitForAgentUnload,
   waitForTaskStop,
-  windowsTaskRunning,
 } from './service-restart';
-import { servicePipe, stopWindowsService } from './service-run';
 import { installedTaskHome, taskName } from './service-windows';
 import { requireCurrentService } from './status-system';
+
+export type { ServiceSystem } from './cli-service-system';
+export { defaultServiceSystem } from './cli-service-system';
 
 const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.UNSAFE_PATH]:
@@ -70,6 +77,8 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
     'run `gyblos seller service uninstall` first',
   [SERVICE_ERRORS.RESTART_INCOMPLETE]:
     'the seller stopped but did not end in time to start again; run the command above, or `gyblos seller service restart` again',
+  [SERVICE_ERRORS.UNINSTALL_INCOMPLETE]:
+    'the seller may still run; end it with the command above, then uninstall again',
   [SERVICE_ERRORS.NOT_INSTALLED]:
     'Not installed: no background service to restart; restart `gyblos seller start` yourself, or run `gyblos seller service install`',
   [SERVICE_ERRORS.DOCTOR_NOT_READY]:
@@ -81,39 +90,6 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.OUTDATED]:
     'this service still starts the seller with the removed `gyblos start`, or its definition cannot be read: reinstall it with `gyblos seller service uninstall`, then `gyblos seller service install`',
 };
-
-// Where one-off runners unpack packages (npx, pnpm dlx, bunx), or any temporary directory: a service
-// started from there would lose its program when the cache or temp is cleared.
-function ephemeral(launcher: string) {
-  const parts = launcher.split(sep);
-  return (
-    parts.includes('_npx') ||
-    parts.includes('dlx') ||
-    parts.some((part) => part.startsWith('bunx-')) ||
-    launcher.startsWith(realpathSync(tmpdir()) + sep) ||
-    launcher.startsWith(tmpdir() + sep)
-  );
-}
-
-// Everything that touches the operating system; tests replace it.
-export interface ServiceSystem {
-  platform: NodeJS.Platform;
-  uid: number | undefined;
-  accountHome: string;
-  nodePath: string;
-  repository: string;
-  // Set when running as the packaged release: the service runs this launcher instead of Node and tsx.
-  launcher?: string;
-  run: (argv: readonly string[]) => Promise<number>;
-  // Windows: the account's SID, and a graceful stop of the home's running supervisor (false when none
-  // runs).
-  windowsUser: () => Promise<string>;
-  stopWindowsService: (home: string) => Promise<boolean>;
-  // Windows: whether Task Scheduler still reports the task running.
-  windowsTaskRunning: (task: string) => Promise<boolean>;
-  // macOS: whether launchd still has the agent (gui/<uid>/<label>) loaded.
-  launchAgentLoaded: (target: string) => Promise<boolean>;
-}
 
 export interface ServiceOptions {
   memory?: string;
@@ -127,37 +103,7 @@ interface ServiceOutput {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   doctor?: DoctorProbes;
-}
-
-function runCommand(argv: readonly string[]) {
-  return new Promise<number>((done) => {
-    const [command, ...args] = argv;
-    const child = spawn(command!, args, { stdio: 'inherit' });
-    child.on('error', () => done(EXIT.failure));
-    child.on('close', (code) => done(code ?? EXIT.failure));
-  });
-}
-
-export function defaultServiceSystem(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): ServiceSystem {
-  // Packaged without its launcher's path fails as an unsafe path instead of writing a checkout's unit.
-  const packaged = runMode(environment) === RUN_MODES.PACKAGED;
-  return {
-    platform: process.platform,
-    uid: process.getuid?.(),
-    accountHome: homedir(),
-    nodePath: process.execPath,
-    repository: resolve(import.meta.dirname, '../../..'),
-    ...(packaged
-      ? { launcher: environment[NODE_ENVIRONMENT.launcher] ?? '' }
-      : {}),
-    run: runCommand,
-    windowsUser: () => userSid(),
-    stopWindowsService,
-    windowsTaskRunning,
-    launchAgentLoaded,
-  };
+  json?: boolean;
 }
 
 // Windows has no uid: the task runs as the account's SID.
@@ -189,7 +135,7 @@ async function serviceInput(
   output: ServiceOutput,
 ): Promise<ServiceInput> {
   // npx unpacks into a cache it may clear; a service must run an installed copy.
-  if (system.launcher && ephemeral(system.launcher))
+  if (system.launcher && ephemeralLauncher(system.launcher))
     throw new ServiceError(SERVICE_ERRORS.EPHEMERAL_INSTALL);
   const owner = account(system);
   // From a checkout Windows has no launcher for the task to run.
@@ -226,13 +172,17 @@ async function exists(path: string) {
 
 const UTF16_BOM = Buffer.from('\ufeff', 'utf16le');
 
+const quietOf = (output: ServiceOutput) => ({
+  quiet: output.json === true,
+});
+
 async function runAll(
   commands: readonly string[][],
   system: ServiceSystem,
   output: ServiceOutput,
 ) {
   for (const command of commands)
-    if ((await system.run(command)) !== EXIT.ok) {
+    if ((await system.run(command, quietOf(output))) !== EXIT.ok) {
       output.stderr(`command failed: ${command.join(' ')}\n`);
       throw new ServiceError(SERVICE_ERRORS.COMMAND_FAILED);
     }
@@ -279,7 +229,14 @@ async function install(
     output.stdout('Commands:\n');
     for (const command of plan.enable)
       output.stdout(`  ${command.join(' ')}\n`);
-    return;
+    return {
+      command: SERVICE_COMMANDS.INSTALL,
+      path: plan.path,
+      dryRun: true,
+      contents: plan.contents,
+      files: plan.extra ?? [],
+      commands: plan.enable.map((command) => command.join(' ')),
+    };
   }
   if (await exists(plan.path))
     throw new ServiceError(SERVICE_ERRORS.ALREADY_INSTALLED);
@@ -293,12 +250,15 @@ async function install(
       : plan.contents,
     { flag: 'wx', mode: SERVICE.unitMode },
   );
-  // The supervisor's pipe secret, kept in the private home.
-  if (input.kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await servicePipe(input.home, true);
   await runAll(plan.enable, system, output);
   output.stdout(`Installed and started: ${plan.path}\n`);
   for (const note of plan.notes) output.stdout(`Note: ${note}\n`);
+  return {
+    command: SERVICE_COMMANDS.INSTALL,
+    path: plan.path,
+    installed: true,
+    notes: plan.notes,
+  };
 }
 
 async function uninstall(
@@ -310,21 +270,36 @@ async function uninstall(
   const location = serviceLocation(kind, system.accountHome, uid);
   if (!(await exists(location.path))) {
     output.stdout(`Not installed: ${location.path}\n`);
-    return;
+    return {
+      command: SERVICE_COMMANDS.UNINSTALL,
+      path: location.path,
+      installed: false,
+    };
   }
   if (options.dryRun) {
     output.stdout(`Would stop and remove ${location.path}\n`);
-    return;
+    return {
+      command: SERVICE_COMMANDS.UNINSTALL,
+      path: location.path,
+      installed: true,
+      dryRun: true,
+    };
   }
   // Windows: the supervisor stops the seller gracefully first; removing the task would not.
   if (kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await system.stopWindowsService(await taskHome(system, output));
-  // Stopping may fail when the service is already stopped; removal proceeds either way.
-  for (const command of location.disable) await system.run(command);
+    await stopWindowsForRemoval(system, await taskHome(system, output), output);
+  for (const command of location.disable)
+    await system.run(command, quietOf(output));
   await rm(location.path);
   for (const file of location.files ?? []) await rm(file, { force: true });
   await runAll(location.reload, system, output);
   output.stdout(`Removed: ${location.path}\n`);
+  return {
+    command: SERVICE_COMMANDS.UNINSTALL,
+    path: location.path,
+    installed: true,
+    removed: true,
+  };
 }
 
 // Restarts the installed service from its own definition, so its config path and limits stay; a new
@@ -342,10 +317,15 @@ async function restart(
     output.stdout('Commands:\n');
     for (const command of location.restart)
       output.stdout(`  ${command.join(' ')}\n`);
-    return;
+    return {
+      command: SERVICE_COMMANDS.RESTART,
+      path: location.path,
+      dryRun: true,
+      commands: location.restart.map((command) => command.join(' ')),
+    };
   }
   if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
-    await system.stopWindowsService(await taskHome(system, output));
+    await stopWindowsSupervisor(system, await taskHome(system, output));
     const task = taskName(system.accountHome);
     try {
       await waitForTaskStop(system, task);
@@ -358,7 +338,7 @@ async function restart(
   } else if (kind === SERVICE_KINDS.LAUNCHD) {
     // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
     const [stop, ...start] = location.restart;
-    await system.run(stop!);
+    await system.run(stop!, quietOf(output));
     try {
       await waitForAgentUnload(system, `gui/${uid}/${SERVICE.label}`);
       await runAll(start, system, output);
@@ -369,6 +349,11 @@ async function restart(
     }
   } else await runAll(location.restart, system, output);
   output.stdout(`Restarted: ${location.path}\n`);
+  return {
+    command: SERVICE_COMMANDS.RESTART,
+    path: location.path,
+    restarted: true,
+  };
 }
 
 const COMMANDS = {
@@ -387,14 +372,28 @@ export async function serviceCommand(
   system: ServiceSystem = defaultServiceSystem(),
 ) {
   if (!isServiceCommand(command)) return undefined;
+  const json = output.json === true;
+  const report: ServiceOutput = json
+    ? { ...output, stdout: () => undefined, stderr: () => undefined }
+    : output;
   try {
-    await COMMANDS[command](system, options, output);
+    const data = await COMMANDS[command](system, options, report);
+    if (json) jsonSuccess(output, data);
     return EXIT.ok;
   } catch (error) {
     if (!(error instanceof ServiceError)) throw error;
-    output.stderr(
-      `${error.code}: ${commandsFor(runMode(output.env), HINTS[error.code])}\n`,
-    );
+    const message = `${error.code}: ${commandsFor(runMode(output.env), HINTS[error.code])}`;
+    if (json)
+      return jsonFailure(
+        output,
+        failureEntry(error.code),
+        message,
+        EXIT.failure,
+        {
+          code: error.code,
+        },
+      );
+    output.stderr(`${message}\n`);
     return EXIT.failure;
   }
 }

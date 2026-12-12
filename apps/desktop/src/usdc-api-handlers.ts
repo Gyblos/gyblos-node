@@ -5,32 +5,45 @@ import {
 } from '@gyblos/node/agent-setup';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { parseBuyerApiKeyCommand } from '@gyblos/protocol/buyer-api-keys';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import { readAgentKey, removeAgentKeys } from './agent-key-files';
+import {
+  readAgentKey,
+  removeAgentKeys,
+  storeAgentKey,
+} from './agent-key-files';
 import {
   AgentKeyError,
   connectAgent,
   type AgentSetupFiles,
 } from './agent-setup-host';
 import { apiExample } from './api-example';
+import { usdcApiFailure, type UsdcApiReport } from './usdc-api-diagnostics';
 import {
   emptyUsdcApi,
   USDC_API_ACTION,
   type UsdcApiState,
 } from './usdc-api-model';
 import type { X402Client } from './x402-client';
-import { USDC_AGENT_ERRORS, USDC_API } from './x402/constants';
+import {
+  USDC_AGENT_ERRORS,
+  USDC_API,
+  USDC_API_DIAGNOSTIC_CODES,
+  USDC_API_DIAGNOSTIC_PHASES,
+} from './x402/constants';
 
 type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
   Partial<Pick<X402Client, 'agentEndpoint' | 'reconcileReviewedPool'>>;
 type Sender = { sender: unknown; senderFrame: unknown };
+type KeyRow = { id: string; revoked: boolean };
 class UsdcApiHost {
   private readonly secrets = new Map<string, string>();
   private readonly creating = new Map<
     string,
     { monotonic: number; wall: number }
   >();
+  private readonly unstored = new Set<string>();
   private state = emptyUsdcApi();
   private busy = false;
   private closed = false;
@@ -39,12 +52,14 @@ class UsdcApiHost {
     private readonly client: Client,
     private readonly owner: Owner,
     private readonly copy: (value: string, secret: boolean) => void,
-    private readonly files?: AgentSetupFiles,
+    private readonly files: AgentSetupFiles | undefined,
+    private readonly report: UsdcApiReport,
   ) {}
   close() {
     this.closed = true;
     this.secrets.clear();
     this.creating.clear();
+    this.unstored.clear();
   }
   private current() {
     const policy = this.client.policy();
@@ -86,19 +101,28 @@ class UsdcApiHost {
         monotonic: performance.now() + USDC_API.CREATE_COPY_MS,
         wall: Date.now() + USDC_API.CREATE_COPY_MS,
       });
+      if (this.files) this.unstored.add(result.created.id);
     }
     for (const key of result.snapshot.keys)
       if (key.revoked) {
         this.secrets.delete(key.id);
         this.creating.delete(key.id);
+        this.unstored.delete(key.id);
       }
     const revoked = new Set(
       result.snapshot.keys.filter((key) => key.revoked).map((key) => key.id),
     );
-    if (this.files && revoked.size)
-      await removeAgentKeys(this.files.profile, (file) =>
+    if (this.files && revoked.size) {
+      const complete = await removeAgentKeys(this.files.profile, (file) =>
         revoked.has(file.id),
-      ).catch(() => undefined);
+      ).catch(() => false);
+      if (!complete && command)
+        this.report(
+          USDC_API_DIAGNOSTIC_PHASES.REMOVE,
+          USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED,
+        );
+    }
+    if (command) await this.storeKeys(result.snapshot.keys);
     this.state = {
       snapshot: result.snapshot,
       policyId: this.binding.policyId,
@@ -108,11 +132,40 @@ class UsdcApiHost {
         .filter((key) => !key.revoked && this.copyable(key.id))
         .map((key) => key.id),
       error: null,
+      keyFileUnsaved: this.keyFileUnsaved(result.snapshot.keys),
       ...(this.state.policyId === this.binding.policyId && this.state.setup
         ? { setup: this.state.setup }
         : {}),
     };
     return structuredClone(this.state);
+  }
+  private liveUnstored(keys: readonly KeyRow[]) {
+    return [...this.unstored].filter((id) =>
+      keys.some((key) => key.id === id && !key.revoked),
+    );
+  }
+  private async storeKeys(keys: readonly KeyRow[]) {
+    if (!this.files) return;
+    for (const id of this.liveUnstored(keys)) {
+      const secret = this.secrets.get(id);
+      if (secret === undefined) {
+        this.unstored.delete(id);
+        continue;
+      }
+      const saved = await storeAgentKey(this.files.profile, id, secret).then(
+        () => true,
+        () => false,
+      );
+      if (saved) this.unstored.delete(id);
+      else
+        this.report(
+          USDC_API_DIAGNOSTIC_PHASES.STORE,
+          USDC_API_DIAGNOSTIC_CODES.KEY_FILE_STORE_FAILED,
+        );
+    }
+  }
+  private keyFileUnsaved(keys: readonly KeyRow[]) {
+    return this.liveUnstored(keys).some((id) => this.secrets.has(id));
   }
   private copyable(id: string) {
     const deadline = this.creating.get(id);
@@ -259,17 +312,29 @@ class UsdcApiHost {
       )
     )
       throw new Error('Agent key is unavailable');
+    const keys = this.state.snapshot?.keys ?? [];
+    await this.storeKeys(keys);
+    this.state = { ...this.state, keyFileUnsaved: this.keyFileUnsaved(keys) };
     const secret =
       this.secrets.get(input.id) ??
       (await readAgentKey(this.files.profile, input.id).catch(() => undefined));
-    if (!secret) throw new AgentKeyError('KEY_UNAVAILABLE');
-    const setup = await connectAgent(
+    if (!secret) throw new AgentKeyError('KEY_MISSING');
+    const { preview: setup, previousRemoved } = await connectAgent(
       tool,
       endpoint,
       { id: input.id, secret },
       this.files,
     );
-    this.state = { ...this.state, setup };
+    if (!previousRemoved)
+      this.report(
+        USDC_API_DIAGNOSTIC_PHASES.REMOVE,
+        USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED,
+      );
+    this.state = {
+      ...this.state,
+      setup,
+      keyFileUnsaved: this.keyFileUnsaved(keys),
+    };
     return structuredClone(this.state);
   }
 }
@@ -277,7 +342,13 @@ export function createUsdcApiHandlers(
   client: Client,
   owner: Owner,
   copy: (value: string, secret: boolean) => void,
-  files?: AgentSetupFiles,
+  files?: AgentSetupFiles & { sink?: DiagnosticSink },
 ) {
-  return new UsdcApiHost(client, owner, copy, files);
+  return new UsdcApiHost(
+    client,
+    owner,
+    copy,
+    files,
+    usdcApiFailure(files?.sink),
+  );
 }

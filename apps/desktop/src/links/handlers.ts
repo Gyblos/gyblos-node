@@ -1,0 +1,86 @@
+import type { SolanaNetwork } from '@gyblos/config/network';
+
+import { SELLER_NODE_ID_PATTERN } from '../constants';
+import {
+  DESKTOP_LINK_DIAGNOSTICS,
+  LINK_URLS,
+  type DesktopLinkPhase,
+} from './constants';
+import { DESKTOP_LINK } from './model';
+
+const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,32})?$/;
+
+export function bugReportUrl(version: string) {
+  if (!VERSION.test(version)) return null;
+  const query = new URLSearchParams({
+    template: LINK_URLS.BUG_TEMPLATE,
+    [LINK_URLS.BUG_VERSION_FIELD]: LINK_URLS.BUG_VERSION_PREFIX + version,
+  });
+  return LINK_URLS.BUG_REPORT + '?' + query.toString();
+}
+function explorerUrl(path: string, network: SolanaNetwork | null) {
+  const url = LINK_URLS.EXPLORER + path;
+  if (!network) return url;
+  return (
+    url + '?' + new URLSearchParams({ [LINK_URLS.NETWORK_PARAM]: network })
+  );
+}
+export function desktopLinkUrl(
+  kind: unknown,
+  value: unknown,
+  network: SolanaNetwork | null,
+) {
+  if (kind === DESKTOP_LINK.SELLER)
+    return typeof value === 'string' && SELLER_NODE_ID_PATTERN.test(value)
+      ? explorerUrl(LINK_URLS.SELLERS_PATH + value, network)
+      : null;
+  if (kind === DESKTOP_LINK.ADDRESS)
+    return typeof value === 'string' && ADDRESS.test(value)
+      ? explorerUrl(LINK_URLS.ADDRESSES_PATH + value, network)
+      : null;
+  if (value !== undefined) return null;
+  if (kind === DESKTOP_LINK.CLOSE_DOCS) return LINK_URLS.CLOSE_DOCS;
+  if (kind === DESKTOP_LINK.CHANNELS_DOCS) return LINK_URLS.CHANNELS_DOCS;
+  return null;
+}
+interface Sender {
+  sender: unknown;
+  senderFrame: unknown;
+}
+export function desktopLinkHandlers(ports: {
+  accepts(event: Sender): boolean;
+  version(): string;
+  network(): SolanaNetwork;
+  open(url: string): Promise<void>;
+  failed(phase: DesktopLinkPhase): void;
+}) {
+  const open = async (url: string | null, phase: DesktopLinkPhase) => {
+    if (!url) return false;
+    try {
+      await ports.open(url);
+      return true;
+    } catch {
+      ports.failed(phase);
+      return false;
+    }
+  };
+  return {
+    open(event: Sender, args: readonly unknown[]) {
+      const [kind, value] = args;
+      if (!ports.accepts(event) || args.length < 1 || args.length > 2)
+        return Promise.resolve(false);
+      return open(
+        desktopLinkUrl(kind, value, ports.network()),
+        DESKTOP_LINK_DIAGNOSTICS.phases.OPEN,
+      );
+    },
+    reportBug(event: Sender, args: readonly unknown[]) {
+      if (!ports.accepts(event) || args.length) return Promise.resolve(false);
+      return open(
+        bugReportUrl(ports.version()),
+        DESKTOP_LINK_DIAGNOSTICS.phases.REPORT_BUG,
+      );
+    },
+  };
+}

@@ -3,6 +3,10 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import {
+  recordChannelModel,
+  withChannelUsage,
+} from '@gyblos/node/buyer-channel-usage';
+import {
   UnsentSellerChoiceError,
   type BuyerSessionOptions,
   type createBuyerSessionManager,
@@ -45,7 +49,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
 import { pinnedFallback } from './pinned-policy';
-import { pinnedConfirmation } from './pinned-selection';
+import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
 import {
@@ -319,12 +323,17 @@ export function makeManager(
     verify: trustedQuote(context, state),
     receipt: sessionReceipts(context, state),
   };
-  const manager = createBuyerSessionPool({
-    ...common,
-    inspect: inspectPool,
-    pool: () => chains.pool(role, poolDepositLimit(policy)),
-    withdrawExpired: chains.withdraw(role),
-  });
+  const manager = withChannelUsage(
+    createBuyerSessionPool({
+      ...common,
+      inspect: inspectPool,
+      pool: () => chains.pool(role, poolDepositLimit(policy)),
+      withdrawExpired: chains.withdraw(role),
+    }),
+    (nodeId, model) =>
+      recordChannelModel(batchPoolPathsIn(process.env), nodeId, model),
+    context.diagnostics,
+  );
   state.activeRequest = manager.ownsRequest;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
   const check = createSessionPreflight(
@@ -338,6 +347,7 @@ export function makeManager(
     checkChannel: retiring.check(state, checkChannel),
     inspectChannel: pickerChannel(context, options, state),
     pinned: pinnedConfirmation(context, options, state),
+    retired: retiredConfirmation(context, options, state),
     confirmKeyCharge: keyProof(
       context,
       options,

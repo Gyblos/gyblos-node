@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
-import { BillingBalance } from './BillingBalance';
+import { BillingBalance, ChannelsSummary } from './BillingBalance';
+import { BillingChannels } from './BillingChannels';
 import type { ChatController } from './chat-controller';
 import { Modal } from './Modal';
 import { PaidModels } from './PaidModels';
@@ -11,6 +12,7 @@ import { SpendingHistory } from './SpendingHistory';
 import { SpendingLimits } from './SpendingLimits';
 import { PagePanel } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
+import { useChannels } from './useChannels';
 import type { X402View } from './useX402';
 import { WalletDetails } from './WalletDetails';
 
@@ -25,6 +27,8 @@ type Props = {
   onAddFunds(): void;
   notify(message: string): void;
 };
+const CHANNEL_TABS: readonly Tab[] = ['overview', 'channels'];
+
 export function Payments(props: Props) {
   const [tab, setTab] = useState<Tab>('overview');
   const [walletOpen, setWalletOpen] = useState(false);
@@ -34,6 +38,7 @@ export function Payments(props: Props) {
     tab === 'overview' || walletOpen,
     { followRefresh: true },
   );
+  const channels = useChannels(props.notify, CHANNEL_TABS.includes(tab));
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />
@@ -56,6 +61,7 @@ export function Payments(props: Props) {
             <BillingBalance
               buyer={props.x402}
               observation={observation}
+              channels={channels}
               notify={props.notify}
               onAddFunds={props.onAddFunds}
             />
@@ -64,6 +70,7 @@ export function Payments(props: Props) {
               buyer={props.x402}
               notify={props.notify}
             />
+            <ChannelsSummary channels={channels} onTab={setTab} />
             <section className="ui-section" aria-label="Payment methods">
               <div className="ui-section-title">
                 <h2>Payment methods</h2>
@@ -78,6 +85,9 @@ export function Payments(props: Props) {
             </section>
             <SellerRecovery payer={props.x402?.state.policy?.payer} />
           </>
+        )}
+        {tab === 'channels' && (
+          <BillingChannels {...props} buyer={props.x402} channels={channels} />
         )}
         {tab === 'history' && (
           <SpendingHistory
