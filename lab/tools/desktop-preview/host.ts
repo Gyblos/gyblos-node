@@ -326,6 +326,7 @@ export function createPreviewHost(search: string) {
       model,
       copyable: keys.filter((key) => !key.revoked).map((key) => key.id),
       error: null,
+      keyFileUnsaved: false,
       ...(setup ? { setup } : {}),
     });
   }

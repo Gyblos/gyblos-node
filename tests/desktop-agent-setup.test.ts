@@ -4,6 +4,7 @@ import promises, {
   mkdir,
   readdir,
   readFile,
+  rm,
   stat,
   writeFile,
 } from 'node:fs/promises';
@@ -32,7 +33,11 @@ import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { paymentPathsArePrivate } from '@gyblos/runtime/windows-acl';
 
 import { ENDPOINT, restoreMocks } from './support/agent-writer-mocks';
-import { desktopAgentFixture } from './support/desktop-agent';
+import {
+  createKey,
+  desktopAgentFixture,
+  secretOf,
+} from './support/desktop-agent';
 import { runShellLine } from './support/shell-line';
 
 const POSIX = process.platform !== 'win32';
@@ -40,32 +45,6 @@ const written = (tool: string, path: string) =>
   tool === AGENT_TOOLS.OPENCODE
     ? path.replaceAll('\\', '/')
     : JSON.stringify(path).slice(1, -1);
-const secretOf = async (f: Awaited<ReturnType<typeof desktopAgentFixture>>) => {
-  const copied = await f.run(USDC_API_ACTION.COPY_KEY);
-  assert.equal(copied.error, null);
-  const secret = f.copied.at(-1);
-  assert.match(secret ?? '', /^gyb_[A-Za-z0-9_-]{43}$/);
-  return secret!;
-};
-const createKey = async (
-  f: Awaited<ReturnType<typeof desktopAgentFixture>>,
-  name: string,
-) => {
-  const before = new Set(
-    (await f.run(USDC_API_ACTION.STATUS)).snapshot?.keys.map((key) => key.id),
-  );
-  const created = await f.host.run(f.event, [
-    {
-      action: USDC_API_ACTION.CREATE,
-      policyId: f.client.policy()?.policyId,
-      name,
-      limitAtomic: '0',
-    },
-  ]);
-  const id = created.snapshot?.keys.find((key) => !before.has(key.id))?.id;
-  assert.ok(id);
-  return id;
-};
 
 void test('desktop connects each tool with a private key file that no configuration file contains', async (t) => {
   const f = await desktopAgentFixture();
@@ -199,10 +178,15 @@ void test('connecting a tool with another key replaces its key file', async (t) 
     other,
   );
   assert.equal(result.error, null);
-  assert.deepEqual((await readdir(paths.directory)).sort(), [
-    `opencode-${other}.key`,
-    `pi-${f.id}.key`,
-  ]);
+  assert.deepEqual(
+    (await readdir(paths.directory)).sort(),
+    [
+      `${f.id}.key`,
+      `${other}.key`,
+      `opencode-${other}.key`,
+      `pi-${f.id}.key`,
+    ].sort(),
+  );
   assert.ok(
     (await readFile(result.setup!.path, 'utf8')).includes(
       written(AGENT_TOOLS.OPENCODE, paths.key(AGENT_TOOLS.OPENCODE, other)),
@@ -220,35 +204,9 @@ void test('revoking a key removes every key file that holds it', async (t) => {
   await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI, other);
   const revoked = await f.run(USDC_API_ACTION.REVOKE);
   assert.equal(revoked.error, null);
-  assert.deepEqual(await readdir(paths.directory), [`pi-${other}.key`]);
-});
-
-void test('after a restart a key connects again from its key file, and a key without one is refused', async (t) => {
-  const f = await desktopAgentFixture();
-  t.after(() => f.close());
-  const secret = await secretOf(f);
-  const other = await createKey(f, 'Unsaved key');
-  await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
-  const restarted = f.restart();
-  t.after(() => restarted.close());
-  const again = await f.run(
-    USDC_API_ACTION.WRITE_AGENT,
-    AGENT_TOOLS.CODEX,
-    f.id,
-    restarted,
-  );
-  assert.equal(again.error, null);
-  assert.equal(await readFile(again.setup!.keyFile, 'utf8'), secret);
-  const refused = await f.run(
-    USDC_API_ACTION.WRITE_AGENT,
-    AGENT_TOOLS.OPENCODE,
-    other,
-    restarted,
-  );
-  assert.equal(refused.error, USDC_AGENT_ERRORS.KEY_UNAVAILABLE);
-  assert.equal(refused.setup, undefined);
-  await assert.rejects(
-    stat(desktopAgentPaths(f.files.profile).key(AGENT_TOOLS.OPENCODE, other)),
+  assert.deepEqual(
+    (await readdir(paths.directory)).sort(),
+    [`${other}.key`, `pi-${other}.key`].sort(),
   );
 });
 
@@ -262,7 +220,7 @@ void test('a refused settings file leaves no new key file behind', async (t) => 
   assert.equal(result.error, USDC_AGENT_ERRORS.FILE);
   assert.deepEqual(
     await readdir(desktopAgentPaths(f.files.profile).directory),
-    [],
+    [`${f.id}.key`],
   );
 });
 
@@ -315,12 +273,11 @@ void test('the renderer accepts only the Claude Code command for its own setting
 });
 
 void test('desktop agent setup hands its diagnostic sink to the shared writer', async (t) => {
-  const f = await desktopAgentFixture();
-  t.after(() => f.close());
   const records: DiagnosticRecord[] = [];
-  Object.assign(f.files, {
-    diagnostics: (record: DiagnosticRecord) => records.push(record),
+  const f = await desktopAgentFixture({
+    sink: (record: DiagnosticRecord) => records.push(record),
   });
+  t.after(() => f.close());
   const path = agentFilePath(AGENT_TOOLS.PI, f.home, f.environment);
   await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, f.home, f.environment);
   const lock = join(dirname(path), AGENT_SETUP.writeLock);

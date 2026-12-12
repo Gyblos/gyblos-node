@@ -209,7 +209,12 @@ that seller and it refuses a new channel, the request fails with
 buyer has moved on from a seller that settled early, it doesn't use that seller
 again, also after a restart. If you chose that seller, it gets one replacement
 channel; if it settles early again, requests to it fail with
-`PAYMENT_SESSION_CLOSED` without being sent.
+`PAYMENT_SESSION_CLOSED` without being sent. An automatic choice can end the
+same way: when a seller's previous channel advanced and its replacement has not
+settled a turn yet, the request is refused with `PAYMENT_SESSION_CLOSED` and
+`gyblos_never_sent: true`, nothing charged, and retrying that seller keeps
+failing until its replacement settles. If another seller is available, the
+answer stays the retryable `BUYER_ROUTING_BUSY`.
 
 ## Ask for help safely [#ask-for-help-safely]
 

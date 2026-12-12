@@ -4,6 +4,8 @@
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
 // 130 is the shell's code for a run stopped with Ctrl-C.
+export const CLI_JSON_FLAG = '--json';
+
 export const EXIT = {
   ok: 0,
   failure: 1,
@@ -52,7 +54,7 @@ export const SELLER_PROMO_COMMANDS = {
 export const SELLER_PROMO_LIMITS = {
   MINT_ARGUMENTS: 3,
   BPS_PER_PERCENT: 100,
-  JSON_FLAG: '--json',
+  JSON_FLAG: CLI_JSON_FLAG,
 } as const;
 
 // Owner read/write only for files the service creates (launchd's log, the daemon's state).

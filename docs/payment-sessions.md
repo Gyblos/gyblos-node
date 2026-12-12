@@ -563,6 +563,14 @@ Selection errors:
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
   budget; or, for the free buyer, no free seller is available now.
 
+An automatic (unpinned) selection can also end as `PAYMENT_SESSION_CLOSED`: a
+configured seller's previous channel advanced, its replacement has not settled a
+turn yet, and no other configured seller can serve. The answer carries
+`gyblos_never_sent: true` and nothing was charged for that request. It is not
+retryable for that seller: retrying against it keeps failing until its
+replacement channel settles. When another configured seller is available, the
+same failure stays the retryable `503 NO_SELLER_CANDIDATES` instead.
+
 Free execution loads no payment signer, paid tokenizer or payment RPC and
 creates no journal, deposit or settlement. It still reads payment state: an
 unresolved payment, unsafe state or another process's payment lock blocks free

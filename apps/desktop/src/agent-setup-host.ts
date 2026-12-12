@@ -25,7 +25,7 @@ export interface AgentSetupFiles {
   environment: Readonly<NodeJS.ProcessEnv>;
   profile: string;
   powershell?: string;
-  diagnostics?: DiagnosticSink;
+  sink?: DiagnosticSink;
 }
 export class AgentKeyError extends Error {
   constructor(
@@ -55,7 +55,7 @@ export async function connectAgent(
   endpoint: AgentEndpoint,
   key: { id: string; secret: string },
   files: AgentSetupFiles,
-): Promise<AgentSetupPreview> {
+): Promise<{ preview: AgentSetupPreview; previousRemoved: boolean }> {
   const paths = desktopAgentPaths(files.profile);
   const keyPath = paths.key(tool, key.id);
   if (
@@ -84,7 +84,7 @@ export async function connectAgent(
       const path = await writeClaudeCodeSettings(
         keyed,
         paths.claudeSettings,
-        files.diagnostics,
+        files.sink,
       );
       preview = {
         tool,
@@ -98,7 +98,7 @@ export async function connectAgent(
         keyed,
         files.home,
         files.environment,
-        files.diagnostics,
+        files.sink,
       );
       preview = {
         tool,
@@ -112,9 +112,9 @@ export async function connectAgent(
     if (!written.existed) await rm(keyPath, { force: true });
     throw error;
   }
-  await removeAgentKeys(
+  const previousRemoved = await removeAgentKeys(
     files.profile,
     (file) => file.tool === tool && file.path !== keyPath,
-  ).catch(() => undefined);
-  return preview;
+  ).catch(() => false);
+  return { preview, previousRemoved };
 }
