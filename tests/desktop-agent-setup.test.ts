@@ -1,6 +1,13 @@
 // Desktop agents use exactly the shared generator and writer for the connected buyer's real model list.
 import assert from 'node:assert/strict';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import promises, {
+  mkdir,
+  readdir,
+  readFile,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
@@ -11,14 +18,20 @@ import {
   USDC_API_ACTION,
 } from '@gyblos/desktop/usdc-api-model';
 import {
+  AGENT_SETUP,
+  AGENT_SETUP_DIAGNOSTICS,
   AGENT_TOOLS,
   agentFilePath,
   agentKeyCommand,
   agentKeyShell,
   codexProfiles,
 } from '@gyblos/node/agent-setup';
+import { writeAgentFile } from '@gyblos/node/agent-setup-host';
+import { DIAGNOSTIC_OUTCOMES } from '@gyblos/runtime/constants';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { paymentPathsArePrivate } from '@gyblos/runtime/windows-acl';
 
+import { ENDPOINT, restoreMocks } from './support/agent-writer-mocks';
 import { desktopAgentFixture } from './support/desktop-agent';
 import { runShellLine } from './support/shell-line';
 
@@ -299,4 +312,50 @@ void test('the renderer accepts only the Claude Code command for its own setting
     assert.throws(() =>
       parseUsdcApiState({ ...result, setup: { ...result.setup, command } }),
     );
+});
+
+void test('desktop agent setup hands its diagnostic sink to the shared writer', async (t) => {
+  const f = await desktopAgentFixture();
+  t.after(() => f.close());
+  const records: DiagnosticRecord[] = [];
+  Object.assign(f.files, {
+    diagnostics: (record: DiagnosticRecord) => records.push(record),
+  });
+  const path = agentFilePath(AGENT_TOOLS.PI, f.home, f.environment);
+  await writeAgentFile(AGENT_TOOLS.PI, ENDPOINT, f.home, f.environment);
+  const lock = join(dirname(path), AGENT_SETUP.writeLock);
+  const originalRead = promises.readFile;
+  let removed = false;
+  t.mock.method(
+    promises,
+    'readFile',
+    async (...args: Parameters<typeof originalRead>) => {
+      const snapshot = await originalRead(...args);
+      if (args[0] === path && !removed) {
+        removed = true;
+        await promises.rm(lock, { force: true });
+      }
+      return snapshot;
+    },
+  );
+  syncBuiltinESMExports();
+  t.after(() => restoreMocks(t));
+  const result = await f.run(USDC_API_ACTION.WRITE_AGENT, AGENT_TOOLS.PI);
+  assert.equal(result.error, null);
+  assert.deepEqual(
+    records.map((record) => [
+      record.component,
+      record.phase,
+      record.code,
+      record.outcome,
+    ]),
+    [
+      [
+        AGENT_SETUP_DIAGNOSTICS.component,
+        AGENT_SETUP_DIAGNOSTICS.phases.LOCK,
+        AGENT_SETUP_DIAGNOSTICS.codes.CLEANUP_FAILED,
+        DIAGNOSTIC_OUTCOMES.CLEANUP_FAILURE,
+      ],
+    ],
+  );
 });
