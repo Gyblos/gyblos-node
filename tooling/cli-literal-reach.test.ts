@@ -155,6 +155,23 @@ void test('a command word spread straight into the arguments of a call is report
   assert.equal(issuesFor("run(...['seller']);\n").length, 1);
 });
 
+void test('a command word in an argument array wrapped in a cast, a parenthesis, a branch or a new expression is reported', () => {
+  const sources = [
+    "run('gyblos', ['seller'] as const);\n",
+    "run('gyblos', ['seller'] satisfies string[]);\n",
+    "run('gyblos', (['seller']));\n",
+    "run(...(flag ? ['seller'] : []));\n",
+    "run('gyblos', flag ? ['seller'] : []);\n",
+    "run('gyblos', ([] as string[]) || ['seller']);\n",
+    "run('gyblos', new Array('seller'));\n",
+    "new X('gyblos', ['seller']);\n",
+  ];
+  assert.deepEqual(
+    sources.map((source) => issuesFor(source).length),
+    sources.map(() => 1),
+  );
+});
+
 void test('a command word listed inline through a spread and iterated with for...of is reported', () => {
   assert.equal(
     issuesFor("for (const word of [...['seller']]) run(word);\n").length,

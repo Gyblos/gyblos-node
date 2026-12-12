@@ -5,6 +5,7 @@ import {
   heldBy,
   isArrayFromCall,
   isStringNode,
+  LOGICAL_OPERATORS,
   LOOKUP_METHODS,
   MATCH_METHODS,
   propertyKeyText,
@@ -162,8 +163,32 @@ function arrayElements(
   const expression = unwrapOperand(node);
   if (ts.isArrayLiteralExpression(expression))
     return expression.elements.flatMap(spreadElements);
+  if (ts.isConditionalExpression(expression))
+    return [
+      ...(arrayElements(expression.whenTrue) ?? []),
+      ...(arrayElements(expression.whenFalse) ?? []),
+    ];
+  if (
+    ts.isBinaryExpression(expression) &&
+    LOGICAL_OPERATORS.has(expression.operatorToken.kind)
+  )
+    return [
+      ...(arrayElements(expression.left) ?? []),
+      ...(arrayElements(expression.right) ?? []),
+    ];
+  const constructed = arrayConstructorArguments(expression);
+  if (constructed !== undefined) return constructed.flatMap(spreadElements);
   const argument = listArgument(expression);
   return argument === undefined ? undefined : arrayElements(argument);
+}
+
+function arrayConstructorArguments(
+  node: ts.Expression,
+): readonly ts.Expression[] | undefined {
+  if (!ts.isNewExpression(node) && !ts.isCallExpression(node)) return undefined;
+  if (!ts.isIdentifier(node.expression) || node.expression.text !== 'Array')
+    return undefined;
+  return node.arguments ?? [];
 }
 
 function listArgument(expression: ts.Expression): ts.Expression | undefined {
@@ -202,9 +227,7 @@ function reportWords(
 function argvArrayUse(state: ScanState, argument: ts.Expression): void {
   const elements = ts.isSpreadElement(argument)
     ? arrayElements(argument.expression)
-    : ts.isArrayLiteralExpression(argument)
-      ? arrayElements(argument)
-      : undefined;
+    : arrayElements(argument);
   if (elements === undefined) return;
   reportWords(
     state,
@@ -261,6 +284,14 @@ function callUses(state: ScanState, call: ts.CallExpression): void {
   if (ts.isPropertyAccessExpression(callee))
     methodUses(state, callee, first, second);
   for (const argument of call.arguments) argvArrayUse(state, argument);
+}
+
+function constructorUses(
+  state: ScanState,
+  construction: ts.NewExpression,
+): void {
+  for (const argument of construction.arguments ?? [])
+    argvArrayUse(state, argument);
 }
 
 function comparisonUses(state: ScanState, node: ts.BinaryExpression): void {
@@ -338,6 +369,8 @@ function visit(state: ScanState, node: ts.Node): void {
     switchUses(state, node);
   } else if (ts.isCallExpression(node)) {
     callUses(state, node);
+  } else if (ts.isNewExpression(node)) {
+    constructorUses(state, node);
   } else if (
     ts.isBinaryExpression(node) &&
     node.operatorToken.kind === ts.SyntaxKind.InKeyword

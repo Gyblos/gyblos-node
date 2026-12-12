@@ -95,8 +95,14 @@ reports a string literal in these cases:
   `new`, or an inline set or array used directly for a lookup. It is also
   reported when it is listed inline and iterated with `for...of`, or used as the
   receiver of a method that is not a lookup, and when it is any word of an
-  argument array passed to a call, or spread into its arguments, such as
-  `run('gyblos', ['--quiet', 'seller'])` and `run(...['seller'])`.
+  argument array passed to a call or a `new` expression, or spread into its
+  arguments, such as `run('gyblos', ['--quiet', 'seller'])` and
+  `run(...['seller'])`. An argument array is an array literal, a spread of one,
+  or one reached through a type assertion, `satisfies`, parentheses, a
+  conditional or logical branch (`run('gyblos', flag ? ['seller'] : [])`,
+  `run('gyblos', ([] as string[]) || ['seller'])`), `Array(...)` or
+  `new Array(...)`, `Array.from(...)`, or the first argument of a `new` such as
+  `new Set([...])`.
 - **Matched against an argument.** Any string literal, word or not, that is
   compared with, looked up in or matched against a command-line argument. An
   argument is a value rooted at `args`, `argv`, `rest` or `positionals`, or at a
@@ -461,7 +467,9 @@ syntactic.
   that becomes ungated is not flagged, so its command stays pending; the command
   is never reported as covered by it.
 - The check does not read `buyer.run({ argv: [...] })`, or an array built with a
-  spread (`[...['buyer'], 'sellers']`), as a command path.
+  spread (`[...['buyer'], 'sellers']`), as a command path. An array given as the
+  `argv` property of an options object is not read as an argument array either,
+  so a command word in it is not reported.
 - The literal rule does not know a receiver's type, so ordinary code can be
   flagged: `headers.get('name')` and `err.message.includes('list')` are reported
   because `name` and `list` are command words. Such a line gets a reviewed site
