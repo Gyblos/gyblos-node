@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { BUYER_DISCOVERY, PAID_BUYER } from '@gyblos/buyer/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
@@ -12,6 +12,7 @@ import {
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const CONFIGURED_ONLY_MODEL = 'configured-only';
+const CLOSED_INDEX_URL = 'http://127.0.0.1:1';
 
 void test(
   'a buyer with catalog routes lists the free models its index serves and answers any other name with 404',
@@ -114,6 +115,30 @@ void test(
         answer.data.models.map((model) => model.id),
         [CLI_E2E_MODEL],
       );
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'buyer agent setup stops with an error when the catalog cannot be read',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(CLI_E2E_OFFERS.FREE);
+      const buyer = await host.buyer([seller], (config) => {
+        config.catalogModels = true;
+        config.request.maxAtomic = '0';
+        config.discovery = {
+          baseUrl: CLOSED_INDEX_URL,
+          maxPages: BUYER_DISCOVERY.maxPages,
+        };
+      });
+      const printed = await buyer.run(['buyer', 'agent', 'codex', '--json']);
+      assert.notEqual(printed.code, 0);
+      assert.match(printed.stdout + printed.stderr, /ENDPOINT/);
     } finally {
       await host.close();
     }
