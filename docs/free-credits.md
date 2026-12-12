@@ -14,14 +14,19 @@ actions (see [Operator setup](#operator-setup)).
 
 ## Flow
 
-1. `POST /v1/claims/start` starts a GitHub OAuth device flow with no scopes. The
-   Worker answers with `deviceCode`, `userCode`, `verificationUri`, `expiresIn`
-   and `interval`. The caller shows the user code to the person.
+1. `POST /v1/claims/start` with `{ "buyer" }` starts a GitHub OAuth device flow
+   with no scopes. The Worker answers with `claimToken`, `userCode`,
+   `verificationUri`, `expiresIn` and `interval`. The device code is not in the
+   response: it is inside `claimToken`, a token signed by the Gyblos grant key
+   that binds the device code to the buyer address. The caller shows the user
+   code to the person.
 2. The person enters the user code at GitHub's device page.
-3. `POST /v1/claims/complete` with `{ "deviceCode", "buyer" }` polls GitHub
-   once. It answers `{ "status": "pending", "interval" }` until the person has
-   authorized. Then the Worker reads the account (`GET /user`), applies the
-   claim rules and answers `{ "status": "granted", "grant", "expiresAt" }`.
+3. `POST /v1/claims/complete` with `{ "claimToken" }` polls GitHub once. A token
+   that does not verify against the grant key is refused with `INVALID_CLAIM`.
+   The Worker answers `{ "status": "pending", "interval" }` until the person has
+   authorized. Then it reads the account (`GET /user`), applies the claim rules
+   and answers `{ "status": "granted", "grant", "expiresAt" }`. The grant is
+   bound to the buyer named in the claim token.
 4. For each use, the buyer signs a use authorization and the designated seller
    signs a reserve authorization over the same use. `POST /v1/grants/reserve`
    with `{ "grant", "use", "useSignature", "sellerSignature" }` debits the
@@ -38,7 +43,8 @@ The bodies and codes are listed in [Errors](#errors).
 ## Claim rules
 
 - The GitHub account must be at least `CREDIT_MIN_ACCOUNT_AGE_MONTHS` calendar
-  months old (default 6).
+  months old (default 6). Age counts from the same day of the month: an account
+  created on March 1 is six months old on September 1.
 - One claim per GitHub numeric account id, ever. The claim row keeps only the
   numeric id, the grant id and the UTC day of the claim.
 - At most `CREDIT_DAILY_CLAIM_CAP` claims are granted per UTC day across all
@@ -54,12 +60,13 @@ The bodies and codes are listed in [Errors](#errors).
 
 A grant's budget is
 `floor(CREDIT_GRANT_VALUE_USD_MICROS × 1_000_000 / CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION)`
-tokens. For example, the default 10 USD grant (`10000000` micros) at a
-designated offer priced at `5000000` micros per million tokens gives `2000000`
-tokens.
+tokens, computed with exact integer arithmetic. For example, the default 10 USD
+grant (`10000000` micros) at a designated offer priced at `5000000` micros per
+million tokens gives `2000000` tokens.
 
 The price is a required variable with no default. When it is missing or invalid,
-the Worker fails closed and no claim is granted.
+the Worker fails closed and no claim is granted. A configuration whose budget is
+below 1 token or above 1,000,000,000,000 tokens also fails closed.
 
 ## Grant token
 
@@ -75,14 +82,18 @@ value. The domains are:
 | Message | Domain prefix                   | Signed by                 |
 | ------- | ------------------------------- | ------------------------- |
 | Grant   | `gyblos/free-credit-grant/v1`   | Gyblos grant key          |
+| Claim   | `gyblos/free-credit-claim/v1`   | Gyblos grant key          |
 | Use     | `gyblos/free-credit-use/v1`     | Buyer (the grant's buyer) |
 | Reserve | `gyblos/free-credit-reserve/v1` | Designated seller         |
 | Report  | `gyblos/free-credit-report/v1`  | Designated seller         |
 
-Each domain string ends with a newline. A signature for one domain does not
-verify for another. The golden vector
-`packages/protocol/vectors/free-credit-grant-v1.json` pins the grant bytes and
-uses a synthetic test key.
+A claim token is `gyblos-claim-v1.<payload>.<signature>`, with the same encoding
+as a grant. Its payload fields are `buyer` and `deviceCode`. Each domain string
+ends with a newline. A signature for one domain does not verify for another, so
+a claim token cannot be presented as a grant or the reverse. A token whose
+payload is not in canonical JSON is refused even when its signature matches. The
+golden vector `packages/protocol/vectors/free-credit-grant-v1.json` pins the
+grant bytes and uses a synthetic test key.
 
 ## Configuration
 
@@ -121,7 +132,8 @@ before the first deploy.
 
 - `credit_grants`: grant id, buyer address, budget, remaining tokens, expiry and
   creation time.
-- `credit_claims`: GitHub numeric account id, grant id and UTC claim day.
+- `credit_claims`: GitHub numeric account id, grant id, UTC claim day and
+  creation time.
 - `credit_daily_claims`: UTC day and the number of claims granted that day.
 - `credit_reservations`: reservation id, grant id, seller address, reserved and
   actual tokens, state (`reserved` or `reported`) and timestamps.
@@ -134,19 +146,19 @@ traces are off in `wrangler.jsonc`.
 
 Every refusal is `{ "error": "<CODE>" }` with the status below.
 
-| Code                                                                                                                                                                                     | Status |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `CREDITS_UNAVAILABLE`, `GITHUB_UNAVAILABLE`                                                                                                                                              | 503    |
-| `HTTPS_REQUIRED`, `INVALID_REQUEST`                                                                                                                                                      | 400    |
-| `BODY_TOO_LARGE`                                                                                                                                                                         | 413    |
-| `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                 | 415    |
-| `RATE_LIMITED`, `DAILY_LIMIT_REACHED`                                                                                                                                                    | 429    |
-| `ACCOUNT_TOO_NEW`, `ACCESS_DENIED`, `INVALID_GRANT`, `GRANT_EXPIRED`, `BUYER_SIGNATURE_INVALID`, `SELLER_NOT_DESIGNATED`, `SELLER_SIGNATURE_INVALID`, `UNKNOWN_GRANT`, `SELLER_MISMATCH` | 403    |
-| `ALREADY_CLAIMED`, `USE_ALREADY_RECORDED`, `USE_ALREADY_REPORTED`                                                                                                                        | 409    |
-| `DEVICE_CODE_EXPIRED`                                                                                                                                                                    | 410    |
-| `USE_NOT_FOUND`                                                                                                                                                                          | 404    |
-| `BUDGET_EXHAUSTED`                                                                                                                                                                       | 402    |
-| `USAGE_EXCEEDS_RESERVATION`                                                                                                                                                              | 422    |
+| Code                                                                                                                                                                                                      | Status |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `CREDITS_UNAVAILABLE`, `GITHUB_UNAVAILABLE`                                                                                                                                                               | 503    |
+| `HTTPS_REQUIRED`, `INVALID_REQUEST`                                                                                                                                                                       | 400    |
+| `BODY_TOO_LARGE`                                                                                                                                                                                          | 413    |
+| `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                                  | 415    |
+| `RATE_LIMITED`, `DAILY_LIMIT_REACHED`                                                                                                                                                                     | 429    |
+| `ACCOUNT_TOO_NEW`, `ACCESS_DENIED`, `INVALID_CLAIM`, `INVALID_GRANT`, `GRANT_EXPIRED`, `BUYER_SIGNATURE_INVALID`, `SELLER_NOT_DESIGNATED`, `SELLER_SIGNATURE_INVALID`, `UNKNOWN_GRANT`, `SELLER_MISMATCH` | 403    |
+| `ALREADY_CLAIMED`, `USE_ALREADY_RECORDED`, `USE_ALREADY_REPORTED`                                                                                                                                         | 409    |
+| `DEVICE_CODE_EXPIRED`                                                                                                                                                                                     | 410    |
+| `NOT_FOUND`, `USE_NOT_FOUND`                                                                                                                                                                              | 404    |
+| `BUDGET_EXHAUSTED`                                                                                                                                                                                        | 402    |
+| `USAGE_EXCEEDS_RESERVATION`                                                                                                                                                                               | 422    |
 
 ## Operator setup
 
@@ -164,7 +176,8 @@ These steps need the founder. None runs from a validation check.
    `push`, `pull` or `introspect` against D1.
 5. Confirm the rate-limit namespace ids are free, then deploy the Worker
    (`gyblos-credits`, or `gyblos-credits-mainnet` for the `mainnet` environment)
-   and decide its route.
+   and decide its route. Turn on "Always Use HTTPS" for the custom domain: the
+   Worker refuses plain HTTP itself, but the redirect belongs to the zone.
 
 For a contributor check, `pnpm workers:check` runs a dry-run bundle of the
 Worker, and `pnpm credits:db:generate` regenerates the migration from
@@ -172,13 +185,33 @@ Worker, and `pnpm credits:db:generate` regenerates the migration from
 
 ## Known limits
 
-- Reserve debits the budget before the seller serves the use. If the report
-  never arrives, the reserved tokens stay spent. If the refund fails after a
-  report, the reservation returns to `reserved` and a retried report refunds it.
-- If the refund fails inside a reserve after the debit, the tokens can stay
-  debited. The implementation fails the request closed with `503`.
-- The device code returned by `start` is a bearer value for its caller. Anyone
-  who holds it and completes after the person authorized can take the grant for
-  the buyer address they supply. The buyer is not bound at start.
+- A report is one D1 batch: the refund and the state change apply together or
+  not at all. A failed report leaves the use `reserved`, and a retry refunds it
+  exactly once.
+- A reserve applies its debit and its reservation as two statements. A failed
+  write is compensated, but a crash between the two can leave tokens debited
+  with no reservation row. Closing this needs one atomic statement; it is a
+  founder decision before deploy.
+- Reserved tokens stay spent when no report arrives. The Worker has no
+  reservation deadline. A deadline needs a product decision on late reports.
+- Use ids are global: a reservation id is the seller's use id, unique across all
+  grants, so a second grant that reuses a use id is refused as already recorded.
+  Scoping ids to the grant needs the grant id in the seller's report and is part
+  of the seller pull request.
+- The claim token is a bearer value until it is completed. Whoever holds it can
+  complete the claim, but the grant always goes to the buyer named inside it.
+- Phishing residual: someone can start a claim naming their own buyer address
+  and ask a person to enter the user code. The claim then goes to that buyer,
+  for the account that entered the code. The one-claim-per-account rule, the age
+  rule and the daily cap bound this. Whether to add another control is a founder
+  decision.
+- The signing domains do not name a network. A grant signed for one deployment
+  verifies wherever the same grant key is trusted. A key per network would close
+  this; the decision is open.
+- Starts are not budgeted globally: the IP limiter counts per location, and no
+  global budget bounds calls to GitHub's device endpoint.
+- Removing a seller from `CREDIT_DESIGNATED_SELLERS` makes its later reports
+  fail with `SELLER_NOT_DESIGNATED`, which strands the refunds of its uses until
+  it is designated again.
 - Rate limits are approximate: Cloudflare rate-limit bindings count per
   location.
