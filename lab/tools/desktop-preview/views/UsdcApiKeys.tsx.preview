@@ -1,4 +1,3 @@
-import { activeSetup } from './PreviewKit';
 import { CaretDown, Check, Copy, GearSix, Key, LinkSimple, PlugsConnected, Plus } from '@phosphor-icons/react';
 // Buyer-owned USDC key management uses shared forms and financial facts; no wallet keys enter the view.
 import { useEffect, useState, type ReactNode } from 'react';
@@ -30,7 +29,7 @@ import { ScrollTable } from './ScrollTable';
 import { ServiceLogo } from './ServiceLogo';
 import { Dropdown } from './Dropdown';
 import { Badge, Button, IconButton, MenuItem } from './UI';
-import { previewRates, AmountEditor, CODE_LANGUAGE, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
+import { activeSetup, previewRates, AmountEditor, CODE_LANGUAGE, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
 import { KeyFallback, RevokeConfirmation } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { WorkspaceLayout } from './WorkspaceLayout';

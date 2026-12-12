@@ -559,6 +559,7 @@
   "tests/lab/desktop-preview-polish.test.ts": 259364500,
   "tests/lab/desktop-preview-proposal.test.ts": 4745530000,
   "tests/lab/desktop-preview-status.test.ts": 255104000,
+  "tests/lab/desktop-preview-v2.test.ts": 227018500,
   "tests/lab/desktop-preview.test.ts": 2166659000,
   "tests/lab/desktop-signal-face.test.ts": 299597000,
   "tests/lab/entrypoint-inertness.test.ts": 2005358000,
