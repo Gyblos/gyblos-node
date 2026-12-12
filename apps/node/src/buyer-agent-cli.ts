@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
+import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
 import { endpointRoutes } from '@gyblos/buyer/model-routes';
 import { LOCALHOST, PORTS } from '@gyblos/config';
 import {
@@ -14,8 +15,13 @@ import {
 } from '@gyblos/node/agent-setup';
 import { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
 
-import { failureEntry } from './cli-failure';
-import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
+import { AGENT_ERRORS, failureEntry } from './cli-failure';
+import {
+  jsonArguments,
+  jsonFailure,
+  jsonSuccess,
+  stdoutOutput,
+} from './cli-json';
 import { EXIT } from './constants';
 
 export { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
@@ -55,83 +61,110 @@ const NEXT: Record<AgentTool, string> = {
     'Run these in the shell where you start Claude Code; switch with /model <name>.',
 };
 
+const isClaude = (tool: AgentTool): tool is typeof AGENT_TOOLS.CLAUDE_CODE =>
+  tool === AGENT_TOOLS.CLAUDE_CODE;
+
+async function writtenFiles(
+  tool: Exclude<AgentTool, typeof AGENT_TOOLS.CLAUDE_CODE>,
+  endpoint: AgentEndpoint,
+  json: boolean,
+) {
+  const { path, backup, profiles, removed, profileBackups } =
+    await writeAgentFile(tool, endpoint, homedir(), process.env);
+  if (!json) {
+    console.log(
+      backup
+        ? `Updated ${path} (previous copy: ${backup}).`
+        : `Updated ${path}.`,
+    );
+    for (const profile of profiles ?? []) console.log(`Wrote ${profile}.`);
+    for (const profile of profileBackups ?? [])
+      console.log(`Saved stale profile backup at ${profile}.`);
+    for (const profile of removed ?? [])
+      console.log(`Removed ${profile} (a model no longer served).`);
+  }
+  return {
+    files: [path, ...(profiles ?? [])],
+    removed: removed ?? [],
+  };
+}
+
+function usageFailure(
+  output: { stdout: (text: string) => void },
+  json: boolean,
+) {
+  if (json) {
+    process.exitCode = jsonFailure(
+      output,
+      failureEntry(AGENT_ERRORS.USAGE),
+      USAGE,
+      EXIT.failure,
+      { code: AGENT_ERRORS.USAGE },
+    );
+    return;
+  }
+  console.error(USAGE);
+  process.exitCode = EXIT.failure;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   const { json, args } = jsonArguments(argv);
-  const output = { stdout: (text: string) => process.stdout.write(text) };
-  const { values, positionals } = parseArgs({
-    args,
-    allowPositionals: true,
-    options: {
-      write: { type: 'boolean' },
-      context: { type: 'string' },
-      'token-env': { type: 'string' },
-    },
-  });
-  const tool = positionals[0] as AgentTool | undefined;
-  const context =
-    values.context === undefined ? undefined : Number(values.context);
-  if (
-    positionals.length !== 1 ||
-    !Object.values(AGENT_TOOLS).includes(tool!) ||
-    (context !== undefined && (!Number.isSafeInteger(context) || context < 1))
-  ) {
-    if (json) {
-      process.exitCode = jsonFailure(
-        output,
-        failureEntry(AGENT_SETUP_CODES.USAGE),
-        USAGE,
-        EXIT.failure,
-        { code: AGENT_SETUP_CODES.USAGE },
-      );
-      return;
-    }
-    console.error(USAGE);
-    process.exitCode = 1;
-    return;
+  const output = stdoutOutput();
+  let tool: AgentTool;
+  let values: { write?: boolean; context?: string; 'token-env'?: string };
+  let context: number | undefined;
+  try {
+    const parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        write: { type: 'boolean' },
+        context: { type: 'string' },
+        'token-env': { type: 'string' },
+      },
+    });
+    tool = parsed.positionals[0] as AgentTool;
+    values = parsed.values;
+    context =
+      parsed.values.context === undefined
+        ? undefined
+        : Number(parsed.values.context);
+    if (
+      parsed.positionals.length !== 1 ||
+      !Object.values(AGENT_TOOLS).includes(tool) ||
+      (context !== undefined && (!Number.isSafeInteger(context) || context < 1))
+    )
+      return usageFailure(output, json);
+  } catch {
+    return usageFailure(output, json);
   }
   try {
     const endpoint = await agentEndpoint(process.env, {
       ...(context ? { context } : {}),
       ...(values['token-env'] ? { tokenEnv: values['token-env'] } : {}),
     });
-    const files: string[] = [];
-    const removedProfiles: string[] = [];
-    const written = values.write === true && tool !== AGENT_TOOLS.CLAUDE_CODE;
-    const claude = values.write === true && tool === AGENT_TOOLS.CLAUDE_CODE;
-    if (claude && !json)
+    const writes = values.write === true;
+    const written = writes && !isClaude(tool);
+    if (writes && isClaude(tool) && !json)
       console.log('Claude Code reads these from your shell; nothing to write.');
-    if (written) {
-      const { path, backup, profiles, removed, profileBackups } =
-        await writeAgentFile(tool!, endpoint, homedir(), process.env);
-      files.push(path, ...(profiles ?? []));
-      removedProfiles.push(...(removed ?? []));
-      if (!json) {
-        console.log(
-          backup
-            ? `Updated ${path} (previous copy: ${backup}).`
-            : `Updated ${path}.`,
-        );
-        for (const profile of profiles ?? []) console.log(`Wrote ${profile}.`);
-        for (const profile of profileBackups ?? [])
-          console.log(`Saved stale profile backup at ${profile}.`);
-        for (const profile of removed ?? [])
-          console.log(`Removed ${profile} (a model no longer served).`);
-      }
-    } else if (!json) console.log(agentText(tool!, endpoint));
-    if (!json) console.log(NEXT[tool!]);
+    const result =
+      writes && !isClaude(tool)
+        ? await writtenFiles(tool, endpoint, json)
+        : { files: [], removed: [] };
+    if (!written && !json) console.log(agentText(tool, endpoint));
+    if (!json) console.log(NEXT[tool]);
     if (json)
       process.exitCode = jsonSuccess(output, {
-        command: 'agent',
+        command: BUYER_COMMANDS.AGENT,
         tool,
         written,
         origin: endpoint.origin,
         models: endpoint.models,
-        files,
-        removed: removedProfiles,
+        ...result,
       });
   } catch (error) {
     const code =
-      error instanceof AgentSetupError ? error.code : AGENT_SETUP_CODES.WRITE;
+      error instanceof AgentSetupError ? error.code : AGENT_ERRORS.WRITE;
     if (json) {
       process.exitCode = jsonFailure(
         output,
@@ -143,7 +176,7 @@ export async function main(argv = process.argv.slice(2)) {
       return;
     }
     console.error(failure(error));
-    process.exitCode = 1;
+    process.exitCode = EXIT.failure;
   }
 }
 

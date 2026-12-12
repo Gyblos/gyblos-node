@@ -1,77 +1,25 @@
 import assert from 'node:assert/strict';
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 
-import { DEVNET_USDC } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
-import { closeMain } from '@gyblos/node-app/buyer-channel-close-cli';
 import { buyerInitCommand } from '@gyblos/node-app/buyer-init';
-import { main as withdrawMain } from '@gyblos/node-app/buyer-withdraw-paid';
 import {
   buildBuyerInit,
   buyerInitDefaults,
-  initializeBuyer,
   type BuyerInitAnswers,
 } from '@gyblos/node/buyer-init';
-import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
-import type { BatchRecoveryResult } from '@gyblos/payments-upto/batch-session';
+
 import {
-  PaymentSessionError,
-  SESSION_CODES,
-} from '@gyblos/protocol/payment-session';
-
-import { inHome, setupBuyer } from './support/buyer-home';
-import { answers, home, role } from './support/buyer-init';
-import { multisellerLoopback } from './support/multiseller-session';
-
-const BIN = new URL('../apps/node/src/bin.ts', import.meta.url).pathname;
-const ROOT = new URL('..', import.meta.url).pathname;
-
-function buyer(
-  environment: Record<string, string>,
-  args: readonly string[],
-  extra: Record<string, string> = {},
-): SpawnSyncReturns<string> {
-  return spawnSync(
-    process.execPath,
-    ['--import', 'tsx', BIN, 'buyer', ...args],
-    {
-      cwd: ROOT,
-      env: { ...process.env, ...environment, ...extra },
-      encoding: 'utf8',
-    },
-  );
-}
-
-async function configured(t: TestContext, open = false) {
-  const fixture = await home();
-  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
-  await initializeBuyer(
-    open
-      ? { ...answers(), sellerNodeId: '', sellerOwner: '', maxUsdc: '0.01' }
-      : { ...answers(), maxUsdc: '0.01' },
-    { environment: fixture.environment, prepareRole: async () => role() },
-  );
-  return fixture;
-}
-
-function document(output: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(output);
-  assert.ok(parsed !== null && typeof parsed === 'object');
-  assert.equal((output.match(/"ok":/g) ?? []).length, 1, output);
-  assert.equal((parsed as Record<string, unknown>).version, 1);
-  return parsed as Record<string, unknown>;
-}
-
-const payload = (output: string) =>
-  document(output).data as Record<string, unknown>;
-
-const detailOf = (doc: Record<string, unknown>) =>
-  doc.detail as Record<string, unknown>;
+  buyer,
+  configured,
+  detailOf,
+  document,
+  payload,
+} from './support/buyer-cli-json';
+import { home } from './support/buyer-init';
 
 void test('buyer init human help and refusals are unchanged', async (t) => {
   const fixture = await home();
@@ -256,7 +204,7 @@ void test('buyer init --json refuses an existing home without prompting or touch
   assert.equal(doc.ok, false);
   assert.equal(doc.code, 'CLI_CONFIG_INVALID');
   assert.equal(detailOf(doc).code, 'BUYER_INIT_EXISTS');
-  assert.equal(result.stdout.includes(fixture.directory), true);
+  assert.equal(result.stdout.includes(fixture.directory), false);
 });
 
 void test('buyer init --json initializes the defaults and reports the plan once', async () => {
@@ -400,152 +348,33 @@ void test('buyer agent answers --json with the endpoint and writes only its docu
   assert.equal(detailOf(missingDoc).code, 'ENDPOINT');
 });
 
-void test('buyer withdraw answers --json with one document and keeps exit code 2', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'gyblos-withdraw-json-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  await setupBuyer(directory, DEVNET_USDC);
-  const pending: BatchRecoveryResult = {
-    channelId: 'ab'.repeat(32),
-    step: WITHDRAW_STEPS.CLOSE_REQUESTED,
-    transaction: 'synthetic-signature',
-    confirmed: true,
-    retryAfterSeconds: 900,
-    settlement: null,
-    failure: null,
-    failurePhase: null,
-  };
-  const output: string[] = [];
-  await inHome(directory, async (errors) => {
-    const printed: string[] = [];
-    await withdrawMain(
-      async () => [pending],
-      (line) => printed.push(line),
-      {
-        yes: true,
-        json: true,
-        output: (text) => output.push(text),
-      },
-    );
-    assert.deepEqual(printed, []);
-    assert.deepEqual(errors, []);
-    assert.equal(process.exitCode, 2);
-  });
-  const doc = document(output.join(''));
-  assert.equal(doc.ok, true);
-  const data = payload(output.join(''));
-  assert.deepEqual(data.retryAfterSeconds, 900);
-  assert.deepEqual(data.summary, {
-    claimable: 0,
-    'close-requested': 1,
-    waiting: 0,
-    distributed: 0,
-    nothing: 0,
-    refused: 0,
-    failed: 0,
-  });
-});
-
-void test('buyer withdraw --json reports usage and a missing role without human text', async (t) => {
-  const fixture = await home();
-  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
-  const usage = buyer(fixture.environment, ['withdraw', '--nope', '--json']);
-  assert.equal(usage.status, 1);
-  assert.equal(usage.stderr, '');
-  const usageDoc = document(usage.stdout);
-  assert.equal(usageDoc.code, 'CLI_USAGE');
-  assert.equal(detailOf(usageDoc).code, 'PAID_WITHDRAW_USAGE');
-  const noRole = buyer(fixture.environment, ['withdraw', '--json']);
-  assert.equal(noRole.status, 1);
-  assert.equal(noRole.stderr, '');
-  const roleDoc = document(noRole.stdout);
-  assert.equal(roleDoc.code, 'CLI_CONFIG_MISSING');
-  assert.equal(detailOf(roleDoc).code, 'PAID_WITHDRAW_ROLE_INVALID');
-});
-
-void test('buyer channels close --json settles a channel with one document', async (t) => {
-  const f = await openedChannels(t);
-  const out: string[] = [];
-  const err: string[] = [];
-  const code = await closeMain(['3434', '--json'], {
-    environment: { GYBLOS_HOME: join(f.a.root, 'multi') },
-    now: f.a.now,
-    out: (text) => out.push(text),
-    err: (text) => err.push(text),
-    start: async () => {
-      const pool = createBuyerSessionPool(f.options);
-      return {
-        closeChannel: pool.closeChannel,
-        close: async () => {
-          await pool.close();
-        },
-      };
-    },
-  });
-  assert.equal(code, undefined);
-  assert.deepEqual(err, []);
-  const doc = document(out.join(''));
-  assert.equal(doc.ok, true);
-  const data = payload(out.join(''));
-  assert.equal(data.seller, '34343434');
-  assert.equal(data.outcome, 'settled');
-  assert.ok(data.settlement);
-});
-
-void test('buyer channels close --json reports its refusals without human text', async (t) => {
+void test('an unknown agent flag answers --json with one usage document', async (t) => {
   const fixture = await configured(t);
-  const noMatch = buyer(fixture.environment, [
-    'channels',
-    'close',
-    'ffff',
-    '--json',
-  ]);
-  assert.equal(noMatch.status, 1);
-  assert.equal(noMatch.stderr, '');
-  const doc = document(noMatch.stdout);
+  const result = buyer(fixture.environment, ['agent', '--bogus', '--json']);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr, '');
+  const doc = document(result.stdout);
   assert.equal(doc.ok, false);
   assert.equal(doc.code, 'CLI_USAGE');
-  assert.equal(detailOf(doc).code, 'CHANNEL_CLOSE_NO_MATCH');
-  const usage = buyer(fixture.environment, ['channels', 'close', '--json']);
-  assert.equal(usage.status, 1);
-  assert.equal(usage.stderr, '');
-  const usageDoc = document(usage.stdout);
-  assert.equal(usageDoc.code, 'CLI_USAGE');
-  assert.equal(detailOf(usageDoc).code, 'CHANNEL_CLOSE_USAGE');
+  assert.equal(detailOf(doc).code, 'AGENT_SETUP_USAGE');
 });
 
-void test('a channel whose payment is uncertain is refused as one failure document', async (t) => {
-  const f = await openedChannels(t);
-  const out: string[] = [];
-  const err: string[] = [];
-  const code = await closeMain(['3434', '--json'], {
-    environment: { GYBLOS_HOME: join(f.a.root, 'multi') },
-    now: f.a.now,
-    out: (text) => out.push(text),
-    err: (text) => err.push(text),
-    start: async () => ({
-      closeChannel: async () => {
-        throw new PaymentSessionError(SESSION_CODES.UNVERIFIED);
-      },
-      close: async () => {},
-    }),
-  });
-  assert.equal(code, 1);
-  assert.deepEqual(err, []);
-  const doc = document(out.join(''));
-  assert.equal(doc.ok, false);
-  assert.equal(doc.code, 'CLI_REMOTE_FAILED');
-  assert.equal(detailOf(doc).code, 'CHANNEL_CLOSE_UNCERTAIN');
+void test('a malformed settings value answers --json with its own invalid code', async (t) => {
+  const fixture = await configured(t, true);
+  for (const args of [
+    ['auto', 'abc', 'def'],
+    ['when-exhausted', 'continue', 'abc'],
+  ]) {
+    const result = buyer(fixture.environment, [...args, '--json']);
+    assert.equal(result.status, 1, args.join(' '));
+    assert.equal(result.stderr, '');
+    const doc = document(result.stdout);
+    assert.equal(doc.ok, false);
+    assert.equal(doc.code, 'CLI_USAGE');
+    assert.equal(detailOf(doc).code, 'BUYER_SETTINGS_INVALID');
+    assert.notEqual(
+      doc.remediation,
+      'Report this with the command you ran; nothing changed.',
+    );
+  }
 });
-
-async function openedChannels(t: TestContext) {
-  const f = await multisellerLoopback(undefined, undefined, undefined, {
-    buyerNodeId: '12'.repeat(32),
-    sellers: ['34'.repeat(32), '56'.repeat(32)],
-  });
-  t.after(f.close);
-  const signal = new AbortController().signal;
-  const pool = createBuyerSessionPool(f.options);
-  await pool.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
-  await pool.close();
-  return f;
-}

@@ -23,6 +23,7 @@ import {
   readBuyerConfigDocument,
   writeBuyerConfigDocument,
 } from './buyer-config-file';
+import { BUYER_SETTINGS_MESSAGES } from './constants';
 import { parseBuyerSelectionConfig } from './selection-config';
 
 export class AutoSettingsError extends Error {}
@@ -178,12 +179,13 @@ function updateStoppedBuyer(
     try {
       const { exists } = await checkBuyerInit(environment);
       if (!exists)
-        throw new AutoSettingsError('Run `gyblos buyer init` first.');
+        throw new AutoSettingsError(BUYER_SETTINGS_MESSAGES.INIT_REQUIRED);
       const document = await readBuyerConfigDocument(environment, {
         removeRetired: true,
         validate: update,
       });
-      if (!document) throw new AutoSettingsError('Missing buyer settings.');
+      if (!document)
+        throw new AutoSettingsError(BUYER_SETTINGS_MESSAGES.MISSING);
       const next = await update(document.value);
       await lock.verify();
       await writeBuyerConfigDocument(document.path, next);

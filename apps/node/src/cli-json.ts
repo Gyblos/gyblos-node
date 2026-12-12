@@ -45,3 +45,7 @@ export const documents = (output: {
   stdout: (text: string) => void;
   document?: (text: string) => void;
 }) => ({ stdout: output.document ?? output.stdout });
+
+export const stdoutOutput = () => ({
+  stdout: (text: string) => process.stdout.write(text),
+});

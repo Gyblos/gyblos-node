@@ -1,3 +1,7 @@
+import {
+  BUYER_COMMANDS,
+  BUYER_SETTINGS_MESSAGES,
+} from '@gyblos/buyer/constants';
 import { PromoSettingsError, setPromoCode } from '@gyblos/buyer/promo-settings';
 
 import { reportRetiredSettings } from './buyer-retired-notice';
@@ -5,12 +9,12 @@ import { failureEntry, PROMO_CODE_ERRORS } from './cli-failure';
 import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
 import { EXIT } from './constants';
 
-function promoCode(error: unknown) {
+function promoCodeOf(error: unknown) {
   if (!(error instanceof PromoSettingsError)) return undefined;
   if (error.message.startsWith('Usage:')) return PROMO_CODE_ERRORS.USAGE;
   if (
-    error.message === 'Run `gyblos buyer init` first.' ||
-    error.message === 'Missing buyer settings.'
+    error.message === BUYER_SETTINGS_MESSAGES.INIT_REQUIRED ||
+    error.message === BUYER_SETTINGS_MESSAGES.MISSING
   )
     return PROMO_CODE_ERRORS.MISSING;
   return PROMO_CODE_ERRORS.INVALID;
@@ -28,7 +32,7 @@ export async function main(args: string[]) {
     const removed = await setPromoCode(process.env, code);
     if (json) {
       process.exitCode = jsonSuccess(output, {
-        command: 'code',
+        command: BUYER_COMMANDS.CODE,
         promoCodeSet: code !== null,
         removed,
       });
@@ -45,7 +49,7 @@ export async function main(args: string[]) {
       error instanceof PromoSettingsError
         ? error.message
         : 'Could not save the promo code.';
-    const failure = promoCode(error);
+    const failure = promoCodeOf(error);
     if (json) {
       process.exitCode = jsonFailure(
         output,

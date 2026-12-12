@@ -289,10 +289,8 @@ export async function buyerInitCommand(
   host: BuyerInitHost,
   output: { stdout: (text: string) => void },
 ) {
-  let path: string | undefined;
   try {
     const preflight = await host.preflight();
-    path = preflight.path;
     if (preflight.exists) throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
     const answers = buyerInitDefaults(network);
     const plan = buildBuyerInit(answers, network);
@@ -315,7 +313,7 @@ export async function buyerInitCommand(
       failureEntry(code ?? ''),
       buyerInitMessage(error),
       EXIT.failure,
-      { code: code ?? null, path: path ?? null },
+      { code: code ?? null },
     );
   }
 }

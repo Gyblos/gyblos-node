@@ -9,10 +9,14 @@ import {
   readBuyerConfigDocument,
   writeBuyerConfigDocument,
 } from '@gyblos/buyer/buyer-config-file';
-import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
+import {
+  BUYER_COMMANDS,
+  BUYER_SETTINGS_MESSAGES,
+} from '@gyblos/buyer/constants';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { NodeError } from '@gyblos/node/errors';
 import {
   pricePerMtokToAtomicPerMtok,
   usdcToAtomic,
@@ -102,7 +106,8 @@ async function configure(args: string[], mode: SettingsCommand, json: boolean) {
   }
   const { prices, update } = autoUpdate(args);
   const { exists } = await checkBuyerInit(process.env);
-  if (!exists) throw new AutoSettingsError('Run `gyblos buyer init` first.');
+  if (!exists)
+    throw new AutoSettingsError(BUYER_SETTINGS_MESSAGES.INIT_REQUIRED);
   const lock = await acquireProcessLock(
     rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
@@ -111,7 +116,7 @@ async function configure(args: string[], mode: SettingsCommand, json: boolean) {
       removeRetired: true,
       validate: update,
     });
-    if (!document) throw new AutoSettingsError('Missing buyer settings.');
+    if (!document) throw new AutoSettingsError(BUYER_SETTINGS_MESSAGES.MISSING);
     const next = update(document.value);
     await lock.verify();
     await writeBuyerConfigDocument(document.path, next);
@@ -125,11 +130,12 @@ async function configure(args: string[], mode: SettingsCommand, json: boolean) {
 }
 
 function settingsCode(error: unknown) {
+  if (error instanceof NodeError) return BUYER_SETTINGS_ERRORS.INVALID;
   if (!(error instanceof AutoSettingsError)) return undefined;
   if (error.message.startsWith('Usage:')) return BUYER_SETTINGS_ERRORS.USAGE;
   if (
-    error.message === 'Run `gyblos buyer init` first.' ||
-    error.message === 'Missing buyer settings.'
+    error.message === BUYER_SETTINGS_MESSAGES.INIT_REQUIRED ||
+    error.message === BUYER_SETTINGS_MESSAGES.MISSING
   )
     return BUYER_SETTINGS_ERRORS.MISSING;
   return BUYER_SETTINGS_ERRORS.INVALID;

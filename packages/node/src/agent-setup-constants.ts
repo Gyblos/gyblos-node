@@ -72,6 +72,4 @@ export const CODEX_LEGACY_MARKS = {
 export const AGENT_SETUP_CODES = {
   ENDPOINT: 'ENDPOINT',
   FILE: 'FILE',
-  USAGE: 'AGENT_SETUP_USAGE',
-  WRITE: 'AGENT_SETUP_WRITE',
 } as const;

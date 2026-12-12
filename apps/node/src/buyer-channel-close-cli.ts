@@ -33,14 +33,20 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
-import { startupMessage } from './buyer-free-main';
 import {
-  mainnetQuestion,
-  terminalConfirm,
-  withdrawEntry,
-} from './buyer-withdraw-paid';
+  buyerWallet,
+  localDiagnostics,
+  withdrawOne,
+} from './buyer-channel-close-host';
+import {
+  closeFailure,
+  closeSuccess,
+  type CloseReport,
+} from './buyer-channel-close-json';
+import { startupMessage } from './buyer-free-main';
+import { mainnetQuestion, terminalConfirm } from './buyer-withdraw-paid';
 import { CHANNEL_CLOSE_ERRORS, withdrawCode } from './cli-failure';
-import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
+import { jsonRequested, stdoutOutput } from './cli-json';
 import {
   BUYER_CHANNEL_CLOSE_DIAGNOSTICS,
   BUYER_CHANNEL_CLOSE_DOCS,
@@ -81,14 +87,6 @@ interface Output {
   err(text: string): void;
 }
 
-interface CloseReport {
-  seller?: string;
-  outcome?: string;
-  settlement?: { chargedAtomic: string; refundedAtomic: string };
-  returnsAtomic?: string;
-  retryAfterSeconds?: number | null;
-}
-
 type CloseFail = (code: string, message: string, exit?: number) => number;
 
 export const closeExplanation = (withdrawDelaySeconds: number) =>
@@ -99,42 +97,6 @@ const usdc = (atomic: string) => atomicToUsdc(BigInt(atomic));
 async function startOwnBuyer(): Promise<CloseHost> {
   const { startBuyer } = await import('@gyblos/buyer/buyer-main');
   return startBuyer({ port: 0 });
-}
-
-async function buyerWallet(environment: HomeEnvironment) {
-  const role = await loadRole(P2P_ROLES.BUYER, environment);
-  return {
-    mainnet:
-      role.role === P2P_ROLES.BUYER &&
-      chainForMint(role.mint).network === SOLANA_NETWORKS.MAINNET,
-    buyer: role.role === P2P_ROLES.BUYER ? role.buyer : '',
-  };
-}
-
-async function localDiagnostics<T>(
-  environment: HomeEnvironment,
-  run: (sink: DiagnosticSink) => Promise<T>,
-) {
-  const diagnostics = createLocalDiagnostics(
-    environment,
-    P2P_ROLES.BUYER,
-    await loadLocalDiagnostics(environment).catch(() => ({})),
-  );
-  try {
-    return await run(diagnostics.write);
-  } finally {
-    await diagnostics.close().catch(() => {});
-  }
-}
-
-function withdrawOne(environment: HomeEnvironment, channelId: string) {
-  return localDiagnostics(environment, (sink) =>
-    buyerChannelWithdraw({ diagnostics: sink })(
-      environment,
-      () => roleSigner(P2P_ROLES.BUYER, P2P_ROLES.BUYER, environment),
-      channelId,
-    ),
-  );
 }
 
 async function reportStopFailure(deps: CloseDeps) {
@@ -201,7 +163,7 @@ async function cooperative(
           ? CHANNEL_CLOSE_ERRORS.UNCERTAIN
           : code === SESSION_CODES.OPENING_PENDING
             ? CHANNEL_CLOSE_ERRORS.OPENING
-            : CHANNEL_CLOSE_ERRORS.FAILED,
+            : CHANNEL_CLOSE_ERRORS.SESSION_FAILED,
       code === SESSION_CODES.BUSY
         ? 'A request is in flight on this buyer; nothing was closed. Try again when it finishes.\n'
         : code === SESSION_CODES.UNVERIFIED
@@ -217,6 +179,7 @@ async function cooperative(
 
 async function fallback(
   deps: CloseDeps,
+  json: boolean,
   yes: boolean,
   channelId: string,
   seller: string,
@@ -234,7 +197,10 @@ async function fallback(
     if (
       wallet.mainnet &&
       !yes &&
-      !(await (deps.confirm ?? terminalConfirm)(mainnetQuestion(wallet.buyer)))
+      (json ||
+        !(await (deps.confirm ?? terminalConfirm)(
+          mainnetQuestion(wallet.buyer),
+        )))
     )
       return fail(
         withdrawCode(PAID_WITHDRAW_CODES.NOT_CONFIRMED),
@@ -314,7 +280,7 @@ export async function closeMain(
 ): Promise<number | undefined> {
   const json = jsonRequested(argv);
   const report: CloseReport = {};
-  const write = deps.out ?? ((text: string) => process.stdout.write(text));
+  const write = deps.out ?? stdoutOutput().stdout;
   const warn = deps.err ?? ((text: string) => process.stderr.write(text));
   const io: Output = json
     ? { out: () => undefined, err: () => undefined }
@@ -323,28 +289,12 @@ export async function closeMain(
   let failed = false;
   const fail: CloseFail = (code, message, exit = PAID_WITHDRAW_EXIT.FAILED) => {
     failed = true;
-    if (json) {
-      jsonFailure(output, withdrawEntry(code), message.trim(), exit, {
-        code,
-        seller: report.seller ?? null,
-      });
-      return exit;
-    }
+    if (json) return closeFailure(output, code, message, exit, report);
     io.err(message);
     return exit;
   };
-  const succeed = (exit: number | undefined) => {
-    if (!json) return exit;
-    jsonSuccess(output, {
-      command: 'close',
-      seller: report.seller ?? null,
-      outcome: report.outcome ?? null,
-      settlement: report.settlement ?? null,
-      returnsAtomic: report.returnsAtomic ?? null,
-      retryAfterSeconds: report.retryAfterSeconds ?? null,
-    });
-    return exit;
-  };
+  const succeed = (exit: number | undefined) =>
+    json ? closeSuccess(output, report, exit) : exit;
   const parsed = parseClose(argv);
   if (!parsed) return fail(CHANNEL_CLOSE_ERRORS.USAGE, CLOSE_USAGE);
   let rows: BuyerChannelRow[];
@@ -380,13 +330,23 @@ export async function closeMain(
     return succeed(undefined);
   }
   io.out(closeExplanation(row.withdrawDelaySeconds));
-  const code = await closeRow(deps, parsed.yes, row, seller, io, fail, report);
+  const code = await closeRow(
+    deps,
+    json,
+    parsed.yes,
+    row,
+    seller,
+    io,
+    fail,
+    report,
+  );
   io.out(`Details: ${BUYER_CHANNEL_CLOSE_DOCS}\n`);
   return failed ? code : succeed(code);
 }
 
 async function closeRow(
   deps: CloseDeps,
+  json: boolean,
   yes: boolean,
   row: BuyerChannelRow,
   seller: string,
@@ -397,7 +357,16 @@ async function closeRow(
   const closed = await cooperative(deps, row, seller, fail);
   if (typeof closed === 'number') return closed;
   if (!closed.settlement)
-    return fallback(deps, yes, closed.channelId, seller, io, fail, report);
+    return fallback(
+      deps,
+      json,
+      yes,
+      closed.channelId,
+      seller,
+      io,
+      fail,
+      report,
+    );
   report.outcome = 'settled';
   report.settlement = {
     chargedAtomic: closed.settlement.chargedAtomic,
