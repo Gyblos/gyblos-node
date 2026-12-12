@@ -205,8 +205,34 @@ async function insertClaim(
   if (rows.length !== 1) throw new ClaimConflict();
 }
 
+async function claimHolds(
+  db: CreditsDatabase,
+  githubUserId: number,
+  grantId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ grantId: creditClaims.grantId })
+    .from(creditClaims)
+    .where(eq(creditClaims.githubUserId, githubUserId))
+    .limit(1);
+  return rows.some((row) => row.grantId === grantId);
+}
+
 async function deleteGrant(db: CreditsDatabase, grantId: string) {
   await db.delete(creditGrants).where(eq(creditGrants.id, grantId));
+}
+
+async function discardGrant(db: CreditsDatabase, grantId: string, day: string) {
+  await deleteGrant(db, grantId).catch(() => undefined);
+  await releaseDailySlot(db, day).catch(() => undefined);
+}
+
+function granted(token: string, payload: FreeCreditGrantPayload) {
+  return {
+    status: CLAIM_STATUS.GRANTED,
+    grant: token,
+    expiresAt: payload.expiresAt,
+  };
 }
 
 async function grantFor(
@@ -225,28 +251,28 @@ async function grantFor(
   const day = utcDay(now);
   if (!(await takeDailySlot(db, day, deps.config.dailyClaimCap)))
     refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.DAILY_LIMIT_REACHED);
-  let insertedGrantId: string | null = null;
+  const payload = grantPayload(deps, buyer);
+  let token: string | null = null;
   try {
-    const payload = grantPayload(deps, buyer);
-    const token = await signFreeCreditGrant(
+    token = await signFreeCreditGrant(
       payload,
       deps.signer,
       deps.config.grantPublicKey,
     );
     await insertGrant(db, payload, now);
-    insertedGrantId = payload.grantId;
     await insertClaim(db, account.id, payload.grantId, day, now);
-    return {
-      status: CLAIM_STATUS.GRANTED,
-      grant: token,
-      expiresAt: payload.expiresAt,
-    };
+    return granted(token, payload);
   } catch (error) {
-    if (insertedGrantId !== null)
-      await deleteGrant(db, insertedGrantId).catch(() => undefined);
-    await releaseDailySlot(db, day).catch(() => undefined);
-    if (error instanceof ClaimConflict)
+    if (error instanceof ClaimConflict) {
+      await discardGrant(db, payload.grantId, day);
       refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.ALREADY_CLAIMED);
+    }
+    const held = await claimHolds(db, account.id, payload.grantId).catch(
+      () => null,
+    );
+    if (held === true && token !== null) return granted(token, payload);
+    if (held === null) throw error;
+    await discardGrant(db, payload.grantId, day);
     throw error;
   }
 }
