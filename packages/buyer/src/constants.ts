@@ -3,6 +3,7 @@
 import { TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
+import { NETWORK_CATALOG } from '@gyblos/node/catalog-constants';
 import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
 import { WITHDRAW_PHASES } from '@gyblos/payments-upto/batch-session';
 import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
@@ -75,6 +76,21 @@ export const BUYER_MODELS = {
   namePattern: /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/,
   // How many names a refusal for an unknown model lists.
   listedInErrors: 16,
+} as const;
+export const CATALOG_ROUTES = {
+  refreshMs: NETWORK_CATALOG.REFRESH_MS,
+  retryMs: 5_000,
+  readMs: 30_000,
+} as const;
+export const BUYER_CATALOG_DIAGNOSTICS = {
+  component: 'buyer-catalog',
+  operation: 'routes',
+  phases: {
+    REFRESH: 'refresh',
+  },
+  codes: {
+    REFRESH_FAILED: 'BUYER_CATALOG_REFRESH_FAILED',
+  },
 } as const;
 export const BUYER_SELECTION = {
   statsFile: 'selection-stats.json',

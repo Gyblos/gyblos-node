@@ -102,7 +102,7 @@ archivo de key usa `cat` en macOS y Linux y PowerShell en Windows, así que no i
 Después la app muestra el archivo de configuración, el archivo de key y el siguiente paso:
 
 - OpenCode: abre OpenCode y elige un modelo de Gyblos con `/models`.
-- Codex: arranca Codex con `codex --profile gyblos`, o `codex --profile gyblos-<modelo>` para otro modelo.
+- Codex: arranca Codex con `codex --profile gyblos-<modelo>` para el modelo que quieras. El nombre del perfil es `gyblos-` seguido del id del modelo, con cada carácter que no sea letra, dígito, guion o guion bajo escrito como guion: `qwen3-0.6b` da `gyblos-qwen3-0-6b`, salvo que otro id servido colisione con él (ver abajo). Dos ids que se sirven colisionan cuando dan el mismo nombre, sin distinguir mayúsculas. Un id que no colisiona con ningún otro conserva su nombre simple. Los demás se numeran en orden de id, por código de carácter (así `-` va antes que `.`, y las mayúsculas antes que las minúsculas): cada uno toma su nombre simple si ningún id que conserva su nombre simple ni ningún id anterior en ese orden lo ha tomado, sin distinguir mayúsculas; si no, toma su nombre simple seguido del primero de `-2`, `-3` y así sucesivamente que ninguno de ellos haya tomado, sin distinguir mayúsculas. Un nombre puede cambiar al añadir o quitar otro id servido.
 - pi: abre pi y elige un modelo de Gyblos con `/model`.
 - Claude Code: arráncalo con el comando que muestra la app, `claude --settings "<ruta a claude-code.json>"`.
   Claude Code prefiere `ANTHROPIC_API_KEY` y `ANTHROPIC_AUTH_TOKEN` al archivo de key, así que, si las

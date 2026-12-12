@@ -161,7 +161,8 @@ const toolNames = {
 const connectedHint = {
   [AGENT_TOOLS.OPENCODE]:
     'Done. Open OpenCode and choose a Gyblos model with /models.',
-  [AGENT_TOOLS.CODEX]: 'Done. Start Codex with codex --profile gyblos.',
+  [AGENT_TOOLS.CODEX]:
+    'Done. Start Codex with codex --profile gyblos-<model> for the model you want.',
   [AGENT_TOOLS.PI]: 'Done. Open pi and choose a Gyblos model with /model.',
   [AGENT_TOOLS.CLAUDE_CODE]:
     'Done. Start Claude Code with this command. Your usual Claude Code settings stay as they are.',

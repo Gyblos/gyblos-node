@@ -23,6 +23,12 @@ import {
 } from './stats';
 import { chainStats, chainWindowStats } from './stats-chain';
 import {
+  chainChannelList,
+  parseChainChannelQuery,
+  type ChainChannelReader,
+} from './stats-chain-channels';
+import { CHAIN_CHANNEL_LIST } from './stats-chain-channels-constants';
+import {
   chainTransactions,
   parseChainTxQuery,
   type ChainTxReader,
@@ -200,8 +206,12 @@ export function statsRoutes(
   app: Hono,
   reader: StatsReader | undefined,
   now: () => number,
-  chainTxs?: ChainTxReader,
+  chain: {
+    chainTransactions?: ChainTxReader;
+    chainChannels?: ChainChannelReader;
+  },
 ) {
+  const chainTxs = chain.chainTransactions;
   const nodeId = (context: Context) => context.req.param('nodeId') ?? '';
   const routes: [StatsResource, DayAnswer, WindowAnswer][] = [
     [
@@ -232,6 +242,7 @@ export function statsRoutes(
   ];
   for (const [resource, day, window] of routes)
     register(app, reader, now, resource, { day, window });
+  chainChannelRoute(app, chain.chainChannels);
   app.get(COLLECTOR_ROUTES.STATS_CHAIN_TXS, async (context) => {
     if (!chainTxs) return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
     const url = new URL(context.req.url);
@@ -239,6 +250,22 @@ export function statsRoutes(
     if (!query || url.search.slice(1) !== url.searchParams.toString())
       return rejection(context, COLLECTOR_ERRORS.INVALID_QUERY);
     const body = await chainTransactions(chainTxs, query);
+    context.header(
+      COLLECTOR_HEADERS.CACHE_CONTROL,
+      COLLECTOR_HEADER_VALUES.PUBLIC_STATS,
+    );
+    return context.json(body, COLLECTOR_STATUS.OK);
+  });
+}
+
+function chainChannelRoute(app: Hono, reader: ChainChannelReader | undefined) {
+  app.get(CHAIN_CHANNEL_LIST.route, async (context) => {
+    if (!reader) return rejection(context, COLLECTOR_ERRORS.UNAVAILABLE);
+    const url = new URL(context.req.url);
+    const query = parseChainChannelQuery(url.searchParams);
+    if (!query || url.search.slice(1) !== url.searchParams.toString())
+      return rejection(context, COLLECTOR_ERRORS.INVALID_QUERY);
+    const body = await chainChannelList(reader, query);
     context.header(
       COLLECTOR_HEADERS.CACHE_CONTROL,
       COLLECTOR_HEADER_VALUES.PUBLIC_STATS,

@@ -27,8 +27,11 @@ export const AGENT_SETUP = {
     codex: 'config.toml',
   },
   codexProfileSuffix: '.config.toml',
-  codexWriteLock: '.gyblos-config-write.lock',
+  writeLock: '.gyblos-config-write.lock',
   backupSuffix: '.before-gyblos',
+  renameAttempts: 5,
+  renameRetryMs: 50,
+  renameRetryCodes: ['EACCES', 'EBUSY', 'EPERM'],
 } as const;
 
 export interface AgentModel {
@@ -72,4 +75,11 @@ export const CODEX_LEGACY_MARKS = {
 export const AGENT_SETUP_CODES = {
   ENDPOINT: 'ENDPOINT',
   FILE: 'FILE',
+} as const;
+
+export const AGENT_SETUP_DIAGNOSTICS = {
+  component: 'agent-setup',
+  operation: 'write',
+  phases: { BACKUP: 'backup', TEMPORARY: 'temporary', LOCK: 'lock' },
+  codes: { CLEANUP_FAILED: 'AGENT_SETUP_CLEANUP_FAILED' },
 } as const;

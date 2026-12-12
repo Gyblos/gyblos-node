@@ -7,7 +7,7 @@ import { PromoSettingsError, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { reportRetiredSettings } from './buyer-retired-notice';
 import { failureEntry, PROMO_CODE_ERRORS } from './cli-failure';
 import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
-import { EXIT } from './constants';
+import { ARGUMENT_VALUES, EXIT } from './constants';
 
 function promoCodeOf(error: unknown) {
   if (!(error instanceof PromoSettingsError)) return undefined;
@@ -28,7 +28,7 @@ export async function main(args: string[]) {
       throw new PromoSettingsError(
         'Usage: gyblos buyer code <promo code> | off [--json]',
       );
-    const code = words[0] === 'off' ? null : words[0]!;
+    const code = words[0] === ARGUMENT_VALUES.OFF ? null : words[0]!;
     const removed = await setPromoCode(process.env, code);
     if (json) {
       process.exitCode = jsonSuccess(output, {

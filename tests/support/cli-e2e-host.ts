@@ -347,6 +347,8 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       configPath,
       start,
       ask,
+      url,
+      token,
       current: () => {
         assert.ok(running);
         return running;

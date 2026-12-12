@@ -98,3 +98,15 @@ La página de un vendedor lista los canales cuyo destinatario de pago es la dire
 el vendedor. El vendedor elige esa dirección, así que no está verificada. Si otro vendedor listado declara
 la misma dirección, el explorador lo avisa, y los canales pueden ser de cualquiera de los dos. Los montos se
 leen como en [Transacciones de canales](#transacciones-de-canales).
+
+## Canales de un comprador [#canales-del-comprador]
+
+La página de una dirección lista, en **Payment channels**, los canales de Gyblos que esa dirección abrió
+como comprador, del más reciente al más antiguo, 10 por página. **Deposit** es el USDC que depositó,
+**Spent** lo que el vendedor liquidó de él y **Refund** el depósito no gastado, que vuelve al comprador
+cuando se paga el canal cerrado. **State** es Open, Closing (el comprador pidió cerrarlo) o Closed. **Transaction** abre la
+transacción de cierre en Solana Explorer: **Settle** cuando el vendedor liquidó y cerró el canal,
+**Withdraw** cuando el comprador lo retiró. El vendedor aparece como vendedor listado cuando el
+destinatario del pago del canal es la dirección de dueño de exactamente un vendedor listado, y enlaza a la
+página de ese vendedor. La lista se lee del recolector de métricas y está tan completa como su índice de
+la cadena.
