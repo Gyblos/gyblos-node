@@ -721,7 +721,7 @@
   "packages/inference/src/generation-window.ts": 12,
   "packages/inference/src/observation.ts": 1,
   "packages/node/src/agent-setup-constants.ts": 7,
-  "packages/node/src/agent-setup-host.ts": 19,
+  "packages/node/src/agent-setup-host.ts": 12,
   "packages/node/src/agent-setup-lock.ts": 3,
   "packages/node/src/agent-setup-metadata.ts": 3,
   "packages/node/src/agent-setup-profiles.ts": 5,
