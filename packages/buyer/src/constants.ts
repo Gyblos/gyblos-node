@@ -79,13 +79,17 @@ export const BUYER_MODELS = {
 } as const;
 export const CATALOG_ROUTES = {
   refreshMs: NETWORK_CATALOG.REFRESH_MS,
-  retryMs: NETWORK_CATALOG.REQUEST_MS,
-  readMs: NETWORK_CATALOG.REQUEST_MS * 6,
-  diagnostics: {
-    component: 'buyer-catalog',
-    operation: 'routes',
-    phase: 'refresh',
-    code: 'BUYER_CATALOG_REFRESH_FAILED',
+  retryMs: 5_000,
+  readMs: 30_000,
+} as const;
+export const BUYER_CATALOG_DIAGNOSTICS = {
+  component: 'buyer-catalog',
+  operation: 'routes',
+  phases: {
+    REFRESH: 'refresh',
+  },
+  codes: {
+    REFRESH_FAILED: 'BUYER_CATALOG_REFRESH_FAILED',
   },
 } as const;
 export const BUYER_SELECTION = {

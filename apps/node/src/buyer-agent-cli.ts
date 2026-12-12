@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
-import { catalogSettingsFor } from '@gyblos/buyer/catalog-routes';
+import { listCatalogRoutes } from '@gyblos/buyer/catalog-routes';
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
 import { endpointRoutes, type ModelRoute } from '@gyblos/buyer/model-routes';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
@@ -64,12 +64,9 @@ async function catalogAgentRoutes(
   request: BuyerSelectionConfig['request'],
   discovery: { baseUrl: string },
 ): Promise<readonly ModelRoute[]> {
-  const { catalogRoutes } = catalogSettingsFor(request, discovery);
-  const routes = await catalogRoutes.routes().catch(() => {
+  return listCatalogRoutes(request, discovery).catch(() => {
     throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
   });
-  if (!routes.length) throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
-  return routes;
 }
 
 const NEXT: Record<AgentTool, string> = {

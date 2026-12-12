@@ -1111,7 +1111,7 @@ serves 30 seconds; the field is left out when no seller's catalog can be read
 within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
 modes refuse to start unless every listed model meets the paid limits.
 `catalog_models = true` (a root key that needs `[discovery]`, cannot be combined
-with `[[models]]`, and needs `max_usdc = 0`: a catalog buyer is free-only)
+with `[[models]]`, and needs `max_usdc = "0"`: a catalog buyer is free-only)
 serves up to 64 free models the discovery index lists with an available seller,
 instead of a fixed list. Each model is named by its id, with `:variant` and
 `@quantization` added when the seller sets them; a name that two different

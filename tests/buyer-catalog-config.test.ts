@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
+import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
+import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
+
+import { selectionFixture } from './support/buyer-selection';
+
+void test('a catalog buyer writes max_usdc as a quoted string that reads back as free, and an integer is refused', async (t) => {
+  const free = await selectionFixture(true);
+  t.after(free.wire.close);
+  const config = {
+    ...free.config,
+    catalogModels: true,
+    discovery: { baseUrl: 'https://index.example' },
+  };
+  const text = serializeBuyerConfigDocument(config);
+  assert.match(text, /max_usdc = "0"/);
+  const parsed = parseBuyerSelectionConfig(parseBuyerConfigToml(text));
+  assert.equal(parsed.catalogModels, true);
+  assert.equal(parsed.request.maxAtomic, '0');
+  assert.throws(() =>
+    parseBuyerConfigToml(text.replace('max_usdc = "0"', 'max_usdc = 0')),
+  );
+});

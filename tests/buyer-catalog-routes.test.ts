@@ -6,7 +6,11 @@ import {
   createCatalogRoutes,
   routedSettings,
 } from '@gyblos/buyer/catalog-routes';
-import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import {
+  BUYER_CATALOG_DIAGNOSTICS,
+  CATALOG_ROUTES,
+  FREE_BUYER_CODES,
+} from '@gyblos/buyer/constants';
 import {
   namesNoModel,
   unknownModelError,
@@ -280,7 +284,10 @@ void test('a failed catalog refresh reports one content-free diagnostic record',
     code: FREE_BUYER_CODES.UNAVAILABLE,
   });
   assert.equal(records.length, 1);
-  assert.equal(records[0]?.code, CATALOG_ROUTES.diagnostics.code);
+  assert.equal(
+    records[0]?.code,
+    BUYER_CATALOG_DIAGNOSTICS.codes.REFRESH_FAILED,
+  );
   assert.equal(JSON.stringify(records).includes('canary'), false);
 });
 

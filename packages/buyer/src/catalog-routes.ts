@@ -18,6 +18,7 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import {
+  BUYER_CATALOG_DIAGNOSTICS,
   BUYER_MODELS,
   CATALOG_ROUTES,
   FREE_BUYER_CODES,
@@ -54,19 +55,21 @@ function sameSelection(first: ModelSelection, second: ModelSelection): boolean {
   );
 }
 
+function routableName(id: string): boolean {
+  return (
+    id.length <= BUYER_MODELS.nameCharacters &&
+    BUYER_MODELS.namePattern.test(id)
+  );
+}
+
 export function catalogModelRoutes(
   models: readonly AnnouncedModel[],
   maxTokens: number,
 ): ModelRoute[] {
   const selections = new Map<string, ModelSelection | null>();
   for (const model of models) {
-    if (!model.free) continue;
     const id = catalogRouteName(model);
-    if (
-      id.length > BUYER_MODELS.nameCharacters ||
-      !BUYER_MODELS.namePattern.test(id)
-    )
-      continue;
+    if (!routableName(id)) continue;
     const selection = {
       modelId: model.modelId,
       variant: model.variant,
@@ -76,8 +79,15 @@ export function catalogModelRoutes(
     if (seen === undefined) selections.set(id, selection);
     else if (seen && !sameSelection(seen, selection)) selections.set(id, null);
   }
+  const freeNames = new Set(
+    models
+      .filter((model) => model.free)
+      .map((model) => catalogRouteName(model)),
+  );
   return [...selections].flatMap(([id, selection]) =>
-    selection ? [{ id, aliases: [], selection, maxTokens }] : [],
+    selection && freeNames.has(id)
+      ? [{ id, aliases: [], selection, maxTokens }]
+      : [],
   );
 }
 
@@ -99,13 +109,12 @@ function withRetained(
 function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return work;
   return new Promise<T>((resolve, reject) => {
+    void work.then(resolve, reject);
     if (signal.aborted) reject(signal.reason);
-    else {
+    else
       signal.addEventListener('abort', () => reject(signal.reason), {
         once: true,
       });
-      void work.then(resolve, reject);
-    }
   });
 }
 
@@ -123,10 +132,10 @@ export function createCatalogRoutes(settings: {
   let retryAt = 0;
   let pending: Promise<readonly ModelRoute[]> | undefined;
   const diagnostics = createDiagnostics({
-    component: CATALOG_ROUTES.diagnostics.component,
-    operation: CATALOG_ROUTES.diagnostics.operation,
-    phases: [CATALOG_ROUTES.diagnostics.phase],
-    codes: [CATALOG_ROUTES.diagnostics.code],
+    component: BUYER_CATALOG_DIAGNOSTICS.component,
+    operation: BUYER_CATALOG_DIAGNOSTICS.operation,
+    phases: [BUYER_CATALOG_DIAGNOSTICS.phases.REFRESH],
+    codes: [BUYER_CATALOG_DIAGNOSTICS.codes.REFRESH_FAILED],
     sink: settings.diagnostics,
   });
   const refresh = async () => {
@@ -153,8 +162,8 @@ export function createCatalogRoutes(settings: {
     } catch (error) {
       retryAt = settings.now() + CATALOG_ROUTES.retryMs;
       diagnostics.start().report({
-        phase: CATALOG_ROUTES.diagnostics.phase,
-        code: CATALOG_ROUTES.diagnostics.code,
+        phase: BUYER_CATALOG_DIAGNOSTICS.phases.REFRESH,
+        code: BUYER_CATALOG_DIAGNOSTICS.codes.REFRESH_FAILED,
         level: DIAGNOSTIC_LEVELS.WARN,
       });
       if (held) return held.routes;
@@ -217,6 +226,16 @@ export function catalogSettingsFor(
   };
 }
 
+export async function listCatalogRoutes(
+  request: Pick<SellerRequest, 'network' | 'maxTokens'>,
+  discovery: { baseUrl: string },
+): Promise<readonly ModelRoute[]> {
+  const { catalogRoutes } = catalogSettingsFor(request, discovery);
+  const routes = await catalogRoutes.routes();
+  if (!routes.length) throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
+  return routes;
+}
+
 export async function routedSettings<
   Settings extends {
     models?: readonly ModelRoute[];
@@ -224,6 +243,7 @@ export async function routedSettings<
   },
 >(settings: Settings, signal?: AbortSignal): Promise<Settings> {
   if (!settings.catalogRoutes) return settings;
+  if (signal?.aborted) throw signal.reason;
   const models = await untilAborted(settings.catalogRoutes.routes(), signal);
   if (!models.length)
     throw new FreeBuyerError(

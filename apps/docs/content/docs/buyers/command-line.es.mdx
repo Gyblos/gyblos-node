@@ -159,7 +159,7 @@ Otros programas que usan la API de OpenAI o de Anthropic usan la misma direcció
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Lista los modelos que sirve la configuración del comprador. Con `catalog_models = true` en esa configuración, lista hasta 64 modelos gratuitos que la red publica con un vendedor, y un nombre que no aparece en la lista recibe un 404. Esa configuración debe ser solo gratuita (`max_usdc = 0`). Una petición que no nombra ningún modelo también recibe un 404, y `buyer agent` lista los mismos modelos y se detiene con un error mientras no se pueda leer el catálogo.
+Lista los modelos que sirve la configuración del comprador. Con `catalog_models = true` en esa configuración, lista hasta 64 modelos gratuitos que la red publica con un vendedor, y un nombre que no aparece en la lista recibe un 404. Esa configuración debe ser solo gratuita (`max_usdc = "0"`). Una petición que no nombra ningún modelo también recibe un 404, y `buyer agent` lista los mismos modelos y se detiene con un error mientras no se pueda leer el catálogo.
 
 ## Usa un código promocional [#promo-code]
 
