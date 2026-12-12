@@ -65,6 +65,10 @@ defaults or the documented environment variables, and a script always gets one d
 only their origin, as in the text output, so a key in a provider path never reaches the document.
 `seller promo list --json` and `logs --json` are separate formats, described in their sections.
 
+The buyer commands on [Run the buyer without the app](/en/buyers/command-line) follow the same contract
+when they list `--json`; `buyer sellers --json`, `buyer channels --json` and `buyer chat --json` are
+separate formats, described on that page.
+
 ### seller start [#start]
 
 `gyblos seller start` runs the seller node in the foreground. It reads `GYBLOS_CONFIG`; without it, the packaged

@@ -2,14 +2,14 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
+import type { GenesisReader } from '@gyblos/node/chain-payments';
 import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
-import type { GenesisReader } from '@gyblos/node/seller-chain';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 
 import type { CliContext } from './cli-context';
 import { doctor } from './cli-doctor';
 import { initCommand, terminalPrompt, type Prompt } from './cli-init';
-import { jsonFailure } from './cli-json';
+import { jsonFailure, jsonRequested } from './cli-json';
 import { logsCommand } from './cli-logs';
 import { promoCommand, writeStdout } from './cli-promo';
 import { registerCommand, type FundsWait } from './cli-register';
@@ -23,7 +23,6 @@ import { verifyCommand, type VerifyOptions } from './cli-verify-github';
 import {
   CLI_COMMANDS,
   CLI_FAILURE_CODES,
-  CLI_JSON_FLAG,
   CONFIG_COMMANDS,
   EXIT,
   SELLER_COMMANDS,
@@ -35,8 +34,6 @@ import { ENTRY_COMMANDS } from './entry';
 import type { StatusSystem } from './status-system';
 
 export type { CliContext } from './cli-context';
-
-const SEPARATOR = '--';
 
 // `seller init`'s flags, declared once for parsing and for refusing them on other commands.
 const USAGE =
@@ -159,8 +156,7 @@ const isBareRegister = ({
   positionals,
   values,
 }: NonNullable<ReturnType<typeof parseCommand>>) =>
-  positionals.join(' ') ===
-    `${ENTRY_COMMANDS.SELLER} ${SELLER_COMMANDS.REGISTER}` &&
+  positionals.join(' ') === 'seller register' &&
   Object.entries(values).every(
     ([key, value]) => key === 'json' || value === undefined,
   );
@@ -182,13 +178,6 @@ function runRegister(context: CliContext, json: boolean) {
       waitForFunds: context.waitForFunds,
       interrupt: context.interrupt,
     },
-  );
-}
-
-function jsonRequested(args: readonly string[]) {
-  const separator = args.indexOf(SEPARATOR);
-  return (separator === -1 ? args : args.slice(0, separator)).includes(
-    CLI_JSON_FLAG,
   );
 }
 

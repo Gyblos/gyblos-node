@@ -1,5 +1,5 @@
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
-import type { GenesisReader } from '@gyblos/node/seller-chain';
+import type { GenesisReader } from '@gyblos/node/chain-payments';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 
 import type { Prompt } from './cli-init';

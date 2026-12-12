@@ -10,7 +10,6 @@ import {
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
-import { bounded } from '@gyblos/node/buyer-operation';
 import {
   InsufficientWalletBalanceError,
   PaidBuyerError,
@@ -21,6 +20,7 @@ import {
   UnsentLongRequestError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
+import { bounded } from '@gyblos/node/operation';
 import {
   UnsentChannelCountError,
   UnsentChannelLimitError,

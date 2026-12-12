@@ -145,6 +145,11 @@ void test('a function expression named as a command table the coverage check doe
   assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
 });
 
+void test('a function declaration named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([[FILE, 'export function NOTE_COMMANDS() {}\n']]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
 void test('a parameter named as a command table the coverage check does not derive is reported', () => {
   const sources = new Map([
     [FILE, "export function f(NOTE_COMMANDS = { ADD: 'note' }) {}\n"],

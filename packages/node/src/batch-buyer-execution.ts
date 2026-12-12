@@ -52,8 +52,8 @@ import {
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
-import { bounded } from './buyer-operation';
 import { declaredCharge, verifyDeclaredUsage } from './declared-usage';
+import { bounded } from './operation';
 
 export function batchBuyerSnapshot(
   result: BatchChannelResult,

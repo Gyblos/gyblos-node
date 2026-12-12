@@ -91,12 +91,12 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
       'The short root help flag, not a command word; the gyblos root reads its own flag; the buyer help flags are BUYER_HELP_FLAGS in packages/buyer/src/constants.ts.',
   },
   {
-    path: 'apps/node/src/cli.ts',
+    path: 'apps/node/src/cli-json.ts',
     value: '--',
     holder: USE.LOOKUP,
     count: 1,
     reason:
-      'The end-of-options separator that marks where a seller name starting with - begins, not a command word; the parser (node:util) owns its meaning.',
+      'The end-of-options separator that stops the --json scan at the first argument after it (a seller name may start with -), not a command word; the parser (node:util) owns its meaning.',
   },
   {
     path: 'apps/node/src/cli-rpc.ts',

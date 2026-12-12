@@ -45,9 +45,9 @@ import type {
   BuyerBatchSessionOptions,
 } from './batch-buyer-types';
 import { UnsentChannelRequestError } from './buyer-channel-prepare';
-import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
+import { bounded } from './operation';
 
 export { DeclinedChannelRequest } from './buyer-declined-request';
 export {

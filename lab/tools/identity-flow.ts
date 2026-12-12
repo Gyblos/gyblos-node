@@ -33,7 +33,7 @@ import {
   type SponsorDecision,
   type SponsorPolicyConfig,
 } from '@gyblos/identity';
-import { readGenesis } from '@gyblos/node/seller-chain';
+import { readGenesis } from '@gyblos/node/chain-payments';
 import { PROTOCOL_ERROR_CODES } from '@gyblos/protocol/constants';
 import { ProtocolError } from '@gyblos/protocol/errors';
 

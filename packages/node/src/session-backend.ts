@@ -1,8 +1,8 @@
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { StartChannelWork } from './buyer-channel-prepare';
-import { bounded } from './buyer-operation';
 import type { State } from './buyer-session';
+import { bounded } from './operation';
 
 // Financial startup ports shared by node hosts and adapter construction without duplicate definitions.
 export type {

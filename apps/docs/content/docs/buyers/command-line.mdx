@@ -42,7 +42,8 @@ gyblos buyer init
 It needs an interactive terminal. Press Enter at the first question to use any seller registered on the
 network. Setup creates the buyer's identity and settings, then shows a summary and asks before saving. It
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
-nothing that already exists.
+nothing that already exists. `gyblos buyer init --json` asks nothing: it saves the default answers for the
+network and writes [one result document](#json-output).
 
 ## List sellers [#sellers]
 
@@ -79,6 +80,22 @@ Deposit USDC to: <your buyer wallet address>
 With `--json` the same turn is one JSON line with `code`, `gyblos_never_sent`, `required_atomic`,
 `balance_atomic`, `network`, `mint` and `deposit_address`. A turn that was never sent is never reported as
 possibly sent.
+
+## Machine-readable output [#json-output]
+
+`gyblos buyer init`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw` and
+`channels close` accept `--json`. Instead of their usual text they write exactly one JSON document to
+standard output: `{"ok": true, "version": 1, "data": ...}` when they succeed, or
+`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` with an optional `detail`
+when they fail. `code` is one of the `CLI_FAILURE_CODES` values, and `detail.code` names the command's own
+reason, so a script can branch without reading the message. The exit code is the same as without `--json`:
+`buyer withdraw` and `channels close` still exit 2 when another run is needed.
+
+`--json` also makes the command non-interactive: `gyblos buyer init --json` saves the default answers
+without asking anything, and on mainnet `buyer withdraw --json` and `channels close --json` refuse instead
+of asking, so pass `--yes` to sign. URL values keep only their origin, so a key in a provider path never
+reaches the document. `buyer sellers --json`, `buyer channels --json` (the list) and `buyer chat --json`
+are separate formats, described in their sections.
 
 ## Use Solana mainnet [#mainnet]
 
@@ -143,6 +160,7 @@ curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 
 ```sh
 gyblos buyer code <promo-code>
+gyblos buyer code off
 ```
 
 Run it with the buyer stopped. A promo code is a signed token a seller hands out; saving it makes your quote
@@ -204,7 +222,7 @@ recent first, and `closedAt`, when the channel was first seen closed (`null` unt
 ## Close a channel now [#close-channel]
 
 ```sh
-gyblos buyer channels close <seller id prefix> [--yes]
+gyblos buyer channels close <seller id prefix> [--yes] [--json]
 ```
 
 Ends one payment channel now instead of waiting for it to expire. Give the start of the seller's NodeId as
@@ -239,7 +257,7 @@ that is still opening is refused too, and a closed one only shows what returned 
 ## Recover a deposit [#withdraw]
 
 ```sh
-gyblos buyer withdraw
+gyblos buyer withdraw [--yes] [--json]
 ```
 
 A paid answer keeps a deposit in a payment channel with the seller. The seller normally closes the channel and

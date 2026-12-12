@@ -215,7 +215,8 @@ function namedDeclaration(node: ts.Node): string | undefined {
     ts.isModuleDeclaration(node) ||
     ts.isClassDeclaration(node) ||
     ts.isClassExpression(node) ||
-    ts.isFunctionExpression(node)
+    ts.isFunctionExpression(node) ||
+    ts.isFunctionDeclaration(node)
   ))
     return undefined;
   return identifierText(node.name);

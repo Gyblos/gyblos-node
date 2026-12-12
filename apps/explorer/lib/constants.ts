@@ -95,6 +95,12 @@ export const CHAIN_TXS = {
   pageParam: 'page',
 } as const;
 
+export const CHAIN_CHANNELS = {
+  path: '/stats/chain/channels',
+  payerParam: 'payer',
+  pageRows: 10,
+} as const;
+
 export const PAGING = {
   overviewParam: 'view',
   overviewValue: 'network',
@@ -110,6 +116,7 @@ export const PAGING = {
     transactions: 'txPage',
     utcDaily: 'utcDailyPage',
     chainUtcDaily: 'chainUtcDailyPage',
+    channels: 'channelsPage',
   },
   anchors: {
     sellers: 'sellers',
@@ -121,6 +128,7 @@ export const PAGING = {
     transactions: 'channel-transactions',
     utcDaily: 'utc-days',
     chainUtcDaily: 'program-utc-days',
+    channels: 'payment-channels',
   },
   cursorTable: 'transactions',
   sortParams: {

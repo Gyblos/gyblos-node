@@ -750,8 +750,8 @@ past expiry is `expired`; one within `BUYER_CHANNEL_LISTING.expiringMs` (10
 minutes) of expiry is `expiring`. Rows that never funded a channel (proved not
 created, released or empty) are left out unless uncertain.
 
-`gyblos buyer channels close <seller id prefix> [--yes]` ends one channel on
-purpose
+`gyblos buyer channels close <seller id prefix> [--yes] [--json]` ends one
+channel on purpose
 ([command line](https://docs.gyblos.com/en/buyers/command-line#close-channel)).
 Before it acts it prints how a close works, with the forced-close grace in
 minutes taken from the channel's `withdrawDelaySeconds` (also in each

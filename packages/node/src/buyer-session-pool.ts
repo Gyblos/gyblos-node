@@ -28,7 +28,6 @@ import {
   verifyUnsentPoolQuote,
   type PreparedChannel,
 } from './buyer-channel-prepare';
-import { bounded, disposeWhenReady } from './buyer-operation';
 import {
   allocateFunded,
   checkPoolBudget,
@@ -47,6 +46,7 @@ import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
+import { bounded, disposeWhenReady } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<

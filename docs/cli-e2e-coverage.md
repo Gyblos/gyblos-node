@@ -225,9 +225,10 @@ For each derived command:
   same way: a path that leaves the repository, or a symbolic link, fails.
 
 It also rejects a manifest entry for a command the tables no longer list, a
-command listed twice, and a `*_COMMANDS` variable, enum, namespace or class in
-`apps/node/src` (at any depth, including destructured variables) that is neither
-a listed command table nor an exemption with a reason.
+command listed twice, and a `*_COMMANDS` variable, parameter, enum, namespace,
+class or function in `apps/node/src` (at any depth, including destructured
+variables) that is neither a listed command table nor an exemption with a
+reason.
 
 ## Exception kinds
 
@@ -289,6 +290,11 @@ wallets. They need no funded wallet, devnet or deployment.
 
 ## Limits
 
+The check guards against accidental drift in CI, not against deliberate evasion.
+The limits below are accepted as documented. Closing the import and name forms
+needs type-aware detection with the TypeScript type checker; the check is
+syntactic.
+
 - The check reads words, not behavior. A dead call still counts: a call under
   `if (false)` or behind `false && ...`, a helper in a support file that is
   never invoked, a method of a support-file class that is never instantiated, or
@@ -298,8 +304,10 @@ wallets. They need no funded wallet, devnet or deployment.
 - A reviewed site is keyed by path, value, holder and count, not by line. A
   change to a reviewed occurrence that keeps its holder and count can pass the
   check, for example replacing `if ('code' in discovery)` with a line that
-  dispatches on `'code'`. The diff reviewer must see that change. Binding a site
-  to its line text would close this gap; that is an open decision.
+  dispatches on `'code'`. The diff reviewer must see that change. This limit is
+  accepted: the check guards against accidental drift, not a deliberate rewrite.
+  Binding a site to its line text would close the gap; the check does not do
+  that.
 - A helper is followed one level. A case must call it inside a running `test`,
   and the helper's own calls then count. A helper that calls another helper is
   not followed, so the calls in the second helper do not count. A helper that
@@ -352,15 +360,25 @@ wallets. They need no funded wallet, devnet or deployment.
 - A command table with a name that does not end in `_COMMANDS` is not seen, and
   neither is one outside `apps/node/src`, such as `CHAT_COMMANDS` in
   `packages/buyer`. A `*_COMMANDS` name is checked on every variable, parameter,
-  enum, namespace, class and function expression, and on every import binding,
-  in `apps/node/src`, including destructured and function-local variables, and a
-  name made at runtime is not seen. The check goes on the name alone.
+  enum, namespace, class, function declaration and function expression, and on
+  every import binding from a relative module, in `apps/node/src`, including
+  destructured and function-local variables. A name made at runtime is not seen.
+  The check goes on the name alone.
 - A command table with no `*_COMMANDS` name is not seen: an object literal in a
   parameter's default value, an object key, an enum member or a class static
   property. A name is checked wherever it is bound in `apps/node/src`, including
-  parameters, class and function expressions, and import bindings from a
-  relative module. An import from a package is not checked, because a table
-  outside `apps/node/src` is out of scope.
+  parameters, class, function and function expression bindings, and import
+  bindings from a relative module. The import limits are in the next bullets.
+- An import is read by its local name, and only from a relative module. A table
+  imported under a local name that does not end in `_COMMANDS` is not checked
+  (`import { HIDDEN_COMMANDS as T } from './table'`), and a table reached
+  through a namespace import (`NS.HIDDEN_COMMANDS.HIDDEN`) is not read.
+- An owner's own `*_COMMANDS` name is accepted when any relative module imports
+  it, not only the owner (`import { SELLER_COMMANDS } from './other'`), because
+  the check goes on the name.
+- A specifier that does not start with `.` is not checked. An absolute path or a
+  `file:` URL to a table in this repository is accepted as a limit. A package is
+  out of scope, because its table is outside `apps/node/src`.
 - The table list (`CLI_COMMAND_TABLES`) and its derivation (`cliCommandPaths`)
   are kept by hand. A test gives each table a marker word and fails when a table
   stops contributing paths, but a new table still needs its derivation written.

@@ -1,10 +1,10 @@
 import { LOOPBACK_HOST_NAMES, NODE_ENVIRONMENT } from '@gyblos/config';
 import { chainForMint, type SolanaChain } from '@gyblos/config/chain';
+import { readGenesis, type GenesisReader } from '@gyblos/node/chain-payments';
 import { configurationRpcUrl } from '@gyblos/node/configuration';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { setRoleRpcUrl } from '@gyblos/node/role-rpc';
 import { loadRole } from '@gyblos/node/roles';
-import { readGenesis, type GenesisReader } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { failureEntry, RPC_ERRORS } from './cli-failure';

@@ -8,6 +8,8 @@
     "./board-bar-axis": "./components/board/bar-axis.ts",
     "./board-delta": "./components/board/delta.ts",
     "./board-hovered": "./components/board/hovered.ts",
+    "./chain-channels": "./lib/chain-channels.ts",
+    "./chain-channels-shape": "./lib/chain-channels-shape.ts",
     "./chain-shape": "./lib/chain-shape.ts",
     "./chain-stats": "./lib/chain-stats.ts",
     "./chain-txs": "./lib/chain-txs.ts",

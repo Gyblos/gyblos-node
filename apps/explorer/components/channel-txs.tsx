@@ -85,14 +85,14 @@ function Meta({ programId }: { programId: string }) {
   );
 }
 
-function Seller({
+export function Seller({
   row,
   lookup,
   accounts,
   names,
   query,
 }: {
-  row: Row;
+  row: Pick<Row, 'seller' | 'payTo'> & { shared?: boolean };
   lookup: boolean;
   accounts: ReadonlyMap<string, GithubAccount>;
   names: ReadonlyMap<string, string>;
