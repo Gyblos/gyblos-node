@@ -28,7 +28,7 @@ import type { BatchBlockExchange } from './batch-block-types';
 import { batchDeadline, readBatchMessage } from './batch-io';
 import { streamBatchResponse } from './batch-stream-server';
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
-import type { ControlStream } from './control-io';
+import { writeResponseFrame, type ControlStream } from './control-io';
 import { handleIrohConnection } from './iroh-connection';
 import { selectedRoute } from './paths';
 import type { RouteProbe } from './types';
@@ -85,7 +85,7 @@ async function respondExecution(
   peer: string,
   signal: AbortSignal,
   check: () => void,
-  cancel: () => void,
+  cancel: (reason?: Error) => void,
   limits: BatchStreamLimits,
   admitExecution: () => boolean,
 ) {
@@ -105,7 +105,7 @@ async function respondExecution(
       return value;
     });
   const absolute = setTimeout(
-    cancel,
+    () => cancel(new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT)),
     batchRequestMs(request.params.input) +
       AGENT_REQUEST_LIMITS.transportMarginMs,
   );
@@ -128,7 +128,7 @@ async function respondExecution(
       check,
       (bytes) =>
         stage(
-          stream.send.writeAll([...bytes]),
+          writeResponseFrame(stream, bytes),
           limits.egressMs ?? IROH_DEADLINES.egressMs,
         ),
       cancel,
@@ -149,7 +149,7 @@ async function respond(
   peer: string,
   signal: AbortSignal,
   check: () => void,
-  cancel: () => void,
+  cancel: (reason?: Error) => void,
   limits: BatchStreamLimits,
   admitExecution: () => boolean,
 ) {
@@ -226,7 +226,7 @@ async function respond(
 async function readRequest(
   stream: ControlStream,
   check: () => void,
-  cancel: () => void,
+  cancel: (reason?: Error) => void,
   limits: BatchStreamLimits,
 ) {
   const started = performance.now();
@@ -270,21 +270,22 @@ export async function serveBatchChannelStream(
   const controller = new AbortController();
   let release: (() => void) | undefined;
   let closed = false;
-  const cancel = () => {
-    controller.abort();
+  const cancel = (reason?: Error) => {
+    controller.abort(reason);
     if (!closed) {
       closed = true;
       close();
     }
   };
-  external.addEventListener('abort', cancel, { once: true });
+  const disconnect = () => cancel();
+  external.addEventListener('abort', disconnect, { once: true });
   if (external.aborted) cancel();
   const check = () => {
     if (controller.signal.aborted || !allowed())
       throw new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED);
   };
   const timer = idleTimeout(
-    cancel,
+    () => cancel(new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT)),
     limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
   );
   const operation = Promise.resolve().then(async () => {
@@ -299,10 +300,7 @@ export async function serveBatchChannelStream(
       cancel,
     );
     check();
-    if (!release) {
-      cancel();
-      return;
-    }
+    if (!release) return cancel();
     const ingressMs = ingressLimit - (performance.now() - ingressStarted);
     if (ingressMs <= 0) {
       cancel();
@@ -325,7 +323,7 @@ export async function serveBatchChannelStream(
     cancel();
   } finally {
     timer.close();
-    external.removeEventListener('abort', cancel);
+    external.removeEventListener('abort', disconnect);
     release?.();
   }
 }

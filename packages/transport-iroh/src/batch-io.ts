@@ -1,7 +1,9 @@
 // Drains native session I/O and checks cancellation between prefix, body and EOF; no policy.
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { ControlFrameReader } from '@gyblos/protocol/control-framing';
 import { controlFail } from '@gyblos/protocol/control-validation';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import type { ControlStream } from './control-io';
 import { withDeadline } from './deadline';
@@ -38,10 +40,12 @@ export async function readBatchMessage(
 export async function batchDeadline<T>(
   operation: Promise<T>,
   milliseconds: number,
-  cancel: () => void,
+  cancel: (reason: Error) => void,
 ): Promise<T> {
   try {
-    return await withDeadline(operation, milliseconds, cancel);
+    return await withDeadline(operation, milliseconds, () =>
+      cancel(new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT)),
+    );
   } finally {
     await operation.catch(() => undefined);
   }
