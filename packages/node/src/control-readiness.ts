@@ -1,8 +1,20 @@
 // Owns cached seller readiness, actual inference activity and bounded background renewal.
 import { SELLER_READINESS } from '@gyblos/config';
 import type { QuoteReadiness } from '@gyblos/core/control-quotes';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { Engine, EngineDescription } from '@gyblos/protocol/engine';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+
+const DEADLINES: ReadonlySet<unknown> = new Set([
+  PAID_EXECUTION_CODES.TIMEOUT,
+  FREE_EXECUTION_CODES.TIMEOUT,
+]);
+function isDeadline(reason: unknown) {
+  return (
+    reason instanceof Error && 'code' in reason && DEADLINES.has(reason.code)
+  );
+}
 
 export interface SellerReadinessRenewal {
   model: EngineDescription;
@@ -51,17 +63,16 @@ class SellerReadiness {
         this.active++;
         this.generation++;
         this.checking?.abort();
-        let failed = false;
         try {
           return await engine.generate(input);
         } catch (error) {
-          failed = !input.signal?.aborted;
-          if (failed) this.validUntil = 0;
+          if (!input.signal?.aborted || isDeadline(input.signal.reason))
+            this.validUntil = 0;
           throw error;
         } finally {
           this.active--;
           this.generation++;
-          if (failed && this.active === 0) this.wake?.();
+          if (this.active === 0 && this.validUntil === 0) this.wake?.();
         }
       },
     };

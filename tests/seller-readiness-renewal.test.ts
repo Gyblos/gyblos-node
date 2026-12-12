@@ -6,9 +6,11 @@ import { observeControlReadiness } from '@gyblos/node/control-readiness';
 import {
   ENGINE_DONE_REASONS,
   ENGINE_ERROR_CODES,
+  FREE_EXECUTION_CODES,
   MODEL_IDENTITIES,
 } from '@gyblos/protocol/constants';
 import { EngineError, type Engine } from '@gyblos/protocol/engine';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 function fixture() {
   let now = 10000;
@@ -314,6 +316,70 @@ void test('an engine failure checks again at once instead of waiting a tick', as
       source.observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 }),
       EngineError,
     );
+    const until = Date.now() + 1000;
+    while (!source.observed.readiness().validUntil && Date.now() < until)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(source.checks(), 1);
+    assert.equal(source.observed.readiness().validUntil, 10100);
+  } finally {
+    await source.observed.stop();
+  }
+});
+
+void test('a seller deadline abort still invalidates readiness', async () => {
+  for (const code of [
+    PAID_EXECUTION_CODES.TIMEOUT,
+    FREE_EXECUTION_CODES.TIMEOUT,
+  ]) {
+    const source = fixture();
+    source.engine.generate = (input) =>
+      new Promise((_resolve, reject) => {
+        input.signal?.addEventListener(
+          'abort',
+          () => reject(input.signal?.reason),
+          { once: true },
+        );
+      });
+    const deadline = new AbortController();
+    const timeout = Object.assign(new Error(code), { code });
+    const running = source.observed.engine.generate({
+      prompt: 'synthetic',
+      maxTokens: 1,
+      signal: deadline.signal,
+    });
+    deadline.abort(timeout);
+    await assert.rejects(running, (error) => error === timeout);
+    assert.ok(source.observed.readiness().validUntil <= 10000, code);
+    await source.observed.stop();
+  }
+});
+
+void test('an engine failure during other inference checks again once the seller is idle', async () => {
+  const source = fixture();
+  source.options.tickMs = 60000;
+  let finish!: () => void;
+  let calls = 0;
+  source.engine.generate = async () => {
+    calls++;
+    if (calls === 2) throw new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
+    await new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    return source.result;
+  };
+  try {
+    source.observed.start();
+    const longer = source.observed.engine.generate({
+      prompt: 'synthetic',
+      maxTokens: 1,
+    });
+    await assert.rejects(
+      source.observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 }),
+      EngineError,
+    );
+    assert.equal(source.checks(), 0);
+    finish();
+    await longer;
     const until = Date.now() + 1000;
     while (!source.observed.readiness().validUntil && Date.now() < until)
       await new Promise((resolve) => setTimeout(resolve, 5));
