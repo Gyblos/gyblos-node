@@ -62,13 +62,11 @@ void test(
     const retired = stored.snapshot.channelId;
     retireChannelAsAdvanced(host)(stored);
     await host.restartBuyer();
-    // served=2: the replacement channel opens AND is established.
     const established = await first.ask(64, deadline());
     assert.equal(established.status, 200, await established.clone().text());
     const replacement = (await buyerChannel())?.snapshot.channelId;
     assert.ok(replacement);
     assert.notEqual(replacement, retired);
-    // served=3: the seller is busy on that established channel.
     const holder = first.ask(64, deadline());
     await inferenceStarted;
     const loser = await second.ask(64, deadline());
