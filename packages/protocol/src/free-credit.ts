@@ -1,0 +1,245 @@
+import { canonicalJson } from './canonical';
+import {
+  FREE_CREDIT,
+  FREE_CREDIT_CODES,
+  type FreeCreditCode,
+  type FreeCreditMessage,
+} from './constants';
+import {
+  publicAddress,
+  publicAddressBytes,
+  publicHex,
+  publicInteger,
+  publicObject,
+} from './public-validation';
+import { sign, verify, type Signer } from './signing';
+
+const GRANT_KEYS = [
+  'version',
+  'grantId',
+  'buyer',
+  'budgetTokens',
+  'valueUsdMicros',
+  'priceUsdMicrosPerMillionTokens',
+  'issuedAt',
+  'expiresAt',
+] as const;
+const USE_KEYS = ['grantId', 'useId', 'seller', 'tokens'] as const;
+const REPORT_KEYS = ['useId', 'seller', 'actualTokens'] as const;
+
+export interface FreeCreditGrantPayload {
+  version: typeof FREE_CREDIT.version;
+  grantId: string;
+  buyer: string;
+  budgetTokens: number;
+  valueUsdMicros: number;
+  priceUsdMicrosPerMillionTokens: number;
+  issuedAt: number;
+  expiresAt: number;
+}
+export interface FreeCreditUsePayload {
+  grantId: string;
+  useId: string;
+  seller: string;
+  tokens: number;
+}
+export interface FreeCreditReportPayload {
+  useId: string;
+  seller: string;
+  actualTokens: number;
+}
+export interface ParsedFreeCreditToken {
+  payload: FreeCreditGrantPayload;
+  signature: string;
+}
+export type FreeCreditMessagePayload =
+  FreeCreditGrantPayload | FreeCreditUsePayload | FreeCreditReportPayload;
+
+export class FreeCreditError extends Error {
+  constructor(readonly code: FreeCreditCode) {
+    super(code);
+    this.name = 'FreeCreditError';
+  }
+}
+
+function fail(code: FreeCreditCode = FREE_CREDIT_CODES.INVALID): never {
+  throw new FreeCreditError(code);
+}
+
+function boundary<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    if (error instanceof FreeCreditError) throw error;
+    return fail();
+  }
+}
+
+export function parseFreeCreditGrantPayload(
+  value: unknown,
+): FreeCreditGrantPayload {
+  return boundary(() => {
+    const row = publicObject(value, GRANT_KEYS);
+    if (row.version !== FREE_CREDIT.version) return fail();
+    const issuedAt = publicInteger(row.issuedAt);
+    const expiresAt = publicInteger(row.expiresAt);
+    if (expiresAt <= issuedAt) return fail();
+    return {
+      version: FREE_CREDIT.version,
+      grantId: publicHex(row.grantId, FREE_CREDIT.idBytes),
+      buyer: publicAddress(row.buyer),
+      budgetTokens: publicInteger(
+        row.budgetTokens,
+        1,
+        FREE_CREDIT.maxBudgetTokens,
+      ),
+      valueUsdMicros: publicInteger(row.valueUsdMicros, 1),
+      priceUsdMicrosPerMillionTokens: publicInteger(
+        row.priceUsdMicrosPerMillionTokens,
+        1,
+      ),
+      issuedAt,
+      expiresAt,
+    };
+  });
+}
+
+export function parseFreeCreditUsePayload(
+  value: unknown,
+): FreeCreditUsePayload {
+  return boundary(() => {
+    const row = publicObject(value, USE_KEYS);
+    return {
+      grantId: publicHex(row.grantId, FREE_CREDIT.idBytes),
+      useId: publicHex(row.useId, FREE_CREDIT.idBytes),
+      seller: publicAddress(row.seller),
+      tokens: publicInteger(row.tokens, 1, FREE_CREDIT.maxUseTokens),
+    };
+  });
+}
+
+export function parseFreeCreditReportPayload(
+  value: unknown,
+): FreeCreditReportPayload {
+  return boundary(() => {
+    const row = publicObject(value, REPORT_KEYS);
+    return {
+      useId: publicHex(row.useId, FREE_CREDIT.idBytes),
+      seller: publicAddress(row.seller),
+      actualTokens: publicInteger(
+        row.actualTokens,
+        0,
+        FREE_CREDIT.maxUseTokens,
+      ),
+    };
+  });
+}
+
+function parseMessage(
+  kind: FreeCreditMessage,
+  value: unknown,
+): FreeCreditMessagePayload {
+  if (kind === 'grant') return parseFreeCreditGrantPayload(value);
+  if (kind === 'report') return parseFreeCreditReportPayload(value);
+  return parseFreeCreditUsePayload(value);
+}
+
+function base64Encode(bytes: Readonly<Uint8Array>): string {
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function base64Decode(value: string): Uint8Array<ArrayBuffer> {
+  return boundary(() => {
+    const bytes = Uint8Array.from(atob(value), (character) =>
+      character.charCodeAt(0),
+    );
+    if (base64Encode(bytes) !== value) return fail();
+    return bytes;
+  });
+}
+
+function decodeSignature(value: string): Uint8Array<ArrayBuffer> | null {
+  try {
+    const bytes = base64Decode(value);
+    return bytes.length === FREE_CREDIT.signatureBytes ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseFreeCreditToken(value: unknown): ParsedFreeCreditToken {
+  return boundary(() => {
+    if (
+      typeof value !== 'string' ||
+      value.length > FREE_CREDIT.maxTokenCharacters
+    )
+      return fail();
+    const parts = value.split('.');
+    if (
+      parts.length !== FREE_CREDIT.segments ||
+      parts[0] !== FREE_CREDIT.prefix
+    )
+      return fail();
+    const payload = parseFreeCreditGrantPayload(
+      JSON.parse(new TextDecoder().decode(base64Decode(parts[1]!))),
+    );
+    const signature = parts[2]!;
+    if (decodeSignature(signature) === null) return fail();
+    return { payload, signature };
+  });
+}
+
+export async function signFreeCreditMessage(
+  kind: FreeCreditMessage,
+  value: unknown,
+  signer: Signer,
+): Promise<string> {
+  const payload = parseMessage(kind, value);
+  const signature = await sign(FREE_CREDIT.messages[kind], payload, signer);
+  if (signature.length !== FREE_CREDIT.signatureBytes)
+    return fail(FREE_CREDIT_CODES.SIGNATURE);
+  return base64Encode(signature);
+}
+
+export async function verifyFreeCreditMessage(
+  kind: FreeCreditMessage,
+  value: unknown,
+  publicKey: string,
+  signature: string,
+): Promise<boolean> {
+  const payload = parseMessage(kind, value);
+  const bytes = decodeSignature(signature);
+  if (bytes === null) return false;
+  return verify(
+    FREE_CREDIT.messages[kind],
+    payload,
+    publicAddressBytes(publicKey),
+    bytes,
+  ).catch(() => false);
+}
+
+export async function signFreeCreditGrant(
+  value: unknown,
+  signer: Signer,
+  grantKey: string,
+): Promise<string> {
+  const payload = parseFreeCreditGrantPayload(value);
+  const signature = await signFreeCreditMessage('grant', payload, signer);
+  if (!(await verifyFreeCreditMessage('grant', payload, grantKey, signature)))
+    return fail(FREE_CREDIT_CODES.SIGNATURE);
+  return [
+    FREE_CREDIT.prefix,
+    base64Encode(new TextEncoder().encode(canonicalJson(payload))),
+    signature,
+  ].join('.');
+}
+
+export async function verifyFreeCreditGrant(
+  value: unknown,
+  grantKey: string,
+): Promise<FreeCreditGrantPayload> {
+  const { payload, signature } = parseFreeCreditToken(value);
+  if (!(await verifyFreeCreditMessage('grant', payload, grantKey, signature)))
+    return fail(FREE_CREDIT_CODES.SIGNATURE);
+  return payload;
+}
