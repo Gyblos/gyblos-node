@@ -1,12 +1,8 @@
-import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import {
   CATALOG_STATE,
   type AnnouncedModel,
   type NetworkCatalog,
 } from '@gyblos/node/catalog-model';
-import { signPublicV2 } from '@gyblos/protocol/public-v2';
-
-import { discoverySeller } from './discovery-fixture';
 
 export function announced(
   modelId: string,
@@ -46,27 +42,4 @@ export async function within<T>(work: Promise<T>, ms = 2000): Promise<T> {
   } finally {
     clearTimeout(timer);
   }
-}
-
-export async function pricedSeller(modelId: string) {
-  const source = await discoverySeller({ modelId });
-  const signedCatalog = {
-    ...source.catalog,
-    models: source.catalog.models.map((model) => ({
-      ...model,
-      pricing: {
-        ...model.pricing,
-        network: DEVNET,
-        asset: DEVNET_USDC,
-        inputAtomicPerMtok: '0',
-        outputAtomicPerMtok: '0',
-      },
-    })),
-  };
-  return {
-    signed: {
-      catalog: await signPublicV2(signedCatalog, source.signer),
-      presence: await source.presenceFor(signedCatalog),
-    },
-  };
 }

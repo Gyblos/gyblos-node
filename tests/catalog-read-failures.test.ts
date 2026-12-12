@@ -5,11 +5,11 @@ import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { CATALOG_STATE } from '@gyblos/node/catalog-model';
 import { browseAnnouncements } from '@gyblos/node/catalog-reader';
 
-import { pricedSeller } from './support/catalog-routes-fixtures';
 import {
   DISCOVERY_BASE,
   DISCOVERY_NOW,
   jsonResponse,
+  pricedSeller,
   sellersBody,
 } from './support/discovery-fixture';
 
