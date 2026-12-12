@@ -20,7 +20,7 @@ export interface TestKeys {
   address: string;
 }
 
-export { buyer, keyPair, seller };
+export { buyer, seller };
 export const gyblos = grantKey;
 export const otherSeller = keyPair(
   '2222222222222222222222222222222222222222222222222222222222222222',
