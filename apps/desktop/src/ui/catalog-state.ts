@@ -1,9 +1,24 @@
 // Filters the single illustrative catalog for both its list and empty state.
 // No discovery, provider availability check or inference call is made.
-import { MODEL_FILTER } from './constants';
+import {
+  sortedCategories,
+  type ModelCategory,
+} from '@gyblos/protocol/model-categories';
+
 import type { CatalogModel } from './model-types';
 
-export type ModelFilter = (typeof MODEL_FILTER)[keyof typeof MODEL_FILTER];
+export type ModelFilter = {
+  categories: readonly ModelCategory[];
+  freeOnly: boolean;
+};
+export function catalogCategories(models: readonly CatalogModel[]) {
+  return sortedCategories(models.flatMap((model) => model.categories));
+}
+export function categoryLabel(category: ModelCategory) {
+  return (
+    category.charAt(0).toUpperCase() + category.slice(1).replaceAll('-', ' ')
+  );
+}
 export function matchesCatalog(
   model: CatalogModel,
   search: string,
@@ -13,9 +28,8 @@ export function matchesCatalog(
     `${model.name} ${model.family}`
       .toLowerCase()
       .includes(search.trim().toLowerCase()) &&
-    (filter === MODEL_FILTER.ALL ||
-      (filter === MODEL_FILTER.FREE && model.free) ||
-      model.category === filter)
+    (!filter.freeOnly || model.free) &&
+    filter.categories.every((category) => model.categories.includes(category))
   );
 }
 export {

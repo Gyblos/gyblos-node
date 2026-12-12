@@ -17,7 +17,7 @@ import {
   USDC_API,
   USDC_API_ACTION,
 } from '../usdc-api-model';
-import { x402Asset, x402BudgetInput } from '../x402-model';
+import { X402_ACTION, x402Asset, x402BudgetInput } from '../x402-model';
 import { BUTTON_VARIANT } from './constants';
 import { DataCell, TableRow } from './DataTable';
 import { CopyField, FormActions, FormField, FormInput } from './Form';
@@ -29,7 +29,7 @@ import { ScrollTable } from './ScrollTable';
 import { ServiceLogo } from './ServiceLogo';
 import { Dropdown } from './Dropdown';
 import { Badge, Button, IconButton, MenuItem } from './UI';
-import { AmountEditor, CODE_LANGUAGE, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
+import { previewRates, AmountEditor, CODE_LANGUAGE, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
 import { KeyFallback, RevokeConfirmation } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { WorkspaceLayout } from './WorkspaceLayout';
@@ -161,11 +161,13 @@ const connectedHint = {
 };
 // Synthetic setup state: a tool counts as configured once its configuration was copied in this preview.
 export function UsdcApiKeys({
+  refreshSession,
   onPayments,
   contextOpen,
   onCloseContext,
 }: {
   onPayments: () => void;
+  refreshSession(): Promise<boolean>;
   contextOpen: boolean;
   onCloseContext: () => void;
 }) {
@@ -180,6 +182,18 @@ export function UsdcApiKeys({
   );
   const [keyCopied, setKeyCopied] = useState(false);
   const [connection, setConnection] = useState<{ path?: string; keyFile?: string; command?: string; error?: string }>({});
+  const [check, setCheck] = useState<'idle' | 'failed' | 'verified'>('idle');
+  const [startFailed, setStartFailed] = useState(false);
+  const startBuyer = async () => {
+    try {
+      await window.desktopX402?.run({ action: X402_ACTION.START_BUYER });
+      if (!(await refreshSession())) return setStartFailed(true);
+      const next = await run({ action: USDC_API_ACTION.STATUS });
+      setStartFailed(!next?.snapshot);
+    } catch {
+      setStartFailed(true);
+    }
+  };
   const oneClick = tool !== 'other';
   const key = snapshot?.keys.find((item) => item.id === id);
   const active = snapshot?.keys.filter((item) => !item.revoked) ?? [];
@@ -187,15 +201,16 @@ export function UsdcApiKeys({
   const locked = busy || !!state.error || !!snapshot?.blocked;
   const connectLocked = busy || !!snapshot?.blocked || (!!state.error && state.error !== connection.error);
   useEffect(() => setKeyCopied(false), [guideKey?.id, tool]);
-  useEffect(() => setConnection({}), [tool]);
+  useEffect(() => { setConnection({}); setCheck('idle'); }, [tool, guideKey?.id]);
   const connect = (keyId: string) =>
     void run({ action: USDC_API_ACTION.WRITE_AGENT, id: keyId, tool }).then(
       (result) => {
         const setup = result?.setup?.tool === tool ? result.setup : undefined;
         if (setup && !result?.error) {
+          setCheck('idle');
           markConfigured(tool);
           setConnection(setup);
-        } else setConnection({ error: result?.error ?? 'OpenCode could not be connected.' });
+        } else setConnection({ error: result?.error ?? toolNames[tool] + ' could not be connected.' });
       },
     );
   const go = (next: KeyView, keyId: string) => {
@@ -272,9 +287,9 @@ export function UsdcApiKeys({
       <div className="ui-connection-page">
         {!snapshot ? (
           <StatePanel
-            title="Connect your USDC buyer"
-            description="Start the local buyer to create API keys."
-            action={<Button onClick={onPayments}>Open Billing</Button>}
+            title="Start the local service"
+            description={startFailed ? "Could not start the service. Try again." : "Your agents use this service to send requests through Gyblos."}
+            action={<Button disabled={busy} onClick={() => void startBuyer()}>{startFailed ? "Retry" : "Start local service"}</Button>}
           />
         ) : (
           <>
@@ -285,69 +300,11 @@ export function UsdcApiKeys({
                 action={<Button onClick={onPayments}>Review payments</Button>}
               />
             )}
-            <section className="ui-section">
-              <div className="ui-section-title">
-                <h2>API keys</h2>
-                {newButton}
-              </div>
-              <p className="ui-help-text">One key per tool or computer. Each key has its own limit; usage and spending for every key are in Usage and Billing.</p>
-              {snapshot.keys.length > 0 && (
-                  <ScrollTable
-                    regionLabel="API key list"
-                    resetKey="keys"
-                    caption="API keys"
-                    headings={['Name', 'API key', 'State', 'Used / limit', 'Actions']}
-                  >
-                    {snapshot.keys.map((item) => (
-                      <TableRow role="row" key={item.id}>
-                        <DataCell label="Name">
-                          <div className="preview-table-identity">
-                            <strong>{item.name}</strong>
-                          </div>
-                        </DataCell>
-                        <DataCell label="API key">
-                          <KeyPreview id={item.id} name={item.name} revoked={item.revoked} />
-                        </DataCell>
-                        <DataCell label="State">
-                          <Tag tone={item.revoked ? TONE.NEUTRAL : TONE.SUCCESS} dot>{item.revoked ? 'Revoked' : 'Active'}</Tag>
-                        </DataCell>
-                        <DataCell label="Used / limit">
-                          {
-                            amount(item.spentAtomic, snapshot.scope).split(
-                              ' ',
-                            )[0]
-                          }{' '}
-                          / {amount(item.limitAtomic, snapshot.scope)}
-                        </DataCell>
-                        <DataCell label="Actions">
-                          <div className="ui-inline-actions">
-                            {!item.revoked && (
-                              <IconButton
-                                label={'Connect a tool with ' + item.name}
-                                disabled={locked}
-                                onClick={() => choose(item.id)}
-                              >
-                                <LinkSimple size={14} aria-hidden="true" />
-                              </IconButton>
-                            )}
-                            <IconButton
-                              label={'Manage ' + item.name}
-                              onClick={() => go('detail', item.id)}
-                            >
-                              <GearSix size={14} aria-hidden="true" />
-                            </IconButton>
-                          </div>
-                        </DataCell>
-                      </TableRow>
-                    ))}
-                  </ScrollTable>
-              )}
-            </section>
             <section className="ui-section" aria-labelledby="preview-tools-heading">
               <div className="preview-section-intro">
-                <h2 id="preview-tools-heading">Connect a tool</h2>
+                <h2 id="preview-tools-heading">Connect an agent</h2>
                 <p className="ui-help-text">
-                  Pick a tool and a key. The tool sends requests to Gyblos on this computer and pays inside that key&apos;s limit.
+                  Choose your coding tool. Gyblos keeps its API key on this computer.
                 </p>
               </div>
               <div className="preview-tool-grid" role="group" aria-label="Choose a tool">
@@ -357,17 +314,17 @@ export function UsdcApiKeys({
                     key={choice}
                     className="preview-tool-card"
                     aria-pressed={tool === choice}
-                    onClick={() => setTool(choice)}
+                    disabled={busy} onClick={() => setTool(choice)}
                   >
                     <span className="preview-tool-logo">
                       <ServiceLogo service={toolNames[choice]} />
                     </span>
                     <strong>{toolNames[choice]}</strong>
                     <Tag
-                      tone={configured.has(choice) ? TONE.SUCCESS : TONE.NEUTRAL}
-                      dot={configured.has(choice)}
+                      tone={choice === tool && check === 'verified' ? TONE.SUCCESS : TONE.NEUTRAL}
+                      dot={choice === tool && check === 'verified'}
                     >
-                      {configured.has(choice) ? 'Configured' : 'Not set up'}
+                      {choice === tool && check === 'verified' ? 'Verified' : configured.has(choice) ? 'Configured' : 'Not set up'}
                     </Tag>
                   </button>
                 ))}
@@ -404,6 +361,7 @@ export function UsdcApiKeys({
                   <div>
                     <strong>Choose an API key</strong>
                     <small>Each key has its own USDC limit.</small>
+                    {(!previewRates.enabled || guideKey?.limitAtomic === '0') && <Tag tone={TONE.NEUTRAL}>Free models only</Tag>}
                     {guideKey ? (
                       <div className="preview-guide-key">
                         <Dropdown
@@ -482,18 +440,25 @@ export function UsdcApiKeys({
                           </p>
                         </>
                       )}
+                      {connection.path && check === 'failed' && <Notice tone={TONE.WARNING}>Your configuration is saved. Retry the check with the same API key.</Notice>}
+                      {connection.path && guideKey && <FormActions align="start">
+                        <Button variant={check === 'verified' ? BUTTON_VARIANT.SECONDARY : BUTTON_VARIANT.PRIMARY} disabled={connectLocked} onClick={() => setCheck(check === 'idle' && new URLSearchParams(location.search).get('check') === 'fail' ? 'failed' : 'verified')}>
+                          {check === 'failed' ? 'Retry check' : 'Test connection'}
+                        </Button>
+                        <span role="status">{check === 'verified' ? 'Connection verified · simulated' : check === 'failed' ? 'Service unavailable · simulated' : 'Configured · not tested'}</span>
+                      </FormActions>}
                       {connection.error && (
                         <Notice tone={TONE.DANGER}>{connection.error}</Notice>
                       )}
-                      {guideKey && (
+                      {guideKey && !connection.path && (
                         <FormActions align="start">
                           <Button
-                            variant={connection.path ? undefined : BUTTON_VARIANT.PRIMARY}
+                            variant={BUTTON_VARIANT.PRIMARY}
                             disabled={connectLocked}
                             onClick={() => connect(guideKey.id)}
                           >
                             <PlugsConnected size={16} aria-hidden="true" />
-                            {connection.path ? 'Connect again' : 'Connect ' + toolNames[tool]}
+                            {'Connect ' + toolNames[tool]}
                           </Button>
                         </FormActions>
                       )}
@@ -538,6 +503,64 @@ export function UsdcApiKeys({
                 )}
               </ol>
             </section>
+            <section className="ui-section">
+              <div className="ui-section-title">
+                <h2>API keys</h2>
+                {newButton}
+              </div>
+              <p className="ui-help-text">One key per tool or computer. Each key has its own limit; usage and spending for every key are in Usage and Billing.</p>
+              {snapshot.keys.length > 0 && (
+                  <ScrollTable
+                    regionLabel="API key list"
+                    resetKey="keys"
+                    caption="API keys"
+                    headings={['Name', 'API key', 'State', 'Used / limit', 'Actions']}
+                  >
+                    {snapshot.keys.map((item) => (
+                      <TableRow role="row" key={item.id}>
+                        <DataCell label="Name">
+                          <div className="preview-table-identity">
+                            <strong>{item.name}</strong>
+                          </div>
+                        </DataCell>
+                        <DataCell label="API key">
+                          <KeyPreview id={item.id} name={item.name} revoked={item.revoked} />
+                        </DataCell>
+                        <DataCell label="State">
+                          <Tag tone={item.revoked ? TONE.NEUTRAL : TONE.SUCCESS} dot>{item.revoked ? 'Revoked' : 'Active'}</Tag>
+                        </DataCell>
+                        <DataCell label="Used / limit">
+                          {
+                            amount(item.spentAtomic, snapshot.scope).split(
+                              ' ',
+                            )[0]
+                          }{' '}
+                          / {amount(item.limitAtomic, snapshot.scope)}
+                        </DataCell>
+                        <DataCell label="Actions">
+                          <div className="ui-inline-actions">
+                            {!item.revoked && (
+                              <IconButton
+                                label={'Connect a tool with ' + item.name}
+                                disabled={locked}
+                                onClick={() => choose(item.id)}
+                              >
+                                <LinkSimple size={14} aria-hidden="true" />
+                              </IconButton>
+                            )}
+                            <IconButton
+                              label={'Manage ' + item.name}
+                              onClick={() => go('detail', item.id)}
+                            >
+                              <GearSix size={14} aria-hidden="true" />
+                            </IconButton>
+                          </div>
+                        </DataCell>
+                      </TableRow>
+                    ))}
+                  </ScrollTable>
+              )}
+            </section>
             <MotionPresence>{view === 'new' && (
               <Modal title="Create an API key" close={close}>
                 <NewKey
@@ -552,7 +575,7 @@ export function UsdcApiKeys({
                       const created = result?.snapshot?.keys.find(
                         (k) => !snapshot.keys.some((old) => old.id === k.id),
                       );
-                      if (created && !result?.error) go('detail', created.id);
+                      if (created && !result?.error) choose(created.id);
                     });
                   }}
                 />

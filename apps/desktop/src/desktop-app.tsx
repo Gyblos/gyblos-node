@@ -372,7 +372,7 @@ export function DesktopApp() {
       name,
       family: 'Auto',
       context: listing.context,
-      category: listing.category,
+      categories: listing.categories,
       providers: listing.providers,
       input: 0,
       output: 0,

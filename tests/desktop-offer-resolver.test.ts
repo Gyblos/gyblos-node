@@ -75,9 +75,18 @@ async function pagedOffer() {
   const held = new Map<string, Promise<void>>();
   const respond = async (url: string) => {
     const target = new URL(url);
-    if (target.pathname.endsWith('/models'))
+    if (target.pathname.endsWith('/models/catalog'))
       return jsonResponse(200, {
-        models: [{ id: MODEL, sellers: 3 }],
+        models: [
+          {
+            id: MODEL,
+            sellers: 3,
+            family: 'qwen',
+            lab: 'Qwen',
+            source: 'registry',
+            categories: ['agentic', 'coding', 'coding', 'invalid'],
+          },
+        ],
         generatedAt: clock,
       });
     const model = target.searchParams.get('model') ?? '';

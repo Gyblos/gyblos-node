@@ -73,7 +73,7 @@ export function SystemStatus({ state, onRetry, onPayments }: { state: LocalNodeS
         ? LOCAL_NODE_LABELS[state]
         : wallet.status === WALLET_STATUS.LOADING
           ? 'Loading wallet'
-          : 'All systems ready'));
+          : 'Network online'));
   return (
     <>
       <Button

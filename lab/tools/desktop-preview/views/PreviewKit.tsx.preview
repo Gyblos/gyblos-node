@@ -1,3 +1,4 @@
+import { SignalMark } from './Signal';
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
@@ -90,6 +91,29 @@ export function PreviewChoiceCards<T extends string>({ label, value, options, on
         />
       ))}
     </fieldset>
+  );
+}
+const destinations = [
+  { value: UI_VIEW.CHAT, title: 'Start chatting', description: 'Try a free model and see how it responds.', icon: ChatCircle },
+  { value: UI_VIEW.MODELS, title: 'Explore models', description: 'Compare sellers, context and token prices.', icon: MagnifyingGlass },
+  { value: UI_VIEW.CONNECT, title: 'Connect an agent', description: 'Use Gyblos with Codex, Claude Code or OpenCode.', icon: ArrowCircleUp },
+] as const;
+type Destination = (typeof destinations)[number]['value'];
+export function PreviewWelcome({ light, style, start }: { light: boolean; style: React.CSSProperties; start(value: Destination): void }) {
+  const [intent, setIntent] = useState<Destination>(UI_VIEW.CHAT);
+  return (
+    <div style={style} className={'app desktop-frame wallet-onboarding ' + (light ? 'light' : '')}>
+      <main className="wallet-onboarding-sheet" aria-labelledby="welcome-title">
+        <header>
+          <div className="wallet-onboarding-brand"><SignalMark /> Gyblos <Tag tone={TONE.INFO}>Welcome</Tag></div>
+          <h1 id="welcome-title">What would you like to do?</h1>
+          <small>Choose a starting point. You can switch at any time.</small>
+        </header>
+        <PreviewChoiceCards label="Starting point" value={intent} options={destinations} onChange={setIntent} />
+        <footer>Next, set up or restore your local wallet for payments. Free models need no deposit.</footer>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => start(intent)}>Continue <CaretRight size={14} /></Button>
+      </main>
+    </div>
   );
 }
 export const PREVIEW_EXHAUSTED_OPTIONS: readonly PreviewChoiceOption<PreviewExhaustedChoice>[] = [
@@ -482,6 +506,8 @@ export function usePreviewFunds(model: { name: string; free: boolean }, applies:
   const broke = applies && !model.free && atomic === 0;
   // The free-model fallback needs a free model to answer; without one, sending stays blocked.
   const free = models.find((item) => item.free && item.name === model.name) ?? similarFreeModel(models, model.name);
+  if (broke && new URLSearchParams(location.search).get('alternative') === 'none')
+    return { model, free: undefined, blocked: true, fallback: false };
   return { model, free, blocked: broke && !(fallback && free), fallback: broke && fallback && !!free };
 }
 
@@ -979,6 +1005,7 @@ export function usePreviewNetwork(): PreviewNetworkName {
   );
 }
 
+export const previewRates = { enabled: false, perAnswer: '0.01', input: '0.50', output: '2.00' };
 export function useSpending() {
   const keys = useUsdcApiKeys().state.snapshot;
   const account = window.previewAccountBudget.current();
@@ -1040,7 +1067,7 @@ export function PreviewComposerTab({
           <>
             <span className="pk-tab-item" data-network={network.toLowerCase()}>
               <span className="pk-dot" aria-hidden="true" />
-              {network}
+              {funds.model.free ? 'Free model' : network}
             </span>
             <span className="pk-tab-item" aria-live="polite" aria-busy={checking}>
               <Wallet size={14} aria-hidden="true" />

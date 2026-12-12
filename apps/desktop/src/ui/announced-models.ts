@@ -8,7 +8,7 @@ import {
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { DESKTOP_X402 } from '../x402/constants';
-import { MODEL_CATEGORY, MODEL_SOURCE } from './constants';
+import { MODEL_SOURCE } from './constants';
 import type { CatalogModel, ModelOption } from './model-types';
 
 export function announcedModels(
@@ -49,7 +49,7 @@ export function announcedModels(
           ]
             .filter(Boolean)
             .join(' · ') || 'Signed announcement',
-        category: MODEL_CATEGORY.EVERYDAY,
+        categories: item.categories ?? [],
         context: item.contextTokens.toLocaleString(),
         contextTokens: item.contextTokens,
         ...(item.variant && { variant: item.variant }),
