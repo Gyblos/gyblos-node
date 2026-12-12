@@ -62,10 +62,9 @@ function routableName(id: string): boolean {
   );
 }
 
-export function catalogModelRoutes(
+function catalogClaims(
   models: readonly AnnouncedModel[],
-  maxTokens: number,
-): ModelRoute[] {
+): Map<string, ModelSelection | null> {
   const selections = new Map<string, ModelSelection | null>();
   for (const model of models) {
     const id = catalogRouteName(model);
@@ -79,6 +78,14 @@ export function catalogModelRoutes(
     if (seen === undefined) selections.set(id, selection);
     else if (seen && !sameSelection(seen, selection)) selections.set(id, null);
   }
+  return selections;
+}
+
+export function catalogModelRoutes(
+  models: readonly AnnouncedModel[],
+  maxTokens: number,
+): ModelRoute[] {
+  const selections = catalogClaims(models);
   const freeNames = new Set(
     models
       .filter((model) => model.free)
@@ -95,13 +102,13 @@ function withRetained(
   routes: ModelRoute[],
   held: readonly ModelRoute[],
   failed: ReadonlySet<string>,
+  claimed: ReadonlySet<string>,
 ): ModelRoute[] {
   if (!failed.size) return routes;
-  const names = new Set(routes.map((route) => route.id));
   return [
     ...routes,
     ...held.filter(
-      (route) => failed.has(route.selection.modelId) && !names.has(route.id),
+      (route) => failed.has(route.selection.modelId) && !claimed.has(route.id),
     ),
   ];
 }
@@ -156,6 +163,7 @@ export function createCatalogRoutes(settings: {
         catalogModelRoutes(catalog.models, settings.maxTokens),
         held?.routes ?? [],
         failed,
+        new Set(catalogClaims(catalog.models).keys()),
       );
       held = { until: settings.now() + CATALOG_ROUTES.refreshMs, routes };
       return routes;
@@ -188,7 +196,7 @@ export function createCatalogRoutes(settings: {
   };
 }
 
-export function catalogRoutesFor(
+function catalogRoutesFor(
   network: SolanaNetwork,
   baseUrl: string,
   maxTokens: number,
