@@ -76,3 +76,10 @@ export const AGENT_SETUP_CODES = {
   ENDPOINT: 'ENDPOINT',
   FILE: 'FILE',
 } as const;
+
+export const AGENT_SETUP_DIAGNOSTICS = {
+  component: 'agent-setup',
+  operation: 'write',
+  phases: { BACKUP: 'backup', TEMPORARY: 'temporary', LOCK: 'lock' },
+  codes: { CLEANUP_FAILED: 'AGENT_SETUP_CLEANUP_FAILED' },
+} as const;
