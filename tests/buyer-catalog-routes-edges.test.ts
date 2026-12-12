@@ -6,6 +6,7 @@ import {
   createCatalogRoutes,
   routedSettings,
 } from '@gyblos/buyer/catalog-routes';
+import { CATALOG_ROUTES } from '@gyblos/buyer/constants';
 import type { NetworkCatalog } from '@gyblos/node/catalog-model';
 
 import { announced, catalog } from './support/catalog-routes-fixtures';
@@ -56,4 +57,52 @@ void test('a free route is dropped when a paid listing claims its name for anoth
     64,
   );
   assert.deepEqual(routes, []);
+});
+
+void test('a held route is not re-admitted when a paid listing now claims its name during a failed read', async () => {
+  let clock = 0;
+  let call = 0;
+  const routes = createCatalogRoutes({
+    read: (_signal, onReadFailure) => {
+      call += 1;
+      if (call === 1)
+        return Promise.resolve(catalog([announced('m', { variant: 'v' })]));
+      onReadFailure('m');
+      return Promise.resolve(
+        catalog([announced('m', { variant: 'v', free: false })]),
+      );
+    },
+    now: () => clock,
+    maxTokens: 64,
+  });
+  assert.deepEqual(
+    (await routes.routes()).map((route) => route.id),
+    ['m:v'],
+  );
+  clock += CATALOG_ROUTES.refreshMs;
+  assert.deepEqual(await routes.routes(), []);
+});
+
+void test('a held route is not re-admitted when two free listings now claim its name with different selections', async () => {
+  let clock = 0;
+  let call = 0;
+  const routes = createCatalogRoutes({
+    read: (_signal, onReadFailure) => {
+      call += 1;
+      if (call === 1)
+        return Promise.resolve(catalog([announced('a', { variant: 'b:c' })]));
+      onReadFailure('a');
+      return Promise.resolve(
+        catalog([announced('a:b', { variant: 'c' }), announced('a:b:c')]),
+      );
+    },
+    now: () => clock,
+    maxTokens: 64,
+  });
+  assert.deepEqual(
+    (await routes.routes()).map((route) => route.id),
+    ['a:b:c'],
+  );
+  clock += CATALOG_ROUTES.refreshMs;
+  assert.deepEqual(await routes.routes(), []);
 });
