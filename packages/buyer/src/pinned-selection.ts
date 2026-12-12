@@ -43,6 +43,9 @@ export function pinnedConfirmation(
   };
   return async (signal): Promise<PaidChannelEligibility> => {
     if (context.role.role !== P2P_ROLES.BUYER) return nothing;
+    const retired = retiring.retiredSellers(state);
+    const pinned = config.pinnedNodeId;
+    if (pinned === undefined && retired.size === 0) return nothing;
     const { buyer } = context.role;
     const eligible = (seller: {
       nodeId: string;
@@ -58,7 +61,7 @@ export function pinnedConfirmation(
           renewalPolicy: config.session,
           pinnedNodeId: config.pinnedNodeId,
           activeRequest: state.activeRequest,
-          retiredSellerIds: retiring.retiredSellers(state),
+          retiredSellerIds: retired,
           nodeId: seller.nodeId,
           owner: seller.owner,
         },
@@ -66,18 +69,10 @@ export function pinnedConfirmation(
         retiring.closedWhenRetired(state, observe, seller.nodeId),
         signal,
       );
-    if (config.pinnedNodeId) {
-      const seller = config.sellers.find(
-        (entry) => entry.nodeId === config.pinnedNodeId,
-      );
-      if (!seller || pinnedFallback(config)) return nothing;
-      return eligible(seller);
-    }
-    const results = await Promise.all(config.sellers.map(eligible));
-    return results.length > 0 &&
-      results.every((result) => result.blocker === SESSION_CODES.CLOSED)
-      ? (results[0] ?? nothing)
-      : nothing;
+    if (pinned === undefined) return nothing;
+    const seller = config.sellers.find((entry) => entry.nodeId === pinned);
+    if (!seller || pinnedFallback(config)) return nothing;
+    return eligible(seller);
   };
 }
 function couldBeRetired(code: FreeSelectionFailure['decision']['code']) {
@@ -97,11 +92,10 @@ export function pinnedSelection<T>(
     policy: BuyerRouteSelection,
   ) => Promise<T>,
   refuse: (signal: AbortSignal) => (error: unknown) => never,
+  retiredClosed?: () => boolean,
 ) {
-  const pin =
-    maxAtomic === undefined || BigInt(maxAtomic) > 0n
-      ? pinnedNodeId
-      : undefined;
+  const paid = maxAtomic === undefined || BigInt(maxAtomic) > 0n;
+  const pin = paid ? pinnedNodeId : undefined;
   return async (
     excluded: ReadonlySet<string>,
     current: AbortSignal,
@@ -110,18 +104,20 @@ export function pinnedSelection<T>(
     try {
       return await select(excluded, current, policy);
     } catch (error) {
-      if (
+      const retired =
         error instanceof FreeSelectionFailure &&
         couldBeRetired(error.decision.code) &&
-        (
-          await confirm(
-            AbortSignal.any([
-              current,
-              AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
-            ]),
-          )
-        ).blocker === SESSION_CODES.CLOSED
-      )
+        (pin
+          ? (
+              await confirm(
+                AbortSignal.any([
+                  current,
+                  AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
+                ]),
+              )
+            ).blocker === SESSION_CODES.CLOSED
+          : paid && retiredClosed?.() === true);
+      if (retired)
         return refuse(current)(
           new UnsentSellerChoiceError(SESSION_CODES.CLOSED, pin),
         );
@@ -137,6 +133,7 @@ export function pinnedPorts<T>(
   pinnedNodeId: string | undefined,
   maxAtomic: string | undefined,
   refuse: (signal: AbortSignal) => (error: unknown) => never,
+  retiredClosed?: () => boolean,
 ): BuyerRoutePorts<T> {
   return {
     ...ports,
@@ -146,6 +143,7 @@ export function pinnedPorts<T>(
       maxAtomic,
       ports.select,
       refuse,
+      retiredClosed,
     ),
   };
 }

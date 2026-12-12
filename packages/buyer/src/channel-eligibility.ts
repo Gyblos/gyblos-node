@@ -144,7 +144,13 @@ function pendingBlocker(
   selection: Selection,
 ) {
   if (!entries.some((row) => blocksPoolRequest(row, selection))) return null;
-  return selection.retiredSellerIds?.has(selection.nodeId)
+  const established = entries.some(
+    (row) =>
+      row.terms.sellerNodeId === selection.nodeId &&
+      !!row.stored &&
+      !poolFundingPending(row),
+  );
+  return selection.retiredSellerIds?.has(selection.nodeId) && !established
     ? SESSION_CODES.CLOSED
     : SESSION_CODES.STATUS_UNKNOWN;
 }
