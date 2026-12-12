@@ -229,3 +229,21 @@ void test('routes without a caller scope show only the free catalog routes', asy
     ['a'],
   );
 });
+
+void test('routes without a caller scope are marked free-only where they have a free offer', async () => {
+  const routes = await routesFor(
+    [announced('a', { inputAtomicPerMtok: '5', outputAtomicPerMtok: '5' })],
+    64,
+    true,
+  );
+  const settings = await routedSettings<{
+    models?: readonly ModelRoute[];
+    catalogRoutes?: CatalogRoutes;
+  }>({
+    catalogRoutes: { routes: async () => routes },
+  });
+  assert.deepEqual(
+    settings.models?.map((route) => route.freeOnly),
+    [true],
+  );
+});
