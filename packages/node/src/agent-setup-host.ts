@@ -107,6 +107,27 @@ export async function writeAgentFile(
   );
 }
 
+async function firstCopy(path: string, backup: string, report: CleanupReport) {
+  return writeFile(backup, await readFile(path), {
+    flag: 'wx',
+    mode: FILE_MODES.privateFile,
+  }).then(
+    () => true,
+    async (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EEXIST') {
+        await rm(backup, { force: true }).catch(() =>
+          report(AGENT_SETUP_DIAGNOSTICS.phases.BACKUP),
+        );
+        throw error;
+      }
+      const info = await lstat(backup).catch(() => undefined);
+      if (!info?.isFile() || info.nlink !== 1)
+        throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
+      return false;
+    },
+  );
+}
+
 async function writeAgentFileUnlocked(
   tool: Exclude<AgentTool, typeof AGENT_TOOLS.CLAUDE_CODE>,
   endpoint: AgentEndpoint,
@@ -140,26 +161,7 @@ async function writeAgentFileUnlocked(
         )
       : [];
   const backup = `${path}${AGENT_SETUP.backupSuffix}`;
-  let saved = false;
-  if (before !== undefined)
-    saved = await writeFile(backup, await readFile(path), {
-      flag: 'wx',
-      mode: FILE_MODES.privateFile,
-    }).then(
-      () => true,
-      async (error: NodeJS.ErrnoException) => {
-        if (error.code !== 'EEXIST') {
-          await rm(backup, { force: true }).catch(() =>
-            report(AGENT_SETUP_DIAGNOSTICS.phases.BACKUP),
-          );
-          throw error;
-        }
-        const info = await lstat(backup).catch(() => undefined);
-        if (!info?.isFile() || info.nlink !== 1)
-          throw new AgentSetupError(AGENT_SETUP_CODES.FILE);
-        return false;
-      },
-    );
+  const saved = before !== undefined && (await firstCopy(path, backup, report));
   try {
     await replaced(path, text, before, report);
   } catch (error) {
