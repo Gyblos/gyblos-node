@@ -11,6 +11,11 @@ import {
   type NetworkCatalog,
 } from '@gyblos/node/catalog-model';
 import { browseAnnouncements } from '@gyblos/node/catalog-reader';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  createDiagnostics,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 
 import {
   BUYER_MODELS,
@@ -31,7 +36,9 @@ export interface CatalogRoutes {
   routes(): Promise<readonly ModelRoute[]>;
 }
 
-export function catalogRouteName(
+type ModelSelection = ModelRoute['selection'];
+
+function catalogRouteName(
   model: Pick<AnnouncedModel, 'modelId' | 'variant' | 'quantization'>,
 ): string {
   const variant = model.variant ? ':' + model.variant : '';
@@ -39,63 +46,134 @@ export function catalogRouteName(
   return model.modelId + variant + quantization;
 }
 
+function sameSelection(first: ModelSelection, second: ModelSelection): boolean {
+  return (
+    first.modelId === second.modelId &&
+    first.variant === second.variant &&
+    first.quantization === second.quantization
+  );
+}
+
 export function catalogModelRoutes(
   models: readonly AnnouncedModel[],
   maxTokens: number,
 ): ModelRoute[] {
-  const routes = new Map<string, ModelRoute>();
+  const selections = new Map<string, ModelSelection | null>();
   for (const model of models) {
+    if (!model.free) continue;
     const id = catalogRouteName(model);
     if (
-      !model.free ||
-      routes.has(id) ||
       id.length > BUYER_MODELS.nameCharacters ||
       !BUYER_MODELS.namePattern.test(id)
     )
       continue;
-    routes.set(id, {
-      id,
-      aliases: [],
-      selection: {
-        modelId: model.modelId,
-        variant: model.variant,
-        quantization: model.quantization,
-      },
-      maxTokens,
-    });
+    const selection = {
+      modelId: model.modelId,
+      variant: model.variant,
+      quantization: model.quantization,
+    };
+    const seen = selections.get(id);
+    if (seen === undefined) selections.set(id, selection);
+    else if (seen && !sameSelection(seen, selection)) selections.set(id, null);
   }
-  return [...routes.values()];
+  return [...selections].flatMap(([id, selection]) =>
+    selection ? [{ id, aliases: [], selection, maxTokens }] : [],
+  );
+}
+
+function withRetained(
+  routes: ModelRoute[],
+  held: readonly ModelRoute[],
+  failed: ReadonlySet<string>,
+): ModelRoute[] {
+  if (!failed.size) return routes;
+  const names = new Set(routes.map((route) => route.id));
+  return [
+    ...routes,
+    ...held.filter(
+      (route) => failed.has(route.selection.modelId) && !names.has(route.id),
+    ),
+  ];
+}
+
+function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else {
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      });
+      void work.then(resolve, reject);
+    }
+  });
 }
 
 export function createCatalogRoutes(settings: {
-  read: () => Promise<NetworkCatalog>;
+  read: (
+    signal: AbortSignal,
+    onReadFailure: (model: string) => void,
+  ) => Promise<NetworkCatalog>;
   now: () => number;
   maxTokens: number;
+  readMs?: number;
+  diagnostics?: DiagnosticSink;
 }): CatalogRoutes {
   let held: { until: number; routes: readonly ModelRoute[] } | undefined;
+  let retryAt = 0;
   let pending: Promise<readonly ModelRoute[]> | undefined;
+  const diagnostics = createDiagnostics({
+    component: CATALOG_ROUTES.diagnostics.component,
+    operation: CATALOG_ROUTES.diagnostics.operation,
+    phases: [CATALOG_ROUTES.diagnostics.phase],
+    codes: [CATALOG_ROUTES.diagnostics.code],
+    sink: settings.diagnostics,
+  });
   const refresh = async () => {
+    const signal = AbortSignal.timeout(
+      settings.readMs ?? CATALOG_ROUTES.readMs,
+    );
+    const failed = new Set<string>();
     try {
-      const catalog = await settings.read();
-      if (catalog.state === CATALOG_STATE.ERROR)
+      const catalog = await untilAborted(
+        settings.read(signal, (model) => {
+          failed.add(model);
+        }),
+        signal,
+      );
+      if (signal.aborted || catalog.state === CATALOG_STATE.ERROR)
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-      const routes = catalogModelRoutes(catalog.models, settings.maxTokens);
+      const routes = withRetained(
+        catalogModelRoutes(catalog.models, settings.maxTokens),
+        held?.routes ?? [],
+        failed,
+      );
       held = { until: settings.now() + CATALOG_ROUTES.refreshMs, routes };
       return routes;
     } catch (error) {
+      retryAt = settings.now() + CATALOG_ROUTES.retryMs;
+      diagnostics.start().report({
+        phase: CATALOG_ROUTES.diagnostics.phase,
+        code: CATALOG_ROUTES.diagnostics.code,
+        level: DIAGNOSTIC_LEVELS.WARN,
+      });
       if (held) return held.routes;
       throw error instanceof FreeBuyerError
         ? error
         : new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-    } finally {
-      pending = undefined;
     }
   };
   return {
     routes() {
-      if (held && settings.now() < held.until)
-        return Promise.resolve(held.routes);
-      pending ??= refresh();
+      const current = settings.now();
+      if (held && current < held.until) return Promise.resolve(held.routes);
+      if (current < retryAt)
+        return held
+          ? Promise.resolve(held.routes)
+          : Promise.reject(new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE));
+      pending ??= refresh().finally(() => {
+        pending = undefined;
+      });
       return pending;
     },
   };
@@ -105,32 +183,36 @@ export function catalogRoutesFor(
   network: SolanaNetwork,
   baseUrl: string,
   maxTokens: number,
+  diagnostics?: DiagnosticSink,
 ): CatalogRoutes {
   return createCatalogRoutes({
-    read: () =>
+    read: (signal, onReadFailure) =>
       browseAnnouncements(
         globalThis.fetch,
         () => Date.now(),
-        new AbortController().signal,
+        signal,
         new Map(),
         network,
         undefined,
-        { baseUrl, concurrency: CATALOG_ROUTES.concurrency },
+        { baseUrl, onReadFailure },
       ),
     now: () => Date.now(),
     maxTokens,
+    diagnostics,
   });
 }
 
 export function catalogSettingsFor(
   request: Pick<SellerRequest, 'network' | 'maxTokens'>,
   discovery: { baseUrl: string },
+  diagnostics?: DiagnosticSink,
 ) {
   return {
     catalogRoutes: catalogRoutesFor(
       solanaNetwork(request.network),
       discovery.baseUrl,
       request.maxTokens,
+      diagnostics,
     ),
   };
 }
@@ -140,9 +222,9 @@ export async function routedSettings<
     models?: readonly ModelRoute[];
     catalogRoutes?: CatalogRoutes;
   },
->(settings: Settings): Promise<Settings> {
+>(settings: Settings, signal?: AbortSignal): Promise<Settings> {
   if (!settings.catalogRoutes) return settings;
-  const models = await settings.catalogRoutes.routes();
+  const models = await untilAborted(settings.catalogRoutes.routes(), signal);
   if (!models.length)
     throw new FreeBuyerError(
       FREE_BUYER_CODES.MODEL,

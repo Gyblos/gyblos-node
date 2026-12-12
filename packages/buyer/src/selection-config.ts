@@ -349,4 +349,6 @@ function validateDiscovery(
     row.session === undefined
   )
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.SESSION_REQUIRED);
+  if (row.catalogModels === true && request.maxAtomic !== '0')
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
 }

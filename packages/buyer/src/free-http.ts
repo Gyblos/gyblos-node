@@ -181,7 +181,7 @@ async function serveChat(
     const { input, payload, route, model } = routedInput(
       api,
       await readBody(request, controller.signal),
-      await routedSettings(settings),
+      await routedSettings(settings, controller.signal),
       scoped.stream !== undefined,
       selectedSellerAllowed,
       request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===

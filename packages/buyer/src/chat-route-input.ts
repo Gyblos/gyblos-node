@@ -11,9 +11,21 @@ import { FreeBuyerError } from './free-chat';
 import type { RouteContext } from './free-context';
 import {
   endpointRoutes,
+  namesNoModel,
   requestedModel,
+  unknownModelError,
   type ModelRoute,
 } from './model-routes';
+
+function routesForBody(
+  settings: ChatSettings,
+  body: unknown,
+): readonly ModelRoute[] {
+  const routes = endpointRoutes(settings);
+  if (settings.catalogRoutes && namesNoModel(body))
+    throw unknownModelError(routes);
+  return routes;
+}
 
 export interface ChatSettings {
   selection: ModelSelection;
@@ -132,7 +144,7 @@ export function routedInput(
   if (selectedSellerAllowed && !freeOnly && !auto)
     throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
   const { route, name } = requestedModel(
-    endpointRoutes(settings),
+    routesForBody(settings, body),
     body,
     !!settings.models?.length,
   );

@@ -214,7 +214,7 @@ export async function readAnnouncements(
 
 export interface CatalogBrowseOptions {
   baseUrl?: string;
-  concurrency?: number;
+  onReadFailure?: (model: string) => void;
 }
 
 export async function browseAnnouncements(
@@ -227,7 +227,6 @@ export async function browseAnnouncements(
   options: CatalogBrowseOptions = {},
 ): Promise<NetworkCatalog> {
   const baseUrl = options.baseUrl ?? DISCOVERY_INDEX_URLS[network];
-  const width = options.concurrency ?? NETWORK_CATALOG.PAGE_CONCURRENCY;
   const names = await fetchModels({
     baseUrl,
     fetch,
@@ -240,9 +239,12 @@ export async function browseAnnouncements(
   for (
     let offset = 0;
     offset < Math.min(names.length, NETWORK_CATALOG.MAX_MODELS);
-    offset += width
+    offset += NETWORK_CATALOG.PAGE_CONCURRENCY
   ) {
-    const batch = names.slice(offset, offset + width);
+    const batch = names.slice(
+      offset,
+      offset + NETWORK_CATALOG.PAGE_CONCURRENCY,
+    );
     const pages = await Promise.allSettled(
       batch.map((name) =>
         readAnnouncements(
@@ -259,9 +261,11 @@ export async function browseAnnouncements(
         ),
       ),
     );
-    for (const page of pages) {
+    for (const [index, page] of pages.entries()) {
       if (page.status === 'rejected') {
         truncated = true;
+        const name = batch[index];
+        if (name !== undefined) options.onReadFailure?.(name);
         continue;
       }
       loaded = true;

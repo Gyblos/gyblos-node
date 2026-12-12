@@ -7,7 +7,11 @@ import {
   routedSettings,
 } from '@gyblos/buyer/catalog-routes';
 import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
-import { requestedModel, type ModelRoute } from '@gyblos/buyer/model-routes';
+import {
+  namesNoModel,
+  unknownModelError,
+  type ModelRoute,
+} from '@gyblos/buyer/model-routes';
 import {
   BuyerSelectionError,
   parseBuyerSelectionConfig,
@@ -52,13 +56,11 @@ function catalog(models: AnnouncedModel[]): NetworkCatalog {
 
 async function within<T>(work: Promise<T>, ms = 2000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('still running')), ms);
+  });
   try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('still running')), ms);
-      }),
-    ]);
+    return await Promise.race([work, late]);
   } finally {
     clearTimeout(timer);
   }
@@ -348,10 +350,9 @@ void test('a model whose read failed keeps the route it had until a read finds i
 
 void test('in catalog mode a request that names no model is refused with the served names, not sent to the first one', () => {
   const routes = catalogModelRoutes([announced('a'), announced('b')], 100);
-  assert.throws(() => requestedModel(routes, { messages: [] }, true, true), {
-    code: FREE_BUYER_CODES.MODEL,
-  });
-  assert.equal(requestedModel(routes, { messages: [] }, true).route.id, 'a');
+  assert.equal(namesNoModel({ messages: [] }), true);
+  assert.equal(namesNoModel({ model: 'b', messages: [] }), false);
+  assert.equal(unknownModelError(routes).code, FREE_BUYER_CODES.MODEL);
 });
 
 void test('catalog routes are opt-in: they need discovery, cannot be combined with a configured model list, and need a free buyer', async (t) => {
@@ -359,14 +360,6 @@ void test('catalog routes are opt-in: they need discovery, cannot be combined wi
   t.after(host.wire.close);
   const free = await selectionFixture(true);
   t.after(free.wire.close);
-  const models = [
-    {
-      id: 'qwen3-0.6b',
-      aliases: [],
-      selection: host.config.request.selection,
-      maxTokens: 100,
-    },
-  ];
   const discovery = { baseUrl: 'https://index.example' };
   assert.throws(
     () => parseBuyerSelectionConfig({ ...host.config, catalogModels: true }),
@@ -378,7 +371,14 @@ void test('catalog routes are opt-in: they need discovery, cannot be combined wi
         ...free.config,
         catalogModels: true,
         discovery,
-        models,
+        models: [
+          {
+            id: 'qwen3-0.6b',
+            aliases: [],
+            selection: host.config.request.selection,
+            maxTokens: 100,
+          },
+        ],
       }),
     BuyerSelectionError,
   );

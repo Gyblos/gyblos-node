@@ -3,8 +3,10 @@ import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
+import { catalogSettingsFor } from '@gyblos/buyer/catalog-routes';
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
-import { endpointRoutes } from '@gyblos/buyer/model-routes';
+import { endpointRoutes, type ModelRoute } from '@gyblos/buyer/model-routes';
+import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { LOCALHOST, PORTS } from '@gyblos/config';
 import {
   AGENT_SETUP_CODES,
@@ -39,19 +41,35 @@ export async function agentEndpoint(
     () => undefined,
   );
   if (!config) throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
+  const routes =
+    config.catalogModels && config.discovery
+      ? await catalogAgentRoutes(config.request, config.discovery)
+      : endpointRoutes({
+          selection: config.request.selection,
+          maxTokens: config.request.maxTokens,
+          ...(config.models ? { models: config.models } : {}),
+        });
   return {
     origin: `http://${LOCALHOST}:${PORTS.buyerProxy}`,
-    models: endpointRoutes({
-      selection: config.request.selection,
-      maxTokens: config.request.maxTokens,
-      ...(config.models ? { models: config.models } : {}),
-    }).map((route) => ({
+    models: routes.map((route) => ({
       id: route.id,
       maxOutputTokens: route.maxTokens,
       ...(options.context ? { contextTokens: options.context } : {}),
     })),
     ...(options.tokenEnv ? { tokenEnv: options.tokenEnv } : {}),
   };
+}
+
+async function catalogAgentRoutes(
+  request: BuyerSelectionConfig['request'],
+  discovery: { baseUrl: string },
+): Promise<readonly ModelRoute[]> {
+  const { catalogRoutes } = catalogSettingsFor(request, discovery);
+  const routes = await catalogRoutes.routes().catch(() => {
+    throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
+  });
+  if (!routes.length) throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
+  return routes;
 }
 
 const NEXT: Record<AgentTool, string> = {

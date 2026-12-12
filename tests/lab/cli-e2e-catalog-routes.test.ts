@@ -22,6 +22,7 @@ void test(
       const seller = await host.seller(CLI_E2E_OFFERS.FREE);
       const buyer = await host.buyer([seller], (config) => {
         config.catalogModels = true;
+        config.request.maxAtomic = '0';
         config.request.selection = {
           ...config.request.selection,
           modelId: CONFIGURED_ONLY_MODEL,
@@ -56,6 +57,18 @@ void test(
       const refusal = (await unknown.json()) as { error: { code: string } };
       assert.equal(refusal.error.code, 'FREE_BUYER_MODEL_NOT_FOUND');
 
+      const unnamed = await fetch(`${buyer.url}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: auth, 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'synthetic question' }],
+          max_tokens: 16,
+          stream: false,
+        }),
+      });
+      assert.equal(unnamed.status, 404);
+
       const before = seller.generations();
       const served = await fetch(`${buyer.url}/v1/chat/completions`, {
         method: 'POST',
@@ -86,6 +99,7 @@ void test(
       const seller = await host.seller(CLI_E2E_OFFERS.FREE);
       const buyer = await host.buyer([seller], (config) => {
         config.catalogModels = true;
+        config.request.maxAtomic = '0';
         config.request.selection = {
           ...config.request.selection,
           modelId: CONFIGURED_ONLY_MODEL,
