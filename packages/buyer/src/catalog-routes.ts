@@ -81,23 +81,34 @@ function catalogClaims(
   return selections;
 }
 
-export function catalogModelRoutes(
+function byName(first: ModelRoute, second: ModelRoute): number {
+  return first.id < second.id ? -1 : 1;
+}
+
+function freeRoutes(
   models: readonly AnnouncedModel[],
+  claims: Map<string, ModelSelection | null>,
   maxTokens: number,
 ): ModelRoute[] {
-  const selections = catalogClaims(models);
   const freeNames = new Set(
     models
       .filter((model) => model.free)
       .map((model) => catalogRouteName(model)),
   );
-  return [...selections]
+  return [...claims]
     .flatMap(([id, selection]) =>
       selection && freeNames.has(id)
         ? [{ id, aliases: [], selection, maxTokens }]
         : [],
     )
-    .sort((first, second) => (first.id < second.id ? -1 : 1));
+    .sort(byName);
+}
+
+export function catalogModelRoutes(
+  models: readonly AnnouncedModel[],
+  maxTokens: number,
+): ModelRoute[] {
+  return freeRoutes(models, catalogClaims(models), maxTokens);
 }
 
 function withRetained(
@@ -112,7 +123,7 @@ function withRetained(
     ...held.filter(
       (route) => failed.has(route.selection.modelId) && !claimed.has(route.id),
     ),
-  ];
+  ].sort(byName);
 }
 
 function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -161,11 +172,12 @@ export function createCatalogRoutes(settings: {
       );
       if (signal.aborted || catalog.state === CATALOG_STATE.ERROR)
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
+      const claims = catalogClaims(catalog.models);
       const routes = withRetained(
-        catalogModelRoutes(catalog.models, settings.maxTokens),
+        freeRoutes(catalog.models, claims, settings.maxTokens),
         held?.routes ?? [],
         failed,
-        new Set(catalogClaims(catalog.models).keys()),
+        new Set(claims.keys()),
       );
       held = { until: settings.now() + CATALOG_ROUTES.refreshMs, routes };
       return routes;
