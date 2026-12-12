@@ -556,7 +556,7 @@
   "packages/buyer/src/chat-body.ts": 5,
   "packages/buyer/src/chat-cli-text.ts": 1,
   "packages/buyer/src/chat-cli-turn.ts": 2,
-  "packages/buyer/src/chat-constants.ts": 45,
+  "packages/buyer/src/chat-constants.ts": 42,
   "packages/buyer/src/chat-errors.ts": 14,
   "packages/buyer/src/chat-messages.ts": 10,
   "packages/buyer/src/chat-owned.ts": 1,
