@@ -26,10 +26,10 @@ void test('Codex profile names depend on each model id, never on the order the m
 void test('a unique id keeps its plain name when other ids differ from it only in case and punctuation', () => {
   const names = profileNames([
     { id: 'a-b', maxOutputTokens: 10 },
-    { id: 'a-b-2', maxOutputTokens: 10 },
     { id: 'A-b', maxOutputTokens: 10 },
+    { id: 'a-b-2', maxOutputTokens: 10 },
   ]);
-  assert.equal(names[1], 'gyblos-a-b-2');
+  assert.equal(names[2], 'gyblos-a-b-2');
   assert.equal(
     new Set(names.map((name) => name.toLowerCase())).size,
     names.length,
