@@ -89,7 +89,7 @@ export function isArrayFromCall(node: ts.Node): node is ts.CallExpression {
   );
 }
 
-export function isArrayConstructorCall(
+export function isArrayConstructorExpression(
   node: ts.Node,
 ): node is ts.CallExpression | ts.NewExpression {
   if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return false;
@@ -233,7 +233,7 @@ export function heldBy(literal: ts.Node): Holder | undefined {
       continue;
     }
     if (
-      isArrayConstructorCall(parent) &&
+      isArrayConstructorExpression(parent) &&
       parent.arguments?.some((argument) => argument === current) === true
     ) {
       current = parent;

@@ -154,9 +154,11 @@ The exemption covers references to the owner's members (such as
 `SELLER_COMMANDS.INIT`) when an argument is matched against them in the owner's
 file, and a string literal with the same value is still reported. A string key
 of an element access (`table['run']`) is still reported, since a key is a
-lookup. The words in an owner's own initializer are its data, including an array
-inside it passed to a call or `new`
-(`export const SELLER_COMMANDS = new Cmd(['seller'])`); they are not reported.
+lookup. The words of an array passed directly to `new`, `Array.of(...)`,
+`Array(...)` or `Array.from(...)` in an owner's initializer are the owner's
+data, and are not reported
+(`export const SELLER_COMMANDS = new Cmd(['seller'])`). An array passed to a
+call, or inside an object literal of the initializer, is reported.
 
 Other occurrences are listed in `CLI_LITERAL_SITES`
 ([tooling/cli-literal-sites.ts](../tooling/cli-literal-sites.ts)) with the path,
@@ -375,13 +377,15 @@ syntactic.
 - A word held in a class field (`words = ['seller']`) or returned from a
   function (`return ['seller']`), and a list read through `this`
   (`this.known.includes(args[0])`), are not followed.
-- Four more forms are not followed: a comma expression
+- These forms are not followed: a comma expression
   (`run('gyblos', (0, ['seller']))`), a comparison with a conditional
   (`args[0] === (flag ? 'seller' : 'start')`), an object returned from a
   function whose array is passed on later, such as the spawn specs that
   `apps/node/src/cli-self-update.ts` returns
-  (`return { command, args: [...] }`), and a method or getter of an object
-  argument (`{ args() { return ['seller']; } }`).
+  (`return { command, args: [...] }`), a method or getter of an object argument
+  (`{ args() { return ['seller']; } }`), an object inside an array that is a
+  property value (`run({ args: [{ x: ['seller'] }] })`), and a property read
+  from an inline object (`run({ args: ['seller'] }.args)`).
 - A list copied from another list in the same file (`const K = [...A]`,
   `Array.from(A)`, or a spread of an identifier) is not followed. A command word
   held in `A` is still reported where it is held; only an argument value that is

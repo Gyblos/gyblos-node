@@ -1,7 +1,7 @@
 import ts from 'typescript';
 
 import {
-  isArrayConstructorCall,
+  isArrayConstructorExpression,
   isArrayFromCall,
   LOGICAL_OPERATORS,
   unwrapOperand,
@@ -13,19 +13,9 @@ export function arrayElements(
   const expression = unwrapOperand(node);
   if (ts.isArrayLiteralExpression(expression))
     return expression.elements.flatMap(elementValues);
-  if (ts.isConditionalExpression(expression))
-    return [
-      ...(arrayElements(expression.whenTrue) ?? []),
-      ...(arrayElements(expression.whenFalse) ?? []),
-    ];
-  if (
-    ts.isBinaryExpression(expression) &&
-    LOGICAL_OPERATORS.has(expression.operatorToken.kind)
-  )
-    return [
-      ...(arrayElements(expression.left) ?? []),
-      ...(arrayElements(expression.right) ?? []),
-    ];
+  const branches = branchOperands(expression);
+  if (branches !== undefined)
+    return branches.flatMap((branch) => arrayElements(branch) ?? []);
   const constructed = arrayConstructorArguments(expression);
   if (constructed !== undefined) return constructed.flatMap(elementValues);
   const argument = listArgument(expression);
@@ -36,19 +26,9 @@ export function propertyArrayElements(
   node: ts.Expression,
 ): readonly ts.Expression[] {
   const expression = unwrapOperand(node);
-  if (ts.isConditionalExpression(expression))
-    return [
-      ...propertyArrayElements(expression.whenTrue),
-      ...propertyArrayElements(expression.whenFalse),
-    ];
-  if (
-    ts.isBinaryExpression(expression) &&
-    LOGICAL_OPERATORS.has(expression.operatorToken.kind)
-  )
-    return [
-      ...propertyArrayElements(expression.left),
-      ...propertyArrayElements(expression.right),
-    ];
+  const branches = branchOperands(expression);
+  if (branches !== undefined)
+    return branches.flatMap((branch) => propertyArrayElements(branch));
   if (!ts.isObjectLiteralExpression(expression)) return [];
   return expression.properties.flatMap(objectMemberLists);
 }
@@ -68,7 +48,7 @@ function objectMemberLists(
 function arrayConstructorArguments(
   node: ts.Expression,
 ): readonly ts.Expression[] | undefined {
-  if (!isArrayConstructorCall(node)) return undefined;
+  if (!isArrayConstructorExpression(node)) return undefined;
   return node.arguments ?? [];
 }
 
@@ -85,18 +65,20 @@ function elementValues(element: ts.Expression): readonly ts.Expression[] {
 
 function branchValues(node: ts.Expression): readonly ts.Expression[] {
   const expression = unwrapOperand(node);
+  const branches = branchOperands(expression);
+  if (branches === undefined) return [expression];
+  return branches.flatMap((branch) => branchValues(branch));
+}
+
+function branchOperands(
+  expression: ts.Expression,
+): readonly ts.Expression[] | undefined {
   if (ts.isConditionalExpression(expression))
-    return [
-      ...branchValues(expression.whenTrue),
-      ...branchValues(expression.whenFalse),
-    ];
+    return [expression.whenTrue, expression.whenFalse];
   if (
     ts.isBinaryExpression(expression) &&
     LOGICAL_OPERATORS.has(expression.operatorToken.kind)
   )
-    return [
-      ...branchValues(expression.left),
-      ...branchValues(expression.right),
-    ];
-  return [expression];
+    return [expression.left, expression.right];
+  return undefined;
 }
