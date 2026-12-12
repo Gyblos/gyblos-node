@@ -43,5 +43,7 @@ void test('two reports of one use racing: the refund applies once and the other 
     credit.post('/v1/grants/report', body),
   ]);
   assert.deepEqual(replies.map((reply) => reply.status).sort(), [200, 409]);
+  const refused = replies.find((reply) => reply.status === 409);
+  assert.equal(refused?.body.error, CREDIT_CODES.USE_ALREADY_REPORTED);
   assert.equal(remaining(credit), BUDGET - 1000);
 });

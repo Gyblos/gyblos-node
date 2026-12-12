@@ -253,6 +253,7 @@ void test('a claim whose row commits and whose read-back also fails answers 503 
   assert.equal(reply.body.grant, undefined);
   assert.equal(credit.dump('credit_claims').length, 1);
   assert.equal(credit.dump('credit_daily_claims')[0]?.claims, 1);
+  assert.equal(credit.dump('credit_grants').length, 1);
 });
 
 void test('two completes for one account at the same moment grant once and the loser leaves no grant', async () => {

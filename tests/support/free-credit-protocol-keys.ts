@@ -15,7 +15,7 @@ const OTHER_SEED_HEX =
 const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
-function keyPair(seedHex: string) {
+export function keyPair(seedHex: string) {
   const privateKey = createPrivateKey({
     key: Buffer.concat([PKCS8_PREFIX, Buffer.from(seedHex, 'hex')]),
     format: 'der',

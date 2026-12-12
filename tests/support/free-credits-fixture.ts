@@ -1,15 +1,10 @@
-import {
-  createPrivateKey,
-  createPublicKey,
-  sign as opensslSign,
-} from 'node:crypto';
-
 import { createCreditsApp, type CreditsDeps } from '@gyblos/free-credits/app';
 import type { CreditConfig } from '@gyblos/free-credits/config';
 import { CREDIT_DEFAULTS } from '@gyblos/free-credits/constants';
 import { createD1Orm } from '@gyblos/free-credits/d1-client';
 import type { Signer } from '@gyblos/protocol/signing';
 
+import { buyer, grantKey, keyPair, seller } from './free-credit-protocol-keys';
 import { createSqliteCreditsD1, type SqliteCreditsD1 } from './free-credits-d1';
 
 export const T0 = 1_800_000_000_000;
@@ -19,55 +14,14 @@ export const DAY_MS = 86_400_000;
 export const OLD_ACCOUNT = '2026-01-01T00:00:00Z';
 export const YOUNG_ACCOUNT = '2026-12-01T00:00:00Z';
 const GITHUB_TOKEN = 'gho_synthetic_test_token';
-const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
-const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 export interface TestKeys {
   signer: Signer;
   address: string;
 }
 
-function base58Encode(bytes: Uint8Array): string {
-  let value = 0n;
-  for (const byte of bytes) value = value * 256n + BigInt(byte);
-  let text = '';
-  while (value > 0n) {
-    text = BASE58[Number(value % 58n)]! + text;
-    value /= 58n;
-  }
-  for (const byte of bytes) {
-    if (byte !== 0) break;
-    text = `1${text}`;
-  }
-  return text;
-}
-
-export function keyPair(seedHex: string): TestKeys {
-  const privateKey = createPrivateKey({
-    key: Buffer.concat([PKCS8_PREFIX, Buffer.from(seedHex, 'hex')]),
-    format: 'der',
-    type: 'pkcs8',
-  });
-  const spki = createPublicKey(privateKey).export({
-    format: 'der',
-    type: 'spki',
-  }) as Buffer;
-  return {
-    signer: async (bytes) =>
-      new Uint8Array(opensslSign(null, bytes, privateKey)),
-    address: base58Encode(new Uint8Array(spki.subarray(-32))),
-  };
-}
-
-export const gyblos = keyPair(
-  '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60',
-);
-export const buyer = keyPair(
-  '4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb',
-);
-export const seller = keyPair(
-  '1111111111111111111111111111111111111111111111111111111111111111',
-);
+export { buyer, keyPair, seller };
+export const gyblos = grantKey;
 export const otherSeller = keyPair(
   '2222222222222222222222222222222222222222222222222222222222222222',
 );

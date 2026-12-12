@@ -21,6 +21,7 @@ void test('a reserve whose batch fails before it commits leaves neither a reserv
     await reserveBody(grant),
   );
   assert.equal(failed.status, 503);
+  assert.equal(credit.dump('credit_reservations').length, 0);
   await credit.post('/v1/grants/report', await reportBody(USE_A, 0));
   assert.equal(remaining(credit), BUDGET);
 });

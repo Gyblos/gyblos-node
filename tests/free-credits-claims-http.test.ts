@@ -23,6 +23,15 @@ void test('an exhausted IP limit refuses a body of the wrong type before it is p
   assert.equal(body.error, CREDIT_CODES.RATE_LIMITED);
 });
 
+void test('an exhausted IP limit refuses an invalid body before it is parsed', async () => {
+  const credit = fixture({ ipLimiter: limiter(false) });
+  const reply = await credit.post('/v1/claims/start', {
+    buyer: 'not-an-address',
+  });
+  assert.equal(reply.status, 429);
+  assert.equal(reply.body.error, CREDIT_CODES.RATE_LIMITED);
+});
+
 void test('the IP limiter refuses before GitHub is called', async () => {
   const credit = fixture({ ipLimiter: limiter(false) });
   const reply = await credit.post('/v1/claims/start', {
