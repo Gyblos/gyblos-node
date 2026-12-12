@@ -35,7 +35,7 @@ void test('the catalog docs quote max_usdc as a string in every place that shows
     'apps/docs/content/docs/buyers/command-line.es.mdx',
   ]) {
     const text = await readFile(join(root, path), 'utf8');
-    assert.doesNotMatch(text, /max_usdc = 0(?![\d.])/, path);
+    assert.doesNotMatch(text, /max_usdc = (?!")/, path);
     assert.match(text, /max_usdc = "0"/, path);
   }
 });

@@ -1118,13 +1118,14 @@ instead of a fixed list. Each model is named by its id, with `:variant` and
 selections produce is left out. The list is read from the index at most once
 every 30 seconds, with at most 4 model reads at a time, and a read that does not
 finish within 30 seconds is abandoned. A failed read keeps the last list, and a
-model whose own read failed keeps its last route. After a failed read, the next
-read waits 5 seconds; with no list yet, requests get 503 `FREE_BUYER_NO_OFFER`
-until a read succeeds. A request that names no model gets the 404 with the names
-served: there is no default model. With no free model listed, every name gets
-the 404. `[channels]` is required for a positive `max_usdc`; guided setup
-includes a deposit of 1 USDC and a one-hour lifetime, and existing paid profiles
-can [add the channel settings](payment-sessions.md#explicit-startup-policy).
+model whose own read failed keeps its last route, unless a listing now claims
+its name. After a failed read, the next read waits 5 seconds; with no list yet,
+requests get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A request that
+names no model gets the 404 with the names served: there is no default model.
+With no free model listed, every name gets the 404. `[channels]` is required for
+a positive `max_usdc`; guided setup includes a deposit of 1 USDC and a one-hour
+lifetime, and existing paid profiles can
+[add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
 (omitted for none), `[channels]` accepts `automatic`, `when_exhausted`,
