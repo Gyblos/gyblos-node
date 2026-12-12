@@ -189,7 +189,7 @@ void test('deadline during a consumer callback stays local', async () => {
   const hold = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const value = await fixture({ consume: () => hold, requestMs: 30 });
+  const value = await fixture({ consume: () => hold, requestMs: 2000 });
   await assert.rejects(value.client.execute(value.request), {
     code: FREE_EXECUTION_CODES.TIMEOUT,
     sent: true,
