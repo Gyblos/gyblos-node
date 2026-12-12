@@ -135,8 +135,6 @@ function serviceKind(system: Pick<StatusSystem, 'platform' | 'uid'>) {
   return undefined;
 }
 
-// Units and agents installed from a checkout before bin.ts run this file, kept only as a compatibility
-// shim (apps/node/src/main.ts); status asks their operators to reinstall.
 export const LEGACY_SERVICE_ENTRY = 'apps/node/src/main.ts';
 
 function startsBareDaemon(definition: string, kind: ServiceKind) {
@@ -193,7 +191,11 @@ export async function requireCurrentService(
   if (kind !== SERVICE_KINDS.SYSTEMD_USER && kind !== SERVICE_KINDS.LAUNCHD)
     return;
   const definition = await readFile(path, 'utf8').catch(() => undefined);
-  if (definition === undefined || startsBareDaemon(definition, kind))
+  if (
+    definition === undefined ||
+    definition.includes(LEGACY_SERVICE_ENTRY) ||
+    startsBareDaemon(definition, kind)
+  )
     throw new ServiceError(SERVICE_ERRORS.OUTDATED);
 }
 

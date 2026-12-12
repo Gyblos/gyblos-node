@@ -52,7 +52,7 @@ import {
   waitForTaskStop,
 } from './service-restart';
 import { installedTaskHome, taskName } from './service-windows';
-import { requireCurrentService } from './status-system';
+import { LEGACY_SERVICE_ENTRY, requireCurrentService } from './status-system';
 
 export type { ServiceSystem } from './cli-service-system';
 export { defaultServiceSystem } from './cli-service-system';
@@ -87,8 +87,7 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
     'this gyblos runs from a temporary cache (npx, pnpm dlx, bunx) the service could not rely on: install it with `npm install -g gyblos`, then run `gyblos seller service install`',
   [SERVICE_ERRORS.COMMAND_FAILED]:
     'see the error above; `gyblos seller service uninstall` removes the unit',
-  [SERVICE_ERRORS.OUTDATED]:
-    'this service still starts the seller with the removed `gyblos start`, or its definition cannot be read: reinstall it with `gyblos seller service uninstall`, then `gyblos seller service install`',
+  [SERVICE_ERRORS.OUTDATED]: `this service still starts the seller with a removed entry (the top-level gyblos start command or \`${LEGACY_SERVICE_ENTRY}\`), or its definition cannot be read: reinstall it with \`gyblos seller service uninstall\`, then \`gyblos seller service install\``,
 };
 
 export interface ServiceOptions {
