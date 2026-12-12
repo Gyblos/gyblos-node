@@ -27,7 +27,7 @@ import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
 import { BUTTON_VARIANT, PRIVATE_KEY, UI_VIEW } from './constants';
-import { similarFreeModel } from './market';
+import { similarFreeModel, offerRestriction } from './market';
 import { Modal } from './Modal';
 import { usdPerMtok } from './model-price';
 import type { View } from './model-types';
@@ -40,7 +40,7 @@ import { useUsdcApiKeys } from './useUsdcApiKeys';
 
 export { statusTone, TONE } from './status-tone';
 export type { Tone } from './status-tone';
-export { comparableMedian, feeLabel, similarFreeModel } from './market';
+export { activeSetup, offerRestriction, selectedOffer, comparableMedian, feeLabel, similarFreeModel } from './market';
 export { CODE_LANGUAGE } from './code-highlight';
 
 export function Tag({ tone = TONE.NEUTRAL, dot = false, busy = false, pill = false, children }: { tone?: Tone; dot?: boolean; busy?: boolean; pill?: boolean; children: ReactNode }) {
@@ -500,15 +500,18 @@ export function previewUsdcDigits(atomic: bigint) {
   return (Number(atomic) / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(2);
 }
 type FundsModel = { id: string; name: string; free: boolean };
-export function usePreviewFunds(model: { name: string; free: boolean }, applies: boolean, models: readonly FundsModel[]) {
+export function usePreviewFunds(model: { name: string; free: boolean; input: number; output: number; offerId?: string }, applies: boolean, models: readonly FundsModel[]) {
   const atomic = usePreviewBalance();
   const fallback = usePreviewSetting('freeFallback');
+  const spending = useSpending();
+  const restriction = applies && !model.offerId ? offerRestriction(model, previewRates, spending) : '';
   const broke = applies && !model.free && atomic === 0;
   // The free-model fallback needs a free model to answer; without one, sending stays blocked.
   const free = models.find((item) => item.free && item.name === model.name) ?? similarFreeModel(models, model.name);
-  if (broke && new URLSearchParams(location.search).get('alternative') === 'none')
-    return { model, free: undefined, blocked: true, fallback: false };
-  return { model, free, blocked: broke && !(fallback && free), fallback: broke && fallback && !!free };
+  const unavailable = new URLSearchParams(location.search).get('alternative') === 'none';
+  if (restriction || (broke && unavailable))
+    return { model, restriction, free: unavailable ? undefined : free, blocked: true, fallback: false };
+  return { model, restriction, free, blocked: broke && !(fallback && free), fallback: broke && fallback && !!free };
 }
 
 /* Account-wide buyer settings (the buyer config.toml in the product); synthetic and kept until reload. */
@@ -1052,16 +1055,16 @@ export function PreviewComposerTab({
           <>
             <Warning size={15} weight="fill" aria-hidden="true" />
             <p role="status">
-              <strong>{funds.model.name}</strong> needs USDC to send. Your draft is kept.
+              <strong>{funds.model.name}</strong> · {funds.restriction || 'Needs USDC to send.'} Your draft is kept.
             </p>
             {free && (
               <Button onClick={() => onSelectModel(free.id)}>
                 {free.name === funds.model.name ? 'Use a free seller' : 'Use ' + free.name}
               </Button>
             )}
-            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
+            {funds.restriction ? <Button onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>Review billing</Button> : <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
               Add funds
-            </Button>
+            </Button>}
           </>
         ) : (
           <>

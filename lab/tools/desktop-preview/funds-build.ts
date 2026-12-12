@@ -14,7 +14,8 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
   [
     '          paidModel && (\n            <Modal title="Use a paid model?"',
     `          paidModel && pendingFunds.blocked ? (
-            <Modal title={paidModel.name + ' needs funds'} close={() => setPaidModel(null)}>
+            <Modal title={paidModel.name + (pendingFunds.restriction ? ' unavailable' : ' needs funds')} close={() => setPaidModel(null)}>
+              {pendingFunds.restriction && <p role="status">{pendingFunds.restriction}</p>}
               <p className="modal-note">{model.name} stays selected. Your draft is kept.</p>
               {alternative ? (
                 <Button variant={BUTTON_VARIANT.PRIMARY} className="wide" onClick={() => {
@@ -27,8 +28,8 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
               <Button className="wide" onClick={() => {
                 setPaidModel(null);
                 navigate(UI_VIEW.PAYMENTS);
-                setModal(UI_DIALOG.ADD_FUNDS);
-              }}>Add funds</Button>
+                if (!pendingFunds.restriction) setModal(UI_DIALOG.ADD_FUNDS);
+              }}>{pendingFunds.restriction ? 'Review billing' : 'Add funds'}</Button>
             </Modal>
           ) : paidModel && (
             <Modal title="Use a paid model?"`,
@@ -38,6 +39,10 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
     `                {pendingFunds.fallback && alternative
                   ? 'No balance. ' + alternative.name + ' will answer for free until you add funds.'
                   : 'Your current model stays selected until you confirm.'}`,
+  ],
+  [
+    '<strong>{paidModel.name}</strong>',
+    '<strong>{paidModel.name}</strong>{paidModel.sellerName && <small>{paidModel.sellerName} · {paidModel.quantization}</small>}',
   ],
   [
     '      { credits, spent, budget },',
@@ -75,6 +80,6 @@ export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   ],
   [
     '            {limitNotice ||',
-    "            {(previewFunds.blocked ? (previewFunds.free ? 'Add funds or choose a free model to send.' : 'No free alternative is available. Add funds to send.') : previewFunds.fallback && !previewHardNotice ? undefined : limitNotice) ||",
+    "            {(previewFunds.restriction ? 'Review billing or choose a free model.' : previewFunds.blocked ? (previewFunds.free ? 'Add funds or choose a free model to send.' : 'No free alternative is available. Add funds to send.') : previewFunds.fallback && !previewHardNotice ? undefined : limitNotice) ||",
   ],
 ];

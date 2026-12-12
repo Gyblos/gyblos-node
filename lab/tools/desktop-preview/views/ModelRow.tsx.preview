@@ -1,3 +1,4 @@
+import { offerRestriction, selectedOffer } from './PreviewKit';
 import { useTooltip } from './Tooltip';
 import { SquaresFour, Code, Robot, Brain, Tag as TagIcon, Funnel, VectorThree, ListNumbers, Eye, Microphone, SpeakerHigh, Translate, ShieldCheck, Image, PaintBrush, ArrowsOut, VideoCamera, Waveform, FileText, Gift, Stack, type Icon } from '@phosphor-icons/react';
 
@@ -104,7 +105,6 @@ function ModelRow({ spending, showFree, model, selected, canSelect, onSelect }: 
   const [choice, setChoice] = useState(() => modelChoice.get(model.id) ?? { strategy: previewSetting('sellerMode'), pinned: null });
   const sellers = previewSellers(model);
   const balance = usePreviewBalance();
-  const { limited, remaining } = spending;
   const online = sellers.filter((seller) => seller.online);
   const prices = online.map((s) => s.input);
   const min = Math.min(...prices);
@@ -113,7 +113,7 @@ function ModelRow({ spending, showFree, model, selected, canSelect, onSelect }: 
   const pinnedSeller = sellers.find((s) => s.id === choice.pinned);
   const unavailable = pinnedSeller && !pinnedSeller.online ? pinnedSeller : undefined;
   const active = unavailable ? pick(sellers, choice.strategy) : (pinnedSeller ?? pick(sellers, choice.strategy));
-  const reason = !previewRates.enabled ? 'Paid models are off.' : limited && remaining === 0n ? 'Chat spending limit reached.' : balance === 0 ? 'No funds available for this offer.' : active && (active.input > Number(previewRates.input) || active.output > Number(previewRates.output)) ? 'This offer exceeds your rate limits.' : '';
+  const reason = offerRestriction(active ? selectedOffer(model, active) : model, previewRates, spending) || (balance === 0 ? 'No funds available for this offer.' : '');
   const blocked = !model.free && !!reason;
   const position = max > min && active ? ((active.input - min) / (max - min)) * 100 : 0;
   const latency = Math.round(sellers.reduce((sum, s) => sum + s.latency, 0) / sellers.length);
@@ -152,14 +152,14 @@ function ModelRow({ spending, showFree, model, selected, canSelect, onSelect }: 
       <span className="preview-model-tags">
         {model.categories.map((category) => <PreviewCategoryHint key={category} category={category} />)}
       </span>
-      {review && <ChannelReview model={model.name} initial="unknown" close={() => setReview(false)} />}
+      {review && <ChannelReview seller={active} model={model.name} initial="unknown" close={() => setReview(false)} />}
       <MotionPresence>{open && (
         <Modal title={model.name} size="lg" close={() => setOpen(false)}>
           <div className="preview-seller-drawer">
             <div className="preview-model-head-line">
               {!model.free && <Button onClick={() => {setOpen(false); setReview(true);}}>Check payment channel</Button>}
               <span className="ui-help-text">{model.family + ' · ' + model.context + ' context · ' + sellers.length + ' sellers'}</span>
-              {canSelect && !current && !blocked && <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { setOpen(false); onSelect(model); }}>Use this model</Button>}
+              {canSelect && !current && active && !blocked && <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { setOpen(false); onSelect(selectedOffer(model, active)); }}>Use this model</Button>}
             </div>
             {model.categories.length > 0 && <div className="preview-category-details">
               {model.categories.map((category) => <Tag key={category}>{categoryIcon(category)}{categoryLabel(category)}</Tag>)}
@@ -348,7 +348,7 @@ function channelExample() {
   const value = new URLSearchParams(location.search).get('channel');
   return value === 'eligible' || value === 'settled' || value === 'unknown' ? value : undefined;
 }
-function ChannelReview({ model, initial, close }: { model: string; initial: ChannelExample; close(): void }) {
+function ChannelReview({ model, initial, close, seller }: { seller?: PreviewSeller; model: string; initial: ChannelExample; close(): void }) {
   const [state, setState] = useState(initial);
   const [checking, setChecking] = useState(false);
   const [wallet, setWallet] = useState(() => new URLSearchParams(location.search).get('wallet') ?? 'positive');
@@ -367,9 +367,9 @@ function ChannelReview({ model, initial, close }: { model: string; initial: Chan
       <div className="ui-form">
         <DetailSummary
           status={{label: checking ? 'Checking' : {eligible: 'Ready', settled: 'Settled', unknown: 'Needs review'}[state], tone: state === 'eligible' ? TONE.SUCCESS : TONE.WARNING}}
-          meta={model + ' · Seller 7ab1…61f0'}
+          meta={model + ' · Seller ' + (seller?.name ?? '7ab1…61f0')}
           totals={[{label: 'Per-response limit', value: '0.01 USDC'}, {label: 'Wallet balance', value: wallet === 'unknown' ? 'Unavailable' : wallet === 'zero' ? '0 USDC' : '2 USDC'}]}
-          rows={[{label: 'Current channel', value: '5Pt7…w9Qm'}, {label: 'Input / output per 1M tokens', value: '0.08 / 0.24 USDC'},
+          rows={[{label: 'Current channel', value: '5Pt7…w9Qm'}, {label: 'Input / output per 1M tokens', value: seller ? usdPerMtok(seller.input) + ' / ' + usdPerMtok(seller.output) : '0.08 / 0.24 USDC'},
             ...(wallet === 'unknown' ? [{label: 'Last verified wallet balance', value: '2 USDC · 10:45 UTC'}] : []),
             ...(review ? [{label: 'Reserved by API key', value: '0.01 USDC'}, {label: 'Usage approval', value: 'Unconfirmed'}, {label: 'Final settlement', value: 'Unconfirmed'}] : [])]}
         />
