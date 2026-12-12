@@ -255,7 +255,7 @@ void test('an unknown or ambiguous seller id is refused before the buyer starts'
   assert.equal(await missing.code, 1);
   assert.equal(
     missing.err.join(''),
-    'Usage: gyblos buyer channels close <seller id prefix> [--yes]\n',
+    'Usage: gyblos buyer channels close <seller id prefix> [--yes] [--json]\n',
   );
   for (const refused of [unknown, ambiguous, missing]) {
     assert.equal(refused.started(), 0);
@@ -358,7 +358,7 @@ void test('a seller id prefix that is not hex prints the usage', async (t) => {
     assert.equal(result.started(), 0);
     assert.equal(
       result.err.join(''),
-      'Usage: gyblos buyer channels close <seller id prefix> [--yes]\n',
+      'Usage: gyblos buyer channels close <seller id prefix> [--yes] [--json]\n',
     );
   }
 });

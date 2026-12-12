@@ -5,9 +5,9 @@ import {
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { bounded } from '@gyblos/node/buyer-operation';
 import { returnableSeller } from '@gyblos/node/buyer-pool-return';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
+import { bounded } from '@gyblos/node/operation';
 import {
   opensNoChannel,
   replacementNeedsConsent,

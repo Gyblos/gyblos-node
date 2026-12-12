@@ -1,4 +1,4 @@
-import { bounded } from '@gyblos/node/buyer-operation';
+import { bounded } from '@gyblos/node/operation';
 
 import { batchDeferred } from './batch-deferred';
 
