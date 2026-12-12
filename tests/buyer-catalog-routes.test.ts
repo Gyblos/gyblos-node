@@ -59,6 +59,7 @@ void test('each free catalog model is a route named after it, with its variant a
         quantization: null,
       },
       maxTokens: 512,
+      offers: { free: true, paid: false },
     },
     {
       id: 'llama-3.3-70b:instruct@Q4_K_M',
@@ -69,12 +70,14 @@ void test('each free catalog model is a route named after it, with its variant a
         quantization: 'Q4_K_M',
       },
       maxTokens: 512,
+      offers: { free: true, paid: false },
     },
     {
       id: 'qwen3-0.6b',
       aliases: [],
       selection: { modelId: 'qwen3-0.6b', variant: null, quantization: null },
       maxTokens: 512,
+      offers: { free: true, paid: false },
     },
   ]);
 });
@@ -322,7 +325,7 @@ void test('in catalog mode a request that names no model is refused with the ser
   assert.equal(unknownModelError(routes).code, FREE_BUYER_CODES.MODEL);
 });
 
-void test('catalog routes are opt-in: they need discovery, cannot be combined with a configured model list, and need a free buyer', async (t) => {
+void test('catalog routes are opt-in: they need discovery and cannot be combined with a configured model list', async (t) => {
   const host = await selectionFixture();
   t.after(host.wire.close);
   const free = await selectionFixture(true);
@@ -346,15 +349,6 @@ void test('catalog routes are opt-in: they need discovery, cannot be combined wi
             maxTokens: 100,
           },
         ],
-      }),
-    BuyerSelectionError,
-  );
-  assert.throws(
-    () =>
-      parseBuyerSelectionConfig({
-        ...host.config,
-        catalogModels: true,
-        discovery,
       }),
     BuyerSelectionError,
   );

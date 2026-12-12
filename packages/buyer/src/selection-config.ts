@@ -244,7 +244,7 @@ export function parseBuyerSelectionConfig(
     // Open discovery trusts no index claim: every seller it adds must prove a registered identity, so it
     // needs `identity`, and it may then start with no configured seller at all.
     validateDiscovery(row, sellers, discovery, request);
-    validateCatalogModels(row, models !== undefined, discovery, request);
+    validateCatalogModels(row, models !== undefined, discovery);
     return {
       request,
       ...(models ? { models } : {}),
@@ -354,9 +354,8 @@ function validateCatalogModels(
   row: Record<string, unknown>,
   hasModels: boolean,
   discovery: BuyerSelectionConfig['discovery'],
-  request: BuyerSelectionConfig['request'],
 ) {
   if (row.catalogModels !== true) return;
-  if (!discovery || hasModels || request.maxAtomic !== '0')
+  if (!discovery || hasModels)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
 }

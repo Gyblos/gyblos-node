@@ -150,7 +150,7 @@ export function rejectsWith(code: DiscoveryErrorCode, status?: number) {
   };
 }
 
-export async function pricedSeller(modelId: string) {
+export async function pricedSeller(modelId: string, atomicPerMtok = '0') {
   const source = await discoverySeller({ modelId });
   const signedCatalog = {
     ...source.catalog,
@@ -160,8 +160,8 @@ export async function pricedSeller(modelId: string) {
         ...model.pricing,
         network: DEVNET,
         asset: DEVNET_USDC,
-        inputAtomicPerMtok: '0',
-        outputAtomicPerMtok: '0',
+        inputAtomicPerMtok: atomicPerMtok,
+        outputAtomicPerMtok: atomicPerMtok,
       },
     })),
   };

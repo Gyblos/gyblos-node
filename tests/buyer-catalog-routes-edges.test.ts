@@ -11,12 +11,15 @@ import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import type { ModelRoute } from '@gyblos/buyer/model-routes';
 import { DEVNET } from '@gyblos/config';
 import type { NetworkCatalog } from '@gyblos/node/catalog-model';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { announced, catalog } from './support/catalog-routes-fixtures';
 import {
   DISCOVERY_BASE,
   DISCOVERY_NOW,
   jsonResponse,
+  pricedSeller,
+  sellersBody,
 } from './support/discovery-fixture';
 
 void test('a chat that expired before its turn starts no catalog read', async () => {
@@ -84,6 +87,32 @@ void test('the agent catalog refuses an index that lists no models', async (t) =
       { baseUrl: DISCOVERY_BASE },
     ),
     { code: FREE_BUYER_CODES.UNAVAILABLE },
+  );
+});
+
+void test('the agent catalog lists a paid-only model only where Paid Auto may pay for it, as the owner endpoint does', async (t) => {
+  const paid = await pricedSeller(MODEL_IDS.QWEN3_0_6B, '5');
+  t.mock.method(globalThis, 'fetch', async (url: string | URL) =>
+    new URL(url).pathname.endsWith('/models')
+      ? jsonResponse(200, {
+          models: [{ id: MODEL_IDS.QWEN3_0_6B, sellers: 1 }],
+          generatedAt: DISCOVERY_NOW,
+        })
+      : jsonResponse(200, sellersBody([paid.signed])),
+  );
+  t.mock.method(Date, 'now', () => DISCOVERY_NOW);
+  const request = { network: DEVNET, maxTokens: 64, maxAtomic: '60' };
+  await assert.rejects(
+    listCatalogRoutes(request, { baseUrl: DISCOVERY_BASE }),
+    { code: FREE_BUYER_CODES.UNAVAILABLE },
+  );
+  const routes = await listCatalogRoutes(request, {
+    baseUrl: DISCOVERY_BASE,
+    paidAuto: true,
+  });
+  assert.deepEqual(
+    routes.map((route) => [route.selection.modelId, route.offers]),
+    [[MODEL_IDS.QWEN3_0_6B, { free: false, paid: true }]],
   );
 });
 

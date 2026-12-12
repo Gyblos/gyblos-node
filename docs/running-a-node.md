@@ -1110,11 +1110,13 @@ so a prompt sized to it fits whichever seller is chosen. One read that finds it
 serves 30 seconds; the field is left out when no seller's catalog can be read
 within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
 modes refuse to start unless every listed model meets the paid limits.
-`catalog_models = true` (a root key that needs `[discovery]`, cannot be combined
-with `[[models]]`, and needs `max_usdc = "0"`: a catalog buyer is free-only)
-serves up to 64 free models the discovery index lists with an available seller,
-instead of a fixed list. Each model is named by its id, with `:variant` and
-`@quantization` added when the seller sets them; a name that two different
+`catalog_models = true` (a root key that needs `[discovery]` and cannot be
+combined with `[[models]]`) serves up to 64 models the discovery index lists
+with an available seller, instead of a fixed list. A key with no spending limit
+sees only the free ones; the owner and a key with a spending limit also see the
+paid-only models that `paid_auto` may pay for. A name the caller cannot see gets
+the same 404 as an unknown one. Each model is named by its id, with `:variant`
+and `@quantization` added when the seller sets them; a name that two different
 selections produce is left out. The list is read from the index at most once
 every 30 seconds, with at most 4 model reads at a time, and a read that does not
 finish within 30 seconds is abandoned. A failed read keeps the last list, and a

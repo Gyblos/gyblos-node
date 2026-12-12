@@ -10,6 +10,7 @@ import { replyError, replyJson } from './chat-errors';
 import { FREE_BUYER } from './constants';
 import type { RouteContext, RouteLimits } from './free-context';
 import { endpointRoutes, type ModelRoute } from './model-routes';
+import type { RouteVisible } from './route-visibility';
 
 export interface ModelListSettings {
   selection: ModelSelection;
@@ -17,6 +18,7 @@ export interface ModelListSettings {
   models?: readonly ModelRoute[];
   contextTokens?: RouteContext<ModelRoute>;
   catalogRoutes?: CatalogRoutes;
+  routeVisible?: RouteVisible;
 }
 export async function listModels(
   response: ServerResponse,
@@ -24,9 +26,11 @@ export async function listModels(
 ) {
   let routes: readonly ModelRoute[];
   try {
-    routes = settings.catalogRoutes
-      ? await settings.catalogRoutes.routes()
-      : endpointRoutes(settings);
+    routes = (
+      settings.catalogRoutes
+        ? await settings.catalogRoutes.routes()
+        : endpointRoutes(settings)
+    ).filter(settings.routeVisible ?? (() => true));
   } catch (error) {
     replyError(response, error);
     return;

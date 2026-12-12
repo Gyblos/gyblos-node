@@ -26,6 +26,7 @@ import {
 } from './constants';
 import { FreeBuyerError } from './free-chat-error';
 import type { ModelRoute } from './model-routes';
+import { routeVisibility, type RouteVisible } from './route-visibility';
 
 function solanaNetwork(value: string): SolanaNetwork {
   if (value === DEVNET) return SOLANA_NETWORKS.DEVNET;
@@ -85,30 +86,42 @@ function byName(first: ModelRoute, second: ModelRoute): number {
   return first.id < second.id ? -1 : 1;
 }
 
-function freeRoutes(
+function offeredRoutes(
   models: readonly AnnouncedModel[],
   claims: Map<string, ModelSelection | null>,
   maxTokens: number,
+  paid: boolean,
 ): ModelRoute[] {
   const freeNames = new Set(
     models
       .filter((model) => model.free)
       .map((model) => catalogRouteName(model)),
   );
+  const paidNames = new Set(
+    models
+      .filter((model) => !model.free)
+      .map((model) => catalogRouteName(model)),
+  );
   return [...claims]
-    .flatMap(([id, selection]) =>
-      selection && freeNames.has(id)
-        ? [{ id, aliases: [], selection, maxTokens }]
-        : [],
-    )
+    .flatMap(([id, selection]) => {
+      if (!selection) return [];
+      const offers = {
+        free: freeNames.has(id),
+        paid: paid && paidNames.has(id),
+      };
+      return offers.free || offers.paid
+        ? [{ id, aliases: [], selection, maxTokens, offers }]
+        : [];
+    })
     .sort(byName);
 }
 
 export function catalogModelRoutes(
   models: readonly AnnouncedModel[],
   maxTokens: number,
+  paid = false,
 ): ModelRoute[] {
-  return freeRoutes(models, catalogClaims(models), maxTokens);
+  return offeredRoutes(models, catalogClaims(models), maxTokens, paid);
 }
 
 function withRetained(
@@ -145,6 +158,7 @@ export function createCatalogRoutes(settings: {
   ) => Promise<NetworkCatalog>;
   now: () => number;
   maxTokens: number;
+  paid?: boolean;
   readMs?: number;
   diagnostics?: DiagnosticSink;
 }): CatalogRoutes {
@@ -174,7 +188,12 @@ export function createCatalogRoutes(settings: {
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
       const claims = catalogClaims(catalog.models);
       const routes = withRetained(
-        freeRoutes(catalog.models, claims, settings.maxTokens),
+        offeredRoutes(
+          catalog.models,
+          claims,
+          settings.maxTokens,
+          settings.paid === true,
+        ),
         held?.routes ?? [],
         failed,
         new Set(claims.keys()),
@@ -214,6 +233,7 @@ function catalogRoutesFor(
   network: SolanaNetwork,
   baseUrl: string,
   maxTokens: number,
+  paid: boolean,
   diagnostics?: DiagnosticSink,
 ): CatalogRoutes {
   return createCatalogRoutes({
@@ -229,12 +249,13 @@ function catalogRoutesFor(
       ),
     now: () => Date.now(),
     maxTokens,
+    paid,
     diagnostics,
   });
 }
 
 export function catalogSettingsFor(
-  request: Pick<SellerRequest, 'network' | 'maxTokens'>,
+  request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
   discovery: { baseUrl: string },
   diagnostics?: DiagnosticSink,
 ) {
@@ -243,17 +264,19 @@ export function catalogSettingsFor(
       solanaNetwork(request.network),
       discovery.baseUrl,
       request.maxTokens,
+      request.maxAtomic !== '0',
       diagnostics,
     ),
   };
 }
 
 export async function listCatalogRoutes(
-  request: Pick<SellerRequest, 'network' | 'maxTokens'>,
-  discovery: { baseUrl: string },
+  request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
+  discovery: { baseUrl: string; paidAuto?: true },
 ): Promise<readonly ModelRoute[]> {
   const { catalogRoutes } = catalogSettingsFor(request, discovery);
-  const routes = await catalogRoutes.routes();
+  const visible = routeVisibility(false, discovery.paidAuto === true);
+  const routes = (await catalogRoutes.routes()).filter(visible);
   if (!routes.length) throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return routes;
 }
@@ -262,11 +285,14 @@ export async function routedSettings<
   Settings extends {
     models?: readonly ModelRoute[];
     catalogRoutes?: CatalogRoutes;
+    routeVisible?: RouteVisible;
   },
 >(settings: Settings, signal?: AbortSignal): Promise<Settings> {
   if (!settings.catalogRoutes) return settings;
   if (signal?.aborted) throw signal.reason;
-  const models = await untilAborted(settings.catalogRoutes.routes(), signal);
+  const models = (
+    await untilAborted(settings.catalogRoutes.routes(), signal)
+  ).filter(settings.routeVisible ?? (() => true));
   if (!models.length)
     throw new FreeBuyerError(
       FREE_BUYER_CODES.MODEL,

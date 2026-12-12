@@ -16,6 +16,7 @@ import {
   unknownModelError,
   type ModelRoute,
 } from './model-routes';
+import type { RouteVisible } from './route-visibility';
 
 function routesForBody(
   settings: ChatSettings,
@@ -39,6 +40,7 @@ export interface ChatSettings {
   // The context every eligible seller of a route accepts, from verified catalogs; undefined if unknown.
   contextTokens?: RouteContext<ModelRoute>;
   catalogRoutes?: CatalogRoutes;
+  routeVisible?: RouteVisible;
 }
 function parseDesktopMode(
   body: unknown,
