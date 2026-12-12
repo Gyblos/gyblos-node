@@ -221,6 +221,16 @@ export function boundaryConfig(
         { path: '^apps/' },
       ),
       rule(
+        'seller-modules-do-not-import-buyer-modules',
+        { path: '^packages/node/src/seller-' },
+        { path: '^packages/node/src/buyer-' },
+      ),
+      rule(
+        'buyer-modules-do-not-import-seller-modules',
+        { path: '^packages/node/src/buyer-' },
+        { path: '^packages/node/src/seller-' },
+      ),
+      rule(
         'only-buyer-executables-import-the-buyer-package',
         { path: '^apps/(?!buyer/|node/src/buyer-)' },
         { path: '^packages/buyer/' },
