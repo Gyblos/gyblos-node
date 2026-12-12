@@ -1,5 +1,6 @@
 import { and, eq, gt, gte, sql } from 'drizzle-orm';
 
+import { FREE_CREDIT } from '@gyblos/protocol/constants';
 import {
   FreeCreditError,
   parseFreeCreditReportPayload,
@@ -33,7 +34,7 @@ function parseReserveBody(body: unknown) {
     publicObject(body, ['grant', 'use', 'useSignature', 'sellerSignature']),
   );
   return {
-    grant: boundedText(row.grant, CREDIT_LIMITS.maxGrantCharacters),
+    grant: boundedText(row.grant, FREE_CREDIT.maxTokenCharacters),
     use: invalidRequestOnFailure(() => parseFreeCreditUsePayload(row.use)),
     useSignature: boundedText(
       row.useSignature,
@@ -81,41 +82,6 @@ async function verifiedGrant(deps: CreditsReady, grant: string) {
   }
 }
 
-async function debit(
-  db: CreditsDatabase,
-  grantId: string,
-  tokens: number,
-  now: number,
-): Promise<void> {
-  const updated = await db
-    .update(creditGrants)
-    .set({ remainingTokens: sql`${creditGrants.remainingTokens} - ${tokens}` })
-    .where(
-      and(
-        eq(creditGrants.id, grantId),
-        gte(creditGrants.remainingTokens, tokens),
-        gt(creditGrants.expiresAt, now),
-      ),
-    )
-    .returning({ id: creditGrants.id });
-  if (updated.length === 1) return;
-  const known = await db
-    .select({ id: creditGrants.id })
-    .from(creditGrants)
-    .where(eq(creditGrants.id, grantId))
-    .limit(1);
-  if (known.length === 0)
-    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.UNKNOWN_GRANT);
-  refuse(CREDIT_STATUS.PAYMENT_REQUIRED, CREDIT_CODES.BUDGET_EXHAUSTED);
-}
-
-async function addTokens(db: CreditsDatabase, grantId: string, amount: number) {
-  await db
-    .update(creditGrants)
-    .set({ remainingTokens: sql`${creditGrants.remainingTokens} + ${amount}` })
-    .where(eq(creditGrants.id, grantId));
-}
-
 async function isRecorded(
   db: CreditsDatabase,
   useId: string,
@@ -128,26 +94,71 @@ async function isRecorded(
   return rows.length > 0;
 }
 
-async function recordReservation(
-  deps: CreditsReady,
+async function refuseUnfunded(
+  db: CreditsDatabase,
+  grantId: string,
+): Promise<void> {
+  const known = await db
+    .select({ id: creditGrants.id })
+    .from(creditGrants)
+    .where(eq(creditGrants.id, grantId))
+    .limit(1);
+  if (known.length === 0)
+    refuse(CREDIT_STATUS.FORBIDDEN, CREDIT_CODES.UNKNOWN_GRANT);
+  refuse(CREDIT_STATUS.PAYMENT_REQUIRED, CREDIT_CODES.BUDGET_EXHAUSTED);
+}
+
+async function reserveAtomically(
+  db: CreditsDatabase,
   use: FreeCreditUsePayload,
-): Promise<boolean> {
-  const now = deps.now();
-  const rows = await deps.database
-    .insert(creditReservations)
-    .values({
-      id: use.useId,
-      grantId: use.grantId,
-      seller: use.seller,
-      reservedTokens: use.tokens,
-      actualTokens: null,
-      state: CREDIT_RESERVATION_STATES.RESERVED,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing()
-    .returning({ id: creditReservations.id });
-  return rows.length === 1;
+  now: number,
+): Promise<void> {
+  const funded = and(
+    eq(creditGrants.id, use.grantId),
+    gte(creditGrants.remainingTokens, use.tokens),
+    gt(creditGrants.expiresAt, now),
+  );
+  const [recorded] = await db
+    .batch([
+      db
+        .insert(creditReservations)
+        .select(
+          db
+            .select({
+              id: sql<string>`${use.useId}`.as('id'),
+              grantId: creditGrants.id,
+              seller: sql<string>`${use.seller}`.as('seller'),
+              reservedTokens: sql<number>`${use.tokens}`.as('reserved_tokens'),
+              actualTokens: sql<null>`null`.as('actual_tokens'),
+              state: sql<string>`${CREDIT_RESERVATION_STATES.RESERVED}`.as(
+                'state',
+              ),
+              createdAt: sql<number>`${now}`.as('created_at'),
+              updatedAt: sql<number>`${now}`.as('updated_at'),
+            })
+            .from(creditGrants)
+            .where(funded),
+        )
+        .returning({ id: creditReservations.id }),
+      db
+        .update(creditGrants)
+        .set({
+          remainingTokens: sql`${creditGrants.remainingTokens} - ${use.tokens}`,
+        })
+        .where(
+          and(
+            funded,
+            sql`EXISTS (SELECT 1 FROM ${creditReservations} WHERE ${creditReservations.id} = ${use.useId})`,
+          ),
+        )
+        .returning({ id: creditGrants.id }),
+    ])
+    .catch(async (error: unknown) => {
+      if (await isRecorded(db, use.useId))
+        refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_RECORDED);
+      throw error;
+    });
+  if (recorded.length === 0) await refuseUnfunded(db, use.grantId);
 }
 
 export async function reserve(deps: CreditsReady, body: unknown) {
@@ -176,20 +187,7 @@ export async function reserve(deps: CreditsReady, body: unknown) {
     refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.RATE_LIMITED);
   if (await isRecorded(deps.database, use.useId))
     refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_RECORDED);
-  await debit(deps.database, use.grantId, use.tokens, now);
-  let recorded: boolean;
-  try {
-    recorded = await recordReservation(deps, use);
-  } catch (error) {
-    await addTokens(deps.database, use.grantId, use.tokens).catch(
-      () => undefined,
-    );
-    throw error;
-  }
-  if (!recorded) {
-    await addTokens(deps.database, use.grantId, use.tokens);
-    refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_RECORDED);
-  }
+  await reserveAtomically(deps.database, use, now);
   return { useId: use.useId, reservedTokens: use.tokens };
 }
 

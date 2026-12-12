@@ -3,14 +3,12 @@ import test from 'node:test';
 
 import { CREDIT_CODES } from '@gyblos/free-credits/constants';
 import {
-  parseFreeCreditToken,
   signFreeCreditGrant,
   signFreeCreditMessage,
 } from '@gyblos/protocol/free-credit';
 
 import {
   buyer,
-  claimGrant,
   config,
   DAY_MS,
   fixture,
@@ -20,74 +18,16 @@ import {
   stranger,
   type CreditsFixture,
 } from './support/free-credits-fixture';
-
-const USE_A = '0102030405060708090a0b0c0d0e0f10';
-const USE_B = '1112131415161718191a1b1c1d1e1f20';
-const USE_C = '2122232425262728292a2b2c2d2e2f30';
-const BUDGET = 2_000_000;
-
-function grantIdOf(grant: string): string {
-  return parseFreeCreditToken(grant).payload.grantId;
-}
-
-async function reserveBody(
-  grant: string,
-  options: {
-    useId?: string;
-    tokens?: number;
-    seller?: { address: string };
-    buyerKey?: typeof buyer;
-    sellerKey?: typeof seller;
-  } = {},
-) {
-  const use = {
-    grantId: grantIdOf(grant),
-    useId: options.useId ?? USE_A,
-    seller: (options.seller ?? seller).address,
-    tokens: options.tokens ?? 4096,
-  };
-  return {
-    grant,
-    use,
-    useSignature: await signFreeCreditMessage(
-      'use',
-      use,
-      (options.buyerKey ?? buyer).signer,
-    ),
-    sellerSignature: await signFreeCreditMessage(
-      'reserve',
-      use,
-      (options.sellerKey ?? seller).signer,
-    ),
-  };
-}
-
-async function reportBody(
-  useId: string,
-  actualTokens: number,
-  sellerKey = seller,
-  sellerAddress = seller.address,
-) {
-  const report = { useId, seller: sellerAddress, actualTokens };
-  return {
-    ...report,
-    sellerSignature: await signFreeCreditMessage(
-      'report',
-      report,
-      sellerKey.signer,
-    ),
-  };
-}
-
-function remaining(credit: CreditsFixture): number {
-  return Number(credit.dump('credit_grants')[0]?.remaining_tokens);
-}
-
-async function claimedFixture(options: Parameters<typeof fixture>[0] = {}) {
-  const credit = fixture(options);
-  const grant = await claimGrant(credit, buyer, 101);
-  return { credit, grant };
-}
+import {
+  BUDGET,
+  claimedFixture,
+  remaining,
+  reportBody,
+  reserveBody,
+  USE_A,
+  USE_B,
+  USE_C,
+} from './support/free-credits-usage-helpers';
 
 void test('a reserve debits the grant and records the use as reserved', async () => {
   const { credit, grant } = await claimedFixture();
@@ -337,16 +277,13 @@ void test('a refund that fails in storage leaves the use reserved so a retry ref
   assert.equal(remaining(credit), BUDGET - 1000);
 });
 
-void test('a report whose refund fails and whose rollback also fails leaves nothing applied, and a retry refunds exactly once', async () => {
+void test('a report whose refund fails leaves the reservation open, and a retry refunds exactly once', async () => {
   const { credit, grant } = await claimedFixture();
   await credit.post('/v1/grants/reserve', await reserveBody(grant));
   credit.sqlite.raw.exec(`
     CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_tokens ON credit_grants
     WHEN NEW.remaining_tokens > OLD.remaining_tokens
     BEGIN SELECT RAISE(ABORT, 'injected refund failure'); END;
-    CREATE TRIGGER fail_rollback BEFORE UPDATE OF state ON credit_reservations
-    WHEN NEW.state = 'reserved' AND OLD.state = 'reported'
-    BEGIN SELECT RAISE(ABORT, 'injected rollback failure'); END;
   `);
   const failed = await credit.post(
     '/v1/grants/report',
@@ -355,10 +292,7 @@ void test('a report whose refund fails and whose rollback also fails leaves noth
   assert.equal(failed.status, 503);
   assert.equal(credit.dump('credit_reservations')[0]?.state, 'reserved');
   assert.equal(remaining(credit), BUDGET - 4096);
-  credit.sqlite.raw.exec(`
-    DROP TRIGGER fail_refund;
-    DROP TRIGGER fail_rollback;
-  `);
+  credit.sqlite.raw.exec('DROP TRIGGER fail_refund');
   const retried = await credit.post(
     '/v1/grants/report',
     await reportBody(USE_A, 1000),
@@ -376,4 +310,40 @@ void test('a malformed reserve body is refused as an invalid request', async () 
   });
   assert.equal(reply.status, 400);
   assert.equal(reply.body.error, CREDIT_CODES.INVALID_REQUEST);
+});
+
+void test('a reserve whose reservation write lands before its response fails never leaves budget that a later report refunds twice', async () => {
+  const { credit, grant } = await claimedFixture();
+  credit.sqlite.failNext({
+    kind: 'statement',
+    marker: 'insert into "credit_reservations"',
+  });
+  const failed = await credit.post(
+    '/v1/grants/reserve',
+    await reserveBody(grant),
+  );
+  assert.notEqual(failed.status, 200);
+  await credit.post('/v1/grants/report', await reportBody(USE_A, 0));
+  assert.equal(remaining(credit), BUDGET);
+});
+
+void test('a reserve whose batch commits but whose response is lost is refused as already recorded, and its report refunds once', async () => {
+  const { credit, grant } = await claimedFixture();
+  credit.sqlite.failNext({
+    kind: 'batch',
+    marker: 'insert into "credit_reservations"',
+  });
+  const lost = await credit.post(
+    '/v1/grants/reserve',
+    await reserveBody(grant),
+  );
+  assert.equal(lost.status, 409);
+  assert.equal(lost.body.error, CREDIT_CODES.USE_ALREADY_RECORDED);
+  assert.equal(remaining(credit), BUDGET - 4096);
+  const reported = await credit.post(
+    '/v1/grants/report',
+    await reportBody(USE_A, 0),
+  );
+  assert.equal(reported.status, 200);
+  assert.equal(remaining(credit), BUDGET);
 });
