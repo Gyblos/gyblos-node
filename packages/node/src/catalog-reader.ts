@@ -219,12 +219,13 @@ export async function browseAnnouncements(
   network: SolanaNetwork,
   listed?: Set<string>,
 ): Promise<NetworkCatalog> {
-  const names = await fetchModels({
+  const catalog = await fetchModels({
     baseUrl: DISCOVERY_INDEX_URLS[network],
     fetch,
     signal,
     timeoutMs: NETWORK_CATALOG.REQUEST_MS,
   });
+  const names = [...catalog.keys()];
   const models: AnnouncedModel[] = [];
   let truncated = names.length > NETWORK_CATALOG.MAX_MODELS;
   let loaded = false;
@@ -272,7 +273,8 @@ export async function browseAnnouncements(
   const checkedAt = now();
   const live = models
     .filter((row) => row.expiresAt > checkedAt)
-    .slice(0, NETWORK_CATALOG.MAX_MODELS);
+    .slice(0, NETWORK_CATALOG.MAX_MODELS)
+    .map((row) => ({ ...row, categories: catalog.get(row.modelId) ?? [] }));
   return {
     state: live.length ? CATALOG_STATE.READY : CATALOG_STATE.EMPTY,
     query: '',

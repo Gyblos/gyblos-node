@@ -349,9 +349,18 @@ void test('the catalog names every seller it verified, free or paid, and nothing
     createCatalogSession(
       async (url) => {
         if (failing) return jsonResponse(503, {});
-        return new URL(url).pathname.endsWith('/models')
+        return new URL(url).pathname.endsWith('/models/catalog')
           ? jsonResponse(200, {
-              models: [{ id: 'qwen3:0.6b', sellers: 1 }],
+              models: [
+                {
+                  id: 'qwen3:0.6b',
+                  sellers: 1,
+                  family: 'qwen',
+                  lab: 'Qwen',
+                  source: 'rules',
+                  categories: ['coding'],
+                },
+              ],
               generatedAt: DISCOVERY_NOW,
             })
           : jsonResponse(200, sellersBody([signed, free]));
@@ -364,6 +373,23 @@ void test('the catalog names every seller it verified, free or paid, and nothing
   assert.deepEqual(
     [...((await session(false).sellers()) ?? [])].sort(),
     [signed.catalog.record.nodeId, free.catalog.record.nodeId].sort(),
+  );
+  const snapshot = await session(false).browse();
+  assert.deepEqual(
+    snapshot.models.map((item) => item.categories),
+    [[], []],
+  );
+  const { CATALOG_STATE, parseNetworkCatalog } =
+    await import('@gyblos/node/catalog-model');
+  assert.equal(
+    parseNetworkCatalog({
+      ...snapshot,
+      models: snapshot.models.map((item) => ({
+        ...item,
+        categories: ['invalid'],
+      })),
+    }).state,
+    CATALOG_STATE.ERROR,
   );
   assert.equal(await session(true).sellers(), null);
 });

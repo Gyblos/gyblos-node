@@ -198,6 +198,8 @@ immediately.
 A legacy buyer profile without channel settings first accepts the spending
 maximum, then verifies the channel before the seller can be confirmed.
 
+Desktop reads the registry categories from `/v1/models/catalog` in protocol order. The **Models** filter lists categories present in the catalog and requires every selected category. **Free** filters by price independently. Unclassified models remain visible without category filters. Categories do not determine offer eligibility.
+
 In **Models**, select a paid offer and choose **Check payment channel** to see
 its verified status, remaining escrow and wallet balance. **Check status**
 refreshes the observation. When an API key reservation needs review, it first
@@ -372,7 +374,7 @@ The renderer has no network access. The host process makes these contacts:
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
 | `api.github.com` latest release                                                          | At start and at most every 5 minutes, to show the update notice. It downloads nothing                        | `GYBLOS_UPDATE_CHECK=0`                                                |
 | `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com` | Only when you press **Update** on macOS: the release archive and its `.sha256`, and no other redirect target | `GYBLOS_UPDATE_CHECK=0`                                                |
-| Discovery index (`/v1/models`, `/v1/sellers`)                                            | Model network checks and exact-ID lookups                                                                    |                                                                        |
+| Discovery index (`/v1/models/catalog`, `/v1/sellers`)                                            | Model network checks and exact-ID lookups                                                                    |                                                                        |
 | Gyblos relays and sellers                                                                | While the local buyer runs                                                                                   | Stop the buyer                                                         |
 | Metrics collector                                                                        | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does      | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
 | Solana devnet RPC                                                                        | On Testnet: the buyer's payment and identity checks                                                          |                                                                        |

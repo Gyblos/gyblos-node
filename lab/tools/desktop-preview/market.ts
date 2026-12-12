@@ -53,3 +53,41 @@ export function similarFreeModel<T extends { name: string; free: boolean }>(
     (left, right) => distance(left) - distance(right),
   )[0];
 }
+
+export function offerRestriction(
+  model: { free: boolean; input: number; output: number },
+  rates: { enabled: boolean; input: string; output: string },
+  account: { limited: boolean; remaining: bigint },
+) {
+  if (model.free) return '';
+  if (!rates.enabled) return 'Paid models are off.';
+  if (account.limited && account.remaining === 0n)
+    return 'Chat spending limit reached.';
+  if (model.input > Number(rates.input) || model.output > Number(rates.output))
+    return 'This offer exceeds your rate limits.';
+  return '';
+}
+
+export function selectedOffer<T extends { input: number; output: number }>(
+  model: T,
+  seller: { name: string; input: number; output: number; quant: string },
+) {
+  return {
+    ...model,
+    input: seller.input,
+    output: seller.output,
+    quantization: seller.quant,
+    sellerName: seller.name,
+  };
+}
+
+export function activeSetup<K, T extends { keyId: string }>(
+  setups: ReadonlyMap<K, T>,
+  tool: K,
+  active: readonly { id: string }[],
+) {
+  const setup = setups.get(tool);
+  return setup && active.some((item) => item.id === setup.keyId)
+    ? setup
+    : undefined;
+}

@@ -16,6 +16,7 @@ import {
 } from '@gyblos/desktop/demo-account';
 import { chatModelFamily } from '@gyblos/desktop/model-mark';
 import { TOOLS } from '@gyblos/desktop/tools';
+import { MODEL_CATEGORIES } from '@gyblos/protocol/constants';
 
 void test('desktop full catalog exposes all five model families with a lab mark', () => {
   assert.equal(MODELS.length, 5);
@@ -37,13 +38,19 @@ void test('desktop catalog free filter excludes paid illustrative offers', () =>
 void test('desktop catalog category and search combine rather than override each other', () => {
   assert.equal(
     MODELS.filter((item) =>
-      matchesCatalog(item, 'deepseek', MODEL_FILTER.CODING),
+      matchesCatalog(item, 'deepseek', {
+        ...MODEL_FILTER.ALL,
+        categories: ['coding'],
+      }),
     ).length,
     1,
   );
   assert.equal(
     MODELS.filter((item) =>
-      matchesCatalog(item, 'deepseek', MODEL_FILTER.REASONING),
+      matchesCatalog(item, 'deepseek', {
+        ...MODEL_FILTER.ALL,
+        categories: ['reasoning'],
+      }),
     ).length,
     0,
   );
@@ -135,4 +142,28 @@ void test('desktop demo accepts the exact daily limit before refusing the next c
     status: DEMO_AUTH.LIMIT,
     ...account,
   });
+});
+
+void test('desktop matches every protocol category, with price independent of tags', () => {
+  for (const category of MODEL_CATEGORIES) {
+    const offer = { ...MODELS[0], categories: [category] };
+    assert.ok(
+      matchesCatalog(offer, '', { categories: [category], freeOnly: false }),
+    );
+    assert.ok(
+      !matchesCatalog({ ...offer, categories: [] }, '', {
+        categories: [category],
+        freeOnly: false,
+      }),
+    );
+  }
+  const request = {
+    categories: ['agentic', 'coding'],
+    freeOnly: true,
+  } as const;
+  const model = { ...MODELS[0], categories: request.categories };
+  assert.ok(matchesCatalog(model, 'qwen', request));
+  assert.ok(!matchesCatalog({ ...model, free: false }, '', request));
+  assert.ok(!matchesCatalog({ ...model, categories: ['coding'] }, '', request));
+  assert.ok(matchesCatalog({ ...model, categories: [] }, '', MODEL_FILTER.ALL));
 });

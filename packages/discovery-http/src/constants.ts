@@ -129,7 +129,7 @@ export type GithubClaimReason =
 export const DISCOVERY_PATHS = {
   records: '/records',
   sellers: '/sellers',
-  models: '/models',
+  models: '/models/catalog',
   registrations: '/registrations',
   uptime: '/uptime',
   githubIdentity: '/identity/github',

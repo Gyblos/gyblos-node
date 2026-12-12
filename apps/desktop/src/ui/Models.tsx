@@ -1,16 +1,21 @@
 // Uses the approved compact catalog layout with the existing selection and network policies.
-import { Globe } from '@phosphor-icons/react';
+import { Check, Globe } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { ActionButton } from './ActionButton';
-import { matchesCatalog, type ModelFilter } from './catalog-state';
+import {
+  catalogCategories,
+  categoryLabel,
+  matchesCatalog,
+  type ModelFilter,
+} from './catalog-state';
 import { CatalogOffers } from './CatalogOffers';
 import { MODEL_FILTER } from './constants';
-import { ChoiceMenu } from './Management';
+import { Dropdown } from './Dropdown';
 import { Modal } from './Modal';
 import type { CatalogModel } from './model-types';
 import { NetworkCatalogPanel, useNetworkCatalog } from './NetworkCatalog';
-import { PagePanel, SearchField } from './UI';
+import { MenuItem, PagePanel, SearchField } from './UI';
 
 type ModelsProps = {
   networkModels: readonly CatalogModel[];
@@ -54,7 +59,11 @@ export function Models({
           value={query}
           onValueChange={setQuery}
         />
-        <CatalogFilter filter={filter} change={setFilter} />
+        <CatalogFilter
+          models={networkModels}
+          filter={filter}
+          change={setFilter}
+        />
         <ActionButton
           icon={<Globe size={16} />}
           label="Find network models"
@@ -91,23 +100,78 @@ export function Models({
 }
 
 function CatalogFilter({
+  models,
   filter,
   change,
 }: {
+  models: readonly CatalogModel[];
   filter: ModelFilter;
   change(value: ModelFilter): void;
 }) {
+  const categories = catalogCategories(models);
+  const selected = filter.categories.map(categoryLabel);
+  if (filter.freeOnly) selected.unshift('Free');
+  const title =
+    selected.length > 1
+      ? selected.length + ' filters'
+      : (selected[0] ?? 'All models');
   return (
-    <ChoiceMenu
+    <Dropdown
       label="Model filter"
-      value={filter}
-      options={Object.values(MODEL_FILTER)}
-      onChange={(value) => {
-        const next = Object.values(MODEL_FILTER).find(
-          (option) => option === value,
+      className="ui-select-trigger"
+      trigger={title}
+      searchLabel="Search model filters"
+    >
+      {(close, query) => {
+        const options = categories.filter((category) =>
+          categoryLabel(category)
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
         );
-        if (next) change(next);
+        return (
+          <>
+            <MenuItem
+              label="All models"
+              onClick={() => {
+                change(MODEL_FILTER.ALL);
+                close();
+              }}
+            />
+            <MenuItem
+              label="Free"
+              role="menuitemcheckbox"
+              checked={filter.freeOnly}
+              trailing={filter.freeOnly && <Check size={16} />}
+              onClick={() => change({ ...filter, freeOnly: !filter.freeOnly })}
+            />
+            {options.map((category) => {
+              const checked = filter.categories.includes(category);
+              return (
+                <MenuItem
+                  key={category}
+                  label={categoryLabel(category)}
+                  role="menuitemcheckbox"
+                  checked={checked}
+                  trailing={checked && <Check size={16} />}
+                  onClick={() =>
+                    change({
+                      ...filter,
+                      categories: checked
+                        ? filter.categories.filter((item) => item !== category)
+                        : [...filter.categories, category],
+                    })
+                  }
+                />
+              );
+            })}
+            {!options.length && query && (
+              <p className="dropdown-note" role="status">
+                No matching categories
+              </p>
+            )}
+          </>
+        );
       }}
-    />
+    </Dropdown>
   );
 }

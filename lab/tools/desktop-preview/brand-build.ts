@@ -136,6 +136,12 @@ export function transformBrand(source: string, id: string, desktop: string) {
       '  const [open, setOpen] = useState(false);\n  const ready',
       `  const [open, setOpen] = useState(() => new URLSearchParams(location.search).has('${PREVIEW_PRIVATE_KEY.QUERY}'));\n  const ready`,
     );
+  if (target === `${base}/src/ui/constants.ts`)
+    return replaceOnce(
+      source,
+      "UI_VIEW.CONNECT, label: 'API keys'",
+      "UI_VIEW.CONNECT, label: 'Connect agents'",
+    );
   if (target === `${base}/src/ui/Models.tsx`) return previewModels(source);
   if (target === `${base}/src/desktop-app.tsx`) {
     const footer = source.replace(
@@ -145,10 +151,30 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const statusBar = replaceEach(footer, [
       [
         "import { PageBody } from './ui/PageBody';\n",
-        "import { PageBody } from './ui/PageBody';\nimport { PreviewChatDetails, PreviewStatusBar } from './ui/PreviewKit';\n",
+        "import { PageBody } from './ui/PageBody';\nimport { PreviewChatDetails, PreviewStatusBar, PreviewWelcome, usePreviewFunds } from './ui/PreviewKit';\n",
       ],
     ]);
-    const funded = replaceEach(statusBar, [...funds.APP_FUNDS_REWRITES]);
+    const funded = replaceEach(statusBar, [
+      ...funds.APP_FUNDS_REWRITES,
+      ['<UsdcApiKeys', '<UsdcApiKeys refreshSession={x402.refresh}'],
+      [
+        '  if (marker === undefined) return null;',
+        `  const [destination, setDestination] = useState<View>();
+  if (marker === undefined) return null;
+  if (onboarding && !marker && !destination && new URLSearchParams(location.search).get('onboarding') === 'new')
+    return <PreviewWelcome light={light} style={frameStyle} start={setDestination} />;`,
+      ],
+      [
+        'onFinish={finishOnboarding}',
+        `onFinish={(result) => {
+          finishOnboarding(result);
+          if (destination) {
+            navigate(destination);
+            setDestination(undefined);
+          }
+        }}`,
+      ],
+    ]);
     return replaceOnce(
       replaceOnce(
         funded,
