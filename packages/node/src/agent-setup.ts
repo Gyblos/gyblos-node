@@ -124,12 +124,6 @@ export function piProvider(endpoint: AgentEndpoint) {
   };
 }
 
-// Codex CLI: the provider, tables only, so the block can sit at the end of any config.toml. It speaks the
-// Responses API with retries off (a retry would resend the prompt). Codex CLI 0.162+ refuses `[profiles.*]`
-// tables in config.toml, so each model gets its own profile file beside it (see codexProfiles); run
-// `codex --profile gyblos` (the first model) or `codex --profile gyblos-<model>`. A profile carries the
-// model's context size when it is known (`--context`), so Codex compacts in time; either way, when a
-// conversation outgrows what a seller serves, the buyer answers with the code Codex compacts on.
 export function codexBlock(endpoint: AgentEndpoint) {
   const { tokenEnv, keyFile } = checked(endpoint);
   const auth = keyFile && agentKeyCommand(keyFile);
@@ -155,9 +149,6 @@ export function codexBlock(endpoint: AgentEndpoint) {
   ].join('\n');
 }
 const toml = (value: string) => JSON.stringify(value);
-// One profile file per model, named `<profile>.config.toml` in the Codex home: `gyblos` for the first model
-// and `gyblos-<model>` for each. Every file starts with CODEX_MARKS.profile, so a later run replaces only
-// files it wrote.
 export function codexProfiles(endpoint: AgentEndpoint) {
   const { models } = checked(endpoint);
   const profile = (name: string, model: AgentModel) => ({
@@ -181,10 +172,9 @@ export function codexProfiles(endpoint: AgentEndpoint) {
       ].join('\n'),
     ),
   });
-  return [
-    profile(AGENT_SETUP.provider, models[0]!),
-    ...profileNames(models).map((name, index) => profile(name, models[index]!)),
-  ];
+  return profileNames(models).map((name, index) =>
+    profile(name, models[index]!),
+  );
 }
 // A profile file's new text: written when absent or when an earlier run wrote it, refused otherwise.
 export function mergedCodexProfile(text: string, existing: string | undefined) {
@@ -253,8 +243,6 @@ const object = (value: unknown): Json =>
     ? (value as Json)
     : {};
 
-// The tool's file with the gyblos provider set and everything else kept as it was. OpenCode gets a
-// default model only when the user has none.
 export function mergedAgentFile(
   tool: typeof AGENT_TOOLS.OPENCODE | typeof AGENT_TOOLS.PI,
   endpoint: AgentEndpoint,
@@ -276,7 +264,6 @@ export function mergedAgentFile(
         [AGENT_SETUP.provider]: opencodeProvider(endpoint),
       },
     };
-    merged.model ??= `${AGENT_SETUP.provider}/${endpoint.models[0]!.id}`;
     return `${JSON.stringify(merged, null, 2)}\n`;
   }
   return `${JSON.stringify(

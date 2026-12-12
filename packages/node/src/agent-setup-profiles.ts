@@ -18,12 +18,21 @@ export function codexProfileText(text: string) {
 // `gyblos-Qwen3` and `gyblos-qwen3` one file.
 export function profileNames(models: readonly AgentModel[]) {
   const used = new Set<string>([AGENT_SETUP.provider]);
-  return models.map((model) => {
-    const plain = `${AGENT_SETUP.provider}-${model.id.replaceAll(/[^A-Za-z0-9_-]/g, '-')}`;
+  const names: string[] = [];
+  const byId = [...models.keys()].sort((left, right) =>
+    models[left]!.id < models[right]!.id
+      ? -1
+      : models[left]!.id > models[right]!.id
+        ? 1
+        : 0,
+  );
+  for (const index of byId) {
+    const plain = `${AGENT_SETUP.provider}-${models[index]!.id.replaceAll(/[^A-Za-z0-9_-]/g, '-')}`;
     let name = plain;
     for (let count = 2; used.has(name.toLowerCase()); count++)
       name = `${plain}-${count}`;
     used.add(name.toLowerCase());
-    return name;
-  });
+    names[index] = name;
+  }
+  return names;
 }

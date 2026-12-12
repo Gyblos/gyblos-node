@@ -92,7 +92,7 @@ void test('stale cleanup keeps a managed profile after manual field or comment e
   assert.deepEqual(result.removed ?? [], []);
 });
 
-void test('concurrent successful writers leave a named profile for the final default model', async (context) => {
+void test('concurrent successful writers leave one named profile, for the model the last writer chose', async (context) => {
   const home = await isolatedHome(context);
   const directory = join(home, '.codex');
   const original = fs.promises.readdir;
@@ -131,15 +131,14 @@ void test('concurrent successful writers leave a named profile for the final def
       results.map((result) => result.status),
       ['fulfilled', 'fulfilled'],
     );
-    const current = await readFile(
-      join(directory, 'gyblos.config.toml'),
-      'utf8',
+    const active = (await readdir(directory)).filter((name) =>
+      /^gyblos-(alpha|beta)\.config\.toml$/.test(name),
     );
-    const id = current.match(/^model = "(alpha|beta)"$/m)?.[1];
-    assert.ok(id);
-    assert.ok(
-      (await readdir(directory)).includes(`gyblos-${id}.config.toml`),
-      `the final default ${id} must retain its active named profile`,
+    assert.equal(active.length, 1, 'the final writer keeps its named profile');
+    const id = active[0]!.slice('gyblos-'.length, -'.config.toml'.length);
+    assert.match(
+      await readFile(join(directory, active[0]!), 'utf8'),
+      new RegExp(`^model = "${id}"$`, 'm'),
     );
   } finally {
     release();

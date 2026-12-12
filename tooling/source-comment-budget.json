@@ -725,7 +725,7 @@
   "packages/node/src/agent-setup-lock.ts": 3,
   "packages/node/src/agent-setup-metadata.ts": 3,
   "packages/node/src/agent-setup-profiles.ts": 5,
-  "packages/node/src/agent-setup.ts": 28,
+  "packages/node/src/agent-setup.ts": 17,
   "packages/node/src/artifacts.ts": 7,
   "packages/node/src/batch-block-buyer.ts": 1,
   "packages/node/src/batch-block-ports.ts": 1,
