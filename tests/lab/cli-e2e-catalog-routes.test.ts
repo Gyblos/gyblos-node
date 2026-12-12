@@ -9,10 +9,17 @@ import {
   CLI_E2E_OFFERS,
   cliE2eHost,
 } from '../support/cli-e2e-host';
+import { cliE2ePorts } from '../support/cli-e2e-port';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const CONFIGURED_ONLY_MODEL = 'configured-only';
-const CLOSED_INDEX_URL = 'http://127.0.0.1:1';
+
+async function closedIndexUrl() {
+  const ports = cliE2ePorts();
+  const port = await ports.reserve();
+  await ports.release();
+  return `http://127.0.0.1:${port}`;
+}
 
 void test(
   'a buyer with catalog routes lists the free models its index serves and answers any other name with 404',
@@ -128,11 +135,12 @@ void test(
     const host = await cliE2eHost();
     try {
       const seller = await host.seller(CLI_E2E_OFFERS.FREE);
+      const indexUrl = await closedIndexUrl();
       const buyer = await host.buyer([seller], (config) => {
         config.catalogModels = true;
         config.request.maxAtomic = '0';
         config.discovery = {
-          baseUrl: CLOSED_INDEX_URL,
+          baseUrl: indexUrl,
           maxPages: BUYER_DISCOVERY.maxPages,
         };
       });
