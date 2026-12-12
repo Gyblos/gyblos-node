@@ -70,6 +70,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.
+- **Buyer catalog routes.** A failed refresh of the network catalog that serves
+  `catalog_models` emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
+  component `buyer-catalog`, operation `routes` and phase `refresh`. The record
+  omits model names, seller identifiers, URLs and error text.
 - **Lab tool acceptance workers.** Validated phase frames while starting,
   requesting, verifying, cancelling and closing resources. On failure the parent
   adds the child's exit code, signal and stdout/stderr byte counts, never raw

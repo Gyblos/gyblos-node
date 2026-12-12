@@ -89,6 +89,7 @@ export interface BuyerSelectionConfig {
   quoteWindowMs?: number;
   // The models the endpoint serves by name; when absent, request.selection is the one model.
   models?: ModelRoute[];
+  catalogModels?: true;
   // "safe" (the default): a free request whose seller failed after the prompt was sent, before any
   // visible text, goes to another seller, so the prompt may reach two sellers. "never" keeps it on one.
   failover?: BuyerFailover;
@@ -215,11 +216,14 @@ export function parseBuyerSelectionConfig(
         'session',
         'routing',
         'models',
+        'catalogModels',
         'failover',
         'promoCode',
       ],
     );
     const request = parseRequest(row.request);
+    if (row.catalogModels !== undefined && row.catalogModels !== true)
+      throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
     const models =
       row.models === undefined
         ? undefined
@@ -240,9 +244,11 @@ export function parseBuyerSelectionConfig(
     // Open discovery trusts no index claim: every seller it adds must prove a registered identity, so it
     // needs `identity`, and it may then start with no configured seller at all.
     validateDiscovery(row, sellers, discovery, request);
+    validateCatalogModels(row, models !== undefined, discovery, request);
     return {
       request,
       ...(models ? { models } : {}),
+      ...(row.catalogModels === true ? { catalogModels: true as const } : {}),
       ...(row.routing === undefined
         ? {}
         : { routing: parseBuyerRoutingPolicy(row.routing) }),
@@ -342,4 +348,15 @@ function validateDiscovery(
     row.session === undefined
   )
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.SESSION_REQUIRED);
+}
+
+function validateCatalogModels(
+  row: Record<string, unknown>,
+  hasModels: boolean,
+  discovery: BuyerSelectionConfig['discovery'],
+  request: BuyerSelectionConfig['request'],
+) {
+  if (row.catalogModels !== true) return;
+  if (!discovery || hasModels || request.maxAtomic !== '0')
+    throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
 }
