@@ -109,10 +109,7 @@ async function missingChannel(
   others: Awaited<ReturnType<typeof inspectBatchPool>>,
   returning: () => Promise<boolean>,
 ) {
-  if (
-    selection.retiredSellerIds?.has(selection.nodeId) ||
-    retiredSeller(others.find((row) => row.legacy)?.stored, selection.nodeId)
-  )
+  if (retiredSeller(others.find((row) => row.legacy)?.stored, selection.nodeId))
     return unavailable(SESSION_CODES.CLOSED);
   if (
     stored?.terms.sellerNodeId !== selection.nodeId &&
@@ -139,20 +136,13 @@ function switchingChannel(stored: BatchStoredSession, selection: Selection) {
     selection.replacementAuthorized ? null : SESSION_CODES.REPLACEMENT_REQUIRED,
   );
 }
-function pendingBlocker(
-  entries: Awaited<ReturnType<typeof inspectBatchPool>>,
+function retiredClosure(
   selection: Selection,
+  stored: BatchStoredSession | undefined,
 ) {
-  if (!entries.some((row) => blocksPoolRequest(row, selection))) return null;
-  const established = entries.some(
-    (row) =>
-      row.terms.sellerNodeId === selection.nodeId &&
-      !!row.stored &&
-      !poolFundingPending(row),
-  );
-  return selection.retiredSellerIds?.has(selection.nodeId) && !established
-    ? SESSION_CODES.CLOSED
-    : SESSION_CODES.STATUS_UNKNOWN;
+  if (!selection.retiredSellerIds?.has(selection.nodeId)) return false;
+  const settled = stored?.snapshot.cumulativeAtomic;
+  return settled === undefined || BigInt(settled) === 0n;
 }
 function blocksPoolRequest(
   row: Awaited<ReturnType<typeof inspectBatchPool>>[number],
@@ -313,8 +303,6 @@ export async function paidChannelEligibility(
       inspectBatchPool(pool, { includeLegacy: true }),
       signal,
     );
-    const blocked = pendingBlocker(entries, selection);
-    if (blocked) return unavailable(blocked);
     const matching = entries.find(
       (entry) => entry.terms.sellerNodeId === selection.nodeId,
     );
@@ -325,6 +313,12 @@ export async function paidChannelEligibility(
     const stored = entries.length
       ? matching?.stored
       : await bounded(inspectBatchSession(paths), signal);
+    if (entries.some((row) => blocksPoolRequest(row, selection)))
+      return unavailable(
+        retiredClosure(selection, stored)
+          ? SESSION_CODES.CLOSED
+          : SESSION_CODES.STATUS_UNKNOWN,
+      );
     if (stored?.openingReturned)
       return unavailable(SESSION_CODES.OPENING_RETURNED);
     if (!stored || stored.empty || stored.notCreated)

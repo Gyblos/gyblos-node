@@ -581,6 +581,7 @@
   "tests/lab/opencode-interruption-driver.test.ts": 2188317500,
   "tests/lab/opening-native.test.ts": 966296500,
   "tests/lab/paid-bilateral-receipt.test.ts": 3336048000,
+  "tests/lab/busy-on-established-channel.test.ts": 9000000000,
   "tests/lab/paid-channel-closed-precedence.test.ts": 8200000000,
   "tests/lab/paid-channel-recovery-acceptance.test.ts": 21635319500,
   "tests/lab/paid-conversation-loader.test.ts": 2593140000,

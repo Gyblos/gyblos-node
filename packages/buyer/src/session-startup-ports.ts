@@ -245,12 +245,6 @@ export function freeAttemptSending(
   };
 }
 
-function everySellerRetired(dependencies: SessionPortDependencies) {
-  const sellers = dependencies.context.prepared.config.sellers;
-  if (sellers.length === 0) return false;
-  const retired = retiring.retiredSellers(dependencies.state);
-  return sellers.every((seller) => retired.has(seller.nodeId));
-}
 export function sessionPorts(
   dependencies: SessionPortDependencies,
 ): BuyerRoutePorts<ChatResult> {
@@ -267,7 +261,7 @@ export function sessionPorts(
         Boolean(dependencies.onDelta),
         dependencies.model?.selection,
       ),
-    () => everySellerRetired(dependencies),
+    dependencies.manager.retired,
   );
 }
 
