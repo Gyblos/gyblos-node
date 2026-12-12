@@ -155,3 +155,28 @@ void test('a held route is not re-admitted when two free listings now claim its 
   clock += CATALOG_ROUTES.refreshMs;
   assert.deepEqual(await routes.routes(), []);
 });
+
+void test('a listing that keeps a route from a failed read is still in name order', async () => {
+  let clock = 0;
+  let call = 0;
+  const routes = createCatalogRoutes({
+    read: (_signal, onReadFailure) => {
+      call += 1;
+      if (call === 1)
+        return Promise.resolve(catalog([announced('a'), announced('c')]));
+      onReadFailure('a');
+      return Promise.resolve(catalog([announced('b'), announced('c')]));
+    },
+    now: () => clock,
+    maxTokens: 64,
+  });
+  assert.deepEqual(
+    (await routes.routes()).map((route) => route.id),
+    ['a', 'c'],
+  );
+  clock += CATALOG_ROUTES.refreshMs;
+  assert.deepEqual(
+    (await routes.routes()).map((route) => route.id),
+    ['a', 'b', 'c'],
+  );
+});
