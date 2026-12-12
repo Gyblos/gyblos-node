@@ -116,3 +116,27 @@ void test('runs literal paths exactly once, excludes dependencies and propagates
   assert.equal(result.status, 1);
   assert.match(result.stdout, /intentional failure/);
 });
+
+void test('a shard fails on skipped CLI E2E cases but allows unrelated skips', (context) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-shard-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  const lab = join(dir, 'tests', 'lab');
+  mkdirSync(lab, { recursive: true });
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  for (const file of ['optional', 'cli-e2e-example']) {
+    const path = join(lab, file + '.test.ts');
+    writeFileSync(
+      path,
+      "import { test } from 'node:test';\nvoid test('fixture', { skip: 'missing prerequisite' }, () => {});\n",
+    );
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'tooling/ci-shards-cli.ts', '1/1', path],
+      { env, encoding: 'utf8' },
+    );
+    assert.ifError(result.error);
+    assert.match(result.stdout, /missing prerequisite/);
+    assert.equal(result.status, file === 'optional' ? 0 : 1);
+  }
+});
