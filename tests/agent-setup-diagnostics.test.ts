@@ -12,6 +12,7 @@ import {
   agentFilePath,
 } from '@gyblos/node/agent-setup';
 import { writeAgentFile } from '@gyblos/node/agent-setup-host';
+import { DIAGNOSTIC_OUTCOMES } from '@gyblos/runtime/constants';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import {
@@ -34,6 +35,12 @@ function cleanupRecords(records: DiagnosticRecord[]) {
       record.operation === AGENT_SETUP_DIAGNOSTICS.operation &&
       record.code === AGENT_SETUP_DIAGNOSTICS.codes.CLEANUP_FAILED,
   );
+}
+
+function assertNoLeak(records: DiagnosticRecord[], home: string) {
+  const text = JSON.stringify(records);
+  for (const secret of [CANARY, home, ENDPOINT.origin])
+    assert.ok(!text.includes(secret));
 }
 
 void test('a backup that cannot be removed after its write fails is recorded by phase, without its error text', async (t) => {
@@ -75,7 +82,8 @@ void test('a backup that cannot be removed after its write fails is recorded by 
   assert.equal(found.length, 1);
   assert.equal(found[0]?.phase, AGENT_SETUP_DIAGNOSTICS.phases.BACKUP);
   assert.equal(found[0]?.level, 'warn');
-  assert.ok(!JSON.stringify(records).includes(CANARY));
+  assert.equal(found[0]?.outcome, DIAGNOSTIC_OUTCOMES.CLEANUP_FAILURE);
+  assertNoLeak(records, home);
 });
 
 void test('a temporary file that cannot be removed after a failed replacement is recorded by phase', async (t) => {
@@ -114,7 +122,8 @@ void test('a temporary file that cannot be removed after a failed replacement is
   const found = cleanupRecords(records);
   assert.equal(found.length, 1);
   assert.equal(found[0]?.phase, AGENT_SETUP_DIAGNOSTICS.phases.TEMPORARY);
-  assert.ok(!JSON.stringify(records).includes(CANARY));
+  assert.equal(found[0]?.outcome, DIAGNOSTIC_OUTCOMES.CLEANUP_FAILURE);
+  assertNoLeak(records, home);
 });
 
 void test('a lock released after a successful write is recorded by phase and does not fail the write', async (t) => {
@@ -140,15 +149,25 @@ void test('a lock released after a successful write is recorded by phase and doe
   );
   syncBuiltinESMExports();
   const { records, sink } = recorder();
+  let result: Awaited<ReturnType<typeof writeAgentFile>> | undefined;
   try {
-    await writeAgentFile(AGENT_TOOLS.PI, OTHER_ENDPOINT, home, {}, sink);
+    result = await writeAgentFile(
+      AGENT_TOOLS.PI,
+      OTHER_ENDPOINT,
+      home,
+      {},
+      sink,
+    );
   } finally {
     restoreMocks(t);
   }
+  assert.equal(result?.path, path);
   assert.notEqual(await promises.readFile(path, 'utf8'), before);
   const found = cleanupRecords(records);
   assert.equal(found.length, 1);
   assert.equal(found[0]?.phase, AGENT_SETUP_DIAGNOSTICS.phases.LOCK);
+  assert.equal(found[0]?.outcome, DIAGNOSTIC_OUTCOMES.CLEANUP_FAILURE);
+  assertNoLeak(records, home);
 });
 
 void test('a diagnostic sink that throws never changes the primary write failure', async (t) => {
@@ -177,9 +196,11 @@ void test('a diagnostic sink that throws never changes the primary write failure
     },
   );
   syncBuiltinESMExports();
+  let calls = 0;
   try {
     await assert.rejects(
       writeAgentFile(AGENT_TOOLS.PI, OTHER_ENDPOINT, home, {}, () => {
+        calls++;
         throw new Error(CANARY);
       }),
       { code: 'ENOSPC' },
@@ -187,4 +208,5 @@ void test('a diagnostic sink that throws never changes the primary write failure
   } finally {
     restoreMocks(t);
   }
+  assert.equal(calls, 1);
 });
