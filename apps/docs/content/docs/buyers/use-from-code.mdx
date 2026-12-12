@@ -97,7 +97,7 @@ uses `cat` on macOS and Linux and PowerShell on Windows, so you install nothing 
 The app then shows the settings file, the key file and the next step:
 
 - OpenCode: open OpenCode and choose a Gyblos model with `/models`.
-- Codex: start Codex with `codex --profile gyblos-<model>` for the model you want. The profile name is `gyblos-` and the model's id, with each character other than a letter, digit, dash or underscore written as a dash: `qwen3-0.6b` gives `gyblos-qwen3-0-6b`. If two served ids would give the same name, the one that sorts first by id keeps the plain name and the others get `-2`, `-3` and so on.
+- Codex: start Codex with `codex --profile gyblos-<model>` for the model you want. The profile name is `gyblos-` and the model's id, with each character other than a letter, digit, dash or underscore written as a dash: `qwen3-0.6b` gives `gyblos-qwen3-0-6b` unless another served id gives the same name. If two served ids would give the same name, they are numbered in id order (uppercase before lowercase). Each takes the plain name if it is free, otherwise the first of `-2`, `-3` and so on that no other served id has.
 - pi: open pi and choose a Gyblos model with `/model`.
 - Claude Code: start it with the command the app shows, `claude --settings "<path to claude-code.json>"`.
   Claude Code prefers `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` to the key file, so unset them in
