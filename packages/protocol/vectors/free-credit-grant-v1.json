@@ -1,7 +1,7 @@
 {
   "description": "Free credit grant token over RFC 8032 section 7.1 TEST 1 (synthetic key), signed with OpenSSL Ed25519; canonical JSON payload, domain-separated signing bytes.",
   "domain": "gyblos/free-credit-grant/v1\n",
-  "grantKey": "FVen3X669xLzsi6N2V91DoiyzHzg1uAgqiT8jZ9nS96Z",
+  "grantAddress": "FVen3X669xLzsi6N2V91DoiyzHzg1uAgqiT8jZ9nS96Z",
   "payload": {
     "version": 1,
     "grantId": "abababababababababababababababab",
