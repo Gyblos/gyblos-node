@@ -14,6 +14,8 @@ import {
   type AgentTool,
 } from '@gyblos/node/agent-setup';
 import { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { AGENT_ERRORS, failureEntry } from './cli-failure';
 import {
@@ -70,7 +72,7 @@ async function writtenFiles(
   json: boolean,
 ) {
   const { path, backup, profiles, removed, profileBackups } =
-    await writeAgentFile(tool, endpoint, homedir(), process.env);
+    await writeWithDiagnostics(tool, endpoint);
   if (!json) {
     console.log(
       backup
@@ -177,6 +179,24 @@ export async function main(argv = process.argv.slice(2)) {
     }
     console.error(failure(error));
     process.exitCode = EXIT.failure;
+  }
+}
+
+async function writeWithDiagnostics(
+  tool: Exclude<AgentTool, typeof AGENT_TOOLS.CLAUDE_CODE>,
+  endpoint: AgentEndpoint,
+) {
+  const diagnostics = await openLocalDiagnostics(process.env, P2P_ROLES.BUYER);
+  try {
+    return await writeAgentFile(
+      tool,
+      endpoint,
+      homedir(),
+      process.env,
+      diagnostics.write,
+    );
+  } finally {
+    await diagnostics.close().catch(() => undefined);
   }
 }
 

@@ -31,6 +31,7 @@ import { codexProfileText, profileNames } from './agent-setup-profiles';
 export {
   AGENT_SETUP,
   AGENT_SETUP_CODES,
+  AGENT_SETUP_DIAGNOSTICS,
   AGENT_TOOLS,
   CODEX_MARKS,
   type AgentEndpoint,
