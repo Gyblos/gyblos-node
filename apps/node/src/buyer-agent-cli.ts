@@ -82,7 +82,9 @@ async function writtenFiles(
     for (const profile of profileBackups ?? [])
       console.log(`Saved stale profile backup at ${profile}.`);
     for (const profile of removed ?? [])
-      console.log(`Removed ${profile} (a model no longer served).`);
+      console.log(
+        `Removed ${profile} (no longer generated for this endpoint).`,
+      );
   }
   return {
     files: [path, ...(profiles ?? [])],

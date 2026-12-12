@@ -3,11 +3,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
+  lstat,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
+  rename,
   rm,
   stat,
+  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -15,7 +19,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { AGENT_TOOLS, type AgentEndpoint } from '@gyblos/node/agent-setup';
+import {
+  AGENT_TOOLS,
+  CODEX_MARKS,
+  codexProfileText,
+  type AgentEndpoint,
+} from '@gyblos/node/agent-setup';
 import { writeAgentFile } from '@gyblos/node/agent-setup-host';
 
 function endpoint(...ids: string[]): AgentEndpoint {
@@ -146,4 +155,83 @@ void test('concurrent successful writers leave one named profile, for the model 
     context.mock.restoreAll();
     syncBuiltinESMExports();
   }
+});
+
+function managedDefault(model: string) {
+  return codexProfileText(
+    [
+      CODEX_MARKS.profile,
+      'model_provider = "gyblos"',
+      `model = "${model}"`,
+      'web_search = "disabled"',
+      '',
+    ].join('\n'),
+  );
+}
+
+void test('a default profile from an earlier release, gyblos.config.toml, is removed when unedited', async (context) => {
+  const home = await isolatedHome(context);
+  const codexHome = join(home, '.codex');
+  await mkdir(codexHome, { recursive: true });
+  const earlier = join(codexHome, 'gyblos.config.toml');
+  await writeFile(earlier, managedDefault('qwen3-0.6b'));
+  const result = await writeAgentFile(
+    AGENT_TOOLS.CODEX,
+    endpoint('qwen3-0.6b'),
+    home,
+    {},
+  );
+  assert.ok(result.removed?.includes(earlier));
+  await assert.rejects(stat(earlier), /ENOENT/);
+});
+
+void test('a gyblos.config.toml the user wrote, without the Gyblos marker, is never removed', async (context) => {
+  const home = await isolatedHome(context);
+  const codexHome = join(home, '.codex');
+  await mkdir(codexHome, { recursive: true });
+  const own = join(codexHome, 'gyblos.config.toml');
+  await writeFile(own, 'model = "mine"\n');
+  const result = await writeAgentFile(
+    AGENT_TOOLS.CODEX,
+    endpoint('qwen3-0.6b'),
+    home,
+    {},
+  );
+  assert.deepEqual(result.removed ?? [], []);
+  assert.equal(await readFile(own, 'utf8'), 'model = "mine"\n');
+});
+
+void test('a gyblos.config.toml that is a link is never removed', async (context) => {
+  const home = await isolatedHome(context);
+  const codexHome = join(home, '.codex');
+  await writeAgentFile(AGENT_TOOLS.CODEX, endpoint('qwen3-0.6b'), home, {});
+  const link = join(codexHome, 'gyblos.config.toml');
+  await symlink(join(codexHome, 'config.toml'), link);
+  const result = await writeAgentFile(
+    AGENT_TOOLS.CODEX,
+    endpoint('qwen3-0.6b'),
+    home,
+    {},
+  );
+  assert.deepEqual(result.removed ?? [], []);
+  assert.ok((await lstat(link)).isSymbolicLink());
+});
+
+void test('an edited default profile is kept with its edits', async (context) => {
+  const home = await isolatedHome(context);
+  const codexHome = join(home, '.codex');
+  await mkdir(codexHome, { recursive: true });
+  const edited = managedDefault('qwen3-0.6b') + '# my note\n';
+  await writeFile(join(codexHome, 'gyblos.config.toml'), edited);
+  const result = await writeAgentFile(
+    AGENT_TOOLS.CODEX,
+    endpoint('qwen3-0.6b'),
+    home,
+    {},
+  );
+  assert.deepEqual(result.removed ?? [], []);
+  assert.equal(
+    await readFile(join(codexHome, 'gyblos.config.toml'), 'utf8'),
+    edited,
+  );
 });

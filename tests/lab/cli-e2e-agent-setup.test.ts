@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -73,6 +73,40 @@ void test(
         result.stdout,
         /Run `codex --profile gyblos-<model>` with the model you want\.\n$/,
       );
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'buyer agent codex --write removes an unedited default profile from an earlier release and says why',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller();
+      const buyer = await host.buyer([seller]);
+      const command = ['buyer', 'agent', AGENT_TOOLS.CODEX, '--write'];
+      const first = await buyer.run(command);
+      assert.equal(first.code, 0, first.stderr);
+      const codexHome = join(buyer.home.root, '.codex');
+      const [name] = profileNames([{ id: CLI_E2E_MODEL, maxOutputTokens: 1 }]);
+      const suffix = AGENT_SETUP.codexProfileSuffix;
+      await rename(
+        join(codexHome, `${name}${suffix}`),
+        join(codexHome, `${AGENT_SETUP.provider}${suffix}`),
+      );
+      const second = await buyer.run(command);
+      assert.equal(second.code, 0, second.stderr);
+      const removed = join(codexHome, `${AGENT_SETUP.provider}${suffix}`);
+      assert.ok(
+        second.stdout.includes(
+          `Removed ${removed} (no longer generated for this endpoint).\n`,
+        ),
+        second.stdout,
+      );
+      await assert.rejects(stat(removed), /ENOENT/);
     } finally {
       await host.close();
     }
