@@ -116,14 +116,6 @@ function offeredRoutes(
     .sort(byName);
 }
 
-export function catalogModelRoutes(
-  models: readonly AnnouncedModel[],
-  maxTokens: number,
-  paid = false,
-): ModelRoute[] {
-  return offeredRoutes(models, catalogClaims(models), maxTokens, paid);
-}
-
 function withRetained(
   routes: ModelRoute[],
   held: readonly ModelRoute[],
@@ -272,11 +264,12 @@ export function catalogSettingsFor(
 
 export async function listCatalogRoutes(
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
-  discovery: { baseUrl: string; paidAuto?: true },
+  discovery: { baseUrl: string },
 ): Promise<readonly ModelRoute[]> {
   const { catalogRoutes } = catalogSettingsFor(request, discovery);
-  const visible = routeVisibility(false, discovery.paidAuto === true);
-  const routes = (await catalogRoutes.routes()).filter(visible);
+  const routes = (await catalogRoutes.routes()).filter(
+    routeVisibility(true, false),
+  );
   if (!routes.length) throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return routes;
 }
@@ -286,13 +279,18 @@ export async function routedSettings<
     models?: readonly ModelRoute[];
     catalogRoutes?: CatalogRoutes;
     routeVisible?: RouteVisible;
+    freeOnlyCaller?: boolean;
   },
 >(settings: Settings, signal?: AbortSignal): Promise<Settings> {
   if (!settings.catalogRoutes) return settings;
   if (signal?.aborted) throw signal.reason;
-  const models = (
-    await untilAborted(settings.catalogRoutes.routes(), signal)
-  ).filter(settings.routeVisible ?? (() => true));
+  const models = (await untilAborted(settings.catalogRoutes.routes(), signal))
+    .filter(settings.routeVisible ?? routeVisibility(true, false))
+    .map((route) =>
+      settings.freeOnlyCaller && route.offers
+        ? { ...route, freeOnly: true }
+        : route,
+    );
   if (!models.length)
     throw new FreeBuyerError(
       FREE_BUYER_CODES.MODEL,

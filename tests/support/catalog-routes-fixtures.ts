@@ -1,3 +1,4 @@
+import { createCatalogRoutes } from '@gyblos/buyer/catalog-routes';
 import {
   CATALOG_STATE,
   type AnnouncedModel,
@@ -42,4 +43,17 @@ export async function within<T>(work: Promise<T>, ms = 2000): Promise<T> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function offeredRoutes(
+  models: AnnouncedModel[],
+  maxTokens: number,
+  paid: boolean,
+) {
+  return createCatalogRoutes({
+    read: async () => catalog(models),
+    now: () => 0,
+    maxTokens,
+    paid,
+  }).routes();
 }

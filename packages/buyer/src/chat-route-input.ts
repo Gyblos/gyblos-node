@@ -41,6 +41,7 @@ export interface ChatSettings {
   contextTokens?: RouteContext<ModelRoute>;
   catalogRoutes?: CatalogRoutes;
   routeVisible?: RouteVisible;
+  freeOnlyCaller?: boolean;
 }
 function parseDesktopMode(
   body: unknown,

@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { catalogModelRoutes } from '@gyblos/buyer/catalog-routes';
 import { CHAT_ROUTES } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { announced } from './support/catalog-routes-fixtures';
+import { announced, offeredRoutes } from './support/catalog-routes-fixtures';
 
 const SCOPE = {
   network: 'synthetic-network',
@@ -16,17 +15,18 @@ const SCOPE = {
 };
 const OWNER = 'synthetic-owner-key';
 const PAID = { free: false, inputAtomicPerMtok: '5', outputAtomicPerMtok: '5' };
-const ROUTES = catalogModelRoutes(
-  [
-    announced('qwen3', { variant: '0.6b' }),
-    announced(MODEL_IDS.QWEN3_0_6B, PAID),
-    announced('llama', PAID),
-  ],
-  128,
-  true,
-);
+const CATALOG = [
+  announced('qwen3', { variant: '0.6b' }),
+  announced(MODEL_IDS.QWEN3_0_6B, PAID),
+  announced('llama', PAID),
+];
+const DUAL = [
+  announced('qwen3', { variant: '0.6b' }),
+  announced('qwen3', { variant: '0.6b', ...PAID }),
+];
 
-async function serve(paidAuto: boolean) {
+async function serve(paidAuto: boolean, models = CATALOG) {
+  const routes = await offeredRoutes(models, 128, true);
   let state: string | undefined;
   const keys = await createBuyerApiKeys({
     scope: SCOPE,
@@ -39,10 +39,10 @@ async function serve(paidAuto: boolean) {
   });
   const free = await keys.create('Free tool', '0');
   const paid = await keys.create('Paid tool', '100');
-  let executed = 0;
+  const seen: ({ freeOnly?: boolean } | undefined)[] = [];
   const host = await startFreeBuyerHttp(
-    async () => {
-      executed += 1;
+    async (_payload, _signal, _delta, model) => {
+      seen.push(model);
       throw new Error('synthetic executor reached');
     },
     {
@@ -52,7 +52,7 @@ async function serve(paidAuto: boolean) {
         quantization: null,
       },
       maxTokens: 128,
-      catalogRoutes: { routes: async () => ROUTES },
+      catalogRoutes: { routes: async () => routes },
       ...(paidAuto && { paidAuto: true }),
     },
     {
@@ -62,12 +62,7 @@ async function serve(paidAuto: boolean) {
       apiKeys: keys,
     },
   );
-  return {
-    host,
-    free,
-    paid,
-    executed: () => executed,
-  };
+  return { host, free, paid, seen };
 }
 
 async function listed(base: string, secret: string): Promise<string[]> {
@@ -94,7 +89,7 @@ async function ask(base: string, secret: string, model: string) {
   });
 }
 
-void test('a key with no spending limit lists only the models it can get free', async () => {
+void test('a key whose limit is 0 lists only the models it can get free', async () => {
   const f = await serve(true);
   try {
     assert.deepEqual(await listed(f.host.url, f.free.secret), ['qwen3:0.6b']);
@@ -119,7 +114,7 @@ void test('a free key that names a paid-only model is refused as an unknown mode
   try {
     const refused = await ask(f.host.url, f.free.secret, 'qwen3-0.6b');
     assert.equal(refused.status, 404);
-    assert.equal(f.executed(), 0);
+    assert.equal(f.seen.length, 0);
     const offered = await ask(f.host.url, f.free.secret, 'qwen3:0.6b');
     assert.notEqual(offered.status, 404);
   } finally {
@@ -132,7 +127,7 @@ void test('a paid key is refused a paid-only model that Paid Auto may not pay fo
   try {
     const refused = await ask(f.host.url, f.paid.secret, 'llama');
     assert.equal(refused.status, 404);
-    assert.equal(f.executed(), 0);
+    assert.equal(f.seen.length, 0);
   } finally {
     await f.host.close();
   }
@@ -143,6 +138,21 @@ void test('with Paid Auto off, paid keys and the owner list no paid-only models'
   try {
     assert.deepEqual(await listed(f.host.url, f.paid.secret), ['qwen3:0.6b']);
     assert.deepEqual(await listed(f.host.url, OWNER), ['qwen3:0.6b']);
+  } finally {
+    await f.host.close();
+  }
+});
+
+void test('a key whose limit is 0 is routed free-only on a route that also has a paid offer', async () => {
+  const f = await serve(true, DUAL);
+  try {
+    assert.notEqual(
+      (await ask(f.host.url, f.free.secret, 'qwen3:0.6b')).status,
+      404,
+    );
+    assert.equal(f.seen[0]?.freeOnly, true);
+    await ask(f.host.url, f.paid.secret, 'qwen3:0.6b');
+    assert.notEqual(f.seen[1]?.freeOnly, true);
   } finally {
     await f.host.close();
   }

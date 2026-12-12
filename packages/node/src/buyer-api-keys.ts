@@ -121,7 +121,7 @@ export class BuyerApiKeys {
   }
   freeOnly(keyId: string): boolean {
     const key = this.state.keys.find((entry) => entry.id === keyId);
-    return !key || key.limitAtomic === '0';
+    return !key || key.revoked || key.limitAtomic === '0';
   }
   snapshot(): Promise<BuyerApiKeysSnapshot> {
     return this.serial(async () => ({

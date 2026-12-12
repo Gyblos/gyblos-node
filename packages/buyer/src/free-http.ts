@@ -92,6 +92,7 @@ function visibleSettings(
   const freeOnly = keyId !== undefined && (apiKeys?.freeOnly(keyId) ?? true);
   return {
     ...settings,
+    freeOnlyCaller: freeOnly,
     routeVisible: routeVisibility(freeOnly, settings.paidAuto === true),
   };
 }

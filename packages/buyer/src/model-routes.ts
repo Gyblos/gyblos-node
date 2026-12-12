@@ -30,6 +30,7 @@ export interface ModelRoute {
   // The longest answer this buyer asks a seller for on this model.
   maxTokens: number;
   offers?: { free: boolean; paid: boolean };
+  freeOnly?: boolean;
 }
 
 // What a request needs to find and quote a seller for one model.
