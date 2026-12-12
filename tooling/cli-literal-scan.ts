@@ -5,6 +5,9 @@ import {
   heldBy,
   isStringNode,
   LOOKUP_METHODS,
+  MATCH_METHODS,
+  REFLECT_KEY_METHODS,
+  REGISTER_METHODS,
   unwrapOperand,
   USE,
   type StringNode,
@@ -25,21 +28,6 @@ export interface LiteralHit {
 }
 
 const INLINE_LIST = 'an inline list';
-const MATCH_METHODS: ReadonlySet<string> = new Set([
-  'includes',
-  'indexOf',
-  'lastIndexOf',
-  'has',
-  'startsWith',
-  'endsWith',
-]);
-const REGISTER_METHODS: ReadonlySet<string> = new Set(['set', 'add', 'delete']);
-const REFLECT_KEY_METHODS: ReadonlySet<string> = new Set([
-  'get',
-  'has',
-  'set',
-  'deleteProperty',
-]);
 const EQUALITY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
@@ -102,8 +90,56 @@ function wordUse(
 function stringsOf(state: ScanState, operand: ts.Expression): StringNode[] {
   const value = unwrapOperand(operand);
   if (isStringNode(value)) return [value];
-  if (!ts.isIdentifier(value)) return [];
-  return (state.initializers.get(value.text) ?? [])
+  if (ts.isIdentifier(value))
+    return stringInitializers(state.initializers.get(value.text) ?? []);
+  const member = memberOfConstant(value);
+  if (member === undefined) return [];
+  return objectsNamed(state, member.object).flatMap((object) =>
+    object.properties.flatMap((property) =>
+      ts.isPropertyAssignment(property) &&
+      propertyKeyText(property.name) === member.name
+        ? stringInitializers([property.initializer])
+        : [],
+    ),
+  );
+}
+
+function memberOfConstant(
+  value: ts.Expression,
+): { readonly object: string; readonly name: string } | undefined {
+  if (ts.isPropertyAccessExpression(value) && ts.isIdentifier(value.expression))
+    return { object: value.expression.text, name: value.name.text };
+  if (
+    ts.isElementAccessExpression(value) &&
+    ts.isIdentifier(value.expression) &&
+    isStringNode(value.argumentExpression)
+  )
+    return {
+      object: value.expression.text,
+      name: value.argumentExpression.text,
+    };
+  return undefined;
+}
+
+function objectsNamed(
+  state: ScanState,
+  name: string,
+): ts.ObjectLiteralExpression[] {
+  return (state.initializers.get(name) ?? [])
+    .map((initializer) => unwrapOperand(initializer))
+    .filter(ts.isObjectLiteralExpression);
+}
+
+function propertyKeyText(name: ts.PropertyName): string | undefined {
+  return ts.isIdentifier(name) || ts.isStringLiteral(name)
+    ? name.text
+    : undefined;
+}
+
+function stringInitializers(
+  initializers: readonly ts.Expression[],
+): StringNode[] {
+  return initializers
     .map((initializer) => unwrapOperand(initializer))
     .filter(isStringNode);
 }
@@ -114,13 +150,14 @@ function argvUse(
   kind: UseKind,
 ): void {
   for (const literal of stringsOf(state, operand))
-    report(
-      state,
-      literal,
-      literal.text,
-      kind,
-      `'${literal.text}' is matched against a command-line argument in code; dispatch through the table that owns it, or add a reviewed site`,
-    );
+    if (!ownedHere(state, literal))
+      report(
+        state,
+        literal,
+        literal.text,
+        kind,
+        `'${literal.text}' is matched against a command-line argument in code; dispatch through the table that owns it, or add a reviewed site`,
+      );
 }
 
 function arrayElements(
@@ -256,19 +293,21 @@ function listWords(state: ScanState, expression: ts.Expression): void {
   );
 }
 
+function ownedHere(state: ScanState, literal: StringNode): boolean {
+  const holder = heldBy(literal);
+  return (
+    holder !== undefined &&
+    holder.topLevel &&
+    state.owners.some(
+      (owner) => owner.file === state.path && owner.name === holder.name,
+    )
+  );
+}
+
 function declared(state: ScanState, literal: StringNode): void {
   if (!state.words.has(literal.text)) return;
   const holder = heldBy(literal);
-  if (holder === undefined) return;
-  if (
-    state.owners.some(
-      (owner) =>
-        owner.file === state.path &&
-        owner.name === holder.name &&
-        holder.topLevel,
-    )
-  )
-    return;
+  if (holder === undefined || ownedHere(state, literal)) return;
   report(
     state,
     literal,

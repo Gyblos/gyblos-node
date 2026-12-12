@@ -24,7 +24,9 @@ A new command, or a new subcommand, lands with one of two things:
   why no end-to-end test runs it.
 
 A case file is not enough on its own: the manifest must name it, so the check
-can tell which file is meant to cover the command.
+can tell which file is meant to cover the command. When a case reaches the
+command through a support helper (`tests/support/cli-e2e-*.ts`), list the helper
+instead, and a running case in a lab file must call it.
 
 A new flag is not a command, and the check does not require coverage of it. The
 flag is still covered by the command's end-to-end case when the case passes it.
@@ -55,6 +57,14 @@ exempt, since it maps each role to display text rather than dispatching on it. A
 group that is also a command, such as `buyer channels`, is covered only by a
 call whose next argument is not one of its subcommands.
 
+`ENTRY_COMMANDS` stays in `apps/node/src/entry.ts` for now. Moving it to a
+shared module is a structural change that belongs in its own pull request. The
+copies of its words that the code still spells out are reviewed sites in
+`CLI_LITERAL_SITES`. Five product files use the table constant, not a literal
+word, for the same value (`apps/node/src/cli.ts`, `constants.ts`,
+`buyer-auto-cli.ts`, `buyer-code-cli.ts` and `cli-verify-github.ts`); the
+literal rule requires that, and no value changed.
+
 ## Argument values
 
 Some constants are not command words but values a command takes: `ask`,
@@ -75,16 +85,18 @@ reports a string literal in these cases:
   `===`, `!==`, `==` or `!=`, a `case` clause, the key of an element access such
   as `table['status']`, the left side of `in`, or the first argument of
   `includes`, `indexOf`, `lastIndexOf`, `has`, `get`, `set`, `add`, `delete` or
-  `hasOwnProperty`. It is also the second argument of `Object.hasOwn`, or of
+  `hasOwnProperty`. It is also the second argument of a `hasOwn` method call (in
+  practice `Object.hasOwn`; the method name is matched on any receiver), or of
   `Reflect.get`, `Reflect.has`, `Reflect.set` or `Reflect.deleteProperty`. It is
   also held outside its owner: the initializer of a variable, a parameter, a
-  destructuring or parameter default, the right side of an assignment (an
-  identifier, a property or an element of one of them), a branch of `?:`, `||`,
-  `&&` or `??`, a property or element of one of these, the array given to `new`,
-  or an inline set or array used directly for a lookup. It is also reported when
-  it is listed inline and iterated with `for...of`, or used as the receiver of a
-  method that is not a lookup, and when it is any word of an argument array
-  passed to a call, such as `run('gyblos', ['--quiet', 'seller'])`.
+  destructuring or parameter default, the right side of a plain `=` assignment
+  (an identifier, a property or an element of one of them), a branch of `?:`,
+  `||`, `&&` or `??`, a property or element of one of these, the array given to
+  `new`, or an inline set or array used directly for a lookup. It is also
+  reported when it is listed inline and iterated with `for...of`, or used as the
+  receiver of a method that is not a lookup, and when it is any word of an
+  argument array passed to a call, such as
+  `run('gyblos', ['--quiet', 'seller'])`.
 - **Matched against an argument.** Any string literal, word or not, that is
   compared with, looked up in or matched against a command-line argument. An
   argument is a value rooted at `args`, `argv`, `rest` or `positionals`, or at a
@@ -102,7 +114,11 @@ reports a string literal in these cases:
   argument (`KNOWN.includes(args[0])`), is followed. A same-file constant that
   holds a literal counts too: `const MIGRATE = 'migrate'` compared with an
   argument (`command === MIGRATE`) or used in a `case` of a switch on one is
-  reported.
+  reported. A property of a same-file object literal read by name or string key
+  counts the same way (`command === ROUTES.run`, `ROUTES['run']`). A value of a
+  table the file itself owns is not reported when an argument is matched against
+  it in that file (`case ENTRY_COMMANDS.SELLER:` in `entry.ts`), because that is
+  the dispatch the table exists for.
 - **Unparseable file.** A file that does not parse fails the check.
 
 Each hit carries a holder that names how the literal is used: `comparison`,
@@ -155,14 +171,19 @@ For each derived command:
   `test.todo(...)`, a call of an identifier named `skip` or `todo`, a call
   through a string or template key (`test['skip']`), a comma expression, or an
   alias or destructuring of one of these (`const it = test.skip`,
-  `const { skip } = test`); when an object-literal argument sets `skip` or
-  `todo` to anything other than `false` or `undefined`; when it is a `test`,
-  `describe` or `suite` call whose options cannot be read (an imported or spread
-  object, a computed key, or options declared more than once in the file); or
-  when it is a `test` call and `test` is not imported from `node:test` and
-  declared once in the file. Options are read only from an inline object or a
-  top-level `const` of the same file. A call rooted at `console`, `assert` or
-  `expect` does not count, but a call nested in its arguments does;
+  `const { skip } = test`); when an argument of a `test`, `describe` or `suite`
+  call other than its title or its callback sets `skip` or `todo` to anything
+  other than `false` or `undefined`, in either position, so both
+  `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)` are
+  skipped; when that argument is an identifier that the file does not declare as
+  an object, so a title held in a variable (`test(TITLE, fn)`) is read as
+  skipped, which fails closed; when the options of such a call cannot be read
+  (an imported or spread object, a computed key, or options declared more than
+  once in the file); or when it is a `test` call and `test` is not imported from
+  `node:test` and declared once in the file. Options are read only from an
+  inline object or a top-level `const` of the same file. A call rooted at
+  `console`, `assert` or `expect` does not count, but a call nested in its
+  arguments does;
 - a `pending` or out-of-harness command with an ungated case in a
   `tests/lab/cli-e2e-*.test.ts` file fails: the case runs the command, so the
   command moves to `tests` and its exception is removed;
@@ -207,6 +228,12 @@ also counts the source files the literal rule read and the reviewed sites and
 owner tables it checked. The check is part of `pnpm lint`, so `pnpm check` runs
 it.
 
+Today the output reports 0 covered commands. Every case in
+`tests/lab/cli-e2e-*.test.ts` is skipped by the native transport gate or by a
+skip constant, so none counts, and the manifest lists no covering file yet. The
+28 pending and 9 out-of-harness entries are the follow-up list; the covered
+count should rise as those cases become ungated or get a covering file.
+
 The end-to-end cases themselves run in the lab suite:
 
 ```sh
@@ -237,15 +264,37 @@ wallets. They need no funded wallet, devnet or deployment.
   running the command. The lab run is the proof that a case runs.
 - A helper is followed one level. A case must call it inside a running `test`,
   and the helper's own calls then count. A helper that calls another helper is
-  not followed, so the calls in the second helper do not count.
+  not followed, so the calls in the second helper do not count. A helper that
+  the case file declares itself
+  (`async function open() { return cliE2eHost(); }`) is not followed either.
+  Every argument-array call in the lab case files sits directly in a test body
+  today, so none is missed for this reason.
+- A support helper that a running case calls credits every command it runs, not
+  only the calls the case makes. One ungated caller therefore covers all of
+  them. A helper is matched by its import path, which only has to end in
+  `/<name>`, so another module with the same file name is matched too.
+- Test forms that are not credited, and so fail closed: `test.only(...)`, a
+  callback held in a variable (`test('x', body)`), a namespace-imported helper
+  (`host.cliE2eHost()`), an alias of a helper, and `describe` hooks such as
+  `before` and `after`. A case that uses one of them is not counted.
 - Argument values that reach a comparison through another route are not
   followed: through a function parameter
-  (`function pick(value) { return value === 'promote' }`), a property of an
+  (`function pick(value) { return value === 'promote' }`), a parameter default
+  (`function main(args, command = args[0])`), a callback parameter after the
+  first (`args.reduce((seen, arg) => ...)` does not track `arg`), a template
+  literal of an argument (`` `${args[0]}` === 'seller' ``), a property of an
   object other than `argv`, a closure over another variable, or a list imported
-  from another file. Dispatch of a new command must go through a command table.
-  The derivations listed in the literal rule are the whole set: a value reached
-  through `find`, `String(...)`, `Object.values(...)` or a `Map` built from argv
-  is not followed.
+  from another file.
+- Properties of a same-file object are followed only by name or string key
+  (`ROUTES.run`, `ROUTES['run']`). A destructured property
+  (`const { run } = ROUTES`), an array index (`ROUTES[0]`), a computed key, a
+  `Map` built from literals and looked up with an argument
+  (`new Map([['seller', 1]]).get(cmd)`), and an object from another file are not
+  followed. Compound assignments (`||=`, `??=`) and TypeScript enum members are
+  not followed either. Dispatch of a new command must go through a command
+  table. The derivations listed in the literal rule are the whole set: a value
+  reached through `find`, `String(...)`, `Object.values(...)` or a `Map` built
+  from argv is not followed.
 - A word held in a class field (`words = ['seller']`) or returned from a
   function (`return ['seller']`), and a list read through `this`
   (`this.known.includes(args[0])`), are not followed.
@@ -255,8 +304,12 @@ wallets. They need no funded wallet, devnet or deployment.
   argument looked up in a map built elsewhere.
 - A command table with a name that does not end in `_COMMANDS` is not seen, and
   neither is one outside `apps/node/src`, such as `CHAT_COMMANDS` in
-  `packages/buyer`. A `*_COMMANDS` table in `apps/node/src` that the tables do
-  not list is refused, but the name is the only thing the check goes on.
+  `packages/buyer`. A `*_COMMANDS` name is checked on every variable declaration
+  in `apps/node/src`, including destructured and function-local ones, and a name
+  made at runtime is not seen. The check goes on the name alone.
+- The table list (`CLI_COMMAND_TABLES`) and its derivation (`cliCommandPaths`)
+  are kept by hand. A test gives each table a marker word and fails when a table
+  stops contributing paths, but a new table still needs its derivation written.
 - A word held in `packages/`, or in a `*.test.ts` file of `apps/node/src`, is
   not followed.
 - Test options are followed only in the forms described above. A mutation of an

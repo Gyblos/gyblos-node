@@ -135,3 +135,23 @@ void test('a command called directly in a describe body, not in a test, does not
   const content = `${IMPORT}import { describe } from 'node:test';\ndescribe('suite', () => {\n  ${CALL}\n});\n`;
   assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
 });
+
+void test('a test whose options come before the body and set skip runs nothing', () => {
+  const content = `${IMPORT}test({ name: 'start', skip: true }, async () => {\n  ${CALL}\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a test whose options come before the body and do not skip runs the case', () => {
+  const content = `${IMPORT}test({ name: 'start' }, async () => {\n  ${CALL}\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), true);
+});
+
+void test('a describe whose options come before the body and set skip runs nothing', () => {
+  const content = `${IMPORT}import { describe } from 'node:test';\ndescribe({ name: 'suite', skip: true }, () => {\n  test('start', async () => {\n    ${CALL}\n  });\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});
+
+void test('a test whose first argument is an undeclared identifier is read as skipped, not as a title', () => {
+  const content = `${IMPORT}test(OPTIONS, async () => {\n  ${CALL}\n});\n`;
+  assert.equal(runsCommand(CASE, content, WORDS, NONE), false);
+});

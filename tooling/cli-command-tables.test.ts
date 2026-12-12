@@ -16,6 +16,26 @@ void test('an exported command table the coverage check does not derive is repor
   assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
 });
 
+void test('a command table exported through a destructuring declaration is reported', () => {
+  const sources = new Map([
+    [
+      FILE,
+      "export const { NOTE_COMMANDS } = { NOTE_COMMANDS: { ADD: 'note' } };\n",
+    ],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a command table declared inside a function is reported', () => {
+  const sources = new Map([
+    [
+      FILE,
+      "export function run() {\n  const NOTE_COMMANDS = { ADD: 'note' };\n  return NOTE_COMMANDS;\n}\n",
+    ],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
 void test('a command table held in a constant that is not exported is reported too', () => {
   const sources = new Map([
     [FILE, "const NOTE_COMMANDS = { ADD: 'note' } as const;\n"],

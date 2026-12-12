@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 
 import { realDirectory } from './cli-directories';
+import { bindingNames } from './cli-literal-argv';
 import { parseIssue, scanLiterals, type LiteralHit } from './cli-literal-scan';
 import { MIN_REASON_CHARACTERS } from './cli-reasons';
 
@@ -167,24 +168,25 @@ export function undeclaredCommandTableIssues(
       ts.ScriptTarget.Latest,
       true,
     );
-    return sourceFile.statements.flatMap((statement) =>
-      ts.isVariableStatement(statement)
-        ? statement.declarationList.declarations.flatMap((declaration) => {
-            const name = ts.isIdentifier(declaration.name)
-              ? declaration.name.text
-              : '';
-            if (
-              !name.endsWith('_COMMANDS') ||
-              known.some((owner) => owner.name === name && owner.file === path)
-            )
-              return [];
-            return [
-              `${name} in ${path} is a command table that the CLI coverage check does not derive; list it in CLI_COMMAND_TABLES, or give it a reviewed exemption with a reason`,
-            ];
-          })
+    return variableNames(sourceFile).flatMap((name) =>
+      name.endsWith('_COMMANDS') &&
+      !known.some((owner) => owner.name === name && owner.file === path)
+        ? [
+            `${name} in ${path} is a command table that the CLI coverage check does not derive; list it in CLI_COMMAND_TABLES, or give it a reviewed exemption with a reason`,
+          ]
         : [],
     );
   });
+}
+
+function variableNames(sourceFile: ts.SourceFile): string[] {
+  const names: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node)) names.push(...bindingNames(node.name));
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return names;
 }
 
 export async function cliSourceFiles(

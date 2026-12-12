@@ -49,8 +49,14 @@ export interface CliE2eCoverage {
   readonly exceptions: Readonly<Record<string, CliE2eException>>;
 }
 
+const LAB_DIRECTORY = 'tests/lab';
+const SUPPORT_DIRECTORY = 'tests/support';
 const LAB_TEST_FILE = /^tests\/lab\/cli-e2e-[^/]+\.test\.ts$/;
 const SUPPORT_FILE = /^tests\/support\/cli-e2e-[^/]+\.ts$/;
+
+function isCaseFile(path: string): boolean {
+  return LAB_TEST_FILE.test(path) || SUPPORT_FILE.test(path);
+}
 
 interface SubcommandGroup {
   readonly words: readonly string[];
@@ -274,14 +280,12 @@ export function cliE2eCoverageIssues(
 
 export async function cliE2eFiles(root: string): Promise<Map<string, string>> {
   const files = new Map<string, string>();
-  const directories: readonly [string, RegExp][] = [
-    ['tests/lab', /^cli-e2e-[^/]+\.test\.ts$/],
-    ['tests/support', /^cli-e2e-[^/]+\.ts$/],
-  ];
-  for (const [directory, pattern] of directories) {
+  for (const directory of [LAB_DIRECTORY, SUPPORT_DIRECTORY]) {
     const absolute = await realDirectory(root, directory);
     const entries = await readdir(absolute, { withFileTypes: true });
-    for (const entry of entries.filter((item) => pattern.test(item.name))) {
+    for (const entry of entries.filter((item) =>
+      isCaseFile(`${directory}/${item.name}`),
+    )) {
       if (!entry.isFile())
         throw new Error(
           `${directory}/${entry.name} must be a regular file, not a symbolic link or a directory`,

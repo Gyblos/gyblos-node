@@ -46,7 +46,7 @@ async function main(): Promise<void> {
     ),
     ...literalWordIssues(
       sources,
-      cliWords(),
+      cliWords(CLI_ARGUMENT_TABLES, commands),
       CLI_WORD_OWNERS,
       CLI_LITERAL_SITES,
     ),

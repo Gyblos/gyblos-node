@@ -1,9 +1,8 @@
 import ts from 'typescript';
 
 import { declarationCounts, initializersByName } from './cli-literal-argv';
-import { unwrapOperand } from './cli-literal-holder';
+import { isStringNode, unwrapOperand } from './cli-literal-holder';
 
-const TEST_WITH_OPTIONS_ARGUMENTS = 3;
 const TEST_MODULE = 'node:test';
 const TEST_FILE = /\.test\.ts$/;
 const SUITE_NAMES: ReadonlySet<string> = new Set(['describe', 'suite']);
@@ -31,25 +30,19 @@ function startsWithWords(
   const matches = words.every((word, index) => {
     const element = elements[index];
     return (
-      element !== undefined &&
-      (ts.isStringLiteral(element) ||
-        ts.isNoSubstitutionTemplateLiteral(element)) &&
-      element.text === word
+      element !== undefined && isStringNode(element) && element.text === word
     );
   });
   if (!matches) return false;
   const next = elements[words.length];
   if (next === undefined) return true;
-  if (!ts.isStringLiteral(next) && !ts.isNoSubstitutionTemplateLiteral(next))
-    return extensions.size === 0;
+  if (!isStringNode(next)) return extensions.size === 0;
   return !extensions.has(next.text);
 }
 
 function keyText(expression: ts.Expression): string | undefined {
   const key = unwrapOperand(expression);
-  return ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)
-    ? key.text
-    : undefined;
+  return isStringNode(key) ? key.text : undefined;
 }
 
 function operand(expression: ts.Expression): ts.Expression {
@@ -252,9 +245,19 @@ function isTestCall(call: ts.CallExpression, scope: TestScope): boolean {
 }
 
 function optionsSkip(call: ts.CallExpression, scope: TestScope): boolean {
-  if (call.arguments.length < TEST_WITH_OPTIONS_ARGUMENTS) return false;
-  const options = call.arguments[1];
-  return options === undefined || !runsOptions(options, scope);
+  return call.arguments.some(
+    (argument) => !isTitleOrBody(argument) && !runsOptions(argument, scope),
+  );
+}
+
+function isTitleOrBody(argument: ts.Expression): boolean {
+  const value = unwrapOperand(argument);
+  return (
+    isStringNode(value) ||
+    ts.isTemplateExpression(value) ||
+    ts.isArrowFunction(value) ||
+    ts.isFunctionExpression(value)
+  );
 }
 
 function runsOptions(options: ts.Expression, scope: TestScope): boolean {

@@ -14,6 +14,25 @@ export const LOOKUP_METHODS: ReadonlySet<string> = new Set([
   'has',
   'get',
 ]);
+export const MATCH_METHODS: ReadonlySet<string> = new Set([
+  'includes',
+  'indexOf',
+  'lastIndexOf',
+  'has',
+  'startsWith',
+  'endsWith',
+]);
+export const REGISTER_METHODS: ReadonlySet<string> = new Set([
+  'set',
+  'add',
+  'delete',
+]);
+export const REFLECT_KEY_METHODS: ReadonlySet<string> = new Set([
+  'get',
+  'has',
+  'set',
+  'deleteProperty',
+]);
 
 export const LOGICAL_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.BarBarToken,

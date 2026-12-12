@@ -81,16 +81,14 @@ export const CLI_COMMAND_TABLE_EXEMPTIONS: readonly CliCommandTableExemption[] =
 
 export function cliWords(
   tables: readonly CliArgumentTable[] = CLI_ARGUMENT_TABLES,
+  paths: readonly string[] = cliCommandPaths(),
 ): Set<string> {
   const values = tables.flatMap((table) =>
     nestedValues(table.values).filter(
       (value): value is string => typeof value === 'string',
     ),
   );
-  return new Set([
-    ...cliCommandPaths().flatMap((path) => path.split(' ')),
-    ...values,
-  ]);
+  return new Set([...paths.flatMap((path) => path.split(' ')), ...values]);
 }
 
 const NATIVE_GATED = (file: string, command: string): string =>
