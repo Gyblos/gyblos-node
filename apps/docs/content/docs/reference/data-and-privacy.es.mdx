@@ -34,11 +34,11 @@ definas `GYBLOS_COLLECTOR_URL`.
   app muestra la llave privada de la billetera solo después de mantener pulsado **Hold to show key** y
   confirmar **Show key** en el diálogo del sistema, y la copia solo cuando eliges **Copy**.
 - **Credenciales.** Una API key de motor va solo a su propio proveedor. Un token de relay va solo a un
-  relay que lo exija. Ninguna se sube a Gyblos. Cuando la app de escritorio conecta una herramienta de
-  código, guarda la API key de Gyblos de esa herramienta en un archivo de key privado en su carpeta de
-  datos que solo tu cuenta puede leer; la configuración de la herramienta apunta al archivo y nunca contiene
-  la key, y revocar la key borra el archivo. El comprador guarda un digest de cada API key de Gyblos y sus
-  últimos cuatro caracteres para mostrarla, nunca la key completa.
+  relay que lo exija. Ninguna se sube a Gyblos. Cuando creas una API key de Gyblos, la app de escritorio la
+  guarda en un archivo de key privado en su carpeta de datos que solo tu cuenta puede leer (en Windows, también pueden abrirlo SYSTEM y Administrators). Si el guardado falla, la app muestra un aviso hasta que el archivo se guarde; un reinicio, un cambio a otra red o un cambio a un comprador que usa otro token USDC borra el aviso y descarta la key sin guardar; cualquier otro cambio de comprador solo lo oculta. Cada herramienta
+  de código conectada tiene su propia copia; la configuración de la herramienta apunta a esa copia y nunca
+  contiene la key, y revocar la key borra los archivos. El comprador guarda un digest de cada API key de Gyblos
+  y sus últimos cuatro caracteres para mostrarla, nunca la key completa.
 - **Prompts y respuestas, hacia Gyblos.** Los recibos, las observaciones, los archivos locales de
   telemetría y los logs de diagnóstico no llevan texto de mensajes. El recolector de métricas rechaza
   cualquier envío con un campo que no espera, como un prompt.
@@ -424,7 +424,7 @@ desde la que te conectas.
 | ----------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Vendedor Docker   | `~/gyblos-seller` y el volumen Docker `gyblos` (montado en `/data`)                   | `config.toml` y `seller.env` en la carpeta. Llaves, estado del registro, recibos y registros de pago en el volumen                                                                                                                                                                                                  |
 | Vendedor nativo   | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                                        | `config.toml`, `seller.env`, `service.log` (macOS y Windows), `service-pipe` y `service-supervisor.lock` (estado del servicio de Windows; una limpieza correcta los retira, y un cierre inesperado o un error de limpieza puede dejarlos hasta el próximo inicio) y `seller/` con llaves, registro, recibos y pagos |
-| App de escritorio | `gyblos-desktop` y `gyblos-wallet` en la carpeta de datos de aplicaciones del sistema | Conversaciones, actividad, el presupuesto del Chat, el comprador local (con los modelos usados en cada canal de pago y cuándo se cerró) y los archivos de key de las herramientas de código conectadas; la billetera, cuando la configuras, protegida por el almacén de llaves del sistema                          |
+| App de escritorio | `gyblos-desktop` y `gyblos-wallet` en la carpeta de datos de aplicaciones del sistema | Conversaciones, actividad, el presupuesto del Chat, el comprador local (con los modelos usados en cada canal de pago y cuándo se cerró) y los archivos de key de tus API keys y de las herramientas de código conectadas; la billetera, cuando la configuras, protegida por el almacén de llaves del sistema        |
 
 Si ejecutaste `gyblos seller verify github`, la carpeta `seller/` del vendedor (en el volumen o en `~/.gyblos`)
 también guarda `github-verification.json` hasta que canceles.

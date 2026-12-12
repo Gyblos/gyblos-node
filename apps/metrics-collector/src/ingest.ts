@@ -10,6 +10,7 @@ import {
 import { canonicalJson } from '@gyblos/protocol';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import { verifyReceiptUploadEnvelope } from '@gyblos/protocol/receipt-upload';
+import { checkJsonDepth, decodeUtf8, parseJson } from '@gyblos/worker/json';
 
 import {
   COLLECTOR_ERRORS,
@@ -48,23 +49,11 @@ export class StaleUploadError extends Error {
 }
 
 export function decode(bytes: Uint8Array): unknown {
-  let value: unknown;
-  try {
-    value = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
-    );
-  } catch {
-    return collectorReject();
-  }
-  // Iterative, so hostile nesting cannot overflow the stack before it is rejected.
-  const pending = [{ value, depth: 0 }];
-  while (pending.length) {
-    const item = pending.pop()!;
-    if (item.depth > COLLECTOR_LIMITS.maxJsonDepth) collectorReject();
-    if (item.value && typeof item.value === 'object')
-      for (const child of Object.values(item.value))
-        pending.push({ value: child, depth: item.depth + 1 });
-  }
+  const value = parseJson(
+    decodeUtf8(bytes, () => collectorReject()),
+    () => collectorReject(),
+  );
+  checkJsonDepth(value, COLLECTOR_LIMITS.maxJsonDepth, () => collectorReject());
   return value;
 }
 

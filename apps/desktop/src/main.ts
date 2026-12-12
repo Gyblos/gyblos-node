@@ -187,6 +187,7 @@ function installDesktopServices(
         resolveOffer,
         wallet,
         selected,
+        sink,
       );
       services.x402 = x402;
       services.recovery = registerDesktopRecovery({

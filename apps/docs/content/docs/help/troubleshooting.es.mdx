@@ -212,7 +212,13 @@ sin enviar la pregunta: elige otro vendedor. Cuando el
 comprador ya pasó a otro vendedor, no vuelve a usar al que liquidó antes de
 tiempo, tampoco después de reiniciar. Si elegiste ese vendedor, recibe un canal
 de reemplazo; si vuelve a liquidar antes de tiempo, las solicitudes a él fallan
-con `PAYMENT_SESSION_CLOSED` sin enviarse.
+con `PAYMENT_SESSION_CLOSED` sin enviarse. Una elección automática puede
+terminar igual: cuando el canal anterior de un vendedor avanzó y su reemplazo
+todavía no ha liquidado ningún turno, la solicitud se rechaza con
+`PAYMENT_SESSION_CLOSED` y `gyblos_never_sent: true`, sin cobro, y reintentar
+con ese vendedor sigue fallando hasta que su reemplazo liquide. Si hay otro
+vendedor disponible, la respuesta sigue siendo el `BUYER_ROUTING_BUSY`
+reintentable.
 
 ## Pide ayuda de forma segura [#pide-ayuda-de-forma-segura]
 

@@ -23,9 +23,18 @@ import {
   signIdentityClaim,
 } from '@gyblos/protocol/identity-claim';
 
+import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
-import { EXIT, VERIFY_ERRORS, VERIFY_GITHUB, VERIFY_STEPS } from './constants';
+import { documents } from './cli-json';
+import { failureDocument, successDocument, writeResult } from './cli-result';
+import {
+  CLI_FAILURE_CODES,
+  EXIT,
+  VERIFY_ERRORS,
+  VERIFY_GITHUB,
+  VERIFY_STEPS,
+} from './constants';
 import type { GistTool } from './gist-tool';
 import {
   clearProgress,
@@ -55,6 +64,15 @@ export function stopIfInterrupted(session: Session) {
   if (session.system.interrupt?.aborted) throw new Interrupted();
 }
 export function stopped(session: Session) {
+  if (session.output.json)
+    return writeResult(
+      documents(session.output),
+      failureDocument(
+        CLI_FAILURE_CODES.INTERRUPTED,
+        'Stopped. Nothing more was sent; run the same command again to continue.',
+      ),
+      EXIT.interrupted,
+    );
   session.output.stderr(
     'Stopped. Nothing more was sent; run the same command again to continue.\n',
   );
@@ -118,6 +136,11 @@ export interface Session {
 
 // One line: what happened and what to do, then the static code for support.
 export function fail(output: SellerOutput, code: string, message: string) {
+  if (output.json)
+    return writeResult(
+      documents(output),
+      failureDocument(failureEntry(code), message, { code }),
+    );
   output.stderr(`${message}. [${code}]\n`);
   return EXIT.failure;
 }
@@ -280,6 +303,17 @@ export async function lookUp(session: Session) {
   });
 }
 
+function claimDocument(view: GithubClaimView) {
+  return {
+    account: view.account,
+    gist: { account: view.account, id: view.gist },
+    state: view.state,
+    reason: view.reason,
+    checkedAt: view.checkedAt === null ? null : iso(view.checkedAt),
+    verifiedAt: view.verifiedAt === null ? null : iso(view.verifiedAt),
+  };
+}
+
 function viewLines(view: GithubClaimView) {
   const reason = view.reason
     ? ` (${view.reason}: ${REASON_TEXT[view.reason]})`
@@ -315,6 +349,22 @@ export async function statusOf(session: Session) {
     session.output.stdout(
       `  In progress here: ${progress.account}. Run \`gyblos seller verify github ${progress.account}\` to continue.\n`,
     );
+  if (session.output.json)
+    writeResult(
+      documents(session.output),
+      successDocument({
+        nodeId: session.nodeId,
+        claim: view === null ? null : claimDocument(view),
+        progress:
+          progress === undefined
+            ? null
+            : {
+                account: progress.account,
+                gist: progress.gist,
+                step: progress.step,
+              },
+      }),
+    );
   return EXIT.ok;
 }
 
@@ -336,5 +386,10 @@ export async function cancel(session: Session) {
   session.output.stdout(
     `Cancelled: the index no longer links this seller to a GitHub account.${gist}\n`,
   );
+  if (session.output.json)
+    writeResult(
+      documents(session.output),
+      successDocument({ nodeId: session.nodeId, cancelled: true }),
+    );
   return EXIT.ok;
 }

@@ -91,6 +91,14 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
       'The short root help flag, not a command word; packages/buyer owns the buyer help flags, and this executable cannot import them (boundary rule).',
   },
   {
+    path: 'apps/node/src/cli.ts',
+    value: '--',
+    holder: USE.LOOKUP,
+    count: 1,
+    reason:
+      'The end-of-options separator that marks where a seller name starting with - begins, not a command word; the parser (node:util) owns its meaning.',
+  },
+  {
     path: 'apps/node/src/cli-rpc.ts',
     value: '--help',
     holder: USE.LOOKUP,
@@ -155,7 +163,7 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
       'A field of the discovery result checked with the in operator, not a command.',
   },
   {
-    path: 'apps/node/src/cli-status.ts',
+    path: 'apps/node/src/cli-status-discovery.ts',
     value: 'github',
     holder: USE.LOOKUP,
     count: 1,
