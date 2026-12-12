@@ -163,9 +163,9 @@ export function UsdcApiKeyDetails({
       <UsdcApiKeyField keyStatus={key} />
       {!key.revoked && (
         <p className="ui-help-text">
-          The full key is copied only when the key is created. After a restart,
-          a key already connected to a tool keeps working, but a key that is not
-          connected cannot be copied or connected again.
+          The full key is copied only when the key is created. Gyblos keeps it
+          in a private file in its data folder, and revoking the key deletes its
+          key files.
         </p>
       )}
       <CopyField

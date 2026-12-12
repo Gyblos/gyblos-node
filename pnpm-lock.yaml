@@ -96,6 +96,9 @@ importers:
       '@gyblos/transport-iroh':
         specifier: workspace:*
         version: link:packages/transport-iroh
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:packages/worker
       '@number0/iroh':
         specifier: 1.2.0
         version: 1.2.0
@@ -278,6 +281,9 @@ importers:
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:../../packages/worker
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)
@@ -416,6 +422,9 @@ importers:
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:../../packages/worker
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)
@@ -941,6 +950,15 @@ importers:
       '@number0/iroh':
         specifier: 1.2.0
         version: 1.2.0
+
+  packages/worker:
+    dependencies:
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
 
   packages/x402-upto-metered:
     dependencies:
