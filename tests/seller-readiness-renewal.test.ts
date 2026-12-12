@@ -5,9 +5,10 @@ import test from 'node:test';
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
 import {
   ENGINE_DONE_REASONS,
+  ENGINE_ERROR_CODES,
   MODEL_IDENTITIES,
 } from '@gyblos/protocol/constants';
-import type { Engine } from '@gyblos/protocol/engine';
+import { EngineError, type Engine } from '@gyblos/protocol/engine';
 
 function fixture() {
   let now = 10000;
@@ -275,5 +276,50 @@ void test('stop and inference abort clear the deadline timer even while the actu
       await new Promise((resolve) => setImmediate(resolve));
       await source.observed.stop();
     }
+  }
+});
+
+void test('a caller abort keeps readiness for other buyers', async () => {
+  const source = fixture();
+  source.engine.generate = (input) =>
+    new Promise((_resolve, reject) => {
+      input.signal?.addEventListener(
+        'abort',
+        () => reject(input.signal?.reason),
+        { once: true },
+      );
+    });
+  const cut = new AbortController();
+  const cutting = source.observed.engine.generate({
+    prompt: 'synthetic',
+    maxTokens: 1,
+    signal: cut.signal,
+  });
+  cut.abort();
+  await assert.rejects(cutting, (error) => error === cut.signal.reason);
+  assert.equal(source.observed.readiness().validUntil, 10100);
+  assert.equal(source.observed.readiness().busy, false);
+  await source.observed.stop();
+});
+
+void test('an engine failure checks again at once instead of waiting a tick', async () => {
+  const source = fixture();
+  source.options.tickMs = 60000;
+  source.engine.generate = async () => {
+    throw new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
+  };
+  try {
+    source.observed.start();
+    await assert.rejects(
+      source.observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 }),
+      EngineError,
+    );
+    const until = Date.now() + 1000;
+    while (!source.observed.readiness().validUntil && Date.now() < until)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(source.checks(), 1);
+    assert.equal(source.observed.readiness().validUntil, 10100);
+  } finally {
+    await source.observed.stop();
   }
 });

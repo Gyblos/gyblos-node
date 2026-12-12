@@ -24,6 +24,7 @@ class SellerReadiness {
   private running = false;
   private checking: AbortController | undefined;
   private loop: ReturnType<typeof setTimeout> | undefined;
+  private wake: (() => void) | undefined;
   constructor(
     engine: Engine,
     validUntil: number,
@@ -50,14 +51,17 @@ class SellerReadiness {
         this.active++;
         this.generation++;
         this.checking?.abort();
+        let failed = false;
         try {
           return await engine.generate(input);
         } catch (error) {
-          this.validUntil = 0;
+          failed = !input.signal?.aborted;
+          if (failed) this.validUntil = 0;
           throw error;
         } finally {
           this.active--;
           this.generation++;
+          if (failed && this.active === 0) this.wake?.();
         }
       },
     };
@@ -142,29 +146,38 @@ class SellerReadiness {
   start(onAvailable?: () => Promise<unknown>) {
     if (!this.renewal || this.stopped || this.running) return;
     this.running = true;
+    const run = () => {
+      this.loop = undefined;
+      void this.tick()
+        .then(async () => {
+          const state = this.readiness();
+          const now = this.now();
+          if (
+            !this.stopped &&
+            !state.busy &&
+            state.observedAt <= now &&
+            state.validUntil > now
+          )
+            await onAvailable?.();
+        })
+        .catch(() => {
+          this.validUntil = 0;
+          this.generation++;
+        })
+        .finally(() => {
+          if (!this.stopped) schedule();
+        });
+    };
     const schedule = () => {
-      this.loop = setTimeout(() => {
-        this.loop = undefined;
-        void this.tick()
-          .then(async () => {
-            const state = this.readiness();
-            const now = this.now();
-            if (
-              !this.stopped &&
-              !state.busy &&
-              state.observedAt <= now &&
-              state.validUntil > now
-            )
-              await onAvailable?.();
-          })
-          .catch(() => {
-            this.validUntil = 0;
-            this.generation++;
-          })
-          .finally(() => {
-            if (!this.stopped) schedule();
-          });
-      }, this.renewal!.tickMs ?? SELLER_READINESS.tickMs);
+      this.loop = setTimeout(
+        run,
+        this.renewal!.tickMs ?? SELLER_READINESS.tickMs,
+      );
+    };
+    this.wake = () => {
+      if (this.stopped || !this.loop) return;
+      clearTimeout(this.loop);
+      run();
     };
     schedule();
   }
