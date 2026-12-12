@@ -117,7 +117,7 @@ void test('buyer agent keeps its usage, printed configuration and written files'
   assert.ok(printed.stdout.startsWith('# config.toml\n'));
   assert.ok(
     printed.stdout.endsWith(
-      'Run `codex --profile gyblos`, or `codex --profile gyblos-<model>` for another model.\n',
+      'Run `codex --profile gyblos-<model>` with the model you want.\n',
     ),
   );
   assert.equal(printed.stderr, '');
@@ -127,7 +127,7 @@ void test('buyer agent keeps its usage, printed configuration and written files'
   assert.equal(written.status, 0, written.stderr);
   assert.equal(
     written.stdout,
-    `Updated ${fakeHome}/.codex/config.toml.\nWrote ${fakeHome}/.codex/gyblos.config.toml.\nWrote ${fakeHome}/.codex/gyblos-qwen3-0-6b.config.toml.\nRun \`codex --profile gyblos\`, or \`codex --profile gyblos-<model>\` for another model.\n`,
+    `Updated ${fakeHome}/.codex/config.toml.\nWrote ${fakeHome}/.codex/gyblos-qwen3-0-6b.config.toml.\nRun \`codex --profile gyblos-<model>\` with the model you want.\n`,
   );
 });
 
@@ -330,7 +330,6 @@ void test('buyer agent answers --json with the endpoint and writes only its docu
   assert.equal(written.status, 0, written.stderr);
   assert.deepEqual(payload(written.stdout).files, [
     `${fakeHome}/.codex/config.toml`,
-    `${fakeHome}/.codex/gyblos.config.toml`,
     `${fakeHome}/.codex/gyblos-qwen3-0-6b.config.toml`,
   ]);
   const usage = buyer(fixture.environment, ['agent', 'nope', '--json']);
