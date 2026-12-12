@@ -57,8 +57,7 @@ export async function agentEndpoint(
 const NEXT: Record<AgentTool, string> = {
   opencode: 'In OpenCode, pick a gyblos model with /models.',
   pi: 'In pi, pick a gyblos model with /model.',
-  codex:
-    'Run `codex --profile gyblos`, or `codex --profile gyblos-<model>` for another model.',
+  codex: 'Run `codex --profile gyblos-<model>` with the model you want.',
   claude:
     'Run these in the shell where you start Claude Code; switch with /model <name>.',
 };
@@ -83,7 +82,9 @@ async function writtenFiles(
     for (const profile of profileBackups ?? [])
       console.log(`Saved stale profile backup at ${profile}.`);
     for (const profile of removed ?? [])
-      console.log(`Removed ${profile} (a model no longer served).`);
+      console.log(
+        `Removed ${profile} (no longer generated for this endpoint).`,
+      );
   }
   return {
     files: [path, ...(profiles ?? [])],
