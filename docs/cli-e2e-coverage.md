@@ -367,12 +367,16 @@ wallets. They need no funded wallet, devnet or deployment.
   needs its own review.
 - Names are read for the whole file, not per block or function: a name declared
   inside one function is the same name wherever else the file calls it. A
-  parameter of a function type (`type F = (test: number) => void`) is a
-  declaration of its name too, so calls to `test` in that file are read as
-  skipped.
+  parameter named `test`, in a function or a function type
+  (`type F = (test: number) => void`), is a declaration of its name too, so
+  calls to `test` in that file are read as skipped.
 - Only `test` is recognized from `node:test`. `import { it } from 'node:test'`,
-  the same function under another name, is not followed, so a case that calls
-  `it` is not credited. Import `test`.
+  the same function under another name, and `import test = require('node:test')`
+  are not followed, so a case that calls them is not credited. Import `test`.
+- A `{ only: true }` option is not read as a skip. No runner in this repository
+  uses `--test-only`.
+- A comma expression as an alias (`const it = (0, test)`) is not followed, so
+  calls through it are not credited.
 - A command run inside a function that a case calls by name, such as
   `const run = async () => { await cli(['seller', 'start']); }; await run();`,
   is not credited: only the one function passed to a `test` or `suite` call

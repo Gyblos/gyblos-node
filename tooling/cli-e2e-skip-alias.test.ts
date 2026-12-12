@@ -63,6 +63,16 @@ void test('an import-equals inside a namespace shadows an imported test name', (
   assert.equal(runsCommand(PATH, content, WORDS, NONE), false);
 });
 
+void test('a type-only import of test runs nothing', () => {
+  const content = `import type { test as it } from 'node:test';\nvoid it('seller start', async () => { ${CALL} });\n`;
+  assert.equal(runsCommand(PATH, content, WORDS, NONE), false);
+});
+
+void test('a type-only specifier of test runs nothing', () => {
+  const content = `import { type test as it } from 'node:test';\nvoid it('seller start', async () => { ${CALL} });\n`;
+  assert.equal(runsCommand(PATH, content, WORDS, NONE), false);
+});
+
 void test('an alias name declared again inside a test body runs nothing', () => {
   const content = `import test from 'node:test';\nconst it = test;\nvoid test('shadow', async () => {\n  const it = (name: string, fn: () => unknown) => undefined;\n  it('seller start', async () => { ${CALL} });\n});\n`;
   assert.equal(runsCommand(PATH, content, WORDS, NONE), false);

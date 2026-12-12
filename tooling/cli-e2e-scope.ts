@@ -127,12 +127,14 @@ function nodeTestNames(
     )
       continue;
     const clause = statement.importClause;
+    if (clause?.isTypeOnly === true) continue;
     if (clause?.name !== undefined) tests.add(clause.name.text);
     const bindings = clause?.namedBindings;
     if (bindings !== undefined && ts.isNamespaceImport(bindings))
       namespaces.add(bindings.name.text);
     if (bindings !== undefined && ts.isNamedImports(bindings))
       for (const element of bindings.elements) {
+        if (element.isTypeOnly) continue;
         const imported = (element.propertyName ?? element.name).text;
         if (imported === CALLEE_KIND.TEST) tests.add(element.name.text);
         if (SUITE_NAMES.has(imported)) suites.add(element.name.text);

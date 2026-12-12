@@ -90,6 +90,22 @@ void test('cliOwnerSources refuses an owner file outside the repository', async 
   }
 });
 
+void test('realDirectory refuses a dot, a trailing slash, an absolute path and a backslash climb', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-dir-segments-'));
+  try {
+    await mkdir(join(root, 'real'), { recursive: true });
+    await assert.rejects(realDirectory(root, '.'), /inside the repository/);
+    await assert.rejects(realDirectory(root, 'real/'), /inside the repository/);
+    await assert.rejects(realDirectory(root, '/real'), /inside the repository/);
+    await assert.rejects(
+      realDirectory(root, 'real\\..\\..'),
+      /inside the repository/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 void test('cliOwnerSources refuses an owner file that climbs out with backslashes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-owner-backslash-'));
   try {
