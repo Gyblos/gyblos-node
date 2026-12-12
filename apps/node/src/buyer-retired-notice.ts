@@ -9,6 +9,9 @@ const NOTICES: Record<RetiredChannelKey, string> = {
     'Removed the retired total_deposit_usdc setting. The continue limit (continue_budget_usdc, default 5 USDC) now bounds open deposits.',
 };
 
-export function reportRetiredSettings(removed: readonly RetiredChannelKey[]) {
-  for (const key of removed) console.log(NOTICES[key]);
+export function reportRetiredSettings(
+  removed: readonly RetiredChannelKey[],
+  write: (line: string) => void = (line) => console.log(line),
+) {
+  for (const key of removed) write(NOTICES[key]);
 }

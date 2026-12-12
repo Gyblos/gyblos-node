@@ -14,10 +14,14 @@ import {
 } from '@gyblos/node/agent-setup';
 import { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
 
+import { failureEntry } from './cli-failure';
+import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
+import { EXIT } from './constants';
+
 export { agentText, writeAgentFile } from '@gyblos/node/agent-setup-host';
 
 const USAGE =
-  'Usage: gyblos buyer agent <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]';
+  'Usage: gyblos buyer agent <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>] [--json]';
 
 export async function agentEndpoint(
   environment: NodeJS.ProcessEnv,
@@ -52,8 +56,10 @@ const NEXT: Record<AgentTool, string> = {
 };
 
 export async function main(argv = process.argv.slice(2)) {
+  const { json, args } = jsonArguments(argv);
+  const output = { stdout: (text: string) => process.stdout.write(text) };
   const { values, positionals } = parseArgs({
-    args: argv,
+    args,
     allowPositionals: true,
     options: {
       write: { type: 'boolean' },
@@ -69,6 +75,16 @@ export async function main(argv = process.argv.slice(2)) {
     !Object.values(AGENT_TOOLS).includes(tool!) ||
     (context !== undefined && (!Number.isSafeInteger(context) || context < 1))
   ) {
+    if (json) {
+      process.exitCode = jsonFailure(
+        output,
+        failureEntry(AGENT_SETUP_CODES.USAGE),
+        USAGE,
+        EXIT.failure,
+        { code: AGENT_SETUP_CODES.USAGE },
+      );
+      return;
+    }
     console.error(USAGE);
     process.exitCode = 1;
     return;
@@ -78,24 +94,54 @@ export async function main(argv = process.argv.slice(2)) {
       ...(context ? { context } : {}),
       ...(values['token-env'] ? { tokenEnv: values['token-env'] } : {}),
     });
-    if (values.write && tool === AGENT_TOOLS.CLAUDE_CODE)
+    const files: string[] = [];
+    const removedProfiles: string[] = [];
+    const written = values.write === true && tool !== AGENT_TOOLS.CLAUDE_CODE;
+    const claude = values.write === true && tool === AGENT_TOOLS.CLAUDE_CODE;
+    if (claude && !json)
       console.log('Claude Code reads these from your shell; nothing to write.');
-    if (values.write && tool !== AGENT_TOOLS.CLAUDE_CODE) {
+    if (written) {
       const { path, backup, profiles, removed, profileBackups } =
         await writeAgentFile(tool!, endpoint, homedir(), process.env);
-      console.log(
-        backup
-          ? `Updated ${path} (previous copy: ${backup}).`
-          : `Updated ${path}.`,
-      );
-      for (const profile of profiles ?? []) console.log(`Wrote ${profile}.`);
-      for (const profile of profileBackups ?? [])
-        console.log(`Saved stale profile backup at ${profile}.`);
-      for (const profile of removed ?? [])
-        console.log(`Removed ${profile} (a model no longer served).`);
-    } else console.log(agentText(tool!, endpoint));
-    console.log(NEXT[tool!]);
+      files.push(path, ...(profiles ?? []));
+      removedProfiles.push(...(removed ?? []));
+      if (!json) {
+        console.log(
+          backup
+            ? `Updated ${path} (previous copy: ${backup}).`
+            : `Updated ${path}.`,
+        );
+        for (const profile of profiles ?? []) console.log(`Wrote ${profile}.`);
+        for (const profile of profileBackups ?? [])
+          console.log(`Saved stale profile backup at ${profile}.`);
+        for (const profile of removed ?? [])
+          console.log(`Removed ${profile} (a model no longer served).`);
+      }
+    } else if (!json) console.log(agentText(tool!, endpoint));
+    if (!json) console.log(NEXT[tool!]);
+    if (json)
+      process.exitCode = jsonSuccess(output, {
+        command: 'agent',
+        tool,
+        written,
+        origin: endpoint.origin,
+        models: endpoint.models,
+        files,
+        removed: removedProfiles,
+      });
   } catch (error) {
+    const code =
+      error instanceof AgentSetupError ? error.code : AGENT_SETUP_CODES.WRITE;
+    if (json) {
+      process.exitCode = jsonFailure(
+        output,
+        failureEntry(code),
+        failure(error),
+        EXIT.failure,
+        { code },
+      );
+      return;
+    }
     console.error(failure(error));
     process.exitCode = 1;
   }

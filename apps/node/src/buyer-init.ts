@@ -32,6 +32,10 @@ import { setupRole } from '@gyblos/node/roles';
 import type { GenesisReader } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { failureEntry } from './cli-failure';
+import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
+import { EXIT } from './constants';
+
 export interface BuyerInitTerminal {
   preflight(): Promise<{ path: string; exists: boolean }>;
   read(question: string): Promise<string | undefined>;
@@ -270,18 +274,85 @@ function initNetwork(args: readonly string[]) {
     ? network
     : undefined;
 }
-export async function main(args: string[]) {
-  const network = initNetwork(args);
-  if (!network) {
-    console.error(
-      'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--help]',
+const USAGE =
+  'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json] [--help]';
+const BUYER_INIT_HELP =
+  'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\n--json: save the default answers and write one result document; nothing is asked.\nInteractive setup. Existing buyer settings are never overwritten.\n';
+
+export interface BuyerInitHost {
+  preflight(): Promise<{ path: string; exists: boolean }>;
+  initialize(input: BuyerInitAnswers): Promise<unknown>;
+}
+
+export async function buyerInitCommand(
+  network: SolanaNetwork,
+  host: BuyerInitHost,
+  output: { stdout: (text: string) => void },
+) {
+  let path: string | undefined;
+  try {
+    const preflight = await host.preflight();
+    path = preflight.path;
+    if (preflight.exists) throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
+    const answers = buyerInitDefaults(network);
+    const plan = buildBuyerInit(answers, network);
+    await host.initialize(answers);
+    return jsonSuccess(output, {
+      path: preflight.path,
+      network,
+      model: plan.request.selection.modelId,
+      sellers: plan.sellers.map((seller) => seller.nodeId),
+      discovery: { paidAuto: plan.discovery.paidAuto === true },
+      channel: {
+        depositAtomic: plan.session.depositAtomic,
+        lifetimeMs: plan.session.lifetimeMs,
+      },
+    });
+  } catch (error) {
+    const code = error instanceof BuyerInitError ? error.code : undefined;
+    return jsonFailure(
+      output,
+      failureEntry(code ?? ''),
+      buyerInitMessage(error),
+      EXIT.failure,
+      { code: code ?? null, path: path ?? null },
     );
+  }
+}
+
+export async function main(args: string[]) {
+  const { json, args: words } = jsonArguments(args);
+  const output = { stdout: (text: string) => stdout.write(text) };
+  const network = initNetwork(words);
+  if (!network) {
+    if (json)
+      return jsonFailure(
+        output,
+        failureEntry(BUYER_INIT_CODES.INVALID),
+        `${BUYER_INIT_CODES.INVALID}: ${USAGE}`,
+        EXIT.failure,
+        { code: BUYER_INIT_CODES.INVALID },
+      );
+    console.error(USAGE);
     process.exitCode = 1;
     return;
   }
-  if (args.includes(BUYER_INIT_FLAGS.HELP)) {
-    stdout.write(
-      'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\nInteractive setup. Existing buyer settings are never overwritten.\n',
+  if (words.includes(BUYER_INIT_FLAGS.HELP)) {
+    if (json) {
+      process.exitCode = jsonSuccess(output, { usage: BUYER_INIT_HELP });
+      return;
+    }
+    stdout.write(BUYER_INIT_HELP);
+    return;
+  }
+  if (json) {
+    process.exitCode = await buyerInitCommand(
+      network,
+      {
+        preflight: () => checkBuyerInit(process.env),
+        initialize: terminalInitialize(network),
+      },
+      output,
     );
     return;
   }
@@ -313,7 +384,7 @@ export async function main(args: string[]) {
         },
         initialize: terminalInitialize(network, controller.signal),
       },
-      args.includes(BUYER_INIT_FLAGS.ADVANCED)
+      words.includes(BUYER_INIT_FLAGS.ADVANCED)
         ? BUYER_INIT_MODES.ADVANCED
         : BUYER_INIT_MODES.SHORT,
       network,

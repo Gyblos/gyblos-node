@@ -6,20 +6,23 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
 import { DEVNET_USDC } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
+import { closeMain } from '@gyblos/node-app/buyer-channel-close-cli';
+import { buyerInitCommand } from '@gyblos/node-app/buyer-init';
+import { main as withdrawMain } from '@gyblos/node-app/buyer-withdraw-paid';
 import {
   buildBuyerInit,
   buyerInitDefaults,
   initializeBuyer,
   type BuyerInitAnswers,
 } from '@gyblos/node/buyer-init';
-import type { SolanaNetwork } from '@gyblos/config/network';
-import { closeMain } from '@gyblos/node-app/buyer-channel-close-cli';
-import { buyerInitCommand } from '@gyblos/node-app/buyer-init';
-import { main as withdrawMain } from '@gyblos/node-app/buyer-withdraw-paid';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
 import type { BatchRecoveryResult } from '@gyblos/payments-upto/batch-session';
-import { PaymentSessionError, SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 
 import { inHome, setupBuyer } from './support/buyer-home';
 import { answers, home, role } from './support/buyer-init';
@@ -33,11 +36,15 @@ function buyer(
   args: readonly string[],
   extra: Record<string, string> = {},
 ): SpawnSyncReturns<string> {
-  return spawnSync(process.execPath, ['--import', 'tsx', BIN, 'buyer', ...args], {
-    cwd: ROOT,
-    env: { ...process.env, ...environment, ...extra },
-    encoding: 'utf8',
-  });
+  return spawnSync(
+    process.execPath,
+    ['--import', 'tsx', BIN, 'buyer', ...args],
+    {
+      cwd: ROOT,
+      env: { ...process.env, ...environment, ...extra },
+      encoding: 'utf8',
+    },
+  );
 }
 
 async function configured(t: TestContext, open = false) {
@@ -73,7 +80,7 @@ void test('buyer init human help and refusals are unchanged', async (t) => {
   assert.equal(help.status, 0);
   assert.equal(
     help.stdout,
-    'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\nInteractive setup. Existing buyer settings are never overwritten.\n',
+    'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\n--json: save the default answers and write one result document; nothing is asked.\nInteractive setup. Existing buyer settings are never overwritten.\n',
   );
   assert.equal(help.stderr, '');
   const invalid = buyer(fixture.environment, ['init', '--nope']);
@@ -81,7 +88,7 @@ void test('buyer init human help and refusals are unchanged', async (t) => {
   assert.equal(invalid.stdout, '');
   assert.equal(
     invalid.stderr,
-    'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--help]\n',
+    'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json] [--help]\n',
   );
   const terminal = buyer(fixture.environment, ['init']);
   assert.equal(terminal.status, 1);
@@ -100,10 +107,19 @@ void test('buyer settings verbs keep their saved lines', async (t) => {
     assert.equal(result.stdout, line);
     assert.equal(result.stderr, '');
   };
-  saved(['auto', '0.052', '0.208'], 'Auto settings saved. Restart the buyer to apply them.\n');
-  saved(['auto', 'off'], 'Auto settings saved. Restart the buyer to apply them.\n');
+  saved(
+    ['auto', '0.052', '0.208'],
+    'Auto settings saved. Restart the buyer to apply them.\n',
+  );
+  saved(
+    ['auto', 'off'],
+    'Auto settings saved. Restart the buyer to apply them.\n',
+  );
   saved(['when-exhausted', 'ask'], 'Exhausted-channel behavior saved.\n');
-  saved(['when-exhausted', 'continue', '5'], 'Exhausted-channel behavior saved.\n');
+  saved(
+    ['when-exhausted', 'continue', '5'],
+    'Exhausted-channel behavior saved.\n',
+  );
   saved(['max-channels', '3'], 'Most channels open at once saved.\n');
   saved(['code', 'off'], 'Promo code removed. Restart the buyer to apply.\n');
   const usage = buyer(fixture.environment, ['when-exhausted']);
@@ -111,17 +127,23 @@ void test('buyer settings verbs keep their saved lines', async (t) => {
   assert.equal(usage.stdout, '');
   assert.equal(
     usage.stderr,
-    'Usage: gyblos buyer when-exhausted continue <total USDC> | ask | stop\n',
+    'Usage: gyblos buyer when-exhausted continue <total USDC> | ask | stop [--json]\n',
   );
   const auto = buyer(fixture.environment, ['auto']);
   assert.equal(auto.status, 1);
-  assert.equal(auto.stderr, 'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off\n');
+  assert.equal(
+    auto.stderr,
+    'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off [--json]\n',
+  );
 });
 
 void test('buyer settings verbs keep their missing-init line', async (t) => {
   const fixture = await home();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));
-  for (const args of [['auto', 'off'], ['code', 'off']]) {
+  for (const args of [
+    ['auto', 'off'],
+    ['code', 'off'],
+  ]) {
     const result = buyer(fixture.environment, args);
     assert.equal(result.status, 1, args.join(' '));
     assert.equal(result.stdout, '');
@@ -138,14 +160,18 @@ void test('buyer agent keeps its usage, printed configuration and written files'
   assert.equal(usage.stdout, '');
   assert.equal(
     usage.stderr,
-    'Usage: gyblos buyer agent <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]\n',
+    'Usage: gyblos buyer agent <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>] [--json]\n',
   );
   const printed = buyer(fixture.environment, ['agent', 'codex'], {
     HOME: fakeHome,
   });
   assert.equal(printed.status, 0, printed.stderr);
   assert.ok(printed.stdout.startsWith('# config.toml\n'));
-  assert.ok(printed.stdout.endsWith('Run `codex --profile gyblos`, or `codex --profile gyblos-<model>` for another model.\n'));
+  assert.ok(
+    printed.stdout.endsWith(
+      'Run `codex --profile gyblos`, or `codex --profile gyblos-<model>` for another model.\n',
+    ),
+  );
   assert.equal(printed.stderr, '');
   const written = buyer(fixture.environment, ['agent', 'codex', '--write'], {
     HOME: fakeHome,
@@ -165,7 +191,7 @@ void test('buyer withdraw keeps its usage and role lines', async (t) => {
   assert.equal(usage.stdout, '');
   assert.equal(
     usage.stderr,
-    'Usage: gyblos buyer withdraw [--yes]\nWithdraws from closed payment channels. On mainnet it asks before it signs; --yes confirms for scripts.\n',
+    'Usage: gyblos buyer withdraw [--yes] [--json]\nWithdraws from closed payment channels. On mainnet it asks before it signs; --yes confirms for scripts.\n',
   );
   const noRole = buyer(fixture.environment, ['withdraw']);
   assert.equal(noRole.status, 1);
@@ -183,13 +209,9 @@ void test('buyer channels close keeps its usage and no-match lines', async (t) =
   assert.equal(usage.stdout, '');
   assert.equal(
     usage.stderr,
-    'Usage: gyblos buyer channels close <seller id prefix> [--yes]\n',
+    'Usage: gyblos buyer channels close <seller id prefix> [--yes] [--json]\n',
   );
-  const noMatch = buyer(fixture.environment, [
-    'channels',
-    'close',
-    'ffff',
-  ]);
+  const noMatch = buyer(fixture.environment, ['channels', 'close', 'ffff']);
   assert.equal(noMatch.status, 1);
   assert.equal(noMatch.stdout, '');
   assert.equal(
@@ -206,8 +228,16 @@ void test('buyer init --json answers --help and usage with one document', async 
   assert.equal(help.stderr, '');
   const helpDoc = document(help.stdout);
   assert.equal(helpDoc.ok, true);
-  assert.match(String(payload(help.stdout).usage), /^Usage: gyblos buyer init /);
-  const invalid = buyer(fixture.environment, ['init', '--json', '--network', 'nope']);
+  assert.match(
+    String(payload(help.stdout).usage),
+    /^Usage: gyblos buyer init /,
+  );
+  const invalid = buyer(fixture.environment, [
+    'init',
+    '--json',
+    '--network',
+    'nope',
+  ]);
   assert.equal(invalid.status, 1);
   assert.equal(invalid.stderr, '');
   const invalidDoc = document(invalid.stdout);
@@ -235,7 +265,10 @@ void test('buyer init --json initializes the defaults and reports the plan once'
   const code = await buyerInitCommand(
     'devnet' as SolanaNetwork,
     {
-      preflight: async () => ({ path: '/synthetic/buyer/config.toml', exists: false }),
+      preflight: async () => ({
+        path: '/synthetic/buyer/config.toml',
+        exists: false,
+      }),
       initialize: async (input) => {
         received.push(input);
       },
@@ -249,7 +282,11 @@ void test('buyer init --json initializes the defaults and reports the plan once'
   const data = payload(output);
   assert.equal(data.path, '/synthetic/buyer/config.toml');
   assert.equal(data.network, 'devnet');
-  assert.equal(data.model, buildBuyerInit(received[0]!, 'devnet' as SolanaNetwork).request.selection.modelId);
+  assert.equal(
+    data.model,
+    buildBuyerInit(received[0]!, 'devnet' as SolanaNetwork).request.selection
+      .modelId,
+  );
   assert.ok(Array.isArray(data.sellers));
 });
 
@@ -295,12 +332,18 @@ void test('buyer settings verbs answer --json with one document and the same exi
 
 void test('a settings verb without --json before -- stays a human run', async (t) => {
   const fixture = await configured(t, true);
-  const result = buyer(fixture.environment, ['auto', '0.052', '0.208', '--', '--json']);
+  const result = buyer(fixture.environment, [
+    'auto',
+    '0.052',
+    '0.208',
+    '--',
+    '--json',
+  ]);
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '');
   assert.equal(
     result.stderr,
-    'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off\n',
+    'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off [--json]\n',
   );
 });
 
@@ -374,11 +417,15 @@ void test('buyer withdraw answers --json with one document and keeps exit code 2
   const output: string[] = [];
   await inHome(directory, async (errors) => {
     const printed: string[] = [];
-    await withdrawMain(async () => [pending], (line) => printed.push(line), {
-      yes: true,
-      json: true,
-      output: (text) => output.push(text),
-    });
+    await withdrawMain(
+      async () => [pending],
+      (line) => printed.push(line),
+      {
+        yes: true,
+        json: true,
+        output: (text) => output.push(text),
+      },
+    );
     assert.deepEqual(printed, []);
     assert.deepEqual(errors, []);
     assert.equal(process.exitCode, 2);
@@ -389,11 +436,12 @@ void test('buyer withdraw answers --json with one document and keeps exit code 2
   assert.deepEqual(data.retryAfterSeconds, 900);
   assert.deepEqual(data.summary, {
     claimable: 0,
-    close_requested: 1,
+    'close-requested': 1,
     waiting: 0,
+    distributed: 0,
+    nothing: 0,
     refused: 0,
     failed: 0,
-    nothing: 0,
   });
 });
 
@@ -418,7 +466,7 @@ void test('buyer channels close --json settles a channel with one document', asy
   const f = await openedChannels(t);
   const out: string[] = [];
   const err: string[] = [];
-  const code = await closeMain(['close', '3434', '--json'], {
+  const code = await closeMain(['3434', '--json'], {
     environment: { GYBLOS_HOME: join(f.a.root, 'multi') },
     now: f.a.now,
     out: (text) => out.push(text),
@@ -445,7 +493,12 @@ void test('buyer channels close --json settles a channel with one document', asy
 
 void test('buyer channels close --json reports its refusals without human text', async (t) => {
   const fixture = await configured(t);
-  const noMatch = buyer(fixture.environment, ['channels', 'close', 'ffff', '--json']);
+  const noMatch = buyer(fixture.environment, [
+    'channels',
+    'close',
+    'ffff',
+    '--json',
+  ]);
   assert.equal(noMatch.status, 1);
   assert.equal(noMatch.stderr, '');
   const doc = document(noMatch.stdout);
@@ -464,7 +517,7 @@ void test('a channel whose payment is uncertain is refused as one failure docume
   const f = await openedChannels(t);
   const out: string[] = [];
   const err: string[] = [];
-  const code = await closeMain(['close', '3434', '--json'], {
+  const code = await closeMain(['3434', '--json'], {
     environment: { GYBLOS_HOME: join(f.a.root, 'multi') },
     now: f.a.now,
     out: (text) => out.push(text),

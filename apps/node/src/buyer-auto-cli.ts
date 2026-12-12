@@ -21,12 +21,15 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { reportRetiredSettings } from './buyer-retired-notice';
+import { BUYER_SETTINGS_ERRORS, failureEntry } from './cli-failure';
+import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
+import { EXIT } from './constants';
 
 function autoUpdate(args: string[]) {
   const disable = args.length === 1 && args[0] === 'off';
   if (!disable && args.length !== 2)
     throw new AutoSettingsError(
-      'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off',
+      'Usage: gyblos buyer auto <max input USDC/Mtok> <max output USDC/Mtok> | off [--json]',
     );
   const prices = disable
     ? undefined
@@ -34,29 +37,43 @@ function autoUpdate(args: string[]) {
         inputAtomicPerMtok: String(pricePerMtokToAtomicPerMtok(args[0]!)),
         outputAtomicPerMtok: String(pricePerMtokToAtomicPerMtok(args[1]!)),
       };
-  return (value: unknown) => withAutoPrices(value, prices ?? null);
+  return {
+    prices: prices ?? null,
+    update: (value: unknown) => withAutoPrices(value, prices ?? null),
+  };
 }
-function whenExhaustedUpdate(args: string[]) {
+async function whenExhaustedUpdate(args: string[]) {
   const usage =
-    'Usage: gyblos buyer when-exhausted continue <total USDC> | ask | stop';
-  if (args[0] === CHANNEL_WHEN_EXHAUSTED.CONTINUE && args.length === 2)
-    return setBuyerWhenExhausted(process.env, {
+    'Usage: gyblos buyer when-exhausted continue <total USDC> | ask | stop [--json]';
+  if (args[0] === CHANNEL_WHEN_EXHAUSTED.CONTINUE && args.length === 2) {
+    const setting = {
       mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
       budgetAtomic: String(usdcToAtomic(args[1]!)),
-    });
+    };
+    return {
+      setting,
+      removed: await setBuyerWhenExhausted(process.env, setting),
+    };
+  }
   const mode = args[0];
   if (
     args.length === 1 &&
     (mode === CHANNEL_WHEN_EXHAUSTED.ASK ||
       mode === CHANNEL_WHEN_EXHAUSTED.STOP)
   )
-    return setBuyerWhenExhausted(process.env, { mode });
+    return {
+      setting: { mode },
+      removed: await setBuyerWhenExhausted(process.env, { mode }),
+    };
   throw new AutoSettingsError(usage);
 }
-function maxChannelsUpdate(args: string[]) {
+async function maxChannelsUpdate(args: string[]) {
   if (args.length !== 1 || !/^\d+$/.test(args[0]!))
     throw new AutoSettingsError(MAX_CHANNELS_USAGE);
-  return setBuyerMaxChannels(process.env, Number(args[0]));
+  return {
+    maxChannels: Number(args[0]),
+    removed: await setBuyerMaxChannels(process.env, Number(args[0])),
+  };
 }
 type SettingsCommand =
   | typeof BUYER_COMMANDS.AUTO
@@ -68,18 +85,22 @@ const FAILURES: Record<SettingsCommand, string> = {
     'Could not configure exhausted-channel behavior.',
   [BUYER_COMMANDS.MAX_CHANNELS]: 'Could not limit open channels.',
 };
-async function configure(args: string[], mode: SettingsCommand) {
+async function configure(args: string[], mode: SettingsCommand, json: boolean) {
   if (mode === BUYER_COMMANDS.MAX_CHANNELS) {
-    reportRetiredSettings(await maxChannelsUpdate(args));
+    const { maxChannels, removed } = await maxChannelsUpdate(args);
+    if (json) return { command: mode, maxChannels, removed };
+    reportRetiredSettings(removed);
     console.log('Most channels open at once saved.');
-    return;
+    return undefined;
   }
   if (mode === BUYER_COMMANDS.WHEN_EXHAUSTED) {
-    reportRetiredSettings(await whenExhaustedUpdate(args));
+    const { setting, removed } = await whenExhaustedUpdate(args);
+    if (json) return { command: mode, whenExhausted: setting, removed };
+    reportRetiredSettings(removed);
     console.log('Exhausted-channel behavior saved.');
-    return;
+    return undefined;
   }
-  const update = autoUpdate(args);
+  const { prices, update } = autoUpdate(args);
   const { exists } = await checkBuyerInit(process.env);
   if (!exists) throw new AutoSettingsError('Run `gyblos buyer init` first.');
   const lock = await acquireProcessLock(
@@ -94,22 +115,51 @@ async function configure(args: string[], mode: SettingsCommand) {
     const next = update(document.value);
     await lock.verify();
     await writeBuyerConfigDocument(document.path, next);
+    if (json) return { command: mode, prices, removed: document.removed };
     reportRetiredSettings(document.removed);
     console.log('Auto settings saved. Restart the buyer to apply them.');
+    return undefined;
   } finally {
     await lock.release();
   }
 }
+
+function settingsCode(error: unknown) {
+  if (!(error instanceof AutoSettingsError)) return undefined;
+  if (error.message.startsWith('Usage:')) return BUYER_SETTINGS_ERRORS.USAGE;
+  if (
+    error.message === 'Run `gyblos buyer init` first.' ||
+    error.message === 'Missing buyer settings.'
+  )
+    return BUYER_SETTINGS_ERRORS.MISSING;
+  return BUYER_SETTINGS_ERRORS.INVALID;
+}
+
 export async function main(
   args: string[],
   mode: SettingsCommand = BUYER_COMMANDS.AUTO,
 ) {
+  const { json, args: words } = jsonArguments(args);
+  const output = { stdout: (text: string) => process.stdout.write(text) };
   try {
-    await configure(args, mode);
+    const data = await configure(words, mode, json);
+    if (json && data !== undefined)
+      process.exitCode = jsonSuccess(output, data);
   } catch (error) {
-    console.error(
-      error instanceof AutoSettingsError ? error.message : FAILURES[mode],
-    );
+    const message =
+      error instanceof AutoSettingsError ? error.message : FAILURES[mode];
+    const code = settingsCode(error);
+    if (json) {
+      process.exitCode = jsonFailure(
+        output,
+        failureEntry(code),
+        message,
+        EXIT.failure,
+        { code: code ?? null },
+      );
+      return;
+    }
+    console.error(message);
     process.exitCode = 1;
   }
 }

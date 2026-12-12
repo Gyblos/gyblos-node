@@ -203,7 +203,7 @@ export function setBuyerWhenExhausted(
   );
 }
 
-export const MAX_CHANNELS_USAGE = `Usage: gyblos buyer max-channels <1-${BATCH_SESSION_DEFAULTS.maxSessions}>`;
+export const MAX_CHANNELS_USAGE = `Usage: gyblos buyer max-channels <1-${BATCH_SESSION_DEFAULTS.maxSessions}> [--json]`;
 async function withMaxChannels(value: unknown, count: number) {
   if (
     !Number.isSafeInteger(count) ||

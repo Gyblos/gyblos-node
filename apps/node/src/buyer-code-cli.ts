@@ -1,26 +1,62 @@
 import { PromoSettingsError, setPromoCode } from '@gyblos/buyer/promo-settings';
 
 import { reportRetiredSettings } from './buyer-retired-notice';
+import { failureEntry, PROMO_CODE_ERRORS } from './cli-failure';
+import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
+import { EXIT } from './constants';
+
+function promoCode(error: unknown) {
+  if (!(error instanceof PromoSettingsError)) return undefined;
+  if (error.message.startsWith('Usage:')) return PROMO_CODE_ERRORS.USAGE;
+  if (
+    error.message === 'Run `gyblos buyer init` first.' ||
+    error.message === 'Missing buyer settings.'
+  )
+    return PROMO_CODE_ERRORS.MISSING;
+  return PROMO_CODE_ERRORS.INVALID;
+}
 
 export async function main(args: string[]) {
+  const { json, args: words } = jsonArguments(args);
+  const output = { stdout: (text: string) => process.stdout.write(text) };
   try {
-    if (args.length !== 1)
+    if (words.length !== 1)
       throw new PromoSettingsError(
-        'Usage: gyblos buyer code <promo code> | off',
+        'Usage: gyblos buyer code <promo code> | off [--json]',
       );
-    const code = args[0] === 'off' ? null : args[0]!;
-    reportRetiredSettings(await setPromoCode(process.env, code));
+    const code = words[0] === 'off' ? null : words[0]!;
+    const removed = await setPromoCode(process.env, code);
+    if (json) {
+      process.exitCode = jsonSuccess(output, {
+        command: 'code',
+        promoCodeSet: code !== null,
+        removed,
+      });
+      return;
+    }
+    reportRetiredSettings(removed);
     console.log(
       code === null
         ? 'Promo code removed. Restart the buyer to apply.'
         : 'Promo code saved. Restart the buyer to apply it.',
     );
   } catch (error) {
-    console.error(
+    const message =
       error instanceof PromoSettingsError
         ? error.message
-        : 'Could not save the promo code.',
-    );
+        : 'Could not save the promo code.';
+    const failure = promoCode(error);
+    if (json) {
+      process.exitCode = jsonFailure(
+        output,
+        failureEntry(failure),
+        message,
+        EXIT.failure,
+        { code: failure ?? null },
+      );
+      return;
+    }
+    console.error(message);
     process.exitCode = 1;
   }
 }
