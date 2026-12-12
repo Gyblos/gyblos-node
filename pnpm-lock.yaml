@@ -52,6 +52,9 @@ importers:
       '@gyblos/explorer':
         specifier: workspace:*
         version: link:apps/explorer
+      '@gyblos/free-credits':
+        specifier: workspace:*
+        version: link:apps/free-credits
       '@gyblos/identity':
         specifier: workspace:*
         version: link:packages/identity
@@ -408,6 +411,28 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+
+  apps/free-credits:
+    dependencies:
+      '@gyblos/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@gyblos/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@gyblos/worker':
+        specifier: workspace:*
+        version: link:../../packages/worker
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+    devDependencies:
+      wrangler:
+        specifier: 4.168.0
+        version: 4.168.0(@types/node@26.6.11)
 
   apps/metrics-collector:
     dependencies:
@@ -6698,10 +6723,6 @@ packages:
     resolution: {integrity: sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==}
     engines: {node: '>=18.17'}
 
-  undici@7.30.1:
-    resolution: {integrity: sha512-03KrMbjIFDWQR5RNPrSw3bd1r12JpyFQl9/yxjUbJtqkjmllqC5lFjZh6ujeuJCKr8EOQvRW872Oy/az+nLYxg==}
-    engines: {node: '>=20.18.1'}
-
   undici@7.30.2:
     resolution: {integrity: sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA==}
     engines: {node: '>=20.18.1'}
@@ -7766,7 +7787,7 @@ snapshots:
       semver: 7.8.6
       sumchecker: 3.0.1
     optionalDependencies:
-      undici: 7.30.1
+      undici: 7.30.2
     transitivePeerDependencies:
       - supports-color
 
@@ -13404,9 +13425,6 @@ snapshots:
   undici-types@8.9.0: {}
 
   undici@6.29.1: {}
-
-  undici@7.30.1:
-    optional: true
 
   undici@7.30.2: {}
 
