@@ -158,7 +158,11 @@ async function reserveAtomically(
         refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_RECORDED);
       throw error;
     });
-  if (recorded.length === 0) await refuseUnfunded(db, use.grantId);
+  if (recorded.length === 0) {
+    if (await isRecorded(db, use.useId))
+      refuse(CREDIT_STATUS.CONFLICT, CREDIT_CODES.USE_ALREADY_RECORDED);
+    await refuseUnfunded(db, use.grantId);
+  }
 }
 
 export async function reserve(deps: CreditsReady, body: unknown) {

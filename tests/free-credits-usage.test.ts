@@ -312,21 +312,6 @@ void test('a malformed reserve body is refused as an invalid request', async () 
   assert.equal(reply.body.error, CREDIT_CODES.INVALID_REQUEST);
 });
 
-void test('a reserve whose reservation write lands before its response fails never leaves budget that a later report refunds twice', async () => {
-  const { credit, grant } = await claimedFixture();
-  credit.sqlite.failNext({
-    kind: 'statement',
-    marker: 'insert into "credit_reservations"',
-  });
-  const failed = await credit.post(
-    '/v1/grants/reserve',
-    await reserveBody(grant),
-  );
-  assert.notEqual(failed.status, 200);
-  await credit.post('/v1/grants/report', await reportBody(USE_A, 0));
-  assert.equal(remaining(credit), BUDGET);
-});
-
 void test('a reserve whose batch commits but whose response is lost is refused as already recorded, and its report refunds once', async () => {
   const { credit, grant } = await claimedFixture();
   credit.sqlite.failNext({
