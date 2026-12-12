@@ -45,10 +45,10 @@ export async function within<T>(work: Promise<T>, ms = 2000): Promise<T> {
   }
 }
 
-export function offeredRoutes(
+export function routesFor(
   models: AnnouncedModel[],
   maxTokens: number,
-  paid: boolean,
+  paid = false,
 ) {
   return createCatalogRoutes({
     read: async () => catalog(models),

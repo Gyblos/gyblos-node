@@ -6,7 +6,7 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { announced, offeredRoutes } from './support/catalog-routes-fixtures';
+import { announced, routesFor } from './support/catalog-routes-fixtures';
 
 const SCOPE = {
   network: 'synthetic-network',
@@ -26,7 +26,7 @@ const DUAL = [
 ];
 
 async function serve(paidAuto: boolean, models = CATALOG) {
-  const routes = await offeredRoutes(models, 128, true);
+  const routes = await routesFor(models, 128, true);
   let state: string | undefined;
   const keys = await createBuyerApiKeys({
     scope: SCOPE,

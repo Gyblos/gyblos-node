@@ -1113,22 +1113,22 @@ modes refuse to start unless every listed model meets the paid limits.
 `catalog_models = true` (a root key that needs `[discovery]` and cannot be
 combined with `[[models]]`) serves up to 64 models the discovery index lists
 with an available seller, instead of a fixed list. A key whose spending limit is
-`0` (Free only) sees only the free ones; the owner and a key with a limit above
-`0` also see the paid-only models that `paid_auto` can verify today
-(`qwen3-0.6b`). A catalog name the caller cannot see gets the same 404 as an
-unknown one. `buyer agent` lists only the free models, which every key can use.
-Each model is named by its id, with `:variant` and `@quantization` added when
-the seller sets them; a name that two different selections produce is left out.
-The list is read from the index at most once every 30 seconds, with at most 4
-model reads at a time, and a read that does not finish within 30 seconds is
-abandoned. A failed read keeps the last list, and a model whose own read failed
-keeps its last route, unless a listing now claims its name. After a failed read,
-the next read waits 5 seconds; with no list yet, requests get 503
-`FREE_BUYER_NO_OFFER` until a read succeeds. A request that names no model gets
-the 404 with the names served: there is no default model. With no free model
-listed, every name gets the 404. `[channels]` is required for a positive
-`max_usdc`; guided setup includes a deposit of 1 USDC and a one-hour lifetime,
-and existing paid profiles can
+`0` (Free only) sees only the free ones. When `paid_auto` is on, the owner and a
+key with a limit above `0` also see the paid-only models that `paid_auto` can
+verify today. A catalog name the caller cannot see gets the same 404 as an
+unknown one. `buyer agent` lists only the free models, which every key can use,
+and stops with an error when none is listed. Each model is named by its id, with
+`:variant` and `@quantization` added when the seller sets them; a name that two
+different selections produce is left out. The list is read from the index at
+most once every 30 seconds, with at most 4 model reads at a time, and a read
+that does not finish within 30 seconds is abandoned. A failed read keeps the
+last list, and a model whose own read failed keeps its last route, unless a
+listing now claims its name. After a failed read, the next read waits 5 seconds;
+with no list yet, requests get 503 `FREE_BUYER_NO_OFFER` until a read succeeds.
+A request that names no model gets the 404 with the names served: there is no
+default model. With no free model listed, every name gets the 404. `[channels]`
+is required for a positive `max_usdc`; guided setup includes a deposit of 1 USDC
+and a one-hour lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`

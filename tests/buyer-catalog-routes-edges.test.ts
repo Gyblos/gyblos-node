@@ -5,6 +5,7 @@ import {
   createCatalogRoutes,
   listCatalogRoutes,
   routedSettings,
+  type CatalogRoutes,
 } from '@gyblos/buyer/catalog-routes';
 import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import type { ModelRoute } from '@gyblos/buyer/model-routes';
@@ -15,7 +16,7 @@ import { MODEL_IDS } from '@gyblos/protocol/constants';
 import {
   announced,
   catalog,
-  offeredRoutes,
+  routesFor,
 } from './support/catalog-routes-fixtures';
 import {
   DISCOVERY_BASE,
@@ -86,7 +87,7 @@ void test('the agent catalog refuses an index that lists no models', async (t) =
   );
   await assert.rejects(
     listCatalogRoutes(
-      { network: DEVNET, maxTokens: 64 },
+      { network: DEVNET, maxTokens: 64, maxAtomic: '0' },
       { baseUrl: DISCOVERY_BASE },
     ),
     { code: FREE_BUYER_CODES.UNAVAILABLE },
@@ -112,8 +113,8 @@ void test('the agent catalog lists only free models, which every key can use, ev
 });
 
 void test('catalog routes come out in name order, whatever order the index lists the models in', async () => {
-  const forward = await offeredRoutes([announced('b'), announced('a')], 64);
-  const backward = await offeredRoutes([announced('a'), announced('b')], 64);
+  const forward = await routesFor([announced('b'), announced('a')], 64);
+  const backward = await routesFor([announced('a'), announced('b')], 64);
   assert.deepEqual(
     forward.map((route) => route.id),
     ['a', 'b'],
@@ -125,7 +126,7 @@ void test('catalog routes come out in name order, whatever order the index lists
 });
 
 void test('a free route is dropped when a paid listing claims its name for another model', async () => {
-  const routes = await offeredRoutes(
+  const routes = await routesFor(
     [announced('llama:8b'), announced('llama', { variant: '8b', free: false })],
     64,
   );
@@ -205,7 +206,7 @@ void test('a listing that keeps a route from a failed read is still in name orde
   );
 });
 void test('routes without a caller scope show only the free catalog routes', async () => {
-  const routes = await offeredRoutes(
+  const routes = await routesFor(
     [
       announced('a'),
       announced('b', {
@@ -217,7 +218,10 @@ void test('routes without a caller scope show only the free catalog routes', asy
     64,
     true,
   );
-  const settings = await routedSettings({
+  const settings = await routedSettings<{
+    models?: readonly ModelRoute[];
+    catalogRoutes?: CatalogRoutes;
+  }>({
     catalogRoutes: { routes: async () => routes },
   });
   assert.deepEqual(
