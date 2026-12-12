@@ -21,12 +21,16 @@ import { statusCommand } from './cli-status';
 import { validate } from './cli-validate';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
 import {
+  CLI_COMMANDS,
   CLI_FAILURE_CODES,
+  CONFIG_COMMANDS,
   EXIT,
+  SELLER_COMMANDS,
   SELLER_PROMO,
   SELLER_STATUS,
   SELLER_UPDATE,
 } from './constants';
+import { ENTRY_COMMANDS } from './entry';
 import type { StatusSystem } from './status-system';
 
 export type { CliContext } from './cli-context';
@@ -152,7 +156,8 @@ const isBareRegister = ({
   positionals,
   values,
 }: NonNullable<ReturnType<typeof parseCommand>>) =>
-  positionals.join(' ') === 'seller register' &&
+  positionals.join(' ') ===
+    `${ENTRY_COMMANDS.SELLER} ${SELLER_COMMANDS.REGISTER}` &&
   Object.entries(values).every(
     ([key, value]) => key === 'json' || value === undefined,
   );
@@ -198,10 +203,13 @@ function usageFailure(context: CliContext, json: boolean) {
 }
 
 function sellerRoute(args: readonly string[], context: CliContext) {
-  if (args[0] !== 'seller') return undefined;
-  if (args[1] === 'rpc') return rpcCommand(args.slice(2), context);
-  if (args[1] === 'verify') return verifyCommand(args.slice(2), context);
-  if (args[1] === 'name') return nameCommand(args.slice(2), context);
+  if (args[0] !== ENTRY_COMMANDS.SELLER) return undefined;
+  if (args[1] === SELLER_COMMANDS.RPC)
+    return rpcCommand(args.slice(2), context);
+  if (args[1] === SELLER_COMMANDS.VERIFY)
+    return verifyCommand(args.slice(2), context);
+  if (args[1] === SELLER_COMMANDS.NAME)
+    return nameCommand(args.slice(2), context);
   if (args[1] === SELLER_PROMO) return promoCommand(args.slice(2), context);
   if (args[1] === SELLER_UPDATE)
     return updateCommand('seller', args.slice(2), {
@@ -222,8 +230,8 @@ function configValidateRoute(
   json: boolean,
 ) {
   if (
-    group !== 'config' ||
-    command !== 'validate' ||
+    group !== CLI_COMMANDS.CONFIG ||
+    command !== CONFIG_COMMANDS.VALIDATE ||
     rest.length ||
     parsed.values.online !== undefined ||
     usesServiceFlags(parsed.values)
@@ -246,7 +254,7 @@ export async function runCli(
 ): Promise<number> {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
     return printUsage(context, EXIT.ok);
-  if (args[0] === 'logs') return logsCommand(args.slice(1), context);
+  if (args[0] === CLI_COMMANDS.LOGS) return logsCommand(args.slice(1), context);
   const json = jsonRequested(args);
   const active: CliContext = json
     ? { ...context, json, prompt: undefined }
@@ -258,8 +266,8 @@ export async function runCli(
   if (parsed && isBareRegister(parsed)) return runRegister(active, json);
   if (
     parsed &&
-    group === 'seller' &&
-    command === 'init' &&
+    group === ENTRY_COMMANDS.SELLER &&
+    command === SELLER_COMMANDS.INIT &&
     rest.length === 0 &&
     parsed.values.config === undefined &&
     parsed.values.online === undefined &&
@@ -270,7 +278,7 @@ export async function runCli(
   }
   if (
     parsed &&
-    group === 'seller' &&
+    group === ENTRY_COMMANDS.SELLER &&
     command === SELLER_STATUS &&
     rest.length === 0 &&
     parsed.values.config === undefined &&
@@ -282,8 +290,8 @@ export async function runCli(
     return usageFailure(context, json);
   if (
     parsed &&
-    group === 'seller' &&
-    command === 'service' &&
+    group === ENTRY_COMMANDS.SELLER &&
+    command === SELLER_COMMANDS.SERVICE &&
     rest.length === 1 &&
     parsed.values.config === undefined &&
     parsed.values.online === undefined
@@ -294,7 +302,7 @@ export async function runCli(
   // doctor reads exactly what node:start reads (GYBLOS_CONFIG or ./config.toml), so it takes no --config.
   if (
     parsed &&
-    group === 'doctor' &&
+    group === CLI_COMMANDS.DOCTOR &&
     command === undefined &&
     parsed.values.config === undefined &&
     !usesServiceFlags(parsed.values)
