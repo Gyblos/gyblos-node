@@ -51,12 +51,6 @@ void test('each free catalog model is a route named after it, with its variant a
   );
   assert.deepEqual(routes, [
     {
-      id: 'qwen3-0.6b',
-      aliases: [],
-      selection: { modelId: 'qwen3-0.6b', variant: null, quantization: null },
-      maxTokens: 512,
-    },
-    {
       id: 'llama-3.3-70b:instruct',
       aliases: [],
       selection: {
@@ -74,6 +68,12 @@ void test('each free catalog model is a route named after it, with its variant a
         variant: 'instruct',
         quantization: 'Q4_K_M',
       },
+      maxTokens: 512,
+    },
+    {
+      id: 'qwen3-0.6b',
+      aliases: [],
+      selection: { modelId: 'qwen3-0.6b', variant: null, quantization: null },
       maxTokens: 512,
     },
   ]);

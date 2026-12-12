@@ -91,11 +91,13 @@ export function catalogModelRoutes(
       .filter((model) => model.free)
       .map((model) => catalogRouteName(model)),
   );
-  return [...selections].flatMap(([id, selection]) =>
-    selection && freeNames.has(id)
-      ? [{ id, aliases: [], selection, maxTokens }]
-      : [],
-  );
+  return [...selections]
+    .flatMap(([id, selection]) =>
+      selection && freeNames.has(id)
+        ? [{ id, aliases: [], selection, maxTokens }]
+        : [],
+    )
+    .sort((first, second) => (first.id < second.id ? -1 : 1));
 }
 
 function withRetained(
