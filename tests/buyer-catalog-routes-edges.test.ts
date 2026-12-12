@@ -4,12 +4,20 @@ import test from 'node:test';
 import {
   catalogModelRoutes,
   createCatalogRoutes,
+  listCatalogRoutes,
   routedSettings,
 } from '@gyblos/buyer/catalog-routes';
-import { CATALOG_ROUTES } from '@gyblos/buyer/constants';
+import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import type { ModelRoute } from '@gyblos/buyer/model-routes';
+import { DEVNET } from '@gyblos/config';
 import type { NetworkCatalog } from '@gyblos/node/catalog-model';
 
 import { announced, catalog } from './support/catalog-routes-fixtures';
+import {
+  DISCOVERY_BASE,
+  DISCOVERY_NOW,
+  jsonResponse,
+} from './support/discovery-fixture';
 
 void test('a chat that expired before its turn starts no catalog read', async () => {
   let reads = 0;
@@ -29,7 +37,7 @@ void test('a chat that expired before its turn starts no catalog read', async ()
   assert.equal(reads, 0);
 });
 
-void test('a catalog read that rejects after its chat expired is handled, not left as an unhandled rejection', async () => {
+void test('a catalog read that fails after its chat expired while the read was pending is handled, not left unhandled', async () => {
   const unhandled: unknown[] = [];
   const record = (reason: unknown) => {
     unhandled.push(reason);
@@ -37,18 +45,59 @@ void test('a catalog read that rejects after its chat expired is handled, not le
   process.on('unhandledRejection', record);
   try {
     const controller = new AbortController();
-    controller.abort();
-    const catalogRoutes = {
-      routes: () => Promise.reject(new Error('read failed')),
-    };
-    await assert.rejects(routedSettings({ catalogRoutes }, controller.signal), {
-      name: 'AbortError',
+    let fail: (reason: Error) => void = () => undefined;
+    const pending = new Promise<readonly ModelRoute[]>((_resolve, reject) => {
+      fail = reject;
     });
+    const waiting = routedSettings(
+      { catalogRoutes: { routes: () => pending } },
+      controller.signal,
+    );
+    controller.abort();
+    await assert.rejects(waiting, { name: 'AbortError' });
+    fail(new Error('read failed'));
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(unhandled, []);
   } finally {
     process.off('unhandledRejection', record);
   }
+});
+
+void test('a catalog that reads fine but lists no free route refuses the chat with a model error', async () => {
+  const catalogRoutes = createCatalogRoutes({
+    read: () => Promise.resolve(catalog([])),
+    now: () => 0,
+    maxTokens: 64,
+  });
+  await assert.rejects(routedSettings({ catalogRoutes }), {
+    code: FREE_BUYER_CODES.MODEL,
+  });
+});
+
+void test('the agent catalog refuses an index that lists no models', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () =>
+    jsonResponse(200, { models: [], generatedAt: DISCOVERY_NOW }),
+  );
+  await assert.rejects(
+    listCatalogRoutes(
+      { network: DEVNET, maxTokens: 64 },
+      { baseUrl: DISCOVERY_BASE },
+    ),
+    { code: FREE_BUYER_CODES.UNAVAILABLE },
+  );
+});
+
+void test('catalog routes come out in name order, whatever order the index lists the models in', () => {
+  const forward = catalogModelRoutes([announced('b'), announced('a')], 64);
+  const backward = catalogModelRoutes([announced('a'), announced('b')], 64);
+  assert.deepEqual(
+    forward.map((route) => route.id),
+    ['a', 'b'],
+  );
+  assert.deepEqual(
+    backward.map((route) => route.id),
+    ['a', 'b'],
+  );
 });
 
 void test('a free route is dropped when a paid listing claims its name for another model', () => {
