@@ -175,11 +175,17 @@ export function undeclaredCommandTableIssues(
       ts.ScriptTarget.Latest,
       true,
     );
-    const declared = boundNames(sourceFile, false).filter(
-      (name) =>
-        name.endsWith('_COMMANDS') &&
-        !known.some((owner) => owner.name === name && owner.file === path),
+    const allowed = topLevelOwnerNames(
+      sourceFile,
+      known.filter((owner) => owner.file === path).map((owner) => owner.name),
     );
+    const declared = boundNames(sourceFile, false).filter((name) => {
+      if (!name.endsWith('_COMMANDS')) return false;
+      const index = allowed.indexOf(name);
+      if (index === -1) return true;
+      allowed.splice(index, 1);
+      return false;
+    });
     const imported = boundNames(sourceFile, true).filter(
       (name) => name.endsWith('_COMMANDS') && !ownerNames.has(name),
     );
@@ -189,6 +195,27 @@ export function undeclaredCommandTableIssues(
     );
   });
   return [...shortReasons, ...issues];
+}
+
+function topLevelOwnerNames(
+  sourceFile: ts.SourceFile,
+  owners: readonly string[],
+): string[] {
+  return sourceFile.statements.flatMap((statement) => {
+    if (
+      !ts.isVariableStatement(statement) ||
+      (statement.declarationList.flags & ts.NodeFlags.Const) === 0 ||
+      !statement.modifiers?.some(
+        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+      )
+    )
+      return [];
+    return statement.declarationList.declarations
+      .map((declaration) => identifierText(declaration.name))
+      .filter(
+        (name): name is string => name !== undefined && owners.includes(name),
+      );
+  });
 }
 
 function boundNames(sourceFile: ts.SourceFile, imports: boolean): string[] {

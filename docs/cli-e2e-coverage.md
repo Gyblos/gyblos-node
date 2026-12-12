@@ -115,10 +115,11 @@ reports a string literal in these cases:
   holds a literal counts too: `const MIGRATE = 'migrate'` compared with an
   argument (`command === MIGRATE`) or used in a `case` of a switch on one is
   reported. A property of a same-file object literal read by name or string key
-  counts the same way (`command === ROUTES.run`, `ROUTES['run']`). A value of a
-  table the file itself owns is not reported when an argument is matched against
-  it in that file (`case ENTRY_COMMANDS.SELLER:` in `entry.ts`), because that is
-  the dispatch the table exists for.
+  counts the same way (`command === ROUTES.run`, `ROUTES['run']`). A reference
+  to a member of a table the file itself owns is not reported when an argument
+  is matched against it in that file (`case ENTRY_COMMANDS.SELLER:` in
+  `entry.ts`), because that is the dispatch the table exists for. A string
+  literal with the same value in that file is still reported.
 - **Unparseable file.** A file that does not parse fails the check.
 
 Each hit carries a holder that names how the literal is used: `comparison`,
@@ -133,9 +134,13 @@ the key of an object-literal property that is destructured at once, such as
 An owner declaration is exempt only when it is a top-level `export const` of its
 own file, listed in `CLI_WORD_OWNERS`: for example `SELLER_COMMANDS` in
 `apps/node/src/constants.ts`. A nested constant with the same name is reported,
-and so is an owner declared with `let`. The exemption covers the owner's values
-when an argument is matched against them in the owner's file. A string key of an
-element access (`table['run']`) is still reported, since a key is a lookup.
+and so is an owner declared with `let`. Only that top-level declaration is
+exempt; a second declaration with the same name in the file is reported. The
+exemption covers references to the owner's members (such as
+`SELLER_COMMANDS.INIT`) when an argument is matched against them in the owner's
+file, and a string literal with the same value is still reported. A string key
+of an element access (`table['run']`) is still reported, since a key is a
+lookup.
 
 Other occurrences are listed in `CLI_LITERAL_SITES`
 ([tooling/cli-literal-sites.ts](../tooling/cli-literal-sites.ts)) with the path,
@@ -334,7 +339,7 @@ syntactic.
   (`function pick(value) { return value === 'promote' }`), a parameter default
   (`function main(args, command = args[0])`), a callback parameter after the
   first (`args.reduce((seen, arg) => ...)` does not track `arg`), a template
-  literal of an argument (`` `${args[0]}` === 'seller' ``), a property of an
+  literal of an argument (`` `${args[0]}` === 'promote' ``), a property of an
   object other than `argv`, a closure over another variable, or a list imported
   from another file.
 - The elements of a `const` argument array can still be written
@@ -379,6 +384,11 @@ syntactic.
 - A specifier that does not start with `.` is not checked. An absolute path or a
   `file:` URL to a table in this repository is accepted as a limit. A package is
   out of scope, because its table is outside `apps/node/src`.
+- A re-export (`export { HIDDEN_COMMANDS } from './table'`) is not read. A
+  string with spaces that holds several command words (`'seller register'`) is
+  compared as one value and is not reported. Compose such a value from the table
+  members (`${ENTRY_COMMANDS.SELLER} ${SELLER_COMMANDS.REGISTER}`), as `cli.ts`
+  does.
 - The table list (`CLI_COMMAND_TABLES`) and its derivation (`cliCommandPaths`)
   are kept by hand. A test gives each table a marker word and fails when a table
   stops contributing paths, but a new table still needs its derivation written.

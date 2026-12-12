@@ -156,7 +156,8 @@ const isBareRegister = ({
   positionals,
   values,
 }: NonNullable<ReturnType<typeof parseCommand>>) =>
-  positionals.join(' ') === 'seller register' &&
+  positionals.join(' ') ===
+    `${ENTRY_COMMANDS.SELLER} ${SELLER_COMMANDS.REGISTER}` &&
   Object.entries(values).every(
     ([key, value]) => key === 'json' || value === undefined,
   );

@@ -51,6 +51,25 @@ void test('a command table the coverage check derives passes', () => {
   assert.deepEqual(undeclaredCommandTableIssues(sources, derived, []), []);
 });
 
+void test('a nested declaration that reuses a derived table name in its owner file is reported', () => {
+  const sources = new Map([
+    [
+      FILE,
+      "export const NOTE_COMMANDS = { ADD: 'note' } as const;\nexport function run() {\n  const NOTE_COMMANDS = { HIDDEN: 'hidden' };\n  return NOTE_COMMANDS;\n}\n",
+    ],
+  ]);
+  const derived = [{ name: 'NOTE_COMMANDS', file: FILE }];
+  assert.equal(undeclaredCommandTableIssues(sources, derived, []).length, 1);
+});
+
+void test('a derived table declared with let in its owner file is reported', () => {
+  const sources = new Map([
+    [FILE, "export let NOTE_COMMANDS = { ADD: 'note' };\n"],
+  ]);
+  const derived = [{ name: 'NOTE_COMMANDS', file: FILE }];
+  assert.equal(undeclaredCommandTableIssues(sources, derived, []).length, 1);
+});
+
 void test('a reviewed exemption passes, and a name that is not a command table passes', () => {
   const sources = new Map([
     [
