@@ -532,6 +532,7 @@
   "tests/lab/buyer-warm-predispatch-measurement.test.ts": 1128653500,
   "tests/lab/channel-crash-boundaries.test.ts": 5103770500,
   "tests/lab/channel-crash-native.test.ts": 13874039500,
+  "tests/lab/cli-e2e-agent-setup.test.ts": 3096073000,
   "tests/lab/cli-e2e-channel-close.test.ts": 70743120875,
   "tests/lab/cli-e2e-lifecycle.test.ts": 12717914250,
   "tests/lab/cli-e2e-paid.test.ts": 22531957250,

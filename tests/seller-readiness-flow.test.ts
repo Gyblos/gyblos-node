@@ -166,6 +166,27 @@ void test('seller expiry, failed check, recovery and busy transitions reach fres
     assert.ok(idle.record.sequence > recovered.record.sequence);
     await client.requestOffer(params);
     assert.equal(generations, 1);
+
+    const cut = new AbortController();
+    engine.generate = (input) =>
+      new Promise((_resolve, reject) => {
+        input.signal?.addEventListener(
+          'abort',
+          () => reject(input.signal?.reason),
+          { once: true },
+        );
+      });
+    const cutting = observation.engine.generate({
+      prompt: 'synthetic',
+      maxTokens: 1,
+      signal: cut.signal,
+    });
+    cut.abort();
+    await assert.rejects(cutting);
+    await records.refresh();
+    await client.getCatalog();
+    await client.requestOffer(params);
+    assert.equal(checks, 2);
     await observation.stop();
     await assert.rejects(client.getCatalog());
   } finally {
