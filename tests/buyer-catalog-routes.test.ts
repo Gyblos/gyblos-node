@@ -4,8 +4,10 @@ import test from 'node:test';
 import {
   catalogModelRoutes,
   createCatalogRoutes,
+  routedSettings,
 } from '@gyblos/buyer/catalog-routes';
 import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import { requestedModel, type ModelRoute } from '@gyblos/buyer/model-routes';
 import {
   BuyerSelectionError,
   parseBuyerSelectionConfig,
@@ -16,6 +18,7 @@ import {
   type AnnouncedModel,
   type NetworkCatalog,
 } from '@gyblos/node/catalog-model';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { selectionFixture } from './support/buyer-selection';
 
@@ -45,6 +48,20 @@ function catalog(models: AnnouncedModel[]): NetworkCatalog {
     models,
     truncated: false,
   };
+}
+
+async function within<T>(work: Promise<T>, ms = 2000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('still running')), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 void test('each free catalog model is a route named after it, with its variant and quantization; paid rows are not routes', () => {
@@ -107,6 +124,29 @@ void test('a catalog name the buyer cannot send as `model` is left out instead o
   );
 });
 
+void test('the same selection announced by several sellers is one route', () => {
+  const routes = catalogModelRoutes([announced('a'), announced('a')], 100);
+  assert.deepEqual(
+    routes.map((route) => route.id),
+    ['a'],
+  );
+});
+
+void test('a name that two different selections produce is left out, so no request reaches an unintended model', () => {
+  const routes = catalogModelRoutes(
+    [
+      announced('llama3', { variant: '8b' }),
+      announced('llama3:8b'),
+      announced('other'),
+    ],
+    100,
+  );
+  assert.deepEqual(
+    routes.map((route) => route.id),
+    ['other'],
+  );
+});
+
 void test('the whole catalog is read at most once per refresh period', async () => {
   let clock = 1_000_000;
   let reads = 0;
@@ -160,7 +200,32 @@ void test('a catalog that cannot be read and has no earlier snapshot is unavaila
   });
 });
 
-void test('after a failed refresh the last snapshot keeps serving, and the next request reads the catalog again', async () => {
+void test('after a catalog that cannot be read, the next request waits a retry period before reading again', async () => {
+  let clock = 0;
+  let reads = 0;
+  const routes = createCatalogRoutes({
+    read: async () => {
+      reads += 1;
+      return emptyCatalog(CATALOG_STATE.ERROR);
+    },
+    now: () => clock,
+    maxTokens: 64,
+  });
+  await assert.rejects(routes.routes(), {
+    code: FREE_BUYER_CODES.UNAVAILABLE,
+  });
+  await assert.rejects(routes.routes(), {
+    code: FREE_BUYER_CODES.UNAVAILABLE,
+  });
+  assert.equal(reads, 1);
+  clock += CATALOG_ROUTES.retryMs;
+  await assert.rejects(routes.routes(), {
+    code: FREE_BUYER_CODES.UNAVAILABLE,
+  });
+  assert.equal(reads, 2);
+});
+
+void test('after a failed refresh the last snapshot keeps serving, and the catalog is read again only after a retry period', async () => {
   let clock = 0;
   let reads = 0;
   let fail = false;
@@ -183,12 +248,117 @@ void test('after a failed refresh the last snapshot keeps serving, and the next 
   );
   assert.equal(reads, 2);
   await routes.routes();
+  assert.equal(reads, 2);
+  clock += CATALOG_ROUTES.retryMs;
+  await routes.routes();
   assert.equal(reads, 3);
 });
 
-void test('catalog routes are opt-in: they need discovery and cannot be combined with a configured model list', async (t) => {
+void test('a catalog read that never finishes is unavailable at its deadline instead of holding the request', async () => {
+  const routes = createCatalogRoutes({
+    read: () => new Promise<NetworkCatalog>(() => {}),
+    now: () => 0,
+    maxTokens: 64,
+    readMs: 20,
+  });
+  await assert.rejects(within(routes.routes()), {
+    code: FREE_BUYER_CODES.UNAVAILABLE,
+  });
+});
+
+void test('a chat that has expired stops waiting for catalog routes, so its slot is released', async () => {
+  const controller = new AbortController();
+  const settings = {
+    catalogRoutes: {
+      routes: () => new Promise<readonly ModelRoute[]>(() => {}),
+    },
+  };
+  const waiting = routedSettings(settings, controller.signal);
+  controller.abort();
+  await assert.rejects(within(waiting), { name: 'AbortError' });
+});
+
+void test('a read that throws before it starts does not wedge the catalog: after a retry period the next read is used', async () => {
+  let clock = 0;
+  let reads = 0;
+  const routes = createCatalogRoutes({
+    read: () => {
+      reads += 1;
+      if (reads === 1) throw new Error('synchronous failure');
+      return Promise.resolve(catalog([announced('a')]));
+    },
+    now: () => clock,
+    maxTokens: 64,
+  });
+  await assert.rejects(routes.routes(), {
+    code: FREE_BUYER_CODES.UNAVAILABLE,
+  });
+  clock += CATALOG_ROUTES.retryMs;
+  assert.deepEqual(
+    (await routes.routes()).map((route) => route.id),
+    ['a'],
+  );
+  assert.equal(reads, 2);
+});
+
+void test('a failed catalog refresh reports one content-free diagnostic record', async () => {
+  const records: DiagnosticRecord[] = [];
+  const canary = 'https://index.canary.example/private-path';
+  const routes = createCatalogRoutes({
+    read: async () => {
+      throw new Error(canary);
+    },
+    now: () => 0,
+    maxTokens: 64,
+    diagnostics: (record) => {
+      records.push(record);
+    },
+  });
+  await assert.rejects(routes.routes(), {
+    code: FREE_BUYER_CODES.UNAVAILABLE,
+  });
+  assert.equal(records.length, 1);
+  assert.equal(records[0]?.code, CATALOG_ROUTES.diagnostics.code);
+  assert.equal(JSON.stringify(records).includes('canary'), false);
+});
+
+void test('a model whose read failed keeps the route it had until a read finds it again', async () => {
+  let clock = 0;
+  let calls = 0;
+  const routes = createCatalogRoutes({
+    read: async (
+      _signal?: AbortSignal,
+      onReadFailure?: (model: string) => void,
+    ) => {
+      calls += 1;
+      if (calls === 1) return catalog([announced('a'), announced('b')]);
+      onReadFailure?.('b');
+      return catalog([announced('a')]);
+    },
+    now: () => clock,
+    maxTokens: 64,
+  });
+  await routes.routes();
+  clock += CATALOG_ROUTES.refreshMs;
+  assert.deepEqual(
+    (await routes.routes()).map((route) => route.id),
+    ['a', 'b'],
+  );
+});
+
+void test('in catalog mode a request that names no model is refused with the served names, not sent to the first one', () => {
+  const routes = catalogModelRoutes([announced('a'), announced('b')], 100);
+  assert.throws(() => requestedModel(routes, { messages: [] }, true, true), {
+    code: FREE_BUYER_CODES.MODEL,
+  });
+  assert.equal(requestedModel(routes, { messages: [] }, true).route.id, 'a');
+});
+
+void test('catalog routes are opt-in: they need discovery, cannot be combined with a configured model list, and need a free buyer', async (t) => {
   const host = await selectionFixture();
   t.after(host.wire.close);
+  const free = await selectionFixture(true);
+  t.after(free.wire.close);
   const models = [
     {
       id: 'qwen3-0.6b',
@@ -197,6 +367,7 @@ void test('catalog routes are opt-in: they need discovery and cannot be combined
       maxTokens: 100,
     },
   ];
+  const discovery = { baseUrl: 'https://index.example' };
   assert.throws(
     () => parseBuyerSelectionConfig({ ...host.config, catalogModels: true }),
     BuyerSelectionError,
@@ -204,17 +375,26 @@ void test('catalog routes are opt-in: they need discovery and cannot be combined
   assert.throws(
     () =>
       parseBuyerSelectionConfig({
-        ...host.config,
+        ...free.config,
         catalogModels: true,
-        discovery: { baseUrl: 'https://index.example' },
+        discovery,
         models,
       }),
     BuyerSelectionError,
   );
+  assert.throws(
+    () =>
+      parseBuyerSelectionConfig({
+        ...host.config,
+        catalogModels: true,
+        discovery,
+      }),
+    BuyerSelectionError,
+  );
   const config = parseBuyerSelectionConfig({
-    ...host.config,
+    ...free.config,
     catalogModels: true,
-    discovery: { baseUrl: 'https://index.example' },
+    discovery,
   });
   assert.equal(config.catalogModels, true);
 });

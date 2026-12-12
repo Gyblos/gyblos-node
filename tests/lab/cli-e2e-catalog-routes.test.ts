@@ -11,6 +11,8 @@ import {
 } from '../support/cli-e2e-host';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
+const CONFIGURED_ONLY_MODEL = 'configured-only';
+
 void test(
   'a buyer with catalog routes lists the free models its index serves and answers any other name with 404',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
@@ -20,6 +22,10 @@ void test(
       const seller = await host.seller(CLI_E2E_OFFERS.FREE);
       const buyer = await host.buyer([seller], (config) => {
         config.catalogModels = true;
+        config.request.selection = {
+          ...config.request.selection,
+          modelId: CONFIGURED_ONLY_MODEL,
+        };
       });
       await buyer.start();
       const auth = `${PAID_BUYER.authScheme} ${await buyer.token()}`;
@@ -65,6 +71,35 @@ void test(
       assert.equal(served.status, 200);
       assert.equal(seller.generations(), before + 1);
       assert.equal((await buyer.current().stop()).code, 0);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'buyer agent setup lists the catalog models, not the configured selection, when catalog routes are on',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(CLI_E2E_OFFERS.FREE);
+      const buyer = await host.buyer([seller], (config) => {
+        config.catalogModels = true;
+        config.request.selection = {
+          ...config.request.selection,
+          modelId: CONFIGURED_ONLY_MODEL,
+        };
+      });
+      const printed = await buyer.run(['buyer', 'agent', 'codex', '--json']);
+      assert.equal(printed.code, 0, printed.stderr);
+      const answer = JSON.parse(printed.stdout) as {
+        data: { models: { id: string }[] };
+      };
+      assert.deepEqual(
+        answer.data.models.map((model) => model.id),
+        [CLI_E2E_MODEL],
+      );
     } finally {
       await host.close();
     }
