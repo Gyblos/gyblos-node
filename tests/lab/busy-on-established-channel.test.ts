@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
+import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineInput, EngineResult } from '@gyblos/protocol/engine';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { buyerChannel } from '../support/buyer-channel';
-import { HTTP_MULTI } from '../support/http-multiseller-constants';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import { PAID_ACCEPTANCE } from '../support/paid-acceptance-constants';
 import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
@@ -76,7 +75,7 @@ void test(
     await holder;
     assert.equal(
       code,
-      'NO_ACCEPTABLE_CONTROL_OFFER',
+      BUYER_SELECTION_CODES.NO_OFFER,
       `code was ${code}: ${loserText}`,
     );
     assert.equal(loser.status, 503, loserText);
