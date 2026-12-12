@@ -175,7 +175,8 @@ void test('seller init --json never asks a terminal question', () =>
     });
     assert.equal(result.code, 0, result.stdout);
     assert.deepEqual(result.questions, []);
-    assert.equal(payload(result.stdout).offer.engine, 'ollama');
+    const offer = payload(result.stdout).offer as Record<string, unknown>;
+    assert.equal(offer.engine, 'ollama');
   }));
 
 void test('seller name --json refuses a reserved name as a usage failure', () =>
