@@ -109,3 +109,65 @@ void test('a class named as a command table the coverage check does not derive i
   ]);
   assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
 });
+
+void test('an import alias named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "import { HIDDEN_TABLE as NOTE_COMMANDS } from './hidden';\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a namespace import named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "import * as NOTE_COMMANDS from './hidden';\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('an import-equals named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "import NOTE_COMMANDS = require('./hidden');\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a class expression named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "export const T = class NOTE_COMMANDS { static ADD = 'note'; };\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a function expression named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, 'export const f = function NOTE_COMMANDS() {};\n'],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a parameter named as a command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "export function f(NOTE_COMMANDS = { ADD: 'note' }) {}\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('an import of a command table that an owner declares is not reported', () => {
+  const sources = new Map([
+    [FILE, "import { RPC_COMMANDS } from './constants';\n"],
+  ]);
+  const derived = [
+    { name: 'RPC_COMMANDS', file: 'apps/node/src/constants.ts' },
+  ];
+  assert.equal(undeclaredCommandTableIssues(sources, derived, []).length, 0);
+});
+
+void test('an import of a command table from a package outside apps/node is not reported, because it is out of scope', () => {
+  const sources = new Map([
+    [
+      FILE,
+      "import { CHAT_TABLE as CHAT_COMMANDS } from '@gyblos/buyer/constants';\n",
+    ],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 0);
+});

@@ -290,10 +290,11 @@ wallets. They need no funded wallet, devnet or deployment.
 ## Limits
 
 - The check reads words, not behavior. A dead call still counts: a call under
-  `if (false)` or behind `false && ...`, a helper that is never invoked, a
-  method of a class that is never instantiated, or code after a `return`. A call
-  that only parses argv, such as `parseCommand(['seller', 'start'])`, counts as
-  running the command. The lab run is the proof that a case runs.
+  `if (false)` or behind `false && ...`, a helper in a support file that is
+  never invoked, a method of a support-file class that is never instantiated, or
+  code after a `return`. A call that only parses argv, such as
+  `parseCommand(['seller', 'start'])`, counts as running the command. The lab
+  run is the proof that a case runs.
 - A reviewed site is keyed by path, value, holder and count, not by line. A
   change to a reviewed occurrence that keeps its holder and count can pass the
   check, for example replacing `if ('code' in discovery)` with a line that
@@ -350,12 +351,16 @@ wallets. They need no funded wallet, devnet or deployment.
   argument looked up in a map built elsewhere.
 - A command table with a name that does not end in `_COMMANDS` is not seen, and
   neither is one outside `apps/node/src`, such as `CHAT_COMMANDS` in
-  `packages/buyer`. A `*_COMMANDS` name is checked on every variable, enum,
-  namespace and class declaration in `apps/node/src`, including destructured and
-  function-local variables, and a name made at runtime is not seen. The check
-  goes on the name alone.
-- A `*_COMMANDS` name declared as an enum member, a class static property, a
-  parameter default or an object key is not seen.
+  `packages/buyer`. A `*_COMMANDS` name is checked on every variable, parameter,
+  enum, namespace, class and function expression, and on every import binding,
+  in `apps/node/src`, including destructured and function-local variables, and a
+  name made at runtime is not seen. The check goes on the name alone.
+- A command table with no `*_COMMANDS` name is not seen: an object literal in a
+  parameter's default value, an object key, an enum member or a class static
+  property. A name is checked wherever it is bound in `apps/node/src`, including
+  parameters, class and function expressions, and import bindings from a
+  relative module. An import from a package is not checked, because a table
+  outside `apps/node/src` is out of scope.
 - The table list (`CLI_COMMAND_TABLES`) and its derivation (`cliCommandPaths`)
   are kept by hand. A test gives each table a marker word and fails when a table
   stops contributing paths, but a new table still needs its derivation written.

@@ -167,6 +167,7 @@ export function undeclaredCommandTableIssues(
       (owner) =>
         `${owner.name} in ${owner.file} is an exemption without a reason of at least ${MIN_REASON_CHARACTERS} characters that says why it is not a dispatch table`,
     );
+  const ownerNames = new Set(known.map((owner) => owner.name));
   const issues = [...sources].flatMap(([path, content]) => {
     const sourceFile = ts.createSourceFile(
       path,
@@ -174,34 +175,88 @@ export function undeclaredCommandTableIssues(
       ts.ScriptTarget.Latest,
       true,
     );
-    return declaredNames(sourceFile).flatMap((name) =>
-      name.endsWith('_COMMANDS') &&
-      !known.some((owner) => owner.name === name && owner.file === path)
-        ? [
-            `${name} in ${path} is a command table that the CLI coverage check does not derive; list it in CLI_COMMAND_TABLES, or give it a reviewed exemption with a reason`,
-          ]
-        : [],
+    const declared = boundNames(sourceFile, false).filter(
+      (name) =>
+        name.endsWith('_COMMANDS') &&
+        !known.some((owner) => owner.name === name && owner.file === path),
+    );
+    const imported = boundNames(sourceFile, true).filter(
+      (name) => name.endsWith('_COMMANDS') && !ownerNames.has(name),
+    );
+    return [...declared, ...imported].map(
+      (name) =>
+        `${name} in ${path} is a command table that the CLI coverage check does not derive; list it in CLI_COMMAND_TABLES, or give it a reviewed exemption with a reason`,
     );
   });
   return [...shortReasons, ...issues];
 }
 
-function declaredNames(sourceFile: ts.SourceFile): string[] {
+function boundNames(sourceFile: ts.SourceFile, imports: boolean): string[] {
   const names: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node)) names.push(...bindingNames(node.name));
-    if (
-      (ts.isEnumDeclaration(node) ||
-        ts.isModuleDeclaration(node) ||
-        ts.isClassDeclaration(node)) &&
-      node.name !== undefined &&
-      ts.isIdentifier(node.name)
-    )
-      names.push(node.name.text);
+    if (imports) {
+      const imported = importedName(node);
+      if (imported !== undefined) names.push(imported);
+    } else {
+      if (ts.isVariableDeclaration(node) || ts.isParameter(node))
+        names.push(...bindingNames(node.name));
+      const named = namedDeclaration(node);
+      if (named !== undefined) names.push(named);
+    }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
   return names;
+}
+
+function namedDeclaration(node: ts.Node): string | undefined {
+  if (!(
+    ts.isEnumDeclaration(node) ||
+    ts.isModuleDeclaration(node) ||
+    ts.isClassDeclaration(node) ||
+    ts.isClassExpression(node) ||
+    ts.isFunctionExpression(node)
+  ))
+    return undefined;
+  return identifierText(node.name);
+}
+
+function importedName(node: ts.Node): string | undefined {
+  if (!(
+    ts.isImportSpecifier(node) ||
+    ts.isImportClause(node) ||
+    ts.isNamespaceImport(node) ||
+    ts.isImportEqualsDeclaration(node)
+  ))
+    return undefined;
+  const source = importSource(node);
+  return source === undefined || source.startsWith('.')
+    ? identifierText(node.name)
+    : undefined;
+}
+
+function importSource(node: ts.Node): string | undefined {
+  let declaration: ts.Node | undefined = node;
+  while (
+    declaration !== undefined &&
+    !ts.isImportDeclaration(declaration) &&
+    !ts.isImportEqualsDeclaration(declaration)
+  )
+    declaration = declaration.parent;
+  if (declaration === undefined) return undefined;
+  if (ts.isImportDeclaration(declaration))
+    return ts.isStringLiteral(declaration.moduleSpecifier)
+      ? declaration.moduleSpecifier.text
+      : undefined;
+  const reference = declaration.moduleReference;
+  return ts.isExternalModuleReference(reference) &&
+    ts.isStringLiteral(reference.expression)
+    ? reference.expression.text
+    : undefined;
+}
+
+function identifierText(name: ts.Node | undefined): string | undefined {
+  return name !== undefined && ts.isIdentifier(name) ? name.text : undefined;
 }
 
 export async function cliSourceFiles(
