@@ -95,8 +95,8 @@ reports a string literal in these cases:
   `new`, or an inline set or array used directly for a lookup. It is also
   reported when it is listed inline and iterated with `for...of`, or used as the
   receiver of a method that is not a lookup, and when it is any word of an
-  argument array passed to a call, such as
-  `run('gyblos', ['--quiet', 'seller'])`.
+  argument array passed to a call, or spread into its arguments, such as
+  `run('gyblos', ['--quiet', 'seller'])` and `run(...['seller'])`.
 - **Matched against an argument.** Any string literal, word or not, that is
   compared with, looked up in or matched against a command-line argument. An
   argument is a value rooted at `args`, `argv`, `rest` or `positionals`, or at a
@@ -135,9 +135,9 @@ the key of an object-literal property that is destructured at once, such as
 An owner declaration is exempt only when it is a top-level `export const` of its
 own file, listed in `CLI_WORD_OWNERS`: for example `SELLER_COMMANDS` in
 `apps/node/src/constants.ts`. A nested constant with the same name is reported,
-and so is an owner declared with `let`. Only that top-level declaration is
-exempt; a second declaration with the same name in the file is reported. The
-exemption covers references to the owner's members (such as
+and so is an owner declared with `let`. Only a name declared once at the top
+level is exempt; a name declared more than once in the file is reported at every
+declaration. The exemption covers references to the owner's members (such as
 `SELLER_COMMANDS.INIT`) when an argument is matched against them in the owner's
 file, and a string literal with the same value is still reported. A string key
 of an element access (`table['run']`) is still reported, since a key is a
@@ -350,15 +350,20 @@ syntactic.
   (`ROUTES.run`, `ROUTES['run']`). A destructured property
   (`const { run } = ROUTES`), an array index (`ROUTES[0]`), a computed key, a
   `Map` built from literals and looked up with an argument
-  (`new Map([['seller', 1]]).get(cmd)`), and an object from another file are not
-  followed. Compound assignments (`||=`, `??=`) and TypeScript enum members are
-  not followed either. Dispatch of a new command must go through a command
-  table. The derivations listed in the literal rule are the whole set: a value
-  reached through `find`, `String(...)`, `Object.values(...)` or a `Map` built
-  from argv is not followed.
+  (`new Map([['seller', 1]]).get(cmd)`), and an object from another file,
+  including an `export default` object, are not followed. Compound assignments
+  (`||=`, `??=`) and TypeScript enum members are not followed either. Dispatch
+  of a new command must go through a command table. The derivations listed in
+  the literal rule are the whole set: a value reached through `find`,
+  `String(...)`, `Object.values(...)` or a `Map` built from argv is not
+  followed.
 - A word held in a class field (`words = ['seller']`) or returned from a
   function (`return ['seller']`), and a list read through `this`
   (`this.known.includes(args[0])`), are not followed.
+- A list copied from another list in the same file (`const K = [...A]`,
+  `Array.from(A)`, or a spread of an identifier) is not followed. A command word
+  held in `A` is still reported where it is held; only an argument value that is
+  not a command word, matched through the copy, is not reported.
 - Dispatch by identifier keys (`{ status: handler }[name]`), by a computed or
   concatenated string, or by a template with substitutions is not followed. A
   word returned from a function is not followed either, and neither is an
@@ -366,10 +371,10 @@ syntactic.
 - A command table with a name that does not end in `_COMMANDS` is not seen, and
   neither is one outside `apps/node/src`, such as `CHAT_COMMANDS` in
   `packages/buyer`. A `*_COMMANDS` name is checked on every variable, parameter,
-  enum, namespace, class, function declaration and function expression, and on
-  every import binding from a relative module, in `apps/node/src`, including
-  destructured and function-local variables. A name made at runtime is not seen.
-  The check goes on the name alone.
+  enum, namespace, class, class property, function declaration and function
+  expression, and on every import binding from a relative module, in
+  `apps/node/src`, including destructured and function-local variables. A name
+  made at runtime is not seen. The check goes on the name alone.
 - A command table with no `*_COMMANDS` name is not seen: an object literal in a
   parameter's default value, an object key, an enum member or a class static
   property. A name is checked wherever it is bound in `apps/node/src`, including

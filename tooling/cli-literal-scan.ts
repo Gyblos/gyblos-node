@@ -199,13 +199,16 @@ function reportWords(
   }
 }
 
-function argvArrayUse(
-  state: ScanState,
-  array: ts.ArrayLiteralExpression,
-): void {
+function argvArrayUse(state: ScanState, argument: ts.Expression): void {
+  const elements = ts.isSpreadElement(argument)
+    ? arrayElements(argument.expression)
+    : ts.isArrayLiteralExpression(argument)
+      ? arrayElements(argument)
+      : undefined;
+  if (elements === undefined) return;
   reportWords(
     state,
-    array.elements,
+    elements,
     USE.ARGUMENT,
     (word) =>
       `'${word}' is a command or argument word in a command-line argument array; build it from the table that owns the word, or add a reviewed site`,
@@ -257,8 +260,7 @@ function callUses(state: ScanState, call: ts.CallExpression): void {
   const callee = call.expression;
   if (ts.isPropertyAccessExpression(callee))
     methodUses(state, callee, first, second);
-  for (const argument of call.arguments)
-    if (ts.isArrayLiteralExpression(argument)) argvArrayUse(state, argument);
+  for (const argument of call.arguments) argvArrayUse(state, argument);
 }
 
 function comparisonUses(state: ScanState, node: ts.BinaryExpression): void {

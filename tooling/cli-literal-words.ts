@@ -175,17 +175,19 @@ export function undeclaredCommandTableIssues(
       ts.ScriptTarget.Latest,
       true,
     );
-    const allowed = topLevelOwnerNames(
+    const topLevel = topLevelOwnerNames(
       sourceFile,
       known.filter((owner) => owner.file === path).map((owner) => owner.name),
     );
-    const declared = boundNames(sourceFile, false).filter((name) => {
-      if (!name.endsWith('_COMMANDS')) return false;
-      const index = allowed.indexOf(name);
-      if (index === -1) return true;
-      allowed.splice(index, 1);
-      return false;
-    });
+    const exempt = topLevel.filter(
+      (name) => topLevel.indexOf(name) === topLevel.lastIndexOf(name),
+    );
+    const declared = withoutOneEach(
+      boundNames(sourceFile, false).filter((name) =>
+        name.endsWith('_COMMANDS'),
+      ),
+      exempt,
+    );
     const imported = boundNames(sourceFile, true).filter(
       (name) => name.endsWith('_COMMANDS') && !ownerNames.has(name),
     );
@@ -195,6 +197,18 @@ export function undeclaredCommandTableIssues(
     );
   });
   return [...shortReasons, ...issues];
+}
+
+function withoutOneEach(
+  names: readonly string[],
+  removed: readonly string[],
+): string[] {
+  const left = [...names];
+  for (const name of removed) {
+    const index = left.indexOf(name);
+    if (index !== -1) left.splice(index, 1);
+  }
+  return left;
 }
 
 function topLevelOwnerNames(

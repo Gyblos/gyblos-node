@@ -147,6 +147,14 @@ void test('a list built with Array.from over a set and matched against an argume
   );
 });
 
+void test('a command word spread into an argument array passed to a call is reported', () => {
+  assert.equal(issuesFor("run('gyblos', [...['seller']]);\n").length, 1);
+});
+
+void test('a command word spread straight into the arguments of a call is reported', () => {
+  assert.equal(issuesFor("run(...['seller']);\n").length, 1);
+});
+
 void test('a command word listed inline through a spread and iterated with for...of is reported', () => {
   assert.equal(
     issuesFor("for (const word of [...['seller']]) run(word);\n").length,
