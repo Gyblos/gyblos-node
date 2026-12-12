@@ -10,10 +10,10 @@ overrides:
   drizzle-orm>@opentelemetry/api: 1.10.0
   miniflare>ws: 8.23.0
   viem>ws: 8.23.0
-  minimatch@>=11.0.0 <11.0.10: 11.0.13
+  minimatch@>=11.0.0 <11.0.10: 11.0.12
   terser@<5.51.3: 5.51.4
   '@electron/asar>glob': 14.0.9
-  '@electron/asar>minimatch': 11.0.13
+  '@electron/asar>minimatch': 11.0.12
   '@esbuild-kit/core-utils>esbuild': 0.25.12
 
 packageExtensionsChecksum: sha256-kBsaE0bhIzDIv7kpUrZzYSdGDXBQFYhTtLsGQJ2TKJo=
@@ -5696,8 +5696,8 @@ packages:
       kerberos:
         optional: true
 
-  minimatch@11.0.13:
-    resolution: {integrity: sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==}
+  minimatch@11.0.12:
+    resolution: {integrity: sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==}
     engines: {node: 20 || >=22}
 
   minimist@1.2.8:
@@ -7609,7 +7609,7 @@ snapshots:
   '@electron/asar@4.3.1':
     dependencies:
       glob: 14.0.9
-      minimatch: 11.0.13
+      minimatch: 11.0.12
 
   '@electron/fuses@2.1.3': {}
 
@@ -7862,7 +7862,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3
-      minimatch: 11.0.13
+      minimatch: 11.0.12
     transitivePeerDependencies:
       - supports-color
 
@@ -10216,7 +10216,7 @@ snapshots:
       '@typescript-eslint/types': 8.74.0
       '@typescript-eslint/visitor-keys': 8.74.0
       debug: 4.4.3
-      minimatch: 11.0.13
+      minimatch: 11.0.12
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -10945,7 +10945,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.13
+      minimatch: 11.0.12
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -11347,13 +11347,13 @@ snapshots:
 
   glob@14.0.7:
     dependencies:
-      minimatch: 11.0.13
+      minimatch: 11.0.12
       minipass: 7.1.3
       path-scurry: 3.0.3
 
   glob@14.0.9:
     dependencies:
-      minimatch: 11.0.13
+      minimatch: 11.0.12
       minipass: 7.1.3
       path-scurry: 3.0.3
 
@@ -12210,7 +12210,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  minimatch@11.0.13:
+  minimatch@11.0.12:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.1.0
