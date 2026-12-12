@@ -144,13 +144,18 @@ versions come from manifests and the lockfile.
 ## D1 migrations
 
 The Cloudflare Workers with D1 (`apps/discovery-index`,
-`apps/metrics-collector`) declare their tables once in Drizzle
-(`src/schema*.ts`). Migrations are generated with drizzle-kit from that schema:
-`pnpm index:db:generate --name <change>` or
-`pnpm collector:db:generate --name <change>`. Never write migration SQL by hand,
+`apps/metrics-collector`, `apps/free-credits`) declare their tables once in
+Drizzle (`src/schema*.ts`). Migrations are generated with drizzle-kit from that
+schema: `pnpm index:db:generate --name <change>`,
+`pnpm collector:db:generate --name <change>` or
+`pnpm credits:db:generate --name <change>`. Never write migration SQL by hand,
 never edit or rename a migration that has been applied, and apply migrations to
 the remote databases only with founder approval. The hand-written `0001`–`0007`
-files of each app predate drizzle-kit and stay byte-for-byte unchanged.
+files of `apps/discovery-index` and `apps/metrics-collector` predate drizzle-kit
+and stay byte-for-byte unchanged. `apps/free-credits` sets `breakpoints: false`
+in its drizzle config: its generated SQL has no statement-breakpoint markers,
+because the comment policy rejects their comment-like lines, so each migration
+is one file of statements.
 
 Commit the generated `.sql` file together with `migrations/meta/` (journal,
 snapshot and `_sha256.json`). The generate scripts record each new file's
@@ -163,11 +168,11 @@ since a bound parameter would be written to the migration as `?`.
 
 The single exception to generated SQL is a data-only change (an `UPDATE`,
 `DELETE` or backfill that drizzle-kit cannot derive): create it with
-`pnpm index:db:generate --custom --name <change>` (or the collector script), so
-drizzle-kit numbers and journals it, write only data statements in its body,
-then run `pnpm db:hashes` to record it. It is reviewed like code, and a test
-rejects schema statements (`CREATE`, `ALTER`, `DROP`) in it. Schema changes are
-always generated.
+`pnpm index:db:generate --custom --name <change>` (or the collector or credits
+script), so drizzle-kit numbers and journals it, write only data statements in
+its body, then run `pnpm db:hashes` to record it. It is reviewed like code, and
+a test rejects schema statements (`CREATE`, `ALTER`, `DROP`) in it. Schema
+changes are always generated.
 
 - Tables created by generated migrations are ordinary rowid tables; Drizzle
   cannot declare the `WITHOUT ROWID` layout of the hand-written baseline tables.

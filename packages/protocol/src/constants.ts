@@ -227,6 +227,32 @@ export const PROMO_CODE_CODES = {
 export type PromoCodeCode =
   (typeof PROMO_CODE_CODES)[keyof typeof PROMO_CODE_CODES];
 
+export const FREE_CREDIT = {
+  version: 1,
+  prefix: 'gyblos-credit-v1',
+  claimPrefix: 'gyblos-claim-v1',
+  maxTokenCharacters: 4096,
+  idBytes: 16,
+  signatureBytes: 64,
+  maxBudgetTokens: 1_000_000_000_000,
+  maxUseTokens: 1_000_000,
+  maxDeviceCodeCharacters: 256,
+  messages: {
+    grant: 'gyblos/free-credit-grant/v1\n',
+    claim: 'gyblos/free-credit-claim/v1\n',
+    use: 'gyblos/free-credit-use/v1\n',
+    reserve: 'gyblos/free-credit-reserve/v1\n',
+    report: 'gyblos/free-credit-report/v1\n',
+  },
+} as const;
+export const FREE_CREDIT_CODES = {
+  INVALID: 'INVALID_FREE_CREDIT',
+  SIGNATURE: 'INVALID_FREE_CREDIT_SIGNATURE',
+} as const;
+export type FreeCreditCode =
+  (typeof FREE_CREDIT_CODES)[keyof typeof FREE_CREDIT_CODES];
+export type FreeCreditMessage = keyof typeof FREE_CREDIT.messages;
+
 export const CONTROL_METERING_MODES = {
   RECOUNTED: 'recounted',
   DECLARED: 'declared',
