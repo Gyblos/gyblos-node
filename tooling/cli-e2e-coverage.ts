@@ -57,24 +57,28 @@ interface SubcommandGroup {
   readonly bare: boolean;
 }
 
-const DERIVED_TABLES: ReadonlySet<string> = new Set([
-  'entry',
-  'cli',
-  'config',
-  'buyer',
-  'buyerChannels',
-  'seller',
-  'service',
-  'promo',
-  'verify',
-  'rpc',
-]);
+const DERIVED_TABLES: Readonly<Record<keyof CliCommandTables, true>> = {
+  entry: true,
+  cli: true,
+  config: true,
+  buyer: true,
+  buyerChannels: true,
+  seller: true,
+  service: true,
+  promo: true,
+  verify: true,
+  rpc: true,
+};
+
+function isDerived(key: string): key is keyof CliCommandTables {
+  return Object.hasOwn(DERIVED_TABLES, key);
+}
 
 export function cliCommandPaths(
   tables: CliCommandTables = CLI_COMMAND_TABLES,
 ): string[] {
   for (const key of Object.keys(tables))
-    if (!DERIVED_TABLES.has(key))
+    if (!isDerived(key))
       throw new Error(
         `${key} is listed in the command tables but cliCommandPaths does not derive it; add it to the derivation before it can be checked`,
       );
@@ -135,7 +139,7 @@ export function cliCommandPaths(
   ];
 }
 
-function importedByLabTest(
+function calledByLabCase(
   support: string,
   files: ReadonlyMap<string, string>,
 ): boolean {
@@ -174,9 +178,9 @@ function testIssues(
       ];
     const content = files.get(path);
     if (content === undefined) return [`${command}: ${path} does not exist`];
-    if (SUPPORT_FILE.test(path) && !importedByLabTest(path, files))
+    if (SUPPORT_FILE.test(path) && !calledByLabCase(path, files))
       return [
-        `${command}: ${path} is not imported by any CLI E2E lab test, so it runs nothing`,
+        `${command}: ${path} is not called from a CLI E2E lab test that runs, so it runs nothing`,
       ];
     if (runsCommand(path, content, words, extensions)) return [];
     return [
@@ -191,13 +195,18 @@ function coveredByLabIssues(
   extensions: ReadonlySet<string>,
 ): string[] {
   const words = command.split(' ');
-  return [...files].flatMap(([path, content]) =>
-    LAB_TEST_FILE.test(path) && runsCommand(path, content, words, extensions)
+  return [...files].flatMap(([path, content]) => {
+    const runs = LAB_TEST_FILE.test(path)
+      ? runsCommand(path, content, words, extensions)
+      : SUPPORT_FILE.test(path) &&
+        calledByLabCase(path, files) &&
+        runsCommand(path, content, words, extensions);
+    return runs
       ? [
           `${command}: ${path} runs it without a skip, so it is covered; move it to tests and remove its exception`,
         ]
-      : [],
-  );
+      : [];
+  });
 }
 
 function exceptionIssues(
@@ -251,7 +260,7 @@ export function cliE2eCoverageIssues(
       );
     else
       issues.push(
-        `${command}: no CLI E2E test and no reviewed exception; add a tests/lab/cli-e2e-*.test.ts case that runs it, or list it with a reason in tooling/cli-e2e-coverage-manifest.ts`,
+        `${command}: no CLI E2E test and no reviewed exception; add a tests/lab/cli-e2e-*.test.ts case that runs it and list that file under tests for the command in tooling/cli-e2e-coverage-manifest.ts, or list the command as an exception with a reason there`,
       );
   }
   const stale = new Set([...tests.keys(), ...exceptions.keys()]);

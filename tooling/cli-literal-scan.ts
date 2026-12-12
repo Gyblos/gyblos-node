@@ -99,13 +99,21 @@ function wordUse(
     );
 }
 
+function stringsOf(state: ScanState, operand: ts.Expression): StringNode[] {
+  const value = unwrapOperand(operand);
+  if (isStringNode(value)) return [value];
+  if (!ts.isIdentifier(value)) return [];
+  return (state.initializers.get(value.text) ?? [])
+    .map((initializer) => unwrapOperand(initializer))
+    .filter(isStringNode);
+}
+
 function argvUse(
   state: ScanState,
   operand: ts.Expression,
   kind: UseKind,
 ): void {
-  const literal = unwrapOperand(operand);
-  if (isStringNode(literal))
+  for (const literal of stringsOf(state, operand))
     report(
       state,
       literal,

@@ -90,3 +90,32 @@ void test('a word nested in an array inside an argument table is reported', () =
   );
   assert.equal(issues.length, 1);
 });
+
+void test('a command word written with Reflect.set, Reflect.has or Reflect.deleteProperty is reported', () => {
+  assert.equal(issuesFor("Reflect.set(routes, 'close', run);\n").length, 1);
+  assert.equal(issuesFor("Reflect.has(routes, 'close');\n").length, 1);
+  assert.equal(
+    issuesFor("Reflect.deleteProperty(routes, 'close');\n").length,
+    1,
+  );
+});
+
+void test('a command word added to or deleted from a set is reported', () => {
+  assert.equal(issuesFor("routes.add('close');\n").length, 1);
+  assert.equal(issuesFor("routes.delete('close');\n").length, 1);
+});
+
+void test('a non-word string that is the receiver of endsWith against an argument is reported', () => {
+  const source =
+    "const [command] = process.argv.slice(2);\nif ('gyblos seller'.endsWith(command)) run();\n";
+  assert.equal(issuesFor(source).length, 1);
+});
+
+void test('a literal compared with the positionals root is reported even when it is not a command word', () => {
+  assert.equal(
+    issuesFor(
+      "const first = positionals[0];\nif (first === 'migrate') run();\n",
+    ).length,
+    1,
+  );
+});

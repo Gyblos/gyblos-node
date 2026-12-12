@@ -61,7 +61,7 @@ void test('a support helper that is only referenced, not called, is not coverage
 
 void test('a support helper that is called is coverage', () => {
   const content =
-    "import { runInit } from '../support/cli-e2e-init';\nvoid test('seller init', () => runInit());\n";
+    "import test from 'node:test';\nimport { runInit } from '../support/cli-e2e-init';\nvoid test('seller init', () => runInit());\n";
   assert.equal(usesHelper(PATH, content, 'cli-e2e-init'), true);
 });
 

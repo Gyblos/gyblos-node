@@ -10,11 +10,11 @@ import {
   type CliCommandTables,
   type CliE2eCoverage,
 } from './cli-e2e-coverage';
-import { CLI_LITERAL_SITES } from './cli-literal-sites';
-import type {
-  CliArgumentTable,
-  CliLiteralSite,
-  CliTableOwner,
+import {
+  nestedValues,
+  type CliArgumentTable,
+  type CliCommandTableExemption,
+  type CliTableOwner,
 } from './cli-literal-words';
 
 const { OUT_OF_HARNESS, PENDING } = CLI_E2E_EXCEPTION_KINDS;
@@ -66,9 +66,24 @@ export const CLI_WORD_OWNERS: readonly CliTableOwner[] = [
   { name: 'SELLER_UPDATE', file: 'apps/node/src/constants.ts' },
 ];
 
-export function cliWords(): Set<string> {
-  const values = CLI_ARGUMENT_TABLES.flatMap((table) =>
-    Object.values(table.values).filter(
+export const CLI_COMMAND_OWNERS: readonly CliTableOwner[] =
+  Object.values(CLI_TABLE_OWNERS);
+
+export const CLI_COMMAND_TABLE_EXEMPTIONS: readonly CliCommandTableExemption[] =
+  [
+    {
+      name: 'UPDATE_COMMANDS',
+      file: 'apps/node/src/cli-update.ts',
+      reason:
+        'Maps each role to the update sentence the seller and buyer print; it is display text, not a table the CLI dispatches on.',
+    },
+  ];
+
+export function cliWords(
+  tables: readonly CliArgumentTable[] = CLI_ARGUMENT_TABLES,
+): Set<string> {
+  const values = tables.flatMap((table) =>
+    nestedValues(table.values).filter(
       (value): value is string => typeof value === 'string',
     ),
   );

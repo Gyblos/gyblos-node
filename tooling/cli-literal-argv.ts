@@ -20,7 +20,7 @@ const DERIVED_ARGV_METHODS: ReadonlySet<string> = new Set([
   'map',
 ]);
 
-export function bindingNames(name: ts.BindingName): string[] {
+function bindingNames(name: ts.BindingName): string[] {
   if (ts.isIdentifier(name)) return [name.text];
   const names: string[] = [];
   const elements: readonly ts.ArrayBindingElement[] = name.elements;

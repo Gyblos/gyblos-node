@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { cliWords } from './cli-e2e-coverage-manifest';
+import {
+  undeclaredCommandTableIssues,
+  type CliArgumentTable,
+} from './cli-literal-words';
+
+const FILE = 'apps/node/src/example.ts';
+
+void test('an exported command table the coverage check does not derive is reported', () => {
+  const sources = new Map([
+    [FILE, "export const NOTE_COMMANDS = { ADD: 'note' } as const;\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a command table held in a constant that is not exported is reported too', () => {
+  const sources = new Map([
+    [FILE, "const NOTE_COMMANDS = { ADD: 'note' } as const;\n"],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+});
+
+void test('a command table the coverage check derives passes', () => {
+  const sources = new Map([
+    [FILE, "export const NOTE_COMMANDS = { ADD: 'note' } as const;\n"],
+  ]);
+  const derived = [{ name: 'NOTE_COMMANDS', file: FILE }];
+  assert.deepEqual(undeclaredCommandTableIssues(sources, derived, []), []);
+});
+
+void test('a reviewed exemption passes, and a name that is not a command table passes', () => {
+  const sources = new Map([
+    [
+      FILE,
+      "export const UPDATE_COMMANDS = { seller: 'gyblos seller update' };\nexport const NOTE_WORDS = { ADD: 'note' };\n",
+    ],
+  ]);
+  const exempt = [
+    {
+      name: 'UPDATE_COMMANDS',
+      file: FILE,
+      reason: 'Display strings for the update prompt, not a dispatch table.',
+    },
+  ];
+  assert.deepEqual(undeclaredCommandTableIssues(sources, [], exempt), []);
+});
+
+void test('a nested value of an argument table counts as a word of the CLI', () => {
+  const table: CliArgumentTable = {
+    name: 'NESTED',
+    file: FILE,
+    values: { group: { inner: 'zz-nested-word' } },
+    reason: 'A nested argument table for the word test, not a command.',
+  };
+  assert.equal(cliWords([table]).has('zz-nested-word'), true);
+});

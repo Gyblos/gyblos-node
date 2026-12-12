@@ -15,10 +15,16 @@ check cannot see.
 A new command, or a new subcommand, lands with one of two things:
 
 - a case in a `tests/lab/cli-e2e-*.test.ts` file that runs the command through
-  the CLI harness (`tests/support/cli-e2e-*.ts`), or
-- an explicit exception in
-  [tooling/cli-e2e-coverage-manifest.ts](../tooling/cli-e2e-coverage-manifest.ts)
-  with a kind and a reason that says why no end-to-end test runs it.
+  the CLI harness (`tests/support/cli-e2e-*.ts`), inside a `test` that runs (see
+  [What the check verifies](#what-the-check-verifies)), and the file listed
+  under `tests` for the command in
+  [tooling/cli-e2e-coverage-manifest.ts](../tooling/cli-e2e-coverage-manifest.ts),
+  or
+- an explicit exception in the same manifest with a kind and a reason that says
+  why no end-to-end test runs it.
+
+A case file is not enough on its own: the manifest must name it, so the check
+can tell which file is meant to cover the command.
 
 A new flag is not a command, and the check does not require coverage of it. The
 flag is still covered by the command's end-to-end case when the case passes it.
@@ -42,9 +48,12 @@ The function is `cliCommandPaths` in
 [tooling/cli-e2e-coverage.ts](../tooling/cli-e2e-coverage.ts). The tables are
 listed in `CLI_COMMAND_TABLES`, typed by key, so a value added to one of them
 becomes a command the check requires. A table the CLI dispatches on that is not
-listed there is invisible to the check (see [Limits](#limits)). A group that is
-also a command, such as `buyer channels`, is covered only by a call whose next
-argument is not one of its subcommands.
+listed there is invisible to the check (see [Limits](#limits)). A top-level
+`*_COMMANDS` constant in `apps/node/src` that the tables do not list fails the
+check, unless the manifest exempts it with a reason; `UPDATE_COMMANDS` is
+exempt, since it maps each role to display text rather than dispatching on it. A
+group that is also a command, such as `buyer channels`, is covered only by a
+call whose next argument is not one of its subcommands.
 
 ## Argument values
 
@@ -90,15 +99,20 @@ reports a string literal in these cases:
   match is a lookup, and so is a string literal that is the receiver of one of
   them. A list initialized in the same file as an array literal or
   `new Set([...])` under any declaration of its name, and then looked up with an
-  argument (`KNOWN.includes(args[0])`), is followed.
+  argument (`KNOWN.includes(args[0])`), is followed. A same-file constant that
+  holds a literal counts too: `const MIGRATE = 'migrate'` compared with an
+  argument (`command === MIGRATE`) or used in a `case` of a switch on one is
+  reported.
 - **Unparseable file.** A file that does not parse fails the check.
 
 Each hit carries a holder that names how the literal is used: `comparison`,
 `lookup` or `argument` for an occurrence of those kinds, `an inline lookup` and
 `an inline list` for an inline list, or the name of the declaration that holds
-it: `LOG_ROLES`, `SERVICE`, `routes[]` for an element of `routes`,
-`state.routes[]` for an element of a property, or the key of the object-literal
-property that holds it, such as `cmd` in `{ cmd: 'seller' }`.
+it: `LOG_ROLES` for `const LOG_ROLES = [...]`, `SERVICE` for a literal inside
+`const SERVICE = { ... }`, `routes[]` for a literal assigned to an element
+(`routes['x'] = 'seller'`), `state.routes[]` for an element of a property, or
+the key of an object-literal property that is destructured at once, such as
+`cmd` in `const { cmd } = { cmd: 'seller' }`.
 
 An owner declaration is exempt only when it is a top-level `export const` of its
 own file, listed in `CLI_WORD_OWNERS`: for example `SELLER_COMMANDS` in
@@ -119,10 +133,17 @@ For each derived command:
 
 - it has exactly one entry: a covering test file or an exception;
 - a covering file is a `tests/lab/cli-e2e-*.test.ts` file, or a
-  `tests/support/cli-e2e-*.ts` helper that a CLI end-to-end lab test imports and
-  calls; the file exists;
-- the file has a call, not rooted at `console`, `assert` or `expect`, whose
-  argument array starts with the command's words, such as
+  `tests/support/cli-e2e-*.ts` helper that a CLI end-to-end lab test calls
+  inside a running `test`; the file exists;
+- in a case file, the call sits inside a `test` that runs. A `test` is a call of
+  `test` imported from `node:test` and declared once in the file, or a call of a
+  property named `test` (`nt.test(...)`). A call at the top level of a case
+  file, in a plain function, in a `describe` or `suite` body outside a test, or
+  inside a wrapper that is not such a `test` does not count, so the `test(...)`
+  call belongs in the case file itself. A helper file is read as a whole: its
+  calls count once a running case calls the helper;
+- the call is not rooted at `console`, `assert` or `expect`, and its argument
+  array starts with the command's words, such as
   `buyer.run(['buyer', 'channels', 'close', prefix])`. A call that continues
   with a subcommand of the command does not count for the command: a call with
   `buyer channels close` does not cover `buyer channels`, but
@@ -135,13 +156,13 @@ For each derived command:
   through a string or template key (`test['skip']`), a comma expression, or an
   alias or destructuring of one of these (`const it = test.skip`,
   `const { skip } = test`); when an object-literal argument sets `skip` or
-  `todo` to anything other than `false` or `undefined`; when it is a `test` call
-  whose options cannot be read (an imported or spread object, a computed key, or
-  options declared more than once in the file); or when it is a `test` call and
-  `test` is not imported from `node:test` and declared once in the file. Options
-  are read only from an inline object or a top-level `const` of the same file. A
-  call rooted at `console`, `assert` or `expect` does not count, but a call
-  nested in its arguments does;
+  `todo` to anything other than `false` or `undefined`; when it is a `test`,
+  `describe` or `suite` call whose options cannot be read (an imported or spread
+  object, a computed key, or options declared more than once in the file); or
+  when it is a `test` call and `test` is not imported from `node:test` and
+  declared once in the file. Options are read only from an inline object or a
+  top-level `const` of the same file. A call rooted at `console`, `assert` or
+  `expect` does not count, but a call nested in its arguments does;
 - a `pending` or out-of-harness command with an ungated case in a
   `tests/lab/cli-e2e-*.test.ts` file fails: the case runs the command, so the
   command moves to `tests` and its exception is removed;
@@ -152,8 +173,9 @@ For each derived command:
   subdirectory in `apps/node/src` fails, and so does a file with a code
   extension other than `.ts`.
 
-It also rejects a manifest entry for a command the tables no longer list, and a
-command listed twice.
+It also rejects a manifest entry for a command the tables no longer list, a
+command listed twice, and a top-level `*_COMMANDS` constant in `apps/node/src`
+that is neither a listed command table nor an exemption with a reason.
 
 ## Exception kinds
 
@@ -213,20 +235,28 @@ wallets. They need no funded wallet, devnet or deployment.
   `if (false)`, a helper that is never invoked, or code after a `return`. A call
   that only parses argv, such as `parseCommand(['seller', 'start'])`, counts as
   running the command. The lab run is the proof that a case runs.
-- A helper counts when a CLI end-to-end lab test imports and calls it, even when
-  every test that calls it is gated. A command that only such a helper runs must
-  be listed as pending by hand, as `setup` and `buyer init` are.
+- A helper is followed one level. A case must call it inside a running `test`,
+  and the helper's own calls then count. A helper that calls another helper is
+  not followed, so the calls in the second helper do not count.
 - Argument values that reach a comparison through another route are not
   followed: through a function parameter
   (`function pick(value) { return value === 'promote' }`), a property of an
   object other than `argv`, a closure over another variable, or a list imported
   from another file. Dispatch of a new command must go through a command table.
+  The derivations listed in the literal rule are the whole set: a value reached
+  through `find`, `String(...)`, `Object.values(...)` or a `Map` built from argv
+  is not followed.
+- A word held in a class field (`words = ['seller']`) or returned from a
+  function (`return ['seller']`), and a list read through `this`
+  (`this.known.includes(args[0])`), are not followed.
 - Dispatch by identifier keys (`{ status: handler }[name]`), by a computed or
   concatenated string, or by a template with substitutions is not followed. A
   word returned from a function is not followed either, and neither is an
   argument looked up in a map built elsewhere.
-- A command table the CLI dispatches on must be listed in `CLI_COMMAND_TABLES`;
-  the check cannot see a table that is not listed there.
+- A command table with a name that does not end in `_COMMANDS` is not seen, and
+  neither is one outside `apps/node/src`, such as `CHAT_COMMANDS` in
+  `packages/buyer`. A `*_COMMANDS` table in `apps/node/src` that the tables do
+  not list is refused, but the name is the only thing the check goes on.
 - A word held in `packages/`, or in a `*.test.ts` file of `apps/node/src`, is
   not followed.
 - Test options are followed only in the forms described above. A mutation of an
@@ -258,8 +288,15 @@ wallets. They need no funded wallet, devnet or deployment.
   became ungated through such an object is not flagged; the pending entry is
   then moved by hand. For coverage, options that cannot be read count as
   skipped.
-- The pending ratchet does not follow support helpers: an ungated lab case that
-  calls a helper which runs a pending command is not flagged.
+- The pending ratchet reads only `tests/lab/cli-e2e-*` files and the helpers
+  they call. A case in another lab file that becomes ungated is not flagged, so
+  its command stays pending; the command is never reported as covered by it.
+- The check does not read `buyer.run({ argv: [...] })`, or an array built with a
+  spread (`[...['buyer'], 'sellers']`), as a command path.
+- The literal rule does not know a receiver's type, so ordinary code can be
+  flagged: `headers.get('name')` and `err.message.includes('list')` are reported
+  because `name` and `list` are command words. Such a line gets a reviewed site
+  or another spelling; the reviewed-site count grows with the words.
 - A word passed as a plain call argument is not reported, such as
   `register('seller', run)` or `commands.push({ name: 'seller' })`. Neither is a
   word key of an object literal indexed by an argument

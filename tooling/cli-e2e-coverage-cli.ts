@@ -9,6 +9,8 @@ import {
 } from './cli-e2e-coverage';
 import {
   CLI_ARGUMENT_TABLES,
+  CLI_COMMAND_OWNERS,
+  CLI_COMMAND_TABLE_EXEMPTIONS,
   CLI_E2E_COVERAGE,
   CLI_WORD_OWNERS,
   cliWords,
@@ -19,6 +21,7 @@ import {
   cliOwnerSources,
   cliSourceFiles,
   literalWordIssues,
+  undeclaredCommandTableIssues,
   wordOwnerIssues,
 } from './cli-literal-words';
 
@@ -46,6 +49,11 @@ async function main(): Promise<void> {
       cliWords(),
       CLI_WORD_OWNERS,
       CLI_LITERAL_SITES,
+    ),
+    ...undeclaredCommandTableIssues(
+      sources,
+      CLI_COMMAND_OWNERS,
+      CLI_COMMAND_TABLE_EXEMPTIONS,
     ),
   ];
   if (issues.length > 0) {

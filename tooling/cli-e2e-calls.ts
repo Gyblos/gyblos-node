@@ -5,6 +5,8 @@ import { unwrapOperand } from './cli-literal-holder';
 
 const TEST_WITH_OPTIONS_ARGUMENTS = 3;
 const TEST_MODULE = 'node:test';
+const TEST_FILE = /\.test\.ts$/;
+const SUITE_NAMES: ReadonlySet<string> = new Set(['describe', 'suite']);
 const TEST_CALLEE = 'test';
 const SKIP_CALLEE = 'skip';
 const SKIP_NAMES: ReadonlySet<string> = new Set(['skip', 'todo']);
@@ -222,22 +224,37 @@ function isSkipped(call: ts.CallExpression, scope: TestScope): boolean {
     SKIP_NAMES.has(keyText(callee.argumentExpression) ?? '')
   )
     return true;
-  if (ts.isIdentifier(callee)) {
-    const kind = calleeKind(callee.text, scope);
-    if (kind === SKIP_CALLEE) return true;
-    if (
-      kind === TEST_CALLEE &&
-      call.arguments.length >= TEST_WITH_OPTIONS_ARGUMENTS
-    ) {
-      const options = call.arguments[1];
-      return options === undefined || !runsOptions(options, scope);
-    }
-  }
+  if (ts.isIdentifier(callee) && calleeKind(callee.text, scope) === SKIP_CALLEE)
+    return true;
+  if (isTestCall(call, scope) || isSuiteCall(call))
+    return optionsSkip(call, scope);
   return call.arguments.some(
     (argument) =>
       ts.isObjectLiteralExpression(argument) &&
       argument.properties.some(skipsOption),
   );
+}
+
+function isSuiteCall(call: ts.CallExpression): boolean {
+  const callee = operand(call.expression);
+  if (ts.isPropertyAccessExpression(callee))
+    return SUITE_NAMES.has(callee.name.text);
+  return ts.isIdentifier(callee) && SUITE_NAMES.has(callee.text);
+}
+
+function isTestCall(call: ts.CallExpression, scope: TestScope): boolean {
+  const callee = operand(call.expression);
+  if (ts.isPropertyAccessExpression(callee))
+    return callee.name.text === TEST_CALLEE;
+  return (
+    ts.isIdentifier(callee) && calleeKind(callee.text, scope) === TEST_CALLEE
+  );
+}
+
+function optionsSkip(call: ts.CallExpression, scope: TestScope): boolean {
+  if (call.arguments.length < TEST_WITH_OPTIONS_ARGUMENTS) return false;
+  const options = call.arguments[1];
+  return options === undefined || !runsOptions(options, scope);
 }
 
 function runsOptions(options: ts.Expression, scope: TestScope): boolean {
@@ -287,29 +304,37 @@ export function runsCommand(
     ts.ScriptTarget.Latest,
     true,
   );
-  const scope = scopeOf(sourceFile);
-  const visit = (node: ts.Node): boolean => {
-    if (ts.isCallExpression(node) && isSkipped(node, scope)) return false;
-    if (
-      ts.isCallExpression(node) &&
-      !isReporting(node) &&
-      node.arguments.some((argument) =>
+  return runsInBody(
+    sourceFile,
+    TEST_FILE.test(path),
+    (call, scope) =>
+      !isReporting(call) &&
+      call.arguments.some((argument) =>
         arrayArguments(argument, scope).some((array) =>
           startsWithWords(array.elements, words, extensions),
         ),
-      )
-    )
-      return true;
-    return ts.forEachChild(node, visit) === true;
-  };
-  return visit(sourceFile);
+      ),
+  );
 }
 
-function isCalled(identifier: ts.Identifier): boolean {
-  return (
-    ts.isCallExpression(identifier.parent) &&
-    identifier.parent.expression === identifier
-  );
+type CallMatch = (call: ts.CallExpression, scope: TestScope) => boolean;
+
+function runsInBody(
+  sourceFile: ts.SourceFile,
+  needsBody: boolean,
+  matches: CallMatch,
+): boolean {
+  const scope = scopeOf(sourceFile);
+  const visit = (node: ts.Node, inBody: boolean): boolean => {
+    if (ts.isCallExpression(node)) {
+      if (isSkipped(node, scope)) return false;
+      if ((inBody || !needsBody) && matches(node, scope)) return true;
+    }
+    const body =
+      inBody || (ts.isCallExpression(node) && isTestCall(node, scope));
+    return ts.forEachChild(node, (child) => visit(child, body)) === true;
+  };
+  return visit(sourceFile, false);
 }
 
 export function usesHelper(
@@ -342,15 +367,10 @@ export function usesHelper(
       for (const element of bindings.elements)
         if (!element.isTypeOnly) imported.add(element.name.text);
   }
-  let used = false;
-  const visit = (node: ts.Node): void => {
-    if (used || ts.isImportDeclaration(node)) return;
-    if (ts.isIdentifier(node) && imported.has(node.text) && isCalled(node)) {
-      used = true;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return used;
+  return runsInBody(
+    sourceFile,
+    true,
+    (call) =>
+      ts.isIdentifier(call.expression) && imported.has(call.expression.text),
+  );
 }

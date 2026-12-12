@@ -32,7 +32,7 @@ function reviewKey(path: string, value: string, holder: string): string {
   return `${path}\u0000${value}\u0000${holder}`;
 }
 
-function nestedValues(value: unknown): unknown[] {
+export function nestedValues(value: unknown): unknown[] {
   if (Array.isArray(value))
     return value.flatMap((item: unknown) => nestedValues(item));
   if (typeof value !== 'object' || value === null) return [value];
@@ -147,6 +147,43 @@ export function argumentTableIssues(
         : [],
     );
     return [...reason, ...words];
+  });
+}
+
+export interface CliCommandTableExemption extends CliTableOwner {
+  readonly reason: string;
+}
+
+export function undeclaredCommandTableIssues(
+  sources: ReadonlyMap<string, string>,
+  derived: readonly CliTableOwner[],
+  exempt: readonly CliCommandTableExemption[],
+): string[] {
+  const known = [...derived, ...exempt];
+  return [...sources].flatMap(([path, content]) => {
+    const sourceFile = ts.createSourceFile(
+      path,
+      content,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    return sourceFile.statements.flatMap((statement) =>
+      ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.flatMap((declaration) => {
+            const name = ts.isIdentifier(declaration.name)
+              ? declaration.name.text
+              : '';
+            if (
+              !name.endsWith('_COMMANDS') ||
+              known.some((owner) => owner.name === name && owner.file === path)
+            )
+              return [];
+            return [
+              `${name} in ${path} is a command table that the CLI coverage check does not derive; list it in CLI_COMMAND_TABLES, or give it a reviewed exemption with a reason`,
+            ];
+          })
+        : [],
+    );
   });
 }
 
