@@ -14,9 +14,13 @@ import {
   type InferenceResult,
   type InferenceUsage,
 } from '@gyblos/protocol/inference';
-import { checkToolCalls } from '@gyblos/protocol/tools';
+import {
+  checkToolCalls,
+  toolMessageBytes,
+  toolsBytes,
+} from '@gyblos/protocol/tools';
 
-import { FREE_METERING } from './constants';
+import { DECLARED_ESTIMATE, FREE_METERING } from './constants';
 import { DECLARED_METER } from './free-meter';
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -96,3 +100,32 @@ export const declaredCharge = (
   const ceiling = BigInt(offer.maxAtomic);
   return String(charge < ceiling ? charge : ceiling);
 };
+
+export function declaredEstimate(
+  input: InferenceBuildInput,
+  result: Delivered,
+): InferenceUsage {
+  const calls = result.toolCalls ?? [];
+  const delivered = bytes(
+    result.text + calls.map((call) => call.name + call.arguments).join(''),
+  );
+  const conversation = input.messages.reduce<number>(
+    (sum, message) => sum + toolMessageBytes(message),
+    toolsBytes(input.tools),
+  );
+  return {
+    inputTokens:
+      Math.ceil(conversation / DECLARED_ESTIMATE.bytesPerToken) +
+      DECLARED_ESTIMATE.templateTokens * input.messages.length,
+    outputTokens:
+      Math.ceil(delivered / DECLARED_ESTIMATE.bytesPerToken) +
+      DECLARED_ESTIMATE.templateTokens * (1 + calls.length),
+  };
+}
+
+export const declaredInflated = (
+  usage: InferenceUsage,
+  estimate: InferenceUsage,
+) =>
+  usage.inputTokens > estimate.inputTokens * DECLARED_ESTIMATE.maxRatio ||
+  usage.outputTokens > estimate.outputTokens * DECLARED_ESTIMATE.maxRatio;

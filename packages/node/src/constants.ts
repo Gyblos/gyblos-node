@@ -199,6 +199,12 @@ export const FREE_METERING = {
   declaredMaxTokenBytes: 32,
 } as const;
 
+export const DECLARED_ESTIMATE = {
+  bytesPerToken: 4,
+  templateTokens: 8,
+  maxRatio: 2,
+} as const;
+
 export const NODE_CONFIG_LIMITS = {
   fileBytes: 64 * 1024,
   maxDepth: 8,

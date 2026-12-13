@@ -3,10 +3,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FREE_METERING } from '@gyblos/node/constants';
+import { DECLARED_ESTIMATE, FREE_METERING } from '@gyblos/node/constants';
 import {
   boundDeclaredUsage,
   declaredCharge,
+  declaredEstimate,
+  declaredInflated,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
@@ -124,4 +126,58 @@ void test('a delivery whose byte floor exceeds maxTokens has no billable usage',
   } as never;
   assert.equal(boundDeclaredUsage(capped, oversized), undefined);
   refused(() => verifyDeclaredUsage(capped, oversized));
+});
+
+void test('a declared count up to the margin above the estimate is not inflated', () => {
+  const estimate = declaredEstimate(input, result(3, 2, 'z'.repeat(400)));
+  const limit = (count: number) => count * DECLARED_ESTIMATE.maxRatio;
+  assert.equal(
+    declaredInflated(
+      {
+        inputTokens: limit(estimate.inputTokens),
+        outputTokens: limit(estimate.outputTokens),
+      },
+      estimate,
+    ),
+    false,
+  );
+});
+
+void test('a declared count above the margin on input or output is inflated', () => {
+  const estimate = declaredEstimate(input, result(3, 2, 'z'.repeat(400)));
+  const limit = (count: number) => count * DECLARED_ESTIMATE.maxRatio;
+  assert.equal(
+    declaredInflated(
+      {
+        inputTokens: estimate.inputTokens,
+        outputTokens: limit(estimate.outputTokens) + 1,
+      },
+      estimate,
+    ),
+    true,
+  );
+  assert.equal(
+    declaredInflated(
+      {
+        inputTokens: limit(estimate.inputTokens) + 1,
+        outputTokens: estimate.outputTokens,
+      },
+      estimate,
+    ),
+    true,
+  );
+});
+
+void test('the estimate counts one token per four UTF-8 bytes plus a template allowance per message and answer', () => {
+  const estimate = declaredEstimate(input, result(3, 2, 'z'.repeat(400)));
+  assert.equal(
+    estimate.outputTokens,
+    Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
+      DECLARED_ESTIMATE.templateTokens * 1,
+  );
+  assert.equal(
+    estimate.inputTokens,
+    Math.ceil('hola'.length / DECLARED_ESTIMATE.bytesPerToken) +
+      DECLARED_ESTIMATE.templateTokens,
+  );
 });
