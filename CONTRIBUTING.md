@@ -6,8 +6,8 @@ vault and without any AI tool. The short path:
 1. Pick an issue or propose a change.
 2. Fork the repository and create a worktree and branch from `develop`.
 3. Make a narrow change, with a failing test first for a behavior change.
-4. Run the checks that cover your change, then `pnpm check` on the final head
-   before asking for a merge, and report the counts.
+4. Run the checks that cover your change and report the counts; CI on the
+   final head is the merge gate.
 5. Open a pull request into `develop`.
 
 [AGENTS.md](AGENTS.md) holds the repository rules: package ownership, checks,
@@ -100,11 +100,11 @@ belongs.
 1. While you iterate, run the test files that cover the change, for example
    `node --import tsx --test tests/<file>.test.ts`.
 
-2. Before pushing, run `pnpm typecheck` and the suite your change lives in:
-   `pnpm test` for product and package code, `pnpm test:lab` for the lab, both
-   when it crosses them.
+2. Before pushing, run `pnpm typecheck` and `pnpm lint`. The full suites
+   (`pnpm test`, `pnpm test:lab`) run in CI.
 
-3. Before asking for merge approval, run the full checks on the final head:
+3. CI runs the full checks on every pull request, and its result on the final
+   head is the merge gate. You may run them locally:
 
    ```sh
    pnpm check
@@ -114,8 +114,7 @@ belongs.
    lint (including the tooling tests, skill check, import boundaries and
    drizzle-kit's migration check), every product, standalone package and lab
    test, and the docs site build and export tests. CI runs the same suite on
-   every pull request; this local run is what keeps the head a person approves
-   fully verified.
+   every pull request; agents do not run it locally before a merge.
    It needs no funded wallet, engine, Docker, Semgrep account or AI tool. It
    exits with status 0 when everything passes.
 

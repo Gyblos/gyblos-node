@@ -35,7 +35,7 @@ pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check          # typecheck + workers:check + lint + test:all + docs:build + docs:test; the gate before merge approval
+pnpm check          # typecheck + workers:check + lint + test:all + docs:build + docs:test; the suite CI runs, optional locally
 pnpm typecheck      # includes tests and the desktop renderer
 pnpm lint           # eslint + comments:check + typescript:check + prettier --check + tooling:test + skills:check + boundaries + node-kit:check + cli-e2e:check + db:check
 pnpm test           # product suites tests/*.test.ts and packages/*/test (required checks)
@@ -47,7 +47,7 @@ pnpm workers:check  # wrangler dry-run bundles of the collector and discovery Wo
 pnpm desktop:build  # also desktop:start, desktop:smoke, desktop:package
 ```
 
-Checks run in three tiers. While you iterate, run the files that cover the change (`node --import tsx --test tests/<file>.test.ts`). Before pushing, run `pnpm typecheck` and the suite your change lives in: `pnpm test` for product and package code, `pnpm test:lab` for the lab, both when it crosses them. Before asking for merge approval, run `pnpm check` on the final head; CI runs the same suite on every PR, so the local full check exists to keep the head a person approves fully verified, not to gate every push.
+Checks run in two tiers. Locally, run `pnpm typecheck`, `pnpm lint` and the test files that cover the change (`node --import tsx --test tests/<file>.test.ts`). The merge gate is CI on the exact head being merged: it runs the `pnpm check` suite on every PR, so do not run the full `pnpm check` or full suites locally before a merge; several agents doing so at once overload a shared machine and produce load-only failures. When CI fails, read its log, fix the cause and push, or rerun only the failed job for a known flake. A stacked child PR with no hosted run is the exception: validate its exact head locally.
 
 None of these needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet and deployment commands are operational actions: never run them to validate a change. A 402 or local test is not proof of an on-chain paid run.
 
