@@ -1,7 +1,7 @@
 # Code standards
 
 Detailed conventions behind the short rules in [AGENTS.md](../AGENTS.md). If the
-two disagree, AGENTS.md wins. Lint enforces the rules in the table below;
+two disagree, AGENTS.md wins. `pnpm lint` enforces the executable subset;
 everything else on this page is checked in review.
 
 Related pages:
@@ -13,37 +13,15 @@ Related pages:
 
 ## What lint enforces
 
-`pnpm lint` runs ESLint ([eslint.config.ts](../eslint.config.ts) with the local
-rules in [tooling/code-standards.ts](../tooling/code-standards.ts)),
-`pnpm comments:check`, `pnpm typescript:check`, `prettier --check`,
-`pnpm tooling:test`, `pnpm skills:check`, `pnpm boundaries`,
-`pnpm node-kit:check`, `pnpm cli-e2e:check` and `pnpm db:check`. Errors fail the
-check; warnings are reported and must not grow in a PR.
-
-| Rule                                      | Level | Scope and exceptions                                                                                                                                                                                                                                                                                                                  |
-| ----------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One declaration per `const`/`let`         | error | All TypeScript.                                                                                                                                                                                                                                                                                                                       |
-| `@typescript-eslint/no-explicit-any`      | error | All TypeScript.                                                                                                                                                                                                                                                                                                                       |
-| No object-literal `as` assertion          | error | Product, lab and tooling; allowed in `tests/` and `packages/*/test/` for invalid inputs and SDK doubles.                                                                                                                                                                                                                              |
-| `@typescript-eslint/no-floating-promises` | error | All TypeScript.                                                                                                                                                                                                                                                                                                                       |
-| `gyblos/no-new-comments`                  | error | TypeScript source; comments cannot exceed the exact per-file budget.                                                                                                                                                                                                                                                                  |
-| `gyblos/no-process-globals`               | error | `packages`: no `process.argv`, `process.stdout`, `process.exit` or `process.exitCode` through a member read, a destructuring or an import of `node:process`/`process`; app entrypoints own the process. `process.stderr` and `process.env` are allowed. Aliases, `globalThis.process`, `Reflect.get` and dynamic keys are not caught. |
-| `pnpm comments:check`                     | error | Every source format, including shell, YAML, TOML, CSS, SQL, JSONC, HTML, SVG, `.tsx.preview` and patches; no new comment text versus the base.                                                                                                                                                                                        |
-| `pnpm typescript:check`                   | error | Every tracked file: no `.js`, `.jsx`, `.mjs` or `.cjs` file, in any letter case, outside the exceptions recorded in `tooling/typescript-only.ts`.                                                                                                                                                                                     |
-| `gyblos/package-boundaries`               | error | `apps`, `packages`, `lab`: a relative import must not leave its package.                                                                                                                                                                                                                                                              |
-| `gyblos/import-extensions`                | error | All TypeScript: relative code imports have no extension; `.json`/`.css` keep it.                                                                                                                                                                                                                                                      |
-| `gyblos/version-pins`                     | error | `packages/config/src/versions.ts` must match the dependency pins in manifests.                                                                                                                                                                                                                                                        |
-| `pnpm boundaries` (dependency-cruiser)    | error | Layer direction, adapter and app independence, standalone packages, no product import of lab/tests/tooling.                                                                                                                                                                                                                           |
-| `pnpm node-kit:check`                     | error | `packages/node/src`: no new `buyer-*`, `seller-*` or `catalog-*` module until step 6; a removed one must be dropped from `tooling/node-kit-baseline.json`.                                                                                                                                                                            |
-| `pnpm cli-e2e:check`                      | error | `pnpm cli-e2e:check` covers every `gyblos` CLI command (seller, buyer, top-level) with a CLI E2E test or a reviewed exception; see [CLI E2E coverage](cli-e2e-coverage.md).                                                                                                                                                           |
-| Import order (prettier sort-imports)      | error | Checked by `prettier --check`; `pnpm format` fixes it.                                                                                                                                                                                                                                                                                |
-| `max-lines-per-function` 80               | warn  | Off for `tests/`, `packages/*/test/` and `lab/`; blank lines and comments are not counted.                                                                                                                                                                                                                                            |
-| `max-lines` 400                           | warn  | All TypeScript.                                                                                                                                                                                                                                                                                                                       |
-| `no-magic-numbers`                        | warn  | Off for `packages/config`, `constants.ts` files and tests; -1, 0, 1, 2 and their BigInt forms are allowed.                                                                                                                                                                                                                            |
-| `gyblos/structure` (short-name denylist)  | warn  | `apps`, `packages`, `lab`: bindings such as `r`, `res`, `req`, `e`, `env`, `addr`, `sig`.                                                                                                                                                                                                                                             |
-
-Review checks the rest: canonical values and derived types, error catalogs,
-boundary parsing, naming beyond the denylist and declaration placement.
+`pnpm lint` is the executable list: ESLint
+([eslint.config.ts](../eslint.config.ts) with the local rules in
+[tooling/code-standards.ts](../tooling/code-standards.ts)), comment budgets,
+TypeScript-only sources, Prettier, tooling tests, skill layout, boundaries, the
+node-kit freeze, CLI end-to-end coverage and the D1 checks. Read those files for
+exact scope and exceptions. Errors fail the check; warnings are reported and
+must not grow in a PR. Review checks the rest: canonical values and derived
+types, error catalogs, boundary parsing, naming beyond the denylist and
+declaration placement.
 
 Never silence a rule, add a baseline or cast to make a check pass. Fix the code
 or, if the rule is wrong, change the rule in a separate tooling PR with a test.
