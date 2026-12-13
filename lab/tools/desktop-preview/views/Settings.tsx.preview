@@ -1,6 +1,6 @@
 // Appearance, account-wide buyer preferences (seller mode, free-model fallback, Testnet) with the
 // proposed buyer config.toml, and product information, built from the shared compact primitives.
-import { Check, Code, CurrencyCircleDollar, FileText, Gauge, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
+import { CaretDown, Check, Code, CurrencyCircleDollar, FileText, Gauge, Info, Palette, Question, Storefront, Ticket, Wallet } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -291,6 +291,7 @@ function PromoCodeSection() {
   );
 }
 function BuyerPreferences() {
+  const [advanced, setAdvanced] = useState(false);
   const mode = usePreviewSetting('sellerMode');
   const freeFallback = usePreviewSetting('freeFallback');
   const showTestnet = usePreviewSetting('showTestnet');
@@ -387,6 +388,11 @@ function BuyerPreferences() {
         </div>
       </Section>
       <PromoCodeSection />
+      <Button className="gy-disclosure" aria-expanded={advanced} aria-controls="gy-advanced" onClick={() => setAdvanced(!advanced)}>
+        <Code size={16} aria-hidden="true" /> Advanced settings
+        <small>Testnet · Configuration file</small><CaretDown size={14} aria-hidden="true" />
+      </Button>
+      <div id="gy-advanced" hidden={!advanced}>
       <Section title="Developer" icon={<PreviewSectionIcon icon={Code} />}>
         <div className="preview-settings-rows">
           <div>
@@ -406,6 +412,7 @@ function BuyerPreferences() {
           title={BUYER_CONFIG_PATH}
         />
       </Section>
+      </div>
     </>
   );
 }

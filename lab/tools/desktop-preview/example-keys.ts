@@ -1,3 +1,5 @@
+import { PREVIEW } from './constants';
+
 // Browser-only API key summaries for the connection review.
 export function exampleKeys(empty: boolean) {
   const sampleKey = {
@@ -35,4 +37,33 @@ export function exampleKeys(empty: boolean) {
           revoked: true,
         },
       ];
+}
+
+export function exampleRequests(
+  keys: readonly { id: string; name: string; spentAtomic: string }[],
+  now: number,
+) {
+  const examples = exampleKeys(false);
+  const olderDays = 8;
+  const recentTokens = 8200;
+  const olderTokens = 15400;
+  return keys.flatMap((key) => {
+    const index = examples.findIndex((item) => item.id === key.id);
+    if (index < 0 || key.spentAtomic === '0') return [];
+    const recent = index === 0;
+    return [
+      {
+        id: key.id,
+        title: key.name,
+        at:
+          Math.floor(now) -
+          (recent ? 1 : olderDays) * PREVIEW.dayMs +
+          PREVIEW.minuteMs,
+        source: 'API' as const,
+        model: recent ? 'DeepSeek V4.1 Flash' : 'Qwen3 Coder 30B-A3B',
+        tokens: recent ? recentTokens : olderTokens,
+        chargeAtomic: key.spentAtomic,
+      },
+    ];
+  });
 }

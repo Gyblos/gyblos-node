@@ -398,8 +398,8 @@ void test('preview Connections leads with a tool grid and an inline setup guide'
   );
   assert.match(
     keys,
-    /useEffect\(\(\) => setKeyCopied\(false\), \[guideKey\?\.id, tool\]\)/,
-    'the copy step is redone after picking another key or tool',
+    /selectedSetup\.keyId === guideKey\?\.id/,
+    'only the selected tool and matching key can restore copy progress',
   );
   const chat = 'apps/desktop/src/ui/ChatEmptyState.tsx';
   const source = await readFile(chat, 'utf8');

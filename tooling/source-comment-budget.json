@@ -539,7 +539,7 @@
   "lab/tools/desktop-preview/views/Settings.tsx.preview": 2,
   "lab/tools/desktop-preview/views/SpendingHistory.tsx.preview": 1,
   "lab/tools/desktop-preview/views/UsdcApiKeyDetails.tsx.preview": 2,
-  "lab/tools/desktop-preview/views/UsdcApiKeys.tsx.preview": 2,
+  "lab/tools/desktop-preview/views/UsdcApiKeys.tsx.preview": 1,
   "lab/tools/desktop-preview/views/X402Payments.tsx.preview": 1,
   "lab/tools/identity-devnet-run.ts": 5,
   "lab/tools/identity-fixtures.ts": 3,

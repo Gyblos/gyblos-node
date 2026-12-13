@@ -33,15 +33,16 @@ import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 
 import { accountBudgetSnapshot, accountLimitError } from './account-budget';
-import { previewAgentSetup } from './agent-setup';
+import { previewAgentModel, previewAgentSetup } from './agent-setup';
 import {
+  exampleAnswer,
   previewChatSeed,
   previewChatTitles,
   seedContinuedTurn,
   seedFailedTurn,
   sharedReviewFailure,
 } from './chat-seed';
-import { PREVIEW, PREVIEW_FAILURE } from './constants';
+import { PREVIEW, PREVIEW_FAILURE, PREVIEW_ONBOARDING } from './constants';
 import { exampleKeys } from './example-keys';
 import {
   previewExhaustedFixture,
@@ -62,7 +63,7 @@ export function createPreviewHost(search: string) {
   const ready = query.get('connection-state') !== 'unconfigured';
   const example = '00000000-0000-4000-8000-000000000001';
   const now = Date.now();
-  const model = 'qwen3-0.6b';
+  const model = previewAgentModel;
   const chatModel = {
     id: model,
     name: model,
@@ -88,12 +89,11 @@ export function createPreviewHost(search: string) {
   let limited = limitQuery === 'set' || limitQuery === '0';
   let generation = 0;
   let selectedHome = ready;
-  let keys = exampleKeys(query.get('keys') === 'empty');
+  const fresh = query.get(PREVIEW_ONBOARDING.QUERY) === PREVIEW_ONBOARDING.NEW;
+  let keys = exampleKeys(fresh || query.get('keys') === 'empty');
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
-  const answer =
-    'This is the desktop interface with example data.\n\nYour **API key** and **Base URL** are in Connect agents. The key’s spend limit is shared across its tools and models.\n\n- Open your preferred coding tool.\n- Follow its configuration guide.\n- Review usage in Usage and payments in Billing.';
-
+  const answer = exampleAnswer(model);
   const conversations = new ChatController('preview-first-chat');
   const records: X402Record[] = [];
   function recordFreeReply(id: string, at: number) {

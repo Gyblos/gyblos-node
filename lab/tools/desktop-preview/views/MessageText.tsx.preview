@@ -1,0 +1,60 @@
+import { Fragment } from 'react';
+
+import { fenceLanguage } from './code-highlight';
+import { CodeBlock } from './PreviewKit';
+
+export function MessageText({
+  text,
+  streaming = false,
+}: {
+  text: string;
+  streaming?: boolean;
+}) {
+  if (streaming)
+    return (
+      <div className="reply-text">
+        <p className="reply-live">{text}</p>
+      </div>
+    );
+  const sections = text.split(/(```[\s\S]*?(?:```|$))/g);
+  return (
+    <div className="reply-text">
+      {sections.map((section, index) => {
+        if (section.startsWith('```')) {
+          const code = section.replace(/^```[^\n]*\n?/, '').replace(/```$/, '');
+          return (
+            <CodeBlock
+              key={index}
+              language={fenceLanguage(section)}
+              code={code.replace(/\n$/, '')}
+            />
+          );
+        }
+        return (
+          <Fragment key={index}>
+            {section.split('\n').map((line, i) => {
+              const marker = /^(-|\d+\.) /.exec(line);
+              const heading = /^#{1,3} /.exec(line);
+              const content = line.slice((marker ?? heading)?.[0].length ?? 0)
+                .split(/(`[^`]+`|\*\*.+?\*\*)/g)
+                .map((part, j) => {
+                  if (j % 2 === 0) return part;
+                  return part.startsWith('`')
+                    ? <code className="preview-inline-code" key={j}>{part.slice(1,-1)}</code>
+                    : <strong key={j}>{part.slice(2,-2)}</strong>;
+                });
+              if (heading) return <h3 key={i}>{content}</h3>;
+              if (marker) return (
+                <div className="reply-list-item" key={i}>
+                  <span>{marker[1] === '-' ? '•' : marker[1]}</span>
+                  <span>{content}</span>
+                </div>
+              );
+              return line ? <p key={i}>{content}</p> : null;
+            })}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}

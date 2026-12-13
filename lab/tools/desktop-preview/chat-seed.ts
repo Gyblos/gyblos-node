@@ -144,3 +144,18 @@ export function previewChatTitles(tenChats: boolean) {
     );
   return titles;
 }
+
+export function exampleAnswer(model: string) {
+  return [
+    '## Try a chat request',
+    'In **Connect agents**, copy the Base URL and create an API key. Send this example to `/chat/completions` using your configured client.',
+    '```json',
+    JSON.stringify(
+      { model, messages: [{ role: 'user', content: 'Hello' }] },
+      null,
+      2,
+    ),
+    '```',
+    'Check **Usage** for tokens and **Billing** for charges.',
+  ].join('\n');
+}

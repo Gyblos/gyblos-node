@@ -47,9 +47,15 @@ two synthetic folders, and **Learn more** opens the docs in a new tab.
 
 With `?onboarding=new&keys=empty`, choose Chat, Models or Connect agents.
 After setup or restore, the preview opens that destination. To try Codex
-from scratch, choose Connect an agent, select Codex, create a free-only key
-and test the simulated connection. Add `&check=fail` for a failed first
-check and a successful retry. No local tool configuration is written.
+from scratch, choose Connect an agent, select Codex and click **Create API key**.
+Keep zero for free models or set a positive lifetime USDC limit. Channel
+selection stays automatic. **Create API key** selects the new key. Click
+**Connect Codex** to configure the tool and check the connection. **Create for manual
+setup** opens the key and Base URL copy steps instead. Add `&check=fail` to
+retry the first check with the
+same key. OpenCode and Codex appear as detected by default. Use
+`&agents=claude,pi` to change the simulated list or `&agents=` for none.
+No local tools are scanned, no configuration is written and no request is sent.
 
 The wallet portion uses the shipped two-step gate: **Set up wallet**, then **Save
 recovery file…**, which saves and checks the file in one host call. The ready
@@ -269,3 +275,11 @@ Equal readings show a neutral 0% pill, including two measured zeroes. A dash
 marks an unavailable percentage. Usage compares calendar periods; the USDC
 spending cards show no comparison. An unavailable measurement is distinct from a
 measured zero.
+
+### Reviewing the workspace
+
+Use Cmd+K or Ctrl+K to search pages, visible conversations and models. Navigate with the arrow keys and confirm with Enter. The chat example uses synthetic content and the shared code viewer. Only free models offer immediate regeneration with an empty draft.
+
+Compare `?screen=activity` with `?screen=payments&limit=set`. The sample API rows represent cumulative spend per key, including revoked keys, with illustrative dates relative to page load. Use `&keys=empty` to remove those rows. Key names identify credentials, not individual agents.
+
+Keep future Portal destinations in their own navigation group when integrating the separate Portal proposal. Scope search, API keys and usage to the selected workspace so local balances and remote totals stay distinct.

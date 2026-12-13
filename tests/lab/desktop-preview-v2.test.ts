@@ -99,12 +99,9 @@ void test('model columns align with named headers and category hints explain eac
   assert.ok(row.includes('onFocus={tip.reset}'));
 });
 
-void test('the preview footer groups status and wallet controls together', async () => {
+void test('the preview footer keeps network status left and groups wallet controls on the right', async () => {
   const css = await source('preview.css');
-  assert.match(
-    css,
-    /footer\.preview-status-bar\s*\{[^}]*justify-content: flex-start/,
-  );
+  assert.match(css, /\.preview-status-end\s*\{[^}]*margin-inline-start: auto/);
 });
 
 void test('model pagination keeps the row count beside its controls', async () => {
@@ -142,7 +139,9 @@ void test('configured agents can retry a check without writing their configurati
   const keys = await source('views/UsdcApiKeys.tsx.preview');
   assert.ok(keys.includes('guideKey && !connection?.path'));
   assert.ok(keys.includes('Your configuration is saved'));
-  assert.ok(keys.includes('Connection verified · simulated'));
+  assert.ok(
+    keys.includes('<strong role="status">Connection verified</strong>'),
+  );
 });
 
 void test('a single demo offer can open the insufficient funds review without unlocking signed offers', async () => {
@@ -210,4 +209,185 @@ void test('switching tools restores only the matching verified key and revocatio
   assert.equal(activeSetup(tools, 'Codex', [{ id: 'a' }])?.check, 'verified');
   assert.equal(activeSetup(tools, 'Codex', [{ id: 'b' }]), undefined);
   assert.equal(activeSetup(tools, 'Codex', []), undefined);
+});
+
+void test('comparison caps the shortlist at three and allows removal and replacement', async () => {
+  const { toggleComparison } =
+    await import('../../lab/tools/desktop-preview/market');
+  const full = ['one', 'two', 'three'];
+  assert.deepEqual(toggleComparison(full, 'four'), full);
+  const pair = toggleComparison(full, 'two');
+  assert.deepEqual(pair, ['one', 'three']);
+  assert.deepEqual(toggleComparison(pair, 'four'), ['one', 'three', 'four']);
+});
+
+void test('model browsing offers favorite filtering, sortable columns and a shared comparison table', async () => {
+  const row = await source('views/ModelRow.tsx.preview');
+  assert.ok(row.includes('favorites.has(model.id)'));
+  assert.ok(row.includes('caption="Compare models"'));
+  assert.ok(
+    row.includes("sortBy('Name')") && row.includes("sortBy('Lowest price')"),
+  );
+});
+
+void test('response details use observed data and never label missing paid metrics as free', async () => {
+  const kit = await source('views/PreviewKit.tsx.preview');
+  assert.ok(kit.includes('generationSpeed(message.metrics)'));
+  assert.ok(kit.includes('message.seller'));
+  assert.ok(kit.includes('Cost unavailable'));
+  assert.ok(
+    (await source('brand-build.ts')).includes('<PreviewResponseSummary'),
+  );
+});
+
+void test('agent launch guidance follows verification and failed checks stay visible', async () => {
+  const keys = await source('views/UsdcApiKeys.tsx.preview');
+  assert.ok(
+    keys.includes(
+      "connection?.path && check === 'verified' && tool !== 'other'",
+    ),
+  );
+  assert.ok(keys.includes('Check failed'));
+  assert.ok(
+    keys.includes('Start Codex') && keys.includes('codex --profile gyblos'),
+  );
+});
+
+void test('quick picks rank matching tasks and keep paid recommendations inside both limits', async () => {
+  const { quickPicks } = await import('../../lab/tools/desktop-preview/market');
+  const free = {
+    id: 'a',
+    free: true,
+    input: 0,
+    output: 0,
+    categories: ['coding'],
+  };
+  const paid = {
+    id: 'b',
+    free: false,
+    input: 1,
+    output: 2,
+    categories: ['reasoning'],
+  };
+  const offers = [paid, free, { ...paid, id: 'c', output: 4 }];
+  const rates = { enabled: true, input: '2', output: '3' };
+  const account = { limited: true, remaining: 1n };
+  const picks = quickPicks(offers, rates, account, 1);
+  assert.equal(picks.coding, free);
+  assert.equal(picks.reasoning, paid);
+  assert.equal(picks.cheapest, paid);
+  assert.equal(picks.free, free);
+  assert.equal(quickPicks(offers, rates, account, 0).reasoning, undefined);
+  assert.equal(
+    quickPicks(offers, rates, { ...account, remaining: 0n }, 1).cheapest,
+    undefined,
+  );
+  assert.equal(
+    quickPicks([paid], { ...rates, enabled: false }, account, 1).fastest,
+    undefined,
+  );
+  assert.equal(quickPicks([paid], rates, account, 1).free, undefined);
+});
+
+void test('quick picks explain unavailable paid rates without marking multiple tasks as selected', async () => {
+  const picker = await source('views/ModelDropdown.tsx.preview');
+  const choices = picker.slice(
+    picker.indexOf('picking ? shortcuts.map'),
+    picker.indexOf(' : visible.map'),
+  );
+  assert.ok(choices.includes('Paid models are off'));
+  assert.ok(!choices.includes('<Selected />'));
+});
+
+void test('the composer shares the catalog and session stars and previews without selecting', async () => {
+  const picker = await source('views/ModelDropdown.tsx.preview');
+  const row = await source('views/ModelRow.tsx.preview');
+  assert.ok((await source('funds-build.ts')).includes('PREVIEW_MODELS'));
+  assert.ok(
+    row.includes('savedFavorites') && picker.includes('savedFavorites'),
+  );
+  assert.ok(picker.includes('onPointerEnter={() => setInspect(name)}'));
+  assert.ok(picker.includes('onFocus={() => setInspect(name)}'));
+  assert.ok(
+    picker.includes('Input per 1M') && picker.includes('Output per 1M'),
+  );
+});
+
+void test('each picker row has an independent favorite action without selecting the offer', async () => {
+  const picker = await source('views/ModelDropdown.tsx.preview');
+  assert.ok(picker.includes('onClick={() => toggleFavorite(first.id)}'));
+  assert.ok(picker.includes('onClick={() => toggleFavorite(detail.id)}'));
+});
+
+void test('picker opens at its measured width to preserve the viewport gutter', async () => {
+  const css = await source('preview.css');
+  assert.match(css, /\.gy-picker:popover-open\s*\{\s*scale: 1;/);
+});
+
+void test('the compact model picker grows with results up to a scroll limit', async () => {
+  const css = await source('preview.css');
+  assert.match(
+    css,
+    /--seller-menu-width: calc\(21rem \+ var\(--publisher-rail\)\)/,
+  );
+  assert.match(
+    css,
+    /\.gy-browser \.preview-model-list \{\s*max-height: min\(15rem, 34vh\)/,
+  );
+  assert.doesNotMatch(css, /height: min\(25rem, 51vh\)/);
+});
+
+void test('quick picks use the filter toolbar instead of a model row', async () => {
+  const picker = await source('views/ModelDropdown.tsx.preview');
+  const toolbar = picker.slice(
+    picker.indexOf('className="gy-labs"'),
+    picker.indexOf('className="preview-model-list"'),
+  );
+  assert.match(toolbar, /Quick picks/);
+});
+
+void test('the composer anchors the picker left and aligns details with the bottom of its list', async () => {
+  const css = await source('preview.css');
+  assert.match(css, /\.ui-model-trigger\s*\{\s*order: -1;/);
+  assert.match(css, /@container composer-bar/);
+  assert.match(css, /\.gy-inspector\s*\{\s*position: absolute;\s*bottom: 0;/);
+});
+
+void test('the model picker keeps a scrollable publisher column on the left', async () => {
+  const css = await source('preview.css');
+  const rail = css.match(/\.gy-labs \{([^}]+)\}/)?.[1] ?? '';
+  assert.match(rail, /inset: 0 auto 0 0/);
+  assert.match(rail, /flex-direction: column/);
+  assert.match(rail, /overflow-y: auto/);
+});
+
+void test('model facts and catalog navigation pair icons with text', async () => {
+  const picker = await source('views/ModelDropdown.tsx.preview');
+  assert.match(picker, /label="Context" value=\{<><Stack /);
+  assert.match(picker, /label="Input per 1M" value=\{<><ArrowDownLeft /);
+  assert.match(picker, /label="Output per 1M" value=\{<><ArrowUpRight /);
+  assert.match(picker, /label="View all models"\s+leading=\{<SquaresFour /);
+});
+
+void test('the network filter uses a globe instead of borrowing a publisher logo', async () => {
+  const picker = await source('views/ModelDropdown.tsx.preview');
+  assert.match(picker, /item.source === MODEL_SOURCE.ANNOUNCED \? <Globe /);
+});
+
+void test('catalog sorting uses flat labels aligned with the row text', async () => {
+  const css = await source('preview.css');
+  const sort =
+    css
+      .replace(/\s+/g, ' ')
+      .split('.preview-model-columns > .ui-button.ui-button--ghost {')[1]
+      ?.split('}')[0] ?? '';
+  assert.ok(sort.includes('background: transparent'));
+  assert.ok(sort.includes('padding: 0'));
+});
+
+void test('publisher filters use the same corners as other icon buttons', async () => {
+  const css = await source('preview.css');
+  const rail =
+    css.split('.gy-picker .gy-labs .ui-icon-button {')[1]?.split('}')[0] ?? '';
+  assert.ok(rail.includes('border-radius: var(--radius-option)'));
 });

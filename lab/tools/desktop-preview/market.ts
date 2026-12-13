@@ -91,3 +91,53 @@ export function activeSetup<K, T extends { keyId: string }>(
     ? setup
     : undefined;
 }
+
+export const comparisonLimit = PREVIEW.comparisonLimit;
+
+export function toggleComparison(ids: readonly string[], id: string) {
+  if (ids.includes(id)) return ids.filter((item) => item !== id);
+  return ids.length < PREVIEW.comparisonLimit ? [...ids, id] : ids;
+}
+
+export function latencyOf(model: { id: string }) {
+  const { multiplier, modulus, minimumMs, rangeMs } = PREVIEW.latency;
+  let hash = 0;
+  for (const char of model.id)
+    hash = (hash * multiplier + char.charCodeAt(0)) % modulus;
+  return minimumMs + (hash % rangeMs);
+}
+
+export function quickPicks<
+  T extends {
+    id: string;
+    free: boolean;
+    input: number;
+    output: number;
+    categories?: readonly string[];
+  },
+>(
+  models: readonly T[],
+  rates: Parameters<typeof offerRestriction>[1],
+  account: Parameters<typeof offerRestriction>[2],
+  balance: number,
+) {
+  const eligible = models.filter(
+    (item) =>
+      (item.free || balance > 0) && !offerRestriction(item, rates, account),
+  );
+  eligible.sort(
+    (left, right) =>
+      Number(right.free) - Number(left.free) ||
+      left.input + left.output - (right.input + right.output) ||
+      latencyOf(left) - latencyOf(right),
+  );
+  return {
+    coding: eligible.find((item) => item.categories?.includes('coding')),
+    reasoning: eligible.find((item) => item.categories?.includes('reasoning')),
+    free: eligible.find((item) => item.free),
+    cheapest: eligible.find((item) => !item.free),
+    fastest: [...eligible].sort(
+      (left, right) => latencyOf(left) - latencyOf(right),
+    )[0],
+  };
+}
