@@ -14,7 +14,11 @@ import {
   fundingAmount,
   sellerResponseLimit,
 } from '../funding/model';
-import { paidSellerLimitNotice, X402_ACTION } from '../x402-model';
+import {
+  paidSellerLimitNotice,
+  unverifiableModelNotice,
+  X402_ACTION,
+} from '../x402-model';
 import { AmountField } from './AmountField';
 import { WalletBalanceNotice } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
@@ -184,6 +188,8 @@ function SellerTerms(props: TermsProps) {
   const { maximum, setMaximum, error, setError, saving, select } =
     useSellerConfirmation(props);
   const { policy } = buyer.state;
+  const refusal = unverifiableModelNotice(model.name);
+  const notice = refusal ?? error;
   const deposit =
     policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
   const minutes =
@@ -200,7 +206,7 @@ function SellerTerms(props: TermsProps) {
         className="ui-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!buyer.busy && !saving) void select();
+          if (!buyer.busy && !saving && !refusal) void select();
         }}
       >
         <SellerIdentity
@@ -230,13 +236,13 @@ function SellerTerms(props: TermsProps) {
           </p>
         )}
         <SellerRates model={model} />
-        {error && (
+        {notice && (
           <p
             id="seller-confirmation-error"
             className="preview-field-error"
             role="alert"
           >
-            {error}
+            {notice}
           </p>
         )}
         <FormActions>
@@ -246,7 +252,7 @@ function SellerTerms(props: TermsProps) {
           <Button
             type="submit"
             variant={BUTTON_VARIANT.PRIMARY}
-            disabled={!maximum || saving || buyer.busy}
+            disabled={!maximum || saving || buyer.busy || !!refusal}
           >
             {saving ? 'Saving…' : 'Confirm seller'}
           </Button>

@@ -106,6 +106,10 @@ export function chatBudgetReady(
 ) {
   return active || selectedOffer || freeOnly || (automatic && maximum !== '0');
 }
+export function unverifiableModelNotice(modelId: string) {
+  if (hasVerifiableTokenCounts(modelId)) return undefined;
+  return 'This model is unavailable for paid chat because its token counts cannot be verified.';
+}
 export function paidSellerLimitNotice(
   policy: BuyerApiPolicy | null,
   budget: X402Summary,
@@ -119,8 +123,8 @@ export function paidSellerLimitNotice(
     return 'Select the seller and set a maximum per response in the app.';
   if (!policy.depositAtomic || !policy.lifetimeMs || !usdcMint(policy.mint))
     return 'Connect a buyer with a USDC payment channel configured in Billing.';
-  if (!hasVerifiableTokenCounts(modelId))
-    return 'This model is unavailable for paid chat because its token counts cannot be verified.';
+  const refusal = unverifiableModelNotice(modelId);
+  if (refusal) return refusal;
   if (!budget.active) return undefined;
   if (budget.policy?.policyId !== policy.policyId)
     return 'Finish the previous chat budget in Billing before using this buyer.';
