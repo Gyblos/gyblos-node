@@ -156,3 +156,32 @@ void test('an imported string follows its declaration across renamed exports', (
   ]);
   assert.equal(literalWordIssues(sources, WORDS, [], []).length, 1);
 });
+
+for (const type of ['{run: string}', 'Record<string, string>']) {
+  void test(`a property annotation of ${type} preserves the dispatch value`, () => {
+    const code = `const routes: ${type} = {run: 'migrate'}; if (args[0] === routes.run) run();`;
+    assert.match(
+      literalWordIssues(new Map([[FILE, code]]), WORDS, [], [])[0] ?? '',
+      /'migrate'/,
+    );
+  });
+}
+
+void test('an index identifier is not the value compared to argv', () => {
+  const code =
+    "const key = 'display'; const routes = {display: 'migrate'}; if (args[0] === routes[key]) run();";
+  const issues = literalWordIssues(new Map([[FILE, code]]), WORDS, [], []);
+  assert.ok(issues.every((issue) => !issue.includes("'display'")));
+});
+
+for (const use of [
+  'run((NS).HIDDEN_COMMANDS.ADD);',
+  'const {HIDDEN_COMMANDS: T} = NS; run(T.ADD);',
+]) {
+  void test(`follows a package namespace in ${use}`, () => {
+    const sources = new Map([
+      [FILE, `import * as NS from '@gyblos/buyer/constants'; ${use}`],
+    ]);
+    assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
+  });
+}
