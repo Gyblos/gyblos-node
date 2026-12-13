@@ -240,6 +240,7 @@ const APPLICATIONS_BUNDLE_NAME = 'Gyblos.app';
 export const INSTALL_LOCATION = {
   PROMPT_CHANNEL: 'desktop:install-location:prompt',
   RUN_CHANNEL: 'desktop:install-location:run',
+  DISMISS_CHANNEL: 'desktop:install-location:dismiss',
   BUNDLE_NAME: APPLICATIONS_BUNDLE_NAME,
   APPLICATIONS_BUNDLE: `/Applications/${APPLICATIONS_BUNDLE_NAME}`,
   PLUTIL: '/usr/bin/plutil',

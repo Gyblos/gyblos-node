@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { WALLET, WALLET_STATUS } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
 import { FormActions, ValueField } from './Form';
+import { InstallLocationPrompt } from './InstallLocationPrompt';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
@@ -292,6 +293,7 @@ export function WalletOnboarding({
           )}
         </MotionPresence>
       </main>
+      <InstallLocationPrompt />
     </div>
   );
 }
