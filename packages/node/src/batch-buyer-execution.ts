@@ -83,7 +83,11 @@ function reportOverbilled<Remote extends BatchDestination>(
   })
     .start()
     .report({ phase, code, level, outcome });
-  context.options.onOverbilled?.(context.terms.sellerNodeId);
+  try {
+    context.options.onOverbilled?.(context.terms.sellerNodeId);
+  } catch {
+    return;
+  }
 }
 function verifiedCharge<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
