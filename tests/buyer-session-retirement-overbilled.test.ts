@@ -127,6 +127,36 @@ void test('a soft pin on an overbilled seller moves the request to another selle
   assert.deepEqual(paid, ['B']);
 });
 
+void test('a soft pin on an overbilled seller never moves to a pricier seller unless higher-price fallback is allowed', async () => {
+  for (const [allowHigherPriceFallback, expected] of [
+    [false, undefined],
+    [true, 'B'],
+  ] as const) {
+    const state: retiring.RetirementState = {};
+    const { ports, paid } = await market(['A', 'B'], {
+      refused: [],
+      pricier: 'B',
+    });
+    const config = {
+      ...POOL,
+      routing: parseBuyerRoutingPolicy({
+        allowPinnedFallback: true,
+        allowHigherPriceFallback,
+      }),
+    };
+    const routed = retiring
+      .refusals(state, config, async () => [], none)
+      .route(ports);
+    retiring.overbilledPort(state).onOverbilled('A');
+    const moved = await run(routed, 'A').then(
+      (outcome) => outcome?.result,
+      () => undefined,
+    );
+    assert.equal(moved, expected);
+    assert.deepEqual(paid, expected ? ['B'] : []);
+  }
+});
+
 void test('a retry is not sent to a seller marked overbilled while the first attempt was in flight', async () => {
   const state: retiring.RetirementState = {};
   const { ports, paid } = await market(['A'], { refused: ['A'] });
