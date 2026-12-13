@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -12,6 +12,7 @@ import {
   updateNotice,
   WINDOWS_NPM_STEPS,
 } from '@gyblos/node-app/cli-update';
+import { legacyService } from '@gyblos/node-app/status-system';
 
 import {
   CURRENT,
@@ -249,6 +250,47 @@ void test('buyer update of an npm install runs npm for the latest version, confi
       await readFile(join(home, 'seller', 'owner.json'), 'utf8'),
       KEY,
     );
+  }));
+
+void test('an npm update with an outdated service says to reinstall it instead of restarting', () =>
+  withHome(async (home, output) => {
+    const accountHome = join(home, 'account');
+    const units = join(accountHome, '.config/systemd/user');
+    const unit = join(units, 'gyblos-seller.service');
+    await mkdir(units, { recursive: true });
+    await writeFile(
+      unit,
+      'ExecStart="/opt/node24/bin/node" --import tsx apps/node/src/main.ts\n',
+    );
+    const update = fake({
+      service: 'active',
+      serviceOutdated: () =>
+        legacyService({ platform: 'linux', uid: 1000, accountHome }),
+    });
+    const code = await updateCommand(
+      'seller',
+      [],
+      {
+        env: released(home, { GYBLOS_INSTALLED_BY: 'npm' }),
+        cwd: home,
+        ...output,
+      },
+      update.system,
+    );
+    assert.equal(code, 1);
+    assert.deepEqual(
+      update.runs.map((run) => [run.command, ...run.args]),
+      [['npm', 'install', '-g', `gyblos@${LATEST}`]],
+    );
+    const error = output.err.join('');
+    assert.match(
+      error,
+      new RegExp(`v${LATEST.replaceAll('.', '\\.')} is installed`),
+    );
+    assert.match(error, /seller service uninstall/);
+    assert.match(error, /seller service install/);
+    assert.match(error, /--memory/);
+    assert.equal(error.includes('service restart'), false);
   }));
 
 void test('an npm update without a service restarts nothing, and a version npm did not install fails', async () => {

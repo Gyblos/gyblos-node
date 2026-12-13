@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { HTTP_STATUS } from '@gyblos/config';
-import { bounded } from '@gyblos/node/buyer-operation';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
 import {
   BUYER_API,
   parseBuyerSellerChoice,

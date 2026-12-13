@@ -1069,6 +1069,13 @@ or disconnected HTTP stream does not itself execute settlement or a refund.
 No existing offer, free/paid execution or golden vector is modified by this port.
 [Session composition and limitations](../../docs/payment-sessions.md).
 
+Exact fee collection is not part of this active port.
+[ADR 0009](../../docs/adr/0009-exact-protocol-fee.md) proposes migration
+semantics; implementing them requires approval plus a new explicitly versioned
+payment session, vectors and journal migration. Existing signed terms, vouchers,
+receipts and channel distributions must never be reinterpreted under that
+future rule.
+
 ## Reusable session v3 streaming (retired)
 
 Retired: the active reusable-session channels are `gyblos/session/4` and

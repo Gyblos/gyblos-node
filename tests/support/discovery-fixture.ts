@@ -2,6 +2,7 @@
 // Ephemeral unfunded node keys only; no network, no global fetch.
 import assert from 'node:assert/strict';
 
+import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import {
   DiscoveryError,
   type DiscoveryErrorCode,
@@ -146,5 +147,28 @@ export function rejectsWith(code: DiscoveryErrorCode, status?: number) {
     assert.equal(error.message, code);
     if (status !== undefined) assert.equal(error.status, status);
     return true;
+  };
+}
+
+export async function pricedSeller(modelId: string) {
+  const source = await discoverySeller({ modelId });
+  const signedCatalog = {
+    ...source.catalog,
+    models: source.catalog.models.map((model) => ({
+      ...model,
+      pricing: {
+        ...model.pricing,
+        network: DEVNET,
+        asset: DEVNET_USDC,
+        inputAtomicPerMtok: '0',
+        outputAtomicPerMtok: '0',
+      },
+    })),
+  };
+  return {
+    signed: {
+      catalog: await signPublicV2(signedCatalog, source.signer),
+      presence: await source.presenceFor(signedCatalog),
+    },
   };
 }

@@ -35,6 +35,7 @@ const ROOT_KEYS = [
   'identity',
   'routing',
   'models',
+  'catalog_models',
   'quote_window_ms',
   'failover',
   'promo_code',
@@ -357,6 +358,9 @@ function toInternal(document: unknown): Table {
     }),
     ...(root.models !== undefined && {
       models: array(root.models).map(modelToInternal),
+    }),
+    ...(root.catalog_models !== undefined && {
+      catalogModels: flag(root.catalog_models) ? true : fail(),
     }),
     ...(root.quote_window_ms !== undefined && {
       quoteWindowMs: integer(root.quote_window_ms),

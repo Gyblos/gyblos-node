@@ -18,9 +18,9 @@ import {
 } from './buyer-config-file';
 import { BUYER_INIT_CODES } from './buyer-init-constants';
 import { buildBuyerInit, BuyerInitError } from './buyer-init-plan';
+import type { GenesisReader } from './chain-payments';
 import { assertRoleHome } from './home';
 import { parseRoleConfig, type RoleConfig } from './roles';
-import type { GenesisReader } from './seller-chain';
 
 export {
   buildBuyerInit,

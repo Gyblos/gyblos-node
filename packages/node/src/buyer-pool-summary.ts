@@ -5,7 +5,7 @@ import type {
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BuyerChannelClose } from './buyer-channels';
-import { bounded } from './buyer-operation';
+import { bounded } from './operation';
 
 interface SummaryResult {
   chargedAtomic: string;

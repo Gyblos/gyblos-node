@@ -102,7 +102,7 @@ archivo de key usa `cat` en macOS y Linux y PowerShell en Windows, así que no i
 Después la app muestra el archivo de configuración, el archivo de key y el siguiente paso:
 
 - OpenCode: abre OpenCode y elige un modelo de Gyblos con `/models`.
-- Codex: arranca Codex con `codex --profile gyblos`, o `codex --profile gyblos-<modelo>` para otro modelo.
+- Codex: arranca Codex con `codex --profile gyblos-<modelo>` para el modelo que quieras. El nombre del perfil es `gyblos-` seguido del id del modelo, con cada carácter que no sea letra, dígito, guion o guion bajo escrito como guion: `qwen3-0.6b` da `gyblos-qwen3-0-6b`, salvo que otro id servido colisione con él (ver abajo). Dos ids que se sirven colisionan cuando dan el mismo nombre, sin distinguir mayúsculas. Un id que no colisiona con ningún otro conserva su nombre simple. Los demás se numeran en orden de id, por código de carácter (así `-` va antes que `.`, y las mayúsculas antes que las minúsculas): cada uno toma su nombre simple si ningún id que conserva su nombre simple ni ningún id anterior en ese orden lo ha tomado, sin distinguir mayúsculas; si no, toma su nombre simple seguido del primero de `-2`, `-3` y así sucesivamente que ninguno de ellos haya tomado, sin distinguir mayúsculas. Un nombre puede cambiar al añadir o quitar otro id servido.
 - pi: abre pi y elige un modelo de Gyblos con `/model`.
 - Claude Code: arráncalo con el comando que muestra la app, `claude --settings "<ruta a claude-code.json>"`.
   Claude Code prefiere `ANTHROPIC_API_KEY` y `ANTHROPIC_AUTH_TOKEN` al archivo de key, así que, si las
@@ -386,11 +386,19 @@ Si el comprador confirma la cancelación antes de preparar el pago y enviar la s
 
 OpenRouter usa el mismo formato Chat Completions, más algunos campos propios. Un cliente o agente
 configurado para OpenRouter funciona cuando pones como URL base la Base URL de la app y como API key tu
-key de Gyblos:
+key de Gyblos. Esta sección de compatibilidad habla de `POST /v1/chat/completions`. `POST /v1/messages` y
+`POST /v1/responses` mantienen sus propias reglas de campos y rechazan campos de solicitud de OpenRouter
+como `provider` y `usage`. Este es el contrato de compatibilidad admitido, no un subconjunto temporal:
 
-- `provider`, `route`, `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` y los
-  campos de muestreo `top_k`, `min_p`, `top_a` y `repetition_penalty` se aceptan y se ignoran. Eligen
-  entre los proveedores de OpenRouter o ajustan el muestreo, y no cambian lo que se le pide a un vendedor.
+- `provider` y `route` se aceptan y se ignoran. No eligen, ordenan ni excluyen vendedores de Gyblos, y una
+  preferencia de recolección de datos o de retención cero en `provider` no tiene efecto; la elección de
+  vendedor sigue la configuración del propio comprador. El vendedor que responde puede leer el prompt, como
+  explica [Datos y privacidad](/es/reference/data-and-privacy).
+- `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` y los campos de muestreo `top_k`,
+  `min_p`, `top_a` y `repetition_penalty` se aceptan y se ignoran. No cambian lo que se le pide a un vendedor.
+- El uso de tokens va en cada respuesta completada; `usage` no cambia eso ni agrega los campos de costo en
+  créditos de OpenRouter. Una respuesta pagada lleva los detalles de pago de Gyblos en `gyblos_payment`, no
+  el costo en créditos de OpenRouter en `usage.cost`.
 - `models`, una lista de respaldo de hasta 8 nombres, se respeta: la respuesta sale del primer nombre,
   empezando por `model`, que la app puede usar, y el `model` de la respuesta dice cuál. Si no puede usar
   ninguno, el 404 lista los nombres que sí puede.

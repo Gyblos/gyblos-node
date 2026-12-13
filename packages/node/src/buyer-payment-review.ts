@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { bounded } from './buyer-operation';
 import { BUYER_PAYMENT_REVIEW } from './constants';
+import { bounded } from './operation';
 
 export async function reviewPayment<T>(
   observe: (signal: AbortSignal) => Promise<T | undefined>,

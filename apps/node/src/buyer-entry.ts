@@ -15,17 +15,17 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.START}      (the buyer endpoint: free or paid, chosen from each signed quote)
        gyblos buyer ${BUYER_COMMANDS.FREE}       (the buyer endpoint for free quotes only)
        gyblos buyer ${BUYER_COMMANDS.CHAT}       (a terminal chat over the buyer)
-       gyblos buyer ${BUYER_COMMANDS.INIT} [--advanced] [--network devnet|mainnet] [--help]
+       gyblos buyer ${BUYER_COMMANDS.INIT} [--advanced] [--network devnet|mainnet] [--json] [--help]
        gyblos buyer ${BUYER_COMMANDS.SETUP}      (prepares the pinned tokenizer)
-       gyblos buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off
-       gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop
-       gyblos buyer ${BUYER_COMMANDS.MAX_CHANNELS} <1-${BATCH_SESSION_DEFAULTS.maxSessions}>   (most seller channels open at once)
-       gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>]
-       gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes]   (withdraws from closed payment channels; asks first on mainnet)
+       gyblos buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off [--json]
+       gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop [--json]
+       gyblos buyer ${BUYER_COMMANDS.MAX_CHANNELS} <1-${BATCH_SESSION_DEFAULTS.maxSessions}> [--json]   (most seller channels open at once)
+       gyblos buyer ${BUYER_COMMANDS.AGENT} <opencode|pi|codex|claude> [--write] [--context <tokens>] [--token-env <NAME>] [--json]
+       gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes] [--json]   (withdraws from closed payment channels; asks first on mainnet)
        gyblos buyer ${BUYER_COMMANDS.SELLERS} [--model <id>] [--json]   (lists sellers with model, price, free/paid and status)
        gyblos buyer ${BUYER_COMMANDS.CHANNELS} [--json]   (lists payment channels with state, used/deposit, end and what returns to the wallet)
-       gyblos buyer ${BUYER_COMMANDS.CHANNELS} ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes]   (closes one channel now: the seller settles, or the buyer withdraws)
-       gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off   (saves a signed promo code for discounted or free quotes)
+       gyblos buyer ${BUYER_COMMANDS.CHANNELS} ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]   (closes one channel now: the seller settles, or the buyer withdraws)
+       gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
        gyblos buyer ${BUYER_COMMANDS.UPDATE}     (installs the latest gyblos release, keeping the buyer home, wallet and settings)
 
 The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json].

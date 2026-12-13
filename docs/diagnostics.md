@@ -70,6 +70,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.
+- **Buyer catalog routes.** A failed refresh of the network catalog that serves
+  `catalog_models` emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
+  component `buyer-catalog`, operation `routes` and phase `refresh`. The record
+  omits model names, seller identifiers, URLs and error text.
 - **Lab tool acceptance workers.** Validated phase frames while starting,
   requesting, verifying, cancelling and closing resources. On failure the parent
   adds the child's exit code, signal and stdout/stderr byte counts, never raw
@@ -197,6 +201,20 @@ unreadable file falls back to the defaults and never stops a withdraw.
   category. The one-shot verifier command emits the content-free record as JSON
   on stderr before its separate `ok:false` result; it is not stored in buyer,
   seller or lab diagnostic logs.
+
+- **Agent setup.** Component `agent-setup`, operation `write`, from
+  `gyblos buyer agent <tool> --write` (buyer records in
+  `<GYBLOS_HOME>/buyer/diagnostics`) and from the desktop app's agent
+  connection. When the writer cannot remove a backup or staging file it created,
+  or cannot release its write lock, it records one `warn`
+  `AGENT_SETUP_CLEANUP_FAILED` with outcome `cleanup_failure`, in the phase of
+  the file: `backup` (a `.before-gyblos` copy or an archived stale profile),
+  `temporary` (the staging file beside the target) or `lock` (the write lock,
+  whether the write succeeded or failed). The write keeps its own result: it
+  still fails with its own error, or still succeeds when the file was written.
+  Records hold no path, tool name, endpoint or error text, and a diagnostics
+  failure never changes the write. The desktop app's removal of an agent key
+  file is not recorded by this component.
 
 - **Cleanup.** `withDiagnosticCleanup` records cleanup failures separately and
   preserves the original thrown value, including `undefined`. A cleanup failure

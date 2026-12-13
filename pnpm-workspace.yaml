@@ -33,3 +33,8 @@ overrides:
   'drizzle-orm>@opentelemetry/api': 1.10.0
   'miniflare>ws': 8.23.0
   'viem>ws': 8.23.0
+  'minimatch@>=11.0.0 <11.0.10': 11.0.12
+  'terser@<5.51.3': 5.51.4
+  '@electron/asar>glob': 14.0.9
+  '@electron/asar>minimatch': 11.0.12
+  '@esbuild-kit/core-utils>esbuild': 0.25.12

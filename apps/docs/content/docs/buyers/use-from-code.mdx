@@ -97,7 +97,7 @@ uses `cat` on macOS and Linux and PowerShell on Windows, so you install nothing 
 The app then shows the settings file, the key file and the next step:
 
 - OpenCode: open OpenCode and choose a Gyblos model with `/models`.
-- Codex: start Codex with `codex --profile gyblos`, or `codex --profile gyblos-<model>` for another model.
+- Codex: start Codex with `codex --profile gyblos-<model>` for the model you want. The profile name is `gyblos-` and the model's id, with each character other than a letter, digit, dash or underscore written as a dash: `qwen3-0.6b` gives `gyblos-qwen3-0-6b` unless another served id collides with it (see below). Two served ids collide when they give the same name, ignoring case. An id that collides with no other keeps its plain name. The others are numbered in id order, by character code (so `-` sorts before `.`, and uppercase before lowercase): each takes its plain name if no id that keeps its plain name and no earlier id in that order has taken it, ignoring case; otherwise it takes its plain name followed by the first of `-2`, `-3` and so on that none of them has taken, ignoring case. A name can change when another served id is added or removed.
 - pi: open pi and choose a Gyblos model with `/model`.
 - Claude Code: start it with the command the app shows, `claude --settings "<path to claude-code.json>"`.
   Claude Code prefers `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` to the key file, so unset them in
@@ -374,11 +374,19 @@ Errors use each API's own shape, so SDKs raise their usual exceptions. For other
 ## Clients made for OpenRouter [#clients-made-for-openrouter]
 
 OpenRouter uses the same Chat Completions format, plus a few fields of its own. A client or agent set up
-for OpenRouter works when you set its base URL to the app's Base URL and its API key to your Gyblos key:
+for OpenRouter works when you set its base URL to the app's Base URL and its API key to your Gyblos key.
+This compatibility section is about `POST /v1/chat/completions`. `POST /v1/messages` and `POST /v1/responses`
+keep their own field rules and refuse OpenRouter request fields such as `provider` and `usage`. This is the
+supported compatibility contract, not a temporary subset:
 
-- `provider`, `route`, `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` and the
-  sampling fields `top_k`, `min_p`, `top_a` and `repetition_penalty` are accepted and ignored. They choose
-  among OpenRouter's providers or tune sampling, and don't change what a seller is asked.
+- `provider` and `route` are accepted and ignored. They don't choose, order or exclude Gyblos sellers, and a
+  data-collection or zero-retention preference in `provider` has no effect; seller choice follows the buyer's
+  own configuration. The seller that answers can read the prompt, as [Data and privacy](/en/reference/data-and-privacy)
+  explains.
+- `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` and the sampling fields `top_k`,
+  `min_p`, `top_a` and `repetition_penalty` are accepted and ignored. They don't change what a seller is asked.
+- Token usage is in every completed answer; `usage` doesn't change that or add OpenRouter's credit-cost fields. A
+  priced answer carries Gyblos payment details in `gyblos_payment`, not OpenRouter credit cost in `usage.cost`.
 - `models`, a fallback list of up to 8 names, is honored: the answer comes from the first name, `model`
   first, that the app can use, and the reply's `model` says which. If it can use none, the 404 lists the
   names it can.
