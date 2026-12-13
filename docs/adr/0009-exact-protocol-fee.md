@@ -80,16 +80,16 @@ atomic rounding semantics:
    multiple of 26 rounds down before signing; if it rounds to zero, no positive
    exact request is admitted. Non-canonical exact-session ceilings are rejected
    before signing or admission rather than reinterpreted. Admission and
-   preflight checks quantize before comparing with the ceiling. A canonical
-   charge above the signed ceiling is refused with the existing budget/limit
-   failure semantics (`BUDGET_EXHAUSTED` at admission and `LIMIT` at block
-   settlement) and is never clamped to a non-canonical value; any inherited
-   clamp may only clamp to a ceiling that is itself canonical. The migration
+   preflight checks quantize before comparing with the ceiling. When that
+   comparison proves excess before admission, admission refuses with the
+   existing `BUDGET_EXHAUSTED` semantics. After admission, the migration
    preserves the existing metering-mode distinction unless a successor decision
-   unifies it: declared metering may clamp only to a canonical ceiling, while
-   streaming/block settlement refuses an above-ceiling checkpoint. If output has
-   already been produced when that checkpoint is reached, the seller cannot
-   charge the unpaid tail.
+   unifies it. Declared metering may clamp a charge only to a canonical signed
+   ceiling. Streaming/block settlement refuses an above-ceiling checkpoint with
+   the existing `LIMIT` semantics and never clamps it. No path may clamp to a
+   non-canonical value. If output has already been produced when a refused
+   streaming/block checkpoint is reached, the seller cannot charge the unpaid
+   tail.
 5. Channel deposits are caps, not charges or signed per-request ceilings, so
    they do not have to be multiples of 26. The existing 1,000,000-atom default
    and 10,000-atom minimum can remain unchanged. Cumulative canonical charges
@@ -129,9 +129,22 @@ must either distribute in the same transaction or be revised before approval.
 Before implementation, the splitter design must specify its upgrade authority or
 immutability, who may trigger payout, behavior when a seller or treasury token
 account is missing, refund and recovery paths, and how uncertain distributions
-block further payments. The founder must approve those custody choices in a
-decision record or successor ADR before implementation, and the splitter needs
-independent security review before real funds.
+block further payments. It must also preserve or explicitly replace the current
+verification strength. The active observer checks the `paymentSplits`
+distribution hash, reads the seller and treasury transfer in the settlement
+transaction, and compares those amounts with `settlementShares`. An exact design
+must define the successor distribution commitment, correlate the splitter payout
+transaction or transactions with the exact seller and treasury shares, and keep
+uncertain or mismatched payouts blocking later payments. The buyer must verify
+the signed splitter program identity and PDA derivation before opening or
+signing. The product currently builds deposit payloads directly rather than
+through the SDK scheme admission path, and the x402 `approveSplits` hook gates
+only multi-recipient splits. The migration design must state whether that hook
+remains as an additional admission control; in either case it is not a
+substitute for exact-wire validation of a single 100%-to-splitter distribution.
+The founder must approve those custody choices in a decision record or successor
+ADR before implementation, and the splitter needs independent security review
+before real funds.
 
 The current configuration reuses the public Gyblos test treasury address for
 mainnet. This ADR does not choose or rotate a treasury. Before the migration is
@@ -178,3 +191,7 @@ payment, devnet or mainnet transaction.
 - `grossAtomicPerMtok`, `feeSplitBps` and `settlementShares` in
   `packages/protocol/src/payment-binding.ts`
 - Combined once-only usage pricing in `packages/core/src/pricing-v2.ts`
+- Current channel-distribution observation in
+  `packages/payments-upto/src/batch-session-observer.ts`
+- Deposit construction in `packages/payments-upto/src/batch-opening-build.ts`
+  and the x402 split-approval patch in `patches/@x402__svm@2.28.0.patch`
