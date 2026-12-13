@@ -1116,10 +1116,18 @@ so a prompt sized to it fits whichever seller is chosen. One read that finds it
 serves 30 seconds; the field is left out when no seller's catalog can be read
 within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
 modes refuse to start unless every listed model meets the paid limits.
-`catalog_models = true` (a root key that needs `[discovery]`, cannot be combined
-with `[[models]]`, and needs `max_usdc = "0"`: a catalog buyer is free-only)
-serves up to 64 free models the discovery index lists with an available seller,
-instead of a fixed list. Each model is named by its id, with `:variant` and
+`catalog_models = true` (a root key that needs `[discovery]` and cannot be
+combined with `[[models]]`) serves up to 64 models the discovery index lists
+with an available seller, instead of a fixed list. A key whose spending limit is
+`0` (Free only) sees only the free ones. When `paid_auto` is on and `max_usdc`
+is above `0`, the owner and a key with a limit above `0` also see the paid-only
+models that `paid_auto` can verify today. A catalog name the caller cannot see
+gets the same 404 as an unknown one. `buyer agent` lists the owner's view: the
+free models and, when `paid_auto` is on and `max_usdc` is above `0`, the
+paid-only models that `paid_auto` can verify today. A paid-only model it lists
+works only in a tool whose key has a limit above `0`; a free key gets the same
+404 as an unknown name. It stops with an error when the catalog cannot be read
+or lists no model. Each model is named by its id, with `:variant` and
 `@quantization` added when the seller sets them; a name that two different
 selections produce is left out. The list is read from the index at most once
 every 30 seconds, with at most 4 model reads at a time, and a read that does not
@@ -1128,9 +1136,9 @@ model whose own read failed keeps its last route, unless a listing now claims
 its name. After a failed read, the next read waits 5 seconds; with no list yet,
 requests get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A request that
 names no model gets the 404 with the names served: there is no default model.
-With no free model listed, every name gets the 404. `[channels]` is required for
-a positive `max_usdc`; guided setup includes a deposit of 1 USDC and a one-hour
-lifetime, and existing paid profiles can
+With no model the caller can see, every name gets the 404. `[channels]` is
+required for a positive `max_usdc` or with `paid_auto`; guided setup includes a
+deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`

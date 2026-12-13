@@ -71,6 +71,7 @@ import {
   type PersonalMask,
 } from './personal-data';
 import { queuedRequest, scheduledExecutors } from './queued-cancellation';
+import { routeVisibility } from './route-visibility';
 import { executionSlots } from './session-serial';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
@@ -83,6 +84,18 @@ const asksTokenCount = (request: IncomingMessage) =>
   request.method === 'POST' &&
   isCountTokensRoute(request.url) &&
   request.headers.origin === undefined;
+function visibleSettings(
+  settings: ChatSettings,
+  keyId: string | undefined,
+  apiKeys: BuyerApiKeys | undefined,
+): ChatSettings {
+  const freeOnly = keyId !== undefined && (apiKeys?.freeOnly(keyId) ?? true);
+  return {
+    ...settings,
+    freeOnlyCaller: freeOnly,
+    routeVisible: routeVisibility(freeOnly, settings.paidAuto === true),
+  };
+}
 // Anthropic's count_tokens, which Claude Code may call to size its context; an estimate, never a seller call.
 async function countTokens(
   request: IncomingMessage,
@@ -270,7 +283,8 @@ export function freeBuyerHandler(
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
-    if (asksModels(request)) return listModels(response, settings);
+    const visible = visibleSettings(settings, caller.keyId, apiKeys);
+    if (asksModels(request)) return listModels(response, visible);
     if (asksTokenCount(request))
       return countTokens(request, response, requestMs, diagnostic);
     const admission = admitChat(
@@ -292,7 +306,7 @@ export function freeBuyerHandler(
       await serveChat(
         request,
         response,
-        settings,
+        visible,
         scheduledExecutors(
           schedule,
           buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),

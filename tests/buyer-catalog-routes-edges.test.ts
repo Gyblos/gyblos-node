@@ -2,21 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  catalogModelRoutes,
   createCatalogRoutes,
   listCatalogRoutes,
   routedSettings,
+  type CatalogRoutes,
 } from '@gyblos/buyer/catalog-routes';
 import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import type { ModelRoute } from '@gyblos/buyer/model-routes';
 import { DEVNET } from '@gyblos/config';
 import type { NetworkCatalog } from '@gyblos/node/catalog-model';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { announced, catalog } from './support/catalog-routes-fixtures';
+import {
+  announced,
+  catalog,
+  routesFor,
+} from './support/catalog-routes-fixtures';
 import {
   DISCOVERY_BASE,
   DISCOVERY_NOW,
   jsonResponse,
+  pricedSeller,
+  sellersBody,
 } from './support/discovery-fixture';
 
 void test('a chat that expired before its turn starts no catalog read', async () => {
@@ -78,18 +85,65 @@ void test('the agent catalog refuses an index that lists no models', async (t) =
   t.mock.method(globalThis, 'fetch', async () =>
     jsonResponse(200, { models: [], generatedAt: DISCOVERY_NOW }),
   );
+  for (const maxAtomic of ['0', '60'])
+    await assert.rejects(
+      listCatalogRoutes(
+        { network: DEVNET, maxTokens: 64, maxAtomic },
+        { baseUrl: DISCOVERY_BASE },
+      ),
+      { code: FREE_BUYER_CODES.UNAVAILABLE },
+    );
+});
+
+void test('the agent catalog lists the owner view: a paid-only model only where Paid Auto may pay for it', async (t) => {
+  const paid = await pricedSeller(MODEL_IDS.QWEN3_0_6B, '5');
+  t.mock.method(Date, 'now', () => DISCOVERY_NOW);
+  t.mock.method(globalThis, 'fetch', async (url: string | URL) =>
+    new URL(url).pathname.endsWith('/models')
+      ? jsonResponse(200, {
+          models: [{ id: MODEL_IDS.QWEN3_0_6B, sellers: 1 }],
+          generatedAt: DISCOVERY_NOW,
+        })
+      : jsonResponse(200, sellersBody([paid.signed])),
+  );
+  const request = { network: DEVNET, maxTokens: 64, maxAtomic: '60' };
+  const routes = await listCatalogRoutes(request, {
+    baseUrl: DISCOVERY_BASE,
+    paidAuto: true,
+  });
+  assert.deepEqual(
+    routes.map((route) => route.selection.modelId),
+    [MODEL_IDS.QWEN3_0_6B],
+  );
+  await assert.rejects(
+    listCatalogRoutes(request, { baseUrl: DISCOVERY_BASE }),
+    { code: FREE_BUYER_CODES.UNAVAILABLE },
+  );
+});
+
+void test('the agent catalog hides a paid-only model with no verifiable token counts, even with Paid Auto on', async (t) => {
+  const paid = await pricedSeller(MODEL_IDS.GPT_OSS_20B, '5');
+  t.mock.method(Date, 'now', () => DISCOVERY_NOW);
+  t.mock.method(globalThis, 'fetch', async (url: string | URL) =>
+    new URL(url).pathname.endsWith('/models')
+      ? jsonResponse(200, {
+          models: [{ id: MODEL_IDS.GPT_OSS_20B, sellers: 1 }],
+          generatedAt: DISCOVERY_NOW,
+        })
+      : jsonResponse(200, sellersBody([paid.signed])),
+  );
   await assert.rejects(
     listCatalogRoutes(
-      { network: DEVNET, maxTokens: 64 },
-      { baseUrl: DISCOVERY_BASE },
+      { network: DEVNET, maxTokens: 64, maxAtomic: '60' },
+      { baseUrl: DISCOVERY_BASE, paidAuto: true },
     ),
     { code: FREE_BUYER_CODES.UNAVAILABLE },
   );
 });
 
-void test('catalog routes come out in name order, whatever order the index lists the models in', () => {
-  const forward = catalogModelRoutes([announced('b'), announced('a')], 64);
-  const backward = catalogModelRoutes([announced('a'), announced('b')], 64);
+void test('catalog routes come out in name order, whatever order the index lists the models in', async () => {
+  const forward = await routesFor([announced('b'), announced('a')], 64);
+  const backward = await routesFor([announced('a'), announced('b')], 64);
   assert.deepEqual(
     forward.map((route) => route.id),
     ['a', 'b'],
@@ -100,8 +154,8 @@ void test('catalog routes come out in name order, whatever order the index lists
   );
 });
 
-void test('a free route is dropped when a paid listing claims its name for another model', () => {
-  const routes = catalogModelRoutes(
+void test('a free route is dropped when a paid listing claims its name for another model', async () => {
+  const routes = await routesFor(
     [announced('llama:8b'), announced('llama', { variant: '8b', free: false })],
     64,
   );
@@ -178,5 +232,55 @@ void test('a listing that keeps a route from a failed read is still in name orde
   assert.deepEqual(
     (await routes.routes()).map((route) => route.id),
     ['a', 'b', 'c'],
+  );
+});
+void test('routes without a caller scope show only the free catalog routes', async () => {
+  const routes = await routesFor(
+    [
+      announced('a'),
+      announced('b', {
+        free: false,
+        inputAtomicPerMtok: '5',
+        outputAtomicPerMtok: '5',
+      }),
+    ],
+    64,
+    true,
+  );
+  const settings = await routedSettings<{
+    models?: readonly ModelRoute[];
+    catalogRoutes?: CatalogRoutes;
+  }>({
+    catalogRoutes: { routes: async () => routes },
+  });
+  assert.deepEqual(
+    settings.models?.map((route) => route.id),
+    ['a'],
+  );
+});
+
+void test('routes without a caller scope are marked free-only, including a route that also has a paid offer', async () => {
+  const routes = await routesFor(
+    [
+      announced('a'),
+      announced('a', {
+        free: false,
+        inputAtomicPerMtok: '5',
+        outputAtomicPerMtok: '5',
+      }),
+    ],
+    64,
+    true,
+  );
+  assert.deepEqual(routes[0]?.offers, { free: true, paid: true });
+  const settings = await routedSettings<{
+    models?: readonly ModelRoute[];
+    catalogRoutes?: CatalogRoutes;
+  }>({
+    catalogRoutes: { routes: async () => routes },
+  });
+  assert.deepEqual(
+    settings.models?.map((route) => route.freeOnly),
+    [true],
   );
 });

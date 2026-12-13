@@ -119,6 +119,10 @@ export class BuyerApiKeys {
         timingSafeEqual(supplied, Buffer.from(key.digest, 'hex')),
     )?.id;
   }
+  freeOnly(keyId: string): boolean {
+    const key = this.state.keys.find((entry) => entry.id === keyId);
+    return !key || key.revoked || key.limitAtomic === '0';
+  }
   snapshot(): Promise<BuyerApiKeysSnapshot> {
     return this.serial(async () => ({
       version: BUYER_API_KEYS.VERSION,
