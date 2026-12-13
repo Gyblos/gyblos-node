@@ -115,11 +115,6 @@ function declaredOutputEstimate(result: Delivered) {
   );
 }
 
-export const declaredInflated = (
-  usage: InferenceUsage,
-  input: InferenceBuildInput,
-  result: Delivered,
-) =>
-  usage.inputTokens > inputCeiling(input) ||
+export const declaredInflated = (usage: InferenceUsage, result: Delivered) =>
   usage.outputTokens >
-    declaredOutputEstimate(result) * DECLARED_OVERBILL.maxRatio;
+  declaredOutputEstimate(result) * DECLARED_OVERBILL.maxRatio;

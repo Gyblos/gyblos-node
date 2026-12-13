@@ -106,8 +106,7 @@ function verifiedCharge<Remote extends BatchDestination>(
   }
   const { inputTokens, outputTokens } = usage;
   const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
-  if (declared && declaredInflated(usage, input, result))
-    reportOverbilled(context);
+  if (declared && declaredInflated(usage, result)) reportOverbilled(context);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens
     ? String(
