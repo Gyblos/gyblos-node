@@ -120,3 +120,19 @@ void test('the install bridge exposes dismiss, and the host accepts it only from
     /ipcMain\.removeHandler\(INSTALL_LOCATION\.DISMISS_CHANNEL\)/,
   );
 });
+
+void test('the install prompt session is created once per window, before the install handlers, so a reload keeps the dismissal', async () => {
+  const host = await readFile(
+    'apps/desktop/src/install-location-host.ts',
+    'utf8',
+  );
+  assert.equal(host.split('installPromptSession(').length - 1, 1);
+  const start = host.indexOf('export function registerInstallLocation(');
+  assert.notEqual(start, -1);
+  const register = host.slice(start);
+  const created = register.indexOf(
+    'const session = installPromptSession(deps);',
+  );
+  assert.notEqual(created, -1);
+  assert.ok(created < register.indexOf('ipcMain.handle('));
+});
