@@ -16,6 +16,8 @@ void test('the worker support package is imported only by the Worker apps and im
         "import '../../../packages/worker/src/a.js';",
       'apps/metrics-collector/src/a.ts':
         "import '../../../packages/worker/src/a.js';",
+      'apps/free-credits/src/a.ts':
+        "import '../../../packages/worker/src/a.js';",
       'apps/desktop/src/a.ts': "import '../../../packages/worker/src/a.js';",
       'apps/explorer/src/a.ts': "import '../../../packages/worker/src/a.js';",
       'apps/node/src/a.ts': "import '../../../packages/worker/src/a.js';",

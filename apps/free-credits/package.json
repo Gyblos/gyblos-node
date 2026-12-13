@@ -1,0 +1,28 @@
+{
+  "name": "@gyblos/free-credits",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:generate": "node --import tsx ../../tooling/d1-migrations.ts generate .",
+    "db:check": "drizzle-kit check"
+  },
+  "exports": {
+    "./app": "./src/app.ts",
+    "./config": "./src/config.ts",
+    "./constants": "./src/constants.ts",
+    "./d1-client": "./src/d1-client.ts",
+    "./schema": "./src/schema.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "dependencies": {
+    "@gyblos/protocol": "workspace:*",
+    "@gyblos/runtime": "workspace:*",
+    "@gyblos/worker": "workspace:*",
+    "hono": "4.13.23",
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
+  }
+}

@@ -45,6 +45,7 @@ Signed records and envelopes outside the Iroh channels:
 | Profile claim               | v1                               | `profile-claim-v1.json`                            | [Profile claim v1](#profile-claim-v1)                                                                |
 | Model verification          | v1                               | `model-verification-v1.json`                       | [Model verification v1](#model-verification-v1)                                                      |
 | Promo code token            | v1                               | `promo-code-v1.json`                               | [Control contracts](#control-contracts-and-iroh-runtime)                                             |
+| Free credit tokens          | v1 (grant and claim)             | `free-credit-grant-v1.json`                        | [Free credit tokens, version 1](#free-credit-tokens-version-1)                                       |
 
 ## Contents
 
@@ -53,6 +54,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Signatures, contracts and compatibility](#signatures-contracts-and-compatibility)
 - [Public discovery records, version 1](#public-discovery-records-version-1)
 - [Control contracts and Iroh runtime](#control-contracts-and-iroh-runtime)
+- [Free credit tokens, version 1](#free-credit-tokens-version-1)
 - [Free inference execution v4](#free-inference-execution-v4)
 - [Usage receipts v1](#usage-receipts-v1)
 - [Receipt exchange channel v1](#receipt-exchange-channel-v1)
@@ -423,6 +425,22 @@ signature. To reproduce with an independent Ed25519 implementation, use the
 publicly specified TEST 1 key from RFC 8032 section 7.1. Sign the supplied
 presence record under the v2 presence domain, then sign the declaration bytes
 above. Both computed signatures must match the vector.
+
+## Free credit tokens, version 1
+
+`@gyblos/protocol/free-credit` defines the signed tokens of the free signup
+credit service (`apps/free-credits`; see `docs/free-credits.md`). A grant token
+is `gyblos-credit-v1.<payload>.<signature>` and a claim token is
+`gyblos-claim-v1.<payload>.<signature>`. Each payload is the base64 of the
+canonical JSON of its value, and each signature is the base64 of a 64-byte
+Ed25519 signature over the domain string followed by that canonical JSON. The
+domains are `gyblos/free-credit-grant/v1\n`, `gyblos/free-credit-claim/v1\n`,
+`gyblos/free-credit-use/v1\n`, `gyblos/free-credit-reserve/v1\n` and
+`gyblos/free-credit-report/v1\n`, so a signature for one never verifies as
+another. A parser refuses a token with other than three segments, a payload that
+is not strict base64 or not exactly its canonical JSON, or a signature that is
+not 64 bytes. `vectors/free-credit-grant-v1.json` pins the grant signing bytes
+and a token, made with a synthetic RFC 8032 test key.
 
 ## Free inference execution v4
 
