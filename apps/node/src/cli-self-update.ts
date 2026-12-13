@@ -36,7 +36,11 @@ import {
   type ServiceState,
 } from './constants';
 import { discoverySettings, homeEnvironmentOf } from './seller-home';
-import { defaultStatusSystem, serviceState } from './status-system';
+import {
+  defaultStatusSystem,
+  legacyService,
+  serviceState,
+} from './status-system';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -46,6 +50,7 @@ export interface UpdateSystem {
   run: (command: string, args: string[], env: Environment) => Promise<number>;
   output: (command: string, args: string[]) => Promise<string | undefined>;
   serviceState: () => Promise<ServiceState>;
+  serviceOutdated: () => Promise<boolean>;
 }
 
 interface UpdateOutput {
@@ -76,6 +81,7 @@ const RELEASE_ENVIRONMENT = [
 ] as const;
 
 export function defaultUpdateSystem(environment: Environment): UpdateSystem {
+  const status = defaultStatusSystem();
   return {
     platform: process.platform,
     fetch: (input, init) => fetch(input, init),
@@ -94,7 +100,8 @@ export function defaultUpdateSystem(environment: Environment): UpdateSystem {
           resolve(error ? undefined : stdout),
         );
       }),
-    serviceState: () => serviceState(defaultStatusSystem(), environment),
+    serviceState: () => serviceState(status, environment),
+    serviceOutdated: () => legacyService(status),
   };
 }
 
@@ -296,6 +303,10 @@ async function updateNpm(
     );
   if (service !== SERVICE_STATES.ACTIVE && service !== SERVICE_STATES.INACTIVE)
     return;
+  if (await system.serviceOutdated())
+    throw new UpdateRefused(
+      `v${latest} is installed, but the seller service definition is outdated or unreadable; reinstall it with \`gyblos seller service uninstall\`, then \`gyblos seller service install\`, repeating any \`--memory\` or \`--cpu\` you installed it with.`,
+    );
   if (
     (await system.run(
       'gyblos',

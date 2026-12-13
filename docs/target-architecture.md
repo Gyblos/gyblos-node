@@ -184,11 +184,11 @@ command that exists when the step lands, under the names decided there:
   `install.ps1`) reinstall the service on every run and update, so an updated
   seller gets the new definition; the Windows service's supervisor starts the
   seller with the release's own arguments. A service defined by an older release
-  (for example after an npm update) is not rewritten: `gyblos seller status`
-  asks to reinstall it and `gyblos seller service restart` refuses it. The
-  seller image keeps its `start` verb, which its entrypoint runs as
-  `seller start`, so existing compose files are unchanged; the documented
-  commands use `gyblos seller start`.
+  (for example after an npm update) or by the retired checkout-only entry that
+  predates `bin.ts` is not rewritten: `gyblos seller status` asks to reinstall
+  it and `gyblos seller service restart` refuses it. The seller image keeps its
+  `start` verb, which its entrypoint runs as `seller start`, so existing compose
+  files are unchanged; the documented commands use `gyblos seller start`.
 - Every command prints exactly one JSON document, the operation result, on
   standard output with `--json`, and text for a person without it. The seller
   and global commands accept `--json` today; step 3 extends it to the buyer
