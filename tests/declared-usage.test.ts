@@ -221,3 +221,21 @@ void test('the estimate counts each tool call name and arguments in the answer, 
       DECLARED_OVERBILL.templateTokens * 3,
   );
 });
+
+void test('a short prompt whose provider template counts 60 input tokens is accepted and not inflated', () => {
+  const usage = { inputTokens: 60, outputTokens: 2 };
+  assert.deepEqual(
+    verifyDeclaredUsage(input, result(60, 2, 'respuesta')),
+    usage,
+  );
+  const estimate = declaredUsageEstimate(input, result(60, 2, 'respuesta'));
+  assert.equal(declaredInflated(usage, estimate), false);
+});
+
+void test('a 92-byte answer counted at 100 tokens is not inflated: the template allowance bounds short answers', () => {
+  const estimate = declaredUsageEstimate(input, result(7, 100, 'x'.repeat(92)));
+  assert.equal(
+    declaredInflated({ inputTokens: 7, outputTokens: 100 }, estimate),
+    false,
+  );
+});
