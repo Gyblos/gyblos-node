@@ -2,12 +2,7 @@ import { FREE_BUYER } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
-import {
-  ENGINE_DONE_REASONS,
-  MODEL_IDS,
-  OFFER_PRICING_KINDS,
-} from '@gyblos/protocol/constants';
+import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 
 export const BUYER_API_VECTOR_TOKEN = 'synthetic-owner-token-for-vector-replay';
 export const BUYER_API_VECTOR_SCOPE = {
@@ -20,17 +15,6 @@ export const BUYER_API_VECTOR_POLICY = {
   maxAtomic: '1000',
   depositAtomic: '1000000',
   lifetimeMs: 3600000,
-} as const;
-export const BUYER_API_VECTOR_SELLER = {
-  owner: '1'.repeat(32),
-  nodeId: '4'.repeat(64),
-  modelId: MODEL_IDS.QWEN3_0_6B,
-  variant: null,
-  quantization: null,
-  contextTokens: 2048,
-  expiresAt: 1900000000000,
-  inputAtomicPerMtok: '1',
-  outputAtomicPerMtok: '2',
 } as const;
 
 const RECORDED_HEADERS = [
@@ -62,7 +46,6 @@ export interface RecordedExchange {
 }
 export interface BuyerApiVector {
   description: string;
-  token: string;
   exchanges: RecordedExchange[];
 }
 
@@ -200,6 +183,11 @@ export async function fetchVectorExchange(
   exchange: RecordedExchange,
   live: Live,
 ) {
+  if (
+    !exchange.request.path.startsWith('/') ||
+    exchange.request.path.startsWith('//')
+  )
+    throw new Error('Vector request paths stay on the loopback buyer');
   const headers = Object.fromEntries(
     Object.entries(exchange.request.headers).map(([name, value]) => [
       name,
@@ -239,10 +227,13 @@ export function vectorLiveState() {
   return { [PLACEHOLDERS.TOKEN]: BUYER_API_VECTOR_TOKEN };
 }
 
-export const BUYER_API_VECTOR_PLACEHOLDERS = {
-  ...PLACEHOLDERS,
-  COMPLETION_ID,
-  CREATED,
-  API_KEYS_PATH: BUYER_API_KEYS.PATH,
-  FREE: OFFER_PRICING_KINDS.FREE,
-} as const;
+export function secretLeaks(body: unknown, field?: string): string[] {
+  if (Array.isArray(body))
+    return body.flatMap((item) => secretLeaks(item, field));
+  if (!body || typeof body !== 'object') return [];
+  return Object.entries(body).flatMap(([name, item]) =>
+    name === 'secret' && field !== 'created'
+      ? [field ? `${field}.${name}` : name]
+      : secretLeaks(item, name === 'created' ? 'created' : field),
+  );
+}

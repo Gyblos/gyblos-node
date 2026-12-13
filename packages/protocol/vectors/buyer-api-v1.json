@@ -204,6 +204,39 @@
       }
     },
     {
+      "name": "channel-chat-stale-policy",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/channel-chat",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"stale-policy\""
+        },
+        "body": {
+          "model": "qwen3-0.6b",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Synthetic prompt"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 412,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "BUYER_POLICY_CHANGED",
+            "gyblos_never_sent": true
+          }
+        }
+      }
+    },
+    {
       "name": "channel-eligibility",
       "request": {
         "method": "POST",
@@ -377,6 +410,29 @@
       }
     },
     {
+      "name": "api-keys-delegated-forbidden",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <key-secret>"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "code": "BUYER_KEY_UNAUTHORIZED"
+          }
+        }
+      }
+    },
+    {
       "name": "api-keys-created-snapshot",
       "request": {
         "method": "GET",
@@ -467,6 +523,32 @@
       }
     },
     {
+      "name": "api-keys-revoked-bearer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <key-secret>"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "message": "This API key was not issued by this Gyblos buyer or is for the other network. If you use the Gyblos app, press Connect again there.",
+            "type": "gyblos_error",
+            "param": null,
+            "code": "PAID_BUYER_UNAUTHORIZED"
+          }
+        }
+      }
+    },
+    {
       "name": "api-keys-invalid",
       "request": {
         "method": "POST",
@@ -492,32 +574,6 @@
         "body": {
           "error": {
             "code": "BUYER_KEY_INVALID"
-          }
-        }
-      }
-    },
-    {
-      "name": "api-keys-delegated-forbidden",
-      "request": {
-        "method": "GET",
-        "path": "/v1/gyblos/api-keys",
-        "headers": {
-          "authorization": "Bearer <key-secret>"
-        }
-      },
-      "response": {
-        "status": 401,
-        "headers": {
-          "content-type": "application/json",
-          "www-authenticate": "Bearer",
-          "x-should-retry": "false"
-        },
-        "body": {
-          "error": {
-            "message": "This API key was not issued by this Gyblos buyer or is for the other network. If you use the Gyblos app, press Connect again there.",
-            "type": "gyblos_error",
-            "param": null,
-            "code": "PAID_BUYER_UNAUTHORIZED"
           }
         }
       }

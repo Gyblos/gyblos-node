@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
@@ -12,7 +13,7 @@ import {
 
 import {
   fetchVectorExchange,
-  sendVectorExchange,
+  secretLeaks,
   startBuyerApiVectorHost,
   vectorLiveState,
   type BuyerApiVector,
@@ -34,12 +35,15 @@ void test('buyer API golden vectors replay against the real loopback handler', a
   const { host } = await startBuyerApiVectorHost();
   const live = vectorLiveState();
   try {
-    for (const exchange of vector.exchanges)
-      assert.deepEqual(
-        await sendVectorExchange(host.url, exchange, live),
-        exchange.response,
-        exchange.name,
+    for (const exchange of vector.exchanges) {
+      const { frame, body } = await fetchVectorExchange(
+        host.url,
+        exchange,
+        live,
       );
+      assert.deepEqual(secretLeaks(body), [], exchange.name);
+      assert.deepEqual(frame, exchange.response, exchange.name);
+    }
   } finally {
     await host.close();
   }
@@ -53,6 +57,7 @@ void test('buyer API vectors name every operator route the desktop calls', async
   for (const path of [
     BUYER_API.STATUS_PATH,
     BUYER_API.CHAT_PATH,
+    BUYER_API.CHANNEL_CHAT_PATH,
     BUYER_API.CHANNEL_ELIGIBILITY_PATH,
     BUYER_API.PAID_PREPARATION_PATH,
     BUYER_API.RECONCILE_POOL_PATH,
@@ -93,6 +98,14 @@ void test('buyer API frames parse with the shared local contracts', async () => 
   assert.deepEqual(bodies.get('api-keys-invalid'), {
     error: { code: BUYER_KEY_CODES.INVALID },
   });
+  assert.deepEqual(bodies.get('api-keys-delegated-forbidden'), {
+    error: { code: BUYER_KEY_CODES.UNAUTHORIZED },
+  });
+  assert.equal(
+    (bodies.get('api-keys-revoked-bearer') as { error: { code: string } }).error
+      .code,
+    PAID_BUYER_CODES.UNAUTHORIZED,
+  );
   assert.deepEqual(snapshot('api-keys-snapshot').keys, []);
   const created = parseBuyerApiKeysReply(bodies.get('api-keys-create'));
   assert.equal(created.created?.id, created.snapshot.keys[0]?.id);
