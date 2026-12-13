@@ -29,12 +29,24 @@ const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
 type Delivered = Pick<InferenceResult, 'text' | 'toolCalls'>;
 
+function deliveredBytes(result: Delivered) {
+  const calls = result.toolCalls ?? [];
+  return bytes(
+    result.text + calls.map((call) => call.name + call.arguments).join(''),
+  );
+}
+
+function conversationBytes(input: InferenceBuildInput) {
+  return input.messages.reduce<number>(
+    (sum, message) => sum + toolMessageBytes(message),
+    toolsBytes(input.tools),
+  );
+}
+
 // The most and fewest tokens an honest count of this request and delivery can reach.
 function declaredBounds(input: InferenceBuildInput, result: Delivered) {
   const calls = result.toolCalls ?? [];
-  const delivered = bytes(
-    result.text + calls.map((call) => call.name + call.arguments).join(''),
-  );
+  const delivered = deliveredBytes(result);
   return {
     input: DECLARED_METER.chat(input.messages, input.tools),
     output: Math.min(
@@ -107,19 +119,12 @@ export function declaredUsageEstimate(
   result: Delivered,
 ): InferenceUsage {
   const calls = result.toolCalls ?? [];
-  const delivered = bytes(
-    result.text + calls.map((call) => call.name + call.arguments).join(''),
-  );
-  const conversation = input.messages.reduce<number>(
-    (sum, message) => sum + toolMessageBytes(message),
-    toolsBytes(input.tools),
-  );
   return {
     inputTokens:
-      Math.ceil(conversation / DECLARED_ESTIMATE.bytesPerToken) +
+      Math.ceil(conversationBytes(input) / DECLARED_ESTIMATE.bytesPerToken) +
       FREE_METERING.declaredTemplateTokens * input.messages.length,
     outputTokens:
-      Math.ceil(delivered / DECLARED_ESTIMATE.bytesPerToken) +
+      Math.ceil(deliveredBytes(result) / DECLARED_ESTIMATE.bytesPerToken) +
       FREE_METERING.declaredTemplateTokens * (1 + calls.length),
   };
 }
