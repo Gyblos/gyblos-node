@@ -1,0 +1,13 @@
+diff --git a/packages/node/src/constants.ts b/packages/node/src/constants.ts
+index 36f6973..34db660 100644
+--- a/packages/node/src/constants.ts
++++ b/packages/node/src/constants.ts
+@@ -228,7 +228,7 @@ export const SELLER_LIMIT_CEILINGS = {
+   maxConnections: 64,
+   requestsPerMinute: 120,
+   globalRequestsPerMinute: 1024,
+-  maxFreeBuyersPerDay: 65_536,
++  maxFreeBuyersPerDay: 4_096,
+   maxSessions: BATCH_SESSION_DEFAULTS.maxSessions,
+ } as const;
+ 

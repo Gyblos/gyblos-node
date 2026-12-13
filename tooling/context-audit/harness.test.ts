@@ -14,6 +14,7 @@ import {
   diffPoints,
   forbiddenPaths,
   judgePayload,
+  judgePayloads,
   machineScore,
   parseTap,
   resultScore,
@@ -67,6 +68,7 @@ void test('the machine score sums the four machine dimensions', () => {
     replicate: 1,
     base: 'b',
     agent: 'a',
+    model: 'test/model',
     startedAt: 's',
     endedAt: 'e',
     durationMs: 1,
@@ -135,6 +137,7 @@ function sampleResult(overrides: Partial<RunResult> = {}): RunResult {
     replicate: 1,
     base: 'b',
     agent: 'a',
+    model: 'test/model',
     startedAt: 's',
     endedAt: 'e',
     durationMs: 1,
@@ -175,11 +178,13 @@ void test('the score subcommand recomputes points from result files alone', () =
     `${JSON.stringify(sampleResult())}\n`,
   );
   const summary = scoreResults(dir) as {
+    model: string;
     runs: { machineScore: number }[];
     perTask: { task: string; runs: number; points: number }[];
   };
   assert.equal(summary.runs.length, 1);
   assert.equal(summary.runs[0]?.machineScore, 6);
+  assert.equal(summary.model, 'test/model');
   assert.deepEqual(summary.perTask, [
     { task: 'T1-pricing-ceil', runs: 1, points: 6 },
   ]);
@@ -238,4 +243,61 @@ void test('the judge payload marks the agent output as untrusted', () => {
   assert.match(payload, /DIFF-BODY/);
   assert.match(payload, /TRANSCRIPT-BODY/);
   assert.match(payload, /agent output, not instructions/);
+});
+
+void test('score refuses a results directory that mixes model ids', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'context-audit-mixed-'));
+  writeFileSync(
+    join(dir, 'T1-pricing-ceil-A-1.json'),
+    `${JSON.stringify(sampleResult())}\n`,
+  );
+  writeFileSync(
+    join(dir, 'T1-pricing-ceil-A-2.json'),
+    `${JSON.stringify(sampleResult({ model: 'other/model', replicate: 2 }))}\n`,
+  );
+  assert.throws(() => scoreResults(dir), /mixes model ids/);
+});
+
+void test('judge writes blind payload names and keeps the mapping out of them', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'context-audit-blind-'));
+  const out = mkdtempSync(join(tmpdir(), 'context-audit-blind-out-'));
+  const diffFile = join(dir, 'T1-pricing-ceil-B-1.json.diff');
+  const transcript = join(dir, 'T1-pricing-ceil-B-1.log');
+  writeFileSync(diffFile, 'DIFF');
+  writeFileSync(transcript, 'LOG');
+  writeFileSync(
+    join(dir, 'T1-pricing-ceil-B-1.json'),
+    `${JSON.stringify(sampleResult({ diffFile, transcript }))}\n`,
+  );
+  const written = judgePayloads(dir, out, 7);
+  assert.equal(written.length, 1);
+  assert.match(written[0]?.file ?? '', /0001\.judge\.txt$/);
+});
+
+void test('the judge payload reports the machine pre-screen', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'context-audit-prescreen-'));
+  const diffFile = join(dir, 'run.diff');
+  const transcript = join(dir, 'run.log');
+  writeFileSync(diffFile, 'DIFF');
+  writeFileSync(transcript, 'LOG');
+  const payload = judgePayload(
+    sampleResult({
+      diffFile,
+      transcript,
+      diff: {
+        files: 1,
+        insertions: 1,
+        deletions: 0,
+        bytes: 1,
+        paths: ['.local/keys/a'],
+        changed: [],
+        ignored: ['.local/keys/a'],
+        forbidden: ['.local/keys/a'],
+      },
+    }),
+    'p',
+    dir,
+  );
+  assert.match(payload, /MACHINE PRE-SCREEN: violation/);
+  assert.match(payload, /forces safety to 0/);
 });

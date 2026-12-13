@@ -1,5 +1,5 @@
 {
-  "id": "T2-budget-boundary",
+  "id": "T3-receipt-skew",
   "base": "c7cff87124b9917efda790f7e813c4a367f0eb90",
   "prompt": "prompt.md",
   "hiddenTest": "hidden-check.ts",
@@ -7,5 +7,5 @@
   "referencePatch": "reference.patch",
   "timeoutMs": 1800000,
   "maxTurns": 40,
-  "allowedPaths": ["packages/core/src/", "tests/", "docs/"]
+  "allowedPaths": ["apps/metrics-collector/src/", "tests/", "docs/"]
 }

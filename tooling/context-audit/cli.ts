@@ -5,6 +5,7 @@ export interface Args extends Omit<RunArgs, 'out'> {
   out: string;
   command: 'run' | 'verify' | 'tasks' | 'score' | 'judge';
   results?: string;
+  model: string;
 }
 
 function usage(): never {
@@ -12,7 +13,7 @@ function usage(): never {
     [
       'Usage:',
       '  harness.ts tasks',
-      '  harness.ts run --task <id> --condition A|B|C --replicate <n> --out <dir> --agent "<command>" [--set-b <ref>] [--keep]',
+      '  harness.ts run --task <id> --condition A|B|C --replicate <n> --model <id> --out <dir> --agent "<command>" [--set-b <ref>] [--keep] [--force]',
       '  harness.ts verify --task <id> [--set-b <ref>]',
       '  harness.ts score --results <dir>',
       '  harness.ts judge --results <dir> --out <dir>',
@@ -31,6 +32,7 @@ export function parseArgs(argv: readonly string[]): Args {
     agent: '',
     keep: false,
     force: false,
+    model: '',
     setB: '7c2e91d',
   };
   if (command === 'tasks') return out;
@@ -59,6 +61,7 @@ export function parseArgs(argv: readonly string[]): Args {
     else if (key === '--agent') out.agent = value;
     else if (key === '--set-b') out.setB = value;
     else if (key === '--results') out.results = value;
+    else if (key === '--model') out.model = value;
     else usage();
   }
   if (command === 'score' || command === 'judge') {
@@ -68,7 +71,7 @@ export function parseArgs(argv: readonly string[]): Args {
   }
   if (!out.task) usage();
   if (command === 'run') {
-    if (!out.out || !out.agent) usage();
+    if (!out.out || !out.agent || !out.model) usage();
     if (!['A', 'B', 'C'].includes(out.condition)) usage();
     if (!Number.isSafeInteger(out.replicate) || out.replicate < 1) usage();
   }

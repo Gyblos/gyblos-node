@@ -1,0 +1,1 @@
+The receipts collector accepts an upload whose signed received time sits a full day after the envelope was sent. A receipt received beyond the documented clock tolerance must be refused, while one inside it must still be accepted. Tighten the tolerance the collector applies and keep the 30-day age bound unchanged.

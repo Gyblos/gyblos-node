@@ -32,6 +32,7 @@ export interface RunArgs {
   replicate: number;
   out: string;
   agent: string;
+  model: string;
   keep: boolean;
   setB: string;
   force: boolean;
@@ -100,6 +101,7 @@ export function runTask(task: TaskDefinition, args: RunArgs): void {
       base: task.base,
       stateSha: prepared.stateSha,
       agent: args.agent,
+      model: args.model,
       startedAt,
       endedAt: new Date().toISOString(),
       durationMs: Date.now() - started,

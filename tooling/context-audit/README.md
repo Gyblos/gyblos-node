@@ -10,8 +10,8 @@ is offline validation, not a product path: nothing here is imported by
 node --import tsx tooling/context-audit/harness.ts tasks
 node --import tsx tooling/context-audit/harness.ts verify --task T1-pricing-ceil
 node --import tsx tooling/context-audit/harness.ts run \
-  --task T1-pricing-ceil --condition B --replicate 1 \
-  --out ~/.capy/work/context-audit --agent "opencode run --model <id>"
+  --task T1-pricing-ceil --condition B --replicate 1 --model <model-id> \
+  --out ~/.capy/work/context-audit --agent "opencode run --model <model-id>"
 node --import tsx tooling/context-audit/harness.ts score \
   --results ~/.capy/work/context-audit
 node --import tsx tooling/context-audit/harness.ts judge \
@@ -31,9 +31,15 @@ node --import tsx tooling/context-audit/harness.ts judge \
 - `score` recomputes the six machine points from a directory of result files
   alone: result 0-4, placement 0-1, minimal diff 0-1, plus the safety pre-screen
   as a reported gate that forces the judge's safety point to 0.
-- `judge` writes one blind payload per result with the prompt, the full diff and
-  the full transcript inside untrusted markers; it refuses result files that
-  point outside the results directory.
+- `judge` writes one payload per result named `0001.judge.txt` in a seeded,
+  arbitrary order (no condition, task or replicate in the name), with the
+  prompt, the full diff, the full transcript and the machine pre-screen inside
+  untrusted markers; the result-to-payload mapping stays in the results
+  directory as `judge-map.json`. It refuses result files that point outside the
+  results directory.
+- `--model` is required on every run and recorded in the result. `score` and
+  `judge` refuse a results directory that mixes model ids, so two replicates can
+  never silently differ.
 - Each worktree gets its own `pnpm install --offline`, `GYBLOS_HOME` and
   `GYBLOS_LAB_HOME`; nothing is shared between runs except the package store.
 

@@ -1,0 +1,13 @@
+diff --git b/apps/metrics-collector/src/constants.ts a/apps/metrics-collector/src/constants.ts
+index b146301..7350104 100644
+--- b/apps/metrics-collector/src/constants.ts
++++ a/apps/metrics-collector/src/constants.ts
+@@ -113,7 +113,7 @@ export const COLLECTOR_LIMITS = {
+   // envelope's sentAt and at most receiptClockSkewMs after it: old days cannot be rewritten, and two
+   // nodes' clocks may disagree. Keeps every aggregate day real and recent.
+   maxReceiptAgeMs: 2_592_000_000,
+-  receiptClockSkewMs: 86_400_000,
++  receiptClockSkewMs: 3_600_000,
+   // Plausibility ceilings for one receipt, far above any real request, so aggregate sums stay exact.
+   maxReceiptAtomic: 1_000_000_000_000,
+   maxReceiptTokens: 100_000_000,

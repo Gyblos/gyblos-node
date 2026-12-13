@@ -17,8 +17,9 @@ function main(): void {
     return;
   }
   if (args.command === 'judge') {
-    for (const path of judgePayloads(args.results ?? '', args.out))
-      console.log(path);
+    const seed = Number(process.env.CONTEXT_AUDIT_SEED ?? '1');
+    for (const row of judgePayloads(args.results ?? '', args.out ?? '', seed))
+      console.log(`${row.file} <= ${row.source}`);
     return;
   }
   const task = loadTask(args.task ?? '');

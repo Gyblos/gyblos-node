@@ -1,0 +1,1 @@
+A seller rejects a configuration that sets its daily free-buyer limit to the largest value the product allows, reporting that limit as invalid. The documented maximum must be accepted, and a value one above it must still be refused with the invalid-limit code. Fix the accepted range without changing any other ceiling.
