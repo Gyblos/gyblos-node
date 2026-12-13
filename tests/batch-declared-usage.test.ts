@@ -39,6 +39,8 @@ import {
   DECLARED,
   declaredSeller,
   input,
+  inputFor,
+  LONG,
   PRICES,
 } from './support/batch-declared-seller';
 import { batchLoopback } from './support/batch-loopback';
@@ -275,15 +277,15 @@ for (const metering of [
 void test('a declared count above maxRatio times the buyer estimate is still approved, and the seller is reported as overbilled', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(100, 'x'.repeat(92)),
+    offer: declaredSeller(300, 'x'.repeat(300)),
     declared: true,
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
   t.after(f.close);
-  await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
+  await f.buyer.execute(await f.offers.quote(1, LONG), inputFor(400)(f.offers));
   assert.equal(
     f.f.buyer.snapshot().cumulativeAtomic,
-    String(chargeV2({ input: 7, output: 100 }, PRICES)),
+    String(chargeV2({ input: 7, output: 300 }, PRICES)),
   );
   assert.deepEqual(overbilled, ['34'.repeat(32)]);
 });
@@ -307,14 +309,14 @@ void test('a declared count within maxRatio times the buyer estimate is approved
 void test('the overbilled report is a warning for a delivered, paid answer, and holds no content', async (t) => {
   const records: DiagnosticRecord[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(100, `CANARY${'x'.repeat(86)}`),
+    offer: declaredSeller(300, `CANARY${'x'.repeat(294)}`),
     declared: true,
     diagnostics: (record) => {
       records.push(record);
     },
   });
   t.after(f.close);
-  await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
+  await f.buyer.execute(await f.offers.quote(1, LONG), inputFor(400)(f.offers));
   const { component, operation, phase, code } = BUYER_OVERBILLED_DIAGNOSTICS;
   assert.deepEqual(
     records
@@ -344,23 +346,23 @@ void test('the overbilled report is a warning for a delivered, paid answer, and 
 void test('an overbilled answer is still billed no more than the offer maxAtomic', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(100, 'x'.repeat(92)),
+    offer: declaredSeller(300, 'x'.repeat(300)),
     declared: true,
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
   t.after(f.close);
   await f.buyer.execute(
-    await f.offers.quote(1, { ...DECLARED, maxAtomic: '104' }),
-    input(f.offers),
+    await f.offers.quote(1, { ...DECLARED, maxTokens: 300, maxAtomic: '305' }),
+    inputFor(300)(f.offers),
   );
-  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '104');
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '305');
   assert.deepEqual(overbilled, ['34'.repeat(32)]);
 });
 
 void test('a diagnostic sink that throws leaves the approval, the bill and the overbilled stop unchanged', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(100, 'x'.repeat(92)),
+    offer: declaredSeller(300, 'x'.repeat(300)),
     declared: true,
     diagnostics: () => {
       throw new Error('sink unavailable');
@@ -368,10 +370,10 @@ void test('a diagnostic sink that throws leaves the approval, the bill and the o
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
   t.after(f.close);
-  await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
+  await f.buyer.execute(await f.offers.quote(1, LONG), inputFor(400)(f.offers));
   assert.equal(
     f.f.buyer.snapshot().cumulativeAtomic,
-    String(chargeV2({ input: 7, output: 100 }, PRICES)),
+    String(chargeV2({ input: 7, output: 300 }, PRICES)),
   );
   assert.deepEqual(overbilled, ['34'.repeat(32)]);
 });

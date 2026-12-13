@@ -42,8 +42,15 @@ export function declaredSeller(outputTokens: number, text = 'hola mundo') {
     });
   };
 }
-export const input = (offers: { input: { messages: unknown[] } }) =>
-  ({
-    ...offers.input,
-    maxTokens: 100,
-  }) as never;
+export const inputFor =
+  (maxTokens: number) => (offers: { input: { messages: unknown[] } }) =>
+    ({
+      ...offers.input,
+      maxTokens,
+    }) as never;
+export const input = inputFor(100);
+export const LONG: Partial<InferenceOfferV2> = {
+  ...DECLARED,
+  maxTokens: 400,
+  maxAtomic: '1000',
+};
