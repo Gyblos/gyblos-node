@@ -1,4 +1,5 @@
 // Parse the authenticated chat request before asking any seller for a quote.
+import { hasVerifiableTokenCounts } from '@gyblos/core/auto-policy';
 import { isOpeningIntent } from '@gyblos/node/desktop-opening';
 import { BUYER_API, parseBuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
@@ -26,6 +27,13 @@ function routesForBody(
   if (settings.catalogRoutes && namesNoModel(body))
     throw unknownModelError(routes);
   return routes;
+}
+
+function verifiedSellerChoice(value: unknown, settings: ChatSettings) {
+  const sellerChoice = parseBuyerSellerChoice(value, Date.now());
+  if (!hasVerifiableTokenCounts(sellerChoice.modelId))
+    throw unknownModelError(settings.models ?? []);
+  return sellerChoice;
 }
 
 export interface ChatSettings {
@@ -129,7 +137,7 @@ export function routedInput(
     } = fields;
     if (intent !== undefined && !isOpeningIntent(intent))
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
-    const sellerChoice = parseBuyerSellerChoice(value, Date.now());
+    const sellerChoice = verifiedSellerChoice(value, settings);
     const { modelId, variant, quantization } = sellerChoice;
     const selection = { modelId, variant, quantization };
     const route = {

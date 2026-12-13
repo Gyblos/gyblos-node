@@ -264,11 +264,11 @@ export function catalogSettingsFor(
 
 export async function listCatalogRoutes(
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
-  discovery: { baseUrl: string },
+  discovery: { baseUrl: string; paidAuto?: boolean },
 ): Promise<readonly ModelRoute[]> {
   const { catalogRoutes } = catalogSettingsFor(request, discovery);
   const routes = (await catalogRoutes.routes()).filter(
-    routeVisibility(true, false),
+    routeVisibility(false, discovery.paidAuto === true),
   );
   if (!routes.length) throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
   return routes;
