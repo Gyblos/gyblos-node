@@ -85,8 +85,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
 - **Overbilled declared usage.** Component `buyer-channel`, operation
-  `declared-usage`, phase `verify`: when a declared seller's count is above
-  twice the buyer's own estimate of the text, the buyer records
+  `declared-usage`, phase `verify`: when a declared seller's output count is
+  above twice the buyer's own estimate of the delivered text, the buyer records
   `DECLARED_USAGE_OVERBILLED` as a warning on a delivered answer, still pays the
   approved bill, and stops choosing that seller for later requests until the
   buyer restarts or the bounded list of stopped sellers releases it. The record

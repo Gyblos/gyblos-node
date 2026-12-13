@@ -140,33 +140,34 @@ For seller fees and channel closure, see
 - Only the pinned Qwen3 0.6B engine is validated end to end. Any model can be
   priced, but only the Qwen3 family, which shares one pinned public tokenizer,
   is recounted. Other models bill the provider's declared usage, which the buyer
-  bounds by bytes and checks against its own estimate of the text (one token per
-  four UTF-8 bytes, plus 64 tokens per message and answer, the allowance the
-  byte bound uses). A declared count above twice that estimate is still paid, up
-  to the request's `maxTokens` and `maxAtomic`. The stop is recorded when the
-  count is seen, before the buyer approves the bill, so a bill that then fails
-  approval still stops that seller. The buyer then stops choosing that seller
-  for later paid requests. It remembers up to sixteen stopped sellers in memory,
-  releasing the oldest first, and forgets them on restart. The stop follows the
-  seller's node id, so a seller that serves under a new node id is not stopped.
-  A request already running on that seller is paid within the same bounds, so
-  each one costs at most the per-response maximum, and the channel deposit caps
-  the total. A count up to twice the estimate is accepted, so a declared seller
-  can bill up to about twice an honest count on every answer until exact
-  per-seller verification ships (#1238); exact tokenizers per model are tracked
-  in #1235. Digit-heavy or code-heavy honest answers, and provider templates
-  that count more input than the allowance, can exceed the estimate and be
-  treated as overbilled, which stops that seller. The input count covers the
-  whole conversation, including earlier turns that another seller wrote, so a
-  digit-heavy earlier turn can stop an honest seller for a later request. Hidden
-  tokens an engine bills beyond its delivered text (reasoning, for example)
-  count the same way, and a tool catalogue counts at bytes divided by four with
-  no allowance per tool. An answer of 128 bytes or less cannot be flagged, so a
-  seller that overbills only short answers is not stopped. Each tool call adds
-  its own allowance to the output bound, so many tool calls raise it further.
-  The stop follows the seller's node id, so one operator with many identities
-  can keep receiving overbilled responses; each is still bounded by the
-  request's maximum and the channel deposit.
+  bounds by bytes. An input count above the UTF-8 bytes of the prompt plus 64
+  tokens per message is refused, since a byte-level tokenizer emits at most one
+  token per byte. An output count above twice Gyblos's own estimate of the
+  answer (one token per four UTF-8 bytes, plus 64 tokens per answer and per tool
+  call) is still paid, up to the request's `maxTokens` and `maxAtomic`. The stop
+  is recorded when the count is seen, before the buyer approves the bill, so a
+  bill that then fails approval still stops that seller. The buyer then stops
+  choosing that seller for later paid requests. It remembers up to sixteen
+  stopped sellers in memory, releasing the oldest first, and forgets them on
+  restart. The stop follows the seller's node id, so a seller that serves under
+  a new node id is not stopped. A request already running on that seller is paid
+  within the same bounds, so each one costs at most the per-response maximum,
+  and the channel deposit caps the total. A count up to twice the estimate is
+  accepted, so a declared seller can bill up to about twice an honest count on
+  every answer until exact per-seller verification ships (#1238); exact
+  tokenizers per model are tracked in #1235. Digit-heavy or code-heavy honest
+  answers, and hidden tokens an engine bills beyond its delivered text
+  (reasoning, for example), can exceed the output estimate and be treated as
+  overbilled, which stops that seller. A provider template that counts more than
+  64 tokens per message makes an honest input count exceed its byte ceiling;
+  that bill is refused, not paid, and the request fails. Input is not compared
+  with an estimate of the conversation, so a digit-heavy earlier turn from
+  another seller does not stop an honest seller. An answer of 128 bytes or less
+  cannot be flagged, so a seller that overbills only short answers is not
+  stopped. Each tool call adds its own allowance to the output bound, so many
+  tool calls raise it further. The stop follows the seller's node id, so one
+  operator with many identities can keep receiving overbilled responses; each is
+  still bounded by the request's maximum and the channel deposit.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
 - The seller's 1.5 GiB memory reserve is an admission policy, not a guarantee.
