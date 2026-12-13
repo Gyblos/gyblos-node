@@ -379,7 +379,7 @@ $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
              journals, locks, status, telemetry/, diagnostics/, receipts/,
              payments/, measurements
   seller/    role.json, node.key, owner key (a paid seller also has payment
-             keys), payments/ (ledger and lock), status, receipts/, public
+             keys), payments/ (channel journal and lock), status, receipts/, public
              sequence
   artifacts/ tokenizer/ (public, hash-pinned, shared), ollama-models/ (lab cache)
 $GYBLOS_LAB_HOME (default .local/lab)
