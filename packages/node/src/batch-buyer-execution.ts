@@ -73,7 +73,8 @@ export function batchBuyerSnapshot(
 function reportOverbilled<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
 ) {
-  const { component, operation, phase, code } = BUYER_OVERBILLED_DIAGNOSTICS;
+  const { component, operation, phase, code, level, outcome } =
+    BUYER_OVERBILLED_DIAGNOSTICS;
   createDiagnostics({
     component,
     operation,
@@ -82,7 +83,7 @@ function reportOverbilled<Remote extends BatchDestination>(
     sink: context.options.diagnostics,
   })
     .start()
-    .report({ phase, code });
+    .report({ phase, code, level, outcome });
   context.options.onOverbilled?.(context.terms.sellerNodeId);
 }
 function verifiedCharge<Remote extends BatchDestination>(

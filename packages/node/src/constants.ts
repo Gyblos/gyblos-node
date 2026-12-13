@@ -2,6 +2,10 @@
 // network or process actions.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
 
 export const NODE_STATES = {
   STOPPED: 'stopped',
@@ -472,6 +476,8 @@ export const BUYER_OVERBILLED_DIAGNOSTICS = {
   operation: 'declared-usage',
   phase: 'verify',
   code: 'DECLARED_USAGE_OVERBILLED',
+  level: DIAGNOSTIC_LEVELS.WARN,
+  outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
 } as const;
 
 export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
