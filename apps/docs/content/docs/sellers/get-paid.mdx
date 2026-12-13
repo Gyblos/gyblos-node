@@ -102,7 +102,7 @@ conversation and tools and up to 4,096 output tokens per answer. A request above
 of input is a long request, and only an updated seller accepts one: update your seller before buyers send
 them, or buyers go to another seller.
 
-When your model is recounted with its public tokenizer (Ollama models, for example), your seller sends a long
+When your model is one of the catalog's Qwen3 models, recounted with its public tokenizer, your seller sends a long
 answer in parts, and the buyer pays for each part before it gets the next one. A long request that is not paid
 in parts is refused. Tool calls, and text with no spaces between words, come in the last part. The buyer pays
 for the last part before your seller sends it, at the count your seller states, and then checks that count. A
