@@ -231,10 +231,13 @@ void test('a reconcile failure followed by a failed withdrawal reports both, rec
   assert.equal(JSON.stringify(records).includes('synthetic'), false);
 });
 
-async function until(condition: () => boolean) {
-  for (let turn = 0; turn < 1000 && !condition(); turn++)
-    await new Promise((resolve) => setImmediate(resolve));
-  assert.ok(condition());
+async function waitUntil(condition: () => boolean) {
+  const deadline = Date.now() + 5000;
+  while (!condition()) {
+    if (Date.now() > deadline)
+      assert.fail('the stalled seller reconcile never started');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 }
 
 void test('an abort of the expiry check during a stalled reconcile ends it without a withdraw attempt', async (t) => {
@@ -252,7 +255,7 @@ void test('an abort of the expiry check during a stalled reconcile ends it witho
   const observed = f.observations.get(sellerId) ?? 0;
   const controller = new AbortController();
   const expiring = buyer.returnExpired(controller.signal);
-  await until(() => (f.observations.get(sellerId) ?? 0) > observed);
+  await waitUntil(() => (f.observations.get(sellerId) ?? 0) > observed);
   controller.abort();
   await expiring;
   assert.deepEqual(calls, []);
