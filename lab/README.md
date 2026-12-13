@@ -100,7 +100,8 @@ to 10,000). The buyer's client opens such a channel only if its `approveSplits`
 callback accepts the exact list. Without `extra.splits` the SDK pays 100% to
 `payTo`. This comes from the local `@x402/svm` patch, proposed upstream in
 [x402-foundation/x402#4166](https://github.com/x402-foundation/x402/issues/4166);
-its justification is next to the patch entry in `pnpm-workspace.yaml`.
+its justification is in
+[docs/payments.md](../docs/payments.md#local-x402svm-patch).
 
 By default the check needs a loopback validator (Agave 4.x; Solana 1.18 cannot
 run the program) loaded with the program dumped from devnet:

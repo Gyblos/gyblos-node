@@ -139,8 +139,6 @@ export type BatchSettleChainError =
   (typeof BATCH_SETTLE_CHAIN_ERRORS)[keyof typeof BATCH_SETTLE_CHAIN_ERRORS];
 export const BATCH_SETTLE_MESSAGE_LIMITS = {
   scanCharacters: 4096,
-  maxInstructionIndex: 255,
-  maxProgramError: 0xffff_ffff,
 } as const;
 
 export const BATCH_POOL_DIAGNOSTICS = {

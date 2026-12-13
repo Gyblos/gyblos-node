@@ -83,24 +83,6 @@ function nativeCode(failure: FailedTransactionMetadata): number | undefined {
     : undefined;
 }
 
-export function wirePricing(wire: string | undefined) {
-  assert.ok(wire);
-  const message = getCompiledTransactionMessageDecoder().decode(
-    getTransactionDecoder().decode(Buffer.from(wire, 'base64')).messageBytes,
-  );
-  if (message.version === 1) return { version: message.version, prices: [] };
-  const prices = message.instructions.flatMap((instruction) => {
-    const data = instruction.data;
-    return message.staticAccounts[instruction.programAddressIndex] ===
-      'ComputeBudget111111111111111111111111111111' &&
-      data?.[0] === 3 &&
-      data.length === 9
-      ? [Buffer.from(data).readBigUInt64LE(1)]
-      : [];
-  });
-  return { version: message.version, prices };
-}
-
 export async function nativeVm(
   now: () => number,
   requestedNetwork: Network = SOLANA_MAINNET_CAIP2,

@@ -106,6 +106,24 @@ function silentOperation<P, C>() {
   return { correlationId: undefined, report(_event: DiagnosticEvent<P, C>) {} };
 }
 
+function outsideCatalog(
+  record: DiagnosticRecord,
+  catalog: {
+    phases: readonly string[];
+    codes: readonly string[];
+    scenarios?: readonly string[];
+    chainErrors?: readonly string[];
+  },
+) {
+  return (
+    !catalog.phases.includes(record.phase) ||
+    !catalog.codes.includes(record.code) ||
+    (record.scenario !== undefined &&
+      !catalog.scenarios?.includes(record.scenario)) ||
+    (record.chainError !== undefined &&
+      !catalog.chainErrors?.includes(record.chainError))
+  );
+}
 export function createDiagnostics<
   const P extends string,
   const C extends string,
@@ -164,15 +182,7 @@ export function createDiagnostics<
                 Object.getOwnPropertyDescriptor(event, 'cause')?.value ??
                 DIAGNOSTIC_CAUSES.UNKNOWN,
             });
-            if (
-              !record ||
-              !options.phases.some((value) => value === record.phase) ||
-              !options.codes.some((value) => value === record.code) ||
-              (record.scenario !== undefined &&
-                !options.scenarios?.includes(record.scenario)) ||
-              (record.chainError !== undefined &&
-                !options.chainErrors?.includes(record.chainError))
-            ) {
+            if (!record || outsideCatalog(record, options)) {
               dropped++;
               return;
             }

@@ -30,6 +30,22 @@ function optionalInteger(
 ): value is number | undefined {
   return value === undefined || (integer(value) && value <= max);
 }
+function chainFields(field: (name: string) => unknown) {
+  const chainError = field('chainError');
+  const instructionIndex = field('instructionIndex');
+  const programError = field('programError');
+  if (
+    (chainError !== undefined && !token(chainError)) ||
+    !optionalInteger(instructionIndex, DIAGNOSTIC_FORMAT.maxInstructionIndex) ||
+    !optionalInteger(programError, DIAGNOSTIC_FORMAT.maxProgramError)
+  )
+    throw new TypeError('invalid chain fields');
+  return {
+    ...(chainError === undefined ? {} : { chainError }),
+    ...(instructionIndex === undefined ? {} : { instructionIndex }),
+    ...(programError === undefined ? {} : { programError }),
+  };
+}
 export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
   try {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return;
@@ -59,9 +75,6 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
     const signal = field('signal');
     const stdoutBytes = field('stdoutBytes');
     const stderrBytes = field('stderrBytes');
-    const chainError = field('chainError');
-    const instructionIndex = field('instructionIndex');
-    const programError = field('programError');
     if (
       schema !== DIAGNOSTIC_FORMAT.schema ||
       !uuid(id) ||
@@ -83,13 +96,7 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
         signal !== null &&
         (typeof signal !== 'string' || !SIGNAL.test(signal))) ||
       !optionalInteger(stdoutBytes) ||
-      !optionalInteger(stderrBytes) ||
-      (chainError !== undefined && !token(chainError)) ||
-      !optionalInteger(
-        instructionIndex,
-        DIAGNOSTIC_FORMAT.maxInstructionIndex,
-      ) ||
-      !optionalInteger(programError, DIAGNOSTIC_FORMAT.maxProgramError)
+      !optionalInteger(stderrBytes)
     )
       return;
     return {
@@ -114,9 +121,7 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
         : { signal: signal as NodeJS.Signals | null }),
       ...(stdoutBytes === undefined ? {} : { stdoutBytes }),
       ...(stderrBytes === undefined ? {} : { stderrBytes }),
-      ...(chainError === undefined ? {} : { chainError }),
-      ...(instructionIndex === undefined ? {} : { instructionIndex }),
-      ...(programError === undefined ? {} : { programError }),
+      ...chainFields(field),
     };
   } catch {
     return undefined;

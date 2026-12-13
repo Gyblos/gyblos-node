@@ -30,8 +30,9 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { nativeVm, wirePricing } from '../support/paid-native-vm';
+import { nativeVm } from '../support/paid-native-vm';
 import { sessionNativeRpc } from '../support/session-native-rpc';
+import { wirePricing } from '../support/wire-pricing';
 
 void test('a seller whose fee payer carries the product guard opens a genuine channel', async (t) => {
   let now = 1800000000000;

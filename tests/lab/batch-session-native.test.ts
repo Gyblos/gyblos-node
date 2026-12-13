@@ -30,7 +30,8 @@ import type {
 } from '@gyblos/protocol/payment-session';
 
 import { batchChannelState } from '../support/batch-channel-state';
-import { nativeVm, wirePricing } from '../support/paid-native-vm';
+import { nativeVm } from '../support/paid-native-vm';
+import { wirePricing } from '../support/wire-pricing';
 
 for (const scenario of [
   'idle',

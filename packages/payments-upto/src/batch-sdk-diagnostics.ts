@@ -5,6 +5,7 @@ import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
+import { DIAGNOSTIC_FORMAT } from '@gyblos/runtime/constants';
 
 import {
   BATCH_SDK_DIAGNOSTIC_CODES,
@@ -24,17 +25,30 @@ function batchSdkReason(reason: unknown) {
   return code ? new Error(code) : undefined;
 }
 
-export interface BatchSettleDetail {
+interface BatchSettleDetail {
   chainError: BatchSettleChainError;
   instructionIndex?: number;
   programError?: number;
 }
 const settleDetails = new WeakMap<Error, BatchSettleDetail>();
-const INSTRUCTION_PATTERNS = [
-  /InstructionError"?\s*:?\s*\[\s*(\d{1,10})\s*,\s*\{\s*"?Custom"?\s*:\s*(\d{1,20})\s*\}/,
-  /Instruction (\d{1,10}): custom program error: 0x([0-9a-f]{1,16})\b/i,
-  /InstructionError"?\s*:?\s*\[\s*(\d{1,10})\s*,/,
-] as const;
+const DECIMAL = 10;
+const HEX = 16;
+const INSTRUCTION_PATTERNS: readonly {
+  pattern: RegExp;
+  programErrorRadix?: number;
+}[] = [
+  {
+    pattern:
+      /InstructionError"?\s*(?::\s*)?\[\s*(\d{1,10})\s*,\s*\{\s*"?Custom"?\s*:\s*(\d{1,20})\s*\}/,
+    programErrorRadix: DECIMAL,
+  },
+  {
+    pattern:
+      /Instruction (\d{1,10}): custom program error: 0x([0-9a-f]{1,16})\b/i,
+    programErrorRadix: HEX,
+  },
+  { pattern: /InstructionError"?\s*(?::\s*)?\[\s*(\d{1,10})\s*,/ },
+];
 const KIND_PATTERNS: readonly (readonly [RegExp, BatchSettleChainError])[] = [
   [
     /InsufficientFundsForFee|insufficient funds for fee/i,
@@ -60,14 +74,22 @@ function bounded(value: string | undefined, radix: number, max: number) {
 }
 function settleDetail(message: string): BatchSettleDetail {
   const text = message.slice(0, LIMITS.scanCharacters);
-  for (const [index, pattern] of INSTRUCTION_PATTERNS.entries()) {
+  for (const { pattern, programErrorRadix } of INSTRUCTION_PATTERNS) {
     const found = pattern.exec(text);
     if (!found) continue;
-    const instructionIndex = bounded(found[1], 10, LIMITS.maxInstructionIndex);
+    const instructionIndex = bounded(
+      found[1],
+      DECIMAL,
+      DIAGNOSTIC_FORMAT.maxInstructionIndex,
+    );
     const programError =
-      index === 2
+      programErrorRadix === undefined
         ? undefined
-        : bounded(found[2], index === 1 ? 16 : 10, LIMITS.maxProgramError);
+        : bounded(
+            found[2],
+            programErrorRadix,
+            DIAGNOSTIC_FORMAT.maxProgramError,
+          );
     return {
       chainError: KINDS.INSTRUCTION_ERROR,
       ...(instructionIndex === undefined ? {} : { instructionIndex }),
@@ -79,22 +101,27 @@ function settleDetail(message: string): BatchSettleDetail {
       KIND_PATTERNS.find(([pattern]) => pattern.test(text))?.[1] ?? KINDS.OTHER,
   };
 }
+const MAX_CAUSES = 4;
+function causes(error: unknown) {
+  const found: Error[] = [];
+  for (
+    let current = error;
+    found.length < MAX_CAUSES && current instanceof Error;
+    current = current.cause
+  )
+    found.push(current);
+  return found;
+}
 export function batchSdkSettleDetail(error: unknown) {
-  let current = error;
-  for (let depth = 0; depth < MAX_CAUSES && current instanceof Error; depth++) {
+  for (const current of causes(error)) {
     const detail = settleDetails.get(current);
     if (detail) return { ...detail };
-    current = current.cause;
   }
 }
-
-const MAX_CAUSES = 4;
 export function batchSdkDiagnosticCode(error: unknown) {
-  let current = error;
-  for (let depth = 0; depth < MAX_CAUSES && current instanceof Error; depth++) {
+  for (const current of causes(error)) {
     const code = fromReason(current.message);
     if (code) return code;
-    current = current.cause;
   }
 }
 
