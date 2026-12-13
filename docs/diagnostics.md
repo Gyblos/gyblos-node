@@ -106,9 +106,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `return-expired`, phases `reconcile` and `withdraw`: when the seller reconcile
   of an expired open channel throws while the expiry check is still running, the
   buyer records `EXPIRED_CHANNEL_RECONCILE_FAILED` and then applies the usual
-  withdrawal rule. A check stopped by an abort, for example at shutdown, or a
-  seller host that cannot be looked up, records the same code and withdraws
-  nothing. A failed withdrawal records `EXPIRED_CHANNEL_WITHDRAW_FAILED`. The
+  withdrawal rule. A seller reconcile stopped by an abort, for example at
+  shutdown, or a seller host that cannot be looked up, records the same code and
+  withdraws nothing. A channel whose seller already asked to close skips the
+  reconcile, so an abort there can record `EXPIRED_CHANNEL_WITHDRAW_FAILED`
+  instead. A failed withdrawal records `EXPIRED_CHANNEL_WITHDRAW_FAILED`. The
   records hold no channel id, seller id or error text, and a diagnostics failure
   never changes the withdrawal.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
