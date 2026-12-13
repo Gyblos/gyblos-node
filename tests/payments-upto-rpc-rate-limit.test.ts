@@ -14,7 +14,7 @@ import {
 import { toFacilitatorSvmSigner } from '@x402/svm';
 
 import { DEVNET, DEVNET_GENESIS } from '@gyblos/config';
-import { readGenesis } from '@gyblos/node/seller-chain';
+import { readGenesis } from '@gyblos/node/chain-payments';
 import {
   rateLimitedFacilitatorRpc,
   rateLimitedFetch,

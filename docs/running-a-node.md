@@ -883,12 +883,18 @@ the machine's own Ollama as in [Without Docker](#without-docker).
 `npm install -g gyblos@VERSION` and restarts the service on the new code (a
 service from an nvm-managed Node follows that Node version). On Windows it says
 to uninstall the service, run `npm install -g gyblos@latest` and install the
-service again, because Windows locks the running seller. A service that still
-starts the seller with the removed `gyblos start` is flagged by
-`gyblos seller status`, and `gyblos seller service restart` refuses it, or a
-definition it cannot read, with `SERVICE_OUTDATED`; reinstall it (uninstall,
-then install with the same `--memory` and `--cpu`). `npx gyblos` runs commands,
-but the service refuses to run from a temporary cache (npx, pnpm dlx, bunx).
+service again, because Windows locks the running seller. On Linux and macOS, a
+service that still starts the seller through the removed `gyblos start` command
+or the retired pre-`bin.ts` checkout entry is flagged by `gyblos seller status`,
+and `gyblos seller service restart` refuses it, or a definition it cannot read,
+with `SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
+`--memory` and `--cpu`). An npm update names the same reinstall path instead of
+restarting such a service. A checkout service left on the retired entry cannot
+start from the missing file when the service manager next starts it: launchd
+keeps retrying it and systemd stops restarting it after its start limit.
+
+`npx gyblos` runs commands, but the service refuses to run from a temporary
+cache (npx, pnpm dlx, bunx).
 
 `pnpm build:npm --version <v>` packs the npm packages from `pnpm build:native`
 archives of the same version.
@@ -1110,8 +1116,21 @@ so a prompt sized to it fits whichever seller is chosen. One read that finds it
 serves 30 seconds; the field is left out when no seller's catalog can be read
 within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
 modes refuse to start unless every listed model meets the paid limits.
-`[channels]` is required for a positive `max_usdc`; guided setup includes a
-deposit of 1 USDC and a one-hour lifetime, and existing paid profiles can
+`catalog_models = true` (a root key that needs `[discovery]`, cannot be combined
+with `[[models]]`, and needs `max_usdc = "0"`: a catalog buyer is free-only)
+serves up to 64 free models the discovery index lists with an available seller,
+instead of a fixed list. Each model is named by its id, with `:variant` and
+`@quantization` added when the seller sets them; a name that two different
+selections produce is left out. The list is read from the index at most once
+every 30 seconds, with at most 4 model reads at a time, and a read that does not
+finish within 30 seconds is abandoned. A failed read keeps the last list, and a
+model whose own read failed keeps its last route, unless a listing now claims
+its name. After a failed read, the next read waits 5 seconds; with no list yet,
+requests get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A request that
+names no model gets the 404 with the names served: there is no default model.
+With no free model listed, every name gets the 404. `[channels]` is required for
+a positive `max_usdc`; guided setup includes a deposit of 1 USDC and a one-hour
+lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
@@ -1121,17 +1140,17 @@ accepts `manual_trust` and a signed `withdrawal`, `[discovery]` accepts
 `base_url`, `open` and `paid_auto`, `[identity]` accepts `reuse_ms`,
 `[[models]]` accepts `aliases` and `max_tokens`, and the file accepts an
 optional `promo_code`. Root keys come before the first table, so
-`pinned_node_id`, `quote_window_ms`, `failover` and `promo_code` stay above
-`[request]`. `when_exhausted` is `"continue"` with `continue_budget_usdc`
-(automatic same-seller replacement while the deposits of channels still open
-stay within that limit), `"ask"` alone (one owner confirmation per replacement),
-or `"stop"` alone (only channels already open; no new deposit). An omitted key
-means `"continue"` with a 5 USDC limit when the file is read, without rewriting
-the file. The command-line buyer refuses to start from a `[channels]` table that
-still sets `total_deposit_usdc` or `channel_id`, with a message to remove that
-line; any buyer settings command rewrites the file without it, and the desktop
-app removes it by itself when it starts the buyer. `routing` optionally
-configures busy-seller handling.
+`pinned_node_id`, `catalog_models`, `quote_window_ms`, `failover` and
+`promo_code` stay above `[request]`. `when_exhausted` is `"continue"` with
+`continue_budget_usdc` (automatic same-seller replacement while the deposits of
+channels still open stay within that limit), `"ask"` alone (one owner
+confirmation per replacement), or `"stop"` alone (only channels already open; no
+new deposit). An omitted key means `"continue"` with a 5 USDC limit when the
+file is read, without rewriting the file. The command-line buyer refuses to
+start from a `[channels]` table that still sets `total_deposit_usdc` or
+`channel_id`, with a message to remove that line; any buyer settings command
+rewrites the file without it, and the desktop app removes it by itself when it
+starts the buyer. `routing` optionally configures busy-seller handling.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
@@ -1537,9 +1556,12 @@ guarantee fair access.
 
 After admission, cancellation keeps the full input-plus-output reservation, even
 when no answer arrived, so repeated cancellations across cheap NodeIds can
-exhaust the shared daily budget. A generation rejection, including cancellation,
-also invalidates cached readiness: quotes stay closed until the next successful
-background check (normally a 10-second tick plus probe time).
+exhaust the shared daily budget.
+
+Buyer cancellation or a failed response write during generation leaves cached
+engine readiness intact. An engine failure or a seller deadline invalidates
+readiness. The seller rechecks as soon as the engine is idle, and quotes stay
+closed until a check succeeds.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

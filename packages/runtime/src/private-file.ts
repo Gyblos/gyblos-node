@@ -216,6 +216,12 @@ export function readPrivateFile(
   });
 }
 
+export const PRIVATE_TEMPORARY_SUFFIX = /\.[\da-f-]{36}\.tmp$/;
+
+export function privateTemporaryPath(path: string): string {
+  return `${path}.${randomUUID()}.tmp`;
+}
+
 // Exclusive publication links the fully synced stage without replacing an existing destination.
 export function writePrivateFile(
   path: string,
@@ -229,7 +235,7 @@ export function writePrivateFile(
       dirname(path),
       constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
     );
-    const temporary = `${path}.${randomUUID()}.tmp`;
+    const temporary = privateTemporaryPath(path);
     try {
       owned(await parent.stat(), FILE_MODES.privateDirectory);
       const file = await open(temporary, NEW_FILE, FILE_MODES.privateFile);

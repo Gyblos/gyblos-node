@@ -24,6 +24,10 @@ import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import {
+  assertSellerPaymentTerms,
+  type SellerPayments,
+} from './chain-payments';
+import {
   NODE_ERROR_CODES,
   SELLER_DAEMON_STATES,
   SELLER_PUBLIC_RECORDS,
@@ -53,7 +57,6 @@ import {
   roleSigner,
   type RoleConfig,
 } from './roles';
-import { assertSellerPaymentTerms, type SellerPayments } from './seller-chain';
 import { SellerOfferSet } from './seller-offer-set';
 import {
   liveSellerOffer,

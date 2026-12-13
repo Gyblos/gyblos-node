@@ -53,7 +53,7 @@ const QUOTED_OUTPUT = [
     'Sign and submit this registration? (yes/no):',
     'apps/node/src/cli-register-identity.ts',
   ],
-  ['listed in the index', 'apps/node/src/cli-status.ts'],
+  ['listed in the index', 'apps/node/src/cli-status-discovery.ts'],
   ['SELLER_RELAY_OFFLINE', 'packages/node/src/constants.ts'],
   [
     'DISCOVERY_IDENTITY_NOT_REGISTERED',

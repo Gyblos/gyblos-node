@@ -1,5 +1,9 @@
 // Bounds and fixed IPC names for the desktop's local-buyer spending permission.
 import { FREE_STREAM } from '@gyblos/protocol/constants';
+import {
+  DIAGNOSTIC_LEVELS,
+  type DiagnosticLevel,
+} from '@gyblos/runtime/constants';
 
 export const DESKTOP_X402 = {
   VERSION: 1,
@@ -82,10 +86,12 @@ export const USDC_AGENT_SETUP = {
   claudeCommand: 'claude --settings',
 } as const;
 export const USDC_AGENT_ERRORS = {
-  KEY_UNAVAILABLE:
-    'This key was not connected to a tool before Gyblos restarted, so the app no longer has it. Create a new key, then press Connect.',
+  KEY_MISSING:
+    'The private key file for this key is missing or cannot be read, so it cannot be connected. Create a new key, then press Connect.',
   KEY_FILE:
-    'The private key file could not be saved. Press Connect again; if it keeps failing, restart Gyblos.',
+    'The private key file could not be saved. Keep Gyblos open and press Connect to try again.',
+  KEY_UNSAVED:
+    'A key you created could not be saved to its private key file. Keep Gyblos open and press Connect to save it; if you restart first, Gyblos may be unable to connect that key, so create a new key.',
   FILE: 'The settings file could not be updated because it is not valid. Fix or move the file, then press Connect again.',
 } as const;
 export const USDC_API_ACTION = {
@@ -101,3 +107,26 @@ export const USDC_API_ACTION = {
 } as const;
 export type UsdcApiAction =
   (typeof USDC_API_ACTION)[keyof typeof USDC_API_ACTION];
+export const USDC_API_DIAGNOSTICS = {
+  component: 'desktop-usdc-api',
+  operation: 'agent-key-file',
+} as const;
+export const USDC_API_DIAGNOSTIC_PHASES = {
+  STORE: 'store',
+  REMOVE: 'remove',
+} as const;
+export const USDC_API_DIAGNOSTIC_CODES = {
+  KEY_FILE_STORE_FAILED: 'USDC_API_KEY_FILE_STORE_FAILED',
+  KEY_FILE_REMOVE_FAILED: 'USDC_API_KEY_FILE_REMOVE_FAILED',
+} as const;
+export type UsdcApiDiagnosticPhase =
+  (typeof USDC_API_DIAGNOSTIC_PHASES)[keyof typeof USDC_API_DIAGNOSTIC_PHASES];
+export type UsdcApiDiagnosticCode =
+  (typeof USDC_API_DIAGNOSTIC_CODES)[keyof typeof USDC_API_DIAGNOSTIC_CODES];
+export const USDC_API_DIAGNOSTIC_CODE_LEVELS: Record<
+  UsdcApiDiagnosticCode,
+  DiagnosticLevel
+> = {
+  [USDC_API_DIAGNOSTIC_CODES.KEY_FILE_STORE_FAILED]: DIAGNOSTIC_LEVELS.WARN,
+  [USDC_API_DIAGNOSTIC_CODES.KEY_FILE_REMOVE_FAILED]: DIAGNOSTIC_LEVELS.ERROR,
+};

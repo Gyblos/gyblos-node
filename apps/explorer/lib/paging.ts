@@ -98,7 +98,11 @@ function parseSort(table: SortedTable, value: unknown): TableSort | undefined {
 const sortText = (sort: TableSort) =>
   `${sort.desc ? PAGING.descendingPrefix : ''}${sort.key}`;
 
-const TABLE_PAGES: Record<PagedTable, string> = {
+type HomeTable = Exclude<PagedTable, 'channels'>;
+const HOME_TABLES = PAGED_TABLES.filter(
+  (table): table is HomeTable => table !== 'channels',
+);
+const TABLE_PAGES: Record<HomeTable, string> = {
   sellers: PAGES.sellers,
   offline: PAGES.sellers,
   models: PAGES.models,
@@ -110,7 +114,7 @@ const TABLE_PAGES: Record<PagedTable, string> = {
   chainUtcDaily: PAGES.stats,
 };
 const MOVED_PARAMS: (readonly [string, string])[] = [
-  ...PAGED_TABLES.map(
+  ...HOME_TABLES.map(
     (table) => [PAGING.params[table], TABLE_PAGES[table]] as const,
   ),
   ...SORTED_TABLES.map(

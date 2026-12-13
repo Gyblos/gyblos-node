@@ -103,6 +103,10 @@ export function observe(
     return status;
   };
 }
+export function retiredSellers(state: RetirementState): ReadonlySet<string> {
+  const retirement = retirementOf(state);
+  return new Set([...retirement.channels.values(), ...retirement.discovered]);
+}
 export function closedWhenRetired(
   state: RetirementState,
   read: ObserveChannel,

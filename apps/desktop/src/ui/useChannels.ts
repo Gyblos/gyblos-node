@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { sellerLabel } from '../catalog/model';
+import { sellerLabel } from '@gyblos/node/catalog-model';
+
 import {
   CHANNEL_CLOSE_OUTCOME,
   type DesktopChannel,

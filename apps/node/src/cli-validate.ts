@@ -1,0 +1,142 @@
+import {
+  NODE_CONFIG_SOURCES,
+  NODE_SETTINGS,
+  type NodeSettingKey,
+} from '@gyblos/node/constants';
+import { readNodeConfigFile, type NodeOffer } from '@gyblos/node/node-config';
+import {
+  resolveNodeConfig,
+  type NodeSettings,
+  type SettingOrigin,
+} from '@gyblos/node/node-config-resolve';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+
+import type { CliContext } from './cli-context';
+import { COLUMN, issueLine, URL_HIDDEN, urlOrigin } from './cli-format';
+import { jsonFailure, jsonSuccess } from './cli-json';
+import { CLI_FAILURE_CODES, EXIT } from './constants';
+
+const URL_SETTINGS: ReadonlySet<NodeSettingKey> = new Set([
+  NODE_SETTINGS.RPC_URL,
+  NODE_SETTINGS.RELAY_URLS,
+  NODE_SETTINGS.DISCOVERY_URL,
+]);
+
+function describeValue(
+  setting: NodeSettingKey,
+  value: NodeSettings[keyof NodeSettings],
+) {
+  if (value === undefined) return '(unset)';
+  if (URL_SETTINGS.has(setting)) {
+    if (typeof value === 'string') return urlOrigin(value);
+    if (Array.isArray(value))
+      return value
+        .map((item) =>
+          typeof item === 'string' ? urlOrigin(item) : URL_HIDDEN,
+        )
+        .join(', ');
+  }
+  if (!Array.isArray(value)) return String(value);
+  return value.every((item) => typeof item === 'string')
+    ? value.join(', ')
+    : `${value.length} item(s)`;
+}
+
+function settingLine(settings: NodeSettings, origin: SettingOrigin) {
+  const value =
+    origin.source === NODE_CONFIG_SOURCES.ENV
+      ? `<from ${origin.name}>`
+      : describeValue(origin.setting, settings[origin.setting]);
+  const source =
+    origin.source === NODE_CONFIG_SOURCES.DEFAULT
+      ? 'default'
+      : `${origin.source} ${origin.name}`;
+  return `  ${origin.setting.padEnd(COLUMN)} ${value}  (${source})\n`;
+}
+
+function offerLine(entry: NodeOffer, index: number) {
+  const pricing =
+    entry.pricing.kind === OFFER_PRICING_KINDS.PAID
+      ? `${entry.pricing.inputPerMtok} in / ${entry.pricing.outputPerMtok} out ${entry.pricing.currency} per Mtok`
+      : `free, ${entry.pricing.dailyTokenCap} tokens/day, ${entry.pricing.perBuyerCap} per buyer`;
+  return `  [${index}] ${entry.model.id} (${entry.model.kind}) via ${entry.engine.kind} ${urlOrigin(entry.engine.url)}; reasoning ${entry.reasoning.join(',')}; ${pricing}\n`;
+}
+
+export async function validate(
+  path: string,
+  context: CliContext,
+  json: boolean,
+) {
+  const parsed = await readNodeConfigFile(path);
+  if (!parsed.ok) {
+    if (json)
+      return jsonFailure(
+        context,
+        CLI_FAILURE_CODES.CONFIG_INVALID,
+        `the configuration file is invalid (${parsed.issues.length} issue(s))`,
+        EXIT.failure,
+        { phase: 'file', issues: parsed.issues },
+      );
+    context.stderr(`${path}: INVALID (${parsed.issues.length} issue(s))\n`);
+    for (const issue of parsed.issues) context.stderr(issueLine(issue));
+    return EXIT.failure;
+  }
+  const result = resolveNodeConfig({ file: parsed.config, env: context.env });
+  if (!json)
+    for (const warning of [...parsed.warnings, ...result.warnings])
+      context.stderr(`warning${issueLine(warning)}`);
+  if (!result.ok) {
+    if (json)
+      return jsonFailure(
+        context,
+        CLI_FAILURE_CODES.CONFIG_INVALID,
+        `the environment is invalid (${result.issues.length} issue(s))`,
+        EXIT.failure,
+        { phase: 'environment', issues: result.issues },
+      );
+    context.stderr(
+      `${path}: file OK, environment INVALID (${result.issues.length} issue(s))\n`,
+    );
+    for (const issue of result.issues) context.stderr(issueLine(issue));
+    return EXIT.failure;
+  }
+  if (json)
+    return jsonSuccess(context, {
+      version: parsed.config.version,
+      effective: result.origins.map((origin) => ({
+        setting: origin.setting,
+        value:
+          origin.source === NODE_CONFIG_SOURCES.ENV
+            ? `<from ${origin.name}>`
+            : describeValue(origin.setting, result.settings[origin.setting]),
+        source: origin.source,
+        name:
+          origin.source === NODE_CONFIG_SOURCES.DEFAULT ? null : origin.name,
+      })),
+      offers: result.settings.offers,
+      secrets: result.secrets.map((secret) => ({
+        path: secret.path,
+        variable: secret.env,
+        present: secret.present,
+      })),
+      warnings: [...parsed.warnings, ...result.warnings].map((warning) => ({
+        code: warning.code,
+        path: warning.path,
+      })),
+    });
+  context.stdout(
+    `${path}: OK (version ${parsed.config.version})\nEffective settings:\n`,
+  );
+  for (const origin of result.origins)
+    context.stdout(settingLine(result.settings, origin));
+  context.stdout(`Offers: ${result.settings.offers.length}\n`);
+  result.settings.offers.forEach((entry, index) =>
+    context.stdout(offerLine(entry, index)),
+  );
+  context.stdout('Secrets (environment variable names only):\n');
+  for (const secret of result.secrets)
+    context.stdout(
+      `  ${secret.path.padEnd(COLUMN)} ${secret.env}  ${secret.present ? 'set' : 'not set'}\n`,
+    );
+  return EXIT.ok;
+}

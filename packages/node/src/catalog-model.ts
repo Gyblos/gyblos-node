@@ -1,9 +1,9 @@
 // Detached public model announcements only; excludes owners, node IDs, endpoints and errors.
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 
-import { CATALOG_STATE, NETWORK_CATALOG } from './constants';
+import { CATALOG_STATE, NETWORK_CATALOG } from './catalog-constants';
 
-export { CATALOG_STATE, NETWORK_CATALOG } from './constants';
+export { CATALOG_STATE, NETWORK_CATALOG } from './catalog-constants';
 export type CatalogState = (typeof CATALOG_STATE)[keyof typeof CATALOG_STATE];
 export function sellerLabel(fingerprint: string) {
   return (

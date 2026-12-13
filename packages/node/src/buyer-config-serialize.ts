@@ -131,6 +131,7 @@ function fromInternal(value: unknown): Table {
     ...(row.models !== undefined && {
       models: array(row.models).map(modelFromInternal),
     }),
+    ...(row.catalogModels !== undefined && { catalog_models: true }),
     ...(row.quoteWindowMs !== undefined && {
       quote_window_ms: row.quoteWindowMs,
     }),

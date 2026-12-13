@@ -1,7 +1,9 @@
 // Exposes fixed probe, public wallet status/copy and bounded setup/backup interactions; no signing or raw IPC.
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { NETWORK_CATALOG, parseNetworkCatalog } from './catalog/model';
+import { parseNetworkCatalog } from '@gyblos/node/catalog-model';
+
+import { NETWORK_CATALOG_IPC } from './catalog/constants';
 import {
   DESKTOP_CHANNELS,
   parseDesktopChannelClose,
@@ -190,15 +192,15 @@ contextBridge.exposeInMainWorld('desktopX402', {
 contextBridge.exposeInMainWorld('desktopCatalog', {
   summary: async () =>
     parseNetworkCatalog(
-      await ipcRenderer.invoke(NETWORK_CATALOG.STATUS_CHANNEL),
+      await ipcRenderer.invoke(NETWORK_CATALOG_IPC.STATUS_CHANNEL),
     ),
   lookupAuto: async (model: unknown) =>
     parseNetworkCatalog(
-      await ipcRenderer.invoke(NETWORK_CATALOG.AUTO_LOOKUP_CHANNEL, model),
+      await ipcRenderer.invoke(NETWORK_CATALOG_IPC.AUTO_LOOKUP_CHANNEL, model),
     ),
   lookup: async (model: unknown) =>
     parseNetworkCatalog(
-      await ipcRenderer.invoke(NETWORK_CATALOG.LOOKUP_CHANNEL, model),
+      await ipcRenderer.invoke(NETWORK_CATALOG_IPC.LOOKUP_CHANNEL, model),
     ),
 });
 

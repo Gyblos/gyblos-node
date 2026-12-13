@@ -31,11 +31,14 @@ gyblos seller status
 | `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Nativo: vuelve a ejecutar el instalador         |
 | `NOT_CONFIRMED` | Status no pudo confirmar el proceso: comprueba que el contenedor o el servicio esté realmente en marcha |
 
-Si status dice que el servicio lo instaló una versión anterior, o `gyblos seller service restart` se detiene
-con `SERVICE_OUTDATED` (su servicio todavía arranca el vendedor con el comando eliminado `gyblos start`, o no
-se puede leer su definición), reinstálalo con `gyblos seller service uninstall` y luego
-`gyblos seller service install`, repitiendo cualquier `--memory` o `--cpu` con que lo instalaste
-([Actualiza el vendedor](/es/sellers/operate#actualiza-la-imagen-beta)).
+En Linux y macOS, status puede decir que el servicio lo instaló una versión anterior. Si
+`gyblos seller service restart` se detiene con `SERVICE_OUTDATED` — el servicio todavía arranca el vendedor con
+una entrada eliminada como `gyblos start` o `apps/node/src/main.ts`, o no se puede leer su definición —
+reinstálalo con `gyblos seller service uninstall` y luego `gyblos seller service install`, repitiendo cualquier
+`--memory` o `--cpu` con que lo instalaste
+([Actualiza el vendedor](/es/sellers/operate#actualiza-la-imagen-beta)). Para una entrada eliminada, el
+servicio no vuelve a arrancar hasta reinstalarlo; el gestor de servicios puede seguir intentando arrancar la
+entrada que ya no existe o dejarlo como fallido.
 
 Si `exec` dice que el servicio está detenido o reiniciándose, ejecuta doctor:
 
@@ -212,7 +215,13 @@ sin enviar la pregunta: elige otro vendedor. Cuando el
 comprador ya pasó a otro vendedor, no vuelve a usar al que liquidó antes de
 tiempo, tampoco después de reiniciar. Si elegiste ese vendedor, recibe un canal
 de reemplazo; si vuelve a liquidar antes de tiempo, las solicitudes a él fallan
-con `PAYMENT_SESSION_CLOSED` sin enviarse.
+con `PAYMENT_SESSION_CLOSED` sin enviarse. Una elección automática puede
+terminar igual: cuando el canal anterior de un vendedor avanzó y su reemplazo
+todavía no ha liquidado ningún turno, la solicitud se rechaza con
+`PAYMENT_SESSION_CLOSED` y `gyblos_never_sent: true`, sin cobro, y reintentar
+con ese vendedor sigue fallando hasta que su reemplazo liquide. Si hay otro
+vendedor disponible, la respuesta sigue siendo el `BUYER_ROUTING_BUSY`
+reintentable.
 
 ## Pide ayuda de forma segura [#pide-ayuda-de-forma-segura]
 

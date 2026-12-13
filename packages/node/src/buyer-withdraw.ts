@@ -17,10 +17,10 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { buyerWithdrawDiagnostics } from './buyer-withdraw-diagnostics';
+import { readGenesis, type GenesisReader } from './chain-payments';
 import { NODE_ERROR_CODES } from './constants';
 import { NodeError } from './errors';
 import { roleSigner, type RoleConfig } from './roles';
-import { readGenesis, type GenesisReader } from './seller-chain';
 
 export { WITHDRAW_STEPS, type UptoBuyerWithdrawStep };
 type BuyerWithdrawalResult = BatchRecoveryResult;

@@ -49,7 +49,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
 import { pinnedFallback } from './pinned-policy';
-import { pinnedConfirmation } from './pinned-selection';
+import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
 import {
@@ -347,6 +347,7 @@ export function makeManager(
     checkChannel: retiring.check(state, checkChannel),
     inspectChannel: pickerChannel(context, options, state),
     pinned: pinnedConfirmation(context, options, state),
+    retired: retiredConfirmation(context, options, state),
     confirmKeyCharge: keyProof(
       context,
       options,

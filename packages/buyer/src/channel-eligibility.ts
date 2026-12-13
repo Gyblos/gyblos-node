@@ -5,9 +5,9 @@ import {
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { bounded } from '@gyblos/node/buyer-operation';
 import { returnableSeller } from '@gyblos/node/buyer-pool-return';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
+import { bounded } from '@gyblos/node/operation';
 import {
   opensNoChannel,
   replacementNeedsConsent,
@@ -91,6 +91,7 @@ interface Selection {
   >;
   pinnedNodeId?: string;
   credentialBlocked?: boolean;
+  retiredSellerIds?: ReadonlySet<string>;
   activeRequest?(id: string, sellerNodeId: string): boolean;
   renewalFits?: boolean;
 }
@@ -134,6 +135,14 @@ function switchingChannel(stored: BatchStoredSession, selection: Selection) {
   return unavailable(
     selection.replacementAuthorized ? null : SESSION_CODES.REPLACEMENT_REQUIRED,
   );
+}
+function retiredClosure(
+  selection: Selection,
+  stored: BatchStoredSession | undefined,
+) {
+  if (!selection.retiredSellerIds?.has(selection.nodeId)) return false;
+  const settled = stored?.snapshot.cumulativeAtomic;
+  return settled === undefined || BigInt(settled) === 0n;
 }
 function blocksPoolRequest(
   row: Awaited<ReturnType<typeof inspectBatchPool>>[number],
@@ -294,8 +303,6 @@ export async function paidChannelEligibility(
       inspectBatchPool(pool, { includeLegacy: true }),
       signal,
     );
-    if (entries.some((row) => blocksPoolRequest(row, selection)))
-      return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     const matching = entries.find(
       (entry) => entry.terms.sellerNodeId === selection.nodeId,
     );
@@ -306,6 +313,12 @@ export async function paidChannelEligibility(
     const stored = entries.length
       ? matching?.stored
       : await bounded(inspectBatchSession(paths), signal);
+    if (entries.some((row) => blocksPoolRequest(row, selection)))
+      return unavailable(
+        retiredClosure(selection, stored)
+          ? SESSION_CODES.CLOSED
+          : SESSION_CODES.STATUS_UNKNOWN,
+      );
     if (stored?.openingReturned)
       return unavailable(SESSION_CODES.OPENING_RETURNED);
     if (!stored || stored.empty || stored.notCreated)

@@ -14,6 +14,7 @@ import {
   writeAgentFile,
   writeClaudeCodeSettings,
 } from '@gyblos/node/agent-setup-host';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { removeAgentKeys, writeAgentKey } from './agent-key-files';
 import type { AgentSetupPreview } from './agent-setup-model';
@@ -24,6 +25,7 @@ export interface AgentSetupFiles {
   environment: Readonly<NodeJS.ProcessEnv>;
   profile: string;
   powershell?: string;
+  sink?: DiagnosticSink;
 }
 export class AgentKeyError extends Error {
   constructor(
@@ -53,7 +55,7 @@ export async function connectAgent(
   endpoint: AgentEndpoint,
   key: { id: string; secret: string },
   files: AgentSetupFiles,
-): Promise<AgentSetupPreview> {
+): Promise<{ preview: AgentSetupPreview; previousRemoved: boolean }> {
   const paths = desktopAgentPaths(files.profile);
   const keyPath = paths.key(tool, key.id);
   if (
@@ -79,7 +81,11 @@ export async function connectAgent(
   let preview: AgentSetupPreview;
   try {
     if (tool === AGENT_TOOLS.CLAUDE_CODE) {
-      const path = await writeClaudeCodeSettings(keyed, paths.claudeSettings);
+      const path = await writeClaudeCodeSettings(
+        keyed,
+        paths.claudeSettings,
+        files.sink,
+      );
       preview = {
         tool,
         path,
@@ -92,6 +98,7 @@ export async function connectAgent(
         keyed,
         files.home,
         files.environment,
+        files.sink,
       );
       preview = {
         tool,
@@ -105,9 +112,9 @@ export async function connectAgent(
     if (!written.existed) await rm(keyPath, { force: true });
     throw error;
   }
-  await removeAgentKeys(
+  const previousRemoved = await removeAgentKeys(
     files.profile,
     (file) => file.tool === tool && file.path !== keyPath,
-  ).catch(() => undefined);
-  return preview;
+  ).catch(() => false);
+  return { preview, previousRemoved };
 }

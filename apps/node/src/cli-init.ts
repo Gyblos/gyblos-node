@@ -16,7 +16,9 @@ import { ENGINE_KINDS, type EngineKind } from '@gyblos/protocol/constants';
 import { WINDOWS } from '@gyblos/runtime/private-mode';
 import { restrictDirectory } from '@gyblos/runtime/windows-acl';
 
+import { failureEntry } from './cli-failure';
 import { issueLine, urlOrigin } from './cli-format';
+import { jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
   EXIT,
@@ -48,6 +50,7 @@ interface InitOutput {
   cwd: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  json?: boolean;
 }
 
 // Typed for "no API key" (a local OpenAI-compatible server such as LM Studio).
@@ -248,7 +251,47 @@ function nextSteps(answers: InitAnswers) {
   steps.push(
     'Run `gyblos doctor`, then `gyblos seller start` or `gyblos seller service install`.',
   );
-  return steps.map((step, index) => `  ${index + 1}. ${step}\n`).join('');
+  return steps;
+}
+
+function initFailure(
+  output: InitOutput,
+  json: boolean,
+  code: InitErrorCode,
+  message: string,
+  exit: number,
+  detail?: Record<string, unknown>,
+) {
+  if (json)
+    return jsonFailure(
+      output,
+      failureEntry(code),
+      message,
+      exit,
+      detail === undefined ? { code } : { code, ...detail },
+    );
+  output.stderr(`${message}\n`);
+  return exit;
+}
+
+function initSuccess(
+  output: InitOutput,
+  path: string,
+  version: number,
+  answers: InitAnswers,
+  steps: readonly string[],
+) {
+  jsonSuccess(output, {
+    path,
+    version,
+    offer: {
+      engine: answers.engine,
+      model: answers.model,
+      url: urlOrigin(answers.url),
+    },
+    discovery: { publish: answers.publish },
+    next: steps.map((step) => commandsFor(runMode(output.env), step)),
+  });
 }
 
 export async function initCommand(
@@ -256,6 +299,14 @@ export async function initCommand(
   output: InitOutput,
   prompt?: Prompt,
 ) {
+  const json = output.json === true;
+  const write = json ? () => undefined : output.stderr;
+  const fail = (
+    code: InitErrorCode,
+    message: string,
+    exit: number,
+    detail?: Record<string, unknown>,
+  ) => initFailure(output, json, code, message, exit, detail);
   const { path, explicit } = nodeConfigPath(output.env, output.cwd);
   try {
     await checkTarget(path, options.force);
@@ -264,21 +315,32 @@ export async function initCommand(
       answers = await answersFrom(options, prompt);
     } catch (error) {
       if (error instanceof InitError) throw error;
-      output.stderr(
-        `${INIT_ERRORS.CANCELLED}: ${HINTS[INIT_ERRORS.CANCELLED]}\n`,
+      return fail(
+        INIT_ERRORS.CANCELLED,
+        `${INIT_ERRORS.CANCELLED}: ${HINTS[INIT_ERRORS.CANCELLED]}`,
+        EXIT.interrupted,
       );
-      return EXIT.interrupted;
     }
     const text = initToml(answers);
     const parsed = parseNodeConfig(text);
     if (!parsed.ok) {
-      for (const issue of parsed.issues) output.stderr(issueLine(issue));
-      throw new InitError(INIT_ERRORS.CONFIG_INVALID);
+      for (const issue of parsed.issues) write(issueLine(issue));
+      return fail(
+        INIT_ERRORS.CONFIG_INVALID,
+        `${INIT_ERRORS.CONFIG_INVALID}: ${HINTS[INIT_ERRORS.CONFIG_INVALID]}`,
+        EXIT.failure,
+        { issues: parsed.issues },
+      );
     }
     const refusal = startupRefusal(parsed.config, answers);
     if (refusal) {
-      output.stderr(`  ${refusal}\n`);
-      throw new InitError(INIT_ERRORS.CONFIG_INVALID);
+      write(`  ${refusal}\n`);
+      return fail(
+        INIT_ERRORS.CONFIG_INVALID,
+        `${INIT_ERRORS.CONFIG_INVALID}: ${HINTS[INIT_ERRORS.CONFIG_INVALID]}`,
+        EXIT.failure,
+        { refusal },
+      );
     }
     // Checked again: the file may have appeared or changed while the operator was answering.
     await checkTarget(path, options.force);
@@ -292,15 +354,23 @@ export async function initCommand(
       if (created && WINDOWS) await restrictDirectory(dirname(path));
     }
     await writeConfigFile(path, text, options.force);
+    const steps = nextSteps(answers);
+    if (json) {
+      initSuccess(output, path, parsed.config.version, answers, steps);
+      return EXIT.ok;
+    }
     output.stdout(
-      `Wrote ${path}: free offer ${answers.model} via ${answers.engine} ${urlOrigin(answers.url)}; discovery ${answers.publish ? 'on' : 'off'}\nNext:\n${commandsFor(runMode(output.env), nextSteps(answers))}`,
+      `Wrote ${path}: free offer ${answers.model} via ${answers.engine} ${urlOrigin(answers.url)}; discovery ${answers.publish ? 'on' : 'off'}\nNext:\n${commandsFor(runMode(output.env), steps.map((step, index) => `  ${index + 1}. ${step}\n`).join(''))}`,
     );
     return EXIT.ok;
   } catch (error) {
     if (!(error instanceof InitError)) throw error;
     const subject = error.subject ? ` ${error.subject}` : '';
-    output.stderr(`${error.code}${subject}: ${HINTS[error.code]}\n`);
-    return EXIT.failure;
+    return fail(
+      error.code,
+      `${error.code}${subject}: ${HINTS[error.code]}`,
+      EXIT.failure,
+    );
   }
 }
 

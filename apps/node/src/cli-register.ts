@@ -27,6 +27,11 @@ import {
   registrationSol,
 } from './cli-register-identity';
 import {
+  emitRegisterSuccess,
+  registerFailure,
+  registerSellerIdentity,
+} from './cli-register-json';
+import {
   EXIT,
   REGISTER,
   REGISTER_ERRORS,
@@ -272,25 +277,36 @@ export interface RegisterSystem {
   interrupt?: AbortSignal;
 }
 
-export async function registerCommand(
+function announceRegistration(
   output: SellerOutput,
-  system: RegisterSystem,
+  identity: { nodeId: string },
+  discovery: { url: string },
+  payToDiffers: boolean,
 ) {
-  const fail = (code: string, hint: string) => {
-    output.stderr(`${code}: ${hint}\n`);
-    return EXIT.failure;
-  };
-  const identity = await sellerIdentity(homeEnvironmentOf(output), output);
-  if (!identity) return EXIT.failure;
-  const discovery = await registerSettings(output, identity.mint);
-  if ('code' in discovery) return fail(discovery.code, discovery.hint);
-  if (identity.payTo !== undefined && identity.payTo !== identity.owner)
+  if (payToDiffers)
     output.stderr(
       'Warning: payout is different from owner. The 8004 owner remains unchanged.\n',
     );
   output.stdout(
     `Registering seller ${identity.nodeId} with ${urlOrigin(discovery.url)}\n`,
   );
+}
+
+export async function registerCommand(
+  output: SellerOutput,
+  system: RegisterSystem,
+): Promise<number> {
+  const json = output.json === true;
+  const fail = (code: string, hint: string) =>
+    registerFailure(output, json, code, hint);
+  const found = await registerSellerIdentity(output, json);
+  if ('exit' in found) return found.exit;
+  const { identity } = found;
+  const discovery = await registerSettings(output, identity.mint);
+  if ('code' in discovery) return fail(discovery.code, discovery.hint);
+  const payToDiffers =
+    identity.payTo !== undefined && identity.payTo !== identity.owner;
+  announceRegistration(output, identity, discovery, payToDiffers);
   const prompt = system.prompt;
   const registerIdentity =
     system.registerIdentity ??
@@ -340,6 +356,14 @@ export async function registerCommand(
   if (!discovery.publish)
     output.stdout(
       `  Publishing is off in config.toml. Next: ${PUBLISH_STEP}\n`,
+    );
+  if (json)
+    emitRegisterSuccess(
+      output,
+      identity,
+      discovery,
+      result === REGISTRATION_RESULTS.REGISTERED,
+      payToDiffers,
     );
   return EXIT.ok;
 }

@@ -9,9 +9,9 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
-import { bounded } from './buyer-operation';
 import type { createPoolAdmissions } from './buyer-pool-admission';
 import { BUYER_EXPIRED_CHANNEL_DIAGNOSTICS } from './constants';
+import { bounded } from './operation';
 
 export interface ExpiryOptions {
   inspect(): Promise<BatchPoolEntry[]>;

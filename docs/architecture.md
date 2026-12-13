@@ -21,26 +21,27 @@ between a buyer and a seller, and where local data lives.
 `design/boardui`. The layer of each `packages/*` package comes from
 `tooling/boundaries/config.ts`.
 
-| Package                      | Layer      | Responsibility                                                                                                                                                                                                      |
-| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/protocol`          | protocol   | Wire contracts: canonical JSON, signing domains, Iroh ALPNs, error codes, the model catalog, golden vectors. Ports: `Engine`, `PaymentClient`, `PaymentServer`, `ExecutionPolicy`, telemetry. No SDKs.              |
-| `packages/core`              | core       | Pure policy: pricing and metering, offer trust (`offers`), free admission, control admission and quotes, seller selection (`seller-selection*`), public receipt policy, shared engine HTTP helpers. No SDKs.        |
-| `packages/config`            | config     | Operator values: chain facts per network (`chain.ts`, the only file that uses `@x402/svm`), devnet addresses, ports, limits, relay, discovery index and collector URLs, `GYBLOS_*` names, home layout (`home*.ts`). |
-| `packages/runtime`           | runtime    | Platform helpers: atomic JSON writes, private rotating logs, processes, memory probes, the loopback `Host` guard, rate-limit IP keys (`ip-key`), the diagnostic envelope.                                           |
-| `packages/inference`         | inference  | The SDK-free execution lifecycle and conversation pipeline over protocol ports. Node supplies engines, economic policy and observation.                                                                             |
-| `packages/engine-ollama`     | adapter    | Ollama client as an `Engine`, with the pinned tokenizer and model constants.                                                                                                                                        |
-| `packages/engine-openai`     | adapter    | OpenAI-compatible chat completions client as an `Engine` (also LM Studio and other compatible servers).                                                                                                             |
-| `packages/engine-anthropic`  | adapter    | Anthropic Messages API client as an `Engine`.                                                                                                                                                                       |
-| `packages/payments-upto`     | adapter    | `PaymentServer` over `x402-upto-metered`: maps Gyblos terms to upto terms, admits only this seller's terms, keeps the durable seller ledger and the reusable payment session. See [payments.md](payments.md).       |
-| `packages/x402-upto-metered` | standalone | Metered x402 `upto` payments over any transport (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                   |
-| `packages/transport-iroh`    | adapter    | Iroh endpoint, HTTP over QUIC and its framing limits, relay policy, admission, and the client and server side of every channel.                                                                                     |
-| `packages/identity`          | adapter    | Bounded read-only resolution in the 8004 agent registry ([identity.md](identity.md)).                                                                                                                               |
-| `packages/discovery-http`    | adapter    | Discovery index client; re-verifies every untrusted record ([discovery.md](discovery.md)).                                                                                                                          |
-| `packages/telemetry-file`    | adapter    | Content-free telemetry to the private rotating log ([telemetry.md](telemetry.md)).                                                                                                                                  |
-| `packages/telemetry-otel`    | adapter    | Bounded aggregate metrics through an injected OpenTelemetry exporter. Not composed by the node ([telemetry.md](telemetry.md#opentelemetry-adapter)).                                                                |
-| `packages/telemetry-console` | adapter    | Content-free telemetry through an injected write callback.                                                                                                                                                          |
-| `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing.      |
-| `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint and buyer API keys. Imports no app.                                                                              |
+| Package                      | Layer      | Responsibility                                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/protocol`          | protocol   | Wire contracts: canonical JSON, signing domains, Iroh ALPNs, error codes, the model catalog, golden vectors. Ports: `Engine`, `PaymentClient`, `PaymentServer`, `ExecutionPolicy`, telemetry. No SDKs.                                                                                           |
+| `packages/core`              | core       | Pure policy: pricing and metering, offer trust (`offers`), free admission, control admission and quotes, seller selection (`seller-selection*`), public receipt policy, shared engine HTTP helpers. No SDKs.                                                                                     |
+| `packages/config`            | config     | Operator values: chain facts per network (`chain.ts`, the only file that uses `@x402/svm`), devnet addresses, ports, limits, relay, discovery index and collector URLs, `GYBLOS_*` names, home layout (`home*.ts`).                                                                              |
+| `packages/runtime`           | runtime    | Platform helpers: atomic JSON writes, private rotating logs, processes, memory probes, the loopback `Host` guard, rate-limit IP keys (`ip-key`), the diagnostic envelope.                                                                                                                        |
+| `packages/worker`            | worker     | Cloudflare Worker support shared by the Worker apps: the D1 ORM client, Worker binding guards, rate limiters with fail-closed checks, the static error envelope, strict JSON and UTF-8 request steps, and the https or loopback check. Imports no workspace package; only Worker apps import it. |
+| `packages/inference`         | inference  | The SDK-free execution lifecycle and conversation pipeline over protocol ports. Node supplies engines, economic policy and observation.                                                                                                                                                          |
+| `packages/engine-ollama`     | adapter    | Ollama client as an `Engine`, with the pinned tokenizer and model constants.                                                                                                                                                                                                                     |
+| `packages/engine-openai`     | adapter    | OpenAI-compatible chat completions client as an `Engine` (also LM Studio and other compatible servers).                                                                                                                                                                                          |
+| `packages/engine-anthropic`  | adapter    | Anthropic Messages API client as an `Engine`.                                                                                                                                                                                                                                                    |
+| `packages/payments-upto`     | adapter    | `PaymentServer` over `x402-upto-metered`: maps Gyblos terms to upto terms, admits only this seller's terms, keeps the durable seller ledger and the reusable payment session. See [payments.md](payments.md).                                                                                    |
+| `packages/x402-upto-metered` | standalone | Metered x402 `upto` payments over any transport (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                                                                                                |
+| `packages/transport-iroh`    | adapter    | Iroh endpoint, HTTP over QUIC and its framing limits, relay policy, admission, and the client and server side of every channel.                                                                                                                                                                  |
+| `packages/identity`          | adapter    | Bounded read-only resolution in the 8004 agent registry ([identity.md](identity.md)).                                                                                                                                                                                                            |
+| `packages/discovery-http`    | adapter    | Discovery index client; re-verifies every untrusted record ([discovery.md](discovery.md)).                                                                                                                                                                                                       |
+| `packages/telemetry-file`    | adapter    | Content-free telemetry to the private rotating log ([telemetry.md](telemetry.md)).                                                                                                                                                                                                               |
+| `packages/telemetry-otel`    | adapter    | Bounded aggregate metrics through an injected OpenTelemetry exporter. Not composed by the node ([telemetry.md](telemetry.md#opentelemetry-adapter)).                                                                                                                                             |
+| `packages/telemetry-console` | adapter    | Content-free telemetry through an injected write callback.                                                                                                                                                                                                                                       |
+| `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing.                                                                                   |
+| `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint and buyer API keys. Imports no app.                                                                                                                                                           |
 
 The local `@x402/svm` patch that `x402-upto-metered` relies on is described next
 to its entry in `pnpm-workspace.yaml`.
@@ -118,14 +119,45 @@ review tooling reproducible. The detailed procedure stays in
 component and shadcn-registry ownership stays in
 [apps/explorer/DESIGN.md](../apps/explorer/DESIGN.md).
 
-`tests/` and `tooling/` may import any layer. Product code never imports `lab/`,
-`tests/` or `tooling/`. "Gate" is a lab word only.
+`tests/` and `tooling/` may import any layer except `packages/worker`, which
+only the Worker apps import. Product code never imports `lab/`, `tests/` or
+`tooling/`. "Gate" is a lab word only.
+
+## Worker support
+
+`packages/worker` holds the Worker code that `apps/discovery-index` and
+`apps/metrics-collector` share: the D1 ORM client, binding guards, rate
+limiters, the static error envelope, the JSON and UTF-8 request steps and the
+https check. It imports no workspace package, and only the Worker apps may
+import it. These decisions and assumptions live here because the shared files
+carry no comments:
+
+- Request text is decoded as strict UTF-8 with its byte-order mark kept, so a
+  leading BOM reaches `JSON.parse`, which rejects it.
+- Where a body is parsed and depth-checked (the discovery index record and the
+  collector uploads), nesting is walked with an explicit stack rather than
+  recursion, so a deeply nested body is rejected before it can exhaust the call
+  stack. The small registration, profile and GitHub-claim bodies (512 B to 1
+  KiB) skip the depth walk; their size caps bound the nesting.
+- A rate limiter that refuses, throws or rejects counts as limited (fail
+  closed). The shared check admits only an explicit `success: true`; the metrics
+  collector keeps its own truthy check until it moves to the shared one.
+- Plain http is accepted only for a loopback host while the app runs in
+  development. Deployed Workers set `development: false`.
+- Per-client rate limits are keyed by the `CF-Connecting-IP` address (IPv6
+  reduced to its /64 prefix; the key logic lives in `packages/runtime`). A
+  missing header puts every such request in one shared bucket. The collector's
+  node limit is keyed by node id. The discovery read budget and the collector's
+  global budget use fixed keys; the collector's stats read budget is per
+  address. This assumes Cloudflare sets `CF-Connecting-IP` on every request that
+  reaches the Workers; the repo does not verify this.
 
 ## Dependency rule
 
 ```text
 protocol ◀── core ◀── inference / adapters ◀── node ◀── apps
    ▲ config and runtime are shared support above protocol
+   ▲ worker is independent support, imported only by the Worker apps
 ```
 
 The full rule set is in [AGENTS.md](../AGENTS.md#layers-and-ownership).

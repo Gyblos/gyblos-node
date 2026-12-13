@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 export const NODE_SOURCE = 'packages/node/src/';
 export const BASELINE_PATH = 'tooling/node-kit-baseline.json';
-const ROLE_MODULE = /^(?:buyer|seller)(?:-[^/]*)?\.ts$/;
+const ROLE_MODULE = /^(?:buyer|seller|catalog)(?:-[^/]*)?\.ts$/;
 const NON_MODULE = /(?:\.test|\.d)\.ts$/;
 
 function basename(path: string): string {
@@ -32,14 +32,19 @@ export async function nodeSourceModules(root: string): Promise<string[]> {
 }
 
 function roleOf(name: string): 'buyer' | 'seller' {
-  return name.startsWith('buyer') ? 'buyer' : 'seller';
+  return name.startsWith('seller') ? 'seller' : 'buyer';
+}
+
+function destinationOf(name: string): string {
+  if (name.startsWith('catalog'))
+    return 'the catalog projection stays here until step 6 or 7; the desktop app cannot import packages/buyer yet';
+  return roleOf(name) === 'buyer'
+    ? 'put buyer code in packages/buyer'
+    : 'seller code moves to the seller package in step 6, so it does not belong here';
 }
 
 function frozenMessage(path: string): string {
-  const destination =
-    roleOf(basename(path)) === 'buyer'
-      ? 'put buyer code in packages/buyer'
-      : 'seller code moves to the seller package in step 6, so it does not belong here';
+  const destination = destinationOf(basename(path));
   return `${path}: packages/node is the shared node kit, frozen for role modules until step 6; ${destination}.`;
 }
 

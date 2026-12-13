@@ -4,8 +4,9 @@ import type { ServerResponse } from 'node:http';
 
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 
+import type { CatalogRoutes } from './catalog-routes';
 import { modelList } from './chat-api';
-import { replyJson } from './chat-errors';
+import { replyError, replyJson } from './chat-errors';
 import { FREE_BUYER } from './constants';
 import type { RouteContext, RouteLimits } from './free-context';
 import { endpointRoutes, type ModelRoute } from './model-routes';
@@ -15,12 +16,21 @@ export interface ModelListSettings {
   maxTokens: number;
   models?: readonly ModelRoute[];
   contextTokens?: RouteContext<ModelRoute>;
+  catalogRoutes?: CatalogRoutes;
 }
 export async function listModels(
   response: ServerResponse,
   settings: ModelListSettings,
 ) {
-  const routes = endpointRoutes(settings);
+  let routes: readonly ModelRoute[];
+  try {
+    routes = settings.catalogRoutes
+      ? await settings.catalogRoutes.routes()
+      : endpointRoutes(settings);
+  } catch (error) {
+    replyError(response, error);
+    return;
+  }
   const contexts = new Map<string, RouteLimits>();
   // The buyer's reader already caches and bounds its reads; this deadline also covers any other reader.
   const { contextTokens } = settings;

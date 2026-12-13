@@ -43,7 +43,8 @@ gyblos buyer init
 Necesita una terminal interactiva. Pulsa Enter en la primera pregunta para usar cualquier vendedor registrado en
 la red. La configuración crea la identidad y los ajustes del comprador, muestra un resumen y pregunta antes de
 guardar. Empieza con un máximo por respuesta de cero, así que el comprador solo usa ofertas gratuitas. No envía
-ningún pago ni cambia nada que ya exista.
+ningún pago ni cambia nada que ya exista. `gyblos buyer init --json` no pregunta nada: guarda las respuestas por
+defecto para la red y escribe [un documento de resultado](#json-output).
 
 ## Lista vendedores [#sellers]
 
@@ -81,6 +82,22 @@ Deposit USDC to: <your buyer wallet address>
 Con `--json`, el mismo turno es una línea JSON con `code`, `gyblos_never_sent`, `required_atomic`,
 `balance_atomic`, `network`, `mint` y `deposit_address`. Un turno que nunca se envió nunca se reporta como
 posiblemente enviado.
+
+## Salida legible por máquina [#json-output]
+
+`gyblos buyer init`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw` y
+`channels close` aceptan `--json`. En lugar de su texto habitual escriben exactamente un documento JSON en
+la salida estándar: `{"ok": true, "version": 1, "data": ...}` si salen bien, o
+`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` con un `detail` opcional si
+fallan. `code` es uno de los valores de `CLI_FAILURE_CODES`, y `detail.code` nombra el motivo propio del
+comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el mismo que sin
+`--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra ejecución.
+
+`--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
+defecto sin preguntar nada, y en mainnet `buyer withdraw --json` y `channels close --json` se niegan en
+lugar de preguntar, así que pasa `--yes` para firmar. Los valores de URL conservan solo su origen, así que
+una llave en la ruta de un proveedor nunca llega al documento. `buyer sellers --json`,
+`buyer channels --json` (el listado) y `buyer chat --json` son formatos aparte, descritos en sus secciones.
 
 ## Usa Solana mainnet [#mainnet]
 
@@ -142,10 +159,13 @@ Otros programas que usan la API de OpenAI o de Anthropic usan la misma direcció
 curl http://127.0.0.1:4031/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
+Lista los modelos que sirve la configuración del comprador. Con `catalog_models = true` en esa configuración, lista hasta 64 modelos gratuitos que la red publica con un vendedor, y un nombre que no aparece en la lista recibe un 404. Esa configuración debe ser solo gratuita (`max_usdc = "0"`). Una petición que no nombra ningún modelo también recibe un 404, y `buyer agent` lista los mismos modelos y se detiene con un error mientras no se pueda leer el catálogo. Después de una lectura que ve ambos, un nombre que producen dos selecciones distintas (modelo, variante o cuantización) queda fuera, así que las peticiones a ese nombre reciben un 404. Si una lectura posterior falla, un comprador en ejecución conserva la lista que leyó por última vez, y un modelo cuya propia lectura falló conserva su ruta, salvo que otro listado reclame ahora su nombre.
+
 ## Usa un código promocional [#promo-code]
 
 ```sh
 gyblos buyer code <promo-code>
+gyblos buyer code off
 ```
 
 Ejecútalo con el comprador detenido. Un código promocional es un token firmado que entrega un vendedor; al
@@ -210,7 +230,7 @@ vez (`null` hasta entonces).
 ## Cierra un canal ahora [#close-channel]
 
 ```sh
-gyblos buyer channels close <seller id prefix> [--yes]
+gyblos buyer channels close <seller id prefix> [--yes] [--json]
 ```
 
 Termina un canal de pago ahora en vez de esperar a que venza. Indica el comienzo del NodeId del vendedor tal como
@@ -244,7 +264,7 @@ aún se está abriendo también se rechaza, y uno cerrado solo muestra lo que vo
 ## Recupera un depósito [#withdraw]
 
 ```sh
-gyblos buyer withdraw
+gyblos buyer withdraw [--yes] [--json]
 ```
 
 Una respuesta de pago deja un depósito en un canal de pago con el vendedor. Normalmente el vendedor cierra el

@@ -10,12 +10,12 @@ import {
   parseNetworkCatalog,
   validCatalogQuery,
   type NetworkCatalog,
-} from './model';
+} from './catalog-model';
 import {
   browseAnnouncements,
   readAnnouncements,
   type CatalogSellerChoice,
-} from './reader';
+} from './catalog-reader';
 
 interface PendingLookup {
   query: string;

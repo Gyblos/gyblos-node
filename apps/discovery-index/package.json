@@ -41,6 +41,7 @@
     "@gyblos/identity": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
+    "@gyblos/worker": "workspace:*",
     "hono": "4.13.23",
     "drizzle-orm": "0.45.4"
   },

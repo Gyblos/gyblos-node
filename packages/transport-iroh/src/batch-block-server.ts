@@ -33,7 +33,7 @@ import type { BatchBlockExchange } from './batch-block-types';
 import { engineProgress } from './batch-progress';
 import type { BatchChannelService } from './batch-server';
 import { IROH_DEADLINES } from './constants';
-import type { ControlStream } from './control-io';
+import { writeResponseFrame, type ControlStream } from './control-io';
 
 interface BlockWriter {
   stream: ControlStream;
@@ -59,7 +59,7 @@ async function writeBlock(
   state.check();
   try {
     await state.stage(
-      state.stream.send.writeAll([...bytes]),
+      writeResponseFrame(state.stream, bytes),
       IROH_DEADLINES.egressMs,
     );
   } catch (error) {

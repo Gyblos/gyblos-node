@@ -25,6 +25,7 @@
     "./receipt-collector": "./src/receipt-collector.ts",
     "./mainnet-pilot": "./src/mainnet-pilot.ts",
     "./buyer-routing": "./src/buyer-routing.ts",
+    "./auto-policy": "./src/auto-policy.ts",
     "./session-input": "./src/session-input.ts"
   },
   "dependencies": {

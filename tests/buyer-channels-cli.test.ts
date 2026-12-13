@@ -54,7 +54,7 @@ void test('gyblos buyer channels refuses unknown arguments with its usage', asyn
   assert.deepEqual(text.out, []);
   assert.equal(
     text.err.join(''),
-    'Usage: gyblos buyer channels [--json]\n       gyblos buyer channels close <seller id prefix> [--yes]\n',
+    'Usage: gyblos buyer channels [--json]\n       gyblos buyer channels close <seller id prefix> [--yes] [--json]\n',
   );
 });
 

@@ -21,7 +21,9 @@ import { PRIVATE_FILE_CODES, PROCESS_LOCK } from '@gyblos/runtime/constants';
 import {
   acquireProcessLock,
   ensurePrivateDirectory,
+  PRIVATE_TEMPORARY_SUFFIX,
   PrivateFileError,
+  privateTemporaryPath,
   processLockLiveOwner,
   readPrivateFile,
   tryAcquireProcessLock,
@@ -358,3 +360,10 @@ void test('releasing a lock again never frees a newer holder', () =>
     await second.verify();
     await second.release();
   }));
+
+void test('the temporary path of a private write matches the exported suffix and strips back to its file', () => {
+  const path = join(tmpdir(), 'key.key');
+  const temporary = privateTemporaryPath(path);
+  assert.match(temporary, PRIVATE_TEMPORARY_SUFFIX);
+  assert.equal(temporary.replace(PRIVATE_TEMPORARY_SUFFIX, ''), path);
+});

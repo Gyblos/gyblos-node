@@ -36,11 +36,11 @@ import {
   type BuyerKeyReservation,
   type BuyerKeyState,
 } from './buyer-api-key-state';
-import { bounded } from './buyer-operation';
 import {
   BUYER_KEY_LEDGER_DIAGNOSTICS,
   BUYER_PAYMENT_REVIEW,
 } from './constants';
+import { bounded } from './operation';
 
 export interface BuyerApiKeyFiles {
   read(): Promise<string | undefined>;

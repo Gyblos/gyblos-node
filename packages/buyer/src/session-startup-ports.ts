@@ -261,6 +261,7 @@ export function sessionPorts(
         Boolean(dependencies.onDelta),
         dependencies.model?.selection,
       ),
+    dependencies.manager.retired,
   );
 }
 

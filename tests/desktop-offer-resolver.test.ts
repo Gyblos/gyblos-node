@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
-import { CATALOG_STATE } from '@gyblos/desktop/network-catalog';
+import { CATALOG_STATE } from '@gyblos/node/catalog-model';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -62,8 +62,7 @@ async function seller(lifetimeMs: number, modelId = MODEL) {
 }
 
 async function pagedOffer() {
-  const { createOfferResolver } =
-    await import('@gyblos/desktop/network-catalog-session');
+  const { createOfferResolver } = await import('@gyblos/node/catalog-session');
   const expiring = await seller(1_000);
   let later = [await expiring('26000', 1)];
   const elsewhere = await seller(1_000, OTHER);

@@ -99,5 +99,7 @@ export function desktopAgentPaths(profile: string) {
     claudeSettings: join(profile, DESKTOP_AGENT_FILES.claudeSettings),
     key: (tool: string, id: string) =>
       join(directory, `${tool}-${id}${DESKTOP_AGENT_FILES.keySuffix}`),
+    stored: (id: string) =>
+      join(directory, `${id}${DESKTOP_AGENT_FILES.keySuffix}`),
   };
 }

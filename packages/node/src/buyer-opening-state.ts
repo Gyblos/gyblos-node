@@ -10,8 +10,8 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
-import { bounded } from './buyer-operation';
 import type { Current, State } from './buyer-session';
+import { bounded } from './operation';
 
 export function checkFundedChannel(
   stop: boolean,

@@ -70,6 +70,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.
+- **Buyer catalog routes.** A failed refresh of the network catalog that serves
+  `catalog_models` emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
+  component `buyer-catalog`, operation `routes` and phase `refresh`. The record
+  omits model names, seller identifiers, URLs and error text.
 - **Lab tool acceptance workers.** Validated phase frames while starting,
   requesting, verifying, cancelling and closing resources. On failure the parent
   adds the child's exit code, signal and stdout/stderr byte counts, never raw
@@ -162,6 +166,15 @@ unreadable file falls back to the defaults and never stops a withdraw.
   not establish the outcome of earlier attempts. Check confirmed chain state and
   local recovery status before considering a retry.
 
+- **Desktop buyer API key files.** Component `desktop-usdc-api`, operation
+  `agent-key-file`. A failed save of a new key's file records one
+  `USDC_API_KEY_FILE_STORE_FAILED` (`warn`) in phase `store`, when a create,
+  revoke or connect command runs. A failed removal of a revoked key's file
+  records one `USDC_API_KEY_FILE_REMOVE_FAILED` (`error`) in phase `remove`,
+  when a create or revoke command runs. A failed removal of the previous file a
+  tool replaces records the same code in phase `remove` when a connect command
+  runs. Records carry no key, path or error text.
+
 - **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
   the phase it reached: `protect` (encryption or its verification), `publish`
@@ -188,6 +201,20 @@ unreadable file falls back to the defaults and never stops a withdraw.
   category. The one-shot verifier command emits the content-free record as JSON
   on stderr before its separate `ok:false` result; it is not stored in buyer,
   seller or lab diagnostic logs.
+
+- **Agent setup.** Component `agent-setup`, operation `write`, from
+  `gyblos buyer agent <tool> --write` (buyer records in
+  `<GYBLOS_HOME>/buyer/diagnostics`) and from the desktop app's agent
+  connection. When the writer cannot remove a backup or staging file it created,
+  or cannot release its write lock, it records one `warn`
+  `AGENT_SETUP_CLEANUP_FAILED` with outcome `cleanup_failure`, in the phase of
+  the file: `backup` (a `.before-gyblos` copy or an archived stale profile),
+  `temporary` (the staging file beside the target) or `lock` (the write lock,
+  whether the write succeeded or failed). The write keeps its own result: it
+  still fails with its own error, or still succeeds when the file was written.
+  Records hold no path, tool name, endpoint or error text, and a diagnostics
+  failure never changes the write. The desktop app's removal of an agent key
+  file is not recorded by this component.
 
 - **Cleanup.** `withDiagnosticCleanup` records cleanup failures separately and
   preserves the original thrown value, including `undefined`. A cleanup failure

@@ -21,8 +21,6 @@ import {
   MAINNET_USDC,
   SOLANA_NETWORKS,
 } from '@gyblos/config/network';
-import { readAnnouncements } from '@gyblos/desktop/network-catalog-reader';
-import { createCatalogSession } from '@gyblos/desktop/network-catalog-session';
 import {
   DESKTOP_NETWORK,
   desktopNetworkName,
@@ -39,6 +37,8 @@ import {
   x402Policy,
   x402PolicyExplorer,
 } from '@gyblos/desktop/x402-model';
+import { readAnnouncements } from '@gyblos/node/catalog-reader';
+import { createCatalogSession } from '@gyblos/node/catalog-session';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 

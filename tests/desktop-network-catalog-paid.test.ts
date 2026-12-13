@@ -4,12 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
-import {
-  CATALOG_STATE,
-  NETWORK_CATALOG,
-  parseNetworkCatalog,
-} from '@gyblos/desktop/network-catalog';
-import { CATALOG_DIAGNOSTICS } from '@gyblos/desktop/network-catalog-reader';
+import { NETWORK_CATALOG_IPC } from '@gyblos/desktop/network-catalog';
+import { CATALOG_STATE, parseNetworkCatalog } from '@gyblos/node/catalog-model';
+import { CATALOG_DIAGNOSTICS } from '@gyblos/node/catalog-reader';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -322,17 +319,20 @@ void test('the registered Auto IPC channel retains a visible manual search offer
   );
   try {
     const manualId = (
-      await routes.get(NETWORK_CATALOG.LOOKUP_CHANNEL)!(event, manual.modelId)
+      await routes.get(NETWORK_CATALOG_IPC.LOOKUP_CHANNEL)!(
+        event,
+        manual.modelId,
+      )
     ).models[0]?.offerId;
     assert.ok(manualId);
     const autoId = (
-      await routes.get(NETWORK_CATALOG.AUTO_LOOKUP_CHANNEL)!(
+      await routes.get(NETWORK_CATALOG_IPC.AUTO_LOOKUP_CHANNEL)!(
         event,
         automatic.modelId,
       )
     ).models[0]?.offerId;
     assert.ok(autoId);
-    const rejected = await routes.get(NETWORK_CATALOG.AUTO_LOOKUP_CHANNEL)!(
+    const rejected = await routes.get(NETWORK_CATALOG_IPC.AUTO_LOOKUP_CHANNEL)!(
       { ...event, senderFrame: {} },
       manual.modelId,
     );

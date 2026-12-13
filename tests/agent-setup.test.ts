@@ -72,11 +72,7 @@ void test('every tool gets every model with its limits, on the local endpoint', 
   const profiles = codexProfiles(ENDPOINT);
   assert.deepEqual(
     profiles.map((profile) => profile.file),
-    [
-      'gyblos.config.toml',
-      'gyblos-qwen3-0-6b.config.toml',
-      'gyblos-gpt-oss-20b.config.toml',
-    ],
+    ['gyblos-qwen3-0-6b.config.toml', 'gyblos-gpt-oss-20b.config.toml'],
   );
   const [profileBody, profileDigest] = profiles[0]!.text.split(
     CODEX_MARKS.profileDigest,
@@ -86,7 +82,7 @@ void test('every tool gets every model with its limits, on the local endpoint', 
     /^# .*\nmodel_provider = "gyblos"\nmodel = "qwen3-0.6b"\nweb_search = "disabled"\nmodel_context_window = 8192\nmodel_auto_compact_token_limit = 8092\n$/,
   );
   assert.match(profileDigest!, /^[0-9a-f]{64}\n$/);
-  assert.match(profiles[2]!.text, /model = "gpt-oss-20b"/);
+  assert.match(profiles[1]!.text, /model = "gpt-oss-20b"/);
   // Tables only, so the block is valid at the end of any config.toml.
   const lines = codex
     .split('\n')
@@ -150,7 +146,7 @@ void test("merging keeps the user's other providers and choices, and refuses fil
   const fresh = JSON.parse(
     mergedAgentFile(AGENT_TOOLS.OPENCODE, ENDPOINT, undefined),
   );
-  assert.equal(fresh.model, 'gyblos/qwen3-0.6b');
+  assert.equal(fresh.model, undefined);
   const pi = JSON.parse(
     mergedAgentFile(
       AGENT_TOOLS.PI,
@@ -214,11 +210,12 @@ void test('writing keeps the first copy of the previous file, atomically, and ho
     codexProfiles(ENDPOINT).map((profile) => join(codexHome, profile.file)),
   );
   assert.equal(
-    await readFile(join(codexHome, 'gyblos.config.toml'), 'utf8'),
+    await readFile(join(codexHome, codexProfiles(ENDPOINT)[0]!.file), 'utf8'),
     codexProfiles(ENDPOINT)[0]!.text,
   );
   assert.equal(
-    (await stat(join(codexHome, 'gyblos.config.toml'))).mode & 0o777,
+    (await stat(join(codexHome, codexProfiles(ENDPOINT)[0]!.file))).mode &
+      0o777,
     0o600,
   );
   assert.equal(
@@ -256,7 +253,7 @@ void test('Codex profiles never collide, and gyblos tables outside the block are
     new Set(files.map((file) => file.toLowerCase())).size,
     files.length,
   );
-  assert.equal(files.length, 6);
+  assert.equal(files.length, 5);
   for (const user of [
     '[profiles.gyblos]\nmodel = "x"\n',
     '[profiles."gyblos-a"]\nmodel = "x"\n',
@@ -310,7 +307,9 @@ void test('a block from before Codex CLI 0.162 loses its profile tables, which b
   const config = await readFile(join(codexHome, 'config.toml'), 'utf8');
   assert.doesNotMatch(config, /profiles/);
   assert.ok(config.startsWith('model = "o3"\n'));
-  assert.ok((await readdir(codexHome)).includes('gyblos.config.toml'));
+  assert.ok(
+    (await readdir(codexHome)).includes('gyblos-qwen3-0-6b.config.toml'),
+  );
 });
 
 void test('a profile file gyblos did not write is refused, and nothing is written', async (t) => {
@@ -342,7 +341,7 @@ void test('profiles of models no longer served are removed, but never an edited 
   // Someone else's file with a gyblos-like name, and a link, both left alone.
   await writeFile(join(codexHome, 'gyblos-mine.config.toml'), 'model = "x"\n');
   await symlink(
-    join(codexHome, 'gyblos.config.toml'),
+    join(codexHome, 'config.toml'),
     join(codexHome, 'gyblos-link.config.toml'),
   );
   const only = { ...ENDPOINT, models: [ENDPOINT.models[0]!] };
@@ -354,7 +353,7 @@ void test('profiles of models no longer served are removed, but never an edited 
   const staleBackup = result.profileBackups![0]!;
   assert.equal(
     await readFile(staleBackup, 'utf8'),
-    codexProfiles(ENDPOINT)[2]!.text,
+    codexProfiles(ENDPOINT)[1]!.text,
   );
   assert.deepEqual(
     (await readdir(codexHome)).sort(),
@@ -364,14 +363,13 @@ void test('profiles of models no longer served are removed, but never an edited 
       'gyblos-link.config.toml',
       'gyblos-mine.config.toml',
       'gyblos-qwen3-0-6b.config.toml',
-      'gyblos.config.toml',
       basename(staleBackup),
     ].sort(),
   );
 });
 
 void test('a Codex profile carries the context size when it is known', () => {
-  const [first, , second] = codexProfiles(ENDPOINT);
+  const [first, second] = codexProfiles(ENDPOINT);
   assert.match(first!.text, /model_context_window = 8192\n/);
   assert.match(
     second!.text,
