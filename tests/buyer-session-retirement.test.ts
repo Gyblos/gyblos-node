@@ -21,8 +21,8 @@ import {
   market,
   none,
   POOL,
-  retire,
   prices,
+  retire,
   run,
   SINGLE,
 } from './support/session-retirement';
@@ -312,11 +312,10 @@ void test('a free offer from a seller stopped for an overbilled paid answer is s
     .refusals(state, POOL, async () => [], none)
     .route(ports);
   retiring.overbilledPort(state).onOverbilled('A');
-  const winner = await routed.select(
-    new Set(),
-    new AbortController().signal,
-    { pinnedNodeId: undefined, priceCeilings: prices },
-  );
+  const winner = await routed.select(new Set(), new AbortController().signal, {
+    pinnedNodeId: undefined,
+    priceCeilings: prices,
+  });
   assert.equal(winner.nodeId, 'A');
 });
 
