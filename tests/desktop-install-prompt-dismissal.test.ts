@@ -21,7 +21,7 @@ const deps: InstallLocationDeps = {
   report: () => undefined,
 };
 
-void test('a dismissed install prompt stays hidden for the rest of the app run, across renderer reloads', async () => {
+void test('a dismissed install prompt stays hidden for every prompt call in the same app run', async () => {
   const run = installPromptSession(deps);
   assert.equal((await run.prompt())?.action, INSTALL_ACTION.MOVE);
   run.dismiss();

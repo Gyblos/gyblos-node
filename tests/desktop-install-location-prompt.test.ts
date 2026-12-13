@@ -88,7 +88,16 @@ void test('Not now, the close control and a finished run tell the host the promp
     'apps/desktop/src/ui/InstallLocationPrompt.tsx',
     'utf8',
   );
-  assert.match(source, /desktopInstall\s*\?\.dismiss\(\)/);
+  assert.match(
+    source,
+    /const hide = \(\) => \{\s*setOpen\(false\);\s*void window\.desktopInstall\?\.dismiss\(\)/,
+  );
+  assert.match(
+    source,
+    /<Button disabled=\{pending\} onClick=\{hide\}>\s*Not now/,
+  );
+  assert.match(source, /close=\{\(\) => \{\s*if \(!pending\) hide\(\);\s*\}\}/);
+  assert.match(source, /if \(done === true\) hide\(\);/);
 });
 
 void test('the install bridge exposes dismiss, and the host accepts it only from the main frame and serves the prompt from the app-run session', async () => {
@@ -103,7 +112,7 @@ void test('the install bridge exposes dismiss, and the host accepts it only from
   );
   assert.match(
     host,
-    /ipcMain\.handle\(\s*INSTALL_LOCATION\.DISMISS_CHANNEL,\s*\(event\) => \{\s*if \(!trusted\(event\.senderFrame\)\)/,
+    /ipcMain\.handle\(\s*INSTALL_LOCATION\.DISMISS_CHANNEL,\s*\(event\) => \{\s*if \(!trusted\(event\.senderFrame\)\)\s*throw new Error\('Unsupported install request\.'\);\s*session\.dismiss\(\);/,
   );
   assert.match(host, /return session\.prompt\(\)/);
   assert.match(
