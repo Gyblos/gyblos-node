@@ -47,15 +47,3 @@ void test('weighs an unmeasured file as the median and breaks ties by path', () 
   const weights = new Map(Object.entries({ a: 4, c: 10 }));
   assert.deepEqual(assignShards(files, weights, 1), [['b', 'c', 'a']]);
 });
-
-void test('ordinary PRs omit only the retired buyer crash scenarios before balancing', () => {
-  const active = 'tests/lab/batch-recovery-crash.test.ts';
-  const historical = [
-    'tests/lab/channel-crash-native.test.ts',
-    'tests/lab/channel-crash-boundaries.test.ts',
-  ];
-  const files = [active, ...historical];
-  const weights = new Map<string, number>();
-  assert.deepEqual(assignShards(files, weights, 2, true).flat(), [active]);
-  assert.deepEqual(assignShards(files, weights, 2).flat().sort(), files.sort());
-});

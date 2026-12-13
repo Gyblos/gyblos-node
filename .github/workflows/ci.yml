@@ -161,7 +161,6 @@ jobs:
         env:
           CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
           LAB_PATTERN: ${{ needs.changes.outputs.code == 'false' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
-          ORDINARY_LAB_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && needs.changes.outputs.windows_full == 'false' }}
 
   build:
     needs: changes
