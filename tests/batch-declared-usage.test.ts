@@ -377,3 +377,19 @@ void test('a diagnostic sink that throws leaves the approval, the bill and the o
   );
   assert.deepEqual(overbilled, ['34'.repeat(32)]);
 });
+
+void test('an overbilled callback that throws leaves the approval and the bill unchanged', async (t) => {
+  const f = await blockProduct({
+    offer: declaredSeller(300, 'x'.repeat(300)),
+    declared: true,
+    onOverbilled: () => {
+      throw new Error('stop callback failed');
+    },
+  });
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1, LONG), inputFor(400)(f.offers));
+  assert.equal(
+    f.f.buyer.snapshot().cumulativeAtomic,
+    String(chargeV2({ input: 7, output: 300 }, PRICES)),
+  );
+});
