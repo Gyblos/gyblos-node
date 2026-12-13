@@ -174,12 +174,12 @@ void test('the estimate counts one token per four UTF-8 bytes plus a template al
   assert.equal(
     estimate.outputTokens,
     Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_OVERBILL.templateTokens * 1,
+      FREE_METERING.declaredTemplateTokens * 1,
   );
   assert.equal(
     estimate.inputTokens,
     Math.ceil('hola'.length / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_OVERBILL.templateTokens,
+      FREE_METERING.declaredTemplateTokens,
   );
 });
 
@@ -197,7 +197,7 @@ void test('the estimate allows a template per message in the input, and per answ
     Math.ceil(
       ('hola'.length + 'mundo'.length) / DECLARED_ESTIMATE.bytesPerToken,
     ) +
-      DECLARED_OVERBILL.templateTokens * 2,
+      FREE_METERING.declaredTemplateTokens * 2,
   );
 });
 
@@ -218,7 +218,7 @@ void test('the estimate counts each tool call name and arguments in the answer, 
   assert.equal(
     estimate.outputTokens,
     Math.ceil('f{}g{"x":1}'.length / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_OVERBILL.templateTokens * 3,
+      FREE_METERING.declaredTemplateTokens * 3,
   );
 });
 

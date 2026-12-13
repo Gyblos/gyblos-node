@@ -117,10 +117,10 @@ export function declaredUsageEstimate(
   return {
     inputTokens:
       Math.ceil(conversation / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_OVERBILL.templateTokens * input.messages.length,
+      FREE_METERING.declaredTemplateTokens * input.messages.length,
     outputTokens:
       Math.ceil(delivered / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_OVERBILL.templateTokens * (1 + calls.length),
+      FREE_METERING.declaredTemplateTokens * (1 + calls.length),
   };
 }
 

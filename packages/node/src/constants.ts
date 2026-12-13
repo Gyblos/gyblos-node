@@ -204,7 +204,6 @@ export const FREE_METERING = {
 } as const;
 
 export const DECLARED_OVERBILL = {
-  templateTokens: 8,
   maxRatio: 2,
 } as const;
 
