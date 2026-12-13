@@ -207,12 +207,12 @@ void test('an import of a command table that an owner declares is not reported',
   assert.equal(undeclaredCommandTableIssues(sources, derived, []).length, 0);
 });
 
-void test('an import of a command table from a package outside apps/node is not reported, because it is out of scope', () => {
+void test('an unreviewed command table alias from a package is reported', () => {
   const sources = new Map([
     [
       FILE,
       "import { CHAT_TABLE as CHAT_COMMANDS } from '@gyblos/buyer/constants';\n",
     ],
   ]);
-  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 0);
+  assert.equal(undeclaredCommandTableIssues(sources, [], []).length, 1);
 });

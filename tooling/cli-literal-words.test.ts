@@ -129,7 +129,13 @@ void test('an owner table passes in its own file, but a comparison in that file 
 void test('a reviewed site suppresses exactly the occurrences it lists', () => {
   assert.deepEqual(
     issuesFor("const WORD = 'status';\n", [
-      { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
+      {
+        path: FILE,
+        value: 'status',
+        holder: 'WORD',
+        lines: ["const WORD = 'status';"],
+        reason: REASON,
+      },
     ]),
     [],
   );
@@ -137,7 +143,13 @@ void test('a reviewed site suppresses exactly the occurrences it lists', () => {
 
 void test('a reviewed site whose count differs from the occurrences is reported', () => {
   const issues = issuesFor("const WORD = 'status';\n", [
-    { path: FILE, value: 'status', holder: 'WORD', count: 2, reason: REASON },
+    {
+      path: FILE,
+      value: 'status',
+      holder: 'WORD',
+      lines: ["const WORD = 'status';", "const WORD = 'status';"],
+      reason: REASON,
+    },
   ]);
   assert.equal(issues.length, 1);
   assert.match(issues[0] ?? '', /reviewed 2 .*found 1/);
@@ -145,7 +157,13 @@ void test('a reviewed site whose count differs from the occurrences is reported'
 
 void test('a reviewed site with no occurrence is stale', () => {
   const issues = issuesFor('const x = 1;\n', [
-    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
+    {
+      path: FILE,
+      value: 'status',
+      holder: 'WORD',
+      lines: ["const WORD = 'status';"],
+      reason: REASON,
+    },
   ]);
   assert.equal(issues.length, 1);
   assert.match(issues[0] ?? '', /stale/);
@@ -153,7 +171,13 @@ void test('a reviewed site with no occurrence is stale', () => {
 
 void test('a reviewed site needs a reason that says why, and does not suppress without one', () => {
   const issues = issuesFor("const WORD = 'status';\n", [
-    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: 'tbd' },
+    {
+      path: FILE,
+      value: 'status',
+      holder: 'WORD',
+      lines: ["const WORD = 'status';"],
+      reason: 'tbd',
+    },
   ]);
   assert.ok(issues.some((issue) => /reason/.test(issue)));
   assert.ok(issues.some((issue) => /'status'/.test(issue)));
@@ -241,8 +265,20 @@ void test('a source file that does not parse is reported, not skipped', () => {
 
 void test('a reviewed site listed twice is reported', () => {
   const issues = issuesFor("const WORD = 'status';\n", [
-    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
-    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
+    {
+      path: FILE,
+      value: 'status',
+      holder: 'WORD',
+      lines: ["const WORD = 'status';"],
+      reason: REASON,
+    },
+    {
+      path: FILE,
+      value: 'status',
+      holder: 'WORD',
+      lines: ["const WORD = 'status';"],
+      reason: REASON,
+    },
   ]);
   assert.equal(issues.length, 1);
   assert.match(issues[0] ?? '', /listed more than once/);
