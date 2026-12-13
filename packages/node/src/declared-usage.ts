@@ -15,11 +15,7 @@ import {
   type InferenceResult,
   type InferenceUsage,
 } from '@gyblos/protocol/inference';
-import {
-  checkToolCalls,
-  toolMessageBytes,
-  toolsBytes,
-} from '@gyblos/protocol/tools';
+import { checkToolCalls } from '@gyblos/protocol/tools';
 
 import { DECLARED_OVERBILL, FREE_METERING } from './constants';
 import { DECLARED_METER } from './free-meter';
@@ -36,11 +32,8 @@ function deliveredBytes(result: Delivered) {
   );
 }
 
-function conversationBytes(input: InferenceBuildInput) {
-  return input.messages.reduce<number>(
-    (sum, message) => sum + toolMessageBytes(message),
-    toolsBytes(input.tools),
-  );
+function inputCeiling(input: InferenceBuildInput) {
+  return DECLARED_METER.chat(input.messages, input.tools);
 }
 
 // The most and fewest tokens an honest count of this request and delivery can reach.
@@ -48,7 +41,7 @@ function declaredBounds(input: InferenceBuildInput, result: Delivered) {
   const calls = result.toolCalls ?? [];
   const delivered = deliveredBytes(result);
   return {
-    input: DECLARED_METER.chat(input.messages, input.tools),
+    input: inputCeiling(input),
     output: Math.min(
       input.maxTokens,
       delivered + FREE_METERING.declaredTemplateTokens * (1 + calls.length),
@@ -114,24 +107,19 @@ export const declaredCharge = (
   return String(charge < ceiling ? charge : ceiling);
 };
 
-export function declaredUsageEstimate(
-  input: InferenceBuildInput,
-  result: Delivered,
-): InferenceUsage {
+function declaredOutputEstimate(result: Delivered) {
   const calls = result.toolCalls ?? [];
-  return {
-    inputTokens:
-      Math.ceil(conversationBytes(input) / DECLARED_ESTIMATE.bytesPerToken) +
-      FREE_METERING.declaredTemplateTokens * input.messages.length,
-    outputTokens:
-      Math.ceil(deliveredBytes(result) / DECLARED_ESTIMATE.bytesPerToken) +
-      FREE_METERING.declaredTemplateTokens * (1 + calls.length),
-  };
+  return (
+    Math.ceil(deliveredBytes(result) / DECLARED_ESTIMATE.bytesPerToken) +
+    FREE_METERING.declaredTemplateTokens * (1 + calls.length)
+  );
 }
 
 export const declaredInflated = (
   usage: InferenceUsage,
-  estimate: InferenceUsage,
+  input: InferenceBuildInput,
+  result: Delivered,
 ) =>
-  usage.inputTokens > estimate.inputTokens * DECLARED_OVERBILL.maxRatio ||
-  usage.outputTokens > estimate.outputTokens * DECLARED_OVERBILL.maxRatio;
+  usage.inputTokens > inputCeiling(input) ||
+  usage.outputTokens >
+    declaredOutputEstimate(result) * DECLARED_OVERBILL.maxRatio;

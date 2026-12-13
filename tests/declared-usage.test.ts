@@ -9,7 +9,6 @@ import {
   boundDeclaredUsage,
   declaredCharge,
   declaredInflated,
-  declaredUsageEstimate,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
@@ -130,134 +129,68 @@ void test('a delivery whose byte floor exceeds maxTokens has no billable usage',
   refused(() => verifyDeclaredUsage(capped, oversized));
 });
 
-void test('a declared count up to the margin above the estimate is not inflated', () => {
-  const estimate = declaredUsageEstimate(input, result(3, 2, 'z'.repeat(400)));
-  const limit = (count: number) => count * DECLARED_OVERBILL.maxRatio;
-  assert.equal(
-    declaredInflated(
-      {
-        inputTokens: limit(estimate.inputTokens),
-        outputTokens: limit(estimate.outputTokens),
-      },
-      estimate,
-    ),
-    false,
-  );
-});
+const prompt = [{ role: FREE_CHAT_ROLES.USER, content: 'hola' }];
 
-void test('a declared count above the margin on input or output is inflated', () => {
-  const estimate = declaredUsageEstimate(input, result(3, 2, 'z'.repeat(400)));
-  const limit = (count: number) => count * DECLARED_OVERBILL.maxRatio;
-  assert.equal(
-    declaredInflated(
-      {
-        inputTokens: estimate.inputTokens,
-        outputTokens: limit(estimate.outputTokens) + 1,
-      },
-      estimate,
-    ),
-    true,
-  );
-  assert.equal(
-    declaredInflated(
-      {
-        inputTokens: limit(estimate.inputTokens) + 1,
-        outputTokens: estimate.outputTokens,
-      },
-      estimate,
-    ),
-    true,
-  );
-});
-
-void test('the estimate counts one token per four UTF-8 bytes plus a template allowance per message and answer', () => {
-  const estimate = declaredUsageEstimate(input, result(3, 2, 'z'.repeat(400)));
-  assert.equal(
-    estimate.outputTokens,
+void test('a declared output up to the margin above its estimate is not inflated', () => {
+  const estimate =
     Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
-      FREE_METERING.declaredTemplateTokens * 1,
-  );
+    FREE_METERING.declaredTemplateTokens;
   assert.equal(
-    estimate.inputTokens,
-    Math.ceil('hola'.length / DECLARED_ESTIMATE.bytesPerToken) +
-      FREE_METERING.declaredTemplateTokens,
-  );
-});
-
-void test('the estimate allows a template per message in the input, and per answer and tool call in the output', () => {
-  const two = {
-    messages: [
-      { role: FREE_CHAT_ROLES.USER, content: 'hola' },
-      { role: FREE_CHAT_ROLES.USER, content: 'mundo' },
-    ],
-    maxTokens: 500,
-  } as never;
-  const estimate = declaredUsageEstimate(two, result(3, 2, 'z'.repeat(400)));
-  assert.equal(
-    estimate.inputTokens,
-    Math.ceil(
-      ('hola'.length + 'mundo'.length) / DECLARED_ESTIMATE.bytesPerToken,
-    ) +
-      FREE_METERING.declaredTemplateTokens * 2,
-  );
-});
-
-void test('the estimate counts each tool call name and arguments in the answer, with its own allowance', () => {
-  const calls = [
-    { id: 'a', name: 'f', arguments: '{}' },
-    { id: 'b', name: 'g', arguments: '{"x":1}' },
-  ];
-  const tooled = {
-    messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hola' }],
-    tools: [{ name: 'f', parameters: '{}' }],
-    maxTokens: 500,
-  } as never;
-  const estimate = declaredUsageEstimate(tooled, {
-    text: '',
-    toolCalls: calls,
-  } as never);
-  assert.equal(
-    estimate.outputTokens,
-    Math.ceil('f{}g{"x":1}'.length / DECLARED_ESTIMATE.bytesPerToken) +
-      FREE_METERING.declaredTemplateTokens * 3,
-  );
-});
-
-void test('a short prompt whose provider template counts 60 input tokens is accepted and not inflated', () => {
-  const usage = { inputTokens: 60, outputTokens: 2 };
-  assert.deepEqual(
-    verifyDeclaredUsage(input, result(60, 2, 'respuesta')),
-    usage,
-  );
-  const estimate = declaredUsageEstimate(input, result(60, 2, 'respuesta'));
-  assert.equal(declaredInflated(usage, estimate), false);
-});
-
-void test('a 92-byte answer counted at 100 tokens is not inflated: the template allowance bounds short answers', () => {
-  const estimate = declaredUsageEstimate(input, result(7, 100, 'x'.repeat(92)));
-  assert.equal(
-    declaredInflated({ inputTokens: 7, outputTokens: 100 }, estimate),
+    declaredInflated(
+      { inputTokens: 3, outputTokens: estimate * DECLARED_OVERBILL.maxRatio },
+      input,
+      result(3, 2, 'z'.repeat(400)),
+    ),
     false,
   );
 });
 
-void test('the estimate counts a multi-byte prompt in UTF-8 bytes, not characters', () => {
-  const text = 'ñ'.repeat(10);
-  const multibyte = {
-    messages: [{ role: FREE_CHAT_ROLES.USER, content: text }],
-    maxTokens: 500,
-  } as never;
-  const estimate = declaredUsageEstimate(multibyte, result(3, 2, 'respuesta'));
+void test('a declared output above the margin is inflated', () => {
+  const estimate =
+    Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
+    FREE_METERING.declaredTemplateTokens;
   assert.equal(
-    estimate.inputTokens,
-    Math.ceil(
-      new TextEncoder().encode(text).length / DECLARED_ESTIMATE.bytesPerToken,
-    ) + FREE_METERING.declaredTemplateTokens,
+    declaredInflated(
+      {
+        inputTokens: 3,
+        outputTokens: estimate * DECLARED_OVERBILL.maxRatio + 1,
+      },
+      input,
+      result(3, 2, 'z'.repeat(400)),
+    ),
+    true,
   );
-  assert.notEqual(
-    estimate.inputTokens,
-    Math.ceil(text.length / DECLARED_ESTIMATE.bytesPerToken) +
-      FREE_METERING.declaredTemplateTokens,
+});
+
+void test('a declared input up to the byte ceiling is not inflated, and one token above it is', () => {
+  const ceiling = DECLARED_METER.chat(prompt, undefined);
+  assert.equal(
+    declaredInflated(
+      { inputTokens: ceiling, outputTokens: 2 },
+      input,
+      result(3, 2, 'respuesta'),
+    ),
+    false,
+  );
+  assert.equal(
+    declaredInflated(
+      { inputTokens: ceiling + 1, outputTokens: 2 },
+      input,
+      result(3, 2, 'respuesta'),
+    ),
+    true,
+  );
+});
+
+void test('a declared input above the byte ceiling is flagged as overbilled', () => {
+  const ceiling = DECLARED_METER.chat(prompt, undefined);
+  assert.equal(
+    declaredInflated(
+      { inputTokens: ceiling + 1, outputTokens: 2 },
+      input,
+      result(3, 2, 'respuesta'),
+    ),
+    true,
   );
 });
 
@@ -275,20 +208,81 @@ void test('a digit-dense earlier turn from another seller does not flag the hone
     verifyDeclaredUsage(conversation, result(908, 2, 'respuesta')),
     usage,
   );
-  const estimate = declaredUsageEstimate(
-    conversation,
-    result(908, 2, 'respuesta'),
+  assert.equal(
+    declaredInflated(usage, conversation, result(908, 2, 'respuesta')),
+    false,
   );
-  assert.equal(declaredInflated(usage, estimate), false);
 });
 
-void test('a declared input above the byte ceiling is flagged as overbilled', () => {
-  const messages = [{ role: FREE_CHAT_ROLES.USER, content: 'hola' }];
-  const ceiling = DECLARED_METER.chat(messages, undefined);
-  const usage = { inputTokens: ceiling + 1, outputTokens: 2 };
-  const estimate = declaredUsageEstimate(
-    input,
-    result(ceiling + 1, 2, 'respuesta'),
+void test('the input ceiling counts the template allowance per message', () => {
+  const two = [...prompt, { role: FREE_CHAT_ROLES.USER, content: 'mundo' }];
+  const ceiling = DECLARED_METER.chat(two, undefined);
+  assert.equal(
+    ceiling,
+    'holamundo'.length + FREE_METERING.declaredTemplateTokens * 2,
   );
-  assert.equal(declaredInflated(usage, estimate), true);
+  assert.equal(
+    declaredInflated(
+      { inputTokens: ceiling, outputTokens: 2 },
+      { messages: two, maxTokens: 500 } as never,
+      result(3, 2, 'respuesta'),
+    ),
+    false,
+  );
+});
+
+void test('the input ceiling counts each tool definition', () => {
+  const tools = [{ name: 'f', parameters: '{}' }] as never;
+  const withTools = DECLARED_METER.chat(prompt, tools);
+  assert.ok(withTools > DECLARED_METER.chat(prompt, undefined));
+  assert.equal(
+    declaredInflated(
+      { inputTokens: withTools, outputTokens: 2 },
+      { messages: prompt, tools, maxTokens: 500 } as never,
+      result(3, 2, 'respuesta'),
+    ),
+    false,
+  );
+});
+
+void test('a short prompt whose provider template counts 60 input tokens is accepted and not inflated', () => {
+  const usage = { inputTokens: 60, outputTokens: 2 };
+  assert.deepEqual(
+    verifyDeclaredUsage(input, result(60, 2, 'respuesta')),
+    usage,
+  );
+  assert.equal(
+    declaredInflated(usage, input, result(60, 2, 'respuesta')),
+    false,
+  );
+});
+
+void test('a 92-byte answer counted at 100 tokens is not inflated: the template allowance bounds short answers', () => {
+  assert.equal(
+    declaredInflated(
+      { inputTokens: 7, outputTokens: 100 },
+      input,
+      result(7, 100, 'x'.repeat(92)),
+    ),
+    false,
+  );
+});
+
+void test('the input ceiling counts a multi-byte prompt in UTF-8 bytes, not characters', () => {
+  const text = 'ñ'.repeat(10);
+  const multibyte = [{ role: FREE_CHAT_ROLES.USER, content: text }];
+  const ceiling = DECLARED_METER.chat(multibyte, undefined);
+  assert.equal(
+    ceiling,
+    new TextEncoder().encode(text).length +
+      FREE_METERING.declaredTemplateTokens,
+  );
+  assert.equal(
+    declaredInflated(
+      { inputTokens: ceiling, outputTokens: 2 },
+      { messages: multibyte, maxTokens: 500 } as never,
+      result(3, 2, 'respuesta'),
+    ),
+    false,
+  );
 });
