@@ -1,11 +1,18 @@
 import {
+  fallbackPriceCeilings,
+  parseBuyerRoutingPolicy,
+} from '@gyblos/core/buyer-routing';
+import {
   buyerQuoteKind,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import { pinnedFallback } from './pinned-policy';
 
 export interface StopSets {
   undelivered?: Set<string>;
@@ -31,11 +38,14 @@ export function handOff(state: StopSets, next: BuyerQuoteWinner | undefined) {
 export function stopGuard<T>(
   state: StopSets,
   select: BuyerRoutePorts<T>['select'],
-  softPin: boolean,
+  config: Parameters<typeof pinnedFallback>[0],
 ): BuyerRoutePorts<T>['select'] {
+  const softPin = pinnedFallback(config);
+  const routing = parseBuyerRoutingPolicy(config.routing);
   return async (excluded, signal, policy) => {
     const skipped = new Set(excluded);
     let route = policy;
+    let reference: TokenPricesV2 | undefined;
     for (;;) {
       const winner = await select(skipped, signal, route);
       const undelivered = state.undelivered?.has(winner.nodeId) ?? false;
@@ -52,6 +62,18 @@ export function stopGuard<T>(
           winner.nodeId,
         );
       skipped.add(winner.nodeId);
+      reference ??= winner.quote.offer.prices;
+      const priceCeilings = fallbackPriceCeilings(
+        routing,
+        reference,
+        policy.priceCeilings,
+      );
+      if (!priceCeilings)
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.UNAVAILABLE,
+          winner.nodeId,
+        );
+      route = { ...route, priceCeilings };
       if (route.pinnedNodeId === winner.nodeId)
         route = { ...route, pinnedNodeId: undefined };
     }

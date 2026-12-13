@@ -325,7 +325,7 @@ export function refusals(
   return {
     ...longRefusals(),
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
-      const pick = stopGuard(state, ports.select, pinnedFallback(config));
+      const pick = stopGuard(state, ports.select, config);
       const tried = new Set<string>();
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
