@@ -239,3 +239,23 @@ void test('a 92-byte answer counted at 100 tokens is not inflated: the template 
     false,
   );
 });
+
+void test('the estimate counts a multi-byte prompt in UTF-8 bytes, not characters', () => {
+  const text = 'ñ'.repeat(10);
+  const multibyte = {
+    messages: [{ role: FREE_CHAT_ROLES.USER, content: text }],
+    maxTokens: 500,
+  } as never;
+  const estimate = declaredUsageEstimate(multibyte, result(3, 2, 'respuesta'));
+  assert.equal(
+    estimate.inputTokens,
+    Math.ceil(
+      new TextEncoder().encode(text).length / DECLARED_ESTIMATE.bytesPerToken,
+    ) + FREE_METERING.declaredTemplateTokens,
+  );
+  assert.notEqual(
+    estimate.inputTokens,
+    Math.ceil(text.length / DECLARED_ESTIMATE.bytesPerToken) +
+      FREE_METERING.declaredTemplateTokens,
+  );
+});
