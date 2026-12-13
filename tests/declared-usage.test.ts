@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DECLARED_ESTIMATE, FREE_METERING } from '@gyblos/node/constants';
+import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
+import { DECLARED_OVERBILL, FREE_METERING } from '@gyblos/node/constants';
 import {
   boundDeclaredUsage,
   declaredCharge,
-  declaredEstimate,
   declaredInflated,
+  declaredUsageEstimate,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
@@ -129,8 +130,8 @@ void test('a delivery whose byte floor exceeds maxTokens has no billable usage',
 });
 
 void test('a declared count up to the margin above the estimate is not inflated', () => {
-  const estimate = declaredEstimate(input, result(3, 2, 'z'.repeat(400)));
-  const limit = (count: number) => count * DECLARED_ESTIMATE.maxRatio;
+  const estimate = declaredUsageEstimate(input, result(3, 2, 'z'.repeat(400)));
+  const limit = (count: number) => count * DECLARED_OVERBILL.maxRatio;
   assert.equal(
     declaredInflated(
       {
@@ -144,8 +145,8 @@ void test('a declared count up to the margin above the estimate is not inflated'
 });
 
 void test('a declared count above the margin on input or output is inflated', () => {
-  const estimate = declaredEstimate(input, result(3, 2, 'z'.repeat(400)));
-  const limit = (count: number) => count * DECLARED_ESTIMATE.maxRatio;
+  const estimate = declaredUsageEstimate(input, result(3, 2, 'z'.repeat(400)));
+  const limit = (count: number) => count * DECLARED_OVERBILL.maxRatio;
   assert.equal(
     declaredInflated(
       {
@@ -169,15 +170,15 @@ void test('a declared count above the margin on input or output is inflated', ()
 });
 
 void test('the estimate counts one token per four UTF-8 bytes plus a template allowance per message and answer', () => {
-  const estimate = declaredEstimate(input, result(3, 2, 'z'.repeat(400)));
+  const estimate = declaredUsageEstimate(input, result(3, 2, 'z'.repeat(400)));
   assert.equal(
     estimate.outputTokens,
     Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_ESTIMATE.templateTokens * 1,
+      DECLARED_OVERBILL.templateTokens * 1,
   );
   assert.equal(
     estimate.inputTokens,
     Math.ceil('hola'.length / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_ESTIMATE.templateTokens,
+      DECLARED_OVERBILL.templateTokens,
   );
 });

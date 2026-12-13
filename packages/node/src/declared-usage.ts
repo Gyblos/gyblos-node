@@ -5,6 +5,7 @@
 // call) the most output; no token holds more than declaredMaxTokenBytes either. The seller bills within the
 // same bounds and never past the quote's maxAtomic, so an honest bill is always approved; the buyer refuses
 // anything else, and the seller is not paid for it. Pure.
+import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { INFERENCE_CODES } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
@@ -20,7 +21,7 @@ import {
   toolsBytes,
 } from '@gyblos/protocol/tools';
 
-import { DECLARED_ESTIMATE, FREE_METERING } from './constants';
+import { DECLARED_OVERBILL, FREE_METERING } from './constants';
 import { DECLARED_METER } from './free-meter';
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -101,7 +102,7 @@ export const declaredCharge = (
   return String(charge < ceiling ? charge : ceiling);
 };
 
-export function declaredEstimate(
+export function declaredUsageEstimate(
   input: InferenceBuildInput,
   result: Delivered,
 ): InferenceUsage {
@@ -116,10 +117,10 @@ export function declaredEstimate(
   return {
     inputTokens:
       Math.ceil(conversation / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_ESTIMATE.templateTokens * input.messages.length,
+      DECLARED_OVERBILL.templateTokens * input.messages.length,
     outputTokens:
       Math.ceil(delivered / DECLARED_ESTIMATE.bytesPerToken) +
-      DECLARED_ESTIMATE.templateTokens * (1 + calls.length),
+      DECLARED_OVERBILL.templateTokens * (1 + calls.length),
   };
 }
 
@@ -127,5 +128,5 @@ export const declaredInflated = (
   usage: InferenceUsage,
   estimate: InferenceUsage,
 ) =>
-  usage.inputTokens > estimate.inputTokens * DECLARED_ESTIMATE.maxRatio ||
-  usage.outputTokens > estimate.outputTokens * DECLARED_ESTIMATE.maxRatio;
+  usage.inputTokens > estimate.inputTokens * DECLARED_OVERBILL.maxRatio ||
+  usage.outputTokens > estimate.outputTokens * DECLARED_OVERBILL.maxRatio;

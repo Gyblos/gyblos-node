@@ -56,8 +56,8 @@ import {
 import { BUYER_OVERBILLED_DIAGNOSTICS } from './constants';
 import {
   declaredCharge,
-  declaredEstimate,
   declaredInflated,
+  declaredUsageEstimate,
   verifyDeclaredUsage,
 } from './declared-usage';
 import { bounded } from './operation';
@@ -102,7 +102,7 @@ function verifiedCharge<Remote extends BatchDestination>(
   }
   const { inputTokens, outputTokens } = usage;
   const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
-  if (declared && declaredInflated(usage, declaredEstimate(input, result)))
+  if (declared && declaredInflated(usage, declaredUsageEstimate(input, result)))
     reportOverbilled(context);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens

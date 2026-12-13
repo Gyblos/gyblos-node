@@ -199,8 +199,7 @@ export const FREE_METERING = {
   declaredMaxTokenBytes: 32,
 } as const;
 
-export const DECLARED_ESTIMATE = {
-  bytesPerToken: 4,
+export const DECLARED_OVERBILL = {
   templateTokens: 8,
   maxRatio: 2,
 } as const;
