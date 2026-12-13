@@ -116,7 +116,27 @@ void test('the agent catalog lists the owner view: a paid-only model only where 
     [MODEL_IDS.QWEN3_0_6B],
   );
   await assert.rejects(
-    listCatalogRoutes(request, { baseUrl: DISCOVERY_BASE, paidAuto: false }),
+    listCatalogRoutes(request, { baseUrl: DISCOVERY_BASE }),
+    { code: FREE_BUYER_CODES.UNAVAILABLE },
+  );
+});
+
+void test('the agent catalog hides a paid-only model with no verifiable token counts, even with Paid Auto on', async (t) => {
+  const paid = await pricedSeller(MODEL_IDS.GPT_OSS_20B, '5');
+  t.mock.method(Date, 'now', () => DISCOVERY_NOW);
+  t.mock.method(globalThis, 'fetch', async (url: string | URL) =>
+    new URL(url).pathname.endsWith('/models')
+      ? jsonResponse(200, {
+          models: [{ id: MODEL_IDS.GPT_OSS_20B, sellers: 1 }],
+          generatedAt: DISCOVERY_NOW,
+        })
+      : jsonResponse(200, sellersBody([paid.signed])),
+  );
+  await assert.rejects(
+    listCatalogRoutes(
+      { network: DEVNET, maxTokens: 64, maxAtomic: '60' },
+      { baseUrl: DISCOVERY_BASE, paidAuto: true },
+    ),
     { code: FREE_BUYER_CODES.UNAVAILABLE },
   );
 });

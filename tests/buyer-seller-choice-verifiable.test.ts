@@ -9,7 +9,7 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { RoutedModel } from '@gyblos/buyer/model-routes';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { policy, token } from './support/desktop-paid-chat';
 
@@ -24,7 +24,7 @@ async function temporaryHome(t: TestContext) {
   });
 }
 
-void test('an owner seller choice pays only a model whose token counts are verifiable', async (t) => {
+async function ownerBuyer(t: TestContext, paidAuto: boolean) {
   await temporaryHome(t);
   const routes: (RoutedModel | undefined)[] = [];
   const host = await startFreeBuyerHttp(
@@ -40,7 +40,7 @@ void test('an owner seller choice pays only a model whose token counts are verif
       selection: { modelId: policy.model, variant: null, quantization: null },
       maxTokens: 32,
       sellerChoice: true,
-      paidAuto: true,
+      ...(paidAuto && { paidAuto: true }),
     },
     { port: 0, token, desktopPolicy: policy },
   );
@@ -77,10 +77,23 @@ void test('an owner seller choice pays only a model whose token counts are verif
       }),
     });
   }
-  const refused = await send('gpt-oss-20b');
+  return { routes, send };
+}
+
+void test('an owner seller choice pays only a model whose token counts are verifiable', async (t) => {
+  const { routes, send } = await ownerBuyer(t, true);
+  const refused = await send(MODEL_IDS.GPT_OSS_20B);
   assert.equal(refused.status, 404);
   assert.equal(routes.length, 0);
   assert.equal((await send(policy.model)).status, 200);
   assert.equal(routes.length, 1);
   assert.equal(routes.at(-1)?.sellerChoice?.modelId, policy.model);
+});
+
+void test('an owner seller choice for a verifiable model works with Paid Auto off, and the refusal does not depend on it', async (t) => {
+  const { routes, send } = await ownerBuyer(t, false);
+  assert.equal((await send(MODEL_IDS.QWEN3_0_6B)).status, 200);
+  assert.equal(routes.length, 1);
+  assert.equal((await send(MODEL_IDS.GPT_OSS_20B)).status, 404);
+  assert.equal(routes.length, 1);
 });

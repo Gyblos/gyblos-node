@@ -264,7 +264,7 @@ export function catalogSettingsFor(
 
 export async function listCatalogRoutes(
   request: Pick<SellerRequest, 'network' | 'maxTokens' | 'maxAtomic'>,
-  discovery: { baseUrl: string; paidAuto?: boolean },
+  discovery: { baseUrl: string; paidAuto?: true },
 ): Promise<readonly ModelRoute[]> {
   const { catalogRoutes } = catalogSettingsFor(request, discovery);
   const routes = (await catalogRoutes.routes()).filter(

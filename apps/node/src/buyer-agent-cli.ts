@@ -62,7 +62,7 @@ export async function agentEndpoint(
 
 async function catalogAgentRoutes(
   request: BuyerSelectionConfig['request'],
-  discovery: { baseUrl: string; paidAuto?: boolean },
+  discovery: { baseUrl: string; paidAuto?: true },
 ): Promise<readonly ModelRoute[]> {
   return listCatalogRoutes(request, discovery).catch(() => {
     throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
