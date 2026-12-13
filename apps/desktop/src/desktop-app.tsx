@@ -45,6 +45,7 @@ import { ConversationDetails } from './ui/ConversationDetails';
 import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
 import { FormField, FormInput } from './ui/Form';
+import { InstallLocationPrompt } from './ui/InstallLocationPrompt';
 import { Modal } from './ui/Modal';
 import { chatModelFamily } from './ui/model-mark';
 import { usdPerMtok } from './ui/model-price';
@@ -729,6 +730,7 @@ export function DesktopApp() {
           </div>
         )}
       </MotionPresence>
+      <InstallLocationPrompt />
     </div>
   );
 }
