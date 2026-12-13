@@ -196,6 +196,9 @@ export const BATCH_SDK_DIAGNOSTIC_CODES = [
   'invalid_batch_settlement_svm_channel_state',
   'invalid_batch_settlement_svm_refund_transaction',
   'invalid_batch_settlement_svm_payout_attribution_ambiguous',
+  'transaction_failed',
+  'settlement_pending',
+  'duplicate_settlement',
 ] as const;
 
 export const BATCH_POOL_DIAGNOSTICS = {
