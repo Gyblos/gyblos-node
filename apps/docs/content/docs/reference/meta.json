@@ -1,6 +1,12 @@
 {
   "title": "Reference",
-  "pages": ["cli", "configuration", "data-and-privacy", "explorer"],
+  "pages": [
+    "cli",
+    "configuration",
+    "data-and-privacy",
+    "explorer",
+    "local-buyer-api"
+  ],
   "defaultOpen": true,
   "icon": "book-open"
 }

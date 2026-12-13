@@ -1,0 +1,40 @@
+---
+title: Local buyer API
+description: The loopback HTTP API a running buyer serves on your machine, the routes the desktop app and your coding tools call, and the versioned contract and golden vectors that protect their shape.
+---
+
+A running buyer serves an HTTP API on `127.0.0.1`. The [desktop app](/en/buyers/desktop-app) and the tools you connect with an [API key](/en/buyers/use-from-code) use it. It listens on no other address, refuses any request that carries an `Origin` header, and answers only requests with a bearer token: the buyer's operator token, or an API key for inference.
+
+## The contract [#contract]
+
+The API is version `1` (`BUYER_API.VERSION` and `BUYER_API_KEYS.VERSION` in `@gyblos/protocol`). Its request and response shapes are recorded as golden vectors in `packages/protocol/vectors/buyer-api-v1.json`, and `tests/buyer-api-vectors.test.ts` replays every recorded exchange against the real loopback handler. Those vectors are the one local contract between the buyer, the desktop app and your coding tools: a renamed field, a changed status or a different error code fails the test, and a deliberate change records a new vector version instead of editing the existing bytes.
+
+## Operator routes [#operator-routes]
+
+An owner token reaches every route. A delegated API key reaches only inference.
+
+| Method and path                       | Purpose                                                                                | Success                                      |
+| ------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `GET /v1/gyblos/status`               | The policy binding the desktop app uses: model, limits, network, mint and payer        | `200` policy document                        |
+| `POST /v1/gyblos/chat`                | An OpenAI chat completions request through the free or paid route, `If-Match` required | `200` completion                             |
+| `POST /v1/gyblos/channel-chat`        | The same body, always through a payment channel, `If-Match` required                   | `200` completion                             |
+| `POST /v1/gyblos/channel-eligibility` | A signed seller listing; answers whether a channel can pay for it                      | `200` eligibility document                   |
+| `POST /v1/gyblos/prepare-paid-chat`   | Prepare the paid buyer before a purchase, `If-Match` required                          | `204` no body                                |
+| `POST /v1/gyblos/reconcile-pool`      | Reconcile the buyer's payment pool, `If-Match` required                                | `204` no body                                |
+| `POST /v1/gyblos/cancel-queued`       | Cancel a queued request named by the `gyblos-queue-id` header, `If-Match` required     | `204` cancelled, `403` nothing cancelled     |
+| `GET /v1/gyblos/api-keys`             | The key snapshot                                                                       | `200` key snapshot                           |
+| `POST /v1/gyblos/api-keys`            | Create or revoke a key, `If-Match` and a JSON body required                            | `200` key snapshot, plus `created` on create |
+
+The status document also advertises the routes this buyer serves in the `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` and `gyblos-paid-preparation` headers.
+
+## Policy document [#policy]
+
+`GET /v1/gyblos/status` answers the policy the buyer enforces: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` and `payer`, plus `depositAtomic`, `lifetimeMs` and `renewalBudgetAtomic` when payment terms apply. `policyId` changes when the buyer restarts or its settings change. A chat or preparation request with a stale `If-Match: "<policyId>"` is refused with `412` and the body `{"error":{"code":"BUYER_POLICY_CHANGED","gyblos_never_sent":true}}`: nothing was sent to a seller.
+
+## Errors [#errors]
+
+Inference refusals keep the error shape of the route they answer, with the owning code, `param` and `gyblos_never_sent`; `x-should-retry: false` marks an error a client should not retry. Owner management answers `{"error":{"code":"BUYER_KEY_INVALID"}}` for a malformed command, and a delegated key that tries any owner route gets `BUYER_KEY_UNAUTHORIZED`. A missing or unknown bearer token gets `401` with `www-authenticate: Bearer`.
+
+## API key record [#api-key-record]
+
+The snapshot has `version`, `scope` (`network`, `mint`, `payer`), `keys` and `blocked`. Each key records `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`, `approvedAtomic`, `reservedAtomic`, `revoked` and a four-character `hint`. Creating a key adds `created: {id, secret}` to that answer once; the snapshot and every later answer carry no secret.
