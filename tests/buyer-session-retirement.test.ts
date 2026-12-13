@@ -316,3 +316,25 @@ void test('a hard pin on an overbilled seller is refused rather than moved to an
   );
   assert.deepEqual(paid, []);
 });
+
+void test('a retry is not sent to a seller marked overbilled while the first attempt was in flight', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports, paid } = await market(['A'], { refused: ['A'] });
+  const send = ports.paid;
+  let sends = 0;
+  ports.paid = async (winner, signal) => {
+    sends += 1;
+    if (sends === 1) retiring.overbilledPort(state).onOverbilled('A');
+    return send(winner, signal);
+  };
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(ports);
+  await assert.rejects(
+    run(routed),
+    (error) =>
+      error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.UNAVAILABLE,
+  );
+  assert.deepEqual(paid, ['A']);
+});
