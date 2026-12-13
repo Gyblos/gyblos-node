@@ -11,14 +11,10 @@ import {
   closeMain,
   type CloseDeps,
 } from './buyer-channel-close-cli';
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHANNEL_LIST_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
-import {
-  BUYER_CHANNELS_COMMANDS,
-  CLI_FAILURE_CODES,
-  EXIT,
-  ID_PREFIX_CHARS,
-} from './constants';
+import { BUYER_CHANNELS_COMMANDS, EXIT, ID_PREFIX_CHARS } from './constants';
 
 const USAGE = `Usage: gyblos buyer channels [--json]\n       gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]\n`;
 

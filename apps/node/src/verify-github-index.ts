@@ -23,18 +23,13 @@ import {
   signIdentityClaim,
 } from '@gyblos/protocol/identity-claim';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
 import { documents } from './cli-json';
 import { failureDocument, successDocument, writeResult } from './cli-result';
-import {
-  CLI_FAILURE_CODES,
-  EXIT,
-  VERIFY_ERRORS,
-  VERIFY_GITHUB,
-  VERIFY_STEPS,
-} from './constants';
+import { EXIT, VERIFY_ERRORS, VERIFY_GITHUB, VERIFY_STEPS } from './constants';
 import type { GistTool } from './gist-tool';
 import {
   clearProgress,

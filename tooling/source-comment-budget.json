@@ -384,6 +384,7 @@
   "apps/node/src/buyer-init.ts": 2,
   "apps/node/src/buyer-setup.ts": 1,
   "apps/node/src/buyer-withdraw-paid.ts": 2,
+  "apps/node/src/cli-constants.ts": 0,
   "apps/node/src/cli-doctor.ts": 4,
   "apps/node/src/cli-format.ts": 3,
   "apps/node/src/cli-hints.ts": 6,

@@ -11,15 +11,11 @@ import {
 } from '@gyblos/node/seller-promo-batches';
 import { PrivateFileError } from '@gyblos/runtime/private-file';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import type { CliContext } from './cli-context';
 import { failureEntry, PROMO_BATCH_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
-import {
-  CLI_FAILURE_CODES,
-  EXIT,
-  SELLER_PROMO_COMMANDS,
-  SELLER_PROMO_LIMITS,
-} from './constants';
+import { EXIT, SELLER_PROMO_COMMANDS, SELLER_PROMO_LIMITS } from './constants';
 
 const USAGE = `Usage: gyblos seller promo ${SELLER_PROMO_COMMANDS.MINT} <count> <discountBps> <days>
        gyblos seller promo ${SELLER_PROMO_COMMANDS.LIST} [--json]
