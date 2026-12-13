@@ -146,19 +146,20 @@ For seller fees and channel closure, see
   to the request's `maxTokens` and `maxAtomic`. The stop is recorded when the
   count is seen, before the buyer approves the bill, so a bill that then fails
   approval still stops that seller. The buyer then stops choosing that seller
-  for later requests until it restarts. It remembers a bounded number of stopped
-  sellers in memory, releasing the oldest first. A request already running on
-  that seller is paid within the same bounds, so each one costs at most the
-  per-response maximum, and the channel deposit caps the total. A count up to
-  twice the estimate is accepted, so a declared seller can bill up to about
-  twice an honest count on every answer until exact per-seller verification
-  ships (#1238); exact tokenizers per model are tracked in #1235. Digit-heavy or
-  code-heavy honest answers, and provider templates that count more input than
-  the allowance, can exceed the estimate and be treated as overbilled, which
-  stops that seller until restart. An answer of 128 bytes or less cannot be
-  flagged, so a seller that overbills only short answers is not stopped. Each
-  tool call adds its own allowance to the output bound, so many tool calls raise
-  it further.
+  for later paid requests. It remembers up to sixteen stopped sellers in memory,
+  releasing the oldest first, and forgets them on restart. The stop follows the
+  seller's node id, so a seller that serves under a new node id is not stopped.
+  A request already running on that seller is paid within the same bounds, so
+  each one costs at most the per-response maximum, and the channel deposit caps
+  the total. A count up to twice the estimate is accepted, so a declared seller
+  can bill up to about twice an honest count on every answer until exact
+  per-seller verification ships (#1238); exact tokenizers per model are tracked
+  in #1235. Digit-heavy or code-heavy honest answers, and provider templates
+  that count more input than the allowance, can exceed the estimate and be
+  treated as overbilled, which stops that seller. An answer of 128 bytes or less
+  cannot be flagged, so a seller that overbills only short answers is not
+  stopped. Each tool call adds its own allowance to the output bound, so many
+  tool calls raise it further.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
 - The seller's 1.5 GiB memory reserve is an admission policy, not a guarantee.

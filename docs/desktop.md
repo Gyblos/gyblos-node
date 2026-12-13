@@ -259,8 +259,8 @@ recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
 other models, it checks the provider's declared usage against byte-based bounds
 and against twice its own estimate of the text; a count above that is paid
 within the request's limits and the buyer stops choosing that seller for later
-requests until it restarts. Finishing does not submit a deferred aggregate
-payment or prove a refund.
+requests until it restarts or the bounded list releases it. Finishing does not
+submit a deferred aggregate payment or prove a refund.
 
 The title bar's **Payment network** switch reads and changes the network through
 the `window.desktopNetwork` bridge (`network-model.ts`), held by one

@@ -238,7 +238,8 @@ A request flows like this:
    it delivered ([Seller execution policies](#seller-execution-policies)).
 5. The buyer recounts usage for models with a pinned tokenizer. For other models
    it checks the provider's declared usage against byte-based bounds before
-   approving a charge.
+   approving a charge, and records a count above twice its own estimate as
+   overbilled ([limitations](limitations.md)).
 6. Both sides write signed receipts locally; release builds upload them to the
    metrics collector ([receipts.md](receipts.md)).
 
