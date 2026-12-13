@@ -287,7 +287,7 @@ export async function routedSettings<
   const models = (await untilAborted(settings.catalogRoutes.routes(), signal))
     .filter(settings.routeVisible ?? routeVisibility(true, false))
     .map((route) =>
-      settings.freeOnlyCaller && route.offers
+      (settings.freeOnlyCaller ?? true) && route.offers
         ? { ...route, freeOnly: true }
         : route,
     );
