@@ -29,7 +29,7 @@ export function parseArgs(argv: readonly string[]): Args {
     results: '',
     agent: '',
     keep: false,
-    setB: 'de9a855',
+    setB: '7c2e91d',
   };
   if (command === 'tasks') return out;
   if (command !== 'run' && command !== 'verify' && command !== 'score') usage();

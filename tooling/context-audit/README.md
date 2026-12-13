@@ -20,7 +20,7 @@ node --import tsx tooling/context-audit/harness.ts score \
 - `verify` proves each fixture is red on the task state and green on the
   reference patch.
 - `run` creates a detached worktree at the task base, installs the condition
-  corpus (A full, B `de9a855`, C B with three long docs stubbed), applies the
+  corpus (A full, B `7c2e91d`, C B with three long docs stubbed), applies the
   task state and fixture, runs the agent command with the prompt on stdin and a
   30-minute timeout, captures the diff, runs the hidden tests and the
   typecheck/lint/boundaries checks, and writes one JSON result plus its diff.
@@ -32,7 +32,7 @@ node --import tsx tooling/context-audit/harness.ts score \
 ## Conditions
 
 - A: the corpus at the task base (pre-prune).
-- B: the corpus at `de9a855` (the phase-3 branch head).
+- B: the corpus at `7c2e91d` (the phase-3 branch head).
 - C: B with `docs/configuration.md`, `docs/metrics-collector.md` and
   `docs/discovery-index.md` replaced by stubs; the six brand-kit JPEGs are
   absent from B and C.

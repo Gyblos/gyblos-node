@@ -21,7 +21,7 @@ export const STUBBED_DOCS = [
   'docs/discovery-index.md',
 ] as const;
 
-export const SET_B_REF = 'de9a855';
+export const SET_B_REF = '7c2e91d';
 
 export interface InstallOptions {
   repo: string;
