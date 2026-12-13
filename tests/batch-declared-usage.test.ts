@@ -379,3 +379,38 @@ void test('the overbilled report is a warning for a delivered, paid answer, and 
   assert.ok(!serialized.includes('CANARY'));
   assert.ok(!serialized.includes('34'.repeat(32)));
 });
+
+void test('an overbilled answer is still billed no more than the offer maxAtomic', async (t) => {
+  const overbilled: string[] = [];
+  const f = await blockProduct({
+    offer: declaredSeller(100, 'x'.repeat(92)),
+    declared: true,
+    onOverbilled: (nodeId) => overbilled.push(nodeId),
+  });
+  t.after(f.close);
+  await f.buyer.execute(
+    await f.offers.quote(1, { ...DECLARED, maxAtomic: '104' }),
+    input(f.offers),
+  );
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '104');
+  assert.deepEqual(overbilled, ['34'.repeat(32)]);
+});
+
+void test('a diagnostic sink that throws leaves the approval, the bill and the overbilled stop unchanged', async (t) => {
+  const overbilled: string[] = [];
+  const f = await blockProduct({
+    offer: declaredSeller(100, 'x'.repeat(92)),
+    declared: true,
+    diagnostics: () => {
+      throw new Error('sink unavailable');
+    },
+    onOverbilled: (nodeId) => overbilled.push(nodeId),
+  });
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
+  assert.equal(
+    f.f.buyer.snapshot().cumulativeAtomic,
+    String(chargeV2({ input: 7, output: 100 }, PRICES)),
+  );
+  assert.deepEqual(overbilled, ['34'.repeat(32)]);
+});

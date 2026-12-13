@@ -182,3 +182,42 @@ void test('the estimate counts one token per four UTF-8 bytes plus a template al
       DECLARED_OVERBILL.templateTokens,
   );
 });
+
+void test('the estimate allows a template per message in the input, and per answer and tool call in the output', () => {
+  const two = {
+    messages: [
+      { role: FREE_CHAT_ROLES.USER, content: 'hola' },
+      { role: FREE_CHAT_ROLES.USER, content: 'mundo' },
+    ],
+    maxTokens: 500,
+  } as never;
+  const estimate = declaredUsageEstimate(two, result(3, 2, 'z'.repeat(400)));
+  assert.equal(
+    estimate.inputTokens,
+    Math.ceil(
+      ('hola'.length + 'mundo'.length) / DECLARED_ESTIMATE.bytesPerToken,
+    ) +
+      DECLARED_OVERBILL.templateTokens * 2,
+  );
+});
+
+void test('the estimate counts each tool call name and arguments in the answer, with its own allowance', () => {
+  const calls = [
+    { id: 'a', name: 'f', arguments: '{}' },
+    { id: 'b', name: 'g', arguments: '{"x":1}' },
+  ];
+  const tooled = {
+    messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hola' }],
+    tools: [{ name: 'f', parameters: '{}' }],
+    maxTokens: 500,
+  } as never;
+  const estimate = declaredUsageEstimate(tooled, {
+    text: '',
+    toolCalls: calls,
+  } as never);
+  assert.equal(
+    estimate.outputTokens,
+    Math.ceil('f{}g{"x":1}'.length / DECLARED_ESTIMATE.bytesPerToken) +
+      DECLARED_OVERBILL.templateTokens * 3,
+  );
+});
