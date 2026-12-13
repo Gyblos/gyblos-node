@@ -179,7 +179,7 @@ setup on every run for this reason.
 | `owner.json`, `authorizer.json`, `facilitator.json` | seller | Owner, authorizer and fee payer keys.                                                                                  |
 | `config.toml`                                       | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-config-toml-and-discovery)).                    |
 | `api-token`                                         | buyer  | Bearer token of the automatic buyer endpoint ([paid endpoint](#paid-v2-buyer-endpoint)).                               |
-| `payments/`                                         | both   | Buyer channel journal, or the seller's payment ledger.                                                                 |
+| `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
 | `receipts/`                                         | both   | Signed free-inference receipts ([Receipts](#private-free-inference-receipts)).                                         |

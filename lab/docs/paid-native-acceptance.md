@@ -20,35 +20,27 @@ pnpm test:lab
 To run only the core channel cases:
 
 ```sh
-node --import tsx --test tests/lab/paid-native.test.ts
+node --import tsx --test tests/lab/batch-session-native.test.ts
 ```
 
 Missing native support fails these suites instead of reporting acceptance.
 
 The same fixture, loaded through `tests/support/paid-native-vm.ts`, also backs
-the other native suites in `tests/lab/`, including channel opening, withdrawal,
-abrupt exit (`channel-crash-native.test.ts`), payment sessions and session
-renewal. [tests/README.md](../../tests/README.md) lists them.
+the other native suites in `tests/lab/`, including channel opening, buyer
+withdrawal and recovery (`batch-buyer-recovery.test.ts`), payment sessions and
+session renewal. [tests/README.md](../../tests/README.md) lists them.
 
 ## Scope
 
-- **Lifecycle.** The cases run SDK channel opening, a payer's signed close,
-  metered claims, sealing and distribution. They check the program's real
-  account transitions and token balances: refund, seller share, Gyblos fee share
-  and the separate program-treasury rounding remainder. The harness only funds
-  the VM and sets its clock; channel and token-account bytes are never seeded or
-  rewritten, and mint and token-account setup also use signed transactions.
-- **Deadlines.** Voucher and closing-grace boundaries are tested just before,
-  exactly at and just after each deadline. The VM clock can advance after the
-  SDK's checks and simulation succeed, which separates the program rejecting a
-  late transaction from a local SDK refusal. A rejected claim leaves the escrow
-  intact (it is not a refund); a later seal and distribution prove the principal
-  is recovered.
-- **Replay and recovery.** Reusing a settlement sends nothing again. A separate
-  replay with a fresh blockhash and signature is rejected by channel state, not
-  by transaction-history deduplication. Confirmation-loss recovery runs a claim,
-  hides its confirmation, then reveals that same transaction after local expiry;
-  recovery must finish without a second payout.
+- **Lifecycle.** The cases run SDK channel opening, post-usage vouchers,
+  settlement, a payer's signed close and distribution. They check the program's
+  real account transitions and token balances: refund, seller share and Gyblos
+  fee share. The harness only funds the VM and sets its clock; channel and
+  token-account bytes are never seeded or rewritten, and mint and token-account
+  setup also use signed transactions.
+- **Recovery.** One deposit and its post-usage vouchers survive an idle period,
+  a forced close, a lost confirmation or a lost opening, each followed by a
+  seller restart.
 - **Signatures.** Executed transactions keep signature and blockhash checks and
   the Ed25519 precompile. Only a cloned VM used for simulation honors the SDK's
   simulation options for partially signed messages and placeholder blockhashes;
@@ -61,9 +53,7 @@ the only build that needs no source change: its treasury constant matches the
 SDK's network label, the default localnet treasury is a placeholder, and the
 devnet feature needs configuration missing from the pinned source. The label
 only selects constants inside the isolated VM. It doesn't enable mainnet in the
-product, touch a public network or validate the deployed devnet binary. The
-short grace used to test grace equality exists only in this fixture; the
-product refuses it and uses a longer grace.
+product, touch a public network or validate the deployed devnet binary.
 
 These suites don't run buyer or seller startup, Iroh, an inference engine or
 current devnet; synthetic product tests cover that composition. A source build

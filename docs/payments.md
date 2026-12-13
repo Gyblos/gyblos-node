@@ -33,15 +33,13 @@ profiles with a positive ceiling require the
 
 ## Paid-v2 channel parameters
 
-Every paid-v2 channel uses `UPTO_CHANNEL_SETTINGS` in
-`packages/config/src/solana-programs.ts`. Buyer and seller must agree on all of
-them, or the buyer's signed open never verifies on the seller. The 300-second
-withdraw delay covers the 120-second payload, the SDK's 60-second accepted
-expiry slack and a settlement margin; legacy v1 channels keep
-`PAYMENT_LIMITS.withdrawDelay`. The module sits apart from
-`packages/config/src/network.ts` because it imports the Solana program SDKs:
-`network.ts` holds plain chain facts that the metrics collector Worker bundles
-without them (`tests/metrics-collector-bundle.test.ts`).
+Every paid-v2 channel takes its token program and maximum timeout from
+`UPTO_CHANNEL_SETTINGS` in `packages/config/src/solana-programs.ts`; buyer and
+seller must agree on them. The withdraw delay is the payment session's
+`withdrawDelaySeconds` ([payment sessions](payment-sessions.md)). The module
+sits apart from `packages/config/src/network.ts` because it imports the Solana
+program SDKs: `network.ts` holds plain chain facts that the metrics collector
+Worker bundles without them (`tests/metrics-collector-bundle.test.ts`).
 
 ## Seller-sponsored channel transaction limits
 
@@ -145,10 +143,10 @@ The [package table](architecture.md#packages) owns the details. In short:
 - `packages/protocol`: payment ports (`PaymentClient`, `PaymentServer`), the
   payment binding (terms digest, memo, gross price, splits) and the paid and
   session wire contracts.
-- `packages/x402-upto-metered`: the standalone metered `upto` library; see its
-  [README](../packages/x402-upto-metered/README.md).
-- `packages/payments-upto`: the `PaymentServer` adapter over it, the durable
-  seller ledger in the seller's `payments/` directory, and payment sessions.
+- `packages/x402-upto-metered`: the standalone library for channel reads and the
+  payer's withdrawal; see its [README](../packages/x402-upto-metered/README.md).
+- `packages/payments-upto`: payment sessions over the SDK's batch-settlement
+  scheme, with their journals in each role's `payments/` directory.
 - `packages/node`: opens the seller channel registry and serves paid inference
   over reusable sessions.
 
