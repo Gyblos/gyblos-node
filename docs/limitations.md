@@ -143,27 +143,30 @@ For seller fees and channel closure, see
   bounds by bytes and does not verify per seller. Declared input may not exceed
   the UTF-8 bytes of the prompt and tool definitions plus 64 tokens per message.
   A larger count is refused and not paid, but the seller is not stopped yet;
-  stopping it is a follow-up. The Gyblos seller cuts its own declared input to
-  that ceiling, so an honest seller whose provider template adds more than 64
-  tokens per message is billed at the ceiling. Declared output above twice
-  Gyblos's own estimate of the answer (one token per four UTF-8 bytes, plus 64
-  tokens per answer and per tool call) is still paid, up to the request's
-  `maxTokens` and `maxAtomic`, and the buyer then stops choosing that seller for
-  later paid requests. The stop is recorded when the count is seen, before the
-  buyer approves the bill, so a bill that then fails approval still stops that
-  seller. Its free offers stay available. The buyer remembers up to sixteen
-  overbilled sellers, and separately up to sixteen undelivered ones, in memory.
-  Each list releases its oldest first, and both are forgotten when the buyer
-  restarts, which a Billing settings change also does. The stop follows the
-  seller's node id, so a seller that serves under a new node id is not stopped,
-  and one operator with many identities can keep receiving overbilled responses.
-  A request that passed the stop check before the seller was marked may still
-  open a channel with it. A stop that lands while a request waits on a busy
-  seller fails that request with a routing error; moving it instead is a
-  follow-up. A stop that lands after the seller was picked and before the
-  payment starts moves that request to another seller that passes the same
-  checks, or fails it with a routing error when none does. The stopped seller
-  never receives that request's payment.
+  stopping it is a follow-up. The stop compares output only, so input never
+  stops a seller. The Gyblos seller cuts its own declared input to that ceiling,
+  so an honest seller whose provider template adds more than 64 tokens per
+  message is billed at the ceiling. Declared output above twice Gyblos's own
+  estimate of the answer (one token per four UTF-8 bytes, plus 64 tokens per
+  answer and per tool call) is still paid, up to the request's `maxTokens` and
+  `maxAtomic`, and the buyer then stops choosing that seller for later paid
+  requests. The stop is recorded when the count is seen, before the buyer
+  approves the bill, so a bill that then fails approval still stops that seller.
+  Its free offers stay available. The buyer remembers up to sixteen overbilled
+  sellers, and separately up to sixteen undelivered ones, in memory. Each list
+  releases its oldest first, and both are forgotten when the buyer restarts.
+  Saving Paid models in Billing also restarts it. The stop follows the seller's
+  node id, so a seller that serves under a new node id is not stopped, and one
+  operator with many identities can keep receiving overbilled responses. A
+  request that passed the stop check before the seller was marked may still open
+  a channel with it. A stop that lands while a request waits on a busy seller
+  fails that request with a routing error; moving it instead is a follow-up. A
+  stop marked after the seller was picked and before the payment attempt starts
+  fails that request as unavailable. A stop marked during the channel check
+  moves that request to another seller that passes the same checks, or fails it
+  as unavailable when none does. A request pinned to one seller without pinned
+  fallback fails instead. The stopped seller never receives that request's
+  payment.
 - Declared output and input within their bounds are not verified per seller, and
   padding is not detected. A seller can fill its delivered text with bytes,
   which raises its own estimate and its output bound together, so it can bill up
