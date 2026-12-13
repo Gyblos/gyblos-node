@@ -1,7 +1,5 @@
-import { FREE_BUYER } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 
 export const BUYER_API_VECTOR_TOKEN = 'synthetic-owner-token-for-vector-replay';
@@ -17,16 +15,13 @@ export const BUYER_API_VECTOR_POLICY = {
   lifetimeMs: 3600000,
 } as const;
 
-const RECORDED_HEADERS = [
-  'cache-control',
-  'content-type',
-  'www-authenticate',
-  FREE_BUYER.noRetryHeader,
-  'retry-after',
-  BUYER_API.CANCEL_QUEUED_HEADER,
-  BUYER_API.RECONCILE_POOL_HEADER,
-  BUYER_API.PAID_PREPARATION_HEADER,
-] as const;
+const VOLATILE_HEADERS = new Set([
+  'connection',
+  'content-length',
+  'date',
+  'keep-alive',
+  'transfer-encoding',
+]);
 
 export interface RecordedRequest {
   method: string;
@@ -110,10 +105,10 @@ export function canonicalBody(value: unknown, field?: string): unknown {
 
 function canonicalHeaders(headers: Headers) {
   return Object.fromEntries(
-    RECORDED_HEADERS.filter((name) => headers.has(name)).map((name) => [
-      name,
-      headers.get(name) ?? '',
-    ]),
+    [...headers]
+      .filter(([name]) => !VOLATILE_HEADERS.has(name.toLowerCase()))
+      .map(([name, value]) => [name.toLowerCase(), value])
+      .sort(([left], [right]) => left.localeCompare(right)),
   );
 }
 

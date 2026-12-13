@@ -39,9 +39,9 @@
         "headers": {
           "cache-control": "no-store",
           "content-type": "application/json",
-          "gyblos-queued-cancellation": "/v1/gyblos/cancel-queued",
+          "gyblos-paid-preparation": "/v1/gyblos/prepare-paid-chat",
           "gyblos-pool-reconciliation": "/v1/gyblos/reconcile-pool",
-          "gyblos-paid-preparation": "/v1/gyblos/prepare-paid-chat"
+          "gyblos-queued-cancellation": "/v1/gyblos/cancel-queued"
         },
         "body": {
           "depositAtomic": "1000000",
@@ -332,7 +332,9 @@
         "method": "GET",
         "path": "/v1/gyblos/api-keys",
         "headers": {
-          "authorization": "Bearer <token>"
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
         }
       },
       "response": {
@@ -438,7 +440,9 @@
         "method": "GET",
         "path": "/v1/gyblos/api-keys",
         "headers": {
-          "authorization": "Bearer <token>"
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
         }
       },
       "response": {
