@@ -106,8 +106,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `return-expired`, phases `reconcile` and `withdraw`: when the seller reconcile
   of an expired open channel fails, the buyer records
   `EXPIRED_CHANNEL_RECONCILE_FAILED` and then applies the usual withdrawal rule;
-  a failed withdrawal records `EXPIRED_CHANNEL_WITHDRAW_FAILED`. The records hold
-  no channel id, seller id or error text, and a diagnostics failure never
+  a failed withdrawal records `EXPIRED_CHANNEL_WITHDRAW_FAILED`. The records
+  hold no channel id, seller id or error text, and a diagnostics failure never
   changes the withdrawal.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
