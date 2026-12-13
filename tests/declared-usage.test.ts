@@ -12,6 +12,7 @@ import {
   declaredUsageEstimate,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { InferenceError } from '@gyblos/protocol/inference';
 
@@ -258,4 +259,36 @@ void test('the estimate counts a multi-byte prompt in UTF-8 bytes, not character
     Math.ceil(text.length / DECLARED_ESTIMATE.bytesPerToken) +
       FREE_METERING.declaredTemplateTokens,
   );
+});
+
+void test('a digit-dense earlier turn from another seller does not flag the honest input count', () => {
+  const conversation = {
+    messages: [
+      { role: FREE_CHAT_ROLES.USER, content: 'hola' },
+      { role: FREE_CHAT_ROLES.ASSISTANT, content: '9'.repeat(900) },
+      { role: FREE_CHAT_ROLES.USER, content: 'hola' },
+    ],
+    maxTokens: 500,
+  } as never;
+  const usage = { inputTokens: 908, outputTokens: 2 };
+  assert.deepEqual(
+    verifyDeclaredUsage(conversation, result(908, 2, 'respuesta')),
+    usage,
+  );
+  const estimate = declaredUsageEstimate(
+    conversation,
+    result(908, 2, 'respuesta'),
+  );
+  assert.equal(declaredInflated(usage, estimate), false);
+});
+
+void test('a declared input above the byte ceiling is flagged as overbilled', () => {
+  const messages = [{ role: FREE_CHAT_ROLES.USER, content: 'hola' }];
+  const ceiling = DECLARED_METER.chat(messages, undefined);
+  const usage = { inputTokens: ceiling + 1, outputTokens: 2 };
+  const estimate = declaredUsageEstimate(
+    input,
+    result(ceiling + 1, 2, 'respuesta'),
+  );
+  assert.equal(declaredInflated(usage, estimate), true);
 });
