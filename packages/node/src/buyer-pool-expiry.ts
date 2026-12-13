@@ -58,6 +58,39 @@ function expiredOpen(entry: BatchPoolEntry, now: number) {
   );
 }
 
+function reportFailure(ports: ExpiryPorts, failure: ExpiryFailure) {
+  createDiagnostics({
+    component: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.component,
+    operation: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.operation,
+    phases: Object.values(BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.phases),
+    codes: Object.values(BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.codes),
+    sink: ports.options.diagnostics,
+  })
+    .start()
+    .report(failure);
+}
+
+async function reconcileSeller(
+  ports: ExpiryPorts,
+  current: BatchPoolEntry,
+  signal: AbortSignal,
+) {
+  try {
+    return await ports
+      .host(current)
+      .reconcile(
+        AbortSignal.any([signal, AbortSignal.timeout(ports.operationMs)]),
+      );
+  } catch (error) {
+    if (signal.aborted) throw error;
+    reportFailure(ports, {
+      phase: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.phases.RECONCILE,
+      code: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.codes.RECONCILE_FAILED,
+    });
+    return undefined;
+  }
+}
+
 async function returnOne(
   ports: ExpiryPorts,
   entry: BatchPoolEntry,
@@ -76,11 +109,7 @@ async function returnOne(
     if (!current || !expiredOpen(current, ports.options.now())) return;
     if (
       current.stored?.snapshot.state === SESSION_STATES.OPEN &&
-      (await ports
-        .host(current)
-        .reconcile(
-          AbortSignal.any([signal, AbortSignal.timeout(ports.operationMs)]),
-        ))
+      (await reconcileSeller(ports, current, signal))
     ) {
       await ports.admission.serial(() => ports.resolve(id));
       return;
@@ -107,15 +136,7 @@ async function returnOne(
     if (result?.settlement)
       await ports.admission.serial(() => ports.resolve(id));
   } catch {
-    createDiagnostics({
-      component: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.component,
-      operation: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.operation,
-      phases: Object.values(phases),
-      codes: Object.values(codes),
-      sink: ports.options.diagnostics,
-    })
-      .start()
-      .report(failure);
+    reportFailure(ports, failure);
   }
 }
 
