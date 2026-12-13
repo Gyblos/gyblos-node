@@ -95,7 +95,7 @@ void test('the agent catalog refuses an index that lists no models', async (t) =
     );
 });
 
-void test('the agent catalog lists only free models, which every key can use, even when Paid Auto may pay for a paid-only model', async (t) => {
+void test('the agent catalog lists the owner view: a paid-only model only where Paid Auto may pay for it', async (t) => {
   const paid = await pricedSeller(MODEL_IDS.QWEN3_0_6B, '5');
   t.mock.method(Date, 'now', () => DISCOVERY_NOW);
   t.mock.method(globalThis, 'fetch', async (url: string | URL) =>
@@ -107,10 +107,18 @@ void test('the agent catalog lists only free models, which every key can use, ev
       : jsonResponse(200, sellersBody([paid.signed])),
   );
   const request = { network: DEVNET, maxTokens: 64, maxAtomic: '60' };
-  const discovery = { baseUrl: DISCOVERY_BASE, paidAuto: true };
-  await assert.rejects(listCatalogRoutes(request, discovery), {
-    code: FREE_BUYER_CODES.UNAVAILABLE,
+  const routes = await listCatalogRoutes(request, {
+    baseUrl: DISCOVERY_BASE,
+    paidAuto: true,
   });
+  assert.deepEqual(
+    routes.map((route) => route.selection.modelId),
+    [MODEL_IDS.QWEN3_0_6B],
+  );
+  await assert.rejects(
+    listCatalogRoutes(request, { baseUrl: DISCOVERY_BASE, paidAuto: false }),
+    { code: FREE_BUYER_CODES.UNAVAILABLE },
+  );
 });
 
 void test('catalog routes come out in name order, whatever order the index lists the models in', async () => {
