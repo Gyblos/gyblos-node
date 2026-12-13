@@ -59,6 +59,8 @@ export const PREVIEW = {
   updatePinnedPercent: 42,
   priceScale: 1_000_000,
   medianMinOffers: 3,
+  comparisonLimit: 3,
+  latency: { multiplier: 31, modulus: 997, minimumMs: 180, rangeMs: 420 },
   title: 'Gyblos · Design preview · Example data',
   host: '127.0.0.1',
   port: 5196,
@@ -215,7 +217,9 @@ declare global {
   }
 }
 
+export const PAID_STATE = { SESSION: 'session', EXTERNAL: 'external' } as const;
 export interface PreviewSettings {
+  paidSession: boolean;
   freeFallback: boolean;
   showTestnet: boolean;
   sellerMode: string;

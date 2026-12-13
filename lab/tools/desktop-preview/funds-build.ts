@@ -1,6 +1,10 @@
 // Preview-only rewrites for the synthetic funds-needed flow: no balance check blocks with a modal.
 export const APP_FUNDS_REWRITES: readonly [string, string][] = [
   [
+    '...networkModels, ...MODELS.slice(1)',
+    '...networkModels, ...PREVIEW_MODELS.slice(1)',
+  ],
+  [
     '  const [model, setModel] = useState(MODELS[0]);',
     `  const [model, setModel] = useState(MODELS[0]);
   if (!chatModels.some((item) => model.id === item.id)) chatModels.push(model);`,
@@ -51,6 +55,10 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
 ];
 export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   [
+    'onDraft={write}',
+    'onDraft={write} regenerate={!session.draft && canSend && usingX402 && effectiveModel.free ? composerState.regenerate : undefined}',
+  ],
+  [
     "import { ChatComposer } from './ChatComposer';",
     "import { ChatComposer } from './ChatComposer';\nimport { PreviewComposerTab, PreviewFailedTurn, usePreviewFunds } from './PreviewKit';",
   ],
@@ -81,5 +89,27 @@ export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   [
     '            {limitNotice ||',
     "            {(previewFunds.restriction ? 'Review billing or choose a free model.' : previewFunds.blocked ? (previewFunds.free ? 'Add funds or choose a free model to send.' : 'No free alternative is available. Add funds to send.') : previewFunds.fallback && !previewHardNotice ? undefined : limitNotice) ||",
+  ],
+];
+
+export const COMPOSER_REWRITES: readonly [string, string][] = [
+  [
+    '  return { ...tools, setDraft, stop, start, submit, resend };',
+    `  function regenerate(question: string) {
+    if (session.draft || !context.x402 || !context.composerModel.free || !context.canSend) return;
+    void submitTurn({ ...context, session: { ...session, draft: question } }, false);
+  }
+  return { ...tools, setDraft, stop, start, submit, resend, regenerate };`,
+  ],
+];
+export const TRANSCRIPT_REWRITES: readonly [string, string][] = [
+  [
+    '  onDraft(text: string): void;',
+    '  onDraft(text: string): void;\n  regenerate?: (question: string) => void;',
+  ],
+  ['  onDraft,', '  onDraft,\n  regenerate,'],
+  [
+    '              onReuse={() => {',
+    '              onRegenerate={regenerate && user ? () => regenerate(user.text) : undefined}\n              onReuse={() => {',
   ],
 ];

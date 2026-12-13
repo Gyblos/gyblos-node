@@ -1,15 +1,18 @@
+import type { CatalogModel } from './model-types';
+import { generationSpeed } from '../response-metrics';
+import type { ChatMessage } from './chat-state';
 import { SignalMark } from './Signal';
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { PlugsConnected, Clock, Stack, CurrencyCircleDollar, ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { PAID_STATE, CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
@@ -26,7 +29,7 @@ import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
-import { BUTTON_VARIANT, PRIVATE_KEY, UI_VIEW } from './constants';
+import { BUTTON_VARIANT, MODELS, PRIVATE_KEY, UI_VIEW } from './constants';
 import { similarFreeModel, offerRestriction } from './market';
 import { Modal } from './Modal';
 import { usdPerMtok } from './model-price';
@@ -40,7 +43,7 @@ import { useUsdcApiKeys } from './useUsdcApiKeys';
 
 export { statusTone, TONE } from './status-tone';
 export type { Tone } from './status-tone';
-export { activeSetup, offerRestriction, selectedOffer, comparableMedian, feeLabel, similarFreeModel } from './market';
+export { quickPicks, latencyOf, comparisonLimit, toggleComparison, activeSetup, offerRestriction, selectedOffer, comparableMedian, feeLabel, similarFreeModel } from './market';
 export { CODE_LANGUAGE } from './code-highlight';
 
 export function Tag({ tone = TONE.NEUTRAL, dot = false, busy = false, pill = false, children }: { tone?: Tone; dot?: boolean; busy?: boolean; pill?: boolean; children: ReactNode }) {
@@ -94,23 +97,22 @@ export function PreviewChoiceCards<T extends string>({ label, value, options, on
   );
 }
 const destinations = [
-  { value: UI_VIEW.CHAT, title: 'Start chatting', description: 'Try a free model and see how it responds.', icon: ChatCircle },
+  { value: UI_VIEW.CONNECT, title: 'Connect an agent', description: 'Set up Codex, Claude Code, OpenCode or Pi.', icon: PlugsConnected },
   { value: UI_VIEW.MODELS, title: 'Explore models', description: 'Compare sellers, context and token prices.', icon: MagnifyingGlass },
-  { value: UI_VIEW.CONNECT, title: 'Connect an agent', description: 'Use Gyblos with Codex, Claude Code or OpenCode.', icon: ArrowCircleUp },
+  { value: UI_VIEW.CHAT, title: 'Start chatting', description: 'Try a free model and see how it responds.', icon: ChatCircle },
 ] as const;
 type Destination = (typeof destinations)[number]['value'];
 export function PreviewWelcome({ light, style, start }: { light: boolean; style: React.CSSProperties; start(value: Destination): void }) {
-  const [intent, setIntent] = useState<Destination>(UI_VIEW.CHAT);
+  const [intent, setIntent] = useState<Destination>(destinations[0].value);
   return (
     <div style={style} className={'app desktop-frame wallet-onboarding ' + (light ? 'light' : '')}>
       <main className="wallet-onboarding-sheet" aria-labelledby="welcome-title">
         <header>
           <div className="wallet-onboarding-brand"><SignalMark /> Gyblos <Tag tone={TONE.INFO}>Welcome</Tag></div>
           <h1 id="welcome-title">What would you like to do?</h1>
-          <small>Choose a starting point. You can switch at any time.</small>
         </header>
         <PreviewChoiceCards label="Starting point" value={intent} options={destinations} onChange={setIntent} />
-        <footer>Next, set up or restore your local wallet for payments. Free models need no deposit.</footer>
+        <footer>Next, set up or restore your wallet. No deposit needed for free models.</footer>
         <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => start(intent)}>Continue <CaretRight size={14} /></Button>
       </main>
     </div>
@@ -404,6 +406,7 @@ export function PreviewKitShowcase() {
           <Switch label="Example switch off" checked={false} onChange={() => undefined} />
           <Switch label="Example switch on" checked onChange={() => undefined} />
         </div>
+        <PaidAccessRow checked={false} onChange={() => undefined} />
       </Panel>
       <Panel title="Short-wallet failed turn">
         <PreviewShortWalletTurn />
@@ -577,6 +580,7 @@ function previewExhaustedChoice(
 function settingsState() {
   const query = new URLSearchParams(location.search);
   window.previewSettings ??= {
+    paidSession: query.get('paid') === PAID_STATE.SESSION,
     freeFallback: query.get('fallback') === 'on',
     showTestnet: query.get(PREVIEW_QUERY.TESTNET) !== PREVIEW_QUERY.TESTNET_HIDDEN,
     sellerMode: 'Auto',
@@ -743,26 +747,33 @@ function previewFooterState(): PreviewFooterState | null {
   const value = new URLSearchParams(location.search).get(PREVIEW_FOOTER.QUERY);
   return FOOTER_STATES.find((state) => state === value) ?? null;
 }
-export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: string; onCopy(): boolean | Promise<boolean>; disabled?: boolean }) {
+export function PreviewCopyIcon({ label, copied, failed = false, disabled, onClick }: { label: string; copied: boolean; failed?: boolean; disabled?: boolean; onClick(): void }) {
+  const feedback = copied ? 'Copied' : failed ? 'Could not copy' : '';
+  return (
+    <IconButton label={label} title={feedback || label} disabled={disabled} onClick={onClick}>
+      {copied ? <Check size={16} weight="bold" color="var(--pk-success)" /> : failed ? <Warning size={16} color="var(--pk-danger)" /> : <Copy size={16} />}
+      <span className="sr-only" role="status">{feedback}</span>
+    </IconButton>
+  );
+}
+export function PreviewCopyButton({ label, onCopy, disabled = false, iconOnly = false }: { iconOnly?: boolean; label: string; onCopy(): boolean | Promise<boolean>; disabled?: boolean }) {
   const [result, setResult] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   useEffect(() => {
     if (result !== 'copied' && result !== 'failed') return;
     const timer = setTimeout(() => setResult('idle'), PREVIEW.copyFeedbackMs);
     return () => clearTimeout(timer);
   }, [result]);
+  const pending = disabled || result === 'copying';
+  const copy = () => {
+    setResult('copying');
+    Promise.resolve()
+      .then(onCopy)
+      .then((ok) => setResult(ok === true ? 'copied' : 'failed'), () => setResult('failed'));
+  };
+  if (iconOnly) return <PreviewCopyIcon label={label} copied={result === 'copied'} failed={result === 'failed'} disabled={pending} onClick={copy} />;
   return (
     <span className="pk-copy-action">
-      <Button
-        className="pk-copy"
-        aria-label={label}
-        disabled={disabled || result === 'copying'}
-        onClick={() => {
-          setResult('copying');
-          Promise.resolve()
-            .then(onCopy)
-            .then((ok) => setResult(ok === true ? 'copied' : 'failed'), () => setResult('failed'));
-        }}
-      >
+      <Button className="pk-copy" aria-label={label} disabled={pending} onClick={copy}>
         <Copy size={14} aria-hidden="true" />
         Copy
       </Button>
@@ -1008,6 +1019,35 @@ export function usePreviewNetwork(): PreviewNetworkName {
   );
 }
 
+export function usePaidAccess() {
+  const session = usePreviewSetting('paidSession');
+  const external = new URLSearchParams(location.search).get('paid') === PAID_STATE.EXTERNAL;
+  const enabled = useSyncExternalStore(subscribeSettings, () => previewRates.enabled);
+  return { session, external, enabled };
+}
+export function setPaidAccess(enabled: boolean) {
+  previewRates.enabled = enabled;
+  settingsListeners.forEach((listener) => listener());
+}
+export function PaidAccessRow({ checked, onChange }: { checked: boolean; onChange(enabled: boolean): void }) {
+  const { session, external } = usePaidAccess();
+  return (
+    <div className="preview-settings-rows">
+      <div>
+        <span>
+          Use paid models
+          <small className="ui-help-text">{external
+            ? 'Managed by the external buyer.'
+            : session ? 'Finish the current chat session in Billing to change this.'
+            : 'Applies to Chat and all API keys with a positive limit.'}</small>
+        </span>
+        {external || session
+          ? <Tag tone={TONE.NEUTRAL}>Locked</Tag>
+          : <Switch label="Use paid models" checked={checked} onChange={onChange} />}
+      </div>
+    </div>
+  );
+}
 export const previewRates = { enabled: false, perAnswer: '0.01', input: '0.50', output: '2.00' };
 export function useSpending() {
   const keys = useUsdcApiKeys().state.snapshot;
@@ -1343,7 +1383,7 @@ export function previewIcon(size: number): { size: number; weight?: IconWeight }
 }
 export const PREVIEW_SHORTCUT = {
   NEW_CHAT: { label: '⌘N', aria: 'Meta+N' },
-  MODELS: { label: '⌘K', aria: 'Meta+K' },
+  COMMANDS: { label: '⌘K', aria: 'Meta+K' },
 } as const;
 type PreviewShortcut = (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT];
 export function previewShortcut(shortcut: PreviewShortcut) {
@@ -1531,7 +1571,7 @@ function subscribeConversations(listener: () => void) {
     conversationListeners.delete(listener);
   };
 }
-function usePreviewConversations() {
+export function usePreviewConversations() {
   return useSyncExternalStore(subscribeConversations, readConversations);
 }
 const without = (list: string[], id: string) => list.filter((item) => item !== id);
@@ -1553,7 +1593,7 @@ export function usePreviewConversationTitle(session: ChatSessionItem | undefined
   const { titles } = usePreviewConversations();
   return session ? conversationTitle(session, titles) : '';
 }
-function conversationTitle(session: ChatSessionItem, titles: Record<string, string>) {
+export function conversationTitle(session: ChatSessionItem, titles: Record<string, string>) {
   return titles[session.id] ?? (session.messages.length ? session.title : session.draft.trim() || session.title);
 }
 const DAY_GROUPS = ['Today', 'Yesterday', 'Previous 7 days', 'Older'] as const;
@@ -1629,10 +1669,10 @@ export function PreviewConversationPanel({ chat, view, collapsed, loading, onNew
         <Plus size={16} aria-hidden="true" />
         <span>New chat</span>
       </Button>
-      <Button className="ui-nav-row preview-agents-entry" onClick={onConnect}>
+      {view !== UI_VIEW.CONNECT && <Button className="ui-nav-row preview-agents-entry" onClick={onConnect}>
         <PreviewAgentLogos />
         <span>Connect agents</span>
-      </Button>
+      </Button>}
       <header className="preview-chat-panel-head">
         <h2 className="ui-sidebar-section-title">Chats</h2>
         <IconButton
@@ -1814,6 +1854,30 @@ function ConversationActions({ chat, sessionId, className, header = false }: { c
   );
 }
 
+function responseSeller(message: ChatMessage) {
+  return message.seller || ('sellerName' in message.model && typeof message.model.sellerName === 'string' ? message.model.sellerName : undefined);
+}
+
+export function PreviewResponseSummary({ message }: { message: ChatMessage }) {
+  const speed = generationSpeed(message.metrics);
+  const ms = message.metrics?.responseMs;
+  const input = message.metrics?.inputTokens;
+  const output = message.metrics?.outputTokens;
+  const charge = message.metrics?.cost;
+  const cost = charge ? charge.amount + ' ' + charge.unit : message.model.free ? 'Free' : 'Cost unavailable';
+  const seller = responseSeller(message);
+  return (
+    <div className="preview-response-summary">
+      <strong>{message.model.name}</strong>
+      {seller && <span>{seller}</span>}
+      {speed !== null && <span>{speed.toFixed(1)} tok/s</span>}
+      {input != null && output != null && <span title={input + ' input · ' + output + ' output'}><Stack size={13} aria-hidden="true" />{(input + output).toLocaleString()} tokens</span>}
+      {ms != null && <span title="Response time"><Clock size={13} aria-hidden="true" />{(ms / 1000).toFixed(2)} s</span>}
+      <span title="Response cost"><CurrencyCircleDollar size={13} aria-hidden="true" />{cost}</span>
+    </div>
+  );
+}
+
 export function PreviewChatDetails({ chat, onClose }: { chat: ChatController; onClose(): void }) {
   const { sessions, activeId } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const session = sessions.find((item) => item.id === activeId);
@@ -1847,13 +1911,57 @@ export function PreviewChatDetails({ chat, onClose }: { chat: ChatController; on
       ) : (
         <Facts compact>
           <Pair label="Model" value={last?.model.name ?? '—'} />
-          <Pair label="Seller" value={last?.model.free ? 'Community seller · Free' : 'Chosen by Auto'} />
+          <Pair label="Seller" value={last ? responseSeller(last) ?? 'Unavailable' : '—'} />
           <Pair label="Messages" value={String(session.messages.length)} />
           <Pair label="Tokens" value={sum((metrics) => metrics.inputTokens).toLocaleString() + ' in · ' + sum((metrics) => metrics.outputTokens).toLocaleString() + ' out'} />
-          <Pair label="Spend" value={spend || 'Free'} />
+          <Pair label="Spend" value={spend || (session.messages.some((item) => item.role !== 'user' && !item.model.free) ? 'Cost unavailable' : 'Free')} />
           <Pair label="Avg. response" value={latency === null ? '—' : (latency / 1000).toFixed(1) + ' s'} />
         </Facts>
       )}
     </aside>
   );
 }
+
+const PREVIEW_SERIES: readonly [lab: string, family: string, sizes: readonly string[], categories: CatalogModel['categories']][] = [
+  ['Qwen', 'Qwen3', ['0.6B', '4B', '8B', '14B', '32B', '235B-A22B'], ['general', 'coding', 'agentic']],
+  ['Qwen', 'Qwen3 Coder', ['7B', '30B-A3B', '480B-A35B'], ['coding', 'agentic']],
+  ['Qwen', 'QwQ', ['32B'], ['reasoning']],
+  ['OpenAI', 'gpt-oss', ['120B'], ['coding', 'agentic', 'reasoning']],
+  ['Meta', 'Llama 3', ['3.2 1B', '3.2 3B', '3.1 8B', '3.1 405B'], ['general']],
+  ['Meta', 'Llama 4', ['Scout', 'Maverick'], ['general', 'vision']],
+  ['Google', 'Gemma 3', ['1B', '4B', '12B', '27B'], ['general']],
+  ['Google', 'Gemma 4', ['4B', '12B'], ['general', 'vision', 'document-understanding']],
+  ['DeepSeek', 'DeepSeek V4', ['Pro', 'Lite'], ['coding', 'agentic']],
+  ['DeepSeek', 'DeepSeek R2', ['Distill 7B', 'Distill 32B', '671B'], ['reasoning']],
+  ['Mistral', 'Mistral Small', ['3.2 24B'], ['general', 'extraction']],
+  ['Mistral', 'Devstral', ['Small 24B', 'Medium'], ['coding', 'agentic']],
+  ['Mistral', 'Magistral', ['Small 24B'], ['reasoning']],
+];
+const SHIPPED_FAMILY: Record<string, string> = { qwen: 'Qwen3', oss: 'gpt-oss', llama: 'Llama 3', gemma: 'Gemma 4', deepseek: 'DeepSeek V4' };
+const PREVIEW_CONTEXTS = ['32K', '40K', '128K', '256K'] as const;
+export const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
+  ...MODELS.map((model) => ({ model, family: SHIPPED_FAMILY[model.id] ?? model.family })),
+  ...PREVIEW_SERIES.flatMap(([lab, family, sizes, categories], series) =>
+    sizes.map((size, index) => {
+      const seed = series * 7 + index * 3;
+      const free = seed % 4 === 0;
+      const input = free ? 0 : Math.round((0.04 + (seed % 9) * 0.07) * 100) / 100;
+      return {
+        family,
+        model: {
+          id: 'preview-' + (family + '-' + size).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          name: /^\d+\.\d/.test(size) ? family.split(' ')[0] + ' ' + size : family + ' ' + size,
+          family: lab,
+          categories,
+          context: PREVIEW_CONTEXTS[seed % PREVIEW_CONTEXTS.length] ?? '32K',
+          providers: 1 + ((seed * 5) % 18),
+          free,
+          input,
+          output: Math.round(input * 3 * 100) / 100,
+        },
+      };
+    }),
+  ),
+];
+export const PREVIEW_MODELS = PREVIEW_CATALOG.map(({model}) => model);
+export const savedFavorites = new Set<string>();

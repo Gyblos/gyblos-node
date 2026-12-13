@@ -1,6 +1,8 @@
-import { offerRestriction, selectedOffer, usePreviewBalance, useSpending, previewRates, comparableMedian, DetailSummary, feeLabel, Notice, PREVIEW_COPY, previewSetting, READY_SELLER_MODES, Savings, SELLER_MODES, Tag, TONE, type SellerMode } from './PreviewKit';
+import { PREVIEW_CATALOG, PREVIEW_MODELS, savedFavorites, comparisonLimit, toggleComparison, offerRestriction, selectedOffer, usePreviewBalance, useSpending, previewRates, comparableMedian, DetailSummary, feeLabel, Notice, PREVIEW_COPY, previewSetting, READY_SELLER_MODES, Savings, SELLER_MODES, Tag, TONE, type SellerMode } from './PreviewKit';
 import { useTooltip } from './Tooltip';
-import { SquaresFour, Code, Robot, Brain, Tag as TagIcon, Funnel, VectorThree, ListNumbers, Eye, Microphone, SpeakerHigh, Translate, ShieldCheck, Image, PaintBrush, ArrowsOut, VideoCamera, Waveform, FileText, Gift, Stack, type Icon } from '@phosphor-icons/react';
+import { ScrollTable } from './ScrollTable';
+import { DataCell, TableRow } from './DataTable';
+import { Star, Columns, Square, CheckSquare, ArrowUp, ArrowDown, SquaresFour, Code, Robot, Brain, Tag as TagIcon, Funnel, VectorThree, ListNumbers, Eye, Microphone, SpeakerHigh, Translate, ShieldCheck, Image, PaintBrush, ArrowsOut, VideoCamera, Waveform, FileText, Gift, Stack, type Icon } from '@phosphor-icons/react';
 
 const CATEGORY_ICONS = {
   'general': SquaresFour,
@@ -97,7 +99,8 @@ function pick(sellers: PreviewSeller[], strategy: Strategy) {
   if (strategy === 'Most reliable') return by((s) => -s.uptime);
   return by((s) => (s.input + s.output) * 10 + s.latency / 100 - s.uptime);
 }
-function ModelRow({ spending, showFree, model, selected, canSelect, onSelect }: {
+function ModelRow({ favorite, toggleFavorite, comparing, compared, full, toggleCompare, spending, showFree, model, selected, canSelect, onSelect }: {
+  favorite: boolean; toggleFavorite(): void; comparing: boolean; compared: boolean; full: boolean; toggleCompare(): void;
   spending: ReturnType<typeof useSpending>; showFree(): void; model: CatalogModel; selected: string; canSelect: boolean; onSelect(model: CatalogModel): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -147,8 +150,17 @@ function ModelRow({ spending, showFree, model, selected, canSelect, onSelect }: 
           <strong>{model.free ? 'Free' : cheapest ? 'from ' + usdPerMtok(cheapest?.input ?? min) + ' / ' + usdPerMtok(cheapest.output) : 'Offline'}</strong>
           <small>{model.free ? 'Community supported' : cheapest && <Savings price={cheapest.input} median={comparableMedian(sellers, cheapest)} />}</small>
         </span>
-        <CaretRight size={14} aria-hidden="true" />
+        <span aria-hidden="true" />
       </button>
+      {comparing ? (
+        <IconButton className="preview-row-action" label={(compared ? 'Remove from comparison ' : 'Compare ') + model.name} disabled={full && !compared} aria-pressed={compared} onClick={toggleCompare}>
+          {compared ? <CheckSquare weight="fill" size={17} /> : <Square size={17} />}
+        </IconButton>
+      ) : (
+        <IconButton className="preview-row-action" label={(favorite ? 'Remove favorite ' : 'Favorite ') + model.name} aria-pressed={favorite} onClick={toggleFavorite}>
+          <Star size={16} weight={favorite ? 'fill' : 'regular'} />
+        </IconButton>
+      )}
       <span className="preview-model-tags">
         {model.categories.map((category) => <PreviewCategoryHint key={category} category={category} />)}
       </span>
@@ -296,51 +308,39 @@ function SellerTable({ sellers, free, active, pinned, onPin }: {
   );
 }
 // Synthetic catalog sized to review lab, family and sort filters with pagination; real offers come from the discovery index.
-const PREVIEW_SERIES: readonly [lab: string, family: string, sizes: readonly string[], categories: CatalogModel['categories']][] = [
-  ['Qwen', 'Qwen3', ['0.6B', '4B', '8B', '14B', '32B', '235B-A22B'], ['general', 'coding', 'agentic']],
-  ['Qwen', 'Qwen3 Coder', ['7B', '30B-A3B', '480B-A35B'], ['coding', 'agentic']],
-  ['Qwen', 'QwQ', ['32B'], ['reasoning']],
-  ['OpenAI', 'gpt-oss', ['120B'], ['coding', 'agentic', 'reasoning']],
-  ['Meta', 'Llama 3', ['3.2 1B', '3.2 3B', '3.1 8B', '3.1 405B'], ['general']],
-  ['Meta', 'Llama 4', ['Scout', 'Maverick'], ['general', 'vision']],
-  ['Google', 'Gemma 3', ['1B', '4B', '12B', '27B'], ['general']],
-  ['Google', 'Gemma 4', ['4B', '12B'], ['general', 'vision', 'document-understanding']],
-  ['DeepSeek', 'DeepSeek V4', ['Pro', 'Lite'], ['coding', 'agentic']],
-  ['DeepSeek', 'DeepSeek R2', ['Distill 7B', 'Distill 32B', '671B'], ['reasoning']],
-  ['Mistral', 'Mistral Small', ['3.2 24B'], ['general', 'extraction']],
-  ['Mistral', 'Devstral', ['Small 24B', 'Medium'], ['coding', 'agentic']],
-  ['Mistral', 'Magistral', ['Small 24B'], ['reasoning']],
-];
-const SHIPPED_FAMILY: Record<string, string> = { qwen: 'Qwen3', oss: 'gpt-oss', llama: 'Llama 3', gemma: 'Gemma 4', deepseek: 'DeepSeek V4' };
-const PREVIEW_CONTEXTS = ['32K', '40K', '128K', '256K'] as const;
-const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
-  ...MODELS.map((model) => ({ model, family: SHIPPED_FAMILY[model.id] ?? model.family })),
-  ...PREVIEW_SERIES.flatMap(([lab, family, sizes, categories], series) =>
-    sizes.map((size, index) => {
-      const seed = series * 7 + index * 3;
-      const free = seed % 4 === 0;
-      const input = free ? 0 : Math.round((0.04 + (seed % 9) * 0.07) * 100) / 100;
-      return {
-        family,
-        model: {
-          id: 'preview-' + (family + '-' + size).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-          name: /^\d+\.\d/.test(size) ? family.split(' ')[0] + ' ' + size : family + ' ' + size,
-          family: lab,
-          categories,
-          context: PREVIEW_CONTEXTS[seed % PREVIEW_CONTEXTS.length] ?? '32K',
-          providers: 1 + ((seed * 5) % 18),
-          free,
-          input,
-          output: Math.round(input * 3 * 100) / 100,
-        },
-      };
-    }),
-  ),
-];
-const PREVIEW_MODELS = PREVIEW_CATALOG.map(({model}) => model);
 const ALL_LABS = 'All labs';
 const ALL_FAMILIES = 'All families';
-const CATALOG_SORTS = ['Most sellers', 'Lowest price', 'Name'] as const;
+const CATALOG_SORTS = ['Most sellers', 'Lowest price', 'Highest price', 'Name', 'Name Z–A'] as const;
+
+
+function PreviewComparison({ items, close }: { items: CatalogModel[]; close(): void }) {
+  const offers = items.map((model) => {
+    const online = previewSellers(model).filter((seller) => seller.online);
+    const lowest = pick(online, 'Cheapest');
+    return { model, online, lowest };
+  });
+  const facts = [
+    ['Input / 1M', ...offers.map(({ lowest }) => lowest ? usdPerMtok(lowest.input) : '—')],
+    ['Output / 1M', ...offers.map(({ lowest }) => lowest ? usdPerMtok(lowest.output) : '—')],
+    ['Context', ...items.map((model) => model.context)],
+    ['Online sellers', ...offers.map(({ online }) => String(online.length))],
+    ['Quantization', ...offers.map(({ lowest }) => lowest?.quant ?? '—')],
+    ['Latency', ...offers.map(({ lowest }) => lowest ? lowest.latency + ' ms' : '—')],
+    ['Categories', ...items.map((model) => model.categories.map(categoryLabel).join(', ') || '—')],
+  ];
+  const headings = ['Model', ...items.map((model) => model.name)];
+  return (
+    <Modal title="Compare models" size="lg" close={close}>
+      <p className="ui-help-text">Lowest combined input and output rates from one online seller per model · {feeLabel}. Example data.</p>
+      <ScrollTable caption="Compare models" regionLabel="Model comparison" headings={headings} resetKey={items.map((model) => model.id).join(',')}>
+        {facts.map((values) => <TableRow role="row" key={values[0]}>
+          {values.map((value, index) => <DataCell key={headings[index]} label={headings[index] ?? ''}>{value}</DataCell>)}
+        </TableRow>)}
+      </ScrollTable>
+      <FormActions><Button onClick={close}>Back to models</Button></FormActions>
+    </Modal>
+  );
+}
 const contextK = (context: string) => Number.parseInt(context, 10);
 const CONTEXT_OPTIONS = contextFilters(PREVIEW_CATALOG.map((entry) => contextK(entry.model.context) * CONTEXT_FILTER.THOUSAND));
 type ChannelExample = 'eligible' | 'settled' | 'unknown';
@@ -387,6 +387,16 @@ function PreviewCatalog({ setFilter, clearSearch, query, filter, selected, canSe
   clearSearch(): void; setFilter(value: ModelFilter): void; query: string; filter: ModelFilter; selected: string; canSelect: boolean; onSelect(model: CatalogModel): void;
 }) {
   const [channel, setChannel] = useState(channelExample);
+  const [favorites, setFavorites] = useState(() => new Set(savedFavorites));
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [shortlist, setShortlist] = useState<readonly string[]>([]);
+  const [showComparison, setShowComparison] = useState(false);
+  const comparedModels = PREVIEW_MODELS.filter((item) => shortlist.includes(item.id));
+  const toggleFavorite = (id: string) => {
+    if (!savedFavorites.delete(id)) savedFavorites.add(id);
+    setFavorites(new Set(savedFavorites));
+  };
   const [lab, setLab] = useState(ALL_LABS);
   const [family, setFamily] = useState(ALL_FAMILIES);
   const [context, setContext] = useState<string>(CONTEXT_FILTER.ANY);
@@ -399,27 +409,32 @@ function PreviewCatalog({ setFilter, clearSearch, query, filter, selected, canSe
   const spending = useSpending();
   const rows = PREVIEW_CATALOG.filter(
     (entry) =>
+      (!onlyFavorites || favorites.has(entry.model.id)) &&
       matchesCatalog({ ...entry.model, family: entry.model.family + ' ' + entry.family }, query, filter) &&
       (lab === ALL_LABS || entry.model.family === lab) &&
       (family === ALL_FAMILIES || entry.family === family) &&
       contextK(entry.model.context) * CONTEXT_FILTER.THOUSAND >= minContext,
   )
     .map((entry) => entry.model)
-    .sort((a, b) => (sort === 'Name' ? a.name.localeCompare(b.name) : sort === 'Lowest price' ? a.input - b.input : b.providers - a.providers));
+    .sort((a, b) => (sort === 'Name' ? a.name.localeCompare(b.name) : sort === 'Name Z–A' ? b.name.localeCompare(a.name) : sort === 'Lowest price' ? a.input - b.input || a.output - b.output : sort === 'Highest price' ? b.input - a.input || b.output - a.output : b.providers - a.providers));
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
-  const filtered = filter.freeOnly || filter.categories.length > 0 || lab !== ALL_LABS || family !== ALL_FAMILIES || context !== CONTEXT_FILTER.ANY;
+  const filtered = onlyFavorites || filter.freeOnly || filter.categories.length > 0 || lab !== ALL_LABS || family !== ALL_FAMILIES || context !== CONTEXT_FILTER.ANY;
   const reset = (apply: () => void) => {
     apply();
     setPage(1);
   };
+  const sortBy = (column: 'Name' | 'Lowest price') => reset(() => setSort(sort !== column ? column : column === 'Name' ? 'Name Z–A' : 'Highest price'));
   return (
     <>
+      {showComparison && <PreviewComparison items={comparedModels} close={() => setShowComparison(false)} />}
       {channel && <ChannelReview model="Qwen3 0.6B" initial={channel} close={() => setChannel(undefined)} />}
       <div className="ui-toolbar preview-rate-header">
         <div className="preview-price-controls">
           <Button aria-pressed={filter.freeOnly} onClick={() => reset(() => setFilter({ ...filter, freeOnly: !filter.freeOnly }))}>
             <Gift size={15} aria-hidden="true" /> Free
           </Button>
+          <Button aria-pressed={onlyFavorites} onClick={() => reset(() => setOnlyFavorites(!onlyFavorites))}><Star size={15} weight={onlyFavorites ? 'fill' : 'regular'} />Favorites{favorites.size ? ' · ' + favorites.size : ''}</Button>
+          <Button aria-pressed={comparing} onClick={() => { setComparing(!comparing); setShortlist([]); }}><Columns size={15} />{comparing ? 'Cancel' : 'Compare'}</Button>
           <CatalogFilter models={PREVIEW_MODELS} filter={filter} change={(next) => reset(() => setFilter(next))} />
         </div>
         <span className="ui-help-text">Input / output per 1M tokens · {feeLabel}</span>
@@ -430,24 +445,31 @@ function PreviewCatalog({ setFilter, clearSearch, query, filter, selected, canSe
         <ChoiceMenu label="Model context" value={context} options={CONTEXT_OPTIONS.map((option) => option.label)} onChange={(v) => reset(() => setContext(v))} />
         <ChoiceMenu label="Sort models" value={sort} options={CATALOG_SORTS} onChange={(v) => reset(() => setSort(v))} />
         <span className="ui-help-text" aria-live="polite">{rows.length === 1 ? '1 model' : rows.length + ' models'}</span>
-        {filtered && <Button onClick={() => reset(() => { setFilter(MODEL_FILTER.ALL); setLab(ALL_LABS); setFamily(ALL_FAMILIES); setContext(CONTEXT_FILTER.ANY); })}>Clear filters</Button>}
+        {filtered && <Button onClick={() => reset(() => { setOnlyFavorites(false); setFilter(MODEL_FILTER.ALL); setLab(ALL_LABS); setFamily(ALL_FAMILIES); setContext(CONTEXT_FILTER.ANY); })}>Clear filters</Button>}
       </div>
+      {comparing && <div className="ui-toolbar preview-compare-bar">
+        <span className="ui-help-text" aria-live="polite">{shortlist.length ? comparedModels.map((item) => item.name).join(' · ') : 'Select two or three models using the boxes on the right.'}</span>
+        <Button variant={BUTTON_VARIANT.PRIMARY} disabled={shortlist.length < 2} onClick={() => setShowComparison(true)}>Compare {shortlist.length} / {comparisonLimit}</Button>
+      </div>}
       <List label="Model catalog">
         {rows.length > 0 && (
           <div className="preview-model-columns">
-            <span>Model</span>
+            <Button variant={BUTTON_VARIANT.GHOST} onClick={() => sortBy('Name')}><span>Model</span>{sort === 'Name' ? <ArrowUp size={12} /> : sort === 'Name Z–A' && <ArrowDown size={12} />}</Button>
             <span>Categories</span>
             <span>Performance</span>
             <span>Routing</span>
-            <span>Input / output</span>
+            <Button variant={BUTTON_VARIANT.GHOST} onClick={() => sortBy('Lowest price')}>{sort === 'Lowest price' ? <ArrowUp size={12} /> : sort === 'Highest price' && <ArrowDown size={12} />}<span>Input / output</span></Button>
           </div>
         )}
         {rows.length ? (
           rows.slice((current - 1) * size, current * size).map((model) => (
-            <ModelRow spending={spending} showFree={() => reset(() => { clearSearch(); setFilter(MODEL_FILTER.FREE); setFamily(ALL_FAMILIES); setLab(ALL_LABS); setContext(CONTEXT_FILTER.ANY); })} key={model.id} model={model} selected={selected} canSelect={canSelect} onSelect={onSelect} />
+            <ModelRow favorite={favorites.has(model.id)} toggleFavorite={() => toggleFavorite(model.id)}
+              comparing={comparing} compared={shortlist.includes(model.id)} full={shortlist.length >= comparisonLimit}
+              toggleCompare={() => setShortlist((ids) => toggleComparison(ids, model.id))}
+              spending={spending} showFree={() => reset(() => { clearSearch(); setOnlyFavorites(false); setFilter(MODEL_FILTER.FREE); setFamily(ALL_FAMILIES); setLab(ALL_LABS); setContext(CONTEXT_FILTER.ANY); })} key={model.id} model={model} selected={selected} canSelect={canSelect} onSelect={onSelect} />
           ))
         ) : (
-          <p className="ui-list-empty">No models match your search.</p>
+          <p className="ui-list-empty">{onlyFavorites && !favorites.size ? 'Star a model to save it here for this preview session.' : 'No models match your search.'}</p>
         )}
       </List>
       {rows.length >= HISTORY.PAGE_SIZES[0] && (

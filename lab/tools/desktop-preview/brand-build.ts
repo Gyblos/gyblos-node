@@ -11,7 +11,6 @@ import brand from './brand.json' with { type: 'json' };
 import {
   PREVIEW_CONTINUED_TURN,
   PREVIEW_NETWORK_EVENT,
-  PREVIEW_PRIVATE_KEY,
   PREVIEW_RECOVERY,
 } from './constants';
 import * as funds from './funds-build';
@@ -23,7 +22,7 @@ const COPY_FIELD_PREVIEW = `export function CopyField({
   id,
   label,
   value,
-  secret = false,
+  secret = false, iconOnly = false,
   actionLabel,
   disabled,
   onCopy,
@@ -31,7 +30,7 @@ const COPY_FIELD_PREVIEW = `export function CopyField({
   id: string;
   label: string;
   value: string;
-  secret?: boolean;
+  secret?: boolean; iconOnly?: boolean;
   actionLabel: string;
   disabled?: boolean;
   onCopy: () => boolean | Promise<boolean>;
@@ -46,7 +45,7 @@ const COPY_FIELD_PREVIEW = `export function CopyField({
           type={secret ? 'password' : 'text'}
           value={value}
         />
-        <PreviewCopyButton label={actionLabel} disabled={disabled} onCopy={onCopy} />
+        <PreviewCopyButton iconOnly={iconOnly} label={actionLabel} disabled={disabled} onCopy={onCopy} />
       </div>
     </div>
   );
@@ -76,7 +75,7 @@ const ADDRESS_FIELD_PREVIEW = `export function AddressField({ address }: { addre
       id={id}
       label="Wallet address"
       value={address}
-      actionLabel="Copy wallet address"
+      iconOnly actionLabel="Copy wallet address"
       onCopy={async () =>
         (await window.desktopWallet?.copyAddress(address).catch(() => false)) === true
       }
@@ -92,6 +91,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   for (const component of [
     'DataTable',
     'CopyButton',
+    'MessageText',
     'ActivitySessions',
     'Activity',
     'X402Payments',
@@ -131,11 +131,9 @@ export function transformBrand(source: string, id: string, desktop: string) {
       )
     );
   if (target === `${base}/src/ui/PrivateKey.tsx`)
-    return replaceOnce(
-      source,
-      '  const [open, setOpen] = useState(false);\n  const ready',
-      `  const [open, setOpen] = useState(() => new URLSearchParams(location.search).has('${PREVIEW_PRIVATE_KEY.QUERY}'));\n  const ready`,
-    );
+    return replaceEach(source, layout.PRIVATE_KEY_REWRITES);
+  if (target === `${base}/src/ui/WalletBackup.tsx`)
+    return replaceEach(source, layout.WALLET_BACKUP_REWRITES);
   if (target === `${base}/src/ui/constants.ts`)
     return replaceOnce(
       source,
@@ -149,14 +147,39 @@ export function transformBrand(source: string, id: string, desktop: string) {
       '<PreviewStatusBar version={manifest.version} status={<SystemStatus state={network.state} onRetry={network.retry} onPayments={() => navigate(UI_VIEW.PAYMENTS)} />} />',
     );
     const statusBar = replaceEach(footer, [
+      ['import { UsdcApiKeys }', 'import { UsdcApiKeys, useAgentGuide }'],
       [
         "import { PageBody } from './ui/PageBody';\n",
-        "import { PageBody } from './ui/PageBody';\nimport { PreviewChatDetails, PreviewStatusBar, PreviewWelcome, usePreviewFunds } from './ui/PreviewKit';\n",
+        "import { PageBody } from './ui/PageBody';\nimport { PREVIEW_MODELS, PreviewChatDetails, PreviewStatusBar, PreviewWelcome, usePreviewFunds } from './ui/PreviewKit';\n",
       ],
     ]);
     const funded = replaceEach(statusBar, [
       ...funds.APP_FUNDS_REWRITES,
-      ['<UsdcApiKeys', '<UsdcApiKeys refreshSession={x402.refresh}'],
+      [
+        '  const [chatBusy, setChatBusy]',
+        '  const agentGuide = useAgentGuide();\n  const [commandsOpen, setCommandsOpen] = useState(false);\n  const [chatBusy, setChatBusy]',
+      ],
+      [
+        "} else if (key === 'k') {\n        event.preventDefault();\n        navigate(UI_VIEW.MODELS);",
+        "} else if (key === 'k') {\n        event.preventDefault();\n        setCommandsOpen(true);",
+      ],
+      [
+        '<BuyerSidebar',
+        `<BuyerSidebar
+        commandsOpen={commandsOpen}
+        setCommandsOpen={setCommandsOpen}
+        onModel={(id) => {
+          const next = chatModels.find(item => item.id === id);
+          if (next) {
+            navigate(UI_VIEW.CHAT);
+            choose(next);
+          }
+        }}`,
+      ],
+      [
+        '<UsdcApiKeys',
+        '<UsdcApiKeys guide={agentGuide} refreshSession={x402.refresh}',
+      ],
       [
         '  if (marker === undefined) return null;',
         `  const [destination, setDestination] = useState<View>();
@@ -189,7 +212,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const start = source.indexOf('export function BuyerSidebar(');
     if (start < 0) throw new Error('Missing sidebar review hook');
     return (
-      "import { PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut } from './PreviewKit';\nimport type { ReactNode } from 'react';\n" +
+      "import type { ReactNode } from 'react';\n" +
       source.slice(0, start) +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),
@@ -256,6 +279,10 @@ export function transformBrand(source: string, id: string, desktop: string) {
       );
     return source.slice(0, at) + ADDRESS_FIELD_PREVIEW;
   }
+  if (target === `${base}/src/ui/useChatComposer.ts`)
+    return replaceEach(source, funds.COMPOSER_REWRITES);
+  if (target === `${base}/src/ui/ChatTranscript.tsx`)
+    return replaceEach(source, funds.TRANSCRIPT_REWRITES);
   if (target === `${base}/src/ui/Chat.tsx`)
     return replaceEach(
       source.replace(
@@ -266,8 +293,35 @@ export function transformBrand(source: string, id: string, desktop: string) {
     );
   if (target === `${base}/src/ui/ChatAnswer.tsx`)
     return (
-      "import { PreviewContinuedNote } from './PreviewKit';\n" +
+      "import { PreviewContinuedNote, PreviewResponseSummary } from './PreviewKit';\n" +
       replaceEach(source, [
+        [
+          '  onReuse: () => void;',
+          '  onReuse: () => void;\n  onRegenerate?: () => void;',
+        ],
+        ['  onReuse,', '  onReuse,\n  onRegenerate,'],
+        [
+          '      {!recovery && canReuse && (',
+          `      {!recovery && canReuse && onRegenerate && message.state === MESSAGE_STATE.COMPLETE && (
+        <IconButton label="Regenerate response" title="Regenerate with the selected free model" disabled={reuseDisabled} onClick={onRegenerate}>
+          <ArrowClockwise size={14} />
+        </IconButton>
+      )}
+      {!recovery && canReuse && (`,
+        ],
+        ['import { ArrowClockwise,', 'import { PencilSimple, ArrowClockwise,'],
+        [
+          'onClick={onReuse}\n        >\n          <ArrowClockwise',
+          'onClick={onReuse}\n        >\n          <PencilSimple',
+        ],
+        [
+          'label="Reuse question"',
+          'label="Reuse question" title="Edit question before sending"',
+        ],
+        [
+          '<div className="answer-actions">',
+          '<div className="answer-actions">{message.state === MESSAGE_STATE.COMPLETE && <PreviewResponseSummary message={message} />}',
+        ],
         [
           '      {responseDetailsAvailable(message) && (',
           '      {responseDetailsAvailable(message) && ((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (',

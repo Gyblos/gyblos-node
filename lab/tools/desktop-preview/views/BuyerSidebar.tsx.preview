@@ -1,21 +1,95 @@
+import { PlugsConnected, MagnifyingGlass, GearSix, ChatCircle } from '@phosphor-icons/react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Modal } from './Modal';
+import { MotionPresence } from './Motion';
+import { SearchField } from './UI';
+import { ModelMark } from './ModelMark';
+import { chatModelFamily } from './model-mark';
+import { PREVIEW_SHORTCUT, PreviewConversationPanel, previewShortcut, PREVIEW_MODELS, conversationTitle, usePreviewConversations } from './PreviewKit';
+
 const RAIL = [
+  { view: UI_VIEW.CONNECT, label: 'Connect agents', icon: <PlugsConnected size={18} /> },
+  { view: UI_VIEW.MODELS, label: 'Models', icon: <SidebarIcon name={UI_VIEW.MODELS} /> },
   { view: UI_VIEW.CHAT, label: 'Chat', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.CHAT} /> },
-  { view: UI_VIEW.MODELS, label: 'Models', icon: <SidebarIcon name={UI_VIEW.MODELS} />, shortcut: PREVIEW_SHORTCUT.MODELS },
-  { view: UI_VIEW.TOOLS, label: 'Plugins', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.TOOLS} /> },
-  { view: UI_VIEW.CONNECT, label: 'Connect agents', icon: <Key size={18} /> },
   { view: UI_VIEW.ACTIVITY, label: 'Usage', icon: <ChartBar size={18} /> },
   { view: UI_VIEW.PAYMENTS, label: 'Billing', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.WALLET} /> },
+  { view: UI_VIEW.TOOLS, label: 'Plugins', icon: <SidebarActionIcon kind={SIDEBAR_ACTION.TOOLS} /> },
 ] as const;
 
-export function BuyerSidebar(props: Props) {
+type SidebarProps = Props & {
+  commandsOpen: boolean;
+  setCommandsOpen(open: boolean): void;
+  onModel(id: string): void;
+};
+
+function Commands({ props }: { props: SidebarProps }) {
+  const [query, setQuery] = useState('');
+  const [index, setIndex] = useState(0);
+  const { sessions } = useSyncExternalStore(props.chat.subscribe, props.chat.getSnapshot);
+  const { removed, titles } = usePreviewConversations();
+  const destinations = [...RAIL, { view: UI_VIEW.SETTINGS, label: 'Settings', icon: <GearSix size={16} /> }];
+  const needle = query.trim().toLowerCase();
+  const matches = (name: string) => name.toLowerCase().includes(needle);
+  const pages = destinations.filter(item => matches(item.label)).map(item => ({
+    id: item.view, label: item.label, icon: item.icon, detail: 'Go to', run: () => props.navigate(item.view),
+  }));
+  const models = PREVIEW_MODELS.filter(model => matches(model.name)).map(model => ({
+    id: 'model-' + model.id, label: model.name, detail: model.free ? 'Free model' : 'Review price',
+    icon: <ModelMark family={chatModelFamily(model)} name={model.name} />, run: () => props.onModel(model.id),
+  }));
+  const chats = sessions.filter(session => !removed.includes(session.id) && (session.messages.length || session.draft.trim()))
+    .map(session => ({
+      id: 'chat-' + session.id, label: conversationTitle(session, titles), detail: 'Conversation',
+      icon: <ChatCircle size={16} />, run: () => props.onOpenChat(session.id),
+    })).filter(item => matches(item.label)).reverse();
+  const items = needle ? [...pages, ...models, ...chats] : [...pages, ...chats, ...models];
+  const selected = Math.min(index, items.length - 1);
+  const close = () => props.setCommandsOpen(false);
+  const activate = (item: (typeof items)[number]) => {
+    close();
+    item.run();
+  };
+  useEffect(() => {
+    document.getElementById('gy-command-' + selected)?.scrollIntoView({block:'nearest'});
+  }, [selected, query]);
+  return (
+    <Modal title="Quick actions" compact close={close}>
+      <SearchField label="Search commands" placeholder="Search pages, models or chats" value={query}
+        role="combobox" aria-expanded aria-controls="gy-results" aria-autocomplete="list"
+        aria-activedescendant={selected >= 0 ? 'gy-command-' + selected : undefined}
+        onValueChange={text => {setQuery(text); setIndex(0);}}
+        onKeyDown={event => {
+          if (!items.length || event.nativeEvent.isComposing) return;
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            const choice = items[selected];
+            if (choice) activate(choice);
+          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setIndex((selected + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
+          }
+        }} />
+      <div id="gy-results" role="listbox" aria-label="Quick actions">
+        {items.map((item,i) => <Button role="option" key={item.id} id={'gy-command-' + i} tabIndex={-1}
+          aria-selected={i === selected} onClick={() => activate(item)}>
+          {item.icon}<span>{item.label}</span><small>{item.detail}</small>
+        </Button>)}
+      </div>
+      {!items.length && <p role="status">No matches. Try a model name or chat title.</p>}
+      <small className="ui-help-text">↑ ↓ Navigate · Enter Select · Esc Close</small>
+    </Modal>
+  );
+}
+
+export function BuyerSidebar(props: SidebarProps) {
+  const shortcut = previewShortcut(PREVIEW_SHORTCUT.COMMANDS);
   const current = props.view;
-  const rail = (view: View, label: string, icon: ReactNode, shortcut?: (typeof PREVIEW_SHORTCUT)[keyof typeof PREVIEW_SHORTCUT]) => (
+  const rail = (view: View, label: string, icon: ReactNode) => (
     <IconButton
       key={view}
       className="preview-rail-item"
       label={label}
-      title={shortcut && previewCompact() ? label + ' ' + previewShortcut(shortcut).label : undefined}
-      aria-keyshortcuts={shortcut && previewCompact() ? previewShortcut(shortcut).aria : undefined}
+      title={label}
       aria-current={current === view ? 'page' : undefined}
       onClick={() => props.navigate(view)}
     >
@@ -25,10 +99,15 @@ export function BuyerSidebar(props: Props) {
   return (
     <aside id="app-sidebar" className="sidebar buyer-sidebar">
       <nav aria-label="Main navigation" className="preview-rail">
-        {RAIL.map((item) => rail(item.view, item.label, item.icon, 'shortcut' in item ? item.shortcut : undefined))}
+        <IconButton className="preview-rail-item" label="Quick actions" title={'Quick actions ' + shortcut.label}
+          aria-keyshortcuts={shortcut.aria} onClick={() => props.setCommandsOpen(true)}>
+          <MagnifyingGlass size={17} />
+        </IconButton>
+        {RAIL.map((item) => rail(item.view, item.label, item.icon))}
         <span className="preview-rail-spacer" />
         {rail(UI_VIEW.SETTINGS, 'Settings', <SidebarActionIcon kind={SIDEBAR_ACTION.SETTINGS} />)}
       </nav>
+      <MotionPresence>{props.commandsOpen && <Commands props={props} />}</MotionPresence>
       <PreviewConversationPanel
         chat={props.chat}
         view={props.view}

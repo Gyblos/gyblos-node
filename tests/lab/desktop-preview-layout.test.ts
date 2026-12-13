@@ -213,7 +213,7 @@ void test('compact density is the default and ?density=comfortable restores the 
     /aria-keyshortcuts=\{previewCompact\(\) \? previewShortcut\(PREVIEW_SHORTCUT\.NEW_CHAT\)\.aria/,
   );
   assert.match(kit, /NEW_CHAT: \{ label: '⌘N', aria: 'Meta\+N' \}/);
-  assert.match(kit, /MODELS: \{ label: '⌘K', aria: 'Meta\+K' \}/);
+  assert.match(kit, /COMMANDS: \{ label: '⌘K', aria: 'Meta\+K' \}/);
   assert.doesNotMatch(kit, /addEventListener\('keydown', onKey\)/);
   const details = await read('views/UsdcApiKeyDetails.tsx.preview');
   assert.match(
@@ -221,7 +221,7 @@ void test('compact density is the default and ?density=comfortable restores the 
     /if \(result && !result\.error\) showPreviewToast\('API key revoked'\)/,
   );
   const sidebar = await read('views/BuyerSidebar.tsx.preview');
-  assert.match(sidebar, /shortcut: PREVIEW_SHORTCUT\.MODELS/);
+  assert.match(sidebar, /previewShortcut\(PREVIEW_SHORTCUT\.COMMANDS\)/);
   assert.match(
     settings,
     /else if \(previewCompact\(\)\) params\.set\('font', 'instrument-sans'\)/,
