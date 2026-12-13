@@ -42,7 +42,7 @@ export interface RetirementState {
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
 }
-function stoppedSellers(state: RetirementState) {
+export function stoppedSellers(state: RetirementState) {
   return [...undeliveredOf(state), ...(state.overbilled ?? [])];
 }
 function refuseExcluded(state: RetirementState, nodeId: string) {
