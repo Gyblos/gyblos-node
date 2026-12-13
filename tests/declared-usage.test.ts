@@ -3,12 +3,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FREE_METERING } from '@gyblos/node/constants';
+import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
+import { DECLARED_OVERBILL, FREE_METERING } from '@gyblos/node/constants';
 import {
   boundDeclaredUsage,
   declaredCharge,
+  declaredInflated,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { InferenceError } from '@gyblos/protocol/inference';
 
@@ -124,4 +127,116 @@ void test('a delivery whose byte floor exceeds maxTokens has no billable usage',
   } as never;
   assert.equal(boundDeclaredUsage(capped, oversized), undefined);
   refused(() => verifyDeclaredUsage(capped, oversized));
+});
+
+const prompt = [{ role: FREE_CHAT_ROLES.USER, content: 'hola' }];
+
+void test('a declared output up to the margin above its estimate is not inflated', () => {
+  const estimate =
+    Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
+    FREE_METERING.declaredTemplateTokens;
+  assert.equal(
+    declaredInflated(
+      { inputTokens: 3, outputTokens: estimate * DECLARED_OVERBILL.maxRatio },
+      result(3, 2, 'z'.repeat(400)),
+    ),
+    false,
+  );
+});
+
+void test('a declared output above the margin is inflated', () => {
+  const estimate =
+    Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
+    FREE_METERING.declaredTemplateTokens;
+  assert.equal(
+    declaredInflated(
+      {
+        inputTokens: 3,
+        outputTokens: estimate * DECLARED_OVERBILL.maxRatio + 1,
+      },
+      result(3, 2, 'z'.repeat(400)),
+    ),
+    true,
+  );
+});
+
+void test('a digit-dense earlier turn from another seller is accepted as the honest input count', () => {
+  const conversation = {
+    messages: [
+      { role: FREE_CHAT_ROLES.USER, content: 'hola' },
+      { role: FREE_CHAT_ROLES.ASSISTANT, content: '9'.repeat(900) },
+      { role: FREE_CHAT_ROLES.USER, content: 'hola' },
+    ],
+    maxTokens: 500,
+  } as never;
+  const usage = { inputTokens: 908, outputTokens: 2 };
+  assert.deepEqual(
+    verifyDeclaredUsage(conversation, result(908, 2, 'respuesta')),
+    usage,
+  );
+});
+
+void test('the input ceiling counts the template allowance per message', () => {
+  const two = [...prompt, { role: FREE_CHAT_ROLES.USER, content: 'mundo' }];
+  const ceiling = DECLARED_METER.chat(two, undefined);
+  assert.equal(
+    ceiling,
+    'holamundo'.length + FREE_METERING.declaredTemplateTokens * 2,
+  );
+  assert.deepEqual(
+    verifyDeclaredUsage(
+      { messages: two, maxTokens: 500 } as never,
+      result(ceiling, 2, 'respuesta'),
+    ),
+    { inputTokens: ceiling, outputTokens: 2 },
+  );
+});
+
+void test('the input ceiling counts each tool definition', () => {
+  const tools = [{ name: 'f', parameters: '{}' }] as never;
+  const withTools = DECLARED_METER.chat(prompt, tools);
+  assert.ok(withTools > DECLARED_METER.chat(prompt, undefined));
+  assert.deepEqual(
+    verifyDeclaredUsage(
+      { messages: prompt, tools, maxTokens: 500 } as never,
+      result(withTools, 2, 'respuesta'),
+    ),
+    { inputTokens: withTools, outputTokens: 2 },
+  );
+});
+
+void test('a short prompt whose provider template counts 60 input tokens is accepted as declared', () => {
+  const usage = { inputTokens: 60, outputTokens: 2 };
+  assert.deepEqual(
+    verifyDeclaredUsage(input, result(60, 2, 'respuesta')),
+    usage,
+  );
+});
+
+void test('a 92-byte answer counted at 100 tokens is not inflated: the template allowance bounds short answers', () => {
+  assert.equal(
+    declaredInflated(
+      { inputTokens: 7, outputTokens: 100 },
+      result(7, 100, 'x'.repeat(92)),
+    ),
+    false,
+  );
+});
+
+void test('the input ceiling counts a multi-byte prompt in UTF-8 bytes, not characters', () => {
+  const text = 'ñ'.repeat(10);
+  const multibyte = [{ role: FREE_CHAT_ROLES.USER, content: text }];
+  const ceiling = DECLARED_METER.chat(multibyte, undefined);
+  assert.equal(
+    ceiling,
+    new TextEncoder().encode(text).length +
+      FREE_METERING.declaredTemplateTokens,
+  );
+  assert.deepEqual(
+    verifyDeclaredUsage(
+      { messages: multibyte, maxTokens: 500 } as never,
+      result(ceiling, 2, 'respuesta'),
+    ),
+    { inputTokens: ceiling, outputTokens: 2 },
+  );
 });

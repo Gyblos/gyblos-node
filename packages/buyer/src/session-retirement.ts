@@ -23,6 +23,7 @@ import {
 import { observeChannelAt, type ObserveChannel } from './channel-observer';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
+import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import {
   picker,
   sellerRefusal,
@@ -37,19 +38,28 @@ export class RetiredSellerChannel extends Error {
 export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
+  overbilled?: Set<string>;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
 }
-function refuseUndelivered(state: RetirementState, nodeId: string) {
-  if (undeliveredOf(state).has(nodeId))
-    throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
+export function stoppedSellers(state: RetirementState) {
+  return [...undeliveredOf(state), ...(state.overbilled ?? [])];
 }
 function markUndelivered(state: RetirementState, nodeId: string) {
   const undelivered = undeliveredOf(state);
   if (undelivered.has(nodeId)) return;
   bounded(undelivered);
   undelivered.add(nodeId);
+}
+function markOverbilled(state: RetirementState, nodeId: string) {
+  const overbilled = (state.overbilled ??= new Set());
+  if (overbilled.has(nodeId)) return;
+  bounded(overbilled);
+  overbilled.add(nodeId);
+}
+export function overbilledPort(state: RetirementState) {
+  return { onOverbilled: (nodeId: string) => markOverbilled(state, nodeId) };
 }
 export function undeliveredPort(
   state: RetirementState,
@@ -312,11 +322,10 @@ export function refusals(
 ) {
   const omitted = async () =>
     new Set([...(await excluded()), ...undeliveredOf(state)]);
-  const long = longRefusals();
-  const softPin = pinnedFallback(config);
   return {
-    ...long,
+    ...longRefusals(),
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
+      const pick = stopGuard(state, ports.select, config);
       const tried = new Set<string>();
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
@@ -327,7 +336,7 @@ export function refusals(
         open = false,
       ) =>
         policy &&
-        alternative(ports.select, usable, config, softPin, {
+        alternative(pick, usable, config, pinnedFallback(config), {
           policy,
           avoid: new Set([...tried, ...(await omitted())]),
           winner,
@@ -344,22 +353,22 @@ export function refusals(
         async select(skipped, signal, route) {
           policy = route;
           const winner =
-            next ??
+            handOff(state, next) ??
             (await deprioritized(
               state,
-              ports.select,
-              softPin,
+              pick,
+              pinnedFallback(config),
               await omitted(),
               skipped,
               signal,
               route,
             ));
           next = undefined;
-          refuseUndelivered(state, winner.nodeId);
           tried.add(winner.nodeId);
           return winner;
         },
         async paid(winner, signal, sending, progress) {
+          refuseStopped(state, winner);
           try {
             return await ports.paid(winner, signal, sending, progress);
           } catch (error) {
@@ -374,7 +383,10 @@ export function refusals(
             next = await another(winner, signal, open);
             if (!next && open) throw error;
           }
-          if (!next) return ports.paid(winner, signal, sending, progress);
+          if (!next) {
+            refuseStopped(state, winner);
+            return ports.paid(winner, signal, sending, progress);
+          }
           refused = true;
           return undefined;
         },

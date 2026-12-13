@@ -267,7 +267,7 @@ export class X402Client {
         'Buyer policy changed. Finish the previous budget before authorizing another.',
       );
     const seller = typeof choice === 'object' ? choice : undefined;
-    validateChoice(choice, connection.policy, current, route?.modelId);
+    validateChoice(choice, connection.policy, current);
     await waitForPaidBuyer(
       connection,
       this.request,

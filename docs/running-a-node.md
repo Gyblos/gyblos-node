@@ -1121,13 +1121,12 @@ combined with `[[models]]`) serves up to 64 models the discovery index lists
 with an available seller, instead of a fixed list. A key whose spending limit is
 `0` (Free only) sees only the free ones. When `paid_auto` is on and `max_usdc`
 is above `0`, the owner and a key with a limit above `0` also see the paid-only
-models that `paid_auto` can verify today. A catalog name the caller cannot see
-gets the same 404 as an unknown one. `buyer agent` lists the owner's view: the
-free models and, when `paid_auto` is on and `max_usdc` is above `0`, the
-paid-only models that `paid_auto` can verify today. A paid-only model it lists
-works only in a tool whose key has a limit above `0`; a free key gets the same
-404 as an unknown name. It stops with an error when the catalog cannot be read
-or lists no model. Each model is named by its id, with `:variant` and
+models. A catalog name the caller cannot see gets the same 404 as an unknown
+one. `buyer agent` lists the owner's view: the free models and, when `paid_auto`
+is on and `max_usdc` is above `0`, the paid-only models. A paid-only model it
+lists works only in a tool whose key has a limit above `0`; a free key gets the
+same 404 as an unknown name. It stops with an error when the catalog cannot be
+read or lists no model. Each model is named by its id, with `:variant` and
 `@quantization` added when the seller sets them; a name that two different
 selections produce is left out. The list is read from the index at most once
 every 30 seconds, with at most 4 model reads at a time, and a read that does not

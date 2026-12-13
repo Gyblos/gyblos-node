@@ -15,7 +15,11 @@ import {
   sessionTransport,
   type SessionState,
 } from '@gyblos/buyer/session-manager';
-import { refusals } from '@gyblos/buyer/session-retirement';
+import {
+  overbilledPort,
+  refusals,
+  RetiredSellerChannel,
+} from '@gyblos/buyer/session-retirement';
 import {
   executePaidSession,
   routePorts,
@@ -295,4 +299,35 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
   const view = classifyPaidError(timeout, dispatch);
   assert.equal(view?.code, FREE_BUYER_CODES.TIMEOUT);
   assert.equal(view?.neverSent, false);
+});
+
+void test('executePaidSession does not send to a seller stopped while its channel was being checked', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const quote = await f.quote(1);
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  let sent = 0;
+  const manager: Parameters<typeof executePaidSession>[0] = {
+    preflight: async () => {},
+    checkChannel: async () => {
+      overbilledPort(state).onOverbilled(quote.offer.nodeId);
+    },
+    execute: async () => {
+      sent += 1;
+      throw new Error('a stopped seller was sent to');
+    },
+  };
+  await assert.rejects(
+    executePaidSession(
+      manager,
+      state,
+      { nodeId: quote.offer.nodeId, quote },
+      CONVERSATION_INPUT,
+      new AbortController().signal,
+    ),
+    (error: unknown) =>
+      error instanceof RetiredSellerChannel &&
+      error.nodeId === quote.offer.nodeId,
+  );
+  assert.equal(sent, 0);
 });

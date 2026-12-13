@@ -258,7 +258,7 @@ void test('the desktop sends the selected seller to the authenticated channel ro
   }
 });
 
-void test('a free-only owner request clamps its quote policy while ordinary inference keeps the configured ceilings', async () => {
+void test('a free-only owner request clamps its quote policy while Auto and ordinary inference keep the configured ceilings', async () => {
   const settings = buildBuyerInit(buyerInitDefaults()).request;
   const paid = {
     ...settings,
@@ -377,7 +377,12 @@ void test('a free-only owner request clamps its quote policy while ordinary infe
       }),
     });
     assert.equal(result.ok, true);
-    assert.deepEqual(caps, ['0/0/0', '100/123/456', '0/0/0', '100/123/456']);
+    assert.deepEqual(caps, [
+      '0/0/0',
+      '100/123/456',
+      '100/123/456',
+      '100/123/456',
+    ]);
   } finally {
     await client.close();
     await host.close();

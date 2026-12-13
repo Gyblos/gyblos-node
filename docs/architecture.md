@@ -237,8 +237,11 @@ A request flows like this:
 4. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
 5. The buyer recounts usage for models with a pinned tokenizer. For other models
-   it checks the provider's declared usage against byte-based bounds before
-   approving a charge.
+   it refuses a declared input count above a byte-based bound before approving a
+   charge, and checks the output count against twice its own estimate of the
+   delivered text; an output count above that is paid, recorded as overbilled,
+   and stops that seller for later paid requests
+   ([limitations](limitations.md)).
 6. Both sides write signed receipts locally; release builds upload them to the
    metrics collector ([receipts.md](receipts.md)).
 

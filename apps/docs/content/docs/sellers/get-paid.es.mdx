@@ -22,8 +22,15 @@ Los canales reutilizables admiten conversaciones con herramientas.
 - Una oferta para cualquier modelo que sirva tu motor. Para los modelos Qwen3 del catálogo (`qwen3-0.6b`, `1.7b`,
   `4b`, `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), que comparten un tokenizador público, el comprador recuenta los
   tokens. Para cualquier otro modelo se te paga el uso que informa tu
-  proveedor, y el comprador solo aprueba un cobro que quepa en el tamaño del texto: nunca más tokens que
-  bytes, ni más que el máximo de la respuesta. Un cobro mayor no se paga.
+  proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
+  conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
+  respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
+  solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
+  de tu proveedor se cobra en el límite. Un comprador que ve tu conteo de salida declarado por encima de dos veces
+  su propia estimación de tu respuesta deja de enviarte solicitudes de pago hasta que reinicie o hasta que su lista
+  de vendedores detenidos te libere. Tus ofertas gratis siguen disponibles. Respuestas honestas con muchos dígitos o
+  código también pueden superar esa línea: el cobro se paga igual, y el comprador deja de enviarte solicitudes de
+  pago de la misma manera.
 - Las llaves de pago del vendedor, que crea el instalador: el **dueño** (`owner`) recibe tus USDC y el
   **pagador de comisiones** (`fee payer`) paga los costes de las transacciones. Qué hace cada llave y cómo
   respaldarlas está en [Identidad y copias de seguridad](/es/sellers/identity#llaves).
@@ -99,7 +106,7 @@ hasta 256 KiB de conversación y herramientas, y hasta 4.096 tokens de salida po
 de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta:
 actualiza tu vendedor antes de que los compradores las envíen, o se irán a otro vendedor.
 
-Cuando tu modelo se recuenta con su tokenizador público (los modelos de Ollama, por ejemplo), tu vendedor envía
+Cuando tu modelo es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, tu vendedor envía
 una respuesta larga por partes, y el comprador paga cada parte antes de recibir la siguiente. Se rechaza una
 solicitud larga que no se pague por partes. Las llamadas a herramientas, y el texto sin espacios entre palabras,
 llegan en la última parte. El comprador paga la última parte antes de que tu vendedor la envíe, según el conteo

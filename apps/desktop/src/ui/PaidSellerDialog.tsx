@@ -30,7 +30,7 @@ import { useBuyerFunding } from './useBuyerFunding';
 import type { X402View } from './useX402';
 
 function useSellerConfirmation(props: TermsProps) {
-  const { model, buyer, confirm, availableMaximum } = props;
+  const { buyer, confirm, availableMaximum } = props;
   const { policy } = buyer.state;
   const [maximum, setMaximum] = useState(() =>
     policy && policy.maxAtomic !== '0'
@@ -75,11 +75,7 @@ function useSellerConfirmation(props: TermsProps) {
         );
         return;
       }
-      const notice = paidSellerLimitNotice(
-        result.policy,
-        result.summary,
-        model.name,
-      );
+      const notice = paidSellerLimitNotice(result.policy, result.summary);
       if (
         result.policy.depositAtomic !==
           (policy?.depositAtomic ??

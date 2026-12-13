@@ -183,6 +183,8 @@ export async function executePaidSession(
     replacementConfirmed,
   );
   current.throwIfAborted();
+  if (retiring.stoppedSellers(state).includes(winner.nodeId))
+    throw new retiring.RetiredSellerChannel(winner.nodeId);
   const id = quote.offer.requestId;
   if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
   const scope = (state.openingIntent ??= new AsyncLocalStorage<

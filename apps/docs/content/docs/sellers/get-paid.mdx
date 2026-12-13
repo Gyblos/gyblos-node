@@ -20,9 +20,14 @@ Reusable channels support conversations with tools.
 
 - A registered seller ([Register and publish](/en/sellers/register-publish)).
 - An offer for any model your engine serves. For the catalog's Qwen3 models (`qwen3-0.6b`, `1.7b`, `4b`,
-  `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, the buyer recounts the tokens. For any other model you are paid the usage your provider reports, and the
-  buyer only approves a bill that the text's size allows: never more tokens than bytes, and never past the
-  answer's maximum. A larger bill is not paid.
+  `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, the buyer recounts the tokens. For any other model you are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
+  the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
+  at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
+  maximum. Gyblos's seller code keeps the counts it sends within these bounds, so a larger count from your provider
+  is billed at the bound. A buyer that sees your declared output count above twice its own estimate of your answer
+  stops sending you paid requests until it restarts or its list of stopped sellers releases you. Your free offers
+  stay available. Honest answers with many digits or code can also pass that line: the bill is still paid, and the
+  buyer then stops sending you paid requests the same way.
 - The seller's payment keys, which the installer creates: the **owner** receives your USDC and the
   **fee payer** pays the transaction costs. What each key does, and how to back them up, is in
   [Identity and backups](/en/sellers/identity#keys).
@@ -97,7 +102,7 @@ conversation and tools and up to 4,096 output tokens per answer. A request above
 of input is a long request, and only an updated seller accepts one: update your seller before buyers send
 them, or buyers go to another seller.
 
-When your model is recounted with its public tokenizer (Ollama models, for example), your seller sends a long
+When your model is one of the catalog's Qwen3 models, recounted with its public tokenizer, your seller sends a long
 answer in parts, and the buyer pays for each part before it gets the next one. A long request that is not paid
 in parts is refused. Tool calls, and text with no spaces between words, come in the last part. The buyer pays
 for the last part before your seller sends it, at the count your seller states, and then checks that count. A

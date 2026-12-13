@@ -8,7 +8,6 @@ import {
   usdcNetwork,
   type SolanaNetwork,
 } from '@gyblos/config/network';
-import { hasVerifiableTokenCounts } from '@gyblos/core/auto-policy';
 import { isSellerLabel } from '@gyblos/node/catalog-model';
 import {
   sessionApproval,
@@ -109,7 +108,6 @@ export function chatBudgetReady(
 export function paidSellerLimitNotice(
   policy: BuyerApiPolicy | null,
   budget: X402Summary,
-  modelId: string,
 ) {
   if (budget.blocked)
     return 'Review the unfinished payment in Billing before sending another message.';
@@ -119,8 +117,6 @@ export function paidSellerLimitNotice(
     return 'Select the seller and set a maximum per response in the app.';
   if (!policy.depositAtomic || !policy.lifetimeMs || !usdcMint(policy.mint))
     return 'Connect a buyer with a USDC payment channel configured in Billing.';
-  if (!hasVerifiableTokenCounts(modelId))
-    return 'This model is unavailable for paid chat because its token counts cannot be verified.';
   if (!budget.active) return undefined;
   if (budget.policy?.policyId !== policy.policyId)
     return 'Finish the previous chat budget in Billing before using this buyer.';

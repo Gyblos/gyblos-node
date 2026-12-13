@@ -18,8 +18,8 @@ is busy ([Buyer routing](#buyer-routing)).
   are not mixed (see [Upgrading and downgrading](#upgrading-and-downgrading)).
 - Windows checks the payment directory and journal ACLs before reuse.
 - The seller serves a priced offer and has a funded fee payer. A pinned
-  tokenizer is not required: other eligible offers bill provider-declared usage
-  within buyer-enforced bounds
+  tokenizer is not required: other offers bill provider-declared usage within
+  buyer-enforced bounds
   ([Get paid](https://docs.gyblos.com/en/sellers/get-paid)).
 - The buyer holds USDC for the deposit on the payment network.
 

@@ -74,11 +74,7 @@ function listingNotice({
         : freeListingMismatch
           ? 'Select the free model served by this buyer.'
           : usingX402 && x402 && model.offerId
-            ? paidSellerLimitNotice(
-                x402.state.policy,
-                x402.state.summary,
-                model.name,
-              )
+            ? paidSellerLimitNotice(x402.state.policy, x402.state.summary)
             : undefined;
 }
 

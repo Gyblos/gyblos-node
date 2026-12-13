@@ -2,6 +2,10 @@
 // network or process actions.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
 
 export const NODE_STATES = {
   STOPPED: 'stopped',
@@ -197,6 +201,10 @@ export const DOCKER_HOST_ALIAS = 'host.docker.internal';
 export const FREE_METERING = {
   declaredTemplateTokens: 64,
   declaredMaxTokenBytes: 32,
+} as const;
+
+export const DECLARED_OVERBILL = {
+  maxRatio: 2,
 } as const;
 
 export const NODE_CONFIG_LIMITS = {
@@ -460,6 +468,15 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   operation: 'settle-interrupted',
   phase: 'cleanup',
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
+} as const;
+
+export const BUYER_OVERBILLED_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'declared-usage',
+  phase: 'verify',
+  code: 'DECLARED_USAGE_OVERBILLED',
+  level: DIAGNOSTIC_LEVELS.WARN,
+  outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
 } as const;
 
 export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {

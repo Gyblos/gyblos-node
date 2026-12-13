@@ -138,11 +138,7 @@ void test('recovery times read as short relative labels', () => {
 
 void test('the paid-seller channel notice names no network, so Mainnet users never read devnet', () => {
   const notice =
-    paidSellerLimitNotice(
-      { ...policy, maxAtomic: '10000' },
-      emptyX402(),
-      'synthetic',
-    ) ?? '';
+    paidSellerLimitNotice({ ...policy, maxAtomic: '10000' }, emptyX402()) ?? '';
   assert.match(notice, /USDC payment channel/);
   assert.doesNotMatch(notice, /devnet|testnet|mainnet/i);
 });

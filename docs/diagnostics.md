@@ -86,6 +86,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Overbilled declared usage.** Component `buyer-channel`, operation
+  `declared-usage`, phase `verify`: when a declared seller's output count is
+  above twice the buyer's own estimate of the delivered text, the buyer records
+  `DECLARED_USAGE_OVERBILLED` as a warning on a delivered answer, still pays the
+  approved bill, and stops choosing that seller for later paid requests while
+  its free offers stay available, until the buyer restarts or the bounded list
+  of stopped sellers releases it. The record holds no model id, channel id,
+  count or text.
 - **Buyer channel close.** Component `buyer-channel`, operation `close`, phase
   `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
   started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still
