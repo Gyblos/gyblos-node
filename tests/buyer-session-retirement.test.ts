@@ -6,6 +6,7 @@ import { batchSessionPathsIn } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
+import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -21,6 +22,7 @@ import {
   none,
   POOL,
   retire,
+  prices,
   run,
   SINGLE,
 } from './support/session-retirement';
@@ -287,6 +289,35 @@ void test('re-reporting an excluded seller at capacity never readmits another ex
     .route(ports);
   assert.equal((await run(routed))?.result, 'X');
   assert.deepEqual(paid, ['X']);
+});
+
+void test('a free offer from a seller stopped for an overbilled paid answer is still selected', async () => {
+  const state: retiring.RetirementState = {};
+  const free = (await batchQuote(true)).quote;
+  const paidQuote = (await batchQuote()).quote;
+  const ports: BuyerRoutePorts<string> = {
+    async free(winner) {
+      return winner.nodeId;
+    },
+    async select(excluded) {
+      return excluded.has('A')
+        ? { nodeId: 'B', quote: paidQuote }
+        : { nodeId: 'A', quote: free };
+    },
+    async paid(winner) {
+      return winner.nodeId;
+    },
+  };
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(ports);
+  retiring.overbilledPort(state).onOverbilled('A');
+  const winner = await routed.select(
+    new Set(),
+    new AbortController().signal,
+    { pinnedNodeId: undefined, priceCeilings: prices },
+  );
+  assert.equal(winner.nodeId, 'A');
 });
 
 void test('a seller reported as overbilled is left out of later requests, which move to another seller', async () => {
