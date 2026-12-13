@@ -110,9 +110,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   shutdown, or a seller host that cannot be looked up, records the same code and
   withdraws nothing. A channel whose withdrawal the buyer has already started
   (journal state closing) skips the reconcile, so an abort there can record
-  `EXPIRED_CHANNEL_WITHDRAW_FAILED` instead. A failed withdrawal records
-  `EXPIRED_CHANNEL_WITHDRAW_FAILED`. The records hold no channel id, seller id
-  or error text, and a diagnostics failure never changes the withdrawal.
+  `EXPIRED_CHANNEL_WITHDRAW_FAILED` instead. A withdrawal that throws records
+  `EXPIRED_CHANNEL_WITHDRAW_FAILED`; a withdrawal that returns an unverified or
+  refused result records nothing. The records hold no channel id, seller id or
+  error text, and a diagnostics failure never changes the withdrawal.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
