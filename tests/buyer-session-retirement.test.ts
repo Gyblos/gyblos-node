@@ -317,6 +317,17 @@ void test('a hard pin on an overbilled seller is refused rather than moved to an
   assert.deepEqual(paid, []);
 });
 
+void test('a soft pin on an overbilled seller moves the request to another seller', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports, paid } = await market(['A', 'B'], { refused: [] });
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(ports);
+  retiring.overbilledPort(state).onOverbilled('A');
+  assert.equal((await run(routed, 'A'))?.result, 'B');
+  assert.deepEqual(paid, ['B']);
+});
+
 void test('a retry is not sent to a seller marked overbilled while the first attempt was in flight', async () => {
   const state: retiring.RetirementState = {};
   const { ports, paid } = await market(['A'], { refused: ['A'] });
