@@ -25,6 +25,7 @@ import {
   undeclaredCommandTableIssues,
   wordOwnerIssues,
 } from './cli-literal-words';
+import { cliProgram } from './cli-symbols';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -32,6 +33,7 @@ async function main(): Promise<void> {
   const commands = cliCommandPaths();
   const commandWords = commandWordsOf(commands);
   const sources = await cliSourceFiles(ROOT);
+  const program = cliProgram(sources);
   const issues = [
     ...cliE2eCoverageIssues(
       commands,
@@ -48,11 +50,13 @@ async function main(): Promise<void> {
       cliWords(CLI_ARGUMENT_TABLES, commands),
       CLI_WORD_OWNERS,
       CLI_LITERAL_SITES,
+      program,
     ),
     ...undeclaredCommandTableIssues(
       sources,
       CLI_COMMAND_OWNERS,
       CLI_COMMAND_TABLE_EXEMPTIONS,
+      program,
     ),
   ];
   if (issues.length > 0) {

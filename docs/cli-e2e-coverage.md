@@ -49,12 +49,16 @@ the CLI dispatches on:
 The function is `cliCommandPaths` in
 [tooling/cli-e2e-coverage.ts](../tooling/cli-e2e-coverage.ts). The tables are
 listed in `CLI_COMMAND_TABLES`, typed by key, so a value added to one of them
-becomes a command the check requires. A table the CLI dispatches on that is not
-listed there is invisible to the check (see [Limits](#limits)). A top-level
-`*_COMMANDS` constant in `apps/node/src` that the tables do not list fails the
-check, unless the manifest exempts it with a reason; `UPDATE_COMMANDS` is
-exempt, since it maps each role to display text rather than dispatching on it. A
-group that is also a command, such as `buyer channels`, is covered only by a
+becomes a command the check requires. An unlisted table needs a reviewed
+exemption. The TypeScript checker follows named imports, aliases, namespace
+members and re-exports in `apps/node/src`. It checks both the binding and the
+original `*_COMMANDS` name against the owning file. A different module cannot
+borrow an owner's name. Relative and absolute paths, `file:` URLs and workspace
+package imports are checked. The checker resolves symbols in memory using the
+CLI sources. For package imports it checks the exposed names and module path
+without scanning the package for additional commands. The manifest exempts
+`UPDATE_COMMANDS` for display text and `CHAT_COMMANDS` for chat slash commands.
+A group that is also a command, such as `buyer channels`, is covered only by a
 call whose next argument is not one of its subcommands.
 
 `ENTRY_COMMANDS` stays in `apps/node/src/entry.ts` for now. Moving it to a
@@ -79,6 +83,8 @@ argument table is reviewed with the pull request that changes it.
 
 The check reads every regular `.ts` file directly in `apps/node/src`, except
 `*.test.ts`. A file that does not parse fails the check; it is not skipped. It
+treats a string made entirely of command or argument words separated by
+whitespace, such as `'seller register'`, as a single reportable value. It
 reports a string literal in these cases:
 
 - **Command word, anywhere.** A command word or argument value is an operand of
@@ -124,11 +130,13 @@ reports a string literal in these cases:
   them. A list initialized in the same file as an array literal, a spread of one
   (`[...new Set([...])]`), `new Set([...])` or `Array.from(...)` of one, under
   any declaration of its name, and then looked up with an argument
-  (`KNOWN.includes(args[0])`), is followed. A same-file constant that holds a
-  literal counts too: `const MIGRATE = 'migrate'` compared with an argument
-  (`command === MIGRATE`) or used in a `case` of a switch on one is reported. A
-  property of a same-file object literal read by name or string key counts the
-  same way (`command === ROUTES.run`, `ROUTES['run']`). A reference to a member
+  (`KNOWN.includes(args[0])`), is followed, including copies through spreads,
+  aliases and `Array.from(A)`. A constant that holds a literal counts too:
+  `const MIGRATE = 'migrate'` compared with an argument (`command === MIGRATE`)
+  or used in a `case` of a switch on one is reported. A property of an object
+  literal read by name or string key counts the same way
+  (`command === ROUTES.run`, `ROUTES['run']`). TypeScript resolves these values
+  through aliases and imports between the scanned files. A reference to a member
   of a table the file itself owns is not reported when an argument is matched
   against it in that file (`case ENTRY_COMMANDS.SELLER:` in `entry.ts`), because
   that is the dispatch the table exists for. A string literal with the same
@@ -165,11 +173,10 @@ array from `Array.of(...)` passed to `new` (`new Cmd(Array.of('seller'))`).
 
 Other occurrences are listed in `CLI_LITERAL_SITES`
 ([tooling/cli-literal-sites.ts](../tooling/cli-literal-sites.ts)) with the path,
-the value, the holder, an exact count and a reason of at least 20 characters.
-The holder must equal the holder the check reports, so a site binds that kind of
-occurrence only: a comparison cannot reuse the count of a display label. A count
-that drifts from the occurrences fails. A site with no occurrence left is stale
-and fails. A duplicate site fails.
+the value, the holder, a `lines` array and a reason of at least 20 characters.
+Include the trimmed source line once per occurrence, repeating identical lines
+as needed. A different holder, a rewritten line or a changed number of
+occurrences fails the check. Duplicate and stale entries fail too.
 
 ## What the check verifies
 
@@ -314,9 +321,6 @@ cases when the native transport is unavailable. The migration cases also need
 ## Limits
 
 The check guards against accidental drift in CI, not against deliberate evasion.
-The limits below are accepted as documented. Closing the import and name forms
-needs type-aware detection with the TypeScript type checker; the check is
-syntactic.
 
 - The check reads words, not behavior. A dead call still counts: a call under
   `if (false)` or behind `false && ...`, a helper in a support file that is
@@ -324,13 +328,6 @@ syntactic.
   code after a `return`. A call that only parses argv, such as
   `parseCommand(['seller', 'start'])`, counts as running the command. The lab
   run is the proof that a case runs.
-- A reviewed site is keyed by path, value, holder and count, not by line. A
-  change to a reviewed occurrence that keeps its holder and count can pass the
-  check, for example replacing `if ('code' in discovery)` with a line that
-  dispatches on `'code'`. The diff reviewer must see that change. This limit is
-  accepted: the check guards against accidental drift, not a deliberate rewrite.
-  Binding a site to its line text would close the gap; the check does not do
-  that.
 - A helper is followed one level. A case must call it inside a running `test`,
   and the helper's own calls then count. A helper that calls another helper is
   not followed, so the calls in the second helper do not count. A helper that
@@ -363,17 +360,15 @@ syntactic.
 - The elements of a `const` argument array can still be written
   (`argv[1] = 'other'`); such a write is not followed, so the array is read as
   it was declared.
-- Properties of a same-file object are followed only by name or string key
-  (`ROUTES.run`, `ROUTES['run']`). A destructured property
-  (`const { run } = ROUTES`), an array index (`ROUTES[0]`), a computed key, a
-  `Map` built from literals and looked up with an argument
-  (`new Map([['seller', 1]]).get(cmd)`), and an object from another file,
-  including an `export default` object, are not followed. Compound assignments
-  (`||=`, `??=`) and TypeScript enum members are not followed either. Dispatch
-  of a new command must go through a command table. The derivations listed in
-  the literal rule are the whole set: a value reached through `find`,
-  `String(...)`, `Object.values(...)` or a `Map` built from argv is not
-  followed.
+- Properties of an object are followed only by name or string key (`ROUTES.run`,
+  `ROUTES['run']`). A destructured property (`const { run } = ROUTES`), an array
+  index (`ROUTES[0]`), a computed key, a `Map` built from literals and looked up
+  with an argument (`new Map([['seller', 1]]).get(cmd)`), and an object outside
+  the scanned files, are not followed. Compound assignments (`||=`, `??=`) and
+  TypeScript enum members are not followed either. Dispatch of a new command
+  must go through a command table. The derivations listed in the literal rule
+  are the whole set: a value reached through `find`, `String(...)`,
+  `Object.values(...)` or a `Map` built from argv is not followed.
 - A word held in a class field (`words = ['seller']`) or returned from a
   function (`return ['seller']`), and a list read through `this`
   (`this.known.includes(args[0])`), are not followed.
@@ -386,41 +381,13 @@ syntactic.
   (`{ args() { return ['seller']; } }`), an object inside an array that is a
   property value (`run({ args: [{ x: ['seller'] }] })`), and a property read
   from an inline object (`run({ args: ['seller'] }.args)`).
-- A list copied from another list in the same file (`const K = [...A]`,
-  `Array.from(A)`, or a spread of an identifier) is not followed. A command word
-  held in `A` is still reported where it is held; only an argument value that is
-  not a command word, matched through the copy, is not reported.
 - Dispatch by identifier keys (`{ status: handler }[name]`), by a computed or
   concatenated string, or by a template with substitutions is not followed. A
   word returned from a function is not followed either, and neither is an
   argument looked up in a map built elsewhere.
-- A command table with a name that does not end in `_COMMANDS` is not seen, and
-  neither is one outside `apps/node/src`, such as `CHAT_COMMANDS` in
-  `packages/buyer`. A `*_COMMANDS` name is checked on every variable, parameter,
-  enum, namespace, class, class property, function declaration and function
-  expression, and on every import binding from a relative module, in
-  `apps/node/src`, including destructured and function-local variables. A name
-  made at runtime is not seen. The check goes on the name alone.
-- A command table with no `*_COMMANDS` name is not seen: an object literal in a
-  parameter's default value, an object key, an enum member or a class static
-  property. A name is checked wherever it is bound in `apps/node/src`, including
-  parameters, class, function and function expression bindings, and import
-  bindings from a relative module. The import limits are in the next bullets.
-- An import is read by its local name, and only from a relative module. A table
-  imported under a local name that does not end in `_COMMANDS` is not checked
-  (`import { HIDDEN_COMMANDS as T } from './table'`), and a table reached
-  through a namespace import (`NS.HIDDEN_COMMANDS.HIDDEN`) is not read.
-- An owner's own `*_COMMANDS` name is accepted when any relative module imports
-  it, not only the owner (`import { SELLER_COMMANDS } from './other'`), because
-  the check goes on the name.
-- A specifier that does not start with `.` is not checked. An absolute path or a
-  `file:` URL to a table in this repository is accepted as a limit. A package is
-  out of scope, because its table is outside `apps/node/src`.
-- A re-export (`export { HIDDEN_COMMANDS } from './table'`) is not read. A
-  string with spaces that holds several command words (`'seller register'`) is
-  compared as one value and is not reported. Compose such a value from the table
-  members (`${ENTRY_COMMANDS.SELLER} ${SELLER_COMMANDS.REGISTER}`), as `cli.ts`
-  does.
+- A table with no `*_COMMANDS` binding can escape detection, as can a name made
+  at runtime. Package internals are outside the scan. A package export with no
+  visible command-table name cannot be traced to a hidden declaration.
 - The table list (`CLI_COMMAND_TABLES`) and its derivation (`cliCommandPaths`)
   are kept by hand. A test gives each table a marker word and fails when a table
   stops contributing paths, but a new table still needs its derivation written.
@@ -502,8 +469,8 @@ syntactic.
   (`if (gate) return;`).
 - Chat slash commands (`CHAT_COMMANDS` in `packages/buyer`, such as `/settle`)
   run inside `buyer chat` and are not derived as separate commands.
-- A reviewed site records a count per file, value and holder, not a line, so
-  moving an occurrence within the file keeps the site valid.
+- Moving an unchanged reviewed line within its file or changing only the
+  surrounding lines can keep the same reviewed text and holder.
 - Argument names are tracked per file, not per scope: a name reused in another
   function can be read as an argument. Such a false positive is resolved with a
   reviewed site.

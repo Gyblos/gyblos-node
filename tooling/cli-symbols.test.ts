@@ -3,7 +3,10 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 
-import { literalWordIssues, undeclaredCommandTableIssues } from './cli-literal-words';
+import {
+  literalWordIssues,
+  undeclaredCommandTableIssues,
+} from './cli-literal-words';
 
 const FILE = 'apps/node/src/example.ts';
 const OWNER = 'apps/node/src/constants.ts';
@@ -28,11 +31,20 @@ for (const [label, code] of Object.entries({
     const sources = new Map([
       [FILE, code],
       [OWNER, table],
-      ['apps/node/src/barrel.ts', "export { HIDDEN_COMMANDS as T } from './hidden';"],
-      ['apps/node/src/hidden.ts', 'export const HIDDEN_COMMANDS = { ADD: "hidden" };'],
+      [
+        'apps/node/src/barrel.ts',
+        "export { HIDDEN_COMMANDS as T } from './hidden';",
+      ],
+      [
+        'apps/node/src/hidden.ts',
+        'export const HIDDEN_COMMANDS = { ADD: "hidden" };',
+      ],
     ]);
     const issues = undeclaredCommandTableIssues(sources, OWNERS, []);
-    assert.ok(issues.some((issue) => issue.includes(FILE)), issues.join('\n'));
+    assert.ok(
+      issues.some((issue) => issue.includes(FILE)),
+      issues.join('\n'),
+    );
   });
 }
 
@@ -40,7 +52,10 @@ void test('accepts owner symbols through a renamed re-export and a namespace', (
   const sources = new Map([
     [FILE, "import * as NS from './barrel'; run(NS.T.ADD);"],
     [OWNER, table],
-    ['apps/node/src/barrel.ts', "export { SELLER_COMMANDS as T } from './constants';"],
+    [
+      'apps/node/src/barrel.ts',
+      "export { SELLER_COMMANDS as T } from './constants';",
+    ],
   ]);
   assert.deepEqual(undeclaredCommandTableIssues(sources, OWNERS, []), []);
 });
@@ -53,11 +68,91 @@ for (const code of [
   "const A = 'newword'; const B = A; if (args[0] === B) run();",
 ]) {
   void test(`detects command dispatch in ${code}`, () => {
-    assert.equal(literalWordIssues(new Map([[FILE, code]]), WORDS, [], []).length, 1);
+    assert.equal(
+      literalWordIssues(new Map([[FILE, code]]), WORDS, [], []).length,
+      1,
+    );
   });
 }
 
 void test('reports a rewritten reviewed line with the same holder and count', () => {
-  const site = { path: FILE, value: 'seller', holder: 'lookup', count: 1, lines: ["if ('seller' in result) show();"], reason: 'A property of the result for display.' };
-  assert.equal(literalWordIssues(new Map([[FILE, "if ('seller' in routes) run();"]]), WORDS, [], [site]).length, 1);
+  const site = {
+    path: FILE,
+    value: 'seller',
+    holder: 'lookup',
+    lines: ["if ('seller' in result) show();"],
+    reason: 'A property of the result for display.',
+  };
+  assert.equal(
+    literalWordIssues(
+      new Map([[FILE, "if ('seller' in routes) run();"]]),
+      WORDS,
+      [],
+      [site],
+    ).length,
+    1,
+  );
+});
+
+void test('a bare package name cannot impersonate a relative owner', () => {
+  const sources = new Map([
+    [FILE, "import { SELLER_COMMANDS } from 'constants';"],
+    [OWNER, table],
+  ]);
+  assert.equal(undeclaredCommandTableIssues(sources, OWNERS, []).length, 1);
+});
+
+void test('a different export of the owner module cannot claim the owner name', () => {
+  const sources = new Map([
+    [
+      FILE,
+      "import { OTHER as SELLER_COMMANDS } from '@gyblos/buyer/constants';",
+    ],
+  ]);
+  assert.equal(
+    undeclaredCommandTableIssues(
+      sources,
+      [{ name: 'SELLER_COMMANDS', file: 'packages/buyer/src/constants.ts' }],
+      [],
+    ).length,
+    1,
+  );
+});
+
+void test('list copies terminate even with cyclic references', () => {
+  const code =
+    "const A = [...B]; const B = [...A, 'extra']; A.includes(args[0]);";
+  assert.equal(
+    literalWordIssues(new Map([[FILE, code]]), WORDS, [], []).length,
+    1,
+  );
+});
+
+for (const code of [
+  "export * from './hidden';",
+  "import * as NS from './hidden'; const copy = NS; run(copy.HIDDEN_COMMANDS.ADD);",
+]) {
+  void test(`identifies the hidden export in ${code}`, () => {
+    const sources = new Map([
+      [FILE, code],
+      [
+        'apps/node/src/hidden.ts',
+        'export const HIDDEN_COMMANDS = { ADD: "hidden" };',
+      ],
+    ]);
+    assert.ok(
+      undeclaredCommandTableIssues(sources, [], []).some((issue) =>
+        issue.includes(FILE),
+      ),
+    );
+  });
+}
+
+void test('an imported string follows its declaration across renamed exports', () => {
+  const sources = new Map([
+    [FILE, "import { T } from './barrel'; if (args[0] === T) run();"],
+    ['apps/node/src/barrel.ts', "export { NAME as T } from './hidden';"],
+    ['apps/node/src/hidden.ts', "export const NAME = 'extra';"],
+  ]);
+  assert.equal(literalWordIssues(sources, WORDS, [], []).length, 1);
 });

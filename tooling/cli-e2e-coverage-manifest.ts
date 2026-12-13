@@ -72,6 +72,11 @@ export const CLI_COMMAND_OWNERS: readonly CliTableOwner[] =
 export const CLI_COMMAND_TABLE_EXEMPTIONS: readonly CliCommandTableExemption[] =
   [
     {
+      name: 'CHAT_COMMANDS',
+      file: 'packages/buyer/src/constants.ts',
+      reason: 'Slash commands inside buyer chat are not CLI dispatch commands.',
+    },
+    {
       name: 'UPDATE_COMMANDS',
       file: 'apps/node/src/cli-update.ts',
       reason:

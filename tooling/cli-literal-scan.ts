@@ -6,7 +6,6 @@ import {
   isStringNode,
   LOOKUP_METHODS,
   MATCH_METHODS,
-  propertyKeyText,
   REFLECT_KEY_METHODS,
   REGISTER_METHODS,
   unwrapOperand,
@@ -15,6 +14,7 @@ import {
   type UseKind,
 } from './cli-literal-holder';
 import { arrayElements, propertyArrayElements } from './cli-literal-lists';
+import { cliProgram, targetOf } from './cli-symbols';
 
 interface LiteralOwner {
   readonly name: string;
@@ -24,6 +24,7 @@ interface LiteralOwner {
 export interface LiteralHit {
   readonly path: string;
   readonly line: number;
+  readonly text: string;
   readonly value: string;
   readonly holder: string;
   readonly message: string;
@@ -40,6 +41,8 @@ const EQUALITY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
 interface ScanState {
   readonly path: string;
   readonly sourceFile: ts.SourceFile;
+  readonly checker: ts.TypeChecker;
+  readonly program: ts.Program;
   readonly words: ReadonlySet<string>;
   readonly owners: readonly LiteralOwner[];
   readonly tracked: ReadonlySet<string>;
@@ -48,15 +51,15 @@ interface ScanState {
   readonly reported: Set<number>;
 }
 
-export function parseIssue(path: string, content: string): string | undefined {
-  const { diagnostics } = ts.transpileModule(content, {
-    fileName: path,
-    reportDiagnostics: true,
-    compilerOptions: { target: ts.ScriptTarget.ESNext },
-  });
-  const first = diagnostics?.[0];
-  if (first === undefined) return undefined;
-  return `${path}: does not parse (${ts.flattenDiagnosticMessageText(first.messageText, ' ')}); the CLI literal check cannot read it`;
+function isWord(words: ReadonlySet<string>, text: string): boolean {
+  return (
+    words.has(text) ||
+    (/\s/.test(text) &&
+      text
+        .trim()
+        .split(/\s+/)
+        .every((part) => words.has(part)))
+  );
 }
 
 function report(
@@ -70,7 +73,15 @@ function report(
   if (state.reported.has(start)) return;
   state.reported.add(start);
   const { line } = state.sourceFile.getLineAndCharacterOfPosition(start);
-  state.hits.push({ path: state.path, line: line + 1, value, holder, message });
+  const text = state.sourceFile.text.split(/\r?\n/)[line]?.trim() ?? '';
+  state.hits.push({
+    text,
+    path: state.path,
+    line: line + 1,
+    value,
+    holder,
+    message,
+  });
 }
 
 function wordUse(
@@ -79,7 +90,7 @@ function wordUse(
   kind: UseKind,
 ): void {
   const literal = unwrapOperand(operand);
-  if (isStringNode(literal) && state.words.has(literal.text))
+  if (isStringNode(literal) && isWord(state.words, literal.text))
     report(
       state,
       literal,
@@ -89,55 +100,27 @@ function wordUse(
     );
 }
 
-function stringsOf(state: ScanState, operand: ts.Expression): StringNode[] {
-  const value = unwrapOperand(operand);
-  if (isStringNode(value)) return [value];
-  if (ts.isIdentifier(value))
-    return stringInitializers(state.initializers.get(value.text) ?? []);
-  const member = memberOfConstant(value);
-  if (member === undefined) return [];
-  return objectsNamed(state, member.object).flatMap((object) =>
-    object.properties.flatMap((property) =>
-      ts.isPropertyAssignment(property) &&
-      propertyKeyText(property.name) === member.name
-        ? stringInitializers([property.initializer])
-        : [],
-    ),
-  );
-}
-
-function memberOfConstant(
-  value: ts.Expression,
-): { readonly object: string; readonly name: string } | undefined {
-  if (ts.isPropertyAccessExpression(value) && ts.isIdentifier(value.expression))
-    return { object: value.expression.text, name: value.name.text };
-  if (
-    ts.isElementAccessExpression(value) &&
-    ts.isIdentifier(value.expression) &&
-    isStringNode(value.argumentExpression)
-  )
-    return {
-      object: value.expression.text,
-      name: value.argumentExpression.text,
-    };
-  return undefined;
-}
-
-function objectsNamed(
+function stringsOf(
   state: ScanState,
-  name: string,
-): ts.ObjectLiteralExpression[] {
-  return (state.initializers.get(name) ?? [])
-    .map((initializer) => unwrapOperand(initializer))
-    .filter(ts.isObjectLiteralExpression);
-}
-
-function stringInitializers(
-  initializers: readonly ts.Expression[],
+  operand: ts.Expression,
+  seen = new Set<ts.Expression>(),
 ): StringNode[] {
-  return initializers
-    .map((initializer) => unwrapOperand(initializer))
-    .filter(isStringNode);
+  const value = unwrapOperand(operand);
+  if (seen.has(value)) return [];
+  seen.add(value);
+  if (isStringNode(value)) return [value];
+  const key = ts.isElementAccessExpression(value)
+    ? value.argumentExpression
+    : value;
+  const declaration = targetOf(state.checker, key)?.valueDeclaration;
+  if (
+    declaration &&
+    (ts.isVariableDeclaration(declaration) ||
+      ts.isPropertyAssignment(declaration)) &&
+    declaration.initializer
+  )
+    return stringsOf(state, declaration.initializer, seen);
+  return [];
 }
 
 function argvUse(
@@ -149,7 +132,7 @@ function argvUse(
     if (!ownedHere(state, literal))
       report(
         state,
-        literal,
+        literal.getSourceFile() === state.sourceFile ? literal : operand,
         literal.text,
         kind,
         `'${literal.text}' is matched against a command-line argument in code; dispatch through the table that owns it, or add a reviewed site`,
@@ -157,13 +140,16 @@ function argvUse(
 }
 
 function lookupLiterals(state: ScanState, receiver: ts.Expression): void {
-  const inline = unwrapOperand(receiver);
-  const named = ts.isIdentifier(inline)
-    ? (state.initializers.get(inline.text) ?? [])
-    : [];
-  for (const expression of [inline, ...named])
-    for (const element of arrayElements(expression) ?? [])
-      argvUse(state, element, USE.LOOKUP);
+  const seen = new Set<string>();
+  function resolveList(identifier: ts.Identifier): readonly ts.Expression[] {
+    if (seen.has(identifier.text)) return [];
+    seen.add(identifier.text);
+    return (state.initializers.get(identifier.text) ?? []).flatMap(
+      (initializer) => arrayElements(initializer, resolveList) ?? [],
+    );
+  }
+  for (const element of arrayElements(receiver, resolveList) ?? [])
+    argvUse(state, element, USE.LOOKUP);
 }
 
 function reportWords(
@@ -174,7 +160,7 @@ function reportWords(
 ): void {
   for (const element of elements) {
     const literal = unwrapOperand(element);
-    if (isStringNode(literal) && state.words.has(literal.text))
+    if (isStringNode(literal) && isWord(state.words, literal.text))
       report(state, literal, literal.text, holder, message(literal.text));
   }
 }
@@ -302,13 +288,15 @@ function ownedHere(state: ScanState, literal: StringNode): boolean {
     holder !== undefined &&
     holder.topLevel &&
     state.owners.some(
-      (owner) => owner.file === state.path && owner.name === holder.name,
+      (owner) =>
+        state.program.getSourceFile(owner.file) === literal.getSourceFile() &&
+        owner.name === holder.name,
     )
   );
 }
 
 function declared(state: ScanState, literal: StringNode): void {
-  if (!state.words.has(literal.text)) return;
+  if (!isWord(state.words, literal.text)) return;
   const holder = heldBy(literal);
   if (holder === undefined || ownedHere(state, literal)) return;
   report(
@@ -357,16 +345,15 @@ export function scanLiterals(
   content: string,
   words: ReadonlySet<string>,
   owners: readonly LiteralOwner[],
+  program = cliProgram(new Map([[path, content]])),
 ): LiteralHit[] {
-  const sourceFile = ts.createSourceFile(
-    path,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const sourceFile = program.getSourceFile(path);
+  if (!sourceFile) throw new Error(`Missing CLI source: ${path}`);
   const state: ScanState = {
     path,
     sourceFile,
+    program,
+    checker: program.getTypeChecker(),
     words,
     owners,
     tracked: argvNames(sourceFile),

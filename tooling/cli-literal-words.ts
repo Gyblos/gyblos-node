@@ -5,8 +5,9 @@ import ts from 'typescript';
 
 import { realDirectory, realFile } from './cli-directories';
 import { bindingNames } from './cli-literal-argv';
-import { parseIssue, scanLiterals, type LiteralHit } from './cli-literal-scan';
+import { scanLiterals, type LiteralHit } from './cli-literal-scan';
 import { MIN_REASON_CHARACTERS } from './cli-reasons';
+import { cliProgram, importedTables } from './cli-symbols';
 
 export interface CliTableOwner {
   readonly name: string;
@@ -22,7 +23,7 @@ export interface CliLiteralSite {
   readonly path: string;
   readonly value: string;
   readonly holder: string;
-  readonly count: number;
+  readonly lines: readonly string[];
   readonly reason: string;
 }
 
@@ -45,16 +46,21 @@ export function literalWordIssues(
   words: ReadonlySet<string>,
   owners: readonly CliTableOwner[],
   reviewed: readonly CliLiteralSite[],
+  program = cliProgram(sources),
 ): string[] {
   const issues: string[] = [];
   const groups = new Map<string, LiteralHit[]>();
   for (const [path, content] of sources) {
-    const parse = parseIssue(path, content);
+    const parse = program.getSyntacticDiagnostics(
+      program.getSourceFile(path),
+    )[0];
     if (parse !== undefined) {
-      issues.push(parse);
+      issues.push(
+        `${path}: does not parse (${ts.flattenDiagnosticMessageText(parse.messageText, ' ')}); the CLI literal check cannot read it`,
+      );
       continue;
     }
-    for (const hit of scanLiterals(path, content, words, owners)) {
+    for (const hit of scanLiterals(path, content, words, owners, program)) {
       const key = reviewKey(hit.path, hit.value, hit.holder);
       groups.set(key, [...(groups.get(key) ?? []), hit]);
     }
@@ -64,7 +70,7 @@ export function literalWordIssues(
     const key = reviewKey(site.path, site.value, site.holder);
     if (sites.has(key)) {
       issues.push(
-        `${site.path}: '${site.value}' is listed more than once; merge the entries into one with the total count`,
+        `${site.path}: '${site.value}' is listed more than once; merge the entries into one with all reviewed lines`,
       );
       continue;
     }
@@ -86,9 +92,16 @@ export function literalWordIssues(
       issues.push(
         ...group.map((hit) => `${hit.path}:${hit.line}: ${hit.message}`),
       );
-    else if (site.count !== group.length)
+    else if (site.lines.length !== group.length)
       issues.push(
-        `${first.path}: '${first.value}' reviewed ${site.count} time(s), found ${group.length}; review the occurrences again`,
+        `${first.path}: '${first.value}' reviewed ${site.lines.length} time(s), found ${group.length}; review the occurrences again`,
+      );
+    else if (
+      JSON.stringify([...site.lines].sort()) !==
+      JSON.stringify(group.map((hit) => hit.text).sort())
+    )
+      issues.push(
+        `${first.path}:${first.line}: reviewed line for '${first.value}' changed; review the occurrences again`,
       );
   }
   return issues;
@@ -159,6 +172,7 @@ export function undeclaredCommandTableIssues(
   sources: ReadonlyMap<string, string>,
   derived: readonly CliTableOwner[],
   exempt: readonly CliCommandTableExemption[],
+  program = cliProgram(sources),
 ): string[] {
   const known = [...derived, ...exempt];
   const shortReasons = exempt
@@ -167,14 +181,10 @@ export function undeclaredCommandTableIssues(
       (owner) =>
         `${owner.name} in ${owner.file} is an exemption without a reason of at least ${MIN_REASON_CHARACTERS} characters that says why it is not a dispatch table`,
     );
-  const ownerNames = new Set(known.map((owner) => owner.name));
-  const issues = [...sources].flatMap(([path, content]) => {
-    const sourceFile = ts.createSourceFile(
-      path,
-      content,
-      ts.ScriptTarget.Latest,
-      true,
-    );
+  const checker = program.getTypeChecker();
+  const issues = [...sources.keys()].flatMap((path) => {
+    const sourceFile = program.getSourceFile(path);
+    if (!sourceFile) throw new Error(`Missing CLI source: ${path}`);
     const topLevel = topLevelOwnerNames(
       sourceFile,
       known.filter((owner) => owner.file === path).map((owner) => owner.name),
@@ -183,14 +193,10 @@ export function undeclaredCommandTableIssues(
       (name) => topLevel.indexOf(name) === topLevel.lastIndexOf(name),
     );
     const declared = withoutOneEach(
-      boundNames(sourceFile, false).filter((name) =>
-        name.endsWith('_COMMANDS'),
-      ),
+      boundNames(sourceFile).filter((name) => name.endsWith('_COMMANDS')),
       exempt,
     );
-    const imported = boundNames(sourceFile, true).filter(
-      (name) => name.endsWith('_COMMANDS') && !ownerNames.has(name),
-    );
+    const imported = importedTables(sourceFile, checker, known);
     return [...declared, ...imported].map(
       (name) =>
         `${name} in ${path} is a command table that the CLI coverage check does not derive; list it in CLI_COMMAND_TABLES, or give it a reviewed exemption with a reason`,
@@ -232,18 +238,13 @@ function topLevelOwnerNames(
   });
 }
 
-function boundNames(sourceFile: ts.SourceFile, imports: boolean): string[] {
+function boundNames(sourceFile: ts.SourceFile): string[] {
   const names: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (imports) {
-      const imported = importedName(node);
-      if (imported !== undefined) names.push(imported);
-    } else {
-      if (ts.isVariableDeclaration(node) || ts.isParameter(node))
-        names.push(...bindingNames(node.name));
-      const named = namedDeclaration(node);
-      if (named !== undefined) names.push(named);
-    }
+    if (ts.isVariableDeclaration(node) || ts.isParameter(node))
+      names.push(...bindingNames(node.name));
+    const named = namedDeclaration(node);
+    if (named !== undefined) names.push(named);
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
@@ -262,40 +263,6 @@ function namedDeclaration(node: ts.Node): string | undefined {
   ))
     return undefined;
   return identifierText(node.name);
-}
-
-function importedName(node: ts.Node): string | undefined {
-  if (!(
-    ts.isImportSpecifier(node) ||
-    ts.isImportClause(node) ||
-    ts.isNamespaceImport(node) ||
-    ts.isImportEqualsDeclaration(node)
-  ))
-    return undefined;
-  const source = importSource(node);
-  return source === undefined || source.startsWith('.')
-    ? identifierText(node.name)
-    : undefined;
-}
-
-function importSource(node: ts.Node): string | undefined {
-  let declaration: ts.Node | undefined = node;
-  while (
-    declaration !== undefined &&
-    !ts.isImportDeclaration(declaration) &&
-    !ts.isImportEqualsDeclaration(declaration)
-  )
-    declaration = declaration.parent;
-  if (declaration === undefined) return undefined;
-  if (ts.isImportDeclaration(declaration))
-    return ts.isStringLiteral(declaration.moduleSpecifier)
-      ? declaration.moduleSpecifier.text
-      : undefined;
-  const reference = declaration.moduleReference;
-  return ts.isExternalModuleReference(reference) &&
-    ts.isStringLiteral(reference.expression)
-    ? reference.expression.text
-    : undefined;
 }
 
 function identifierText(name: ts.Node | undefined): string | undefined {
