@@ -22,6 +22,12 @@ export function refuseStopped(state: StopSets, winner: BuyerQuoteWinner) {
     throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, winner.nodeId);
 }
 
+export function handOff(state: StopSets, next: BuyerQuoteWinner | undefined) {
+  if (next && state.undelivered?.has(next.nodeId))
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, next.nodeId);
+  return next;
+}
+
 export function stopGuard<T>(
   state: StopSets,
   select: BuyerRoutePorts<T>['select'],

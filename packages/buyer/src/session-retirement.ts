@@ -23,7 +23,7 @@ import {
 import { observeChannelAt, type ObserveChannel } from './channel-observer';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
-import { refuseStopped, stopGuard } from './session-retirement-kinds';
+import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import {
   picker,
   sellerRefusal,
@@ -353,7 +353,7 @@ export function refusals(
         async select(skipped, signal, route) {
           policy = route;
           const winner =
-            next ??
+            handOff(state, next) ??
             (await deprioritized(
               state,
               pick,
