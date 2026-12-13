@@ -80,20 +80,22 @@ async function ownerBuyer(t: TestContext, paidAuto: boolean) {
   return { routes, send };
 }
 
-void test('an owner seller choice pays only a model whose token counts are verifiable', async (t) => {
+void test('an owner seller choice pays any catalog model on its declared usage, with Paid Auto on', async (t) => {
   const { routes, send } = await ownerBuyer(t, true);
-  const refused = await send(MODEL_IDS.GPT_OSS_20B);
-  assert.equal(refused.status, 404);
-  assert.equal(routes.length, 0);
-  assert.equal((await send(policy.model)).status, 200);
+  assert.equal((await send(MODEL_IDS.DEEPSEEK_V4_1_FLASH)).status, 200);
   assert.equal(routes.length, 1);
-  assert.equal(routes.at(-1)?.sellerChoice?.modelId, policy.model);
+  assert.equal(
+    routes.at(-1)?.sellerChoice?.modelId,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  );
+  assert.equal((await send(policy.model)).status, 200);
+  assert.equal(routes.length, 2);
 });
 
-void test('an owner seller choice for a verifiable model works with Paid Auto off, and the refusal does not depend on it', async (t) => {
+void test('an owner seller choice pays any catalog model with Paid Auto off too', async (t) => {
   const { routes, send } = await ownerBuyer(t, false);
+  assert.equal((await send(MODEL_IDS.DEEPSEEK_V4_1_FLASH)).status, 200);
+  assert.equal(routes.length, 1);
   assert.equal((await send(MODEL_IDS.QWEN3_0_6B)).status, 200);
-  assert.equal(routes.length, 1);
-  assert.equal((await send(MODEL_IDS.GPT_OSS_20B)).status, 404);
-  assert.equal(routes.length, 1);
+  assert.equal(routes.length, 2);
 });

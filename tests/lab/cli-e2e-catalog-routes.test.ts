@@ -152,3 +152,36 @@ void test(
     }
   },
 );
+
+void test(
+  'buyer agent setup lists a paid-only model under Paid Auto, on its declared usage',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(CLI_E2E_OFFERS.PAID);
+      const buyer = await host.buyer([paid], (config) => {
+        config.catalogModels = true;
+        delete config.pinnedNodeId;
+        config.sellers = [];
+        config.discovery = {
+          baseUrl: host.index.baseUrl,
+          maxPages: BUYER_DISCOVERY.maxPages,
+          open: true,
+          paidAuto: true,
+        };
+      });
+      const printed = await buyer.run(['buyer', 'agent', 'codex', '--json']);
+      assert.equal(printed.code, 0, printed.stdout + printed.stderr);
+      const answer = JSON.parse(printed.stdout) as {
+        data: { models: { id: string }[] };
+      };
+      assert.deepEqual(
+        answer.data.models.map((model) => model.id),
+        [CLI_E2E_MODEL],
+      );
+    } finally {
+      await host.close();
+    }
+  },
+);
