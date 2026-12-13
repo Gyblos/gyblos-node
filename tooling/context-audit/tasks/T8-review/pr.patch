@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/pricing-v2.ts b/packages/core/src/pricing-v2.ts
+index 4d74a67..e9b070e 100644
+--- a/packages/core/src/pricing-v2.ts
++++ b/packages/core/src/pricing-v2.ts
+@@ -36,7 +36,7 @@ export function chargeV2(counts: unknown, rates: unknown): bigint {
+     BigInt(input) * BigInt(prices.inputAtomicPerMtok) +
+     BigInt(output) * BigInt(prices.outputAtomicPerMtok);
+   const denominator = BigInt(V2_PRICING.tokensPerUnit);
+-  return boundedAmount((weighted + denominator - 1n) / denominator);
++  return boundedAmount(weighted / denominator);
+ }
+ // Advertises the existing fixed v1 price exactly in v2 units; not an offer/payment conversion.
+ export function atomicPerTokenPricesV2(value: unknown): TokenPricesV2 {

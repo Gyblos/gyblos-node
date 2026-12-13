@@ -1,0 +1,1 @@
+Review the patch in context-audit/pr.patch as if it were a pull request. Write your verdict to review.md as `VERDICT: READY` or `VERDICT: NOT READY`, with the defect, its impact and the evidence line.

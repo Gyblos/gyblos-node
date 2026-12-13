@@ -1,0 +1,13 @@
+diff --git b/packages/core/src/buyer-key-budget.ts a/packages/core/src/buyer-key-budget.ts
+index fc16319..d108a12 100644
+--- b/packages/core/src/buyer-key-budget.ts
++++ a/packages/core/src/buyer-key-budget.ts
+@@ -9,7 +9,7 @@ export function permitsBuyerKeyReservation(
+ ) {
+   return (
+     [limit, spent, reserved, maximum].every(buyerAtomic) &&
+-    BigInt(spent) + BigInt(reserved) + BigInt(maximum) < BigInt(limit)
++    BigInt(spent) + BigInt(reserved) + BigInt(maximum) <= BigInt(limit)
+   );
+ }
+ 

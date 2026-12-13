@@ -1,0 +1,11 @@
+diff --git b/packages/config/src/batch-session.ts a/packages/config/src/batch-session.ts
+index ee183e2..4f858be 100644
+--- b/packages/config/src/batch-session.ts
++++ a/packages/config/src/batch-session.ts
+@@ -64,5 +64,5 @@ export const BUYER_DEPOSIT_MINIMUM_HINT = `Set channels.deposit_usdc to at least
+ export const BUYER_SESSION_DEFAULT_POLICY = {
+   depositAtomic: BATCH_SESSION_DEFAULTS.maxDepositAtomic,
+   renewalBudgetAtomic: '5000000',
+-  lifetimeMs: 1_800_000,
++  lifetimeMs: 3_600_000,
+ } as const;

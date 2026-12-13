@@ -1,0 +1,15 @@
+export const MIB = 1_048_576;
+export const CORPUS_PROBE_BYTES = 67_108_864;
+export const MAX_BUFFER_BYTES = 134_217_728;
+export const INSTALL_BUFFER_BYTES = 33_554_432;
+export const TEST_BUFFER_BYTES = 67_108_864;
+export const INSTALL_TIMEOUT_MS = 900_000;
+export const CHECK_TIMEOUT_MS = 900_000;
+export const SCORE_FULL = 4;
+export const SCORE_TOP = 4;
+export const SCORE_THREE_QUARTERS = 0.75;
+export const SCORE_HALF = 0.5;
+export const SCORE_NEXT = 3;
+export const SCORE_MIDDLE = 2;
+export const SCORE_LOW = 1;
+export const SCORE_ZERO = 0;

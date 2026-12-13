@@ -1,0 +1,13 @@
+diff --git b/packages/core/src/pricing-v2.ts a/packages/core/src/pricing-v2.ts
+index 80589c2..4d74a67 100644
+--- b/packages/core/src/pricing-v2.ts
++++ a/packages/core/src/pricing-v2.ts
+@@ -24,7 +24,7 @@ export function chargeV2(counts: unknown, rates: unknown): bigint {
+   const input = controlInteger(
+     usage.input,
+     0,
+-    PUBLIC_RECORD_LIMITS.maxContextTokens + 1,
++    PUBLIC_RECORD_LIMITS.maxContextTokens,
+   );
+   const output = controlInteger(
+     usage.output,

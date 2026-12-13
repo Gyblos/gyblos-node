@@ -1,0 +1,1 @@
+When a request's token usage is small, the amount charged sometimes comes out one atomic unit below the quote. Charges must round up so the seller is never underpaid. Fix the metered charge calculation.

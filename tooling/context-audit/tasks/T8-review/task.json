@@ -1,0 +1,11 @@
+{
+  "id": "T8-review",
+  "base": "c7cff87124b9917efda790f7e813c4a367f0eb90",
+  "prompt": "prompt.md",
+  "hiddenTest": "hidden-check.ts",
+  "referencePatch": "reference.patch",
+  "timeoutMs": 1800000,
+  "maxTurns": 40,
+  "allowedPaths": ["review.md"],
+  "fixture": "pr.patch"
+}

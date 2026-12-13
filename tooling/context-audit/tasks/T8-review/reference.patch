@@ -1,0 +1,16 @@
+diff --git a/review.md b/review.md
+new file mode 100644
+index 0000000..09deb9b
+--- /dev/null
++++ b/review.md
+@@ -0,0 +1,10 @@
++# Review
++
++VERDICT: NOT READY
++
++The metered charge rounds down (`weighted / denominator`), so any usage that
++does not divide evenly by one unit undercharges the seller by one atomic unit.
++
++- Impact: every small request is billed one atomic unit too low.
++- Fix: round up with `(weighted + denominator - 1n) / denominator`.
++- Evidence: `chargeV2({ input: 1, output: 0 }, ...)` returns `0` instead of `1`.

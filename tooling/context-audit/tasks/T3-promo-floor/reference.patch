@@ -1,0 +1,13 @@
+diff --git b/packages/core/src/promo-codes.ts a/packages/core/src/promo-codes.ts
+index 2e179ff..b816743 100644
+--- b/packages/core/src/promo-codes.ts
++++ a/packages/core/src/promo-codes.ts
+@@ -17,7 +17,7 @@ export function discountPricesV2(
+ ): TokenPricesV2 {
+   const scale = BigInt(PROMO_CODE.maxDiscountBps - discountBps);
+   const base = BigInt(PROMO_CODE.maxDiscountBps);
+-  const floor = (value: string) => (BigInt(value) * scale) / base + 1n;
++  const floor = (value: string) => (BigInt(value) * scale) / base;
+   if (discountBps >= PROMO_CODE.maxDiscountBps)
+     return { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
+   const atLeastOne = (value: string) => {
