@@ -87,7 +87,12 @@ void test('a free-only route zeroes the seller spend limit and price ceilings, w
     priceCeilings: { inputAtomicPerMtok: '5', outputAtomicPerMtok: '5' },
     reasoning: 'off',
   } as unknown as Parameters<typeof routedRequest>[0];
-  assert.deepEqual(routedRequest(request, { ...ROUTES[0], freeOnly: true }), {
+  const routed = routedRequest(request, {
+    selection: SMALL,
+    maxTokens: 100,
+    freeOnly: true,
+  });
+  assert.deepEqual(routed, {
     ...request,
     selection: SMALL,
     maxTokens: 100,

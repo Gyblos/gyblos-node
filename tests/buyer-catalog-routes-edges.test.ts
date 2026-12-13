@@ -85,13 +85,14 @@ void test('the agent catalog refuses an index that lists no models', async (t) =
   t.mock.method(globalThis, 'fetch', async () =>
     jsonResponse(200, { models: [], generatedAt: DISCOVERY_NOW }),
   );
-  await assert.rejects(
-    listCatalogRoutes(
-      { network: DEVNET, maxTokens: 64, maxAtomic: '60' },
-      { baseUrl: DISCOVERY_BASE },
-    ),
-    { code: FREE_BUYER_CODES.UNAVAILABLE },
-  );
+  for (const maxAtomic of ['0', '60'])
+    await assert.rejects(
+      listCatalogRoutes(
+        { network: DEVNET, maxTokens: 64, maxAtomic },
+        { baseUrl: DISCOVERY_BASE },
+      ),
+      { code: FREE_BUYER_CODES.UNAVAILABLE },
+    );
 });
 
 void test('the agent catalog lists only free models, which every key can use, even when Paid Auto may pay for a paid-only model', async (t) => {
