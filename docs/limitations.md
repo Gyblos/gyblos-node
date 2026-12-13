@@ -161,12 +161,12 @@ For seller fees and channel closure, see
   request that passed the stop check before the seller was marked may still open
   a channel with it. A stop that lands while a request waits on a busy seller
   fails that request with a routing error; moving it instead is a follow-up. A
-  stop marked after the seller was picked and before the payment attempt starts
-  fails that request as unavailable. A stop marked during the channel check
-  moves that request to another seller that passes the same checks, or fails it
-  as unavailable when none does. A request pinned to one seller without pinned
-  fallback fails instead. The stopped seller never receives that request's
-  payment.
+  stop marked after the seller was picked and before its quote is checked fails
+  that request as unavailable. A stop marked during the quote check or the
+  channel check moves that request to another seller that passes the same
+  checks, or fails it as unavailable when none does. A request pinned to one
+  seller without pinned fallback fails instead. The stopped seller never
+  receives that request's payment.
 - Declared output and input within their bounds are not verified per seller, and
   padding is not detected. A seller can fill its delivered text with bytes,
   which raises its own estimate and its output bound together, so it can bill up
