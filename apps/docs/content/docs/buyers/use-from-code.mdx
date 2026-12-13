@@ -23,7 +23,7 @@ Auto lets your buyer pick a seller for you. By default it uses free offers only.
 - the highest input price and the highest output price, in USDC per million tokens (**Highest input price** and **Highest output price**).
 
 Then choose **Save**. Saving restarts the buyer for a few seconds. While a paid chat session is open, the section is read-only: choose **Finish session** first. The switch works only when your buyer finds sellers on its own (open discovery); otherwise it stays off and explains why. You can change it only for the buyer the app manages: for a buyer you connected separately, the section is read-only and shows **Managed by your buyer**. In chat, open the model and select **Auto**. For now, paid Auto in chat covers `qwen3-0.6b` only;
-for other models Auto still uses free offers only. From the model menu you can pick a specific paid seller only for `qwen3-0.6b` for now; a paid seller for any other model is refused.
+for other models Auto still uses free offers only. From the model menu you can pick a specific paid seller whether or not paid Auto is on, but only for models whose token counts can be verified; a paid seller for any other model is refused.
 When you select Auto in Chat, the app checks the listed input and output prices against your saved limits before counting a seller’s channel funds. If the catalog is partial, Chat checks more listings for that model. You can retry with your draft intact if it still cannot verify a seller within your limits.
 If a later page fails, the desktop app can write a local diagnostic code without the model, seller, or search details.
 
