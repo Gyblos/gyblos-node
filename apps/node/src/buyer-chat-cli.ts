@@ -28,11 +28,7 @@ import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
 import { CHAT_USAGE } from './buyer-chat-json';
 import { reportTurn } from './buyer-chat-report';
-import {
-  uncertainMessage,
-  walletExitCode,
-  walletShortfallText,
-} from './buyer-chat-shortfall';
+import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { startupMessage } from './buyer-free-main';
 import { CHAT_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested } from './cli-json';
