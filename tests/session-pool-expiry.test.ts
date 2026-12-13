@@ -140,6 +140,97 @@ void test('a failed withdrawal of an expired channel is reported in the withdraw
   assert.equal(JSON.stringify(records).includes('synthetic'), false);
 });
 
+async function stalledReconcilePool(
+  t: { after(run: () => Promise<void>): void },
+  records: DiagnosticRecord[],
+  withdraw: (sellerNodeId: string) => Promise<void>,
+) {
+  const f = await multisellerLoopback(null);
+  t.after(f.close);
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    operationMs: 50,
+    policy: {
+      ...f.options.policy,
+      renewalBudgetAtomic: '30000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    },
+    diagnostics: (record) => records.push(record),
+    withdrawExpired: async (entry) => {
+      await withdraw(entry.terms.sellerNodeId);
+      return undefined;
+    },
+  });
+  t.after(buyer.close);
+  const signal = new AbortController().signal;
+  await buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  const [row] = await inspectBatchPool(f.paths);
+  assert.ok(row);
+  f.stall(f.a.terms.sellerNodeId);
+  return { f, buyer, signal, row };
+}
+
+void test('an expired channel whose seller reconcile throws is still withdrawn after the courtesy delay', async (t) => {
+  const calls: string[] = [];
+  const records: DiagnosticRecord[] = [];
+  const { f, buyer, signal, row } = await stalledReconcilePool(
+    t,
+    records,
+    async (id) => {
+      calls.push(id);
+    },
+  );
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(calls, [f.a.terms.sellerNodeId]);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [{ phase: 'reconcile', code: 'EXPIRED_CHANNEL_RECONCILE_FAILED' }],
+  );
+});
+
+void test('an expired channel whose seller reconcile throws is not withdrawn before the courtesy delay', async (t) => {
+  const calls: string[] = [];
+  const records: DiagnosticRecord[] = [];
+  const { f, buyer, signal, row } = await stalledReconcilePool(
+    t,
+    records,
+    async (id) => {
+      calls.push(id);
+    },
+  );
+  f.a.time(
+    row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs - 1,
+  );
+  await buyer.returnExpired(signal);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [{ phase: 'reconcile', code: 'EXPIRED_CHANNEL_RECONCILE_FAILED' }],
+  );
+});
+
+void test('a reconcile failure followed by a failed withdrawal reports both, reconcile first, without error text', async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const { f, buyer, signal, row } = await stalledReconcilePool(
+    t,
+    records,
+    async () => {
+      throw new Error('synthetic withdraw failure');
+    },
+  );
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [
+      { phase: 'reconcile', code: 'EXPIRED_CHANNEL_RECONCILE_FAILED' },
+      { phase: 'withdraw', code: 'EXPIRED_CHANNEL_WITHDRAW_FAILED' },
+    ],
+  );
+  assert.equal(JSON.stringify(records).includes('synthetic'), false);
+});
+
 async function adoptedPool(
   t: { after(run: () => Promise<void>): void },
   withdrawn: boolean[],
