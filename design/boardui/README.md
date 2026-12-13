@@ -13,7 +13,7 @@ serves routes under `apps/explorer/app`.
 
 Run `pnpm --filter @gyblos/boardui-catalog preview` to browse the eight proposed
 components at port 4194. The gallery has its own Next.js route root and uses
-demonstration data. The catalog and the product use React Aria 1.22.1.
+demonstration data. The catalog and the product use React Aria 1.23.0.
 
 The installed [BoardUI skill](../../.agents/skills/boardui/SKILL.md) describes
 each component and its license tier. The public registry resolved 90 items
