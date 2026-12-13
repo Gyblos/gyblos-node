@@ -242,7 +242,13 @@ A record holds:
   (`source` for source runs) and level;
 - component, operation, phase, canonical code, outcome, cause category and
   monotonic elapsed milliseconds;
-- optionally, scenario, child exit code, signal and output byte counts.
+- optionally, scenario, child exit code, signal and output byte counts;
+- for a failed seller settlement, optionally a chain error kind from a closed
+  list (`instruction_error`, `insufficient_funds_for_fee`,
+  `blockhash_not_found`, `blockhash_expired`, `account_not_found`,
+  `insufficient_funds`, `other`), the failing instruction index (0 to 255) and
+  the custom program error number (0 to 4294967295). The SDK's settle message is
+  read only to choose these values and is never stored.
 
 IDs are generated locally, never taken from client headers, receipt digests or
 identities. Records never hold prompts, responses, model names, payloads,

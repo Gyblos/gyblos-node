@@ -126,6 +126,23 @@ export const BATCH_SDK_DIAGNOSTIC_CODES = [
   'duplicate_settlement',
 ] as const;
 
+export const BATCH_SETTLE_CHAIN_ERRORS = {
+  INSTRUCTION_ERROR: 'instruction_error',
+  INSUFFICIENT_FUNDS_FOR_FEE: 'insufficient_funds_for_fee',
+  BLOCKHASH_NOT_FOUND: 'blockhash_not_found',
+  BLOCKHASH_EXPIRED: 'blockhash_expired',
+  ACCOUNT_NOT_FOUND: 'account_not_found',
+  INSUFFICIENT_FUNDS: 'insufficient_funds',
+  OTHER: 'other',
+} as const;
+export type BatchSettleChainError =
+  (typeof BATCH_SETTLE_CHAIN_ERRORS)[keyof typeof BATCH_SETTLE_CHAIN_ERRORS];
+export const BATCH_SETTLE_MESSAGE_LIMITS = {
+  scanCharacters: 4096,
+  maxInstructionIndex: 255,
+  maxProgramError: 0xffff_ffff,
+} as const;
+
 export const BATCH_POOL_DIAGNOSTICS = {
   component: 'buyer-pool',
   operation: 'recover',

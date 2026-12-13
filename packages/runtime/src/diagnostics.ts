@@ -39,6 +39,9 @@ export interface DiagnosticRecord {
   signal?: NodeJS.Signals | null;
   stdoutBytes?: number;
   stderrBytes?: number;
+  chainError?: string;
+  instructionIndex?: number;
+  programError?: number;
 }
 export type DiagnosticSink = (record: DiagnosticRecord) => void;
 export interface DiagnosticEvent<P, C> {
@@ -52,6 +55,9 @@ export interface DiagnosticEvent<P, C> {
   signal?: NodeJS.Signals | null;
   stdoutBytes?: number;
   stderrBytes?: number;
+  chainError?: string;
+  instructionIndex?: number;
+  programError?: number;
 }
 export function diagnosticCause(error: unknown): DiagnosticCause {
   try {
@@ -109,6 +115,7 @@ export function createDiagnostics<
   phases: readonly P[];
   codes: readonly C[];
   scenarios?: readonly string[];
+  chainErrors?: readonly string[];
   version?: string;
   level?: DiagnosticLevel;
   enabled?: boolean;
@@ -162,7 +169,9 @@ export function createDiagnostics<
               !options.phases.some((value) => value === record.phase) ||
               !options.codes.some((value) => value === record.code) ||
               (record.scenario !== undefined &&
-                !options.scenarios?.includes(record.scenario))
+                !options.scenarios?.includes(record.scenario)) ||
+              (record.chainError !== undefined &&
+                !options.chainErrors?.includes(record.chainError))
             ) {
               dropped++;
               return;
