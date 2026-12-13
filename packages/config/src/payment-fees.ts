@@ -8,5 +8,6 @@ export const PAYMENT_TRANSACTION_LIMITS = {
 export const PAYMENT_TRANSACTION_PRICING = {
   computeUnitPriceMicroLamports:
     PAYMENT_TRANSACTION_LIMITS.maxPriorityFeeMicroLamports,
+  earlierComputeUnitPricesMicroLamports: [1],
   transactionVersion: 0,
 } as const;

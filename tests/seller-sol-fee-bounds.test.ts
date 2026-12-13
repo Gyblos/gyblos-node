@@ -328,10 +328,12 @@ void test('a version-1 message is refused before either seller signing API, what
 void test('seller-built transactions use version 0 and an explicit price within the fee ceiling', () => {
   assert.deepEqual(PAYMENT_TRANSACTION_PRICING, {
     computeUnitPriceMicroLamports: 5000,
+    earlierComputeUnitPricesMicroLamports: [1],
     transactionVersion: 0,
   });
-  assert.ok(
-    PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports <=
-      PAYMENT_TRANSACTION_LIMITS.maxPriorityFeeMicroLamports,
-  );
+  for (const price of [
+    PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports,
+    ...PAYMENT_TRANSACTION_PRICING.earlierComputeUnitPricesMicroLamports,
+  ])
+    assert.ok(price <= PAYMENT_TRANSACTION_LIMITS.maxPriorityFeeMicroLamports);
 });

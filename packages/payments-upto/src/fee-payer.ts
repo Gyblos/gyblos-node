@@ -13,10 +13,8 @@ import { PAYMENT_TRANSACTION_LIMITS } from '@gyblos/config/payment-fees';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 
-const SET_COMPUTE_UNIT_LIMIT = 2;
-const SET_COMPUTE_UNIT_PRICE = 3;
-const LIMIT_BYTES = 5;
-const PRICE_BYTES = 9;
+import { COMPUTE_BUDGET_INSTRUCTIONS as BUDGET } from './constants';
+
 function refused(): never {
   throw new PaymentError(PAYMENT_ERROR_CODES.UNTRUSTED_TERMS);
 }
@@ -58,8 +56,8 @@ function feeMessage(
       const data = Uint8Array.from(instruction.data);
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       if (
-        data[0] === SET_COMPUTE_UNIT_LIMIT &&
-        data.length === LIMIT_BYTES &&
+        data[0] === BUDGET.setComputeUnitLimit &&
+        data.length === BUDGET.limitBytes &&
         !limit
       ) {
         const units = view.getUint32(1, true);
@@ -67,8 +65,8 @@ function feeMessage(
           return refused();
         limit = true;
       } else if (
-        data[0] === SET_COMPUTE_UNIT_PRICE &&
-        data.length === PRICE_BYTES &&
+        data[0] === BUDGET.setComputeUnitPrice &&
+        data.length === BUDGET.priceBytes &&
         !price
       ) {
         if (

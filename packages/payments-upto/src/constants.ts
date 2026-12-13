@@ -153,3 +153,9 @@ export const BATCH_POOL_DIAGNOSTICS = {
 export const OPENING_RELEASE_FAILED = Symbol.for(
   'gyblos.batch.openingReleaseFailed',
 );
+export const COMPUTE_BUDGET_INSTRUCTIONS = {
+  setComputeUnitLimit: 2,
+  setComputeUnitPrice: 3,
+  limitBytes: 5,
+  priceBytes: 9,
+} as const;
