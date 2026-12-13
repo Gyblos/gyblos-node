@@ -1,0 +1,49 @@
+import { DECLARED_METER } from '@gyblos/node/free-meter';
+import {
+  CONTROL_METERING_MODES,
+  ENGINE_DONE_REASONS,
+} from '@gyblos/protocol/constants';
+import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+
+import type { batchOfferFixture } from './batch-iroh-offer';
+
+export const PRICES = {
+  inputAtomicPerMtok: '1000000',
+  outputAtomicPerMtok: '1000000',
+};
+export const DECLARED: Partial<InferenceOfferV2> = {
+  meteringMode: CONTROL_METERING_MODES.DECLARED,
+  prices: PRICES,
+  maxTokens: 100,
+};
+
+export function declaredSeller(outputTokens: number, text = 'hola mundo') {
+  return (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => {
+    offers.live.meter = DECLARED_METER;
+    offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+    offers.live.offer = {
+      ...offers.live.offer,
+      prices: PRICES,
+    } as typeof offers.live.offer;
+    offers.generate(async (input) => {
+      await input.onText?.(text);
+      return {
+        text,
+        finishReason: ENGINE_DONE_REASONS.STOP,
+        usage: {
+          inputTokens: 7,
+          outputTokens,
+          totalDurationNs: 0,
+          loadDurationNs: 0,
+          inputDurationNs: 0,
+          outputDurationNs: 0,
+        },
+      };
+    });
+  };
+}
+export const input = (offers: { input: { messages: unknown[] } }) =>
+  ({
+    ...offers.input,
+    maxTokens: 100,
+  }) as never;
