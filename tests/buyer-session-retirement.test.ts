@@ -319,6 +319,39 @@ void test('a free offer from a seller stopped for an overbilled paid answer is s
   assert.equal(winner.nodeId, 'A');
 });
 
+void test('a free seller a request moved to is refused when it is marked undelivered before the next select', async () => {
+  const state: retiring.RetirementState = {};
+  const free = (await batchQuote(true)).quote;
+  const paidQuote = (await batchQuote()).quote;
+  const ports: BuyerRoutePorts<string> = {
+    async free(winner) {
+      return winner.nodeId;
+    },
+    async select(excluded) {
+      return excluded.has('A')
+        ? { nodeId: 'B', quote: free }
+        : { nodeId: 'A', quote: paidQuote };
+    },
+    async paid(winner) {
+      if (winner.nodeId === 'A') throw new retiring.RetiredSellerChannel('A');
+      return winner.nodeId;
+    },
+  };
+  const signal = new AbortController().signal;
+  const policy = { pinnedNodeId: undefined, priceCeilings: prices };
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(ports);
+  const first = await routed.select(new Set(), signal, policy);
+  assert.equal(first.nodeId, 'A');
+  assert.equal(await routed.paid(first, signal), undefined);
+  retiring.undeliveredPort(state).onUndelivered('B');
+  await assert.rejects(
+    routed.select(new Set(), signal, policy),
+    UnsentSellerChoiceError,
+  );
+});
+
 void test('a seller reported as overbilled is left out of later requests, which move to another seller', async () => {
   const state: retiring.RetirementState = {};
   const { ports, paid } = await market(['A', 'B'], { refused: [] });
