@@ -121,7 +121,7 @@ void test('the agent catalog lists the owner view: a paid-only model only while 
   );
 });
 
-void test('the agent catalog lists a paid-only model with Paid Auto on, on its declared usage', async (t) => {
+void test('the agent catalog lists a paid-only model with Paid Auto on', async (t) => {
   const paid = await pricedSeller(MODEL_IDS.DEEPSEEK_V4_1_FLASH, '5');
   t.mock.method(Date, 'now', () => DISCOVERY_NOW);
   t.mock.method(globalThis, 'fetch', async (url: string | URL) =>
