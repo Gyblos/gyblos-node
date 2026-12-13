@@ -33,12 +33,13 @@ export const translations = i18n
       'Default(type table)': 'Por defecto',
       'Edit on GitHub(edit page)': 'Editar en GitHub',
       'Hide Sidebar(sidebar)': 'Ocultar menú',
+      'Image Thumbnails(image zoom)(aria-label)': 'Miniaturas',
       'Image Viewer(image zoom)(aria-label)': 'Visor de imágenes',
+      'Images(image zoom)(aria-label)': 'Imágenes',
       'Language(language switcher)': 'Idioma',
       'Last updated on(page footer)': 'Última actualización',
       'Layout Tab(layout tab trigger)': 'Pestaña',
       'Light(theme switcher)(aria-label)': 'Claro',
-      'Next Image(image zoom)(aria-label)': 'Imagen siguiente',
       'Next Page(pagination)': 'Siguiente',
       'No Headings(table of contents)': 'Sin secciones',
       'No results found(search dialog)': 'Sin resultados',
@@ -55,7 +56,6 @@ export const translations = i18n
       'Options(aria-label)': 'Opciones',
       'Page Not Found(404 not found page)': 'Página no encontrada',
       'Parameters(type table)': 'Parámetros',
-      'Previous Image(image zoom)(aria-label)': 'Imagen anterior',
       'Previous Page(pagination)': 'Anterior',
       'Prop(type table)': 'Propiedad',
       'Read {url}, I want to ask questions about it.(page actions)':
@@ -67,6 +67,7 @@ export const translations = i18n
       'Search(search dialog)': 'Buscar',
       'Search(search trigger)': 'Buscar',
       'Show Sidebar(sidebar)': 'Mostrar menú',
+      'Skip to Content(skip link)': 'Ir al contenido',
       'System(theme switcher)(aria-label)': 'Sistema',
       'Table of Contents(inline table of contents)': 'Contenido',
       'The page you are looking for might have been removed, had its name changed, or is temporarily unavailable.(404 not found page)':
@@ -76,6 +77,11 @@ export const translations = i18n
       'Toggle Theme(theme switcher)(aria-label)': 'Cambiar tema',
       'Type(type table)': 'Tipo',
       'View as Markdown(page actions)': 'Ver como Markdown',
+      'Zoom In(image zoom)(aria-label)': 'Acercar',
+      'Zoom Out(image zoom)(aria-label)': 'Alejar',
+      'carousel(image zoom)(aria-roledescription)': 'carrusel',
+      'slide(image zoom)(aria-roledescription)': 'diapositiva',
+      '{index} of {total}(image zoom)': '{index} de {total}',
     },
   });
 

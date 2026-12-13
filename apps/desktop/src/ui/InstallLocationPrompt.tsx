@@ -11,6 +11,7 @@ declare global {
     desktopInstall?: {
       prompt(): Promise<InstallPrompt | null>;
       run(action: unknown): Promise<boolean>;
+      dismiss(): Promise<void>;
     };
   }
 }
@@ -26,6 +27,10 @@ export function InstallLocationPrompt() {
     if (!bridge) return;
     void bridge.prompt().then(setPrompt, () => setPrompt(null));
   }, []);
+  const hide = () => {
+    setOpen(false);
+    void window.desktopInstall?.dismiss().catch(() => undefined);
+  };
   if (!prompt || !open) return null;
   const confirm = async (current: InstallPrompt) => {
     if (submitting.current) return;
@@ -34,7 +39,7 @@ export function InstallLocationPrompt() {
     const done = await window.desktopInstall
       ?.run(current.action)
       .catch(() => false);
-    if (done === true) setOpen(false);
+    if (done === true) hide();
     else {
       const latest = await window.desktopInstall
         ?.prompt()
@@ -53,7 +58,7 @@ export function InstallLocationPrompt() {
       description={prompt.description}
       size="sm"
       close={() => {
-        if (!pending) setOpen(false);
+        if (!pending) hide();
       }}
     >
       {failure && (
@@ -62,7 +67,7 @@ export function InstallLocationPrompt() {
         </p>
       )}
       <FormActions>
-        <Button disabled={pending} onClick={() => setOpen(false)}>
+        <Button disabled={pending} onClick={hide}>
           Not now
         </Button>
         <Button

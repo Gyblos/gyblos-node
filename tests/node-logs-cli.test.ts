@@ -42,7 +42,10 @@ void test('logs CLI reads the selected temporary role as JSON without changing t
     });
     assert.equal(code, 0);
     assert.equal(stderr, '');
-    assert.equal(JSON.parse(stdout).phase, 'execute');
+    const document = JSON.parse(stdout);
+    assert.equal(document.ok, true);
+    assert.equal(document.version, 1);
+    assert.equal(document.data.phase, 'execute');
   } finally {
     await log.close();
     await rm(root, { recursive: true, force: true });

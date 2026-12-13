@@ -1,6 +1,6 @@
 // Real buyer startup and native loopback free quotes with a positive ceiling; no payment preparation.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -269,10 +269,6 @@ function quoteStartup(desktop: boolean) {
       assert.equal(fixture.calls(), 1);
       assert.equal(paymentPreparations, 0);
       assert.equal(tokenizerLoads, warmLoads);
-      await assert.rejects(
-        readFile(join(buyer, 'payments', 'upto-journal-v1.json')),
-        { code: 'ENOENT' },
-      );
       const ask = (signal?: AbortSignal) =>
         host!.chat.request(host!.url, {
           method: 'POST',

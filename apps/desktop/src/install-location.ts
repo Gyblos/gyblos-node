@@ -223,6 +223,17 @@ export async function installLocationPrompt(
   return { ...copy, action: applicationsPromptAction(source, installed) };
 }
 
+export function installPromptSession(deps: InstallLocationDeps) {
+  let dismissed = false;
+  return {
+    prompt: async (): Promise<InstallPrompt | null> =>
+      dismissed ? null : installLocationPrompt(deps),
+    dismiss() {
+      dismissed = true;
+    },
+  };
+}
+
 export async function runInstallLocation(
   deps: InstallLocationDeps,
   requested: InstallAction,

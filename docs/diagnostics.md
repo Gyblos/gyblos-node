@@ -30,7 +30,9 @@ with the `correlationId` of a record you already found.
 - `--level` is `debug`, `info`, `warn` or `error`.
 - `--limit` accepts 1 to 1000 records (default 100). With `--follow`, it bounds
   the initial tail; new matching records then print until you cancel.
-- Human and `--json` output show the same projected fields.
+- Human and `--json` output show the same projected fields. `--json` writes one
+  result document per record, one per line, so the stream keeps working with
+  `--follow`; a usage or read failure writes one failure document.
 
 The command is local and read-only. It doesn't create a missing home, refuses
 unsafe paths and files with a static error, and treats a missing directory as an

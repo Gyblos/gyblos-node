@@ -7,23 +7,11 @@ import {
   type KeyPairSigner,
   type ReadonlyUint8Array,
 } from '@solana/kit';
-import {
-  COMPUTE_BUDGET_PROGRAM_ADDRESS,
-  toFacilitatorSvmSigner,
-} from '@x402/svm';
-import {
-  createUptoFacilitator,
-  createUptoVerifier,
-  decodeUptoPayload,
-  type UptoChainStore,
-  type UptoVerifier,
-} from 'x402-upto-metered';
+import { COMPUTE_BUDGET_PROGRAM_ADDRESS } from '@x402/svm';
 
 import { PAYMENT_TRANSACTION_LIMITS } from '@gyblos/config/payment-fees';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
-
-import { rateLimitedFacilitatorRpc } from './rpc-rate-limit';
 
 const SET_COMPUTE_UNIT_LIMIT = 2;
 const SET_COMPUTE_UNIT_PRICE = 3;
@@ -125,40 +113,4 @@ export function assertFeeWire(wire: unknown, feePayer: string): void {
   } catch {
     return refused();
   }
-}
-export function feeBoundedUptoVerifier(
-  feePayer: string,
-  verify: UptoVerifier,
-): UptoVerifier {
-  return async (authorization, terms) => {
-    try {
-      assertFeeWire(decodeUptoPayload(authorization).openTransaction, feePayer);
-    } catch {
-      return false;
-    }
-    return verify(authorization, terms);
-  };
-}
-
-export function sellerUptoFeePolicy(options: {
-  feePayer: KeyPairSigner;
-  rpcUrl: string;
-  store: UptoChainStore;
-  slot: () => Promise<bigint>;
-}) {
-  const { feePayer, rpcUrl, store, slot } = options;
-  return {
-    facilitator: createUptoFacilitator(
-      toFacilitatorSvmSigner(
-        limitedFeePayer(feePayer),
-        rateLimitedFacilitatorRpc(rpcUrl),
-      ),
-      store,
-      PAYMENT_TRANSACTION_LIMITS,
-    ),
-    verify: feeBoundedUptoVerifier(
-      feePayer.address,
-      createUptoVerifier(feePayer.address, slot, PAYMENT_TRANSACTION_LIMITS),
-    ),
-  };
 }

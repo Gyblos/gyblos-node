@@ -10,24 +10,9 @@ import {
   PAYMENT_CHANNEL_STATES,
   type PaymentChannelState,
 } from '@gyblos/protocol/constants';
-import type { PaymentTerms } from '@gyblos/protocol/payment';
 
-import {
-  CRASH_ACTIONS,
-  CRASH_CUTS,
-  type CrashAction,
-  type CrashCut,
-} from './channel-crash-constants';
 import { crashObject } from './channel-crash-rpc';
 
-export interface CrashInput {
-  root: string;
-  now: number;
-  terms: PaymentTerms;
-  action: CrashAction;
-  cut?: CrashCut;
-  expectedAtomic: string;
-}
 export interface CrashState {
   channelId: string | null;
   state: PaymentChannelState;
@@ -45,54 +30,6 @@ export interface CrashReply {
   financial: CrashProof | null;
   runtimeBlocked: boolean;
   startupBlocked: boolean;
-}
-
-export function parseCrashInput(raw: unknown): CrashInput {
-  const value = crashObject(raw);
-  assert.ok(
-    typeof value.root === 'string' &&
-      typeof value.now === 'number' &&
-      Number.isSafeInteger(value.now),
-  );
-  const action = Object.values(CRASH_ACTIONS).find(
-    (item) => item === value.action,
-  );
-  const cut = Object.values(CRASH_CUTS).find((item) => item === value.cut);
-  assert.ok(action && (value.cut === undefined || cut));
-  const terms = crashObject(value.terms);
-  assert.ok(
-    typeof value.expectedAtomic === 'string' &&
-      /^(0|[1-9][0-9]{0,19})$/.test(value.expectedAtomic),
-  );
-  const text = (key: string) => {
-    const found = terms[key];
-    assert.ok(typeof found === 'string');
-    return found;
-  };
-  assert.ok(
-    typeof terms.protocolFeeBps === 'number' &&
-      typeof terms.expiresAt === 'number',
-  );
-  return {
-    root: value.root,
-    now: value.now,
-    action,
-    expectedAtomic: value.expectedAtomic,
-    ...(cut ? { cut } : {}),
-    terms: {
-      network: text('network'),
-      mint: text('mint'),
-      treasury: text('treasury'),
-      maxAtomic: text('maxAtomic'),
-      buyer: text('buyer'),
-      payTo: text('payTo'),
-      feePayer: text('feePayer'),
-      authorizer: text('authorizer'),
-      requestDigest: text('requestDigest'),
-      protocolFeeBps: terms.protocolFeeBps,
-      expiresAt: terms.expiresAt,
-    },
-  };
 }
 
 export function parseCrashState(raw: unknown): CrashState | null {

@@ -19,13 +19,13 @@ import {
   IDENTITY_CLAIM,
 } from '@gyblos/protocol/identity-claim';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { failureEntry } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
 import { documents, jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
-  CLI_FAILURE_CODES,
   EXIT,
   GIST_CHECKS,
   GIST_SOURCES,

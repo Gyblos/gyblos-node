@@ -6,6 +6,7 @@ import type { GenesisReader } from '@gyblos/node/chain-payments';
 import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import type { CliContext } from './cli-context';
 import { doctor } from './cli-doctor';
 import { initCommand, terminalPrompt, type Prompt } from './cli-init';
@@ -22,7 +23,6 @@ import { validate } from './cli-validate';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
 import {
   CLI_COMMANDS,
-  CLI_FAILURE_CODES,
   CONFIG_COMMANDS,
   EXIT,
   SELLER_COMMANDS,

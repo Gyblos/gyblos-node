@@ -100,7 +100,8 @@ nothing opens automatically: the request fails with the explicit
 `PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed" refusal and the existing
 consent path applies. In `gyblos buyer chat` the wallet-short refusal is printed
 with the deposit address (`Deposit USDC to: …`) and the chat exits with code 3;
-with `--json` the turn is one JSON line carrying the same fields, and a
+with `--json` the turn is one failure document whose `detail.code` is
+`INSUFFICIENT_WALLET_BALANCE` and whose `detail` carries the same fields, and a
 never-sent turn is never reported as possibly sent.
 
 `request.max_usdc` still limits each question, and a question can't exceed the
@@ -116,9 +117,9 @@ pnpm buyer:chat
 
 `gyblos buyer chat` also accepts `--seller <nodeId>` (pin this run to one
 configured seller; an unknown NodeId is refused before anything is sent),
-`--no-auto-channel` (same as `automatic = false`) and `--json` (errors as one
-JSON line per turn). `start` and `free` accept `--seller` and
-`--no-auto-channel` too.
+`--no-auto-channel` (same as `automatic = false`) and `--json` (one result
+document per turn). `start` and `free` accept `--seller` and `--no-auto-channel`
+too.
 
 The header shows the session limits, similar to the following:
 

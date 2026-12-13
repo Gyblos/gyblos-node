@@ -16,11 +16,7 @@ import {
   CRASH_MESSAGES,
   type CrashCall,
 } from './channel-crash-constants';
-import {
-  parseCrashReply,
-  type CrashInput,
-  type CrashReply,
-} from './channel-crash-protocol';
+import { parseCrashReply, type CrashReply } from './channel-crash-protocol';
 import { crashObject } from './channel-crash-rpc';
 import { within } from './test-deadline';
 
@@ -70,7 +66,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-export function crashChild<Input extends Pick<CrashInput, 'root'>>(
+export function crashChild<Input extends { root: string }>(
   input: Input,
   handler: (
     method: CrashCall,

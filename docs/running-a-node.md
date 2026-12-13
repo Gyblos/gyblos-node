@@ -179,7 +179,7 @@ setup on every run for this reason.
 | `owner.json`, `authorizer.json`, `facilitator.json` | seller | Owner, authorizer and fee payer keys.                                                                                  |
 | `config.toml`                                       | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-config-toml-and-discovery)).                    |
 | `api-token`                                         | buyer  | Bearer token of the automatic buyer endpoint ([paid endpoint](#paid-v2-buyer-endpoint)).                               |
-| `payments/`                                         | both   | Buyer channel journal, or the seller's payment ledger.                                                                 |
+| `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
 | `receipts/`                                         | both   | Signed free-inference receipts ([Receipts](#private-free-inference-receipts)).                                         |
@@ -1011,11 +1011,11 @@ with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
 `auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
 its own. `sellers` lists the configured and discovered sellers (`--model`,
 `--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
-`--no-auto-channel` (`chat` also `--json`). The packaged release runs the same
-commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
-`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
-that script already passes `start`. Client setup, formats, tools, coding agents
-and errors are in
+`--no-auto-channel` (`chat` also `--json`, one result document per turn). The
+packaged release runs the same commands as `gyblos buyer <command>`, with its
+home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
+does not, because that script already passes `start`. Client setup, formats,
+tools, coding agents and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;

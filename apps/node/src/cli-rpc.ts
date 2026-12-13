@@ -7,13 +7,13 @@ import { setRoleRpcUrl } from '@gyblos/node/role-rpc';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { failureEntry, RPC_ERRORS } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
 import { jsonSuccess } from './cli-json';
 import { failureDocument, successDocument, writeResult } from './cli-result';
 import {
-  CLI_FAILURE_CODES,
   CLI_JSON_FLAG,
   EXIT,
   RPC_COMMANDS,

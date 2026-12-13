@@ -270,4 +270,7 @@ contextBridge.exposeInMainWorld('desktopInstall', {
     ),
   run: async (action: unknown) =>
     (await ipcRenderer.invoke(INSTALL_LOCATION.RUN_CHANNEL, action)) === true,
+  dismiss: async () => {
+    await ipcRenderer.invoke(INSTALL_LOCATION.DISMISS_CHANNEL);
+  },
 });

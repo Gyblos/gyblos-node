@@ -44,7 +44,11 @@ void test('gyblos buyer channels on a home with no channels prints an empty list
     environment: { GYBLOS_HOME: home },
     now: () => 0,
   });
-  assert.deepEqual(JSON.parse(json.out.join('')), { channels: [] });
+  assert.deepEqual(JSON.parse(json.out.join('')), {
+    ok: true,
+    version: 1,
+    data: { channels: [] },
+  });
 });
 
 void test('gyblos buyer channels refuses unknown arguments with its usage', async () => {
@@ -87,9 +91,9 @@ void test('gyblos buyer channels lists an open channel while the pool and channe
     environment,
     now: f.a.now,
   });
-  assert.equal(code, undefined);
+  assert.equal(code, 0);
   assert.deepEqual(held.err, []);
-  const { channels } = JSON.parse(held.out.join(''));
+  const { channels } = JSON.parse(held.out.join('')).data;
   assert.equal(channels.length, 1);
   assert.equal(channels[0].sellerNodeId, sellerNodeId);
   assert.equal(channels[0].seller, f.a.terms.owner);

@@ -15,22 +15,22 @@ import {
   CHAT_COMMANDS,
   CHAT_INPUT_BYTES,
   CHAT_TURN_STATUSES,
+  FREE_BUYER_CODES,
   isFreeAtomic,
 } from '@gyblos/buyer/constants';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
-import { SESSION_VERDICTS } from '@gyblos/node/constants';
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
-import {
-  shortfallJson,
-  uncertainMessage,
-  walletExitCode,
-  walletShortfallText,
-} from './buyer-chat-shortfall';
+import { CHAT_USAGE } from './buyer-chat-json';
+import { reportTurn } from './buyer-chat-report';
+import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { startupMessage } from './buyer-free-main';
+import { CLI_FAILURE_CODES } from './cli-constants';
+import { CHAT_ERRORS } from './cli-failure';
+import { jsonFailure, jsonRequested } from './cli-json';
+import { EXIT } from './constants';
 
 export interface ChatSessionOptions {
   session?: ReturnType<typeof ownedChat>['session'];
@@ -232,7 +232,7 @@ export async function chatSession(
       ];
     reportTurn(result, options.write, options.json);
     if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
-      options.write(uncertainMessage(result.neverSent));
+      if (!options.json) options.write(uncertainMessage(result.neverSent));
       return {
         requestDigest: paid ? result.requestDigest : undefined,
         exitCode: walletExitCode(result.code),
@@ -258,36 +258,6 @@ async function settleChat(
     );
   }
 }
-function reportTurn(
-  result: ChatTurnResult,
-  write: (text: string) => void,
-  json?: boolean,
-) {
-  write('\n');
-  if (json && result.code) {
-    write(shortfallJson(result.code, result.neverSent, result.wallet));
-    return;
-  }
-  if (result.code) write(`Error: ${result.code}\n`);
-  if (result.wallet) write(walletShortfallText(result.wallet));
-  if (result.usage)
-    write(
-      `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,
-    );
-  const continuation = result.payment?.session?.continuation;
-  if (continuation)
-    write(
-      `Continued with a new ${atomicToUsdc(BigInt(continuation.depositAtomic))} USDC channel with ${continuation.sellerNodeId}.\n`,
-    );
-  if (result.payment) {
-    const { verdict, charged } = result.payment;
-    write(
-      verdict === SESSION_VERDICTS.APPROVED && result.payment.session
-        ? `Approved this question: ${result.payment.session.approvedAtomic}; cumulative: ${result.payment.session.cumulativeAtomic} of ${result.payment.session.depositAtomic} atomic units; settlement pending.\n`
-        : `Payment: ${verdict}; reported charge: ${charged ?? 'unknown'} atomic units (not confirmed)\n`,
-    );
-  }
-}
 function parseChatArgs(argv: readonly string[] | undefined) {
   try {
     return parseArgs({
@@ -300,12 +270,24 @@ function parseChatArgs(argv: readonly string[] | undefined) {
       allowPositionals: false,
     });
   } catch {
-    console.error(
-      'Usage: gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]\n',
-    );
-    process.exitCode = 1;
     return undefined;
   }
+}
+
+function usageFailure(
+  output: { stdout: (text: string) => void },
+  json: boolean,
+) {
+  if (!json) console.error(CHAT_USAGE);
+  else
+    jsonFailure(
+      output,
+      CLI_FAILURE_CODES.USAGE,
+      'the command line was not understood',
+      EXIT.failure,
+      { code: CHAT_ERRORS.USAGE, usage: CHAT_USAGE },
+    );
+  process.exitCode = EXIT.failure;
 }
 
 export async function main(
@@ -321,8 +303,15 @@ export async function main(
   },
   argv?: readonly string[],
 ) {
+  const json = jsonRequested(argv ?? []);
+  const output = {
+    stdout: (text: string) => (options?.output ?? stdout).write(text),
+  };
   const parsed = parseChatArgs(argv);
-  if (!parsed) return;
+  if (!parsed) {
+    usageFailure(output, json);
+    return;
+  }
   const buyerOptions: Parameters<typeof startBuyer>[0] = {
     ...options?.buyerOptions,
     ...(parsed.values.seller !== undefined
@@ -359,8 +348,16 @@ export async function main(
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {
-    console.error(startupMessage(error));
-    process.exitCode = 1;
+    if (json)
+      jsonFailure(
+        output,
+        CLI_FAILURE_CODES.CONFIG_INVALID,
+        startupMessage(error),
+        EXIT.failure,
+        { code: FREE_BUYER_CODES.CONFIG },
+      );
+    else console.error(startupMessage(error));
+    process.exitCode = EXIT.failure;
   } finally {
     process.off('SIGINT', cancel);
   }
