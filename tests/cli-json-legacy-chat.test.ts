@@ -20,7 +20,7 @@ import { detailOf, documentOf } from './support/cli-json-document';
 
 const noRequest: typeof fetch = async () => assert.fail('no request expected');
 
-const firstDocument = (output: string) =>
+const firstDocument = (output: readonly string[]) =>
   output
     .join('')
     .split('\n')
