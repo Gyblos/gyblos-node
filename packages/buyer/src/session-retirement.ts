@@ -42,11 +42,8 @@ export interface RetirementState {
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
 }
-function overbilledOf(state: RetirementState) {
-  return (state.overbilled ??= new Set());
-}
 function stoppedSellers(state: RetirementState) {
-  return [...undeliveredOf(state), ...overbilledOf(state)];
+  return [...undeliveredOf(state), ...(state.overbilled ?? [])];
 }
 function refuseExcluded(state: RetirementState, nodeId: string) {
   if (stoppedSellers(state).includes(nodeId))
@@ -59,7 +56,7 @@ function markUndelivered(state: RetirementState, nodeId: string) {
   undelivered.add(nodeId);
 }
 function markOverbilled(state: RetirementState, nodeId: string) {
-  const overbilled = overbilledOf(state);
+  const overbilled = (state.overbilled ??= new Set());
   if (overbilled.has(nodeId)) return;
   bounded(overbilled);
   overbilled.add(nodeId);
@@ -328,10 +325,8 @@ export function refusals(
 ) {
   const omitted = async () =>
     new Set([...(await excluded()), ...stoppedSellers(state)]);
-  const long = longRefusals();
-  const softPin = pinnedFallback(config);
   return {
-    ...long,
+    ...longRefusals(),
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
       const tried = new Set<string>();
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
@@ -343,7 +338,7 @@ export function refusals(
         open = false,
       ) =>
         policy &&
-        alternative(ports.select, usable, config, softPin, {
+        alternative(ports.select, usable, config, pinnedFallback(config), {
           policy,
           avoid: new Set([...tried, ...(await omitted())]),
           winner,
@@ -364,7 +359,7 @@ export function refusals(
             (await deprioritized(
               state,
               ports.select,
-              softPin,
+              pinnedFallback(config),
               await omitted(),
               skipped,
               signal,
@@ -376,6 +371,7 @@ export function refusals(
           return winner;
         },
         async paid(winner, signal, sending, progress) {
+          refuseExcluded(state, winner.nodeId);
           try {
             return await ports.paid(winner, signal, sending, progress);
           } catch (error) {
@@ -390,7 +386,10 @@ export function refusals(
             next = await another(winner, signal, open);
             if (!next && open) throw error;
           }
-          if (!next) return ports.paid(winner, signal, sending, progress);
+          if (!next) {
+            refuseExcluded(state, winner.nodeId);
+            return ports.paid(winner, signal, sending, progress);
+          }
           refused = true;
           return undefined;
         },
