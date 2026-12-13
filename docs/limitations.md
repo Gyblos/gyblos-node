@@ -156,10 +156,17 @@ For seller fees and channel closure, see
   per-seller verification ships (#1238); exact tokenizers per model are tracked
   in #1235. Digit-heavy or code-heavy honest answers, and provider templates
   that count more input than the allowance, can exceed the estimate and be
-  treated as overbilled, which stops that seller. An answer of 128 bytes or less
-  cannot be flagged, so a seller that overbills only short answers is not
-  stopped. Each tool call adds its own allowance to the output bound, so many
-  tool calls raise it further.
+  treated as overbilled, which stops that seller. The input count covers the
+  whole conversation, including earlier turns that another seller wrote, so a
+  digit-heavy earlier turn can stop an honest seller for a later request. Hidden
+  tokens an engine bills beyond its delivered text (reasoning, for example)
+  count the same way, and a tool catalogue counts at bytes divided by four with
+  no allowance per tool. An answer of 128 bytes or less cannot be flagged, so a
+  seller that overbills only short answers is not stopped. Each tool call adds
+  its own allowance to the output bound, so many tool calls raise it further.
+  The stop follows the seller's node id, so one operator with many identities
+  can keep receiving overbilled responses; each is still bounded by the
+  request's maximum and the channel deposit.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
 - The seller's 1.5 GiB memory reserve is an admission policy, not a guarantee.

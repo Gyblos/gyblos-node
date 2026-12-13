@@ -349,3 +349,20 @@ void test('a retry is not sent to a seller marked overbilled while the first att
   );
   assert.deepEqual(paid, ['A']);
 });
+
+void test('at capacity the oldest overbilled seller is released and selectable again, the newest stays excluded', async () => {
+  const state: retiring.RetirementState = {};
+  const { onOverbilled } = retiring.overbilledPort(state);
+  const sellers = Array.from(
+    { length: BATCH_SESSION_DEFAULTS.maxSessions },
+    (_, index) => `S${index}`,
+  );
+  for (const nodeId of sellers) onOverbilled(nodeId);
+  onOverbilled('NEW');
+  const { ports, paid } = await market(['NEW', 'S0', 'X'], { refused: [] });
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(ports);
+  assert.equal((await run(routed))?.result, 'S0');
+  assert.deepEqual(paid, ['S0']);
+});
