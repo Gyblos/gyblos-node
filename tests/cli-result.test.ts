@@ -7,6 +7,7 @@ import {
   failureDocument,
   successDocument,
   writeResult,
+  writeResultLine,
 } from '@gyblos/node-app/cli-result';
 import { EXIT } from '@gyblos/node-app/constants';
 
@@ -297,4 +298,47 @@ void test('two endpoints that redact to the same origin both survive', () => {
   const data = JSON.parse(written[0] ?? '').data;
   assert.deepEqual(Object.values(data).sort(), [1, 2]);
   assert.equal(Object.keys(data).length, 2);
+});
+
+void test('the line renderer hardens one document onto one line', () => {
+  const { context, written } = capture();
+  const exit = writeResultLine(
+    context,
+    successDocument({
+      endpoint: 'https://user:SECRETKEY@rpc.example/v2/KEY',
+      log: 'the file file:///home/u/.local/keys failed',
+    }),
+  );
+
+  assert.equal(exit, EXIT.ok);
+  assert.equal(written.length, 1);
+  const rendered = written[0] ?? '';
+  assert.equal(rendered.trimEnd().split('\n').length, 1);
+  assert.ok(!rendered.includes('SECRETKEY'), rendered);
+  assert.ok(!rendered.includes('.local'), rendered);
+  assert.deepEqual(JSON.parse(rendered), {
+    ok: true,
+    version: CLI_RESULT_VERSION,
+    data: {
+      endpoint: 'https://rpc.example <path hidden>',
+      log: 'the file <url hidden> failed',
+    },
+  });
+});
+
+void test('a failure line keeps its own code when only the detail cannot serialize', () => {
+  const loop: Record<string, unknown> = {};
+  loop.self = loop;
+  const { context, written } = capture();
+  const exit = writeResultLine(
+    context,
+    failureDocument(CLI_FAILURE_CODES.REMOTE_FAILED, 'the call failed', loop),
+    42,
+  );
+
+  assert.equal(exit, 42);
+  const document = JSON.parse(written[0] ?? '');
+  assert.equal(document.ok, false);
+  assert.equal(document.code, CLI_FAILURE_CODES.REMOTE_FAILED.code);
+  assert.equal(document.detail, undefined);
 });

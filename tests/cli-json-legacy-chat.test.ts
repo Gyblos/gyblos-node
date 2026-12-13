@@ -232,3 +232,30 @@ void test('logs --json writes a read failure document', async (t) => {
   assert.equal(documentOf(stdout).code, 'CLI_PRIVATE_FILE_UNREADABLE');
   assert.equal(detailOf(stdout).code, 'DIAGNOSTICS_UNAVAILABLE');
 });
+
+void test('buyer chat --json writes a failure document for an uncertain turn without a code', async () => {
+  const output: string[] = [];
+  const exit = await chatSession({
+    model: 'synthetic',
+    maxTokens: 8,
+    maxAtomic: '0',
+    request: noRequest,
+    read: async () => 'hello',
+    write: (text) => output.push(text),
+    json: true,
+    turn: async () => ({
+      status: 'uncertain' as const,
+      neverSent: true,
+      payment: { verdict: 'pending', charged: '10', refunded: null },
+    }),
+  });
+  assert.equal(exit?.exitCode, undefined);
+  const document = documentOf(firstDocument(output));
+  assert.equal(document.ok, false);
+  assert.equal(document.code, 'CLI_REMOTE_FAILED');
+  assert.deepEqual(document.detail, {
+    code: null,
+    gyblos_never_sent: true,
+    payment: { verdict: 'pending', charged: '10', refunded: null },
+  });
+});

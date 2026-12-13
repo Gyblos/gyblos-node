@@ -4,12 +4,29 @@ import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
 import { chatFailureEntry } from './buyer-chat-json';
-import { walletShortfallText } from './buyer-chat-shortfall';
+import { uncertainMessage, walletShortfallText } from './buyer-chat-shortfall';
 import {
   failureDocument,
   successDocument,
   writeResultLine,
 } from './cli-result';
+
+function turnMessage(result: ChatTurnResult) {
+  if (result.wallet) return walletShortfallText(result.wallet).trim();
+  if (result.code) return `Error: ${result.code}`;
+  return uncertainMessage(result.neverSent).trim();
+}
+
+function turnDetail(result: ChatTurnResult) {
+  return {
+    code: result.code ?? null,
+    ...(result.neverSent === undefined
+      ? {}
+      : { gyblos_never_sent: result.neverSent }),
+    ...(result.wallet ?? {}),
+    ...(result.payment === undefined ? {} : { payment: result.payment }),
+  };
+}
 
 export function reportTurn(
   result: ChatTurnResult,
@@ -18,34 +35,25 @@ export function reportTurn(
 ) {
   write('\n');
   const output = { stdout: write };
-  if (json && result.code) {
-    writeResultLine(
-      output,
-      failureDocument(
-        chatFailureEntry(result.code),
-        result.wallet
-          ? walletShortfallText(result.wallet).trim()
-          : `Error: ${result.code}`,
-        {
-          code: result.code,
-          ...(result.neverSent === undefined
-            ? {}
-            : { gyblos_never_sent: result.neverSent }),
-          ...(result.wallet ?? {}),
-        },
-      ),
-    );
-    return;
-  }
-  if (json && result.status === CHAT_TURN_STATUSES.COMPLETE) {
-    writeResultLine(
-      output,
-      successDocument({
-        text: result.text,
-        usage: result.usage ?? null,
-        payment: result.payment ?? null,
-      }),
-    );
+  if (json) {
+    if (result.status === CHAT_TURN_STATUSES.COMPLETE)
+      writeResultLine(
+        output,
+        successDocument({
+          text: result.text,
+          usage: result.usage ?? null,
+          payment: result.payment ?? null,
+        }),
+      );
+    else
+      writeResultLine(
+        output,
+        failureDocument(
+          chatFailureEntry(result.code),
+          turnMessage(result),
+          turnDetail(result),
+        ),
+      );
     return;
   }
   if (result.code) write(`Error: ${result.code}\n`);

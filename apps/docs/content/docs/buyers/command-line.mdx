@@ -93,7 +93,10 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
 `buyer chat --json` writes one document for each turn instead, with `data.text`, `data.usage` and
-`data.payment` when the turn completed; the conversation itself still prints as text.
+`data.payment` when the turn completed; the conversation itself still prints as text. A turn that did
+not complete is a failure document whose `detail` names its `code` (`null` when the seller gave none)
+and carries `gyblos_never_sent`, the wallet shortfall fields when there are any, and `payment` when the
+seller reported one.
 
 `--json` also makes the command non-interactive: `gyblos buyer init --json` saves the default answers
 without asking anything, and on mainnet `buyer withdraw --json` and `channels close --json` refuse instead

@@ -225,3 +225,19 @@ void test('seller promo list --json writes a failure document for a corrupt batc
   );
   assert.equal(detailOf(listed.out.join('')).code, 'PROMO_BATCHES_UNAVAILABLE');
 });
+
+void test('seller promo list --json after -- is still a human usage error', async (t) => {
+  const fixture = await sellerHome();
+  t.after(() => rm(fixture.root, { recursive: true, force: true }));
+  const listed = capture();
+  assert.equal(
+    await promoCommand([SELLER_PROMO_COMMANDS.LIST, '--', '--json'], {
+      env: fixture.environment,
+      stdout: listed.deps.out,
+      stderr: listed.deps.err,
+    }),
+    1,
+  );
+  assert.deepEqual(listed.out, []);
+  assert.match(listed.err.join(''), /Usage: gyblos seller promo/u);
+});

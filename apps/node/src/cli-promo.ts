@@ -13,7 +13,7 @@ import { PrivateFileError } from '@gyblos/runtime/private-file';
 
 import type { CliContext } from './cli-context';
 import { failureEntry, PROMO_BATCH_ERRORS } from './cli-failure';
-import { jsonFailure, jsonSuccess } from './cli-json';
+import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
 import {
   CLI_FAILURE_CODES,
   EXIT,
@@ -142,7 +142,7 @@ export async function promoCommand(
   args: readonly string[],
   context: CliContext,
 ): Promise<number> {
-  const json = args.slice(1).includes(SELLER_PROMO_LIMITS.JSON_FLAG);
+  const json = jsonRequested(args.slice(1));
   try {
     if (args[0] === SELLER_PROMO_COMMANDS.MINT)
       return await mint(args.slice(1), context);

@@ -12,17 +12,14 @@ import {
 } from '@gyblos/buyer/chat-cli-turn';
 import type { ownedChat } from '@gyblos/buyer/chat-owned';
 import {
-  BUYER_SELECTION_CODES,
   CHAT_COMMANDS,
   CHAT_INPUT_BYTES,
   CHAT_TURN_STATUSES,
   FREE_BUYER_CODES,
   isFreeAtomic,
-  PAID_BUYER_CODES,
 } from '@gyblos/buyer/constants';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
@@ -234,7 +231,7 @@ export async function chatSession(
       ];
     reportTurn(result, options.write, options.json);
     if (result.status === CHAT_TURN_STATUSES.UNCERTAIN) {
-      options.write(uncertainMessage(result.neverSent));
+      if (!options.json) options.write(uncertainMessage(result.neverSent));
       return {
         requestDigest: paid ? result.requestDigest : undefined,
         exitCode: walletExitCode(result.code),

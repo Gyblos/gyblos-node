@@ -29,10 +29,9 @@ const CHAT_REMOTE_CODES: ReadonlySet<string> = new Set([
 ]);
 
 export function chatFailureEntry(code: string | undefined): CliFailureEntry {
+  if (code === undefined) return CLI_FAILURE_CODES.REMOTE_FAILED;
   const entry = failureEntry(code);
-  return entry === CLI_FAILURE_CODES.UNEXPECTED &&
-    code !== undefined &&
-    CHAT_REMOTE_CODES.has(code)
+  return entry === CLI_FAILURE_CODES.UNEXPECTED && CHAT_REMOTE_CODES.has(code)
     ? CLI_FAILURE_CODES.REMOTE_FAILED
     : entry;
 }
