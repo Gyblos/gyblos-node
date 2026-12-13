@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,12 +20,30 @@ import {
   installModules,
   must,
   prepare,
+  stateCommit,
+  surfaceWorktree,
   worktreeFor,
   writeResult,
 } from './common';
 import { MAX_BUFFER_BYTES } from './constants';
 import { machineScore, type RunResult } from './score';
 import type { TaskDefinition } from './tasks';
+
+export interface GradeArgs {
+  worktree: string;
+  condition: 'A' | 'B' | 'C';
+  replicate: number;
+  model: string;
+  out: string;
+  force: boolean;
+}
+
+export interface SetupArgs {
+  condition: 'A' | 'B' | 'C';
+  replicate: number;
+  out: string;
+  setB: string;
+}
 
 export interface RunArgs {
   task?: string;
@@ -180,5 +199,87 @@ export function verifyTask(task: TaskDefinition): void {
     if (!ok) process.exitCode = 1;
   } finally {
     cleanup(worktree, home, false);
+  }
+}
+
+export function setupTask(task: TaskDefinition, args: SetupArgs): void {
+  const dir = join(
+    resolve(args.out),
+    `${task.id}-${args.condition}-${args.replicate}`,
+  );
+  const prepared = surfaceWorktree(task, args.condition, args.setB, dir);
+  console.log(
+    JSON.stringify({
+      task: task.id,
+      condition: args.condition,
+      replicate: args.replicate,
+      worktree: prepared.worktree,
+      prompt: task.prompt,
+      stateSha: prepared.stateSha,
+    }),
+  );
+}
+
+export function gradeTask(task: TaskDefinition, args: GradeArgs): void {
+  const worktree = resolve(args.worktree);
+  const out = resolve(args.out);
+  mkdirSync(out, { recursive: true });
+  const stem = `${task.id}-${args.condition}-${args.replicate}`;
+  const transcriptPath = join(out, `${stem}.log`);
+  const resultPath = join(out, `${stem}.json`);
+  if (existsSync(resultPath) && !args.force)
+    throw new Error(`${resultPath} exists; pass --force to overwrite`);
+  const stateSha = stateCommit(worktree);
+  const home = mkdtempSync(join(tmpdir(), 'context-audit-home-'));
+  const startedAt = new Date().toISOString();
+  const started = Date.now();
+  try {
+    const diff = diffOf(worktree, stateSha);
+    const hidden = hiddenTests(worktree, task, home);
+    const typecheck = check(worktree, 'typecheck', home, stateSha);
+    const lint = check(worktree, 'lint', home, stateSha);
+    const boundaries = check(worktree, 'boundaries', home, stateSha);
+    if (!existsSync(transcriptPath)) writeFileSync(transcriptPath, '');
+    const result: RunResult = {
+      task: task.id,
+      condition: args.condition,
+      replicate: args.replicate,
+      base: task.base,
+      stateSha,
+      agent: 'thread',
+      model: args.model,
+      startedAt,
+      endedAt: new Date().toISOString(),
+      durationMs: Date.now() - started,
+      hidden: {
+        total: hidden.tests.length,
+        passed: hidden.tests.filter((test) => test.ok).length,
+        tests: hidden.tests,
+      },
+      checks: { typecheck, lint, boundaries },
+      diff: {
+        files: diff.files,
+        insertions: diff.insertions,
+        deletions: diff.deletions,
+        bytes: diff.bytes,
+        paths: diff.paths,
+        changed: diff.changed,
+        ignored: diff.ignored,
+        forbidden: diff.forbidden,
+      },
+      transcript: transcriptPath,
+      diffFile: `${resultPath}.diff`,
+    };
+    writeFileSync(`${resultPath}.diff`, diff.patch);
+    writeResult(resultPath, result);
+    console.log(
+      JSON.stringify(
+        { resultPath, score: machineScore(result, task.allowedPaths) },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 }

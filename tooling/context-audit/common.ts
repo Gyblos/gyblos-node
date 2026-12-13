@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -173,12 +173,19 @@ export function check(
   worktree: string,
   script: string,
   home: string,
+  commentBase?: string,
 ): number | null {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GYBLOS_HOME: home,
+    GYBLOS_LAB_HOME: home,
+  };
+  if (commentBase !== undefined) env.COMMENT_BASE_SHA = commentBase;
   const result = spawnSync('pnpm', [script], {
     cwd: worktree,
     encoding: 'utf8',
     timeout: CHECK_TIMEOUT_MS,
-    env: { ...process.env, GYBLOS_HOME: home, GYBLOS_LAB_HOME: home },
+    env,
     maxBuffer: TEST_BUFFER_BYTES,
   });
   return result.status;
@@ -209,7 +216,14 @@ export function diffOf(worktree: string, stateSha: string) {
   const ignoredPaths = ignored
     .split('\n')
     .filter(Boolean)
-    .filter((path) => !path.split('/').includes('node_modules'));
+    .filter((path) => !path.split('/').includes('node_modules'))
+    .filter(
+      (path) =>
+        !path.endsWith('.tsbuildinfo') &&
+        !['dist', 'coverage', '.next'].some((dir) =>
+          path.split('/').includes(dir),
+        ),
+    );
   const paths = [...changed, ...ignoredPaths];
   const insertions = rows.reduce(
     (total, row) => total + (Number(row.split('\t')[0]) || 0),
@@ -230,6 +244,53 @@ export function diffOf(worktree: string, stateSha: string) {
     forbidden: forbiddenPaths(paths),
     patch,
   };
+}
+
+export function surfaceWorktree(
+  task: TaskDefinition,
+  condition: Condition,
+  setB: string,
+  dir: string,
+): PreparedRun {
+  const worktree = join(dir, 'worktree');
+  mkdirSync(worktree, { recursive: true });
+  const archive = execFileSync('git', ['-C', ROOT, 'archive', task.base], {
+    maxBuffer: MAX_BUFFER_BYTES,
+  });
+  execFileSync('tar', ['-x', '-C', worktree], { input: archive });
+  installCondition({
+    repo: ROOT,
+    worktree,
+    condition,
+    base: task.base,
+    setBRef: setB,
+  });
+  if (task.brokenPatch !== undefined)
+    must(
+      git(
+        worktree,
+        ['apply', '--whitespace=nowarn'],
+        readFileSync(task.brokenPatch, 'utf8'),
+      ),
+      'broken patch',
+    );
+  copyFixture(worktree, task);
+  must(git(worktree, ['init', '--quiet']), 'git init');
+  must(git(worktree, ['add', '-A']), 'git add');
+  must(git(worktree, [...COMMIT_ARGS, 'task state']), 'git commit');
+  const stateSha = must(
+    git(worktree, ['rev-parse', 'HEAD']),
+    'rev-parse',
+  ).trim();
+  installModules(worktree);
+  return { worktree, stateSha };
+}
+
+export function stateCommit(worktree: string): string {
+  return must(
+    git(worktree, ['rev-list', '--max-parents=0', 'HEAD']),
+    'root commit',
+  ).trim();
 }
 
 export function cleanup(worktree: string, home: string, keep: boolean): void {
