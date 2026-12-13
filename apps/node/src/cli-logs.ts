@@ -17,7 +17,14 @@ import {
 import { onShutdown } from '@gyblos/runtime/process';
 
 import type { CliContext } from './cli-context';
-import { EXIT, LOG_ROLES } from './constants';
+import { LOG_ERRORS } from './cli-failure';
+import { jsonRequested } from './cli-json';
+import {
+  failureDocument,
+  successDocument,
+  writeResultLine,
+} from './cli-result';
+import { CLI_FAILURE_CODES, EXIT, LOG_ROLES } from './constants';
 
 const USAGE =
   'Usage: gyblos logs [--role buyer|seller|lab] [--follow] [--json] [--level debug|info|warn|error] [--component <name>] [--operation <name>] [--correlation-id <id>] [--limit <1..1000>]\n';
@@ -86,7 +93,17 @@ export async function logsCommand(
   context: CliContext,
 ) {
   const parsed = argumentsFor(args);
+  const stream = { stdout: context.stdout };
   if (!parsed) {
+    if (jsonRequested(args))
+      return writeResultLine(
+        stream,
+        failureDocument(
+          CLI_FAILURE_CODES.USAGE,
+          'the command line was not understood',
+          { code: LOG_ERRORS.USAGE, usage: USAGE },
+        ),
+      );
     context.stderr(USAGE);
     return EXIT.failure;
   }
@@ -97,7 +114,9 @@ export async function logsCommand(
       : rolePathIn(context.env, parsed.role, ROLE_FILES.diagnostics),
   );
   const output = (record: DiagnosticRecord) =>
-    context.stdout(parsed.json ? JSON.stringify(record) + '\n' : human(record));
+    parsed.json
+      ? writeResultLine(stream, successDocument(record))
+      : context.stdout(human(record));
   const controller = new AbortController();
   const dispose =
     parsed.follow && !context.interrupt
@@ -116,6 +135,15 @@ export async function logsCommand(
         output(record);
     return EXIT.ok;
   } catch {
+    if (parsed.json)
+      return writeResultLine(
+        stream,
+        failureDocument(
+          CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE,
+          'the diagnostic log could not be read',
+          { code: DIAGNOSTIC_READ_ERROR },
+        ),
+      );
     context.stderr(DIAGNOSTIC_READ_ERROR + '\n');
     return EXIT.failure;
   } finally {
