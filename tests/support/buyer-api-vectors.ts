@@ -2,13 +2,13 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 
-export const BUYER_API_VECTOR_TOKEN = 'synthetic-owner-token-for-vector-replay';
-export const BUYER_API_VECTOR_SCOPE = {
+const BUYER_API_VECTOR_TOKEN = 'synthetic-owner-token-for-vector-replay';
+const BUYER_API_VECTOR_SCOPE = {
   network: 'synthetic-local-network',
   mint: '1'.repeat(32),
   payer: '2'.repeat(32),
 } as const;
-export const BUYER_API_VECTOR_POLICY = {
+const BUYER_API_VECTOR_POLICY = {
   ...BUYER_API_VECTOR_SCOPE,
   maxAtomic: '1000',
   depositAtomic: '1000000',
@@ -79,7 +79,7 @@ function fillRequest(value: unknown, live: Live): unknown {
   return value;
 }
 
-export function canonicalBody(value: unknown, field?: string): unknown {
+function canonicalBody(value: unknown, field?: string): unknown {
   if (Array.isArray(value))
     return value.map((item) => canonicalBody(item, field));
   if (value && typeof value === 'object')
@@ -172,7 +172,7 @@ export async function startBuyerApiVectorHost() {
       }),
     },
   );
-  return { host, keys };
+  return { host };
 }
 
 export async function fetchVectorExchange(
@@ -210,14 +210,6 @@ export async function fetchVectorExchange(
     },
     body,
   };
-}
-
-export async function sendVectorExchange(
-  url: string,
-  exchange: RecordedExchange,
-  live: Live,
-) {
-  return (await fetchVectorExchange(url, exchange, live)).frame;
 }
 
 export function vectorLiveState() {
