@@ -14,7 +14,7 @@ const connected = {
   lifetimeMs: 3600000,
 };
 
-void test('the paid seller dialog raises no refusal for a paid deepseek-v4.1-flash seller', () => {
+void test('the paid seller dialog raises no refusal for any paid seller', () => {
   assert.equal(paidSellerLimitNotice(connected, emptyX402()), undefined);
 });
 

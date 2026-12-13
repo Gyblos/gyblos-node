@@ -95,7 +95,7 @@ void test('the agent catalog refuses an index that lists no models', async (t) =
     );
 });
 
-void test('the agent catalog lists the owner view: a paid-only model only where Paid Auto may pay for it', async (t) => {
+void test('the agent catalog lists the owner view: a paid-only model only while Paid Auto is on', async (t) => {
   const paid = await pricedSeller(MODEL_IDS.QWEN3_0_6B, '5');
   t.mock.method(Date, 'now', () => DISCOVERY_NOW);
   t.mock.method(globalThis, 'fetch', async (url: string | URL) =>

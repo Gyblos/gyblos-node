@@ -1,8 +1,6 @@
 import { Check, HardDrives, Sparkle } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { MODEL_IDS } from '@gyblos/protocol/constants';
-
 import { networkModelGroups } from './announced-models';
 import { chatModelFamily } from './model-mark';
 import { priceRange } from './model-price';
@@ -132,7 +130,7 @@ function SellerOptions({
           detail={
             paid
               ? 'Choose a seller within your limits'
-              : name === MODEL_IDS.QWEN3_0_6B
+              : offers.some((item) => !item.free)
                 ? 'Free offers only · Enable paid offers in Billing'
                 : 'Free offers only'
           }
