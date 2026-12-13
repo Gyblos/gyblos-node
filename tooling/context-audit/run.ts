@@ -38,9 +38,8 @@ function runAgent(
   transcriptPath: string,
 ): void {
   const prompt = readFileSync(task.prompt, 'utf8');
-  const agent = spawnSync(args.agent, {
+  const agent = spawnSync('sh', ['-c', args.agent], {
     cwd: worktree,
-    shell: true,
     input: prompt,
     encoding: 'utf8',
     timeout: task.timeoutMs,

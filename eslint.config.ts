@@ -110,6 +110,7 @@ export default [
       'tests/**/*.ts',
       'packages/*/test/**/*.ts',
       '**/*.test.ts',
+      'tooling/context-audit/tasks/**/*.ts',
     ],
     rules: { 'no-magic-numbers': 'off' },
   },
