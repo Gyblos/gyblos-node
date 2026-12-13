@@ -256,8 +256,11 @@ check.
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
 recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
-other models, it checks the provider's declared usage against byte-based bounds.
-Finishing does not submit a deferred aggregate payment or prove a refund.
+other models, it checks the provider's declared usage against byte-based bounds
+and against twice its own estimate of the text; a count above that is paid
+within the request's limits and the buyer stops using that seller until it
+restarts. Finishing does not submit a deferred aggregate payment or prove a
+refund.
 
 The title bar's **Payment network** switch reads and changes the network through
 the `window.desktopNetwork` bridge (`network-model.ts`), held by one
