@@ -2,8 +2,6 @@
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 
-import type { UptoReconcileOptions } from './buyer-reconcile';
-
 export async function beforeAbort<T>(
   signal: AbortSignal,
   call: () => Promise<T>,
@@ -26,46 +24,4 @@ export async function beforeAbort<T>(
   } finally {
     signal.removeEventListener('abort', abort);
   }
-}
-
-export function observationRpc(
-  rpc: UptoReconcileOptions['rpc'],
-  signal: AbortSignal,
-): UptoReconcileOptions['rpc'] {
-  return {
-    getGenesisHash: () => ({
-      send: (config) =>
-        beforeAbort(signal, () =>
-          rpc.getGenesisHash().send({
-            abortSignal: config?.abortSignal
-              ? AbortSignal.any([signal, config.abortSignal])
-              : signal,
-          }),
-        ),
-    }),
-    getSignaturesForAddress: (account, config) => ({
-      send: () =>
-        beforeAbort(signal, () =>
-          rpc.getSignaturesForAddress(account, config).send(),
-        ),
-    }),
-    getEpochInfo: (config) => ({
-      send: () => beforeAbort(signal, () => rpc.getEpochInfo(config).send()),
-    }),
-    minimumLedgerSlot: () => ({
-      send: () => beforeAbort(signal, () => rpc.minimumLedgerSlot().send()),
-    }),
-    getFirstAvailableBlock: () => ({
-      send: () =>
-        beforeAbort(signal, () => rpc.getFirstAvailableBlock().send()),
-    }),
-    getAccountInfo: (account, config) => ({
-      send: () =>
-        beforeAbort(signal, () => rpc.getAccountInfo(account, config).send()),
-    }),
-    getTransaction: (signature, config) => ({
-      send: () =>
-        beforeAbort(signal, () => rpc.getTransaction(signature, config).send()),
-    }),
-  };
 }

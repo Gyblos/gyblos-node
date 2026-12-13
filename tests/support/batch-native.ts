@@ -5,10 +5,7 @@ import { join } from 'node:path';
 
 import { address, getTransactionDecoder } from '@solana/kit';
 import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
-import {
-  createUptoChannelReaders,
-  UPTO_CHANNEL_ACCOUNT,
-} from 'x402-upto-metered';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
@@ -24,6 +21,7 @@ import type {
   SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { batchChannelState } from './batch-channel-state';
 import { nativeVm } from './paid-native-vm';
 
 export async function batchNativeFinancial(
@@ -62,25 +60,21 @@ export async function batchNativeFinancial(
     seller: await vm.balance(vm.seller.address),
     treasury: await vm.balance(vm.fee.address),
   };
-  const readers = createUptoChannelReaders(
-    {
-      getAccountInfo: async (id) => {
-        const account = await vm.accountInfo(address(id), vm.network);
-        if (!account) return null;
-        if (!Array.isArray(account.data) || typeof account.data[0] !== 'string')
-          throw new Error('Synthetic account shape');
-        const data: [string, 'base64'] = [account.data[0], 'base64'];
-        return { owner: account.owner, data };
-      },
-      signaturesSucceeded: async (signatures) =>
-        signatures.map(vm.signatureSucceeded),
+  const channelState = batchChannelState(
+    async (id) => {
+      const account = await vm.accountInfo(address(id), vm.network);
+      if (!account) return null;
+      if (!Array.isArray(account.data) || typeof account.data[0] !== 'string')
+        throw new Error('Synthetic account shape');
+      const data: [string, 'base64'] = [account.data[0], 'base64'];
+      return { owner: account.owner, data };
     },
     { network: vm.network, rentPayer: vm.feePayer.address },
   );
   const observe = async (
     channelId: string,
   ): Promise<SessionSettlement | undefined> => {
-    const channel = await readers.channelState(channelId);
+    const channel = await channelState(channelId);
     if (channel?.status !== UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED)
       return undefined;
     const transaction = vm.history
@@ -128,10 +122,10 @@ export async function batchNativeFinancial(
     facilitator: batchFacilitatorFor(vm.signer, terms),
     observe,
     closing: async (id) =>
-      (await readers.channelState(id))?.status ===
+      (await channelState(id))?.status ===
       UPTO_CHANNEL_ACCOUNT.statuses.CLOSING,
     observeOpening: async (opening) => {
-      const channel = await readers.channelState(opening.voucher!.channelId);
+      const channel = await channelState(opening.voucher!.channelId);
       if (
         channel?.status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN ||
         channel.depositAtomic !== terms.depositAtomic

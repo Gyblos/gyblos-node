@@ -38,6 +38,7 @@ import {
   type Instruction,
   type Transaction,
 } from '@solana/kit';
+import type { Network } from '@x402/core/types';
 import {
   SOLANA_DEVNET_CAIP2,
   SOLANA_MAINNET_CAIP2,
@@ -45,11 +46,7 @@ import {
   type FacilitatorSvmSigner,
 } from '@x402/svm';
 import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
-import {
-  UPTO_PROGRAM,
-  uptoTokenAccount,
-  type UptoTerms,
-} from 'x402-upto-metered';
+import { UPTO_PROGRAM, uptoTokenAccount } from 'x402-upto-metered';
 
 import manifest from '../fixtures/payment-channels-native.json';
 import { nativeHistory } from './paid-native-history';
@@ -88,7 +85,7 @@ function nativeCode(failure: FailedTransactionMetadata): number | undefined {
 
 export async function nativeVm(
   now: () => number,
-  requestedNetwork: UptoTerms['network'] = SOLANA_MAINNET_CAIP2,
+  requestedNetwork: Network = SOLANA_MAINNET_CAIP2,
   supplied: {
     payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
     mint?: Awaited<ReturnType<typeof generateKeyPairSigner>>;

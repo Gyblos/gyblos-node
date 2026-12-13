@@ -1,12 +1,13 @@
 // Passes a single observation deadline to each Solana SDK read; never sends a transaction.
 import { createSolanaRpc } from '@solana/kit';
+import type { UptoSignaturesRpc, UptoTransactionRpc } from 'x402-upto-metered';
 
-import type { UptoReconcileOptions } from './buyer-reconcile';
+import type { PaymentGenesisRpc } from './seller-network';
 
 export function observationSdk(
   rpc: ReturnType<typeof createSolanaRpc>,
   signal: AbortSignal,
-): UptoReconcileOptions['rpc'] {
+): UptoSignaturesRpc & UptoTransactionRpc & PaymentGenesisRpc {
   return {
     getGenesisHash: () => ({
       send: (config) =>

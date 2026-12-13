@@ -12,7 +12,6 @@ import {
 } from '@solana/kit';
 import {
   UPTO_FINAL_COMMITMENT,
-  type UptoHintRpc,
   type UptoSignaturesRpc,
   type UptoTransactionRpc,
 } from 'x402-upto-metered';
@@ -204,10 +203,7 @@ export function crashRpc(call: CrashCallPort) {
     getFirstAvailableBlock: () => ({
       send: async () => integer(await call(CRASH_CALLS.OLDEST, [])),
     }),
-  } satisfies UptoWithdrawRpc &
-    UptoSignaturesRpc &
-    UptoTransactionRpc &
-    UptoHintRpc;
+  } satisfies UptoWithdrawRpc & UptoSignaturesRpc & UptoTransactionRpc;
 }
 
 export function crashSigner(

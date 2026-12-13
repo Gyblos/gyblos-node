@@ -33,10 +33,10 @@ import { readBatchRecord } from './batch-session-state';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
-import type { UptoBuyerWithdrawStep } from './buyer-withdraw';
 import {
   WITHDRAW_PHASES,
   WITHDRAW_STEPS,
+  type UptoBuyerWithdrawStep,
   type WithdrawPhase,
 } from './constants';
 import { recoveryBoundary, recoveryFail, recoveryFailure } from './errors';
