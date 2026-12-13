@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+
+import { literalWordIssues, undeclaredCommandTableIssues } from './cli-literal-words';
+
+const FILE = 'apps/node/src/example.ts';
+const OWNER = 'apps/node/src/constants.ts';
+const OWNERS = [{ name: 'SELLER_COMMANDS', file: OWNER }];
+const WORDS = new Set(['seller', 'register']);
+const table = 'export const SELLER_COMMANDS = { ADD: "register" };';
+
+for (const [label, code] of Object.entries({
+  alias: "import { HIDDEN_COMMANDS as T } from './hidden';",
+  namespace: "import * as NS from './hidden'; run(NS.HIDDEN_COMMANDS.ADD);",
+  bracket: "import * as NS from './hidden'; run(NS['HIDDEN_COMMANDS'].ADD);",
+  impostor: "import { SELLER_COMMANDS } from './hidden';",
+  renamed: "import { OTHER as SELLER_COMMANDS } from './hidden';",
+  absolute: `import { HIDDEN_COMMANDS } from '${resolve(OWNER).replaceAll('\\', '/')}';`,
+  url: `import { HIDDEN_COMMANDS } from '${pathToFileURL(OWNER).href}';`,
+  barrel: "export { HIDDEN_COMMANDS as T } from './hidden';",
+  package: "import { HIDDEN_COMMANDS as T } from '@gyblos/buyer/constants';",
+  wrongPackage: "import { SELLER_COMMANDS } from '@gyblos/buyer/constants';",
+  chain: "import { T } from './barrel'; run(T.ADD);",
+})) {
+  void test(`reports an unowned command table at the consuming file via ${label}`, () => {
+    const sources = new Map([
+      [FILE, code],
+      [OWNER, table],
+      ['apps/node/src/barrel.ts', "export { HIDDEN_COMMANDS as T } from './hidden';"],
+      ['apps/node/src/hidden.ts', 'export const HIDDEN_COMMANDS = { ADD: "hidden" };'],
+    ]);
+    const issues = undeclaredCommandTableIssues(sources, OWNERS, []);
+    assert.ok(issues.some((issue) => issue.includes(FILE)), issues.join('\n'));
+  });
+}
+
+void test('accepts owner symbols through a renamed re-export and a namespace', () => {
+  const sources = new Map([
+    [FILE, "import * as NS from './barrel'; run(NS.T.ADD);"],
+    [OWNER, table],
+    ['apps/node/src/barrel.ts', "export { SELLER_COMMANDS as T } from './constants';"],
+  ]);
+  assert.deepEqual(undeclaredCommandTableIssues(sources, OWNERS, []), []);
+});
+
+for (const code of [
+  "const path = 'seller register';",
+  "const A = ['newword']; const K = [...A]; K.includes(args[0]);",
+  "const A = ['newword']; const K = Array.from(A); K.includes(args[0]);",
+  "const A = ['newword']; [...A].includes(args[0]);",
+  "const A = 'newword'; const B = A; if (args[0] === B) run();",
+]) {
+  void test(`detects command dispatch in ${code}`, () => {
+    assert.equal(literalWordIssues(new Map([[FILE, code]]), WORDS, [], []).length, 1);
+  });
+}
+
+void test('reports a rewritten reviewed line with the same holder and count', () => {
+  const site = { path: FILE, value: 'seller', holder: 'lookup', count: 1, lines: ["if ('seller' in result) show();"], reason: 'A property of the result for display.' };
+  assert.equal(literalWordIssues(new Map([[FILE, "if ('seller' in routes) run();"]]), WORDS, [], [site]).length, 1);
+});
