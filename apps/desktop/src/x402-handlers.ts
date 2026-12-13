@@ -1,4 +1,3 @@
-import { autoMayPayFor } from '@gyblos/core/auto-policy';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   BUYER_API,
@@ -146,9 +145,7 @@ async function selectedOffer(
         'This buyer cannot serve the selected model.',
       );
     if (policy.maxAtomic === '0') return undefined;
-    return autoMayPayFor(route.modelId, policy.paidAuto === true)
-      ? BUYER_API.AUTO
-      : OFFER_PRICING_KINDS.FREE;
+    return policy.paidAuto === true ? BUYER_API.AUTO : OFFER_PRICING_KINDS.FREE;
   }
   if (input.freeOnly === true) {
     if (input.offerId || !policy || input.policyId !== policy.policyId)

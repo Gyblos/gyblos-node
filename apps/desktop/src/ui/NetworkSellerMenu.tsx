@@ -130,7 +130,7 @@ function SellerOptions({
             </span>
           }
           detail={
-            paid && name === MODEL_IDS.QWEN3_0_6B
+            paid
               ? 'Choose a seller within your limits'
               : name === MODEL_IDS.QWEN3_0_6B
                 ? 'Free offers only · Enable paid offers in Billing'

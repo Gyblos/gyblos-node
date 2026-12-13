@@ -75,11 +75,7 @@ function useSellerConfirmation(props: TermsProps) {
         );
         return;
       }
-      const notice = paidSellerLimitNotice(
-        result.policy,
-        result.summary,
-        model.name,
-      );
+      const notice = paidSellerLimitNotice(result.policy, result.summary);
       if (
         result.policy.depositAtomic !==
           (policy?.depositAtomic ??
