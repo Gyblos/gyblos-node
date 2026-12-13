@@ -16,7 +16,7 @@
     "@remixicon/react": "4.9.0",
     "@tanstack/react-table": "^8.21.3",
     "ai": "^7.1.4",
-    "motion": "^12.43.0",
+    "motion": "^15.0.2",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-aria-components": "1.23.0",
