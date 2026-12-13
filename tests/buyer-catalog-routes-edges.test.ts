@@ -87,7 +87,7 @@ void test('the agent catalog refuses an index that lists no models', async (t) =
   );
   await assert.rejects(
     listCatalogRoutes(
-      { network: DEVNET, maxTokens: 64, maxAtomic: '0' },
+      { network: DEVNET, maxTokens: 64, maxAtomic: '60' },
       { baseUrl: DISCOVERY_BASE },
     ),
     { code: FREE_BUYER_CODES.UNAVAILABLE },
@@ -230,12 +230,20 @@ void test('routes without a caller scope show only the free catalog routes', asy
   );
 });
 
-void test('routes without a caller scope are marked free-only where they have a free offer', async () => {
+void test('routes without a caller scope are marked free-only, including a route that also has a paid offer', async () => {
   const routes = await routesFor(
-    [announced('a', { inputAtomicPerMtok: '5', outputAtomicPerMtok: '5' })],
+    [
+      announced('a'),
+      announced('a', {
+        free: false,
+        inputAtomicPerMtok: '5',
+        outputAtomicPerMtok: '5',
+      }),
+    ],
     64,
     true,
   );
+  assert.deepEqual(routes[0]?.offers, { free: true, paid: true });
   const settings = await routedSettings<{
     models?: readonly ModelRoute[];
     catalogRoutes?: CatalogRoutes;

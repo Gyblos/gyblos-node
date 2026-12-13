@@ -79,6 +79,23 @@ void test('a routed request quotes the routed model with its own answer limit', 
   assert.equal(routedRequest(request, undefined), request);
 });
 
+void test('a free-only route zeroes the seller spend limit and price ceilings, whatever the request asked for', () => {
+  const request = {
+    selection: LARGE,
+    maxTokens: 10,
+    maxAtomic: '60',
+    priceCeilings: { inputAtomicPerMtok: '5', outputAtomicPerMtok: '5' },
+    reasoning: 'off',
+  } as unknown as Parameters<typeof routedRequest>[0];
+  assert.deepEqual(routedRequest(request, { ...ROUTES[0], freeOnly: true }), {
+    ...request,
+    selection: SMALL,
+    maxTokens: 100,
+    maxAtomic: '0',
+    priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+  });
+});
+
 async function host(
   seen: (RoutedModel | undefined)[],
   asked: number[] = [],

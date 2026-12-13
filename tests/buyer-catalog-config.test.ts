@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
@@ -42,6 +43,24 @@ void test('a paying buyer may enable catalog_models: a paid max with discovery a
   );
   assert.equal(parsed.catalogModels, true);
   assert.equal(parsed.request.maxAtomic, config.request.maxAtomic);
+});
+
+void test('a paying catalog buyer without a payment session does not parse', async (t) => {
+  const paid = await selectionFixture(false);
+  t.after(paid.wire.close);
+  const { session: _session, ...withoutSession } = paid.config;
+  const config = {
+    ...withoutSession,
+    catalogModels: true,
+    discovery: { baseUrl: 'https://index.example' },
+  };
+  assert.throws(
+    () =>
+      parseBuyerSelectionConfig(
+        parseBuyerConfigToml(serializeBuyerConfigDocument(config)),
+      ),
+    { code: BUYER_SELECTION_CODES.SESSION_REQUIRED },
+  );
 });
 
 void test('every doc quotes max_usdc as a string', async () => {
