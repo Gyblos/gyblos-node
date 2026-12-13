@@ -9,9 +9,10 @@ import {
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { SELLERS_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
-import { CLI_FAILURE_CODES, EXIT, ID_PREFIX_CHARS } from './constants';
+import { EXIT, ID_PREFIX_CHARS } from './constants';
 
 const USAGE = 'Usage: gyblos buyer sellers [--model <id>] [--json]\n';
 

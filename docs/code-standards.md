@@ -82,7 +82,7 @@ const ceiling = priceRequest(request);
 Application-owned discrete values shared by runtime behavior and type contracts
 (error codes, evidence fallbacks, statuses, case identifiers) have one canonical
 definition: named constants or an `as const` catalog in the owning package's
-`constants.ts`.
+`constants.ts`, or in a `*-constants.ts` module that owns one concept.
 
 - Derive the type from those values with `typeof`, indexed access or `keyof`.
   Runtime producers, comparisons and assertions import the constants; type

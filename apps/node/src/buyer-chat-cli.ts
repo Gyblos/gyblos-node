@@ -27,9 +27,10 @@ import { CHAT_USAGE } from './buyer-chat-json';
 import { reportTurn } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { startupMessage } from './buyer-free-main';
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHAT_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested } from './cli-json';
-import { CLI_FAILURE_CODES, EXIT } from './constants';
+import { EXIT } from './constants';
 
 export interface ChatSessionOptions {
   session?: ReturnType<typeof ownedChat>['session'];

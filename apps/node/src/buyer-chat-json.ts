@@ -11,8 +11,8 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
 import { failureEntry } from './cli-failure';
-import { CLI_FAILURE_CODES, type CliFailureEntry } from './constants';
 
 export const CHAT_USAGE =
   'Usage: gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]\n';

@@ -1,5 +1,6 @@
+import type { CliFailureEntry } from './cli-constants';
 import { failureDocument, successDocument, writeResult } from './cli-result';
-import { CLI_JSON_FLAG, type CliFailureEntry } from './constants';
+import { CLI_JSON_FLAG } from './constants';
 
 const SEPARATOR = '--';
 

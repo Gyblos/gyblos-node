@@ -1,14 +1,14 @@
-import { URL_HIDDEN, urlOrigin } from './cli-format';
 import {
   CLI_FAILURE_CODES,
   CLI_RESULT_VERSION,
-  EXIT,
   type CliFailureCode,
   type CliFailureEntry,
-} from './constants';
+} from './cli-constants';
+import { URL_HIDDEN, urlOrigin } from './cli-format';
+import { EXIT } from './constants';
 
-export { CLI_FAILURE_CODES, CLI_RESULT_VERSION } from './constants';
-export type { CliFailureCode, CliFailureEntry } from './constants';
+export { CLI_FAILURE_CODES, CLI_RESULT_VERSION } from './cli-constants';
+export type { CliFailureCode, CliFailureEntry } from './cli-constants';
 
 export interface CliSuccess {
   readonly ok: true;

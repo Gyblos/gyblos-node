@@ -8,15 +8,14 @@ import {
   PRIVATE_FILE_CODES,
 } from '@gyblos/runtime/constants';
 
+import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
 import {
-  CLI_FAILURE_CODES,
   INIT_ERRORS,
   NAME_ERRORS,
   REGISTER_ERRORS,
   SELLER_ROLE_ERRORS,
   SERVICE_ERRORS,
   VERIFY_ERRORS,
-  type CliFailureEntry,
 } from './constants';
 
 export const RPC_ERRORS = {
