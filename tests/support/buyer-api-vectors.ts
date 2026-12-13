@@ -104,11 +104,13 @@ export function canonicalBody(value: unknown, field?: string): unknown {
 }
 
 function canonicalHeaders(headers: Headers) {
+  const recorded: [string, string][] = [];
+  headers.forEach((value, name) => {
+    const lower = name.toLowerCase();
+    if (!VOLATILE_HEADERS.has(lower)) recorded.push([lower, value]);
+  });
   return Object.fromEntries(
-    [...headers]
-      .filter(([name]) => !VOLATILE_HEADERS.has(name.toLowerCase()))
-      .map(([name, value]) => [name.toLowerCase(), value])
-      .sort(([left], [right]) => left.localeCompare(right)),
+    recorded.sort(([left], [right]) => left.localeCompare(right)),
   );
 }
 
