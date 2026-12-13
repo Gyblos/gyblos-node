@@ -175,7 +175,7 @@ void test('the seller CLI router runs promo against the environment it is given'
     stderr: (text) => err.push(text),
   });
   assert.equal(code, 0, err.join(''));
-  assert.equal(JSON.parse(out.join(''))[0].count, 1);
+  assert.deepEqual(JSON.parse(out.join('')).data[0].count, 1);
   out.length = 0;
   assert.equal(
     await promoCommand(['mint', '1', '5000', '1'], {
@@ -348,16 +348,20 @@ void test('gyblos seller promo mints and lists through the command line', async 
   const [batch] = await readPromoBatches(fixture.environment);
   const json = run(SELLER_PROMO_COMMANDS.LIST, '--json');
   assert.equal(json.status, 0, json.stderr);
-  assert.deepEqual(JSON.parse(json.stdout), [
-    {
-      id: batch!.id,
-      discountBps: PROMO_CODE.maxDiscountBps,
-      createdAt: batch!.createdAt,
-      expiresAt: batch!.expiresAt,
-      count: 2,
-      redeemed: 0,
-    },
-  ]);
+  assert.deepEqual(JSON.parse(json.stdout), {
+    ok: true,
+    version: 1,
+    data: [
+      {
+        id: batch!.id,
+        discountBps: PROMO_CODE.maxDiscountBps,
+        createdAt: batch!.createdAt,
+        expiresAt: batch!.expiresAt,
+        count: 2,
+        redeemed: 0,
+      },
+    ],
+  });
   const batchesFile = rolePathIn(
     fixture.environment,
     P2P_ROLES.SELLER,
@@ -394,5 +398,9 @@ void test('gyblos seller promo mints and lists through the command line', async 
   assert.deepEqual(printed, ['No promo codes minted.\n']);
   printed.length = 0;
   assert.equal(await call([SELLER_PROMO_COMMANDS.LIST, '--json']), 0);
-  assert.deepEqual(JSON.parse(printed.join('')), []);
+  assert.deepEqual(JSON.parse(printed.join('')), {
+    ok: true,
+    version: 1,
+    data: [],
+  });
 });

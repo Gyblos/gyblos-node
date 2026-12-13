@@ -12,7 +12,14 @@ import {
 import { PrivateFileError } from '@gyblos/runtime/private-file';
 
 import type { CliContext } from './cli-context';
-import { EXIT, SELLER_PROMO_COMMANDS, SELLER_PROMO_LIMITS } from './constants';
+import { failureEntry, PROMO_BATCH_ERRORS } from './cli-failure';
+import { jsonFailure, jsonSuccess } from './cli-json';
+import {
+  CLI_FAILURE_CODES,
+  EXIT,
+  SELLER_PROMO_COMMANDS,
+  SELLER_PROMO_LIMITS,
+} from './constants';
 
 const USAGE = `Usage: gyblos seller promo ${SELLER_PROMO_COMMANDS.MINT} <count> <discountBps> <days>
        gyblos seller promo ${SELLER_PROMO_COMMANDS.LIST} [--json]
@@ -93,8 +100,7 @@ async function list(args: readonly string[], context: CliContext) {
       count: batch.nonces.length,
       redeemed,
     }));
-    context.stdout(`${JSON.stringify(rows, null, 2)}\n`);
-    return EXIT.ok;
+    return jsonSuccess({ stdout: context.stdout }, rows);
   }
   if (summaries.length === 0) context.stdout('No promo codes minted.\n');
   for (const { batch, redeemed } of summaries)
@@ -104,10 +110,39 @@ async function list(args: readonly string[], context: CliContext) {
   return EXIT.ok;
 }
 
+function promoFailure(context: CliContext, error: unknown): number {
+  const output = { stdout: context.stdout };
+  if (error instanceof PromoBatchError)
+    return jsonFailure(
+      output,
+      CLI_FAILURE_CODES.USAGE,
+      error.message === ''
+        ? 'the command line was not understood'
+        : error.message,
+      EXIT.failure,
+      { code: PROMO_BATCH_ERRORS.USAGE, usage: USAGE },
+    );
+  if (error instanceof NodeError || error instanceof PrivateFileError)
+    return jsonFailure(
+      output,
+      failureEntry(error.code),
+      'the promo batches could not be read.',
+      EXIT.failure,
+      { code: error.code },
+    );
+  return jsonFailure(
+    output,
+    CLI_FAILURE_CODES.UNEXPECTED,
+    'Could not use the seller promo codes.',
+    EXIT.failure,
+  );
+}
+
 export async function promoCommand(
   args: readonly string[],
   context: CliContext,
 ): Promise<number> {
+  const json = args.slice(1).includes(SELLER_PROMO_LIMITS.JSON_FLAG);
   try {
     if (args[0] === SELLER_PROMO_COMMANDS.MINT)
       return await mint(args.slice(1), context);
@@ -115,6 +150,7 @@ export async function promoCommand(
       return await list(args.slice(1), context);
     throw new PromoBatchError();
   } catch (error) {
+    if (json) return promoFailure(context, error);
     if (error instanceof PromoBatchError)
       context.stderr(error.message === '' ? USAGE : `${error.message}\n`);
     else if (error instanceof NodeError) context.stderr(`${error.code}\n`);

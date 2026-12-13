@@ -11,7 +11,14 @@ import {
   closeMain,
   type CloseDeps,
 } from './buyer-channel-close-cli';
-import { BUYER_CHANNELS_COMMANDS, ID_PREFIX_CHARS } from './constants';
+import { CHANNEL_LIST_ERRORS } from './cli-failure';
+import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
+import {
+  BUYER_CHANNELS_COMMANDS,
+  CLI_FAILURE_CODES,
+  EXIT,
+  ID_PREFIX_CHARS,
+} from './constants';
 
 const USAGE = `Usage: gyblos buyer channels [--json]\n       gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]\n`;
 
@@ -42,6 +49,7 @@ export async function main(
     return closeMain(argv.slice(1), deps);
   const out = deps.out ?? ((text: string) => process.stdout.write(text));
   const err = deps.err ?? ((text: string) => process.stderr.write(text));
+  const output = { stdout: out };
   let json: boolean;
   try {
     json =
@@ -51,6 +59,14 @@ export async function main(
         allowPositionals: false,
       }).values.json === true;
   } catch {
+    if (jsonRequested(argv))
+      return jsonFailure(
+        output,
+        CLI_FAILURE_CODES.USAGE,
+        'the command line was not understood',
+        EXIT.failure,
+        { code: CHANNEL_LIST_ERRORS.USAGE, usage: USAGE },
+      );
     err(USAGE);
     return 1;
   }
@@ -61,11 +77,18 @@ export async function main(
       (deps.now ?? Date.now)(),
     );
   } catch {
+    if (json)
+      return jsonFailure(
+        output,
+        CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE,
+        CHANNELS_UNREADABLE.trim(),
+        EXIT.failure,
+        { code: CHANNEL_LIST_ERRORS.UNREADABLE },
+      );
     err(CHANNELS_UNREADABLE);
     return 1;
   }
-  out(
-    json ? JSON.stringify({ channels: rows }, null, 2) + '\n' : textRows(rows),
-  );
+  if (json) return jsonSuccess(output, { channels: rows });
+  out(textRows(rows));
   return undefined;
 }

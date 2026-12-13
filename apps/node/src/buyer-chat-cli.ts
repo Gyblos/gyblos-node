@@ -12,25 +12,65 @@ import {
 } from '@gyblos/buyer/chat-cli-turn';
 import type { ownedChat } from '@gyblos/buyer/chat-owned';
 import {
+  BUYER_SELECTION_CODES,
   CHAT_COMMANDS,
   CHAT_INPUT_BYTES,
   CHAT_TURN_STATUSES,
+  FREE_BUYER_CODES,
   isFreeAtomic,
+  PAID_BUYER_CODES,
 } from '@gyblos/buyer/constants';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import type { ChatMessage } from '@gyblos/protocol/chat';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  FREE_CHAT_ROLES,
+  FREE_EXECUTION_CODES,
+  PAYMENT_ERROR_CODES,
+} from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES as PAYMENT_SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
-  shortfallJson,
   uncertainMessage,
   walletExitCode,
   walletShortfallText,
 } from './buyer-chat-shortfall';
 import { startupMessage } from './buyer-free-main';
+import { CHAT_ERRORS, failureEntry } from './cli-failure';
+import { jsonFailure, jsonRequested } from './cli-json';
+import {
+  failureDocument,
+  successDocument,
+  writeResultLine,
+} from './cli-result';
+import { CLI_FAILURE_CODES, EXIT } from './constants';
+
+const USAGE =
+  'Usage: gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]\n';
+
+const CHAT_REMOTE_CODES: ReadonlySet<string> = new Set([
+  ...Object.values(FREE_BUYER_CODES),
+  ...Object.values(PAID_BUYER_CODES),
+  ...Object.values(FREE_EXECUTION_CODES),
+  ...Object.values(PAID_EXECUTION_CODES),
+  ...Object.values(PAYMENT_SESSION_CODES),
+  ...Object.values(SELLER_SELECTION_CODES),
+  ...Object.values(BUYER_SELECTION_CODES),
+  ...Object.values(PAYMENT_ERROR_CODES),
+]);
+
+function chatEntry(code: string | undefined) {
+  const entry = failureEntry(code);
+  return entry === CLI_FAILURE_CODES.UNEXPECTED &&
+    code !== undefined &&
+    CHAT_REMOTE_CODES.has(code)
+    ? CLI_FAILURE_CODES.REMOTE_FAILED
+    : entry;
+}
 
 export interface ChatSessionOptions {
   session?: ReturnType<typeof ownedChat>['session'];
@@ -264,8 +304,35 @@ function reportTurn(
   json?: boolean,
 ) {
   write('\n');
+  const output = { stdout: write };
   if (json && result.code) {
-    write(shortfallJson(result.code, result.neverSent, result.wallet));
+    writeResultLine(
+      output,
+      failureDocument(
+        chatEntry(result.code),
+        result.wallet
+          ? walletShortfallText(result.wallet).trim()
+          : `Error: ${result.code}`,
+        {
+          code: result.code,
+          ...(result.neverSent === undefined
+            ? {}
+            : { gyblos_never_sent: result.neverSent }),
+          ...(result.wallet ?? {}),
+        },
+      ),
+    );
+    return;
+  }
+  if (json && result.status === CHAT_TURN_STATUSES.COMPLETE) {
+    writeResultLine(
+      output,
+      successDocument({
+        text: result.text,
+        usage: result.usage ?? null,
+        payment: result.payment ?? null,
+      }),
+    );
     return;
   }
   if (result.code) write(`Error: ${result.code}\n`);
@@ -300,10 +367,6 @@ function parseChatArgs(argv: readonly string[] | undefined) {
       allowPositionals: false,
     });
   } catch {
-    console.error(
-      'Usage: gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]\n',
-    );
-    process.exitCode = 1;
     return undefined;
   }
 }
@@ -321,8 +384,24 @@ export async function main(
   },
   argv?: readonly string[],
 ) {
+  const json = jsonRequested(argv ?? []);
+  const output = {
+    stdout: (text: string) => (options?.output ?? stdout).write(text),
+  };
   const parsed = parseChatArgs(argv);
-  if (!parsed) return;
+  if (!parsed) {
+    if (json)
+      jsonFailure(
+        output,
+        CLI_FAILURE_CODES.USAGE,
+        'the command line was not understood',
+        EXIT.failure,
+        { code: CHAT_ERRORS.USAGE, usage: USAGE },
+      );
+    else console.error(USAGE);
+    process.exitCode = EXIT.failure;
+    return;
+  }
   const buyerOptions: Parameters<typeof startBuyer>[0] = {
     ...options?.buyerOptions,
     ...(parsed.values.seller !== undefined
@@ -359,8 +438,16 @@ export async function main(
     );
     if (exitCode !== undefined) process.exitCode = exitCode;
   } catch (error) {
-    console.error(startupMessage(error));
-    process.exitCode = 1;
+    if (json)
+      jsonFailure(
+        output,
+        CLI_FAILURE_CODES.CONFIG_INVALID,
+        startupMessage(error),
+        EXIT.failure,
+        { code: FREE_BUYER_CODES.CONFIG },
+      );
+    else console.error(startupMessage(error));
+    process.exitCode = EXIT.failure;
   } finally {
     process.off('SIGINT', cancel);
   }

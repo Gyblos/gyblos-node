@@ -23,20 +23,6 @@ export function walletShortfallText(wallet: WalletBalanceShortfall): string {
   return `Not enough USDC to open a channel: need ${usdcAmount(wallet.required_atomic)} USDC, you have ${usdcAmount(wallet.balance_atomic)} USDC (${networkLabel(wallet.network)}).\nDeposit USDC to: ${wallet.deposit_address}\n`;
 }
 
-export function shortfallJson(
-  code: string,
-  neverSent: boolean | undefined,
-  wallet: WalletBalanceShortfall | undefined,
-): string {
-  return (
-    JSON.stringify({
-      code,
-      ...(neverSent !== undefined ? { gyblos_never_sent: neverSent } : {}),
-      ...(wallet ?? {}),
-    }) + '\n'
-  );
-}
-
 export function uncertainMessage(neverSent: boolean | undefined): string {
   return neverSent
     ? 'The request was never sent; nothing was charged. No retry was made.\n'

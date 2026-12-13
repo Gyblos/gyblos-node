@@ -6,6 +6,11 @@ import { Readable, Writable } from 'node:stream';
 import test from 'node:test';
 
 import { homeLayout, ROLE_FILES, rolePathIn } from '@gyblos/config/home';
+import { main as channelsMain } from '@gyblos/node-app/buyer-channels-cli';
+import { main as chatMain, chatSession } from '@gyblos/node-app/buyer-chat-cli';
+import { main as sellersMain } from '@gyblos/node-app/buyer-sellers-cli';
+import { runCli } from '@gyblos/node-app/cli';
+import { SELLER_PROMO_COMMANDS } from '@gyblos/node-app/constants';
 import {
   DIAGNOSTIC_CAUSES,
   DIAGNOSTIC_FORMAT,
@@ -13,14 +18,6 @@ import {
   DIAGNOSTIC_OUTCOMES,
 } from '@gyblos/runtime/constants';
 import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
-import { main as channelsMain } from '@gyblos/node-app/buyer-channels-cli';
-import {
-  chatSession,
-  main as chatMain,
-} from '@gyblos/node-app/buyer-chat-cli';
-import { main as sellersMain } from '@gyblos/node-app/buyer-sellers-cli';
-import { runCli } from '@gyblos/node-app/cli';
-import { SELLER_PROMO_COMMANDS } from '@gyblos/node-app/constants';
 
 import { promoCommand } from '../apps/node/src/cli-promo';
 import { writeBuyerConfig } from './support/buyer-config';
@@ -168,11 +165,7 @@ void test('characterization: seller promo list text rows are unchanged', async (
   );
   assert.equal(empty.out.join(''), 'No promo codes minted.\n');
   await writeFile(
-    rolePathIn(
-      fixture.environment,
-      'seller',
-      ROLE_FILES.sellerPromoBatches,
-    ),
+    rolePathIn(fixture.environment, 'seller', ROLE_FILES.sellerPromoBatches),
     `${JSON.stringify({
       version: 1,
       batches: [
@@ -381,7 +374,10 @@ void test('buyer chat --json writes one success document for a completed turn', 
     }),
   });
   const document = documentOf(
-    output.join('').split('\n').find((line) => line.startsWith('{')) ?? '',
+    output
+      .join('')
+      .split('\n')
+      .find((line) => line.startsWith('{')) ?? '',
   );
   assert.equal(document.ok, true);
   assert.deepEqual(document.data, {
@@ -417,7 +413,10 @@ void test('buyer chat --json writes a failure document with the shortfall in det
   });
   assert.equal(exit?.exitCode, 3);
   const document = documentOf(
-    output.join('').split('\n').find((line) => line.startsWith('{')) ?? '',
+    output
+      .join('')
+      .split('\n')
+      .find((line) => line.startsWith('{')) ?? '',
   );
   assert.equal(document.ok, false);
   assert.equal(document.code, 'CLI_REMOTE_FAILED');
