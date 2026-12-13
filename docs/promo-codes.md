@@ -52,11 +52,12 @@ seller home, including the default one.
 
 `gyblos seller promo list` shows every batch the home issued with its discount,
 creation time, expiry and how many of its codes a buyer already redeemed;
-`--json` prints the same rows for scripts. Tokens are not stored anywhere, so a
-batch that was not saved can only be replaced by minting a new one; the home
-keeps `promo-batches.json` (mode `600`, nonces and terms only, at most 100
-batches or 256 KiB), which is what `list` reads. When that file is full, `mint`
-stops with `PROMO_BATCHES_LIMIT_REACHED` and writes nothing.
+`--json` writes one result document whose `data` is the same rows. Tokens are
+not stored anywhere, so a batch that was not saved can only be replaced by
+minting a new one; the home keeps `promo-batches.json` (mode `600`, nonces and
+terms only, at most 100 batches or 256 KiB), which is what `list` reads. When
+that file is full, `mint` stops with `PROMO_BATCHES_LIMIT_REACHED` and writes
+nothing.
 
 Record next to the batch file, not inside it: the owner address, the count, the
 exchange rate, the expiry date and which code went to whom.

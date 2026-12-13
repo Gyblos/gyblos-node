@@ -1,0 +1,38 @@
+import {
+  BUYER_SELECTION_CODES,
+  FREE_BUYER_CODES,
+  PAID_BUYER_CODES,
+} from '@gyblos/buyer/constants';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import {
+  FREE_EXECUTION_CODES,
+  PAYMENT_ERROR_CODES,
+} from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import { failureEntry } from './cli-failure';
+import { CLI_FAILURE_CODES, type CliFailureEntry } from './constants';
+
+export const CHAT_USAGE =
+  'Usage: gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]\n';
+
+const CHAT_REMOTE_CODES: ReadonlySet<string> = new Set([
+  ...Object.values(FREE_BUYER_CODES),
+  ...Object.values(PAID_BUYER_CODES),
+  ...Object.values(FREE_EXECUTION_CODES),
+  ...Object.values(PAID_EXECUTION_CODES),
+  ...Object.values(SESSION_CODES),
+  ...Object.values(SELLER_SELECTION_CODES),
+  ...Object.values(BUYER_SELECTION_CODES),
+  ...Object.values(PAYMENT_ERROR_CODES),
+]);
+
+export function chatFailureEntry(code: string | undefined): CliFailureEntry {
+  const entry = failureEntry(code);
+  return entry === CLI_FAILURE_CODES.UNEXPECTED &&
+    code !== undefined &&
+    CHAT_REMOTE_CODES.has(code)
+    ? CLI_FAILURE_CODES.REMOTE_FAILED
+    : entry;
+}

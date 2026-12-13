@@ -56,7 +56,9 @@ Muestra los vendedores que tu comprador puede usar: los configurados durante la 
 configuración usa descubrimiento en la red, los que el índice de descubrimiento lista ahora para tu modelo. Las
 filas del índice muestran NodeId, propietario, estado, precios y si la oferta es gratuita o de pago; las filas
 configuradas muestran el NodeId, el propietario y si el vendedor está fijado. `--model <id>` filtra la lista a un
-modelo y `--json` imprime el mismo listado como JSON para scripts. Usa un NodeId de esta lista con `--seller`
+modelo y `--json` escribe el mismo listado como un [documento de resultado](#json-output), con
+`data.degraded` en `true` cuando tu configuración usa descubrimiento y el índice no se pudo leer.
+`data.sellers` entonces tiene solo los vendedores configurados y el código de salida sigue en 0. Usa un NodeId de esta lista con `--seller`
 más abajo. Un listado no es prueba de identidad: para fijar un vendedor, verifica su NodeId y su billetera
 propietaria desde una fuente independiente y de confianza.
 
@@ -68,8 +70,9 @@ gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--json]
 
 `gyblos buyer chat` ejecuta un chat interactivo en la terminal sobre su propio comprador local. `--seller <nodeId>`
 fija esta ejecución a un vendedor, y un NodeId desconocido se rechaza antes de enviar nada.
-`--no-auto-channel` evita que el comprador abra un canal de pago automáticamente. `--json` imprime cada error
-como una línea JSON. Los comandos `start` y `free` también aceptan `--seller` y `--no-auto-channel`.
+`--no-auto-channel` evita que el comprador abra un canal de pago automáticamente. `--json` agrega un
+[documento de resultado](#json-output) por cada turno. Los comandos `start` y `free` también aceptan
+`--seller` y `--no-auto-channel`.
 
 Cuando una respuesta de pago necesita un depósito que la billetera no puede cubrir, no se envía nada y no se
 cobra nada. El chat muestra el faltante y la dirección de depósito de tu billetera, y termina con el código 3:
@@ -79,25 +82,27 @@ Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (devnet).
 Deposit USDC to: <your buyer wallet address>
 ```
 
-Con `--json`, el mismo turno es una línea JSON con `code`, `gyblos_never_sent`, `required_atomic`,
+Con `--json`, el mismo turno es un documento de fallo cuyo `detail.code` es
+`INSUFFICIENT_WALLET_BALANCE` y cuyo `detail` lleva `gyblos_never_sent`, `required_atomic`,
 `balance_atomic`, `network`, `mint` y `deposit_address`. Un turno que nunca se envió nunca se reporta como
 posiblemente enviado.
 
 ## Salida legible por máquina [#json-output]
 
-`gyblos buyer init`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw` y
-`channels close` aceptan `--json`. En lugar de su texto habitual escriben exactamente un documento JSON en
-la salida estándar: `{"ok": true, "version": 1, "data": ...}` si salen bien, o
-`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` con un `detail` opcional si
-fallan. `code` es uno de los valores de `CLI_FAILURE_CODES`, y `detail.code` nombra el motivo propio del
-comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el mismo que sin
-`--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra ejecución.
+`gyblos buyer init`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`, `withdraw`,
+`channels close`, `channels` (el listado) y `sellers` aceptan `--json`. En lugar de su texto habitual
+escriben exactamente un documento JSON en la salida estándar: `{"ok": true, "version": 1, "data": ...}` si
+salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` con un
+`detail` opcional si fallan. `code` es uno de los valores de `CLI_FAILURE_CODES`, y `detail.code` nombra el
+motivo propio del comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el
+mismo que sin `--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra
+ejecución. `buyer chat --json` escribe un documento por turno, con `data.text`, `data.usage` y
+`data.payment` cuando el turno se completó; la conversación misma sigue imprimiéndose como texto.
 
 `--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
 defecto sin preguntar nada, y en mainnet `buyer withdraw --json` y `channels close --json` se niegan en
 lugar de preguntar, así que pasa `--yes` para firmar. Los valores de URL conservan solo su origen, así que
-una llave en la ruta de un proveedor nunca llega al documento. `buyer sellers --json`,
-`buyer channels --json` (el listado) y `buyer chat --json` son formatos aparte, descritos en sus secciones.
+una llave en la ruta de un proveedor nunca llega al documento.
 
 ## Usa Solana mainnet [#mainnet]
 
@@ -212,10 +217,10 @@ gyblos buyer channels [--json]
 Muestra cada canal de pago que tiene tu comprador, una fila por vendedor: NodeId, propietario, estado, USDC
 usados del depósito, cuándo termina el canal y cuánto vuelve a tu billetera. Funciona con el comprador en
 ejecución o detenido y nunca cambia un canal; la primera vez que ve un canal cerrado, anota esa hora junto al
-canal. `--json` imprime el mismo listado como JSON para scripts, con los importes en unidades atómicas
-(millonésimas de USDC) y las horas en milisegundos. También muestra `models`, los modelos que usaron tus
-peticiones de pago en el canal, del más reciente al más antiguo, y `closedAt`, cuándo se vio cerrado por primera
-vez (`null` hasta entonces).
+canal. `--json` escribe el mismo listado como un documento de resultado, con las filas en `data.channels`,
+los importes en unidades atómicas (millonésimas de USDC) y las horas en milisegundos. Cada fila también
+muestra `models`, los modelos que usaron tus peticiones de pago en el canal, del más reciente al más antiguo,
+y `closedAt`, cuándo se vio cerrado por primera vez (`null` hasta entonces).
 
 | Estado      | Significado                                                                                                                            |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |

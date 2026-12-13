@@ -52,23 +52,27 @@ vendedor Docker con Compose y un vendedor nativo mediante su servicio (consulta
 
 ### Salida legible por máquina [#json-output]
 
-Los comandos de vendedor y globales de arriba que listan `--json` (`tokenizer`, `config validate`,
-`doctor`, `seller status`, `seller register`, `seller rpc`, `seller verify github`, `seller name`,
-`seller init` y `seller service`) escriben exactamente un documento JSON en la salida estándar en lugar de
-su texto habitual: `{"ok": true, "version": 1, "data": ...}` si sale bien, o
+Todos los comandos de arriba que listan `--json` (`tokenizer`, `config validate`, `doctor`,
+`seller status`, `seller register`, `seller rpc`, `seller verify github`, `seller promo list`,
+`seller name`, `seller init` y `seller service`) escriben JSON en la salida estándar en lugar de su texto
+habitual: `{"ok": true, "version": 1, "data": ...}` si sale bien, o
 `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}`, con un `detail` opcional,
-si falla. `code` es uno de los valores de `CLI_FAILURE_CODES`, así que un script puede ramificar sin leer el
-mensaje. El código de salida es el mismo que sin `--json`. `seller status` y `doctor` informan un resultado
-negativo (`data.result`, `data.ready`) como datos de un comando completado y mantienen el código de salida
-1; su `ok` sigue en `true` porque el comando respondió. Con `--json` estos comandos nunca hacen una pregunta
-en la terminal: toman flags, valores por defecto o las variables de entorno documentadas, y un script
-siempre recibe un documento. Los valores de URL conservan solo su origen, como en la salida de texto, así
-que una llave en la ruta de un proveedor nunca llega al documento. `seller promo list --json` y
-`logs --json` son formatos aparte, descritos en sus secciones.
+si falla. `code` es uno de los valores de `CLI_FAILURE_CODES` y `detail.code` nombra el motivo propio del
+comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el mismo que sin
+`--json`. `seller status` y `doctor` informan un resultado negativo (`data.result`, `data.ready`) como
+datos de un comando completado y mantienen el código de salida 1; su `ok` sigue en `true` porque el comando
+respondió. Con `--json` estos comandos nunca hacen una pregunta en la terminal: toman flags, valores por
+defecto o las variables de entorno documentadas, y un script siempre recibe un documento. Los valores de
+URL conservan solo su origen, como en la salida de texto, así que una llave en la ruta de un proveedor
+nunca llega al documento.
+
+`seller promo list --json` escribe ese mismo documento, con las mismas filas que su listado de texto en
+`data`. `logs --json` mantiene su flujo: un documento de resultado por registro, uno por línea, y
+`--follow` sigue imprimiéndolos hasta que lo canceles; un error de uso o de lectura escribe un solo
+documento de fallo.
 
 Los comandos de comprador de [Usa el comprador sin la app](/es/buyers/command-line) siguen el mismo
-contrato cuando listan `--json`; `buyer sellers --json`, `buyer channels --json` y `buyer chat --json` son
-formatos aparte, descritos en esa página.
+contrato cuando listan `--json`, incluidos `buyer sellers`, `buyer channels` (el listado) y `buyer chat`.
 
 ### seller start [#start]
 
@@ -288,7 +292,7 @@ directorio local o `journalctl --user -u gyblos-seller`).
 | `--component NAME`, `--operation NAME`, `--correlation-id ID` | Filtros                                                               |
 | `--limit N`                                                   | De 1 a 1000 registros; por defecto 100                                |
 | `--follow`                                                    | Tras los últimos registros, sigue imprimiendo los nuevos hasta Ctrl+C |
-| `--json`                                                      | Imprime los mismos registros como líneas JSON                         |
+| `--json`                                                      | Imprime un documento de resultado por registro, uno por línea         |
 
 Si no hay log, el resultado es vacío, no un error. Los logs tienen tamaño acotado y se quedan en el equipo;
 que falte un registro no prueba que nada falló. Si los datos son ilegibles o inseguros, sale con
