@@ -83,6 +83,24 @@ function nativeCode(failure: FailedTransactionMetadata): number | undefined {
     : undefined;
 }
 
+export function wirePricing(wire: string | undefined) {
+  assert.ok(wire);
+  const message = getCompiledTransactionMessageDecoder().decode(
+    getTransactionDecoder().decode(Buffer.from(wire, 'base64')).messageBytes,
+  );
+  if (message.version === 1) return { version: message.version, prices: [] };
+  const prices = message.instructions.flatMap((instruction) => {
+    const data = instruction.data;
+    return message.staticAccounts[instruction.programAddressIndex] ===
+      'ComputeBudget111111111111111111111111111111' &&
+      data?.[0] === 3 &&
+      data.length === 9
+      ? [Buffer.from(data).readBigUInt64LE(1)]
+      : [];
+  });
+  return { version: message.version, prices };
+}
+
 export async function nativeVm(
   now: () => number,
   requestedNetwork: Network = SOLANA_MAINNET_CAIP2,
@@ -238,6 +256,13 @@ export async function nativeVm(
       const found = svm.getTransaction(asSignature(signature));
       assert.ok(found && !(found instanceof FailedTransactionMetadata));
     },
+    async getConfirmedTransaction(signature) {
+      if (confirmationLost)
+        throw new Error('Synthetic confirmation unavailable');
+      const found = history.transaction(asSignature(signature));
+      const status = history.status(asSignature(signature));
+      return found && status ? { ...found, slot: status.slot } : null;
+    },
   };
   const mintBytes = BigInt(getMintSize());
   if (!('keyPair' in mint))
@@ -357,6 +382,7 @@ export async function nativeVm(
       confirmationLost = lost;
     },
     sends: () => wires.length,
+    lastWire: () => wires.at(-1),
     failureCode: () => (lastFailure ? nativeCode(lastFailure) : undefined),
     signatureSucceeded: (signature: string) => {
       const found = svm.getTransaction(asSignature(signature));

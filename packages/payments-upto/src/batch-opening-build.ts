@@ -3,6 +3,7 @@ import { blockhash } from '@solana/kit';
 import { TOKEN_PROGRAM_ADDRESS } from '@x402/svm';
 import { buildDepositPayload } from '@x402/svm/batch-settlement/client';
 
+import { PAYMENT_TRANSACTION_PRICING } from '@gyblos/config/payment-fees';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
@@ -36,5 +37,8 @@ export async function buildBuyerOpening(
     withdrawDelay: terms.withdrawDelaySeconds,
     memo: String(requirements.extra?.memo),
     splits: paymentSplits(terms),
+    transactionVersion: PAYMENT_TRANSACTION_PRICING.transactionVersion,
+    computeUnitPriceMicroLamports:
+      PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports,
   });
 }

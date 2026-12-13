@@ -1,6 +1,6 @@
 // Owns the payments-upto catalogs: which port call a failure happened in, the fields of a seller's
 // own payment description, and the ledger file bounds and timing.
-import { TRANSACTION_SIZE_LIMIT } from '@solana/kit';
+import { LEGACY_TRANSACTION_SIZE_LIMIT } from '@solana/kit';
 import {
   SOLANA_DEVNET_CAIP2,
   SOLANA_MAINNET_CAIP2,
@@ -65,8 +65,8 @@ export type WithdrawPhase =
 // Bound the SDK opening far below the journal capacity; use the SDK's Solana packet limit.
 export const BATCH_OPENING_LIMITS = {
   bytes: 8 * 1024,
-  transactionBytes: TRANSACTION_SIZE_LIMIT,
-  transactionBase64Chars: Math.ceil(TRANSACTION_SIZE_LIMIT / 3) * 4,
+  transactionBytes: LEGACY_TRANSACTION_SIZE_LIMIT,
+  transactionBase64Chars: Math.ceil(LEGACY_TRANSACTION_SIZE_LIMIT / 3) * 4,
 } as const;
 
 // Private catalog format, independent of wire/session record versions.

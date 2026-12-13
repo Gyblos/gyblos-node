@@ -259,7 +259,7 @@ export async function batchChannelCheck(
     );
     const manager = serverScheme.createChannelManager(
       facilitatorClient,
-      requirements,
+      requirements.network,
       { rpcUrl },
     );
     report.redemption = await manager.redeem();

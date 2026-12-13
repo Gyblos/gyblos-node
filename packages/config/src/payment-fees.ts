@@ -5,3 +5,8 @@ export const PAYMENT_TRANSACTION_LIMITS = {
   maxPriorityFeeMicroLamports: 5_000,
   maxRequiredSignatures: 2,
 } as const;
+export const PAYMENT_TRANSACTION_PRICING = {
+  computeUnitPriceMicroLamports:
+    PAYMENT_TRANSACTION_LIMITS.maxPriorityFeeMicroLamports,
+  transactionVersion: 0,
+} as const;

@@ -3,7 +3,7 @@
 import {
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
-  TRANSACTION_SIZE_LIMIT,
+  LEGACY_TRANSACTION_SIZE_LIMIT,
   type KeyPairSigner,
   type ReadonlyUint8Array,
 } from '@solana/kit';
@@ -33,9 +33,10 @@ function feeMessage(
   { allowSimulation = false } = {},
 ) {
   try {
-    if (bytes.byteLength > TRANSACTION_SIZE_LIMIT) return refused();
+    if (bytes.byteLength > LEGACY_TRANSACTION_SIZE_LIMIT) return refused();
     const message = getCompiledTransactionMessageDecoder().decode(bytes);
     if (
+      message.version === 1 ||
       message.staticAccounts[0] !== feePayer ||
       message.header.numSignerAccounts < 1 ||
       message.header.numSignerAccounts >
@@ -104,10 +105,16 @@ export function limitedFeePayer(signer: KeyPairSigner): KeyPairSigner {
 }
 export function assertFeeWire(wire: unknown, feePayer: string): void {
   try {
-    if (typeof wire !== 'string' || wire.length > TRANSACTION_SIZE_LIMIT * 2)
+    if (
+      typeof wire !== 'string' ||
+      wire.length > LEGACY_TRANSACTION_SIZE_LIMIT * 2
+    )
       return refused();
     const raw = Buffer.from(wire, 'base64');
-    if (raw.length > TRANSACTION_SIZE_LIMIT || raw.toString('base64') !== wire)
+    if (
+      raw.length > LEGACY_TRANSACTION_SIZE_LIMIT ||
+      raw.toString('base64') !== wire
+    )
       return refused();
     feeMessage(getTransactionDecoder().decode(raw).messageBytes, feePayer);
   } catch {

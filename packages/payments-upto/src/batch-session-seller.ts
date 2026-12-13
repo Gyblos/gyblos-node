@@ -317,7 +317,7 @@ async function acceptSeller(
     facilitator.verify(
       {
         x402Version: 2,
-        accepted: requirements,
+        accepted: { ...requirements, amount: bill.chargedAtomic },
         payload: {
           type: 'voucher',
           channelConfig: state.opening!.channelConfig,

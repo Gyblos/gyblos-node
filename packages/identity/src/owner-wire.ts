@@ -30,8 +30,9 @@ import type { PreparedOwnerRegistration } from './owner-submission';
 import { composeMessage, registrationInstructions } from './registration';
 import { DEVNET_IDENTITY_REGISTRY, type IdentityRegistry } from './registry';
 
-type RegistrationMessage = ReturnType<
-  ReturnType<typeof getCompiledTransactionMessageDecoder>['decode']
+type RegistrationMessage = Extract<
+  ReturnType<ReturnType<typeof getCompiledTransactionMessageDecoder>['decode']>,
+  { version: 0 }
 >;
 async function restoreMessage(
   message: RegistrationMessage,

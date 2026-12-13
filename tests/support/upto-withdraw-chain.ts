@@ -133,6 +133,7 @@ export function decodeSent(wire: string): SentTransaction {
   const message = getCompiledTransactionMessageDecoder().decode(
     decoded.messageBytes,
   );
+  if (message.version === 1) throw new Error('unexpected version 1 message');
   const keys = message.staticAccounts.map(String);
   const payerSignature = decoded.signatures[message.staticAccounts[0]!];
   return {
@@ -225,6 +226,12 @@ export function withdrawChain(state: WithdrawChainState) {
             {
               accounts: null,
               loadedAccountsDataSize: null,
+              fee: null,
+              loadedAddresses: null,
+              postBalances: null,
+              postTokenBalances: null,
+              preBalances: null,
+              preTokenBalances: null,
               logs: null,
               replacementBlockhash: null,
               returnData: null,
