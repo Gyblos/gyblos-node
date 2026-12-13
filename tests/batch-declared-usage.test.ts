@@ -11,7 +11,10 @@ import {
 } from '@gyblos/core/receipts';
 import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { FREE_METERING } from '@gyblos/node/constants';
+import {
+  BUYER_OVERBILLED_DIAGNOSTICS,
+  FREE_METERING,
+} from '@gyblos/node/constants';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
 import { BATCH_CHANNEL, batchFail } from '@gyblos/protocol/batch-channel';
@@ -24,6 +27,11 @@ import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import {
   blockProduct,
@@ -333,4 +341,41 @@ void test('a declared count within maxRatio times the buyer estimate is approved
     String(chargeV2({ input: 7, output: 31 }, PRICES)),
   );
   assert.deepEqual(overbilled, []);
+});
+
+void test('the overbilled report is a warning for a delivered, paid answer, and holds no content', async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const f = await blockProduct({
+    offer: declaredSeller(100, `CANARY${'x'.repeat(86)}`),
+    declared: true,
+    diagnostics: (record) => {
+      records.push(record);
+    },
+  });
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
+  const { component, operation, phase, code } = BUYER_OVERBILLED_DIAGNOSTICS;
+  assert.deepEqual(
+    records
+      .filter((record) => record.code === code)
+      .map((record) => ({
+        component: record.component,
+        operation: record.operation,
+        phase: record.phase,
+        level: record.level,
+        outcome: record.outcome,
+      })),
+    [
+      {
+        component,
+        operation,
+        phase,
+        level: DIAGNOSTIC_LEVELS.WARN,
+        outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
+      },
+    ],
+  );
+  const serialized = JSON.stringify(records);
+  assert.ok(!serialized.includes('CANARY'));
+  assert.ok(!serialized.includes('34'.repeat(32)));
 });
