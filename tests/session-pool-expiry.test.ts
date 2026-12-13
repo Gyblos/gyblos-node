@@ -231,6 +231,37 @@ void test('a reconcile failure followed by a failed withdrawal reports both, rec
   assert.equal(JSON.stringify(records).includes('synthetic'), false);
 });
 
+async function until(condition: () => boolean) {
+  for (let turn = 0; turn < 1000 && !condition(); turn++)
+    await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(condition());
+}
+
+void test('an abort of the expiry check during a stalled reconcile ends it without a withdraw attempt', async (t) => {
+  const calls: string[] = [];
+  const records: DiagnosticRecord[] = [];
+  const { f, buyer, row } = await stalledReconcilePool(
+    t,
+    records,
+    async (id) => {
+      calls.push(id);
+    },
+  );
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  const sellerId = f.a.terms.sellerNodeId;
+  const observed = f.observations.get(sellerId) ?? 0;
+  const controller = new AbortController();
+  const expiring = buyer.returnExpired(controller.signal);
+  await until(() => (f.observations.get(sellerId) ?? 0) > observed);
+  controller.abort();
+  await expiring;
+  assert.deepEqual(calls, []);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [{ phase: 'reconcile', code: 'EXPIRED_CHANNEL_RECONCILE_FAILED' }],
+  );
+});
+
 async function adoptedPool(
   t: { after(run: () => Promise<void>): void },
   withdrawn: boolean[],
