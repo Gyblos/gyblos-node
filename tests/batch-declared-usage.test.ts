@@ -302,3 +302,35 @@ for (const metering of [
         : SESSION_BLOCKS.alpn,
     ]);
   });
+
+void test('a declared count above maxRatio times the buyer estimate is still approved, and the seller is reported as overbilled', async (t) => {
+  const overbilled: string[] = [];
+  const f = await blockProduct({
+    offer: declaredSeller(100, 'x'.repeat(92)),
+    declared: true,
+    onOverbilled: (nodeId) => overbilled.push(nodeId),
+  });
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
+  assert.equal(
+    f.f.buyer.snapshot().cumulativeAtomic,
+    String(chargeV2({ input: 7, output: 100 }, PRICES)),
+  );
+  assert.deepEqual(overbilled, ['34'.repeat(32)]);
+});
+
+void test('a declared count within maxRatio times the buyer estimate is approved without an overbilled report', async (t) => {
+  const overbilled: string[] = [];
+  const f = await blockProduct({
+    offer: declaredSeller(31, 'x'.repeat(92)),
+    declared: true,
+    onOverbilled: (nodeId) => overbilled.push(nodeId),
+  });
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
+  assert.equal(
+    f.f.buyer.snapshot().cumulativeAtomic,
+    String(chargeV2({ input: 7, output: 31 }, PRICES)),
+  );
+  assert.deepEqual(overbilled, []);
+});

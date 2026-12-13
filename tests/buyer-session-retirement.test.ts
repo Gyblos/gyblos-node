@@ -6,6 +6,7 @@ import { batchSessionPathsIn } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
@@ -286,4 +287,32 @@ void test('re-reporting an excluded seller at capacity never readmits another ex
     .route(ports);
   assert.equal((await run(routed))?.result, 'X');
   assert.deepEqual(paid, ['X']);
+});
+
+void test('a seller reported as overbilled is left out of later requests, which move to another seller', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports, paid } = await market(['A', 'B'], { refused: [] });
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(ports);
+  assert.equal((await run(routed))?.result, 'A');
+  retiring.overbilledPort(state).onOverbilled('A');
+  assert.equal((await run(routed))?.result, 'B');
+  assert.deepEqual(paid, ['A', 'B']);
+});
+
+void test('a hard pin on an overbilled seller is refused rather than moved to another seller', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports, paid } = await market(['A', 'B'], { refused: [] });
+  const routed = retiring
+    .refusals(state, SINGLE, async () => [], none)
+    .route(ports);
+  retiring.overbilledPort(state).onOverbilled('A');
+  await assert.rejects(
+    run(routed, 'A'),
+    (error) =>
+      error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.UNAVAILABLE,
+  );
+  assert.deepEqual(paid, []);
 });
