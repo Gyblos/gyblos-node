@@ -31,6 +31,7 @@ import {
   type SessionBill,
 } from '@gyblos/protocol/payment-session';
 import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/session-blocks';
+import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { runBuyerBlocks } from './batch-block-buyer';
@@ -52,7 +53,13 @@ import {
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
-import { declaredCharge, verifyDeclaredUsage } from './declared-usage';
+import { BUYER_OVERBILLED_DIAGNOSTICS } from './constants';
+import {
+  declaredCharge,
+  declaredEstimate,
+  declaredInflated,
+  verifyDeclaredUsage,
+} from './declared-usage';
 import { bounded } from './operation';
 
 export function batchBuyerSnapshot(
@@ -62,6 +69,21 @@ export function batchBuyerSnapshot(
   if (!('snapshot' in result) || result.snapshot.channelId !== channelId)
     return batchFail(SESSION_CODES.BINDING);
   return result.snapshot;
+}
+function reportOverbilled<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+) {
+  const { component, operation, phase, code } = BUYER_OVERBILLED_DIAGNOSTICS;
+  createDiagnostics({
+    component,
+    operation,
+    phases: [phase],
+    codes: [code],
+    sink: context.options.diagnostics,
+  })
+    .start()
+    .report({ phase, code });
+  context.options.onOverbilled?.(context.terms.sellerNodeId);
 }
 function verifiedCharge<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -79,11 +101,10 @@ function verifiedCharge<Remote extends BatchDestination>(
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
   const { inputTokens, outputTokens } = usage;
-  if (
-    outputTokens &&
-    quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
-  )
-    return declaredCharge(usage, quote.offer);
+  const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
+  if (declared && declaredInflated(usage, declaredEstimate(input, result)))
+    reportOverbilled(context);
+  if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens
     ? String(
         chargeV2(

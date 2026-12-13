@@ -468,6 +468,13 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
 } as const;
 
+export const BUYER_OVERBILLED_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'declared-usage',
+  phase: 'verify',
+  code: 'DECLARED_USAGE_OVERBILLED',
+} as const;
+
 export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'return-expired',

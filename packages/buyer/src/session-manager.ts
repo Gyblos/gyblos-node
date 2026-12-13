@@ -318,6 +318,7 @@ export function makeManager(
     unresolved: async () => false,
     ...retiring.channels(state, checkChannel),
     ...retiring.undeliveredPort(state),
+    ...retiring.overbilledPort(state),
     authorizeRequest: sessionAuthorization(state),
     credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),

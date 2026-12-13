@@ -37,12 +37,19 @@ export class RetiredSellerChannel extends Error {
 export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
+  overbilled?: Set<string>;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
 }
-function refuseUndelivered(state: RetirementState, nodeId: string) {
-  if (undeliveredOf(state).has(nodeId))
+function overbilledOf(state: RetirementState) {
+  return (state.overbilled ??= new Set());
+}
+function stoppedSellers(state: RetirementState) {
+  return [...undeliveredOf(state), ...overbilledOf(state)];
+}
+function refuseExcluded(state: RetirementState, nodeId: string) {
+  if (stoppedSellers(state).includes(nodeId))
     throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
 }
 function markUndelivered(state: RetirementState, nodeId: string) {
@@ -50,6 +57,15 @@ function markUndelivered(state: RetirementState, nodeId: string) {
   if (undelivered.has(nodeId)) return;
   bounded(undelivered);
   undelivered.add(nodeId);
+}
+function markOverbilled(state: RetirementState, nodeId: string) {
+  const overbilled = overbilledOf(state);
+  if (overbilled.has(nodeId)) return;
+  bounded(overbilled);
+  overbilled.add(nodeId);
+}
+export function overbilledPort(state: RetirementState) {
+  return { onOverbilled: (nodeId: string) => markOverbilled(state, nodeId) };
 }
 export function undeliveredPort(
   state: RetirementState,
@@ -311,7 +327,7 @@ export function refusals(
   excluded = () => journalExcluded(state),
 ) {
   const omitted = async () =>
-    new Set([...(await excluded()), ...undeliveredOf(state)]);
+    new Set([...(await excluded()), ...stoppedSellers(state)]);
   const long = longRefusals();
   const softPin = pinnedFallback(config);
   return {
@@ -355,7 +371,7 @@ export function refusals(
               route,
             ));
           next = undefined;
-          refuseUndelivered(state, winner.nodeId);
+          refuseExcluded(state, winner.nodeId);
           tried.add(winner.nodeId);
           return winner;
         },
