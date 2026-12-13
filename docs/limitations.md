@@ -143,15 +143,20 @@ For seller fees and channel closure, see
   bounds by bytes and checks against its own estimate of the text (one token per
   four UTF-8 bytes, plus an allowance per message and answer). A declared count
   above twice that estimate is still paid, up to the request's `maxTokens` and
-  `maxAtomic`; the buyer then stops using that seller until it restarts, so a
-  seller that does this costs at most one response per buyer run, bounded by the
-  per-response maximum and the channel deposit. A count up to twice the estimate
-  is accepted, so a declared seller can bill up to about twice an honest count
-  on every answer until exact per-seller verification ships (#1238); exact
+  `maxAtomic`. The stop is recorded when the count is seen, before the buyer
+  approves the bill, so a bill that then fails approval still stops that seller.
+  The buyer then stops choosing that seller for later requests until it
+  restarts. It remembers a bounded number of stopped sellers in memory,
+  releasing the oldest first. A request already running on that seller is paid
+  within the same bounds, so each one costs at most the per-response maximum,
+  and the channel deposit caps the total. A count up to twice the estimate is
+  accepted, so a declared seller can bill up to about twice an honest count on
+  every answer until exact per-seller verification ships (#1238); exact
   tokenizers per model are tracked in #1235. Digit-heavy or code-heavy honest
-  answers can exceed the estimate and be treated as overbilled. Each tool call
-  adds its own allowance to the output bound, so many tool calls raise it
-  further.
+  answers, and provider templates that count more input than the allowance, can
+  exceed the estimate and be treated as overbilled, which stops that seller
+  until restart. Each tool call adds its own allowance to the output bound, so
+  many tool calls raise it further.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
 - The seller's 1.5 GiB memory reserve is an admission policy, not a guarantee.
