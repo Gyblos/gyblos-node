@@ -6,7 +6,7 @@
   ".github/workflows/ai-review-state.yml": 1,
   ".github/workflows/ai-security-baseline.yml": 5,
   ".github/workflows/ai-security-review.yml": 7,
-  ".github/workflows/ci.yml": 61,
+  ".github/workflows/ci.yml": 53,
   ".github/workflows/desktop-packages.yml": 14,
   ".github/workflows/desktop-platforms.yml": 15,
   ".github/workflows/release-seller-image.yml": 23,
