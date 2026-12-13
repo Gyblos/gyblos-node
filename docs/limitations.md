@@ -151,13 +151,17 @@ For seller fees and channel closure, see
   the buyer then stops choosing that seller for later paid requests. The stop is
   recorded when the count is seen, before the buyer approves the bill, so a bill
   that then fails approval still stops that seller. Its free offers stay
-  available. The buyer remembers up to sixteen stopped sellers in memory,
-  releasing the oldest first, and forgets them on restart. The stop follows the
-  seller's node id, so a seller that serves under a new node id is not stopped,
-  and one operator with many identities can keep receiving overbilled responses.
-  A request that passed the stop check before the seller was marked may still
-  open a channel with it, and a stop that lands while a request waits on a busy
-  seller can fail that request instead of moving it.
+  available. The buyer remembers up to sixteen overbilled sellers, and
+  separately up to sixteen undelivered ones, in memory. Each list releases its
+  oldest first, and both are forgotten on restart. The stop follows the seller's
+  node id, so a seller that serves under a new node id is not stopped, and one
+  operator with many identities can keep receiving overbilled responses. A
+  request that passed the stop check before the seller was marked may still open
+  a channel with it. A stop that lands while a request waits on a busy seller,
+  or after it picked its seller and before the payment starts, fails that
+  request with a routing error instead of moving it to another seller. The
+  stopped seller never receives that request's payment. Moving such a request is
+  tracked as a follow-up.
 - Declared output is not verified per seller, and padding is not detected. A
   seller can fill its delivered text with bytes, which raises its own estimate
   and its output bound together, so it can bill up to the request's maximum on
@@ -174,7 +178,9 @@ For seller fees and channel closure, see
   estimate of the conversation, so a digit-heavy earlier turn from another
   seller does not stop an honest seller. An answer of 128 bytes or less cannot
   be flagged, so a seller that overbills only short answers is not stopped. Each
-  tool call adds its own allowance to the output bound.
+  tool call adds 64 tokens to both the output bound and the estimate, and a turn
+  may carry up to 32 calls. A seller that declares many calls on a short answer
+  raises its bill without being flagged, the same way as padding.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
 - The seller's 1.5 GiB memory reserve is an admission policy, not a guarantee.
