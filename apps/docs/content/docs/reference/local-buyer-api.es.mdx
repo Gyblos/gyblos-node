@@ -1,0 +1,40 @@
+---
+title: API local del comprador
+description: La API HTTP de loopback que sirve un comprador en marcha en tu máquina, las rutas que llaman la app de escritorio y tus herramientas de código, y el contrato versionado y los vectores dorados que protegen su forma.
+---
+
+Un comprador en marcha sirve una API HTTP en `127.0.0.1`. La [app de escritorio](/es/buyers/desktop-app) y las herramientas que conectas con una [clave de API](/es/buyers/use-from-code) la usan. No escucha en otra dirección, rechaza cualquier petición que lleve la cabecera `Origin` y solo responde a peticiones con un token de portador: el token del operador del comprador, o una clave de API para inferencia.
+
+## El contrato [#el-contrato]
+
+La API es la versión `1` (`BUYER_API.VERSION` y `BUYER_API_KEYS.VERSION` en `@gyblos/protocol`). Las formas de sus peticiones y respuestas quedan registradas como vectores dorados en `packages/protocol/vectors/buyer-api-v1.json`, y `tests/buyer-api-vectors.test.ts` reproduce cada intercambio grabado contra el manejador real de loopback. Esos vectores son el único contrato local entre el comprador, la app de escritorio y tus herramientas de código: un campo renombrado, un estado distinto o un código de error diferente hacen fallar la prueba, y un cambio deliberado registra una nueva versión de vectores en vez de editar los bytes existentes.
+
+## Rutas del operador [#rutas-del-operador]
+
+Un token de propietario alcanza todas las rutas. Una clave de API delegada solo alcanza la inferencia.
+
+| Método y ruta                         | Propósito                                                                                                 | Éxito                                               |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `GET /v1/gyblos/status`               | La política que usa la app de escritorio: modelo, límites, red, mint y pagador                            | `200` documento de política                         |
+| `POST /v1/gyblos/chat`                | Una petición de chat completions de OpenAI por la ruta gratuita o de pago, requiere `If-Match`            | `200` completion                                    |
+| `POST /v1/gyblos/channel-chat`        | El mismo cuerpo, siempre por un canal de pago, requiere `If-Match`                                        | `200` completion                                    |
+| `POST /v1/gyblos/channel-eligibility` | Un vínculo de vendedor con sus precios cotizados, requiere `If-Match`; responde si un canal puede pagarla | `200` documento de elegibilidad                     |
+| `POST /v1/gyblos/prepare-paid-chat`   | Prepara al comprador de pago antes de una compra, requiere `If-Match`                                     | `204` sin cuerpo                                    |
+| `POST /v1/gyblos/reconcile-pool`      | Reconcilia el fondo de pagos del comprador, requiere `If-Match`                                           | `204` sin cuerpo                                    |
+| `POST /v1/gyblos/cancel-queued`       | Cancela una petición en cola nombrada por la cabecera `gyblos-queue-id`, requiere `If-Match`              | `204` cancelada, `403` nada cancelado               |
+| `GET /v1/gyblos/api-keys`             | La instantánea de claves                                                                                  | `200` instantánea de claves                         |
+| `POST /v1/gyblos/api-keys`            | Crea o revoca una clave, requiere `If-Match` y un cuerpo JSON                                             | `200` instantánea de claves, más `created` al crear |
+
+El documento de estado también anuncia en las cabeceras `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` y `gyblos-paid-preparation` las rutas que sirve este comprador.
+
+## Documento de política [#documento-de-política]
+
+`GET /v1/gyblos/status` responde la política que aplica el comprador: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` y `payer`, más `depositAtomic` y `lifetimeMs` cuando hay términos de pago, y `renewalBudgetAtomic` cuando hay uno. `policyId` cambia cuando el comprador se reinicia o cambia su configuración. Una petición de chat o de preparación con un `If-Match: "<policyId>"` viejo se rechaza con `412` y el cuerpo `{"error":{"code":"BUYER_POLICY_CHANGED","gyblos_never_sent":true}}`: no se envió nada a un vendedor.
+
+## Errores [#errores]
+
+Los rechazos de inferencia conservan la forma de error de la ruta que responden, con el código que los posee, `param` y `gyblos_never_sent`; `x-should-retry: false` marca una respuesta que un cliente no debe reintentar. La administración del propietario responde `{"error":{"code":"BUYER_KEY_INVALID"}}` ante un comando mal formado, y una clave delegada que llama a las rutas de claves recibe `BUYER_KEY_UNAUTHORIZED`. Las demás rutas del propietario rechazan una clave delegada con un `403` sin cuerpo. Un token de portador ausente o desconocido recibe `401` con `www-authenticate: Bearer`.
+
+## Registro de clave de API [#registro-de-clave-de-api]
+
+La instantánea tiene `version`, `scope` (`network`, `mint`, `payer`), `keys` y `blocked`. Cada clave registra `id`, `name`, `limitAtomic`, `spentAtomic`, `settledAtomic`, `approvedAtomic`, `reservedAtomic`, `revoked` y un `hint` de cuatro caracteres. Crear una clave añade `created: {id, secret}` a esa respuesta una sola vez; la instantánea y todas las respuestas posteriores no llevan el secreto.

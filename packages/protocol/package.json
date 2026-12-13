@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./buyer-api-keys": "./src/buyer-api-keys.ts",
+    "./vectors/buyer-api-v1.json": "./vectors/buyer-api-v1.json",
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
     "./buyer-api": "./src/buyer-api.ts",
