@@ -23,6 +23,7 @@ import {
 import { observeChannelAt, type ObserveChannel } from './channel-observer';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
+import { refuseStopped, stopGuard } from './session-retirement-kinds';
 import {
   picker,
   sellerRefusal,
@@ -44,10 +45,6 @@ function undeliveredOf(state: RetirementState) {
 }
 export function stoppedSellers(state: RetirementState) {
   return [...undeliveredOf(state), ...(state.overbilled ?? [])];
-}
-function refuseExcluded(state: RetirementState, nodeId: string) {
-  if (stoppedSellers(state).includes(nodeId))
-    throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
 }
 function markUndelivered(state: RetirementState, nodeId: string) {
   const undelivered = undeliveredOf(state);
@@ -324,10 +321,11 @@ export function refusals(
   excluded = () => journalExcluded(state),
 ) {
   const omitted = async () =>
-    new Set([...(await excluded()), ...stoppedSellers(state)]);
+    new Set([...(await excluded()), ...undeliveredOf(state)]);
   return {
     ...longRefusals(),
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
+      const pick = stopGuard(state, ports.select, pinnedFallback(config));
       const tried = new Set<string>();
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
@@ -338,7 +336,7 @@ export function refusals(
         open = false,
       ) =>
         policy &&
-        alternative(ports.select, usable, config, pinnedFallback(config), {
+        alternative(pick, usable, config, pinnedFallback(config), {
           policy,
           avoid: new Set([...tried, ...(await omitted())]),
           winner,
@@ -358,7 +356,7 @@ export function refusals(
             next ??
             (await deprioritized(
               state,
-              ports.select,
+              pick,
               pinnedFallback(config),
               await omitted(),
               skipped,
@@ -366,12 +364,11 @@ export function refusals(
               route,
             ));
           next = undefined;
-          refuseExcluded(state, winner.nodeId);
           tried.add(winner.nodeId);
           return winner;
         },
         async paid(winner, signal, sending, progress) {
-          refuseExcluded(state, winner.nodeId);
+          refuseStopped(state, winner);
           try {
             return await ports.paid(winner, signal, sending, progress);
           } catch (error) {
@@ -387,7 +384,7 @@ export function refusals(
             if (!next && open) throw error;
           }
           if (!next) {
-            refuseExcluded(state, winner.nodeId);
+            refuseStopped(state, winner);
             return ports.paid(winner, signal, sending, progress);
           }
           refused = true;
