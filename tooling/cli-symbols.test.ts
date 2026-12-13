@@ -171,6 +171,7 @@ void test('an index identifier is not the value compared to argv', () => {
   const code =
     "const key = 'display'; const routes = {display: 'migrate'}; if (args[0] === routes[key]) run();";
   const issues = literalWordIssues(new Map([[FILE, code]]), WORDS, [], []);
+  assert.match(issues[0] ?? '', /'migrate'/);
   assert.ok(issues.every((issue) => !issue.includes("'display'")));
 });
 

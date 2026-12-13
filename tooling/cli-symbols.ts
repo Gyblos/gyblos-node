@@ -3,6 +3,11 @@ import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
 
+import {
+  isStringNode,
+  propertyKeyText,
+  unwrapOperand,
+} from './cli-literal-holder';
 import type { CliTableOwner } from './cli-literal-words';
 
 function modulePath(from: string, specifier: string): string | undefined {
@@ -56,7 +61,7 @@ export function cliProgram(sources: ReadonlyMap<string, string>): ts.Program {
   return ts.createProgram([...files.keys()], options, host);
 }
 
-export function targetOf(
+function targetOf(
   checker: ts.TypeChecker,
   node: ts.Node,
 ): ts.Symbol | undefined {
@@ -64,6 +69,50 @@ export function targetOf(
   return symbol && symbol.flags & ts.SymbolFlags.Alias
     ? checker.getAliasedSymbol(symbol)
     : symbol;
+}
+
+export function resolvedValue(
+  checker: ts.TypeChecker,
+  node: ts.Expression,
+  seen = new Set<ts.Expression>(),
+): ts.Expression | undefined {
+  const value = unwrapOperand(node);
+  if (seen.has(value)) return undefined;
+  seen.add(value);
+  if (isStringNode(value) || ts.isObjectLiteralExpression(value)) return value;
+  if (
+    ts.isPropertyAccessExpression(value) ||
+    ts.isElementAccessExpression(value)
+  ) {
+    const key = ts.isPropertyAccessExpression(value)
+      ? value.name.text
+      : resolvedValue(checker, value.argumentExpression, seen);
+    const name =
+      typeof key === 'string'
+        ? key
+        : key && isStringNode(key)
+          ? key.text
+          : undefined;
+    if (name === undefined) return undefined;
+    const object = resolvedValue(checker, value.expression, seen);
+    if (object && ts.isObjectLiteralExpression(object)) {
+      for (const member of object.properties)
+        if (
+          ts.isPropertyAssignment(member) &&
+          propertyKeyText(member.name) === name
+        )
+          return resolvedValue(checker, member.initializer, seen);
+    }
+  }
+  const declaration = targetOf(checker, value)?.valueDeclaration;
+  if (
+    declaration &&
+    (ts.isVariableDeclaration(declaration) ||
+      ts.isPropertyAssignment(declaration)) &&
+    declaration.initializer
+  )
+    return resolvedValue(checker, declaration.initializer, seen);
+  return undefined;
 }
 
 function moduleName(node: ts.Node): string | undefined {
@@ -88,7 +137,8 @@ function namespaceSource(
 ): string | undefined {
   if (seen.has(node)) return undefined;
   seen.add(node);
-  const declaration = checker.getSymbolAtLocation(node)?.declarations?.[0];
+  const declaration = checker.getSymbolAtLocation(unwrapOperand(node))
+    ?.declarations?.[0];
   if (!declaration) return undefined;
   if (ts.isVariableDeclaration(declaration) && declaration.initializer)
     return namespaceSource(checker, declaration.initializer, seen);
@@ -100,14 +150,30 @@ function namespaceSource(
   return undefined;
 }
 
+type CheckTable = (
+  node: ts.Node,
+  names: string[],
+  specifier: string | undefined,
+) => void;
+
+function checkBinding(
+  node: ts.BindingElement,
+  checker: ts.TypeChecker,
+  check: CheckTable,
+): void {
+  const variable = node.parent.parent;
+  if (!ts.isVariableDeclaration(variable) || !variable.initializer) return;
+  const key = node.propertyName;
+  if (!key) return;
+  if (!ts.isIdentifier(key) && !ts.isStringLiteralLike(key)) return;
+  const source = namespaceSource(checker, variable.initializer);
+  if (source) check(key, [key.text], source);
+}
+
 function checkStar(
   module: ts.Expression,
   checker: ts.TypeChecker,
-  check: (
-    node: ts.Node,
-    names: string[],
-    specifier: string | undefined,
-  ) => void,
+  check: CheckTable,
 ): void {
   const symbol = checker.getSymbolAtLocation(module);
   if (!symbol) return;
@@ -163,6 +229,7 @@ export function importedTables(
       node.moduleSpecifier
     )
       checkStar(node.moduleSpecifier, checker, check);
+    if (ts.isBindingElement(node)) checkBinding(node, checker, check);
     if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) {
       const names = [node.name.text];
       if (node.propertyName) names.push(node.propertyName.text);

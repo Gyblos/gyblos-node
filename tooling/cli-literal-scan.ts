@@ -14,7 +14,7 @@ import {
   type UseKind,
 } from './cli-literal-holder';
 import { arrayElements, propertyArrayElements } from './cli-literal-lists';
-import { cliProgram, targetOf } from './cli-symbols';
+import { cliProgram, resolvedValue } from './cli-symbols';
 
 interface LiteralOwner {
   readonly name: string;
@@ -100,43 +100,20 @@ function wordUse(
     );
 }
 
-function stringsOf(
-  state: ScanState,
-  operand: ts.Expression,
-  seen = new Set<ts.Expression>(),
-): StringNode[] {
-  const value = unwrapOperand(operand);
-  if (seen.has(value)) return [];
-  seen.add(value);
-  if (isStringNode(value)) return [value];
-  const key = ts.isElementAccessExpression(value)
-    ? value.argumentExpression
-    : value;
-  const declaration = targetOf(state.checker, key)?.valueDeclaration;
-  if (
-    declaration &&
-    (ts.isVariableDeclaration(declaration) ||
-      ts.isPropertyAssignment(declaration)) &&
-    declaration.initializer
-  )
-    return stringsOf(state, declaration.initializer, seen);
-  return [];
-}
-
 function argvUse(
   state: ScanState,
   operand: ts.Expression,
   kind: UseKind,
 ): void {
-  for (const literal of stringsOf(state, operand))
-    if (!ownedHere(state, literal))
-      report(
-        state,
-        literal.getSourceFile() === state.sourceFile ? literal : operand,
-        literal.text,
-        kind,
-        `'${literal.text}' is matched against a command-line argument in code; dispatch through the table that owns it, or add a reviewed site`,
-      );
+  const literal = resolvedValue(state.checker, operand);
+  if (literal && isStringNode(literal) && !ownedHere(state, literal))
+    report(
+      state,
+      literal.getSourceFile() === state.sourceFile ? literal : operand,
+      literal.text,
+      kind,
+      `'${literal.text}' is matched against a command-line argument in code; dispatch through the table that owns it, or add a reviewed site`,
+    );
 }
 
 function lookupLiterals(state: ScanState, receiver: ts.Expression): void {
