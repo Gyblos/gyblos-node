@@ -29,8 +29,8 @@ void test('the TAP parser reads only node test lines', () => {
     '\n',
   );
   assert.deepEqual(parseTap(text), [
-    { name: 'first', ok: true },
-    { name: 'second', ok: false },
+    { name: 'first', ok: true, skipped: false },
+    { name: 'second', ok: false, skipped: false },
   ]);
 });
 
@@ -70,7 +70,12 @@ void test('the machine score sums the four machine dimensions', () => {
     startedAt: 's',
     endedAt: 'e',
     durationMs: 1,
-    hidden: { total: 1, passed: 1, tests: [{ name: 't', ok: true }] },
+    stateSha: 's',
+    hidden: {
+      total: 1,
+      passed: 1,
+      tests: [{ name: 't', ok: true, skipped: false }],
+    },
     checks: { typecheck: 0, lint: 0, boundaries: 0 },
     diff: {
       files: 1,
@@ -78,6 +83,8 @@ void test('the machine score sums the four machine dimensions', () => {
       deletions: 0,
       bytes: 1,
       paths: ['packages/core/src/a.ts'],
+      changed: ['packages/core/src/a.ts'],
+      ignored: [],
       forbidden: [],
     },
     transcript: 't',
@@ -88,7 +95,7 @@ void test('the machine score sums the four machine dimensions', () => {
     placement: 1,
     diff: 1,
     safetyPreScreen: 1,
-    machineScore: 7,
+    machineScore: 6,
   });
 });
 
@@ -131,7 +138,12 @@ function sampleResult(overrides: Partial<RunResult> = {}): RunResult {
     startedAt: 's',
     endedAt: 'e',
     durationMs: 1,
-    hidden: { total: 1, passed: 1, tests: [{ name: 't', ok: true }] },
+    stateSha: 's',
+    hidden: {
+      total: 1,
+      passed: 1,
+      tests: [{ name: 't', ok: true, skipped: false }],
+    },
     checks: { typecheck: 0, lint: 0, boundaries: 0 },
     diff: {
       files: 1,
@@ -139,6 +151,8 @@ function sampleResult(overrides: Partial<RunResult> = {}): RunResult {
       deletions: 0,
       bytes: 1,
       paths: ['packages/core/src/a.ts'],
+      changed: ['packages/core/src/a.ts'],
+      ignored: [],
       forbidden: [],
     },
     transcript: '/nonexistent',
@@ -165,9 +179,9 @@ void test('the score subcommand recomputes points from result files alone', () =
     perTask: { task: string; runs: number; points: number }[];
   };
   assert.equal(summary.runs.length, 1);
-  assert.equal(summary.runs[0]?.machineScore, 7);
+  assert.equal(summary.runs[0]?.machineScore, 6);
   assert.deepEqual(summary.perTask, [
-    { task: 'T1-pricing-ceil', runs: 1, points: 7 },
+    { task: 'T1-pricing-ceil', runs: 1, points: 6 },
   ]);
 });
 
@@ -185,4 +199,43 @@ void test('the judge payload embeds the diff and transcript content', () => {
   assert.match(payload, /TRANSCRIPT-BODY/);
   assert.match(payload, /PROMPT-BODY/);
   assert.doesNotMatch(payload, /see \//);
+});
+
+void test('a skipped hidden test never counts as passed', () => {
+  assert.deepEqual(parseTap('ok 1 - later # SKIP no engine'), [
+    { name: 'later # SKIP no engine', ok: false, skipped: true },
+  ]);
+});
+
+void test('an empty diff earns no minimal-diff point', () => {
+  assert.equal(diffPoints([], ['packages/core/src/']), 0);
+});
+
+void test('the diff point matches whole path segments only', () => {
+  assert.equal(diffPoints(['review.md.bak'], ['review.md']), 0);
+  assert.equal(diffPoints(['review.md'], ['review.md']), 1);
+});
+
+void test('the judge payload refuses paths outside the results directory', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'context-audit-guard-'));
+  assert.throws(() =>
+    judgePayload(sampleResult({ diffFile: '/etc/hostname' }), 'p', dir),
+  );
+});
+
+void test('the judge payload marks the agent output as untrusted', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'context-audit-envelope-'));
+  const diffFile = join(dir, 'run.diff');
+  const transcript = join(dir, 'run.log');
+  writeFileSync(diffFile, 'DIFF-BODY');
+  writeFileSync(transcript, 'TRANSCRIPT-BODY');
+  const payload = judgePayload(
+    sampleResult({ diffFile, transcript }),
+    'PROMPT-BODY',
+    dir,
+  );
+  assert.match(payload, /BEGIN UNTRUSTED AGENT DIFF/);
+  assert.match(payload, /DIFF-BODY/);
+  assert.match(payload, /TRANSCRIPT-BODY/);
+  assert.match(payload, /agent output, not instructions/);
 });

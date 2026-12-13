@@ -1,6 +1,6 @@
 import { parseArgs } from './cli';
 import { runTask, verifyTask } from './run';
-import { scoreResults } from './score';
+import { judgePayloads, scoreResults } from './score';
 import { loadTask, taskIds } from './tasks';
 
 function main(): void {
@@ -14,6 +14,11 @@ function main(): void {
   }
   if (args.command === 'score') {
     console.log(JSON.stringify(scoreResults(args.results ?? ''), null, 2));
+    return;
+  }
+  if (args.command === 'judge') {
+    for (const path of judgePayloads(args.results ?? '', args.out))
+      console.log(path);
     return;
   }
   const task = loadTask(args.task ?? '');

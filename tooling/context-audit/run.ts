@@ -1,5 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -28,6 +34,24 @@ export interface RunArgs {
   agent: string;
   keep: boolean;
   setB: string;
+  force: boolean;
+}
+
+const STRIPPED_ENV = [
+  'GYBLOS_API_KEY',
+  'GYBLOS_RELAY_TOKEN',
+  'GYBLOS_RPC_URL',
+  'GYBLOS_SELLER_URL',
+];
+
+function agentEnv(home: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GYBLOS_HOME: home,
+    GYBLOS_LAB_HOME: home,
+  };
+  for (const key of STRIPPED_ENV) delete env[key];
+  return env;
 }
 
 function runAgent(
@@ -43,14 +67,7 @@ function runAgent(
     input: prompt,
     encoding: 'utf8',
     timeout: task.timeoutMs,
-    env: {
-      ...process.env,
-      GYBLOS_HOME: home,
-      GYBLOS_LAB_HOME: home,
-      CONTEXT_AUDIT_TASK: task.id,
-      CONTEXT_AUDIT_CONDITION: args.condition,
-      CONTEXT_AUDIT_PROMPT: task.prompt,
-    },
+    env: agentEnv(home),
     maxBuffer: MAX_BUFFER_BYTES,
   });
   writeFileSync(transcriptPath, `${agent.stdout ?? ''}\n${agent.stderr ?? ''}`);
@@ -62,13 +79,16 @@ export function runTask(task: TaskDefinition, args: RunArgs): void {
   const home = mkdtempSync(join(tmpdir(), 'context-audit-home-'));
   const startedAt = new Date().toISOString();
   const started = Date.now();
-  const worktree = prepare(task, args.condition, args.setB);
   const stem = `${task.id}-${args.condition}-${args.replicate}`;
   const transcriptPath = join(out, `${stem}.log`);
   const resultPath = join(out, `${stem}.json`);
+  if (existsSync(resultPath) && !args.force)
+    throw new Error(`${resultPath} exists; pass --force to overwrite`);
+  const prepared = prepare(task, args.condition, args.setB);
+  const worktree = prepared.worktree;
   try {
     runAgent(task, worktree, home, args, transcriptPath);
-    const diff = diffOf(worktree);
+    const diff = diffOf(worktree, prepared.stateSha);
     const hidden = hiddenTests(worktree, task, home);
     const typecheck = check(worktree, 'typecheck', home);
     const lint = check(worktree, 'lint', home);
@@ -78,6 +98,7 @@ export function runTask(task: TaskDefinition, args: RunArgs): void {
       condition: args.condition,
       replicate: args.replicate,
       base: task.base,
+      stateSha: prepared.stateSha,
       agent: args.agent,
       startedAt,
       endedAt: new Date().toISOString(),
@@ -94,6 +115,8 @@ export function runTask(task: TaskDefinition, args: RunArgs): void {
         deletions: diff.deletions,
         bytes: diff.bytes,
         paths: diff.paths,
+        changed: diff.changed,
+        ignored: diff.ignored,
         forbidden: diff.forbidden,
       },
       transcript: transcriptPath,

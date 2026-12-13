@@ -3,7 +3,7 @@ import type { RunArgs } from './run';
 
 export interface Args extends Omit<RunArgs, 'out'> {
   out: string;
-  command: 'run' | 'verify' | 'tasks' | 'score';
+  command: 'run' | 'verify' | 'tasks' | 'score' | 'judge';
   results?: string;
 }
 
@@ -15,6 +15,7 @@ function usage(): never {
       '  harness.ts run --task <id> --condition A|B|C --replicate <n> --out <dir> --agent "<command>" [--set-b <ref>] [--keep]',
       '  harness.ts verify --task <id> [--set-b <ref>]',
       '  harness.ts score --results <dir>',
+      '  harness.ts judge --results <dir> --out <dir>',
     ].join('\n'),
   );
 }
@@ -29,16 +30,24 @@ export function parseArgs(argv: readonly string[]): Args {
     results: '',
     agent: '',
     keep: false,
+    force: false,
     setB: '7c2e91d',
   };
   if (command === 'tasks') return out;
-  if (command !== 'run' && command !== 'verify' && command !== 'score') usage();
+  if (
+    command !== 'run' &&
+    command !== 'verify' &&
+    command !== 'score' &&
+    command !== 'judge'
+  )
+    usage();
   out.command = command;
   for (let at = 1; at < argv.length; at += 1) {
     const key = argv[at];
     const value = argv[at + 1];
-    if (key === '--keep') {
-      out.keep = true;
+    if (key === '--keep' || key === '--force') {
+      if (key === '--keep') out.keep = true;
+      else out.force = true;
       continue;
     }
     if (value === undefined) usage();
@@ -52,8 +61,9 @@ export function parseArgs(argv: readonly string[]): Args {
     else if (key === '--results') out.results = value;
     else usage();
   }
-  if (command === 'score') {
+  if (command === 'score' || command === 'judge') {
     if (!out.results) usage();
+    if (command === 'judge' && !out.out) usage();
     return out;
   }
   if (!out.task) usage();

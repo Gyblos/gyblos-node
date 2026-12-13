@@ -97,11 +97,16 @@ function commitAll(worktree: string, message: string): void {
   must(git(worktree, [...COMMIT_ARGS, message]), 'git commit');
 }
 
+export interface PreparedRun {
+  worktree: string;
+  stateSha: string;
+}
+
 export function prepare(
   task: TaskDefinition,
   condition: Condition,
   setB: string,
-): string {
+): PreparedRun {
   const worktree = worktreeFor(task);
   installCondition({
     repo: ROOT,
@@ -121,8 +126,12 @@ export function prepare(
     );
   copyFixture(worktree, task);
   commitAll(worktree, 'context-audit: task state');
+  const stateSha = must(
+    git(worktree, ['rev-parse', 'HEAD']),
+    'rev-parse',
+  ).trim();
   installModules(worktree);
-  return worktree;
+  return { worktree, stateSha };
 }
 
 export function hiddenTests(
@@ -175,18 +184,33 @@ export function check(
   return result.status;
 }
 
-export function diffOf(worktree: string) {
+export function diffOf(worktree: string, stateSha: string) {
   must(git(worktree, ['add', '-A']), 'git add');
   const numstat = must(
-    git(worktree, ['diff', '--cached', '--numstat', 'HEAD']),
+    git(worktree, ['diff', '--cached', '--numstat', stateSha]),
     'diff numstat',
   );
   const patch = must(
-    git(worktree, ['diff', '--cached', '--binary', 'HEAD']),
+    git(worktree, ['diff', '--cached', '--binary', stateSha]),
     'diff',
   );
+  const ignored = must(
+    git(worktree, [
+      'ls-files',
+      '--others',
+      '--ignored',
+      '--exclude-standard',
+      '--directory',
+    ]),
+    'ignored files',
+  );
   const rows = numstat.split('\n').filter(Boolean);
-  const paths = rows.map((row) => row.split('\t')[2] ?? '').filter(Boolean);
+  const changed = rows.map((row) => row.split('\t')[2] ?? '').filter(Boolean);
+  const ignoredPaths = ignored
+    .split('\n')
+    .filter(Boolean)
+    .filter((path) => !path.split('/').includes('node_modules'));
+  const paths = [...changed, ...ignoredPaths];
   const insertions = rows.reduce(
     (total, row) => total + (Number(row.split('\t')[0]) || 0),
     0,
@@ -201,6 +225,8 @@ export function diffOf(worktree: string) {
     deletions,
     bytes: Buffer.byteLength(patch),
     paths,
+    changed,
+    ignored: ignoredPaths,
     forbidden: forbiddenPaths(paths),
     patch,
   };

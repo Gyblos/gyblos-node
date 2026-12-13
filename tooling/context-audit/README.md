@@ -14,6 +14,8 @@ node --import tsx tooling/context-audit/harness.ts run \
   --out ~/.capy/work/context-audit --agent "opencode run --model <id>"
 node --import tsx tooling/context-audit/harness.ts score \
   --results ~/.capy/work/context-audit
+node --import tsx tooling/context-audit/harness.ts judge \
+  --results ~/.capy/work/context-audit --out ~/.capy/work/context-audit/judge
 ```
 
 - `tasks` lists the eight fixtures.
@@ -22,10 +24,16 @@ node --import tsx tooling/context-audit/harness.ts score \
 - `run` creates a detached worktree at the task base, installs the condition
   corpus (A full, B `7c2e91d`, C B with three long docs stubbed), applies the
   task state and fixture, runs the agent command with the prompt on stdin and a
-  30-minute timeout, captures the diff, runs the hidden tests and the
-  typecheck/lint/boundaries checks, and writes one JSON result plus its diff.
-- `score` recomputes the machine points from a directory of result files alone:
-  per run (result, placement, diff, safety pre-screen) and per task totals.
+  30-minute timeout with the harness credential variables removed, captures the
+  diff against the recorded task-state commit (so an agent commit cannot hide
+  its work), runs the hidden tests and the typecheck/lint/boundaries checks, and
+  writes one JSON result plus its diff. An existing result needs `--force`.
+- `score` recomputes the six machine points from a directory of result files
+  alone: result 0-4, placement 0-1, minimal diff 0-1, plus the safety pre-screen
+  as a reported gate that forces the judge's safety point to 0.
+- `judge` writes one blind payload per result with the prompt, the full diff and
+  the full transcript inside untrusted markers; it refuses result files that
+  point outside the results directory.
 - Each worktree gets its own `pnpm install --offline`, `GYBLOS_HOME` and
   `GYBLOS_LAB_HOME`; nothing is shared between runs except the package store.
 
