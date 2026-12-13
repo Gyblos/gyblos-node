@@ -29,6 +29,14 @@ Behavior and recovery steps are in [payments.md](payments.md) and
 For seller fees and channel closure, see
 [Payment sessions](payment-sessions.md).
 
+**Protocol fee**
+
+- Active payment channels make the Gyblos fee approximate: the fixed integer
+  split cannot represent exact seller-net 4% collection. That ratio difference
+  goes to the seller, while flooring can leave at most one atom of rounding dust
+  in the payment program's own treasury. The proposed migration is in
+  [ADR 0009](adr/0009-exact-protocol-fee.md).
+
 **Uncertain outcomes**
 
 - A timeout, a 503 or a missing history entry doesn't prove that no payment
