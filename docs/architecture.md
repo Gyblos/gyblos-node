@@ -43,8 +43,8 @@ between a buyer and a seller, and where local data lives.
 | `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing.                                                                                   |
 | `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint and buyer API keys. Imports no app.                                                                                                                                                           |
 
-The local `@x402/svm` patch that payment sessions rely on is described next to
-its entry in `pnpm-workspace.yaml`.
+The local `@x402/svm` patch that payment sessions rely on is described in
+[payments.md](payments.md#local-x402svm-patch).
 
 ## Apps
 
@@ -107,7 +107,7 @@ Deploying a Worker or publishing a site is a maintainer action; see
 | `Dockerfile`, `docker/`, `compose.yaml` | The Docker seller image and its entrypoint ([running-a-node.md](running-a-node.md#docker)).                                                                                                    |
 | `install.sh`, `install.ps1`             | The seller install scripts ([running-a-node.md](running-a-node.md#install-script)).                                                                                                            |
 | `scripts/`                              | Release and installer publishing scripts, run by maintainers.                                                                                                                                  |
-| `patches/`                              | Dependency patches, each justified in `pnpm-workspace.yaml`.                                                                                                                                   |
+| `patches/`                              | Dependency patches, each justified in `docs/payments.md`.                                                                                                                                      |
 
 ### `design/boardui`
 

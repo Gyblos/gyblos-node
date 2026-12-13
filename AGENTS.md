@@ -24,7 +24,7 @@ Dependency direction is protocol → core → inference/adapters → node → bu
 - `packages/config`: operator values; `config/src/home*.ts` are the only owners of local paths. `packages/runtime`: platform helpers. `packages/worker`: Cloudflare Worker support shared by the Worker apps (D1 client, rate limits, error envelope, request validation); only Worker apps import it, and it imports no workspace package.
 - `lab/`: validation outside product (`harness`, `tools`; `evidence` is historical). "Gate" is a lab word only: no product code, route, variable, message or product script uses it.
 - Product never imports `lab/`, `tests/` or `tooling/`. Import workspaces by name through explicit `exports`; relative imports stay inside one package.
-- Dependency patches are a last resort: each lives in `patches/`, changes nothing unless explicitly used, is justified next to its entry in `pnpm-workspace.yaml` with its upstream status, and is removed when the dependency supports the change.
+- Dependency patches are a last resort: each lives in `patches/`, changes nothing unless explicitly used, is justified with its upstream status in `docs/public-decisions.md` and `docs/payments.md`, and is removed when the dependency supports the change.
 - D1 migrations are generated with drizzle-kit from `schema.ts` (`pnpm index:db:generate`, `pnpm collector:db:generate`, `pnpm credits:db:generate`); never hand-write SQL, edit an applied migration or apply remotely without founder approval. The only exception is a reviewed data-only change (`--custom --name <change>`, data statements only). Never run drizzle-kit `push`, `pull` or `introspect` against D1. Details: [docs/code-standards.md#d1-migrations](docs/code-standards.md#d1-migrations).
 
 ## Commands
