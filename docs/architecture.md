@@ -32,8 +32,8 @@ between a buyer and a seller, and where local data lives.
 | `packages/engine-ollama`     | adapter    | Ollama client as an `Engine`, with the pinned tokenizer and model constants.                                                                                                                                                                                                                     |
 | `packages/engine-openai`     | adapter    | OpenAI-compatible chat completions client as an `Engine` (also LM Studio and other compatible servers).                                                                                                                                                                                          |
 | `packages/engine-anthropic`  | adapter    | Anthropic Messages API client as an `Engine`.                                                                                                                                                                                                                                                    |
-| `packages/payments-upto`     | adapter    | `PaymentServer` over `x402-upto-metered`: maps Gyblos terms to upto terms, admits only this seller's terms, keeps the durable seller ledger and the reusable payment session. See [payments.md](payments.md).                                                                                    |
-| `packages/x402-upto-metered` | standalone | Metered x402 `upto` payments over any transport (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                                                                                                |
+| `packages/payments-upto`     | adapter    | Payment sessions over the x402 SDK's batch-settlement scheme: buyer and seller channels, renewal, recovery and their durable journals, and the payer's withdrawal through `x402-upto-metered`. See [payments.md](payments.md).                                                                   |
+| `packages/x402-upto-metered` | standalone | Reads and withdrawal for x402 payment channels on Solana (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                                                                                       |
 | `packages/transport-iroh`    | adapter    | Iroh endpoint, HTTP over QUIC and its framing limits, relay policy, admission, and the client and server side of every channel.                                                                                                                                                                  |
 | `packages/identity`          | adapter    | Bounded read-only resolution in the 8004 agent registry ([identity.md](identity.md)).                                                                                                                                                                                                            |
 | `packages/discovery-http`    | adapter    | Discovery index client; re-verifies every untrusted record ([discovery.md](discovery.md)).                                                                                                                                                                                                       |
@@ -43,8 +43,8 @@ between a buyer and a seller, and where local data lives.
 | `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing.                                                                                   |
 | `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint and buyer API keys. Imports no app.                                                                                                                                                           |
 
-The local `@x402/svm` patch that `x402-upto-metered` relies on is described next
-to its entry in `pnpm-workspace.yaml`.
+The local `@x402/svm` patch that payment sessions rely on is described next to
+its entry in `pnpm-workspace.yaml`.
 
 ## Apps
 
@@ -350,15 +350,14 @@ of the environment or of a directory their caller passes. No other module builds
 file names and the lab home; the other files hold one area each:
 
 - `home-payments.ts`: receipts stay in the private per-role receipt directory.
-  The seller's durable upto payment ledger and the buyer's journal of the
-  channels it authorized stay in the private per-role payments directory. Each
-  role has one bounded reusable channel journal with no prompts, answers or
-  signing keys. A bounded scan cursor beside that journal holds only finalized
-  channel-history checkpoints whose deltas were fully evaluated; it is auxiliary
-  evidence, not a financial journal. The buyer keeps a buyer-wide budget catalog
-  with a deterministic private slot per seller, and its legacy root files stay
-  in place. The seller keeps a bounded financial directory, and its legacy
-  journals remain at their original private path.
+  Each role has one bounded reusable channel journal in the private per-role
+  payments directory with no prompts, answers or signing keys. A bounded scan
+  cursor beside that journal holds only finalized channel-history checkpoints
+  whose deltas were fully evaluated; it is auxiliary evidence, not a financial
+  journal. The buyer keeps a buyer-wide budget catalog with a deterministic
+  private slot per seller, and its legacy root files stay in place. The seller
+  keeps a bounded financial directory, and its legacy journals remain at their
+  original private path.
 - `home-desktop.ts`: the wallet library is isolated from the node role homes and
   names identities by public base58 address. Desktop activity is private,
   descriptive history, separate from payment journals. Conversations live in the
@@ -380,7 +379,7 @@ $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
              journals, locks, status, telemetry/, diagnostics/, receipts/,
              payments/, measurements
   seller/    role.json, node.key, owner key (a paid seller also has payment
-             keys), payments/ (ledger and lock), status, receipts/, public
+             keys), payments/ (channel journal and lock), status, receipts/, public
              sequence
   artifacts/ tokenizer/ (public, hash-pinned, shared), ollama-models/ (lab cache)
 $GYBLOS_LAB_HOME (default .local/lab)

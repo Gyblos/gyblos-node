@@ -8,6 +8,5 @@ export { TOKEN_PROGRAM_ADDRESS };
 
 export const UPTO_CHANNEL_SETTINGS = {
   tokenProgram: TOKEN_PROGRAM_ADDRESS,
-  withdrawDelaySeconds: 300,
   maxTimeoutSeconds: PAYMENT_LIMITS.maxTimeoutSeconds,
 } as const;

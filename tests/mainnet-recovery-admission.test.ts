@@ -6,60 +6,18 @@ import { generateKeyPairSigner } from '@solana/kit';
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
 import { DEVNET, DEVNET_GENESIS, TOKEN_PROGRAM_ADDRESS } from '@gyblos/config';
-import {
-  createUptoWithdrawal,
-  reconcileUptoBuyer,
-  withdrawUptoBuyer,
-  type UptoBuyerJournal,
-  type UptoBuyerWithdrawOptions,
-  type UptoBuyerWithdrawResult,
-  type UptoReconcileOptions,
-  type UptoReconcileResult,
-} from '@gyblos/payments-upto';
+import { createUptoWithdrawal } from '@gyblos/payments-upto';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 
-import { ADDRESS, entry, NOW, withJournal } from './support/mainnet-journal';
-import { chainDouble } from './support/upto-chain-history';
 import { withdrawChain } from './support/upto-withdraw-chain';
 
+const ADDRESS = '11111111111111111111111111111111';
 const refused = (error: unknown) =>
   error instanceof PaymentError &&
   error.code === PAYMENT_ERROR_CODES.UNTRUSTED_TERMS;
-function chain() {
-  return chainDouble({
-    mint: ADDRESS,
-    history: new Map(),
-    blockHeight: 2n,
-    oldestSlot: 0n,
-    accounts: new Set(),
-  });
-}
 
-void test('mainnet recovery and withdrawal refuse an RPC that serves another network before reads or sends', async () => {
-  await withJournal(async (journal) => {
-    await journal.put(entry(SOLANA_MAINNET_CAIP2));
-    const double = chain();
-    let reports = 0;
-    await assert.rejects(
-      reconcileUptoBuyer({
-        journal,
-        network: SOLANA_MAINNET_CAIP2,
-        rpc: double.rpc,
-        payer: ADDRESS,
-        mint: ADDRESS,
-        treasury: ADDRESS,
-        expected: () => undefined,
-        report: async () => {
-          reports++;
-        },
-      }),
-      refused,
-    );
-    assert.deepEqual(double.reads, []);
-    assert.equal(reports, 0);
-    assert.equal((await journal.list())[0]?.state, 'open');
-  });
+void test('mainnet withdrawal refuses an RPC that serves another network before sends', async () => {
   const payer = await generateKeyPairSigner();
   const double = withdrawChain({ accounts: new Map(), blockTime: 0n });
   const withdrawal = createUptoWithdrawal(double.rpc, {
@@ -78,96 +36,6 @@ void test('mainnet recovery and withdrawal refuse an RPC that serves another net
     refused,
   );
   assert.equal(double.sent.length, 0);
-});
-
-void test('recovery options implemented by class methods keep their receiver', async () => {
-  await withJournal(async (journal) => {
-    await journal.put(entry(DEVNET));
-    const double = chain();
-    class Reconcile implements UptoReconcileOptions {
-      network = DEVNET;
-      rpc = double.rpc;
-      payer = ADDRESS;
-      mint = ADDRESS;
-      treasury = ADDRESS;
-      calls = 0;
-      constructor(readonly journal: UptoBuyerJournal) {}
-      expected() {
-        this.calls++;
-        return undefined;
-      }
-      async report(_result: UptoReconcileResult) {
-        this.calls++;
-      }
-    }
-    const options = new Reconcile(journal);
-    await reconcileUptoBuyer(options);
-    assert.equal(options.calls, 2);
-  });
-  await withJournal(async (journal) => {
-    await journal.put(entry(DEVNET));
-    class Withdraw implements UptoBuyerWithdrawOptions {
-      network = DEVNET;
-      mint = ADDRESS;
-      treasury = ADDRESS;
-      protocolFeeBps = 300;
-      maxTimeoutSeconds = 120;
-      calls = 0;
-      withdrawal = {
-        withdraw: async () => {
-          throw new Error('not needed');
-        },
-      };
-      constructor(readonly journal: UptoBuyerJournal) {}
-      now() {
-        this.calls++;
-        return NOW;
-      }
-      async report(_result: UptoBuyerWithdrawResult) {
-        this.calls++;
-      }
-    }
-    const options = new Withdraw(journal);
-    await withdrawUptoBuyer(options);
-    assert.equal(options.calls, 2);
-  });
-});
-
-void test('wrong-chain RPC is refused before recovery reads', async () => {
-  await withJournal(async (journal) => {
-    await journal.put(entry(DEVNET));
-    const double = chain();
-    let genesisReads = 0;
-    const rpc = {
-      ...double.rpc,
-      getGenesisHash: () => ({
-        send: async () => {
-          genesisReads++;
-          return 'wrong-chain';
-        },
-      }),
-    };
-    let reports = 0;
-    await assert.rejects(
-      reconcileUptoBuyer({
-        journal,
-        network: DEVNET,
-        rpc,
-        payer: ADDRESS,
-        mint: ADDRESS,
-        treasury: ADDRESS,
-        expected: () => undefined,
-        report: async () => {
-          reports++;
-        },
-      }),
-      refused,
-    );
-    assert.equal(genesisReads, 1);
-    assert.deepEqual(double.reads, []);
-    assert.equal(reports, 0);
-    assert.equal((await journal.list())[0]?.state, 'open');
-  });
 });
 
 void test('wrong-chain RPC is refused before direct withdrawal', async () => {
@@ -234,34 +102,6 @@ void test('withdrawal fixes RPC methods before the genesis check', async () => {
   assert.equal(result.step, 'nothing');
   assert.equal(foreignReads, 0);
   assert.equal(double.sent.length, 0);
-});
-
-void test('withdrawal reports wrong-chain and unavailable RPC errors without hiding their cause', async () => {
-  for (const [paymentCode, expected] of [
-    [PAYMENT_ERROR_CODES.UNAVAILABLE, 'UPTO_UNAVAILABLE'],
-    [PAYMENT_ERROR_CODES.UNTRUSTED_TERMS, 'UPTO_INVALID_TERMS'],
-  ] as const) {
-    await withJournal(async (journal) => {
-      await journal.put(entry(DEVNET));
-      const results = await withdrawUptoBuyer({
-        journal,
-        network: DEVNET,
-        withdrawal: {
-          withdraw: async () => {
-            throw new PaymentError(paymentCode);
-          },
-        },
-        mint: ADDRESS,
-        treasury: ADDRESS,
-        protocolFeeBps: 300,
-        maxTimeoutSeconds: 120,
-        now: () => NOW + 500_000,
-        report: async () => {},
-      });
-      assert.equal(results[0]?.step, 'failed');
-      assert.equal(results[0]?.failure, expected);
-    });
-  }
 });
 
 void test('withdrawal fixes its channel and split inputs before waiting for genesis', async () => {

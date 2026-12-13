@@ -125,10 +125,6 @@ same home without deleting a journal or lock. A parent process holds the
 payment-channel program in LiteSVM and the synthetic wallet keys; an accepted
 send can land after the child dies.
 
-The older per-request buyer has separate crash suites. Ordinary code PRs into
-develop run the batch suites. Full CI and local lab runs also exercise the
-retired buyer adapter.
-
 What these tests don't prove:
 
 - The node's devnet startup, a deployed binary, network finality or public RPC

@@ -27,24 +27,14 @@ import {
   MEMO_PROGRAM_ADDRESS,
   toFacilitatorSvmSigner,
 } from '@x402/svm';
-import {
-  createUptoAuthorization,
-  createUptoVerifier,
-  memoryUptoChainStore,
-  type UptoTerms,
-} from 'x402-upto-metered';
 
-import { DEVNET, UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
+import { DEVNET } from '@gyblos/config';
 import { PAYMENT_TRANSACTION_LIMITS } from '@gyblos/config/payment-fees';
 import {
   assertFeeWire,
-  feeBoundedUptoVerifier,
   limitedFeePayer,
-  sellerUptoFeePolicy,
 } from '@gyblos/payments-upto/fee-payer';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
-
-import { openingWithoutComputeLimit } from './support/seller-fee-wire';
 
 function limit(units: number): Instruction {
   const data = new Uint8Array(5);
@@ -197,45 +187,6 @@ void test('a mixed batch of signing requests is checked entirely before any sign
   assert.equal(f.transactions(), 0);
 });
 
-void test('invalid fee payloads never reach the underlying admission verifier', async () => {
-  const f = await fixture();
-  let verified = 0;
-  const verify = feeBoundedUptoVerifier(f.key.address, async () => {
-    verified++;
-    return true;
-  });
-  const open = transaction(f.key, [price(5000n)]);
-  const authorization = {
-    channelId: f.key.address,
-    payer: f.key.address,
-    maxAtomic: '1',
-    payload: Buffer.from(
-      JSON.stringify({
-        channelId: f.key.address,
-        from: f.key.address,
-        maxAmount: '1',
-        openSlot: '1',
-        openTransaction: getBase64EncodedWireTransaction(open),
-      }),
-    ).toString('base64'),
-  };
-  const terms = {
-    network: DEVNET,
-    asset: f.key.address,
-    payTo: f.key.address,
-    feePayer: f.key.address,
-    authorizer: f.key.address,
-    tokenProgram: f.key.address,
-    maxAtomic: '1',
-    expiresAt: 1,
-    memo: 'synthetic',
-    withdrawDelaySeconds: 300,
-    maxTimeoutSeconds: 3600,
-  };
-  assert.equal(await verify(authorization, terms), false);
-  assert.equal(verified, 0);
-});
-
 void test('signature count and fee-payer identity are checked before cryptography', async () => {
   const f = await fixture();
   const extra = await generateKeyPairSigner();
@@ -265,52 +216,6 @@ void test('signature count and fee-payer identity are checked before cryptograph
       code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS,
     });
   }
-  assert.equal(f.messages(), 0);
-  assert.equal(f.transactions(), 0);
-});
-
-void test('a genuine SDK-produced opening remains admissible through the product fee-policy factory', async (t) => {
-  t.mock.method(Date, 'now', () => 1800000000000);
-  const f = await fixture();
-  const payer = await generateKeyPairSigner();
-  const terms: UptoTerms = {
-    network: DEVNET,
-    asset: (await generateKeyPairSigner()).address,
-    payTo: (await generateKeyPairSigner()).address,
-    feePayer: f.key.address,
-    authorizer: (await generateKeyPairSigner()).address,
-    tokenProgram: UPTO_CHANNEL_SETTINGS.tokenProgram,
-    maxAtomic: '1',
-    expiresAt: Date.now() + 30000,
-    memo: 'synthetic-fee-policy',
-    withdrawDelaySeconds: UPTO_CHANNEL_SETTINGS.withdrawDelaySeconds,
-    maxTimeoutSeconds: UPTO_CHANNEL_SETTINGS.maxTimeoutSeconds,
-  };
-  const hints = {
-    recentBlockhash: payer.address,
-    recentSlot: '400000000',
-    lastValidBlockHeight: '500000000',
-  };
-  const authorization = await createUptoAuthorization(payer, terms, hints);
-  const financial = sellerUptoFeePolicy({
-    feePayer: f.key,
-    rpcUrl: 'https://never-contacted.invalid',
-    store: memoryUptoChainStore(),
-    slot: async () => 400000000n,
-  });
-  assert.equal(await financial.verify(authorization, terms), true);
-  const unbounded = await openingWithoutComputeLimit(
-    authorization,
-    payer,
-    hints,
-  );
-  const sdkVerify = createUptoVerifier(
-    f.key.address,
-    async () => 400000000n,
-    PAYMENT_TRANSACTION_LIMITS,
-  );
-  assert.equal(await sdkVerify(unbounded, terms), true);
-  assert.equal(await financial.verify(unbounded, terms), false);
   assert.equal(f.messages(), 0);
   assert.equal(f.transactions(), 0);
 });

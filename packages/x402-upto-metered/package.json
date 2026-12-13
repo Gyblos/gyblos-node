@@ -2,7 +2,7 @@
   "name": "x402-upto-metered",
   "version": "0.1.0",
   "private": true,
-  "description": "Metered x402 upto payments over any transport: deposit a ceiling, settle what was delivered, refund the rest.",
+  "description": "Reads and withdrawal for x402 payment channels on Solana: channel history, receipts, recipient token accounts and the close, seal and distribute steps.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
@@ -13,11 +13,9 @@
   },
   "dependencies": {
     "@solana/kit": "5.1.0",
-    "@x402/core": "2.29.0",
     "@x402/svm": "2.28.0"
   },
   "devDependencies": {
-    "tsx": "4.23.15",
-    "@solana-program/token": "0.9.0"
+    "tsx": "4.23.15"
   }
 }
