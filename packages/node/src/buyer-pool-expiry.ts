@@ -75,12 +75,11 @@ async function reconcileSeller(
   current: BatchPoolEntry,
   signal: AbortSignal,
 ) {
+  const host = ports.host(current);
   try {
-    return await ports
-      .host(current)
-      .reconcile(
-        AbortSignal.any([signal, AbortSignal.timeout(ports.operationMs)]),
-      );
+    return await host.reconcile(
+      AbortSignal.any([signal, AbortSignal.timeout(ports.operationMs)]),
+    );
   } catch (error) {
     if (signal.aborted) throw error;
     reportFailure(ports, {
