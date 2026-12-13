@@ -95,59 +95,25 @@ export function cliWords(
   return new Set([...commandWordsOf(paths), ...values]);
 }
 
-const NATIVE_GATED = (file: string, command: string): string =>
-  `Its case in ${file} is skipped unless the native transport can bind on the host (NATIVE_CAPABILITY.transportSkip), and a skipped case proves nothing, so ${command} stays pending until that case runs ungated.`;
-
-const NATIVE_GATED_HELPER = (command: string): string =>
-  `Every CLI E2E case that runs ${command} is a lab test skipped unless the native transport can bind on the host (NATIVE_CAPABILITY.transportSkip), and a skipped case proves nothing, so ${command} stays pending until a case runs ungated. The pool-migration cases also need CLI_E2E_LEGACY_ROOT, so they stay skipped without it.`;
-
 const SERVICE_MANAGER =
   'Registers the seller with the operating system service manager (systemd user unit, launchd agent or scheduled task), which the E2E harness does not run; tests/node-service-cli.test.ts, tests/node-service-restart.test.ts and the Windows service tests cover it.';
 
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
-  tests: {},
+  tests: {
+    setup: ['tests/support/cli-e2e-host.ts'],
+    'seller start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
+    'buyer init': ['tests/support/cli-e2e-host.ts'],
+    'buyer start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
+    'buyer chat': ['tests/lab/cli-e2e-renewal.test.ts'],
+    'buyer when-exhausted': ['tests/lab/cli-e2e-pool-exhausted.test.ts'],
+    'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
+    'buyer channels close': ['tests/lab/cli-e2e-channel-close.test.ts'],
+    'buyer agent': [
+      'tests/lab/cli-e2e-agent-setup.test.ts',
+      'tests/lab/cli-e2e-catalog-routes.test.ts',
+    ],
+  },
   exceptions: {
-    setup: { kind: PENDING, reason: NATIVE_GATED_HELPER('setup') },
-    'buyer init': { kind: PENDING, reason: NATIVE_GATED_HELPER('buyer init') },
-    'seller start': {
-      kind: PENDING,
-      reason: NATIVE_GATED(
-        'tests/lab/cli-e2e-lifecycle.test.ts',
-        'seller start',
-      ),
-    },
-    'buyer start': {
-      kind: PENDING,
-      reason: NATIVE_GATED(
-        'tests/lab/cli-e2e-lifecycle.test.ts',
-        'buyer start',
-      ),
-    },
-    'buyer chat': {
-      kind: PENDING,
-      reason: NATIVE_GATED('tests/lab/cli-e2e-renewal.test.ts', 'buyer chat'),
-    },
-    'buyer when-exhausted': {
-      kind: PENDING,
-      reason: NATIVE_GATED(
-        'tests/lab/cli-e2e-pool-exhausted.test.ts',
-        'buyer when-exhausted',
-      ),
-    },
-    'buyer withdraw': {
-      kind: PENDING,
-      reason: NATIVE_GATED(
-        'tests/lab/cli-e2e-pool-restart.test.ts',
-        'buyer withdraw',
-      ),
-    },
-    'buyer channels close': {
-      kind: PENDING,
-      reason: NATIVE_GATED(
-        'tests/lab/cli-e2e-channel-close.test.ts',
-        'buyer channels close',
-      ),
-    },
     'service-run': {
       kind: OUT_OF_HARNESS,
       reason:
@@ -262,7 +228,7 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     'buyer channels': {
       kind: PENDING,
       reason:
-        'Follow-up: an E2E case that lists payment channels; the close subcommand is listed on its own and stays gated.',
+        'Follow-up: an E2E case that lists payment channels; the close subcommand has its own coverage.',
     },
     'buyer auto': {
       kind: PENDING,
@@ -273,11 +239,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: PENDING,
       reason:
         'Follow-up: an E2E case that sets how many seller channels open at once.',
-    },
-    'buyer agent': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case for the coding-agent setup of opencode, pi, codex or claude; it prints the setup, and with --write it writes the files. No agent binary runs.',
     },
     'buyer code': {
       kind: PENDING,

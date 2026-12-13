@@ -227,20 +227,20 @@ For each derived command:
   Any other call with an object literal argument that sets `skip` or `todo` is
   skipped too. When an argument of a `test`, `describe` or `suite` call other
   than its title or a function written in the call sets `skip` or `todo` to
-  anything other than `false` or `undefined`, in either position, so both
+  anything other than `false` or `undefined`, the case is excluded. The one
+  exception is `skip: NATIVE_CAPABILITY.transportSkip`. The Linux lab job
+  requires these tests to run and fails if they skip. Both
   `test('x', { skip: true }, fn)` and `test({ name: 'x', skip: true }, fn)` are
-  skipped; when that argument is an identifier that the file does not declare as
-  an object, so a title held in a variable (`test(TITLE, fn)`) is read as
-  skipped, which fails closed; when the options of such a call cannot be read
-  (an imported or spread object, a computed key, or options declared more than
-  once in the file); or when it is a `test` call and `test` is not imported from
-  `node:test` and declared once in the file. Options are read only from an
-  inline object or a top-level `const` of the same file. A call rooted at
-  `console`, `assert` or `expect` does not count, but a call nested in its
-  arguments does;
-- a `pending` or out-of-harness command with an ungated case in a
-  `tests/lab/cli-e2e-*.test.ts` file fails: the case runs the command, so the
-  command moves to `tests` and its exception is removed;
+  skipped. The check also excludes calls with an unknown options object,
+  including a title held in a variable (`test(TITLE, fn)`), an imported or
+  spread object, a computed key or options declared more than once in the file.
+  The `test` name must be imported from `node:test` and declared once in the
+  file. Options are read only from an inline object or a top-level `const` of
+  the same file. A call rooted at `console`, `assert` or `expect` does not
+  count, but a call nested in its arguments does;
+- if a required case in `tests/lab/cli-e2e-*.test.ts` covers a command listed as
+  `pending` or out of harness, the check fails. Move the command to `tests` and
+  remove its exception.
 - an exception has a kind and a reason of at least 20 characters;
 - an argument table has a reason of at least 20 characters and no command word;
 - a command-table exemption has a reason of at least 20 characters;
@@ -261,13 +261,7 @@ reason.
 - `pending`: the command has no end-to-end test yet, or its only case is gated.
   The reason names the missing case. These entries are the follow-up list; the
   count should go down. A new `pending` entry needs a reason in the pull
-  request. Eight commands are pending only because their cases are skipped
-  unless the native transport can bind on the host
-  (`NATIVE_CAPABILITY.transportSkip`): `setup`, `buyer init`, `seller start`,
-  `buyer start`, `buyer chat`, `buyer when-exhausted`, `buyer withdraw` and
-  `buyer channels close`. The check does not count a gated case as coverage,
-  because a skipped case proves nothing. The pool-migration cases also need
-  `CLI_E2E_LEGACY_ROOT`.
+  request.
 - `out-of-harness`: the local harness cannot run the command by design, because
   it needs the network, an operating-system service manager or a release
   artifact, or because it is a process entry point rather than a user command
@@ -280,17 +274,16 @@ reason.
 pnpm cli-e2e:check
 ```
 
-The output lists the command count, how many are covered by an ungated case, how
-many are pending and how many are out of harness, then the pending commands. It
-also counts the source files the literal rule read and the reviewed sites and
-owner tables it checked. The check is part of `pnpm lint`, so `pnpm check` runs
-it.
+The output lists the command count, how many are covered by a case required in
+CI, how many are pending and how many are out of harness, then the pending
+commands. It also counts the source files the literal rule read and the reviewed
+sites and owner tables it checked. The check is part of `pnpm lint`, so
+`pnpm check` runs it.
 
-Today the output reports 0 covered commands. Every case in
-`tests/lab/cli-e2e-*.test.ts` is skipped by the native transport gate or by a
-skip constant, so none counts, and the manifest lists no covering file yet. The
-28 pending and 9 out-of-harness entries are the follow-up list; the covered
-count should rise as those cases become ungated or get a covering file.
+The manifest covers 9 commands. The seller and buyer cases exercise `setup`,
+`seller start`, `buyer init`, `buyer start`, `buyer chat`,
+`buyer when-exhausted`, `buyer withdraw`, `buyer channels close` and
+`buyer agent`. Another 19 commands are pending and 9 are out of harness.
 
 The end-to-end cases themselves run in the lab suite:
 
@@ -299,7 +292,9 @@ node --import tsx --test tests/lab/cli-e2e-*.test.ts
 ```
 
 They use the local harness only: a loopback chain, a fake engine and synthetic
-wallets. They need no funded wallet, devnet or deployment.
+wallets. They need no funded wallet, devnet or deployment. Local runs can skip
+cases when the native transport is unavailable. The migration cases also need
+[`CLI_E2E_LEGACY_ROOT`](../tests/README.md#single-slot-migration).
 
 ## Where it runs in CI
 
@@ -310,9 +305,11 @@ wallets. They need no funded wallet, devnet or deployment.
   branches require `check` is set by the branch rulesets.
 - The `static` job runs `pnpm lint`, which includes the check, except for a pull
   request into `develop` that changes only `apps/docs`.
-- The `lab` job runs `tests/lab/**/*.test.ts` in two shards. That glob includes
-  every `tests/lab/cli-e2e-*.test.ts` file. A case that the native gate skips
-  does not run there.
+- The two Linux `lab` shards run `tests/lab/**/*.test.ts`. For a docs-site-only
+  pull request into `develop`, they run just `tests/lab/cli-e2e-*.test.ts`. Both
+  shards install the pinned single-slot buyer and set `CLI_E2E_LEGACY_ROOT`.
+  [The shard runner](../tooling/ci-shards-cli.ts) prints counts for each CLI E2E
+  file and fails if Node reports a skipped or TODO case in one of them.
 
 ## Limits
 
@@ -504,7 +501,7 @@ syntactic.
 - A call in a test body counts even when a condition before it returns early
   (`if (gate) return;`).
 - Chat slash commands (`CHAT_COMMANDS` in `packages/buyer`, such as `/settle`)
-  run inside `buyer chat`, which is pending; they are not derived as commands.
+  run inside `buyer chat` and are not derived as separate commands.
 - A reviewed site records a count per file, value and holder, not a line, so
   moving an occurrence within the file keeps the site valid.
 - Argument names are tracked per file, not per scope: a name reused in another

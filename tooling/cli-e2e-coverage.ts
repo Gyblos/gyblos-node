@@ -208,7 +208,7 @@ function coveredByLabIssues(
         runsCommand(path, content, words, extensions);
     return runs
       ? [
-          `${command}: ${path} runs it without a skip, so it is covered; move it to tests and remove its exception`,
+          `${command}: ${path} covers it in CI; move it to tests and remove its exception`,
         ]
       : [];
   });

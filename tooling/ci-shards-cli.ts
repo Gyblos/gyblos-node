@@ -35,8 +35,17 @@ if (selected.length) {
     files: selected,
     concurrency: testConcurrency(availableParallelism()),
   });
-  results.on('test:summary', (summary) => {
-    if (!summary.success) process.exitCode = 1;
+  results.on('test:summary', ({ success, file, counts }) => {
+    if (!success) process.exitCode = 1;
+    if (
+      file &&
+      /(?:^|\/)tests\/lab\/cli-e2e-[^/]+\.test\.ts$/.test(
+        file.replaceAll('\\', '/'),
+      )
+    ) {
+      console.log(file, JSON.stringify(counts));
+      if (counts.skipped || counts.todo) process.exitCode = 1;
+    }
   });
   results.compose(spec).pipe(process.stdout);
 }

@@ -10,7 +10,7 @@ const COMMANDS = ['seller start'];
 const EXCEPTIONS = {
   'seller start': {
     kind: CLI_E2E_EXCEPTION_KINDS.PENDING,
-    reason: 'Needs the native transport, so it is gated in CI for now.',
+    reason: 'The command still needs a case that runs in CI.',
   },
 };
 const COVERAGE = { tests: {}, exceptions: EXCEPTIONS };
@@ -28,12 +28,31 @@ void test('a pending command with an ungated lab case must move to tests', () =>
   assert.match(issues[0] ?? '', /move it to tests/);
 });
 
-void test('a pending command whose only lab case is gated stays pending', () => {
+void test('a case requiring native transport must count because the CI shard enforces it', () => {
   const files = new Map([
     [
       LAB,
       "import test from 'node:test';\nvoid test('seller start runs', { skip: NATIVE_CAPABILITY.transportSkip }, async () => { await cli(['seller', 'start']); });\n",
     ],
   ]);
-  assert.deepEqual(cliE2eCoverageIssues(COMMANDS, COVERAGE, files), []);
+  const issues = cliE2eCoverageIssues(COMMANDS, COVERAGE, files);
+  assert.equal(issues.length, 1);
+  assert.match(issues[0] ?? '', /move it to tests/);
+});
+
+void test('other skips and todo cases stay pending', () => {
+  for (const options of [
+    'skip: true',
+    'skip: other.transportSkip',
+    'todo: NATIVE_CAPABILITY.transportSkip',
+    'skip: NATIVE_CAPABILITY.transportSkip, todo: true',
+  ]) {
+    const files = new Map([
+      [
+        LAB,
+        `import test from 'node:test';\nvoid test('seller start runs', { ${options} }, async () => { await cli(['seller', 'start']); });\n`,
+      ],
+    ]);
+    assert.deepEqual(cliE2eCoverageIssues(COMMANDS, COVERAGE, files), []);
+  }
 });

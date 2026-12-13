@@ -538,7 +538,7 @@
   "tests/lab/cli-e2e-lifecycle.test.ts": 12717914250,
   "tests/lab/cli-e2e-paid.test.ts": 22531957250,
   "tests/lab/cli-e2e-pool-exhausted.test.ts": 109612868209,
-  "tests/lab/cli-e2e-pool-migration.test.ts": 600000000,
+  "tests/lab/cli-e2e-pool-migration.test.ts": 67607446208,
   "tests/lab/cli-e2e-pool-recovery.test.ts": 75000000000,
   "tests/lab/cli-e2e-pool-restart.test.ts": 95000000000,
   "tests/lab/cli-e2e-pool.test.ts": 93457234459,

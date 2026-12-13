@@ -1,11 +1,3 @@
-# Offline checks for every pull request into and push to develop or main: types, lint
-# (including boundaries and tooling tests), product tests, lab tests and the desktop
-# build, on Linux only. They run as parallel jobs (tests in shards) so a run takes about
-# the time of its slowest part; a pull request that changes only the docs site
-# (apps/docs) runs the docs checks and skips the rest. The final `check` job is the one
-# result to read. macOS and Windows runners bill 10x and 2x the minutes, so the
-# cross-platform wallet and backup-exchange jobs live in desktop-platforms.yml and run
-# on demand.
 # No secrets, funded wallets, engines, devnet RPC or deployment.
 name: CI
 
@@ -139,7 +131,6 @@ jobs:
   # `pnpm test:lab` split by file; the pattern matches its script in package.json.
   lab:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -158,8 +149,18 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/2 "tests/lab/**/*.test.ts"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: a936f8403199fc1e317010b9b3bf75ca5d324aaf
+          path: legacy-buyer
+      - run: |
+          mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
+          pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/2 "$LAB_PATTERN"
         env:
+          CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
+          LAB_PATTERN: ${{ needs.changes.outputs.code == 'false' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
           ORDINARY_LAB_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && needs.changes.outputs.windows_full == 'false' }}
 
   build:
