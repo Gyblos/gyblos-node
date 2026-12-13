@@ -165,8 +165,9 @@ For seller fees and channel closure, see
   that request as unavailable. A stop marked during the quote check or the
   channel check moves that request to another seller that passes the same
   checks, or fails it as unavailable when none does. A request pinned to one
-  seller without pinned fallback fails instead. The stopped seller never
-  receives that request's payment.
+  seller without pinned fallback fails instead. A stop marked after the channel
+  check does not stop that request, which is still sent to the seller; it
+  applies to later requests.
 - Declared output and input within their bounds are not verified per seller, and
   padding is not detected. A seller can fill its delivered text with bytes,
   which raises its own estimate and its output bound together, so it can bill up
