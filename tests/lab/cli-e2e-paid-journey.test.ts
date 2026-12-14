@@ -13,6 +13,7 @@ import {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
@@ -201,7 +202,7 @@ void test(
 );
 
 void test(
-  'a seller whose fee payer starts but cannot pay the channel rent: the opening is refused on chain and nothing is sent or charged',
+  'a seller whose fee payer starts but cannot pay the channel rent: the opening is refused before the chain and nothing is sent or charged',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -222,11 +223,13 @@ void test(
       );
       assert.equal(reply.status, 503, JSON.stringify(reply));
       assert.ok('error' in reply);
+      assert.equal(reply.error, SESSION_CODES.FEE_PAYER_RENT);
       assert.equal(reply.neverSent, true);
-      assert.ok(
+      assert.equal(
         host.chain
           .errors()
           .some((line) => line.startsWith('simulateTransaction:')),
+        false,
       );
       assert.equal(host.chain.sent().length, sentBefore);
       assert.equal(await buyer.balance(), funded);

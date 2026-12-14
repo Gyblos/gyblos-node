@@ -58,6 +58,8 @@ void test('doctor --online does not read a malformed fee payer balance as a rent
           openingLamports: async () => 4_723_920n,
         },
       );
+      assert.equal(result.code, 0);
+      assert.doesNotMatch(result.output, /FEE_PAYER_RENT/);
       assert.match(
         line(result.output, 'payments'),
         /WARN\s+payments\s+PAYMENT_ACCOUNTS_MISSING/,

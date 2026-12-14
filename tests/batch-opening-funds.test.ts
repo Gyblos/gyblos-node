@@ -108,7 +108,7 @@ void test('an RPC answer whose balance or rent is not a non-negative integer is 
   });
 });
 
-void test('a seller whose fee payer cannot pay the channel rent refuses the opening before any deposit settles', async (t) => {
+void test('a seller whose opening funds check refuses the opening sends no deposit', async (t) => {
   const rig = await sessionRig({
     openingFunds: async () => sessionFail(SESSION_CODES.FEE_PAYER_RENT),
   });
