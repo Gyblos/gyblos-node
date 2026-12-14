@@ -22,6 +22,7 @@ interface SummaryPorts {
   inspect(): Promise<BatchPoolEntry[]>;
   pool(): Promise<BatchBuyerPool>;
   host(entry: BatchPoolEntry): SummaryHost;
+  touch<T>(sellerNodeId: string, work: () => Promise<T>): Promise<T>;
   lifetime: AbortSignal;
   operationMs: number;
   closeMs: number;
@@ -48,25 +49,32 @@ export async function summarizePool(
     Math.floor(ports.operationMs / Math.max(1, entries.length)),
   );
   for (const entry of entries) {
-    if (entry.stored?.notCreated) {
-      await pool.resolve(entry.terms.sellerNodeId);
-      continue;
-    }
+    const sellerNodeId = entry.terms.sellerNodeId;
     try {
-      overall.throwIfAborted();
-      const host = ports.host(entry);
-      const peer = AbortSignal.any([overall, AbortSignal.timeout(sliceMs)]);
-      const result = await bounded(
-        close ? host.settle(peer) : host.reconcile(peer),
-        peer,
-      );
-      if (!result) {
-        complete = false;
-        continue;
-      }
-      await pool.resolve(entry.terms.sellerNodeId);
-      charged += BigInt(result.chargedAtomic);
-      refunded += BigInt(result.refundedAtomic);
+      await ports.touch(sellerNodeId, async () => {
+        const current = (await pool.list()).find(
+          (row) => row.terms.sellerNodeId === sellerNodeId,
+        );
+        if (!current) return;
+        if (current.stored?.notCreated) {
+          await pool.resolve(sellerNodeId);
+          return;
+        }
+        overall.throwIfAborted();
+        const host = ports.host(current);
+        const peer = AbortSignal.any([overall, AbortSignal.timeout(sliceMs)]);
+        const result = await bounded(
+          close ? host.settle(peer) : host.reconcile(peer),
+          peer,
+        );
+        if (!result) {
+          complete = false;
+          return;
+        }
+        await pool.resolve(sellerNodeId);
+        charged += BigInt(result.chargedAtomic);
+        refunded += BigInt(result.refundedAtomic);
+      });
     } catch {
       complete = false;
     }
@@ -76,43 +84,45 @@ export async function summarizePool(
     : undefined;
 }
 
-export async function closeSeller(
+export function closeSeller(
   ports: SummaryPorts,
   nodeId: string,
   signal: AbortSignal,
 ): Promise<BuyerChannelClose> {
-  const pool = await ports.pool();
-  const entry = (await pool.list()).find(
-    (row) => row.terms.sellerNodeId === nodeId,
-  );
-  const channelId = entry?.stored?.snapshot.channelId ?? '';
-  if (!entry || channelId === '' || entry.stored?.notCreated)
-    return sessionFail(SESSION_CODES.INVALID);
-  if (entry.stored?.openingPending)
-    return sessionFail(SESSION_CODES.OPENING_PENDING);
-  if (entry.uncertain || entry.requestId !== null || entry.stored?.pending)
-    return sessionFail(SESSION_CODES.UNVERIFIED);
-  const peer = AbortSignal.any([
-    signal,
-    ports.lifetime,
-    AbortSignal.timeout(ports.closeMs + ports.operationMs),
-  ]);
-  let settled: SummaryResult | undefined;
-  try {
-    settled = await bounded(
-      ports.host(entry).settle(peer, ports.closeMs),
-      peer,
+  return ports.touch(nodeId, async () => {
+    const pool = await ports.pool();
+    const entry = (await pool.list()).find(
+      (row) => row.terms.sellerNodeId === nodeId,
     );
-  } catch {
-    signal.throwIfAborted();
-  }
-  if (!settled) return { channelId };
-  await pool.resolve(nodeId);
-  return {
-    channelId,
-    settlement: {
-      chargedAtomic: settled.chargedAtomic,
-      refundedAtomic: settled.refundedAtomic,
-    },
-  };
+    const channelId = entry?.stored?.snapshot.channelId ?? '';
+    if (!entry || channelId === '' || entry.stored?.notCreated)
+      return sessionFail(SESSION_CODES.INVALID);
+    if (entry.stored?.openingPending)
+      return sessionFail(SESSION_CODES.OPENING_PENDING);
+    if (entry.uncertain || entry.requestId !== null || entry.stored?.pending)
+      return sessionFail(SESSION_CODES.UNVERIFIED);
+    const peer = AbortSignal.any([
+      signal,
+      ports.lifetime,
+      AbortSignal.timeout(ports.closeMs + ports.operationMs),
+    ]);
+    let settled: SummaryResult | undefined;
+    try {
+      settled = await bounded(
+        ports.host(entry).settle(peer, ports.closeMs),
+        peer,
+      );
+    } catch {
+      signal.throwIfAborted();
+    }
+    if (!settled) return { channelId };
+    await pool.resolve(nodeId);
+    return {
+      channelId,
+      settlement: {
+        chargedAtomic: settled.chargedAtomic,
+        refundedAtomic: settled.refundedAtomic,
+      },
+    };
+  });
 }

@@ -137,6 +137,7 @@ async function unresolved<Remote extends BatchDestination>(
       continue;
     }
     if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
+      if (state.admission.touched(entry)) return state.admission.block(true);
       try {
         await bounded(manager(state, entry).unresolved(), signal);
       } catch {
@@ -281,6 +282,7 @@ function maintained<Remote extends BatchDestination, T>(
     inspect: state.options.inspect,
     pool: () => catalog(state),
     host: (entry) => manager(state, entry),
+    touch: state.admission.touch,
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
     closeMs: BATCH_SESSION_DEFAULTS.closeMs,

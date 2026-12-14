@@ -81,6 +81,45 @@ function createExpiries() {
     },
   };
 }
+export type PoolTouch = <R>(
+  sellerNodeId: string,
+  work: () => Promise<R>,
+) => Promise<R>;
+
+function createTouches(
+  leases: Map<string, PoolLease>,
+  expiries: ReturnType<typeof createExpiries>,
+  track: <T>(operation: Promise<T>) => Promise<T>,
+  closing: () => boolean,
+) {
+  const touched = new Set<string>();
+  let summarizing = false;
+  const touch: PoolTouch = async (sellerNodeId, work) => {
+    if (touched.has(sellerNodeId) || leases.has(sellerNodeId)) return forbid();
+    touched.add(sellerNodeId);
+    try {
+      return await work();
+    } finally {
+      touched.delete(sellerNodeId);
+    }
+  };
+  return {
+    touch,
+    touching: (id: string) => touched.has(id),
+    touched: (entry: BatchPoolEntry) => touched.has(entry.terms.sellerNodeId),
+    summarizing: () => summarizing,
+    async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
+      if (closing() || summarizing || leases.size) return forbid();
+      summarizing = true;
+      try {
+        await bounded(expiries.settled(), signal);
+        return await track(Promise.resolve().then(run));
+      } finally {
+        summarizing = false;
+      }
+    },
+  };
+}
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
   const pending = new Set<Promise<unknown>>();
@@ -88,7 +127,6 @@ export function createPoolAdmissions() {
   let queue = Promise.resolve();
   let blocked = false;
   let revision = 0;
-  let maintenance = false;
   let closing = false;
   const uncertain = () => {
     revision++;
@@ -97,13 +135,15 @@ export function createPoolAdmissions() {
   };
   const track = <T>(operation: Promise<T>) =>
     trackOperation(pending, operation);
+  const touches = createTouches(leases, expiries, track, () => closing);
   return {
     leases,
+    ...touches,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id),
     enter(id: string, requestId: string) {
       if (closing) return forbid();
-      if (maintenance || expiries.has(id))
+      if (touches.touching(id) || expiries.has(id))
         throw new UnsentSellerBusyError(id, true);
       if (leases.has(id) || leases.size >= TRANSPORT_LIMITS.maxConcurrent)
         return forbid();
@@ -115,7 +155,7 @@ export function createPoolAdmissions() {
       if (leases.get(id) === lease) leases.delete(id);
     },
     expire: (id: string, run: () => Promise<void>) =>
-      closing || maintenance || leases.has(id)
+      closing || touches.summarizing() || leases.has(id)
         ? Promise.resolve()
         : expiries.run(id, run),
     beforeExecute(id: string) {
@@ -144,16 +184,6 @@ export function createPoolAdmissions() {
       return signal ? bounded(task, signal) : task;
     },
     track,
-    async maintain<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
-      if (closing || maintenance || leases.size) return forbid();
-      maintenance = true;
-      try {
-        await bounded(expiries.settled(), signal);
-        return await track(Promise.resolve().then(run));
-      } finally {
-        maintenance = false;
-      }
-    },
     async drain() {
       closing = true;
       while (pending.size) await Promise.allSettled([...pending]);
