@@ -112,7 +112,9 @@ solana-test-validator --reset --bpf-program CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfL
 pnpm gate:channel
 ```
 
-It uses throwaway keys and a fresh test mint.
+It uses throwaway keys and a fresh test mint. Its transactions use the product
+pricing (`PAYMENT_TRANSACTION_PRICING`): version 0 and the product compute-unit
+price.
 
 `pnpm gate:channel --devnet` runs against the public devnet RPC and sends real
 devnet transactions, so run it only when approved. It keeps its keys in
