@@ -570,10 +570,12 @@ key, one address and one backup.
   `role.json` that cannot be read, a failed import, a failed selection or a
   failed deletion leaves the file in place and writes no diagnostic record.
   While the file remains readable, the wallet stays locked at startup, and each
-  approved unlock tries the move again. A key file that cannot be read does not
-  hold startup: the wallet unlocks, the key is not moved, and paid requests from
-  the address in `role.json` fail until the file can be read and moved. Free
-  chat keeps working. An address already in the library is not imported twice.
+  approved unlock of a locked wallet tries the move again. A key file that
+  cannot be read does not hold startup: the wallet unlocks and the key is not
+  moved. While the file exists, the buyer cannot be rebound to the active
+  wallet, so paid requests from the address in `role.json` fail unless that
+  address is the active wallet. Free chat keeps working. An address already in
+  the library is not imported twice.
 - **Binding.** The buyer pays from the address in its `role.json`. When that is
   not the active address, the host runs the buyer utility with
   `set-payer <address>` while the managed buyer is stopped, then restarts it.
