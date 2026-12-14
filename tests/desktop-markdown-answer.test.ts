@@ -355,7 +355,11 @@ void test('a link label that names another host shows the target however it is w
     'Docs: docs.gyblos.com',
     'docs.gyblos.com (verified)',
     'docs.gyblos.com.',
-    'docs.gyblоs.com',
+    'docs.gybl\u043Es.com',
+    'gyblos.c\u043Em',
+    'docs\uFF0Egyblos\uFF0Ecom',
+    'docs\u3002gyblos\u3002com',
+    '\u0441\u0431\u0435\u0440\u0431\u0430\u043D\u043A.\u0440\u0444',
   ]) {
     const html = render(`[${label}](https://evil.example/)`);
     assert.match(
@@ -371,6 +375,9 @@ void test('a link to a trailing-dot localhost name is text, not a link', () => {
     'http://localhost./',
     'http://localhost.:8080/',
     'http://foo.localhost./',
+    'http://localhost../',
+    'http://localhost.../',
+    'http://foo.localhost.../',
   ]) {
     const html = render(`[Local](${url})`);
     assert.doesNotMatch(html, /<a /, url);
@@ -381,4 +388,11 @@ void test('a link to a trailing-dot localhost name is text, not a link', () => {
 void test('a line of 128 dashes is a rule, not a marker chain, so the answer still renders', () => {
   const html = render('-'.repeat(128) + '\n\n**Done**');
   assert.match(html, /<strong>Done<\/strong>/);
+});
+
+void test('a file name or product name in a link label is not treated as a host', () => {
+  for (const label of ['README.md', 'Node.js', 'server.ts']) {
+    const url = `https://github.com/gyblos/x/blob/main/${label}`;
+    assert.doesNotMatch(render(`[${label}](${url})`), /link-target/, label);
+  }
 });
