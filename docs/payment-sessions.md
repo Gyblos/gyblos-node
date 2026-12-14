@@ -526,15 +526,14 @@ seller generates the answer, the buyer verifies the complete result, and only
 then does the buyer sign. For a recounted offer that verification recounts the
 result; for a declared offer it validates provider-reported usage against byte
 bounds. The request uses this path even when the answer is text only, because
-its shape is unknowable before generation. Because requests
-are sequential, the seller does not start another request on that channel while
-that approval is pending. Tool choice `none`, and tool-result history without
-currently offered tools, still use block checkpoints. Long requests that offer
-callable tools use the same whole-response path, under the deadlines and
-per-buyer unpaid budget above. Tool definitions and results count toward the
-input bound, and tool-call output counts toward tokens even when the text is
-empty. The API client runs the tools, never the node, the chat or the desktop
-app.
+its shape is unknowable before generation. Because requests are sequential, the
+seller does not start another request on that channel while that approval is
+pending. Tool choice `none`, and tool-result history without currently offered
+tools, still use block checkpoints. Long requests that offer callable tools use
+the same whole-response path, under the deadlines and per-buyer unpaid budget
+above. Tool definitions and results count toward the input bound, and tool-call
+output counts toward tokens even when the text is empty. The API client runs the
+tools, never the node, the chat or the desktop app.
 
 ## Buyer routing
 
@@ -867,12 +866,12 @@ downgrade.
   know about retirement but predate retired-generation recovery also refuse the
   journal once withdrawal has recorded progress in a retired entry: don't
   downgrade after running withdrawal.
-- Block checkpoints use a private record version 2. A checkpoint-capable
-  channel records its empty block state from opening even when its first
-  request is whole-response, preserving that capability across restart. Resolve
-  any pending version 1 record before upgrading, and don't downgrade while a
-  version 2 session is active. The record stores hashes, usage and financial
-  metadata only.
+- Block checkpoints use a private record version 2. A checkpoint-capable channel
+  records its empty block state from opening even when its first request is
+  whole-response, preserving that capability across restart. Resolve any pending
+  version 1 record before upgrading, and don't downgrade while a version 2
+  session is active. The record stores hashes, usage and financial metadata
+  only.
 - Block checkpoints moved from `gyblos/session/5` to `gyblos/session/6`, which
   seals the final block. The two versions don't interoperate: update sellers
   first, then buyers. Until both sides of an open block channel run version 6,
