@@ -194,10 +194,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   accounts to the fee payer. Phase `scan` records `SELLER_RENT_SCAN_FAILED`;
   `reclaim` records `SELLER_RENT_RECLAIM_FAILED` for each refused or failed
   reclaim, and the channel is tried again on every later sweep; `record` records
-  `SELLER_RENT_RECORD_FAILED` when a landed reclaim could not be added to the
-  total; `sweep` records `SELLER_RENT_SWEEP_FAILED` for an unexpected failure.
-  Records hold no address, signature or error text, and a failed sweep never
-  changes payment, settlement or admission.
+  `SELLER_RENT_RECORD_FAILED` when a landed reclaim's receipt could not be read
+  or its total could not be added (the channels still count, with zero lamports
+  for an unreadable receipt); `sweep` records `SELLER_RENT_SWEEP_FAILED` for an
+  unexpected failure. Records hold no address, signature or error text, and a
+  failed sweep never changes payment, settlement or admission.
 
 - **Desktop buyer API key files.** Component `desktop-usdc-api`, operation
   `agent-key-file`. A failed save of a new key's file records one
