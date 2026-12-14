@@ -158,7 +158,7 @@ function containerDepth(line: string) {
 
 function tooDeeplyNested(text: string) {
   return text
-    .split('\n')
+    .split(/\r\n|\r|\n/)
     .some((line) => containerDepth(line) > MAX_CONTAINER_DEPTH);
 }
 

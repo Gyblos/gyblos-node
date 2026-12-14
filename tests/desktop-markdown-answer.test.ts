@@ -195,7 +195,7 @@ void test('a streaming answer keeps prose with several pipes visible', () => {
   assert.match(compare, /Compare a/);
 });
 
-void test('a deeply nested quote in a model answer shows as text instead of failing the render', () => {
+void test('a deeply nested quote or list in a model answer shows as text instead of failing the render', () => {
   const html = render('>'.repeat(2500) + ' x');
   assert.match(html, /^<div class="reply-text"><p>&gt;&gt;/);
   assert.doesNotMatch(html, /<blockquote/);
@@ -244,4 +244,11 @@ void test('a list nested past the depth limit in one line shows as text instead 
   const html = render('- '.repeat(1000) + 'x');
   assert.match(html, /^<div class="reply-text"><p>- - /);
   assert.doesNotMatch(html, /<ul/);
+});
+
+void test('a list chain after a carriage return still shows as text instead of failing the render', () => {
+  const html = render('x\r' + '- '.repeat(1000) + 'x');
+  assert.doesNotMatch(html, /<ul/);
+  const streamed = render('x\r' + '- '.repeat(1000) + 'x', true);
+  assert.doesNotMatch(streamed, /<ul/);
 });
