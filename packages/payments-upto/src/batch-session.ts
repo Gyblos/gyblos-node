@@ -5,7 +5,6 @@ export { batchFacilitatorFor } from './batch-session-facilitator';
 export {
   inspectBatchSession,
   batchSessionTerminal,
-  legacyWithdrawable,
   type BatchStoredSession,
 } from './batch-session-state';
 export {

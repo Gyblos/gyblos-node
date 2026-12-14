@@ -6,8 +6,6 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import {
   BATCH_BLOCK_STATE,
   BATCH_RENEWAL_STATE,
-  inspectBatchSession,
-  legacyWithdrawable,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -78,15 +76,14 @@ async function closedLegacy(t: { after(run: () => Promise<void>): void }) {
   return { f, buyer, signal, record };
 }
 
-void test('a closed, settled legacy journal without interrupted history is withdrawable', async (t) => {
-  const { f } = await closedLegacy(t);
-  const stored = await inspectBatchSession(f.paths.legacy);
-  assert.ok(stored);
-  assert.equal(legacyWithdrawable(stored), true);
+void test('a closed, settled legacy journal without interrupted history is withdrawn by a reconcile', async (t) => {
+  const { f, buyer, signal } = await closedLegacy(t);
+  assert.ok(await buyer.reconcile(signal));
+  assert.equal((await f.options.inspect()).length, 0);
 });
 
-void test('a closed, settled legacy journal whose history holds an interrupted answer is not withdrawable', async (t) => {
-  const { f, record } = await closedLegacy(t);
+void test('a closed, settled legacy journal whose history holds an interrupted answer makes the pool refuse a reconcile', async (t) => {
+  const { f, buyer, signal, record } = await closedLegacy(t);
   await writeFile(
     f.paths.legacy.state,
     JSON.stringify({
@@ -96,10 +93,9 @@ void test('a closed, settled legacy journal whose history holds an interrupted a
     }),
     { mode: 0o600 },
   );
-  const stored = await inspectBatchSession(f.paths.legacy);
-  assert.ok(stored);
-  assert.deepEqual(stored.interruptedQuestions, [QUESTION_DIGEST]);
-  assert.equal(legacyWithdrawable(stored), false);
+  await assert.rejects(buyer.reconcile(signal), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
 });
 
 void test('a legacy journal with an interrupted answer, withdrawn from the pool, is refused when the pool is read', async (t) => {
