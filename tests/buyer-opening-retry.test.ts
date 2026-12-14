@@ -152,3 +152,28 @@ void test('a seller acknowledgement alone cannot authorize inference for an abse
   assert.equal(f.offers.generations(), 0);
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
+
+void test('a remote refusal for the fee payer is final: the opening is neither replayed nor polled on chain', async (t) => {
+  let polled = 0;
+  const f = await batchPrepareFixture(async () => {
+    polled++;
+    return OPENING_STATUS.ABSENT;
+  });
+  t.after(f.close);
+  let opens = 0;
+  f.intercept(async (...args) => {
+    const [request] = args;
+    if (request.method === BATCH_METHODS.OPEN) {
+      opens++;
+      throw new BatchChannelError(SESSION_CODES.FEE_PAYER_RENT, true);
+    }
+    return f.service.exchange(...args);
+  });
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(1), f.offers.input),
+    { code: SESSION_CODES.FEE_PAYER_RENT },
+  );
+  assert.equal(opens, 1);
+  assert.equal(polled, 0);
+  assert.equal(f.offers.generations(), 0);
+});

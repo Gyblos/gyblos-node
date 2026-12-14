@@ -81,6 +81,7 @@ export interface DoctorProbes {
   genesis?: PaymentAccountsProbes['genesis'];
   paymentAccounts?: PaymentAccountsProbes['paymentAccounts'];
   feePayerLamports?: PaymentAccountsProbes['feePayerLamports'];
+  openingLamports?: PaymentAccountsProbes['openingLamports'];
 }
 export interface DoctorOptions {
   environment: HomeEnvironment;
@@ -257,8 +258,7 @@ async function paymentsCheck(
     verdict,
     options.probes ?? {},
   );
-  if (funding)
-    return { status: funding, code: DOCTOR_CODES.FEE_PAYER_UNFUNDED };
+  if (funding) return funding;
   return {
     ready: OK,
     // Startup creates them.
