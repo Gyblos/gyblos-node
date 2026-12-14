@@ -195,7 +195,7 @@ void test('a streaming answer keeps prose with several pipes visible', () => {
   assert.match(compare, /Compare a/);
 });
 
-void test('a deeply nested quote or list in a model answer shows as text instead of failing the render', () => {
+void test('a deeply nested quote in a model answer shows as text instead of failing the render', () => {
   const html = render('>'.repeat(2500) + ' x');
   assert.match(html, /^<div class="reply-text"><p>&gt;&gt;/);
   assert.doesNotMatch(html, /<blockquote/);
@@ -251,4 +251,25 @@ void test('a list chain after a carriage return still shows as text instead of f
   assert.doesNotMatch(html, /<ul/);
   const streamed = render('x\r' + '- '.repeat(1000) + 'x', true);
   assert.doesNotMatch(streamed, /<ul/);
+});
+
+void test('a list chain that nests across lines shows as text instead of failing the render', () => {
+  const chain = Array.from(
+    { length: 16 },
+    (_, index) => ' '.repeat(128 * index) + '- '.repeat(64) + 'a',
+  ).join('\n');
+  const html = render(chain);
+  assert.doesNotMatch(html, /<ul/);
+});
+
+void test('a run of emphasis markers that nests too deep shows as text instead of failing the render', () => {
+  const html = render('*'.repeat(4000) + 'x' + '*'.repeat(4000));
+  assert.doesNotMatch(html, /<em>|<strong>/);
+  assert.match(html, /^<div class="reply-text"><p>\*\*/);
+});
+
+void test('a carriage return ends a line for a streaming answer too', () => {
+  const html = render('Intro\r| a | b |', true);
+  assert.match(html, /Intro/);
+  assert.doesNotMatch(html, /\|/);
 });

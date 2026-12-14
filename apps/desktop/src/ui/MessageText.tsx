@@ -20,14 +20,13 @@ import { ScrollTable } from './ScrollTable';
 
 type HastElement = NonNullable<ExtraProps['node']>;
 type HastChild = HastElement['children'][number];
+type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] };
 
 const LANGUAGE_CLASS = 'language-';
 const FENCE_NAME = /^[\w-]*/;
-const CONTAINER_PREFIX = /^(?:\s*(?:>|[-*+](?=\s)|\d+[.)](?=\s)))*\s*/;
-const CONTAINER_MARKER = />|[-*+](?=\s)|\d+[.)](?=\s)/g;
-const MAX_CONTAINER_DEPTH = 64;
+const MAX_NODE_DEPTH = 256;
 const ANSWER_TABLE_LABEL = 'Answer table';
-const REMARK_PLUGINS = [remarkGfm];
+const REMARK_PLUGINS = [remarkGfm, limitNesting];
 const TableHeadings = createContext<readonly string[]>([]);
 
 function childElements(node: HastElement | HastChild | undefined) {
@@ -151,15 +150,27 @@ const ANSWER_COMPONENTS: Components = {
   tr: AnswerRow,
 };
 
-function containerDepth(line: string) {
-  const prefix = CONTAINER_PREFIX.exec(line)?.[0] ?? '';
-  return (prefix.match(CONTAINER_MARKER) ?? []).length;
+function deepestNode(root: MarkdownNode) {
+  let deepest = 0;
+  const pending: [MarkdownNode, number][] = [[root, 0]];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const [node, depth] = next;
+    deepest = Math.max(deepest, depth);
+    for (const child of node.children ?? []) pending.push([child, depth + 1]);
+  }
+  return deepest;
 }
 
-function tooDeeplyNested(text: string) {
-  return text
-    .split(/\r\n|\r|\n/)
-    .some((line) => containerDepth(line) > MAX_CONTAINER_DEPTH);
+function limitNesting() {
+  return (tree: MarkdownNode, file: { toString(): string }) => {
+    if (deepestNode(tree) <= MAX_NODE_DEPTH) return;
+    tree.children = [
+      {
+        type: 'paragraph',
+        children: [{ type: 'text', value: file.toString() }],
+      },
+    ];
+  };
 }
 
 export function MessageText({
@@ -170,12 +181,6 @@ export function MessageText({
   streaming?: boolean;
 }) {
   const source = streaming ? stabilizeStreamingMarkdown(text) : text;
-  if (tooDeeplyNested(source))
-    return (
-      <div className="reply-text">
-        <p>{source}</p>
-      </div>
-    );
   return (
     <div className="reply-text">
       <Markdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_COMPONENTS}>

@@ -93,7 +93,7 @@ function unfinishedStart(line: string) {
 }
 
 export function stabilizeStreamingMarkdown(text: string) {
-  const lines = text.split('\n');
+  const lines = text.split(/\r\n|\r|\n/);
   if (hasOpenFence(lines)) return text;
   const kept = withoutOpenTable(lines);
   const tail = kept.at(-1);
