@@ -1420,12 +1420,12 @@ A request above 65536 input bytes or 128 output tokens is long. Before a
 deposit or replacement for one, the buyer sends PREPARE with
 `agentLimits: true`. A peer without this extension closes the stream without a
 reply. A seller with long requests turned off refuses with
-`PAID_EXECUTION_UNSUPPORTED`, and one pausing that buyer after unpaid cuts with
-`PAYMENT_SESSION_LIMIT`. When the offer's tokenizer certifies prefixes, a long
-EXECUTE over the whole-response protocol is refused with
-`PAID_EXECUTION_UNSUPPORTED` unless the input offers callable tools; any other
-long input must use block checkpoints (v6). PREPARE does not carry the input,
-so a long PREPARE over the whole-response protocol is admitted and this
+`PAID_EXECUTION_UNSUPPORTED`, and one pausing that buyer after unpaid long or
+callable-tool cuts with `PAYMENT_SESSION_LIMIT`. When the offer's tokenizer
+certifies prefixes, a long EXECUTE over the whole-response protocol is refused
+with `PAID_EXECUTION_UNSUPPORTED` unless the input offers callable tools; any
+other long input must use block checkpoints (v6). PREPARE does not carry the
+input, so a long PREPARE over the whole-response protocol is admitted and this
 distinction is enforced at EXECUTE.
 
 Every request has one absolute deadline: 180 seconds within the former bounds,
@@ -1563,8 +1563,9 @@ because its output shape cannot be certified before generation, it uses
 whole-response execution. The seller therefore carries the unpaid generation of
 one unapproved response on that channel. Request admission is sequential, so
 another execution on the channel cannot start while that approval is pending.
-For a long request, the per-buyer unpaid-time budget also applies; it does not
-bound the execution already in flight.
+The per-buyer unpaid-time budget applies to every such callable-tool execution
+and to other long executions; it does not bound the execution already in
+flight.
 
 ### Durable block ports and certified metering
 

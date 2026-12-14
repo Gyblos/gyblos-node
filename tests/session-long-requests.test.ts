@@ -39,13 +39,23 @@ async function requests() {
       },
     },
   };
+  const tool: BatchChannelRequest = {
+    ...short,
+    params: {
+      ...short.params,
+      input: {
+        ...input,
+        tools: [{ name: 'get_time', parameters: '{"type":"object"}' }],
+      },
+    },
+  };
   const prepare = parseBatchChannelRequest({
     version: BATCH_CHANNEL.version,
     requestId: 'cd'.repeat(16),
     method: BATCH_METHODS.PREPARE,
     params: { quote: short.params.quote, agentLimits: true },
   });
-  return { short, long, prepare, input };
+  return { short, long, tool, prepare, input };
 }
 
 function code(expected: string) {
@@ -118,6 +128,20 @@ void test('a buyer that keeps cutting long requests unpaid is refused long reque
   assert.ok(budget.admit(long, OTHER));
   now += SELLER_LONG_REQUESTS.windowMs;
   assert.ok(budget.admit(long, BUYER));
+});
+
+void test('short callable-tool requests count toward the unpaid budget', async () => {
+  const { short, tool } = await requests();
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = budget.admit(tool, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+  }
+  assert.throws(() => budget.admit(tool, BUYER), code(SESSION_CODES.LIMIT));
+  assert.equal(budget.admit(short, BUYER), undefined);
 });
 
 void test('long requests that end without being cut never count against the buyer', async () => {

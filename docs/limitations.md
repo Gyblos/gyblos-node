@@ -110,10 +110,10 @@ For seller fees and channel closure, see
 - A recounted paid request that offers callable tools uses whole-response
   execution because tool output cannot be certified in blocks. The seller spends
   the generation before any approval, and a disconnecting or malicious buyer can
-  leave that answer unpaid. For long requests, the existing per-buyer budget
-  counts an unpaid execution's duration, at least 75 seconds, and refuses that
-  buyer's long requests after 10 counted minutes in one hour; one execution can
-  still run up to the 20-minute deadline before it counts. Short requests do not
+  leave that answer unpaid. The per-buyer budget counts an unpaid long or
+  callable-tool execution's duration, at least 75 seconds, and refuses those
+  requests from that buyer after 10 counted minutes in one hour; one execution
+  can still run up to its deadline before it counts. Other short requests do not
   use that budget. At any length, the seller does not start that buyer's next
   request on the channel while the answer awaits approval.
 - A seller offline through the whole forced-close grace can lose signed earnings

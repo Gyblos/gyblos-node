@@ -117,7 +117,7 @@ comprador paga según el conteo que declara tu vendedor y después revisa ese co
 Una solicitud que ofrece herramientas ejecutables no usa esas partes: tu vendedor genera la respuesta antes de
 cualquier aprobación, y el comprador firma solo después de verificar el resultado completo. Tu vendedor no inicia
 la siguiente solicitud de ese comprador en el canal mientras la respuesta espera aprobación. Si una solicitud
-larga de este tipo termina sin pago, ese tiempo cuenta en el límite por comprador descrito abajo. Tool choice
+de este tipo termina sin pago, ese tiempo cuenta en el límite por comprador descrito abajo. Tool choice
 `none` todavía puede usar pago por partes. Un modelo cuyo uso informa su proveedor, como una API alojada,
 responde de una sola vez y se cobra al final.
 
@@ -127,8 +127,8 @@ entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus app
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
 la lee no paga nada. Tu vendedor cuenta ese tiempo sin pago por comprador, al menos 75 segundos por cada
-solicitud larga que termina sin pago. Después de 10 minutos así en una hora, rechaza las solicitudes largas de
-ese comprador hasta que pase la hora.
+solicitud larga o con herramientas ejecutables que termina sin pago. Después de 10 minutos así en una hora,
+rechaza esas solicitudes de ese comprador hasta que pase la hora.
 
 Para rechazar todas las solicitudes largas:
 

@@ -431,13 +431,15 @@ sellers before buyers when rolling out these higher bounds
   frames.
 - The input is billed with the first answer block, so a long request cut while
   the seller still reads it pays nothing. A seller counts that unpaid time per
-  buyer: every long request that fails without a new payment counts its
-  duration, at least 75 seconds (so at most 8 per hour), unless the seller's own
-  engine or deadline failed. A long answer that completes without a new payment
-  counts the same way until the buyer approves its bill. After 10 minutes in one
-  hour, it refuses that buyer's long requests until the hour passes. Short
-  requests stay open. The count is per NodeId and in memory, so a new identity,
-  which needs its own channel and deposit, or a seller restart starts again.
+  buyer: every long request, and every request that offers callable tools, that
+  fails without a new payment counts its duration, at least 75 seconds (so at
+  most 8 per hour), unless the seller's own engine or deadline failed. A long or
+  callable-tool answer that completes without a new payment counts the same way
+  until the buyer approves its bill. After 10 minutes in one hour, the seller
+  refuses that buyer's long and callable-tool requests until the hour passes.
+  Other short requests stay open. The count is per NodeId and in memory, so a
+  new identity, which needs its own channel and deposit, or a seller restart
+  starts again.
 - Nothing reaches the HTTP client before the first text, so a client must wait
   up to the absolute deadline for response headers. Node's `fetch` gives up on
   headers after 5 minutes by default; raise that limit for long agent requests.

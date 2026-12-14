@@ -111,8 +111,8 @@ payment. Within that bound, the buyer pays at the count your seller states and t
 
 A request that offers callable tools does not use those parts: your seller generates the answer before any
 approval, and the buyer signs only after verifying the complete result. Your seller does not start that buyer's
-next request on the channel while the answer waits for approval. For a long one that ends without payment, that
-time counts toward the per-buyer budget below. Tool choice `none` can still use payment in parts. A model whose
+next request on the channel while the answer waits for approval. If one ends without payment, that time counts
+toward the per-buyer budget below. Tool choice `none` can still use payment in parts. A model whose
 usage its provider reports, such as a hosted API, answers in one piece and is billed at the end.
 
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
@@ -120,8 +120,9 @@ Update your seller before buyers update their apps.
 
 Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first
 part of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing.
-Your seller counts that unpaid time per buyer, at least 75 seconds for each long request that ends without
-payment. After 10 minutes of it in one hour, it refuses that buyer's long requests until the hour passes.
+Your seller counts that unpaid time per buyer, at least 75 seconds for each long or callable-tool request that
+ends without payment. After 10 minutes of it in one hour, it refuses those requests from that buyer until the
+hour passes.
 
 To refuse long requests altogether:
 

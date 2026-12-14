@@ -89,8 +89,12 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
   };
   return {
     admit(request: BatchChannelRequest, peer: string) {
-      if (!isLongRequest(request)) return undefined;
-      if (!enabled) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+      const long = isLongRequest(request);
+      const wholeTool =
+        request.method === BATCH_METHODS.EXECUTE &&
+        inferenceAllowsToolCalls(request.params.input);
+      if (!long && !wholeTool) return undefined;
+      if (long && !enabled) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
       prune();
       const unpaid = (cuts.get(peer) ?? []).reduce(
         (total, cut) => total + cut.ms,
