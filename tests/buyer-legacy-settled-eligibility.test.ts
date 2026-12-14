@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { openBatchBuyerPool } from '@gyblos/payments-upto/batch-session';
+import {
+  openBatchBuyerPool,
+  poolAllowsSellerDeposit,
+} from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
@@ -80,9 +83,7 @@ void test('a settled legacy channel never blocks a seller that has no channel', 
   assert.equal(await blockerFor(rig, OTHER), null);
 });
 
-void test('a settled legacy channel with an unacknowledged answer keeps its deposit in the pool budget', async (t) => {
-  const rig = await unacknowledgedLegacy();
-  t.after(rig.dispose);
+async function legacyBudget(rig: Awaited<ReturnType<typeof sessionRig>>) {
   const pool = await openBatchBuyerPool({
     paths: batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
     totalDepositAtomic: '10000',
@@ -91,8 +92,46 @@ void test('a settled legacy channel with an unacknowledged answer keeps its depo
       throw new Error('not required');
     },
   });
-  t.after(() => pool.dispose());
-  assert.deepEqual(await pool.budget(), {
+  try {
+    return await pool.budget();
+  } finally {
+    await pool.dispose();
+  }
+}
+
+void test('a settled legacy channel with an unacknowledged answer releases its refunded deposit from the pool budget', async (t) => {
+  const rig = await unacknowledgedLegacy();
+  t.after(rig.dispose);
+  assert.deepEqual(await legacyBudget(rig), {
+    committedAtomic: '0',
+    availableAtomic: '10000',
+  });
+});
+
+void test('a settled legacy channel with an unacknowledged answer does not stop a new seller at the spending limit', async (t) => {
+  const rig = await unacknowledgedLegacy();
+  t.after(rig.dispose);
+  assert.equal(
+    await poolAllowsSellerDeposit(
+      batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+      OTHER,
+      '10000',
+      '10000',
+    ),
+    true,
+  );
+});
+
+void test('a legacy channel the chain has not settled keeps its deposit in the pool budget', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  await rig.open();
+  const pending = rig.request(1);
+  await rig.buyer.begin(pending);
+  await rig.seller().reserve(pending, rig.terms.buyerNodeId);
+  const bill = await rig.seller().finish(pending.requestId, '40');
+  await rig.buyer.approve(bill, '40');
+  assert.deepEqual(await legacyBudget(rig), {
     committedAtomic: '10000',
     availableAtomic: '0',
   });
