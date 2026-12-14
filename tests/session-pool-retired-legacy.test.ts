@@ -227,3 +227,22 @@ void test('a legacy settlement recorded while another seller stays open keeps it
     BigInt(totals.refundedAtomic) >= BigInt(f.a.terms.depositAtomic) - 40n,
   );
 });
+
+void test('a settled legacy channel keeps reporting its totals after a summary has withdrawn its row', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  );
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  const expected = {
+    chargedAtomic: '40',
+    refundedAtomic: String(BigInt(f.a.terms.depositAtomic) - 40n),
+  };
+  assert.deepEqual(await buyer.reconcile(signal), expected);
+  assert.equal((await f.options.inspect()).length, 0);
+  assert.deepEqual(await buyer.reconcile(signal), expected);
+});
