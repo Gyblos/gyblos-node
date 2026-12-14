@@ -547,9 +547,9 @@ key, one address and one backup.
   still receives it. The buyer (`@gyblos/node/buyer-payer`) keeps it in memory
   after checking it against the `buyer` address in its `role.json`. Without it,
   every paid request stops before quote checks with `PAID_BUYER_PAYER_LOCKED`
-  and is reported as never sent. A request that reaches the buyer in the short
-  gap between an unlock and its key's delivery takes the same path, so send it
-  again. Free chat needs no key, and passive status never decrypts.
+  and is reported as never sent. A request that reaches the buyer in the gap
+  before its key arrives takes the same path, so send it again. Free chat needs
+  no key, and passive status never decrypts.
 - **New buyer homes.** The buyer utility creates its role with
   `keylessBuyerRole`: the key file that role setup has just generated is deleted
   at once and never used for payment, so `role.json` names a placeholder address
