@@ -4,6 +4,7 @@ import { readdir, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
+import { isDesktopWalletLibraryReservedEntry } from '@gyblos/config/home-desktop';
 
 import { adoptBuyerKey } from './buyer-key';
 import { WALLET, WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
@@ -51,7 +52,9 @@ async function emptyRoot(root: string) {
     if (isMissing(error)) return true;
     throw error;
   }
-  const names = await readdir(root);
+  const names = (await readdir(root)).filter(
+    (name) => !isDesktopWalletLibraryReservedEntry(name),
+  );
   if (names.length === 1 && names[0] === WALLET.DIRECTORY)
     return clearEmptyMarker(root);
   return names.length === 0;

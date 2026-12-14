@@ -21,12 +21,16 @@ import {
   desktopWalletLibraryPaths,
   desktopWalletLibraryTemporary,
 } from '@gyblos/config/home-desktop';
-import { createWalletService, WALLET, WALLET_STATUS } from '@gyblos/desktop/wallet';
-import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
+import {
+  createWalletService,
+  WALLET,
+  WALLET_STATUS,
+} from '@gyblos/desktop/wallet';
 import {
   createWalletLibrary,
   WALLET_LIBRARY_ERROR,
 } from '@gyblos/desktop/wallet-library';
+import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
 
 import { disposableProtection } from './support/portable-backup-fixture';
 
@@ -69,11 +73,11 @@ void test('a lock left by a dead owner does not make the next open busy', async 
 
 void test('a lock whose owner record names a live process stays busy and is not stolen', async (context) => {
   const f = await fixture(context);
-  await leaveLock(f.paths.lock, f.paths.lockOwner, String(process.pid));
+  await leaveLock(f.paths.lock, f.paths.lockOwner, String(process.ppid));
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
-  assert.equal(await readFile(f.paths.lockOwner, 'utf8'), String(process.pid));
+  assert.equal(await readFile(f.paths.lockOwner, 'utf8'), String(process.ppid));
 });
 
 void test('a fresh lock without an owner record stays busy within the grace period', async (context) => {
@@ -126,7 +130,7 @@ void test('a symlinked lock path stays busy and never removes the target owner r
 void test('an open that finds a reclaim in progress stays busy and leaves a dead lock alone', async (context) => {
   const f = await fixture(context);
   await leaveLock(f.paths.lock, f.paths.lockOwner, String(exitedPid()));
-  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(process.pid));
+  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(process.ppid));
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
@@ -145,7 +149,7 @@ void test('a reclaim left by a dead owner is recovered and removed with the lock
 
 void test('a free lock is not published while a live reclaim holds the mutex', async (context) => {
   const f = await fixture(context);
-  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(process.pid));
+  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(process.ppid));
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
@@ -197,7 +201,9 @@ void test('a release that fails after publish does not leave this process busy f
   }
 });
 
-async function reservedOnlyRoot(context: { after(fn: () => Promise<void>): void }) {
+async function reservedOnlyRoot(context: {
+  after(fn: () => Promise<void>): void;
+}) {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-reserved-'));
   context.after(() => rm(home, { recursive: true, force: true }));
   const root = join(home, 'desktop');
@@ -210,14 +216,21 @@ void test('a root holding only the library lock and its crash-staging entries st
   await leaveLock(paths.lock, paths.lockOwner, String(exitedPid()));
   await leaveLock(paths.reclaim, paths.reclaimOwner, String(exitedPid()));
   for (const path of [paths.lock, paths.reclaim])
-    for (const kind of [DESKTOP_WALLET_LIBRARY.STAGING, DESKTOP_WALLET_LIBRARY.RETIRED])
+    for (const kind of [
+      DESKTOP_WALLET_LIBRARY.STAGING,
+      DESKTOP_WALLET_LIBRARY.RETIRED,
+    ])
       await mkdir(desktopWalletLibraryTemporary(path, kind, randomUUID()), {
         mode: WALLET.PRIVATE_DIRECTORY,
       });
   const session = createDesktopWalletSession(
     root,
     disposableProtection(),
-    { approve: async () => false, save: async () => null, select: async () => null },
+    {
+      approve: async () => false,
+      save: async () => null,
+      select: async () => null,
+    },
     new AbortController().signal,
     async () => true,
   );
@@ -234,7 +247,11 @@ void test('a root with any other entry beside the library lock is not treated as
   const session = createDesktopWalletSession(
     root,
     disposableProtection(),
-    { approve: async () => false, save: async () => null, select: async () => null },
+    {
+      approve: async () => false,
+      save: async () => null,
+      select: async () => null,
+    },
     new AbortController().signal,
     async () => true,
   );

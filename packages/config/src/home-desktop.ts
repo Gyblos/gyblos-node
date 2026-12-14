@@ -53,6 +53,26 @@ export function desktopWalletLibraryTemporary(
 ) {
   return `${path}.${kind}-${id}`;
 }
+const RESERVED_TEMPORARY_PREFIXES = [
+  DESKTOP_WALLET_LIBRARY.LOCK,
+  DESKTOP_WALLET_LIBRARY.RECLAIM,
+].flatMap((base) =>
+  [DESKTOP_WALLET_LIBRARY.STAGING, DESKTOP_WALLET_LIBRARY.RETIRED].map(
+    (kind) => `${base}.${kind}-`,
+  ),
+);
+const TEMPORARY_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export function isDesktopWalletLibraryReservedEntry(name: string) {
+  return (
+    name === DESKTOP_WALLET_LIBRARY.LOCK ||
+    name === DESKTOP_WALLET_LIBRARY.RECLAIM ||
+    RESERVED_TEMPORARY_PREFIXES.some(
+      (prefix) =>
+        name.startsWith(prefix) && TEMPORARY_ID.test(name.slice(prefix.length)),
+    )
+  );
+}
 
 export const DESKTOP_CHAT_FILES = {
   directory: 'conversations',
