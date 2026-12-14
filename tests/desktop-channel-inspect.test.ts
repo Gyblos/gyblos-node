@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { inspectDesktopChannel } from '@gyblos/desktop/funding-client';
-import { CHANNEL_INSPECT_DIAGNOSTICS } from '@gyblos/desktop/funding-model';
+import { CHANNEL_INSPECT_DIAGNOSTICS } from '@gyblos/desktop/funding-constants';
 import {
   BUYER_API,
   parseBuyerSellerChoice,

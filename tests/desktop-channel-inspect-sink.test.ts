@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
-import { CHANNEL_INSPECT_DIAGNOSTICS } from '@gyblos/desktop/funding-model';
+import { CHANNEL_INSPECT_DIAGNOSTICS } from '@gyblos/desktop/funding-constants';
 import { X402Client } from '@gyblos/desktop/x402-client';
 import { BUYER_API, parseBuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';

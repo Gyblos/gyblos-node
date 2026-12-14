@@ -85,26 +85,6 @@ export function channelDepositAtomic(value: string) {
     return null;
   }
 }
-export const CHANNEL_INSPECT_DIAGNOSTICS = {
-  component: 'desktop-funding',
-  operation: 'channel-inspect',
-  phases: {
-    CONNECTION: 'connection',
-    REQUEST: 'request',
-    RESPONSE: 'response',
-  },
-  codes: {
-    NO_CONNECTION: 'CHANNEL_INSPECT_NO_CONNECTION',
-    STALE_CONNECTION: 'CHANNEL_INSPECT_STALE_CONNECTION',
-    TIMEOUT: 'CHANNEL_INSPECT_TIMEOUT',
-    REQUEST_FAILED: 'CHANNEL_INSPECT_REQUEST_FAILED',
-    POLICY_CHANGED: 'CHANNEL_INSPECT_POLICY_CHANGED',
-    REJECTED: 'CHANNEL_INSPECT_REJECTED',
-    FORBIDDEN: 'CHANNEL_INSPECT_FORBIDDEN',
-    UNAVAILABLE: 'CHANNEL_INSPECT_UNAVAILABLE',
-    INVALID_RESPONSE: 'CHANNEL_INSPECT_INVALID_RESPONSE',
-  },
-} as const;
 export const CHANNEL_DEPOSIT_RANGE_ERROR =
   'Enter an amount from ' +
   atomicToUsdc(BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)) +

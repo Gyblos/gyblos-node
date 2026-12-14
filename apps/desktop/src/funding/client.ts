@@ -8,15 +8,14 @@ import {
   type PaidChannelEligibility,
 } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
-import {
-  DIAGNOSTIC_LEVELS,
-  type DiagnosticLevel,
-} from '@gyblos/runtime/constants';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { desktopDiagnostics } from '../desktop-diagnostics';
 import { readJson } from '../x402-http';
-import { CHANNEL_INSPECT_DIAGNOSTICS } from './model';
+import {
+  CHANNEL_INSPECT_CODE_LEVELS,
+  CHANNEL_INSPECT_DIAGNOSTICS,
+} from './constants';
 
 const CODES = CHANNEL_INSPECT_DIAGNOSTICS.codes;
 const PHASES = CHANNEL_INSPECT_DIAGNOSTICS.phases;
@@ -26,17 +25,6 @@ type ChannelInspectReport = (
   phase: ChannelInspectPhase,
   code: ChannelInspectCode,
 ) => void;
-const LEVELS: Record<ChannelInspectCode, DiagnosticLevel> = {
-  [CODES.NO_CONNECTION]: DIAGNOSTIC_LEVELS.WARN,
-  [CODES.STALE_CONNECTION]: DIAGNOSTIC_LEVELS.WARN,
-  [CODES.TIMEOUT]: DIAGNOSTIC_LEVELS.WARN,
-  [CODES.REQUEST_FAILED]: DIAGNOSTIC_LEVELS.WARN,
-  [CODES.POLICY_CHANGED]: DIAGNOSTIC_LEVELS.WARN,
-  [CODES.REJECTED]: DIAGNOSTIC_LEVELS.WARN,
-  [CODES.FORBIDDEN]: DIAGNOSTIC_LEVELS.WARN,
-  [CODES.UNAVAILABLE]: DIAGNOSTIC_LEVELS.WARN,
-  [CODES.INVALID_RESPONSE]: DIAGNOSTIC_LEVELS.ERROR,
-};
 
 function channelInspectFailure(
   sink: DiagnosticSink | undefined,
@@ -47,7 +35,8 @@ function channelInspectFailure(
     codes: Object.values(CODES),
     sink,
   });
-  return (phase, code) => report(phase, code, LEVELS[code]);
+  return (phase, code) =>
+    report(phase, code, CHANNEL_INSPECT_CODE_LEVELS[code]);
 }
 function refusalCode(status: number): ChannelInspectCode {
   if (status === BUYER_API.POLICY_CHANGED_STATUS) return CODES.POLICY_CHANGED;
