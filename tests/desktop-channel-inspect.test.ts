@@ -154,8 +154,10 @@ void test('each buyer refusal status reports its own static code', async () => {
   for (const [status, code] of [
     [412, CODES.POLICY_CHANGED],
     [400, CODES.REJECTED],
+    [401, CODES.UNAUTHORIZED],
     [403, CODES.FORBIDDEN],
     [503, CODES.UNAVAILABLE],
+    [421, CODES.UNEXPECTED_STATUS],
   ] as const) {
     const log = recorder();
     assert.deepEqual(
@@ -193,4 +195,66 @@ void test('an answer that does not match the channel schema reports an invalid r
     );
     assert.deepEqual(log.events, [[PHASES.RESPONSE, CODES.INVALID_RESPONSE]]);
   }
+});
+
+void test('a body that breaks while it is read reports a failed request, not an invalid answer', async () => {
+  const log = recorder();
+  const broken = answering(
+    () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.error(new TypeError('canary-stream-detail'));
+          },
+        }),
+        { status: 200 },
+      ),
+  );
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      broken,
+      () => true,
+      log.sink,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.REQUEST, CODES.REQUEST_FAILED]]);
+  assert.equal(JSON.stringify(log.events).includes('canary'), false);
+});
+
+void test('a connection replaced while its answer is read reports a stale connection, not an invalid answer', async () => {
+  const log = recorder();
+  let checks = 0;
+  const replacedAfterFirstCheck = () => {
+    checks += 1;
+    return checks === 1;
+  };
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      answering(() => new Response('not json', { status: 200 })),
+      replacedAfterFirstCheck,
+      log.sink,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.CONNECTION, CODES.STALE_CONNECTION]]);
+});
+
+void test('a fetch that resolves to something other than an answer keeps the unverified status', async () => {
+  const log = recorder();
+  const notAnswer = (async () => undefined) as unknown as typeof fetch;
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      notAnswer,
+      () => true,
+      log.sink,
+    ),
+    UNVERIFIED,
+  );
 });
