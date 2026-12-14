@@ -1,6 +1,5 @@
 // Paid seller preflight: read the recipient token accounts and fee payer balance on the role's RPC.
 // Startup creates the missing accounts; these probes never send transactions.
-import { address } from '@solana/kit';
 
 import { UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import { uptoRecipientTokenAccounts } from '@gyblos/payments-upto';
@@ -40,10 +39,10 @@ async function feePayerLamports(query: {
   rpcUrl: string;
   address: string;
 }): Promise<bigint> {
-  const { value } = await rateLimitedSolanaRpc(query.rpcUrl)
-    .getBalance(address(query.address))
-    .send({ abortSignal: AbortSignal.timeout(GENESIS_READ_MS) });
-  return value;
+  return rpcOpeningFunds(rateLimitedSolanaRpc(query.rpcUrl)).balance(
+    query.address,
+    AbortSignal.timeout(GENESIS_READ_MS),
+  );
 }
 
 async function openingLamports(query: { rpcUrl: string }): Promise<bigint> {
