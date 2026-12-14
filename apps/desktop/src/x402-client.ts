@@ -55,6 +55,7 @@ export class X402Client {
     readonly budget: X402Budget,
     private readonly request: typeof fetch = fetch,
     private readonly network: SolanaNetwork,
+    private readonly sink?: import('@gyblos/runtime/diagnostics').DiagnosticSink,
   ) {}
   managed() {
     return this.connection?.managed === true;
@@ -145,6 +146,7 @@ export class X402Client {
       seller,
       this.request,
       () => !this.closed && connection === this.connection,
+      this.sink,
     );
   }
   manageApiKeys(command?: BuyerApiKeyCommand) {
