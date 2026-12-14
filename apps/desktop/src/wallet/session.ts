@@ -1,4 +1,3 @@
-// Defers protected custody until explicitly approved; serializes wallet operations.
 import type { HomeEnvironment } from '@gyblos/config/home';
 
 import { readBackupFile } from './backup-files';
@@ -12,6 +11,7 @@ import {
   failedWalletCollection,
   prepareDesktopWallet,
   readWalletCollection,
+  unlockExistingWallet,
 } from './prepare';
 import { exportWalletPrivateKey } from './private-key';
 import type { WalletProtection } from './protection';
@@ -67,6 +67,8 @@ class DesktopWalletSession {
   private readonly library;
   private pending: Promise<unknown> | undefined;
   private activation: Promise<WalletCollection> | undefined;
+  private unlockAttempted = false;
+  private startup: Promise<WalletCollection> | undefined;
   private current = unavailableCollection(WALLET_STATUS.LOCKED);
   constructor(
     private readonly root: string,
@@ -170,18 +172,47 @@ class DesktopWalletSession {
       ? unavailableCollection().wallet
       : this.current.wallet;
   }
-  activate(): Promise<WalletCollection> {
-    if (this.signal.aborted) return Promise.resolve(unavailableCollection());
+  unlockExisting(): Promise<WalletCollection> {
+    if (
+      this.unlockAttempted ||
+      this.signal.aborted ||
+      this.current.wallet.status === WALLET_STATUS.READY
+    )
+      return this.collection();
+    this.unlockAttempted = true;
+    this.startup = this.shared(() => this.unlockStored());
+    return this.startup;
+  }
+  async activate(): Promise<WalletCollection> {
+    if (this.signal.aborted) return unavailableCollection();
     if (this.current.wallet.status === WALLET_STATUS.READY)
       return this.collection();
+    await this.startup?.catch(() => {});
+    if (this.signal.aborted) return unavailableCollection();
+    const settled = await this.collection();
+    if (settled.wallet.status === WALLET_STATUS.READY) return settled;
+    return this.shared(() => this.prepare());
+  }
+  private shared(task: () => Promise<WalletCollection>) {
     this.activation ??= this.notify(
-      this.exclusive(this.current, unavailableCollection(), () =>
-        this.prepare(),
-      ),
+      this.exclusive(this.current, unavailableCollection(), task),
     ).finally(() => {
       this.activation = undefined;
     });
     return this.activation;
+  }
+  private async unlockStored() {
+    const value = await unlockExistingWallet(
+      this.root,
+      this.protection,
+      this.signal,
+      this.paying.buyer,
+      this.report,
+    );
+    this.current = this.signal.aborted
+      ? unavailableCollection()
+      : (value ?? unavailableCollection(WALLET_STATUS.LOCKED));
+    return this.current;
   }
   async payingKey(address: string) {
     await this.pending?.catch(() => {});

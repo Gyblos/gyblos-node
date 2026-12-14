@@ -80,6 +80,7 @@
     "./wallet-restore": "./src/wallet/restore.ts",
     "./wallet-library": "./src/wallet/library.ts",
     "./wallet-session": "./src/wallet/session.ts",
+    "./wallet-startup": "./src/wallet/startup.ts",
     "./wallet-diagnostics": "./src/wallet/diagnostics.ts",
     "./wallet-constants": "./src/wallet/constants.ts",
     "./wallet-settings-model": "./src/wallet/settings-model.ts",
