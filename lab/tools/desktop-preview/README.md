@@ -201,7 +201,7 @@ Continue shows an editable "Continue limit" (5 USDC held in all open channels by
 default, at least the deposit per channel), and its value is saved to the same
 preview state as the deposit. Use `exhausted=stop` for the other choice and
 `continue=12` for an edited limit (`continue=0.5` shows the inline error when the
-deposit is 1 USDC). `exhausted=ask` reads as Continue. The Billing -> Limits
+deposit is 1 USDC). Any other `exhausted` value reads as Continue. The Billing -> Limits
 screen no longer edits a renewal budget; it shows the choice read-only with a
 link to Settings. "Most channels open at once" (1 to 16, default 5;
 `max-channels=8`) follows the choice.

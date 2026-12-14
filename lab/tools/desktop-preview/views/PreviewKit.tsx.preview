@@ -1006,7 +1006,7 @@ export function usePreviewNetwork(): PreviewNetworkName {
   );
 }
 
-export const previewRates = { perAnswer: '0.01', input: '0.50', output: '2.00' };
+export const previewRates = { input: '0.50', output: '2.00' };
 export function useSpending() {
   const keys = useUsdcApiKeys().state.snapshot;
   const account = window.previewAccountBudget.current();
