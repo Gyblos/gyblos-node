@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
@@ -10,6 +11,7 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
+import { adoptedPool } from './support/adopted-pool';
 import { sessionRig } from './support/batch-session';
 
 async function stopRig(t: test.TestContext) {
@@ -73,4 +75,31 @@ void test('an uncertain opening in stop mode stays uncertain instead of asking f
   assert.equal(await buyer.openingRecovery?.claim(), true);
   assert.equal((await decide()).blocker, SESSION_CODES.STATUS_UNKNOWN);
   assert.equal(reads(), 0);
+});
+
+void test('a settled legacy channel of another seller does not block opening a channel with a new seller', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(t, []);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  await buyer.reconcile(signal);
+  const eligibility = await paidChannelEligibility(
+    { GYBLOS_HOME: join(f.a.root, 'multi') },
+    {
+      payer: f.a.terms.buyer,
+      network: f.a.terms.network,
+      mint: f.a.terms.mint,
+      nodeId: f.b.terms.sellerNodeId,
+      owner: f.b.terms.owner,
+      renewalPolicy: {
+        depositAtomic: f.b.terms.depositAtomic,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      },
+    },
+    f.a.now,
+    async () => SESSION_STATES.CLOSED,
+    signal,
+  );
+  assert.equal(eligibility.blocker, null);
 });
