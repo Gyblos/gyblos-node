@@ -1140,7 +1140,7 @@ export function PreviewChannelDialog({ seller, deposit, answers, open, close, co
       {open && (
         <Modal
           title="Open a channel"
-          description={PREVIEW_COPY.openChannel(seller, deposit) + (answers ? ' This deposit buys ' + answers + ' at this seller\'s price.' : '')}
+          description={PREVIEW_COPY.openChannel(seller, deposit) + (answers ? ' This deposit buys ' + answers + ' at the cheapest seller price.' : '')}
           size="sm"
           close={close}
         >
@@ -1339,7 +1339,7 @@ function paidStateSentence(state: PreviewPaidState, have: string, need: string) 
     case PREVIEW_PAID_STATE.NOT_ENOUGH_USDC:
       return 'Your wallet has ' + have + ' USDC and a channel needs ' + need + ' USDC; your draft is kept.';
     case PREVIEW_PAID_STATE.OPENING:
-      return 'Opening a channel with this seller, about 20 seconds; your question is kept and sends when it is ready.';
+      return 'Opening a channel with this seller; your question is kept and sends when it is ready.';
     case PREVIEW_PAID_STATE.CONNECTION_LOST:
       return 'Lost the connection to the local buyer; your draft is kept.';
     case PREVIEW_PAID_STATE.UNCERTAIN:

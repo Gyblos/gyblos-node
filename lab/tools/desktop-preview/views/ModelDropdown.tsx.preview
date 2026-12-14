@@ -365,7 +365,7 @@ export function ModelDropdown({
             )}
             <div
               className="preview-model-list"
-              data-model-list={listing ?? 'ready'}
+              data-model-list={listing ?? PREVIEW_MODEL_LIST.READY}
               onKeyDown={(event) => {
                 if (moveFocus(event, '.preview-model-list > [role^="menuitem"]')) return;
                 const name = event.target instanceof HTMLElement ? event.target.dataset.model : undefined;

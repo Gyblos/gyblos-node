@@ -337,7 +337,7 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
         {listing === PREVIEW_MODEL_LIST.REFRESHING && <span className="ui-help-text" role="status"><PreviewInlineSpinner />{' '}Updating models…</span>}
         {filtered && <Button onClick={() => reset(() => { setLab(ALL_LABS); setFamily(ALL_FAMILIES); setContext(CONTEXT_FILTER.ANY); })}>Clear filters</Button>}
       </div>
-      <div data-model-list={listing ?? 'ready'}>
+      <div data-model-list={listing ?? PREVIEW_MODEL_LIST.READY}>
         {listing === PREVIEW_MODEL_LIST.LOADING ? (
           <PreviewSkeletonRows count={PREVIEW_MODEL_LIST.SKELETON_ROWS} label="Loading models" />
         ) : (

@@ -8,6 +8,14 @@ import { pathToFileURL } from 'node:url';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from './build';
+import {
+  PREVIEW_CHAT_MODEL,
+  PREVIEW_MODEL_LIST,
+  PREVIEW_PAID_REVIEW,
+  PREVIEW_PAID_STATE,
+  PREVIEW_PREOPEN,
+  PREVIEW_WALLET_ACCESS,
+} from './constants';
 import { render } from './preview-render';
 
 let root = '';
@@ -41,41 +49,41 @@ function page(
 
 const PAID_STATES = [
   {
-    state: 'wallet-locked',
+    state: PREVIEW_PAID_STATE.WALLET_LOCKED,
     sentence: 'Unlock your wallet to send this question; your draft is kept.',
     action: 'Unlock wallet',
   },
   {
-    state: 'seller-cannot-open',
+    state: PREVIEW_PAID_STATE.SELLER_CANNOT_OPEN,
     sentence:
       'This seller cannot open a channel, so nothing was sent; your draft is kept.',
     action: 'Choose another seller',
   },
   {
-    state: 'not-enough-usdc',
+    state: PREVIEW_PAID_STATE.NOT_ENOUGH_USDC,
     sentence:
       'Your wallet has 0.40 USDC and a channel needs 1.00 USDC; your draft is kept.',
     action: 'Copy address',
   },
   {
-    state: 'opening',
+    state: PREVIEW_PAID_STATE.OPENING,
     sentence:
-      'Opening a channel with this seller, about 20 seconds; your question is kept and sends when it is ready.',
+      'Opening a channel with this seller; your question is kept and sends when it is ready.',
     action: null,
   },
   {
-    state: 'connection-lost',
+    state: PREVIEW_PAID_STATE.CONNECTION_LOST,
     sentence: 'Lost the connection to the local buyer; your draft is kept.',
     action: 'Reconnect',
   },
   {
-    state: 'uncertain',
+    state: PREVIEW_PAID_STATE.UNCERTAIN,
     sentence:
       'A payment could not be confirmed yet, so new questions wait until it is checked.',
     action: 'Review in Payments',
   },
   {
-    state: 'os-denied',
+    state: PREVIEW_PAID_STATE.OS_DENIED,
     sentence:
       'Your system did not let Gyblos open the wallet at startup, so this question was not sent; your draft is kept.',
     action: 'Try again',
@@ -84,7 +92,10 @@ const PAID_STATES = [
 
 void test('each paid chat state names its reason in one sentence with at most one primary action', async () => {
   for (const { state, sentence, action } of PAID_STATES) {
-    const html = await page({ review: 'paid-' + state, funding: 'under' });
+    const html = await page({
+      review: PREVIEW_PAID_REVIEW + state,
+      funding: 'under',
+    });
     const mark = 'data-paid-state="' + state + '"';
     const at = html.indexOf(mark);
     assert.notEqual(at, -1, state);
@@ -112,13 +123,18 @@ void test('a wallet the system denied at startup is named as access, not as a re
     screen: 'chat',
     'connection-state': 'ready',
     review: 'system-status',
-    'wallet-access': 'denied',
+    [PREVIEW_WALLET_ACCESS.QUERY]: PREVIEW_WALLET_ACCESS.DENIED,
   });
   assert.match(status, /Access denied by the system/);
   assert.match(status, /Wallet access denied by the system/);
   assert.doesNotMatch(status, /Recovery required|recovery required/);
-  const paid = await page({ review: 'paid-os-denied', funding: 'under' });
-  const at = paid.indexOf('data-paid-state="os-denied"');
+  const paid = await page({
+    review: PREVIEW_PAID_REVIEW + PREVIEW_PAID_STATE.OS_DENIED,
+    funding: 'under',
+  });
+  const at = paid.indexOf(
+    'data-paid-state="' + PREVIEW_PAID_STATE.OS_DENIED + '"',
+  );
   assert.notEqual(at, -1);
   const turn = paid.slice(
     paid.lastIndexOf('<article', at),
@@ -134,15 +150,30 @@ void test('the design-system screen shows every paid chat state', async () => {
 });
 
 void test('the models list shows a loader on first load and keeps the last list while it refreshes', async () => {
-  const loading = await rawPage({ screen: 'models', models: 'loading' }, 1280);
-  assert.match(loading, /data-model-list="loading"/);
+  const loading = await rawPage(
+    {
+      screen: 'models',
+      [PREVIEW_MODEL_LIST.QUERY]: PREVIEW_MODEL_LIST.LOADING,
+    },
+    1280,
+  );
+  assert.match(
+    loading,
+    new RegExp('data-model-list="' + PREVIEW_MODEL_LIST.LOADING + '"'),
+  );
   assert.match(loading, /Loading models/);
   assert.doesNotMatch(loading, /No models/);
   const refreshing = await rawPage(
-    { screen: 'models', models: 'refreshing' },
+    {
+      screen: 'models',
+      [PREVIEW_MODEL_LIST.QUERY]: PREVIEW_MODEL_LIST.REFRESHING,
+    },
     1280,
   );
-  assert.match(refreshing, /data-model-list="refreshing"/);
+  assert.match(
+    refreshing,
+    new RegExp('data-model-list="' + PREVIEW_MODEL_LIST.REFRESHING + '"'),
+  );
   assert.match(refreshing, /Updating models/);
   assert.doesNotMatch(refreshing, /Loading models/);
   assert.match(refreshing, /Qwen3 4B/);
@@ -150,24 +181,33 @@ void test('the models list shows a loader on first load and keeps the last list 
 
 void test('a paid model shows its channel pre-opening in the composer, then the answers a ready channel buys', async () => {
   const opening = await page({
-    'chat-model': 'paid',
+    [PREVIEW_CHAT_MODEL.QUERY]: PREVIEW_CHAT_MODEL.PAID,
     funding: 'ready',
-    preopen: 'opening',
+    [PREVIEW_PREOPEN.QUERY]: PREVIEW_PREOPEN.OPENING,
   });
-  assert.match(opening, /data-preopen="opening"/);
+  assert.match(
+    opening,
+    new RegExp('data-preopen="' + PREVIEW_PREOPEN.OPENING + '"'),
+  );
   assert.match(opening, /Opening channel/);
   const ready = await page({
-    'chat-model': 'paid',
+    [PREVIEW_CHAT_MODEL.QUERY]: PREVIEW_CHAT_MODEL.PAID,
     funding: 'ready',
-    preopen: 'ready',
+    [PREVIEW_PREOPEN.QUERY]: PREVIEW_PREOPEN.READY,
   });
-  assert.match(ready, /data-preopen="ready"/);
-  assert.match(ready, /Channel open · 1\.00 USDC · about 6,400 answers/);
+  assert.match(
+    ready,
+    new RegExp('data-preopen="' + PREVIEW_PREOPEN.READY + '"'),
+  );
+  assert.match(
+    ready,
+    /Channel open · 1\.00 USDC · about 6,400 typical answers/,
+  );
 });
 
 void test('the channel deposit setting says how many answers the deposit buys at the cheapest seller price', async () => {
   const html = await rawPage({ screen: 'settings' });
-  assert.match(html, /about 6,400 answers/);
+  assert.match(html, /about 6,400 typical answers/);
 });
 
 void test('the mockup design rules list the paid state turn and the answers helper', async () => {

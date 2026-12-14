@@ -154,12 +154,20 @@ unlock advice with an "Unlock wallet" action instead of the copy button, and
 never asks for a backup. Add `wallet-access=denied` for a system that denied
 wallet access at startup: the status check says "Access denied by the system"
 with "Try again", and `review=paid-os-denied` shows the chat turn. Neither uses
-the word recovery. The Settings screen has the matching "Open payment channels
-automatically" switch and an editable "Deposit per channel" (1 USDC by default,
-0.01 to 1 USDC) in its own Payment channels section; use `deposit=0.25` for an
-edited value or `deposit=2` for the out-of-range error. A valid deposit edit is
-kept in the preview state and read by the chat shortfall message and the send
-gate, so the same value drives the Settings field, the dialog and the turn. With
+the word recovery. Add `models=loading` or `models=refreshing` for the model
+list states (a skeleton on first load; the last list kept while it refreshes).
+Add `chat-model=paid` with `preopen=opening` or `preopen=ready` for the
+composer's channel pre-open item. The paid chat states are `review=paid-<state>`
+with `<state>` one of `wallet-locked`, `seller-cannot-open`, `not-enough-usdc`,
+`opening`, `connection-lost`, `uncertain` or `os-denied`. The captures in
+`review-screenshots/` come from headless Chrome on `dist/index.html?<query>`
+with `--window-size=1280,900` (narrow: `584,900`) and `theme=light` for light.
+The Settings screen has the matching "Open payment channels automatically"
+switch and an editable "Deposit per channel" (1 USDC by default, 0.01 to 1 USDC)
+in its own Payment channels section; use `deposit=0.25` for an edited value or
+`deposit=2` for the out-of-range error. A valid deposit edit is kept in the
+preview state and read by the chat shortfall message and the send gate, so the
+same value drives the Settings field, the dialog and the turn. With
 `channels=off` the deposit stays visible but disabled.
 
 Settings -> Payment channels also holds one three-way choice, "When a channel

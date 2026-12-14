@@ -202,9 +202,9 @@ export const PREVIEW_PAID_STATE = {
   WALLET_LOCKED: 'wallet-locked',
   SELLER_CANNOT_OPEN: 'seller-cannot-open',
   NOT_ENOUGH_USDC: 'not-enough-usdc',
-  OPENING: 'opening',
+  OPENING: PREVIEW_CHANNEL_STATE.OPENING,
   CONNECTION_LOST: 'connection-lost',
-  UNCERTAIN: 'uncertain',
+  UNCERTAIN: PREVIEW_CHANNEL_STATE.UNCERTAIN,
   OS_DENIED: 'os-denied',
 } as const;
 
@@ -217,12 +217,13 @@ export const PREVIEW_MODEL_LIST = {
   QUERY: 'models',
   LOADING: 'loading',
   REFRESHING: 'refreshing',
+  READY: 'ready',
   SKELETON_ROWS: 5,
 } as const;
 
 export const PREVIEW_PREOPEN = {
   QUERY: 'preopen',
-  OPENING: 'opening',
+  OPENING: PREVIEW_CHANNEL_STATE.OPENING,
   READY: 'ready',
 } as const;
 

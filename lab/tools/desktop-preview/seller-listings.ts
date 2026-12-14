@@ -109,7 +109,7 @@ export function previewAnswers(
       ? Math.floor(answers / PREVIEW_ANSWER.ANSWER_STEP) *
         PREVIEW_ANSWER.ANSWER_STEP
       : answers;
-  return 'about ' + shown.toLocaleString('en-US') + ' answers';
+  return 'about ' + shown.toLocaleString('en-US') + ' typical answers';
 }
 
 // Desktop catalog bridge: an exact-model lookup returns only that model.
