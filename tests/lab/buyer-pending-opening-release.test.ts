@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  reconcileOpeningAt,
+  type ReleaseOpening,
+} from '@gyblos/buyer/channel-observer';
+import {
+  batchPoolChannelPaths,
+  batchPoolPathsIn,
+} from '@gyblos/config/home-payments';
+import {
+  createBatchBuyer,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
+import {
+  OPENING_STATUS,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
+
+import { batchNativeFinancial } from '../support/batch-native';
+import { sessionNativeRpc } from '../support/session-native-rpc';
+import {
+  channelPaths,
+  eligibility,
+  heldPool,
+  neverLandedOpening,
+  OFFLINE_RPC_URL,
+  reconciler,
+  unsentRig,
+  type Records,
+  type Rpc,
+} from '../support/unsent-opening';
+
+function stalledRpc(rpc: Rpc): Rpc {
+  return new Proxy(rpc, {
+    get: (target, name) =>
+      typeof name === 'string' && /^(get|is)[A-Z]/.test(name)
+        ? () => ({ send: () => new Promise(() => undefined) })
+        : Reflect.get(target, name),
+  });
+}
+
+void test('two live callers of one pending row release it once', async (t) => {
+  const { local, records, released, release, pool, entries } =
+    await unsentRig(t);
+  const reconcile = reconciler(local.rpc, release, records);
+
+  const first = reconcile(pool, entries, {}, new AbortController().signal);
+  const second = reconcile(pool, entries, {}, new AbortController().signal);
+
+  assert.equal(await first, true);
+  assert.equal(await second, true);
+  assert.equal(released.length, 1);
+  assert.equal(
+    records.filter((record) => record.outcome === 'success').length,
+    1,
+  );
+});
+
+void test('an opening whose child journal this process still holds is released after its owner proves it absent', async (t) => {
+  const now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async () =>
+    assert.fail('External RPC forbidden'),
+  );
+  const rig = await batchNativeFinancial(() => now, {
+    buyerNodeId: '12'.repeat(32),
+    sellerNodeId: '34'.repeat(32),
+  });
+  t.after(() => rig.seller().dispose());
+  const held = await heldPool(rig, now);
+  t.after(() => held.dispose());
+  await neverLandedOpening(rig, now, held);
+  const local = sessionNativeRpc(rig.vm);
+  const owner = await createBatchBuyer({
+    terms: rig.terms,
+    paths: batchPoolChannelPaths(
+      batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+      rig.terms.sellerNodeId,
+    ),
+    payer: rig.vm.payer,
+    now: () => now,
+    hints: async () => ({
+      blockhash: rig.vm.hints().recentBlockhash,
+      lastValidBlockHeight: rig.vm.hints().lastValidBlockHeight,
+      slot: rig.vm.hints().recentSlot,
+    }),
+    openingStatus: async () => OPENING_STATUS.ABSENT,
+  });
+  t.after(() => owner.dispose().catch(() => undefined));
+  const records: Records = [];
+  const released: string[] = [];
+  const release: ReleaseOpening = async (sellerNodeId, channelId) => {
+    released.push(channelId);
+    return held.resolve(sellerNodeId, undefined, channelId);
+  };
+  const releaseHeld = async () => {
+    const status = await owner.openingRecovery!.status(
+      new AbortController().signal,
+    );
+    if (status !== OPENING_STATUS.ABSENT) return false;
+    await owner.dispose();
+    return true;
+  };
+
+  const result = await eligibility(
+    rig,
+    now,
+    local.rpc,
+    records,
+    release,
+    releaseHeld,
+  );
+
+  assert.equal(result.blocker, null);
+  assert.equal(released.length, 1);
+  const stored = await inspectBatchSession(channelPaths(rig));
+  assert.equal(Reflect.get(stored!, 'notCreated'), true);
+  assert.equal(records.length, 1);
+  assert.equal(records[0]!.code, SESSION_CODES.OPENING_ABSENT);
+  assert.equal(records[0]!.outcome, 'success');
+});
+
+void test('a stalled probe cannot hold the spend decision past its budget', async (t) => {
+  const { rig, local, records, released, release, pool, entries } =
+    await unsentRig(t);
+  const reconcile = reconcileOpeningAt({
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc: stalledRpc(local.rpc),
+    diagnostics: (record) => records.push(record),
+    release,
+    flights: new Map(),
+    budgetMs: 200,
+  });
+
+  const started = performance.now();
+  const result = await reconcile(pool, entries, {}, AbortSignal.timeout(5_000));
+
+  assert.equal(result, false);
+  assert.ok(performance.now() - started < 2_000);
+  assert.deepEqual(released, []);
+  const stored = await inspectBatchSession(channelPaths(rig));
+  assert.equal(stored!.openingPending, true);
+});

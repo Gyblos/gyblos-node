@@ -6,6 +6,7 @@ import { getBase58Decoder } from '@solana/kit';
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import {
   reconcileOpeningAt,
+  type ReleaseHeld,
   type ReleaseOpening,
 } from '@gyblos/buyer/channel-observer';
 import {
@@ -90,6 +91,7 @@ export function eligibility(
   rpc: Rpc,
   records: Records,
   release: ReleaseOpening,
+  releaseHeld?: ReleaseHeld,
 ) {
   return paidChannelEligibility(
     { GYBLOS_HOME: rig.root },
@@ -114,6 +116,7 @@ export function eligibility(
       rpc,
       diagnostics: (record) => records.push(record),
       release,
+      releaseHeld,
       flights: new Map(),
     }),
   );
