@@ -61,10 +61,11 @@ deposit stops counting. A seller close is reconciled without sending another
 buyer transaction. Finalized evidence outside the normal settle/distribute shape
 stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at the observation boundary.
 Missing evidence keeps the channel blocked. An unanswered request is released
-only after the seller's snapshot proves it was never accepted; while that seller
-stays unreachable the block reports `PAYMENT_SESSION_STATUS_UNKNOWN`. A crash
-between settling a retired generation and crediting it in the catalog leaves the
-buyer blocked until `gyblos buyer withdraw` runs again.
+only after the seller's snapshot shows the channel open with the buyer's total,
+so the seller has charged nothing the buyer does not know about; while that
+seller stays unreachable the block reports `PAYMENT_SESSION_STATUS_UNKNOWN`. A
+crash between settling a retired generation and crediting it in the catalog
+leaves the buyer blocked until `gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable

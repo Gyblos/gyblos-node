@@ -11,6 +11,7 @@ import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
+  type SellerProof,
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
@@ -294,10 +295,7 @@ function releaseDeclined(
 
 async function releaseAbandoned(
   store: BatchStore,
-  confirm: (proof: {
-    channelId: string;
-    cumulativeAtomic: string;
-  }) => Promise<boolean>,
+  confirm: (proof: SellerProof) => Promise<boolean>,
 ) {
   const state = store.read();
   const abandoned = Object.values(state.requests).find(

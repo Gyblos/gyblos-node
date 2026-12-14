@@ -6,16 +6,23 @@ import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
+  type SellerProof,
 } from '@gyblos/protocol/payment-session';
+import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
-import type { BuyerBatchContext } from './batch-buyer-types';
+import type {
+  BuyerBatchContext,
+  BuyerBatchSessionOptions,
+} from './batch-buyer-types';
+import { BUYER_SELLER_PROOF_DIAGNOSTICS } from './constants';
+import { bounded } from './operation';
 
 export function sellerProof<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   signal: AbortSignal,
 ) {
-  return async (proof: { channelId: string; cumulativeAtomic: string }) => {
+  return async (proof: SellerProof) => {
     for (
       let attempt = 0;
       attempt < BATCH_SESSION_DEFAULTS.sellerProofAttempts;
@@ -44,6 +51,35 @@ export function sellerProof<Remote extends BatchDestination>(
           });
       }
     }
+    const { component, operation, phase, code } =
+      BUYER_SELLER_PROOF_DIAGNOSTICS;
+    createDiagnostics({
+      component,
+      operation,
+      phases: [phase],
+      codes: [code],
+      sink: context.options.diagnostics,
+    })
+      .start()
+      .report({ phase, code });
     return sessionFail(SESSION_CODES.STATUS_UNKNOWN);
   };
+}
+
+export async function reconcileUnanswered<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  options: BuyerBatchSessionOptions<Remote>,
+  current: AbortSignal,
+) {
+  let unproven: unknown;
+  try {
+    await options.buyer.releaseAbandoned?.(sellerProof(context, current));
+  } catch (error) {
+    unproven = error;
+  }
+  const settled = await options.buyer.reconcile((id) =>
+    bounded(options.observe(id), current),
+  );
+  if (unproven !== undefined && !settled) throw unproven;
+  return settled;
 }
