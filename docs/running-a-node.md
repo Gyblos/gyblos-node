@@ -1340,7 +1340,10 @@ needs:
   `off`, `request.network` the role's network and `request.asset` the role's
   mint, with `request.max_usdc` the maximum charge for one response and
   `request.price_ceilings` the highest prices it accepts (protocol fee
-  included).
+  included). A seller you confirm in the desktop app is paid at its confirmed
+  rates for that request instead, and `request.max_usdc` still caps the charge.
+  A seller that changes its rates after you confirm is refused before anything
+  is sent.
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 the pinned public tokenizer (`pnpm buyer:setup`). Other models can use

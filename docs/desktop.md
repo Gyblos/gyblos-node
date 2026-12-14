@@ -174,8 +174,11 @@ from that environment are passed to the managed buyer.
 ### Pay for answers
 
 1. Choose a paid seller in **Models** and confirm the rates, maximum per
-   response, channel deposit and duration. You can set an optional total Chat
-   budget in **Billing → Limits → Manage chat budget**.
+   response, channel deposit and duration. The confirmed rates apply to that
+   seller even above your price limits; the maximum per response still applies.
+   If the seller changes its rates after you confirm, the request is refused
+   before anything is sent. You can set an optional total Chat budget in
+   **Billing → Limits → Manage chat budget**.
 2. Write in **Chat**. Each message runs a real buyer execution. Each request
    reserves the configured maximum before it is sent, so the remaining budget
    must cover that maximum.
