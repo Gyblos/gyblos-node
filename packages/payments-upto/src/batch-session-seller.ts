@@ -201,7 +201,11 @@ async function openSeller(context: BatchSellerContext, payload: string) {
   )
     sessionFail(SESSION_CODES.CLOSED);
   if (state.state === SESSION_STATES.OPEN) return snapshot(store);
-  if (!state.opening) await verifyFirstOpening(context, opening);
+  if (!state.opening) {
+    await verifyFirstOpening(context, opening);
+    if (options.openingFunds)
+      await waitBatch(options.openingFunds(), options.operationMs);
+  }
   await store.update((state) => {
     state.opening = opening;
     state.channelId = opening.voucher!.channelId;

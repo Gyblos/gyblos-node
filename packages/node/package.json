@@ -13,6 +13,7 @@
     "./seller-session-directory": "./src/seller-session-directory.ts",
     "./seller-session-chain": "./src/seller-session-chain.ts",
     "./buyer-session": "./src/buyer-session.ts",
+    "./buyer-opening-retry": "./src/buyer-opening-retry.ts",
     "./buyer-session-chain": "./src/buyer-session-chain.ts",
     "./buyer-payer": "./src/buyer-payer.ts",
     "./session-accounting": "./src/session-accounting.ts",

@@ -2,7 +2,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
 import {
   OPENING_STATUS,
   SESSION_CODES,
@@ -18,14 +18,30 @@ export class UnsentOpeningError extends BatchChannelError {
     code:
       | typeof SESSION_CODES.OPENING_ABSENT
       | typeof SESSION_CODES.OPENING_PENDING
-      | typeof SESSION_CODES.OPENING_RETURNED,
+      | typeof SESSION_CODES.OPENING_RETURNED
+      | typeof SESSION_CODES.FEE_PAYER_RENT,
     readonly acknowledged = false,
   ) {
     super(code);
   }
   get canReleaseInference() {
-    return this.acknowledged || this.code === SESSION_CODES.OPENING_ABSENT;
+    return (
+      this.acknowledged ||
+      this.code === SESSION_CODES.OPENING_ABSENT ||
+      this.code === SESSION_CODES.FEE_PAYER_RENT
+    );
   }
+}
+function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
+  return async () => {
+    try {
+      return await send();
+    } catch (error) {
+      if (batchError(error).code === SESSION_CODES.FEE_PAYER_RENT)
+        throw new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT);
+      throw error;
+    }
+  };
 }
 export async function recoverBuyerOpening<T>(
   buyer: SessionBuyer,
@@ -37,12 +53,17 @@ export async function recoverBuyerOpening<T>(
   const evidence = buyer.openingRecovery;
   const first = await permit(async () => {
     const awaitingFirstCharge = buyer.snapshot().cumulativeAtomic === '0';
-    const open = await prepare();
+    const open = refusedForFunds(await prepare());
     if (!evidence) return { value: await open() };
     if (await evidence.claim()) {
       try {
         return { value: await open(), confirm: awaitingFirstCharge };
-      } catch {
+      } catch (error) {
+        if (
+          error instanceof UnsentOpeningError &&
+          error.code === SESSION_CODES.FEE_PAYER_RENT
+        )
+          throw error;
         signal.throwIfAborted();
       }
     }

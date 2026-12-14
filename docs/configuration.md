@@ -641,8 +641,11 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01
 SOL on the seller's network if the token accounts are ready or missing. That
 code fails the check only when the balance is zero and startup must create token
-accounts. This warning threshold is not a cost estimate. If the balance read
-fails, the token-account verdict is unchanged.
+accounts. This warning threshold is not a cost estimate. The check also fails
+with `FEE_PAYER_RENT` when the balance is below the rent of one new channel and
+its token account plus the opening's fees; the seller then refuses new channel
+openings until the fee payer is funded. If the balance read fails, the
+token-account verdict is unchanged.
 
 It then prints the seller's public **NodeId, owner and fee payer** addresses
 from `role.json`, and the effective [seller limits](#seller-limits). The exit

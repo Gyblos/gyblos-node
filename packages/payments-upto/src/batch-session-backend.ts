@@ -13,6 +13,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { resolveAbsentBatchOpening } from './batch-opening-absence';
+import { requireOpeningFunds, rpcOpeningFunds } from './batch-opening-funds';
 import { requireVerifiedPayer } from './batch-sdk-diagnostics';
 import { createBatchBuyer } from './batch-session-buyer';
 import { openingFor, requirementsFor, termsFor } from './batch-session-checks';
@@ -34,7 +35,10 @@ import { paymentTokenBalance } from './buyer-funding';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { BATCH_OPENING_LIMITS } from './constants';
 import { assertFeeWire, limitedFeePayer } from './fee-payer';
-import { rateLimitedFacilitatorRpc } from './rpc-rate-limit';
+import {
+  rateLimitedFacilitatorRpc,
+  rateLimitedSolanaRpc,
+} from './rpc-rate-limit';
 import { verifyPaymentNetwork } from './seller-network';
 
 interface Options {
@@ -130,6 +134,12 @@ export function openBatchBuyerBackend(
     },
   };
 }
+function sellerOpeningFunds(rpcUrl: string, feePayer: string) {
+  return requireOpeningFunds(
+    rpcOpeningFunds(rateLimitedSolanaRpc(rpcUrl)),
+    feePayer,
+  );
+}
 async function firstProof(
   facilitator: ReturnType<typeof batchFacilitatorFor>,
   terms: PaymentSessionTerms,
@@ -191,6 +201,7 @@ export function openBatchSellerBackend(
       const existing = await inspectBatchSession(options.paths);
       if (!existing) return sessionFail(SESSION_CODES.UNAVAILABLE);
       await firstProof(batchFacilitatorFor(signer, terms), terms, payload);
+      await sellerOpeningFunds(options.rpcUrl, terms.feePayer);
       const observer = batchSessionObserver({
         ...options,
         terms: existing.terms,
@@ -227,6 +238,7 @@ export function openBatchSellerBackend(
         facilitator,
         observe: observer.settlement,
         observeOpening: (opening) => observer.opening(opening),
+        openingFunds: () => sellerOpeningFunds(options.rpcUrl, terms.feePayer),
         closing: observer.closing,
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,

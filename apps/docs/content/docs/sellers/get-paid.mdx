@@ -58,6 +58,10 @@ The fee payer needs devnet SOL for channel transactions. With less than 0.01 SOL
 reports `FEE_PAYER_UNFUNDED`: a failure if the balance is zero and startup still has to create
 payment token accounts, a warning otherwise.
 
+A new payment channel also costs rent: the channel account and its token account, plus the transaction fees.
+When the fee payer can't pay that, `gyblos doctor --online` fails with `FEE_PAYER_RENT`, and your seller refuses
+new channel openings (buyers see the reason and can choose another seller) until the fee payer holds enough SOL.
+
 A seller that charges needs a dependable devnet RPC: see [Your own devnet RPC](/en/sellers/beta-guide#own-rpc) before the first install, or [change it later](/en/sellers/beta-guide#change-rpc).
 
 ## 3. Apply and verify
