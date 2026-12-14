@@ -17,11 +17,13 @@ Related pages:
 ([eslint.config.ts](../eslint.config.ts) with the local rules in
 [tooling/code-standards.ts](../tooling/code-standards.ts)), comment budgets,
 lint warning budgets, TypeScript-only sources, Prettier, tooling tests, skill
-layout, boundaries, the node-kit freeze, CLI end-to-end coverage and the D1
-checks. Read those files for exact scope and exceptions. Errors fail the check;
-warnings are counted against a budget and must not grow (see below). Review
-checks the rest: canonical values and derived types, error catalogs, boundary
-parsing, naming beyond the denylist and declaration placement.
+layout, boundaries, the reachability gate ([architecture.md](architecture.md)
+and [tooling/reachability.ts](../tooling/reachability.ts)), the node-kit freeze,
+CLI end-to-end coverage and the D1 checks. Read those files for exact scope and
+exceptions. Errors fail the check; warnings are counted against a budget and
+must not grow (see below). Review checks the rest: canonical values and derived
+types, error catalogs, boundary parsing, naming beyond the denylist and
+declaration placement.
 
 Never silence a rule, add a baseline or cast to make a check pass. Fix the code
 or, if the rule is wrong, change the rule in a separate tooling PR with a test.
