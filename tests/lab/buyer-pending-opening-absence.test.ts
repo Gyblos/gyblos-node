@@ -4,12 +4,16 @@ import { test } from 'node:test';
 import { getBase58Decoder } from '@solana/kit';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
-import { reconcileOpeningAt } from '@gyblos/buyer/channel-observer';
 import {
+  type ReleaseOpening,
+  reconcileOpeningAt,
+} from '@gyblos/buyer/channel-observer';
+import {
+  batchPoolChannelPaths,
   batchPoolPathsIn,
-  batchSessionPathsIn,
 } from '@gyblos/config/home-payments';
 import {
+  type BatchBuyerPool,
   batchSessionObserver,
   createBatchBuyer,
   inspectBatchSession,
@@ -25,7 +29,7 @@ import { batchNativeFinancial } from '../support/batch-native';
 import { sessionNativeRpc } from '../support/session-native-rpc';
 
 type Rig = Awaited<ReturnType<typeof batchNativeFinancial>>;
-type Rpc = Parameters<typeof reconcileOpeningAt>[0]['rpc'];
+type Rpc = Parameters<typeof batchSessionObserver>[0]['rpc'];
 type Records = Parameters<DiagnosticSink>[0][];
 
 const SYNTHETIC_SIGNATURE = getBase58Decoder().decode(
@@ -33,12 +37,26 @@ const SYNTHETIC_SIGNATURE = getBase58Decoder().decode(
 );
 const OFFLINE_RPC_URL = 'http://127.0.0.1:9';
 
-async function neverLandedOpening(rig: Rig, now: number) {
+function channelPaths(rig: Rig) {
+  return batchPoolChannelPaths(
+    batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+    rig.terms.sellerNodeId,
+  );
+}
+
+// The send path begins the request on the pool row before the opening writes its journal.
+const REQUEST_ID = "11".repeat(16);
+
+async function neverLandedOpening(rig: Rig, now: number, held: BatchBuyerPool) {
+  const env = { GYBLOS_HOME: rig.root };
+  const terms = rig.terms;
   await rig.buyer.dispose();
+  await held.allocate(terms);
+  await held.begin(terms.sellerNodeId, REQUEST_ID);
   const vm = rig.vm;
   const buyer = await createBatchBuyer({
-    terms: rig.terms,
-    paths: batchSessionPathsIn({ GYBLOS_HOME: rig.root }, 'buyer'),
+    terms,
+    paths: batchPoolChannelPaths(batchPoolPathsIn(env), terms.sellerNodeId),
     payer: vm.payer,
     now: () => now,
     hints: async () => ({
@@ -66,7 +84,13 @@ function withRpc(rpc: object, methods: Record<string, unknown>) {
   });
 }
 
-function eligibility(rig: Rig, now: number, rpc: Rpc, records: Records) {
+function eligibility(
+  rig: Rig,
+  now: number,
+  rpc: Rpc,
+  records: Records,
+  release: ReleaseOpening,
+) {
   return paidChannelEligibility(
     { GYBLOS_HOME: rig.root },
     {
@@ -89,11 +113,22 @@ function eligibility(rig: Rig, now: number, rpc: Rpc, records: Records) {
       rpcUrl: OFFLINE_RPC_URL,
       rpc,
       diagnostics: (record) => records.push(record),
+      release,
     }),
   );
 }
 
-void test('a sent opening that provably never landed resolves as never opened on eligibility, without a send', async (t) => {
+// The buyer process keeps its pool open for the whole session, so the release runs against that handle.
+async function heldPool(rig: Rig, now: number) {
+  return openBatchBuyerPool({
+    paths: batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+    totalDepositAtomic: '1000',
+    now: () => now,
+    backend: async () => assert.fail('No replacement backend'),
+  });
+}
+
+void test('a sent opening that provably never landed resolves on eligibility while the buyer holds its pool', async (t) => {
   const now = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async () =>
@@ -104,34 +139,31 @@ void test('a sent opening that provably never landed resolves as never opened on
     sellerNodeId: '34'.repeat(32),
   });
   t.after(() => rig.seller().dispose());
-  await neverLandedOpening(rig, now);
+  const held = await heldPool(rig, now);
+  t.after(() => held.dispose());
+  await neverLandedOpening(rig, now, held);
   const local = sessionNativeRpc(rig.vm);
-  const env = { GYBLOS_HOME: rig.root };
   const records: Records = [];
   const sends = rig.vm.sends();
   const balance = await rig.vm.balance(rig.terms.buyer);
+  const released: string[] = [];
+  const release: ReleaseOpening = async (sellerNodeId, channelId) => {
+    released.push(channelId);
+    return held.resolve(sellerNodeId, undefined, channelId);
+  };
 
-  const result = await eligibility(rig, now, local.rpc, records);
+  const result = await eligibility(rig, now, local.rpc, records, release);
 
   assert.equal(result.blocker, null);
+  assert.equal(released.length, 1);
   assert.equal(rig.vm.sends(), sends);
   assert.equal(await rig.vm.balance(rig.terms.buyer), balance);
-  const stored = await inspectBatchSession(batchSessionPathsIn(env, 'buyer'));
-  assert.equal(Reflect.get(stored!, 'notCreated'), true);
-  const pool = await openBatchBuyerPool({
-    paths: batchPoolPathsIn(env),
-    totalDepositAtomic: '1000',
-    now: () => now,
-    backend: async () => assert.fail('No replacement backend'),
+  assert.deepEqual(await held.budget(), {
+    committedAtomic: '0',
+    availableAtomic: '1000',
   });
-  try {
-    assert.deepEqual(await pool.budget(), {
-      committedAtomic: '0',
-      availableAtomic: '1000',
-    });
-  } finally {
-    await pool.dispose();
-  }
+  const stored = await inspectBatchSession(channelPaths(rig));
+  assert.equal(Reflect.get(stored!, 'notCreated'), true);
   assert.equal(records.length, 1);
   assert.equal(records[0]!.component, 'buyer-channel');
   assert.equal(records[0]!.operation, 'reconcile-opening');
@@ -141,6 +173,36 @@ void test('a sent opening that provably never landed resolves as never opened on
   const serialized = JSON.stringify(records);
   assert.equal(serialized.includes(rig.terms.buyer), false);
   assert.equal(serialized.includes(rig.terms.sellerNodeId), false);
+});
+
+void test('a proven absence whose release is refused is released on the next check', async (t) => {
+  const now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async () =>
+    assert.fail('External RPC forbidden'),
+  );
+  const rig = await batchNativeFinancial(() => now, {
+    buyerNodeId: '12'.repeat(32),
+    sellerNodeId: '34'.repeat(32),
+  });
+  t.after(() => rig.seller().dispose());
+  const held = await heldPool(rig, now);
+  t.after(() => held.dispose());
+  await neverLandedOpening(rig, now, held);
+  const local = sessionNativeRpc(rig.vm);
+  let attempts = 0;
+  const release: ReleaseOpening = async (sellerNodeId, channelId) => {
+    attempts += 1;
+    if (attempts === 1) return false;
+    return held.resolve(sellerNodeId, undefined, channelId);
+  };
+
+  const first = await eligibility(rig, now, local.rpc, [], release);
+  assert.equal(first.blocker, SESSION_CODES.STATUS_UNKNOWN);
+  const second = await eligibility(rig, now, local.rpc, [], release);
+
+  assert.equal(second.blocker, null);
+  assert.equal(attempts, 2);
 });
 
 void test('an opening that cannot be proven absent stays blocked: RPC outage and a signature on the channel', async (t) => {
@@ -154,9 +216,10 @@ void test('an opening that cannot be proven absent stays blocked: RPC outage and
     sellerNodeId: '34'.repeat(32),
   });
   t.after(() => rig.seller().dispose());
-  await neverLandedOpening(rig, now);
+  const held = await heldPool(rig, now);
+  t.after(() => held.dispose());
+  await neverLandedOpening(rig, now, held);
   const local = sessionNativeRpc(rig.vm);
-  const env = { GYBLOS_HOME: rig.root };
   const outage = (method: string) =>
     withRpc(local.rpc, {
       [method]: () => ({
@@ -180,15 +243,17 @@ void test('an opening that cannot be proven absent stays blocked: RPC outage and
     }),
   });
   const records: Records = [];
+  const release: ReleaseOpening = async () =>
+    assert.fail('An uncertain opening is never released');
 
   for (const rpc of [
     outage('getSignaturesForAddress'),
     outage('getAccountInfo'),
     signed,
   ] as Rpc[]) {
-    const result = await eligibility(rig, now, rpc, records);
+    const result = await eligibility(rig, now, rpc, records, release);
     assert.equal(result.blocker, SESSION_CODES.STATUS_UNKNOWN);
-    const stored = await inspectBatchSession(batchSessionPathsIn(env, 'buyer'));
+    const stored = await inspectBatchSession(channelPaths(rig));
     assert.equal(Reflect.get(stored!, 'notCreated'), undefined);
     assert.equal(stored!.openingPending, true);
   }
