@@ -5,6 +5,7 @@ export { batchFacilitatorFor } from './batch-session-facilitator';
 export {
   inspectBatchSession,
   batchSessionTerminal,
+  legacyWithdrawable,
   type BatchStoredSession,
 } from './batch-session-state';
 export {
@@ -52,7 +53,9 @@ export type {
 
 export { batchSdkDiagnosticCode } from './batch-sdk-diagnostics';
 export {
+  BATCH_BLOCK_STATE,
   BATCH_CHANNEL_STATUS,
+  BATCH_RENEWAL_STATE,
   BATCH_SDK_DIAGNOSTIC_CODES,
   OPENING_RELEASE_FAILED,
   WITHDRAW_PHASES,
