@@ -169,3 +169,58 @@ void test('a credential-blocked selection is not probed through the eligibility 
   assert.equal(probes, 0);
   assert.equal(result.blocker, BUYER_KEY_CODES.REVIEW);
 });
+
+class CountingFlights extends Map<
+  string,
+  { proof: Promise<boolean>; owner: AbortSignal }
+> {
+  starts = 0;
+  override set(
+    key: string,
+    value: { proof: Promise<boolean>; owner: AbortSignal },
+  ): this {
+    this.starts += 1;
+    return super.set(key, value);
+  }
+}
+
+void test('an aborted pass starts no second probe after a held journal is released', async (t) => {
+  const now = 1_800_000_000_000;
+  const { rig, local, records, released, release, pool, entries } =
+    await unsentRig(t);
+  const owner = await createBatchBuyer({
+    terms: rig.terms,
+    paths: batchPoolChannelPaths(
+      batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+      rig.terms.sellerNodeId,
+    ),
+    payer: rig.vm.payer,
+    now: () => now,
+    hints: async () => ({
+      blockhash: rig.vm.hints().recentBlockhash,
+      lastValidBlockHeight: rig.vm.hints().lastValidBlockHeight,
+      slot: rig.vm.hints().recentSlot,
+    }),
+    openingStatus: async () => OPENING_STATUS.ABSENT,
+  });
+  t.after(() => owner.dispose().catch(() => undefined));
+  const controller = new AbortController();
+  const flights = new CountingFlights();
+  const reconcile = reconcileOpeningAt({
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc: local.rpc,
+    diagnostics: (record) => records.push(record),
+    release,
+    releaseHeld: async () => {
+      controller.abort();
+      return true;
+    },
+    flights,
+  });
+
+  const result = await reconcile(pool, entries, {}, controller.signal);
+
+  assert.equal(result, false);
+  assert.deepEqual(released, []);
+  assert.equal(flights.starts, 1);
+});

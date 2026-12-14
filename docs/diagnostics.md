@@ -123,8 +123,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   error text, and a diagnostics failure never changes the withdrawal.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
-  pool opening that was sent and is still pending, it probes whether the opening
-  provably never landed. A proven absence records one `success` with
+  pool opening that was sent and is still pending, or whose absence is already
+  recorded but not yet released, it probes whether the opening provably never
+  landed. A proven absence records one `success` with
   `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is released through the
   pool the buyer already holds, once per released opening however many checks
   waited on it. A probe that cannot prove absence and throws records one

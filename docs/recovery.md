@@ -114,7 +114,8 @@ deposits and consumed amounts remain committed. The common buyer startup guard
 recognizes this terminal outcome, and the original slot cannot reopen.
 
 The buyer's eligibility check runs the same proof, without the command, for a
-sent opening that is still pending. The proof needs the finalized blockhash
+sent opening that is still pending, or whose absence is already recorded but
+not yet released. The proof needs the finalized blockhash
 expiry, so the reservation stays blocked until then. A proven absence releases
 only that reservation, through the pool the buyer process already holds. A
 refused release is retried on the next check. Requests owned by a live local

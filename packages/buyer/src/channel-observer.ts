@@ -148,7 +148,7 @@ async function probeRow(
     if (signal.aborted) throw error;
     const freed =
       (await options.releaseHeld?.(row.terms.sellerNodeId, signal)) === true;
-    if (!freed) throw error;
+    if (!freed || signal.aborted) throw error;
     return probe();
   }
 }
