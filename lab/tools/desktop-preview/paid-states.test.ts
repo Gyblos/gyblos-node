@@ -201,13 +201,16 @@ void test('a paid model shows its channel pre-opening in the composer, then the 
   );
   assert.match(
     ready,
-    /Channel open · 1\.00 USDC · about 6,400 typical answers/,
+    /Channel open · 1\.00 USDC · about 6,400 answers on qwen3-0\.6b/,
   );
 });
 
 void test('the channel deposit setting says how many answers the deposit buys at the cheapest seller price', async () => {
   const html = await rawPage({ screen: 'settings' });
-  assert.match(html, /about 6,400 typical answers/);
+  assert.match(
+    html,
+    /about 6,400 answers on qwen3-0\.6b at the cheapest seller price/,
+  );
 });
 
 void test('the mockup design rules list the paid state turn and the answers helper', async () => {
