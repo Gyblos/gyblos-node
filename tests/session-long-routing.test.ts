@@ -16,12 +16,17 @@ import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
 
-import { blockProduct } from './support/batch-block-product';
+import {
+  blockProduct,
+  configureBlockEngine,
+} from './support/batch-block-product';
+import { DECLARED, declaredSeller } from './support/batch-declared-seller';
 import {
   multisellerLoopback,
   multisellerSession,
@@ -149,6 +154,45 @@ void test('a checkpointing channel probes a long declared request over the whole
     meteringMode: CONTROL_METERING_MODES.DECLARED,
   });
   await f.buyer.checkAgentLimits(quote, AbortSignal.timeout(3000));
+});
+
+void test('a long recounted request without tools is unsent on a channel opened whole', async (t) => {
+  const f = await blockProduct({
+    offer: declaredSeller(3),
+    declared: true,
+    depositAtomic: '4000',
+  });
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1, DECLARED), {
+    ...f.offers.input,
+    maxTokens: 100,
+  });
+  configureBlockEngine(f.offers);
+  const exchange = t.mock.method(f.service, 'exchange');
+  const begin = t.mock.method(f.f.buyer, 'begin');
+  const quote = await f.offers.quote(2, {
+    meteringMode: CONTROL_METERING_MODES.RECOUNTED,
+  });
+  await assert.rejects(
+    f.buyer.execute(
+      quote,
+      {
+        ...f.offers.input,
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: LONG }],
+      },
+      AbortSignal.timeout(3000),
+    ),
+    { name: 'UnsentLongRequestError' },
+  );
+  assert.equal(begin.mock.callCount(), 0);
+  assert.equal(
+    exchange.mock.calls.filter(
+      (call) => call.arguments[0].method === BATCH_METHODS.EXECUTE,
+    ).length,
+    0,
+  );
+  assert.equal(f.offers.generations(), 1);
+  assert.equal(await f.buyer.unresolved(), false);
 });
 
 void test('a busy long PREPARE on a funded single channel releases the delegated key reservation', async (t) => {
