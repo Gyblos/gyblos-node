@@ -76,6 +76,9 @@ void test('an empty browse refresh keeps the last listed models until their sign
   const after = await session.browse();
   assert.equal(after.state, CATALOG_STATE.READY);
   assert.deepEqual(after.models, known.models);
+  clock = Math.max(...known.models.map((item) => item.expiresAt));
+  assert.equal(session.summary().state, CATALOG_STATE.STALE);
+  assert.deepEqual(session.summary().models, []);
 });
 
 void test('a browse refresh in progress keeps the listed models visible and swaps only when its result arrives', async () => {
@@ -118,7 +121,7 @@ void test('a browse refresh in progress keeps the listed models visible and swap
   assert.equal(session.summary().models[0]?.modelId, 'qwen3:1.7b');
 });
 
-void test('a first browse that fails still reports an error, so the first load shows the existing loading state', async () => {
+void test('a first browse that fails still reports an error', async () => {
   let clock = DISCOVERY_NOW;
   const session = devnetCatalogSession(
     async () => jsonResponse(503, { error: 'unavailable' }),
@@ -131,4 +134,90 @@ void test('a first browse that fails still reports an error, so the first load s
   assert.deepEqual(failed.models, []);
   clock += 1;
   assert.equal(session.summary().state, CATALOG_STATE.ERROR);
+});
+
+void test('sellers are not reported as listed while the listings come from a failed refresh', async () => {
+  const free = await pricedSeller(LISTED_MODEL, '0');
+  let clock = DISCOVERY_NOW;
+  let indexUp = true;
+  const session = devnetCatalogSession(
+    async (url) => {
+      if (!new URL(url).pathname.endsWith('/models'))
+        return jsonResponse(200, sellersBody([free.signed]));
+      return indexUp
+        ? jsonResponse(200, {
+            models: [{ id: LISTED_MODEL, sellers: 1 }],
+            generatedAt: clock,
+          })
+        : jsonResponse(503, { error: 'unavailable' });
+    },
+    () => clock,
+    new AbortController().signal,
+  );
+  await session.browse();
+  assert.equal((await session.sellers())?.size, 1);
+  clock = REFRESH_CLOCK;
+  indexUp = false;
+  assert.equal(await session.sellers(), null);
+});
+
+void test('a failed browse does not keep the listings of a model lookup on the same session', async () => {
+  const free = await pricedSeller(LISTED_MODEL, '0');
+  const session = devnetCatalogSession(
+    async (url) => {
+      if (new URL(url).pathname.endsWith('/models'))
+        return jsonResponse(503, { error: 'unavailable' });
+      return jsonResponse(200, sellersBody([free.signed]));
+    },
+    () => DISCOVERY_NOW,
+    new AbortController().signal,
+  );
+  const looked = await session.lookup(LISTED_MODEL);
+  assert.equal(looked.state, CATALOG_STATE.READY);
+  const failed = await session.browse();
+  assert.equal(failed.state, CATALOG_STATE.ERROR);
+  assert.deepEqual(failed.models, []);
+});
+
+void test('a failed browse refresh that keeps listings emits one content-free diagnostic even if the sink fails', async () => {
+  const free = await pricedSeller(LISTED_MODEL, '0');
+  const canary = 'synthetic private endpoint';
+  const records: { code: string; phase: string; text: string }[] = [];
+  let clock = DISCOVERY_NOW;
+  let indexUp = true;
+  const session = devnetCatalogSession(
+    async (url) => {
+      if (!new URL(url).pathname.endsWith('/models'))
+        return jsonResponse(200, sellersBody([free.signed]));
+      if (!indexUp) throw new Error(canary);
+      return jsonResponse(200, {
+        models: [{ id: LISTED_MODEL, sellers: 1 }],
+        generatedAt: clock,
+      });
+    },
+    () => clock,
+    new AbortController().signal,
+    (record) => {
+      records.push({
+        code: record.code,
+        phase: record.phase,
+        text: JSON.stringify(record),
+      });
+      throw new Error(canary);
+    },
+  );
+  await session.browse();
+  const known = session.summary();
+  clock = REFRESH_CLOCK;
+  indexUp = false;
+  const after = await session.browse();
+  assert.equal(after.state, CATALOG_STATE.READY);
+  assert.deepEqual(after.models, known.models);
+  assert.equal(records.length, 1);
+  assert.equal(records[0]?.code, 'CATALOG_REFRESH_FAILED');
+  assert.equal(records[0]?.phase, 'refresh');
+  assert.ok(
+    !records[0]?.text.includes(canary) &&
+      !records[0]?.text.includes(LISTED_MODEL),
+  );
 });
