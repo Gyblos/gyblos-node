@@ -4,6 +4,10 @@ import { test, type TestContext } from 'node:test';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type {
+  DiagnosticRecord,
+  DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -18,9 +22,9 @@ function bounded<T>(promise: Promise<T>) {
   ]);
 }
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, diagnostics?: DiagnosticSink) {
   const fixture = await multisellerLoopback();
-  const buyer = createBuyerSessionPool(fixture.options);
+  const buyer = createBuyerSessionPool({ ...fixture.options, diagnostics });
   const stuck: Array<() => Promise<unknown>> = [];
   t.after(async () => {
     await Promise.allSettled(stuck.splice(0).map((resume) => resume()));
@@ -124,4 +128,83 @@ void test('an unreachable seller keeps the pool blocked with a distinct status a
     AbortSignal.timeout(WAIT_MS),
   );
   assert.equal(other.generations(), 1);
+});
+void test('an unreachable seller is reported as a seller-proof diagnostic without the reply', async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const rig = await setup(t, (record) => {
+    records.push(record);
+  });
+  const hung = await hangThirdRequest(t, rig);
+  t.mock.method(hung.seller, 'snapshot', () => {
+    throw new Error('seller unreachable');
+  });
+  await hung.release();
+  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  const reported = records.filter(
+    (record) => record.operation === 'seller-proof',
+  );
+  assert.equal(reported.length > 0, true, 'the failed proof must be reported');
+  assert.equal(reported[0]!.code, 'SELLER_PROOF_UNREACHABLE');
+  assert.doesNotMatch(JSON.stringify(reported[0]), /seller unreachable/);
+});
+
+void test('a caller with a deadline stops waiting for a seller proof that is still running', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  t.mock.method(hung.seller, 'snapshot', () => {
+    throw new Error('seller unreachable');
+  });
+  const other = rig.fixture.offers[1]!;
+  const started = Date.now();
+  await assert.rejects(
+    rig.buyer.execute(
+      await other.quote(4),
+      other.input,
+      AbortSignal.timeout(1000),
+    ),
+  );
+  assert.ok(
+    Date.now() - started < 5000,
+    'the caller must not wait for the seller proof',
+  );
+});
+
+void test('a silent seller does not stop the buyer from observing its chain before it reports the unanswered request', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  const sellerId = rig.fixture.a.terms.sellerNodeId;
+  t.mock.method(hung.seller, 'snapshot', () => {
+    throw new Error('seller unreachable');
+  });
+  await hung.release();
+  const observed = rig.fixture.observations.get(sellerId) ?? 0;
+  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.ok(
+    (rig.fixture.observations.get(sellerId) ?? 0) > observed,
+    'the chain must be observed even when the seller is silent',
+  );
+});
+
+void test('a seller with a different total keeps the unanswered request and the pool blocked as unverified', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  const snapshot = hung.seller.snapshot.bind(hung.seller);
+  t.mock.method(hung.seller, 'snapshot', () => {
+    const real = snapshot();
+    return {
+      ...real,
+      cumulativeAtomic: String(BigInt(real.cumulativeAtomic) + 1n),
+    };
+  });
+  await hung.release();
+  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  const other = rig.fixture.offers[1]!;
+  await assert.rejects(
+    rig.buyer.execute(
+      await other.quote(4),
+      other.input,
+      AbortSignal.timeout(WAIT_MS),
+    ),
+    { code: SESSION_CODES.UNVERIFIED },
+  );
 });
