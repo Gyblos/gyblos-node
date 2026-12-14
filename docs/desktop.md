@@ -547,8 +547,9 @@ key, one address and one backup.
   still receives it. The buyer (`@gyblos/node/buyer-payer`) keeps it in memory
   after checking it against the `buyer` address in its `role.json`. Without it,
   every paid request stops before quote checks with `PAID_BUYER_PAYER_LOCKED`
-  and is reported as never sent. Free chat needs no key, and passive status
-  never decrypts.
+  and is reported as never sent. A request that reaches the buyer in the short
+  gap between an unlock and its key's delivery takes the same path, so send it
+  again. Free chat needs no key, and passive status never decrypts.
 - **New buyer homes.** The buyer utility creates its role with
   `keylessBuyerRole`: the key file that role setup has just generated is deleted
   at once and never used for payment, so `role.json` names a placeholder address
@@ -565,9 +566,9 @@ key, one address and one backup.
   the protected copy reads back with the same address and, when `role.json`
   names it, after it becomes the active wallet. A key file or `role.json` that
   cannot be read, a failed import, a failed selection or a failed deletion
-  leaves the file in place without hiding the wallet's status; the next unlock
-  tries again, and an address already in the library is not imported twice.
-  These failures write no diagnostic record.
+  leaves the file in place; the next approved unlock tries again, and while the
+  file remains the wallet stays locked at startup. An address already in the
+  library is not imported twice. These failures write no diagnostic record.
 - **Binding.** The buyer pays from the address in its `role.json`. When that is
   not the active address, the host runs the buyer utility with
   `set-payer <address>` while the managed buyer is stopped, then restarts it.

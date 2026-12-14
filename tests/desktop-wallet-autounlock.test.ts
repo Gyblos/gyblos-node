@@ -231,7 +231,7 @@ void test('an explicit activation that overlaps a denied startup unlock still as
   assert.equal(first.wallet.status, WALLET_STATUS.LOCKED);
   assert.equal(f.calls.explain, 1);
   assert.equal(f.calls.decrypt, 2);
-  assert.notEqual(second.wallet.status, WALLET_STATUS.READY);
+  assert.equal(second.wallet.status, WALLET_STATUS.RECOVERY_REQUIRED);
 });
 
 void test('a plaintext buyer key from an earlier version keeps startup locked and leaves both files untouched', async (context) => {

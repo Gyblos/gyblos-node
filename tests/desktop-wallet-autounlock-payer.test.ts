@@ -56,6 +56,7 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
 function buyer(bound: string) {
   let connected = false;
   let key: Uint8Array | null = null;
+  let deliveries = 0;
   const connect = () => {
     connected = true;
     key = null;
@@ -64,7 +65,9 @@ function buyer(bound: string) {
     connect,
     restart: connect,
     policyPayer: () => (connected ? bound : null),
+    deliveries: () => deliveries,
     deliver(value: Uint8Array) {
+      deliveries += 1;
       if (!connected) return false;
       key = Uint8Array.from(value);
       return true;
@@ -138,6 +141,7 @@ void test('a buyer that pays from another address gets no key when the wallet un
   await session.unlockExisting();
   side.connect();
   await sync();
+  assert.equal(side.deliveries(), 0);
   await assert.rejects(side.paidMessage(), { message: LOCKED_CODE });
 });
 
@@ -151,6 +155,7 @@ void test('a buyer that pays from another address gets no key when it connects f
   await sync();
   await session.unlockExisting();
   await sync();
+  assert.equal(side.deliveries(), 0);
   await assert.rejects(side.paidMessage(), { message: LOCKED_CODE });
 });
 

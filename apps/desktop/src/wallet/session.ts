@@ -1,4 +1,3 @@
-// Defers protected custody until explicitly approved; serializes wallet operations.
 import type { HomeEnvironment } from '@gyblos/config/home';
 
 import { readBackupFile } from './backup-files';

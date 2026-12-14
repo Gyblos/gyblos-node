@@ -1,4 +1,3 @@
-// Wires explicit protected-wallet access to authenticated IPC and native approval.
 // File pickers belong to the host; renderer startup never chooses or exports a wallet.
 import {
   app,

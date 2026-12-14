@@ -9,11 +9,12 @@ installation and everyday use.
 
 In short:
 
-- The wallet starts locked, unless an existing wallet unlocks itself at startup.
-  Every action on this page needs it unlocked first; if it is still locked, use
-  **Set up or unlock wallet**, which shows the native explanation. Status reads
-  never consult the OS secret store, and the startup unlock is the only access
-  at startup.
+- The wallet starts locked, unless an existing wallet unlocks itself at startup
+  (not while a plaintext key from an earlier version is still present; see the
+  migration notes in `desktop.md`). Every action on this page needs it unlocked
+  first; if it is still locked, use **Set up or unlock wallet**, which shows the
+  native explanation. Status reads never consult the OS secret store, and the
+  startup unlock is the only access at startup.
 - The user-facing names are **recovery file** (the encrypted backup) and
   **recovery password** (the password that encrypts only that file).
 - A new profile saves and checks a recovery file in the
