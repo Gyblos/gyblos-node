@@ -86,7 +86,9 @@ model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
   prepared. `step=answer` is a normal answer; `balance=low` adds a second turn
   whose balance went down. `step=raised` shows a seller price increase (the only
   confirmation dialog), `step=kept` closes it with the draft kept, and
-  `step=sent` sends the kept question at the new price. `balance=empty` on a paid
+  Send on a kept draft opens the dialog again, so nothing is sent before the new
+  price is accepted; `step=sent` is the kept question sent at the new price.
+  Choosing another model keeps the draft. `balance=empty` on a paid
   model keeps the draft and asks for a top-up; a free model stays sendable. The
   footer balance follows the journey on chat routes only.
 

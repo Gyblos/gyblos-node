@@ -149,7 +149,9 @@ export function journeyFromSearch(
   const model =
     journey === JOURNEY.TOPUP && !isPaid(requested) ? fallback : requested;
   const raisable =
-    model.raisedPrice !== null && balance !== JOURNEY_BALANCE.EMPTY;
+    journey === JOURNEY.CHAT &&
+    model.raisedPrice !== null &&
+    balance !== JOURNEY_BALANCE.EMPTY;
   return {
     journey,
     step:

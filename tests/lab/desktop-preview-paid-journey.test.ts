@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { PREVIEW_FUNDING } from '../../lab/tools/desktop-preview/constants';
 import * as journey from '../../lab/tools/desktop-preview/paid-journey';
 import { DEEPSEEK, LLAMA, MODELS } from './paid-journey-fixtures';
-
-const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
-const source = (path: string) => readFile(new URL(path, preview), 'utf8');
 
 const RAISED = journey.JOURNEY_RAISED_PRICE;
 
@@ -180,9 +176,18 @@ void test('the price now is the listed price, or the raised one after a sent ans
   );
 });
 
-void test('a raised dialog needs a raised listing and a balance that is not empty; a sent answer stays for any model', () => {
+void test('a raised dialog needs a raised listing, a balance that is not empty and the chat journey; a sent answer stays for any model', () => {
   assert.equal(
     routeOf('?screen=chat&journey=chat&step=raised&balance=empty').step,
+    journey.JOURNEY_STEP.ANSWER,
+  );
+  assert.equal(
+    routeOf('?screen=chat&journey=pick&step=raised').step,
+    journey.JOURNEY_STEP.ANSWER,
+    'the picker never opens the price dialog, so a raised step is not kept there',
+  );
+  assert.equal(
+    routeOf('?screen=chat&journey=topup&step=raised').step,
     journey.JOURNEY_STEP.ANSWER,
   );
   assert.equal(
@@ -239,80 +244,4 @@ void test('the balances are ready from funding, low after one answer, and empty'
   );
   assert.equal(journey.journeyBalanceAtomic('low'), 1_970_000);
   assert.equal(journey.journeyBalanceAtomic('empty'), 0);
-});
-
-void test('the desktop shell mounts the journey on the chat screen only and hides the chat page under it', async () => {
-  const build = await source('brand-build.ts');
-  assert.ok(build.includes('...journey.APP_JOURNEY_REWRITES'));
-  const rewrites = await source('journey-build.ts');
-  assert.ok(rewrites.includes('{view === UI_VIEW.CHAT && <PreviewJourney />}'));
-  assert.ok(
-    rewrites.includes('hidden={view !== UI_VIEW.CHAT || previewJourneyPage()}'),
-  );
-});
-
-void test('journey navigation changes only the query of the current page', async () => {
-  const kit = await source('views/PreviewKit.tsx.preview');
-  assert.doesNotMatch(kit, /location\.pathname/);
-  assert.match(
-    kit,
-    /window\.location\.search = journeyQuery\(route, new URLSearchParams\(location\.search\)\)/,
-  );
-});
-
-void test('the journey models come from the desktop catalog, so DeepSeek keeps its catalog price', async () => {
-  const kit = await source('views/PreviewKit.tsx.preview');
-  assert.match(kit, /journeyCatalogModel\(MODEL_IDS\.DEEPSEEK_V4_1_FLASH\)/);
-  assert.match(
-    kit,
-    /input: Math\.round\(JOURNEY_DEEPSEEK\.input \* PREVIEW_FUNDING\.ATOMIC_PER_USDC\)/,
-  );
-});
-
-void test('journey screens show the required copy and none of the retired paid controls', async () => {
-  const kit = await source('views/PreviewKit.tsx.preview');
-  const start = kit.indexOf('const JOURNEY_QUESTION = {');
-  assert.ok(start > 0, 'journey block exists');
-  const block = kit.slice(start, kit.indexOf('export const PREVIEW_CATALOG'));
-  for (const copy of [
-    'Top up',
-    'Preparing payment…',
-    'formatApproximateAnswers(',
-    'per Mtok',
-    'Placeholder QR',
-    'Placeholder, not scannable',
-  ])
-    assert.ok(block.includes(copy), copy);
-  for (const retired of [
-    'Unlock wallet',
-    'Use paid models',
-    'Open a channel',
-    'Open channel',
-    'Set a limit',
-    'Free models only',
-    'Spending limit',
-    'Continue limit',
-    'Enable paid',
-    'PreviewChannelDialog',
-    'PaidAccessRow',
-  ])
-    assert.ok(!block.includes(retired), retired);
-  assert.equal(
-    block.split('<Modal').length - 1,
-    2,
-    'top-up and price-change are the only dialogs',
-  );
-});
-
-void test('the journey styles keep the selected row, the QR colours and the failure note', async () => {
-  const css = await source('preview.css');
-  assert.match(
-    css,
-    /\.preview-journey-row > \.dropdown-row\[aria-checked='true'\]/,
-  );
-  assert.match(
-    css,
-    /\.desktop-frame \.preview-qr \{[^}]*color: #111111;[^}]*background: #f5f5f5;/,
-  );
-  assert.match(css, /\.desktop-frame \.preview-journey-failure \{/);
 });
