@@ -96,7 +96,12 @@ export interface SessionSeller {
 }
 export interface SessionBuyer {
   releaseDeclined?(channelId: string, request: SessionRequest): Promise<void>;
-  releaseAbandoned?(): Promise<boolean>;
+  releaseAbandoned?(
+    confirm: (proof: {
+      channelId: string;
+      cumulativeAtomic: string;
+    }) => Promise<boolean>,
+  ): Promise<boolean>;
   openingRecovery?: {
     claim(): Promise<boolean>;
     pending(): boolean;

@@ -6,6 +6,7 @@ import {
   type BatchBuyerPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   PaymentSessionError,
@@ -14,6 +15,7 @@ import {
   UnsentChannelCountError,
   UnsentChannelLimitError,
   type PaymentSessionTerms,
+  type SessionCode,
 } from '@gyblos/protocol/payment-session';
 
 import { buyerQuestionDigest } from './batch-block-buyer';
@@ -57,10 +59,9 @@ function forbid(): never {
 function ownsRequest(lease: PoolLease | undefined, id: string | null) {
   return !!lease?.registered && lease.running && lease.requestId === id;
 }
-function abortUnsent(leases: Map<string, PoolLease>) {
+function abortUnsent(leases: Map<string, PoolLease>, code: SessionCode) {
   for (const lease of leases.values())
-    if (!lease.sent)
-      lease.controller.abort(new PaymentSessionError(SESSION_CODES.UNVERIFIED));
+    if (!lease.sent) lease.controller.abort(new PaymentSessionError(code));
 }
 function createExpiries() {
   const expiring = new Set<string>();
@@ -81,20 +82,50 @@ function createExpiries() {
     },
   };
 }
+function createBlock(leases: Map<string, PoolLease>) {
+  let blocked: SessionCode | null = null;
+  let revision = 0;
+  let unreachable = false;
+  const uncertain = (code: SessionCode = SESSION_CODES.UNVERIFIED) => {
+    revision++;
+    blocked = code;
+    abortUnsent(leases, code);
+  };
+  return {
+    uncertain,
+    revision: () => revision,
+    reason: () => blocked ?? SESSION_CODES.UNVERIFIED,
+    isBlocked: () => blocked !== null,
+    async recover(run: () => Promise<void>) {
+      try {
+        await run();
+      } catch (error) {
+        if (
+          error instanceof BatchChannelError &&
+          error.code === SESSION_CODES.STATUS_UNKNOWN
+        )
+          unreachable = true;
+      }
+    },
+    block(value: boolean, observed = revision) {
+      if (value)
+        uncertain(
+          unreachable ? SESSION_CODES.STATUS_UNKNOWN : SESSION_CODES.UNVERIFIED,
+        );
+      else if (observed === revision) blocked = null;
+      unreachable = false;
+      return blocked !== null;
+    },
+  };
+}
 export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
   const pending = new Set<Promise<unknown>>();
   const expiries = createExpiries();
+  const gate = createBlock(leases);
   let queue = Promise.resolve();
-  let blocked = false;
-  let revision = 0;
   let maintenance = false;
   let closing = false;
-  const uncertain = () => {
-    revision++;
-    blocked = true;
-    abortUnsent(leases);
-  };
   const track = <T>(operation: Promise<T>) =>
     trackOperation(pending, operation);
   return {
@@ -120,20 +151,20 @@ export function createPoolAdmissions() {
         : expiries.run(id, run),
     beforeExecute(id: string) {
       const lease = leases.get(id);
-      if (!lease || !lease.registered || !lease.running || blocked || closing)
-        return sessionFail(SESSION_CODES.UNVERIFIED);
+      if (
+        !lease ||
+        !lease.registered ||
+        !lease.running ||
+        gate.isBlocked() ||
+        closing
+      )
+        return sessionFail(gate.reason());
       lease.controller.signal.throwIfAborted();
       lease.sent = true;
     },
-    uncertain,
+    ...gate,
     check() {
-      if (blocked || closing) return sessionFail(SESSION_CODES.UNVERIFIED);
-    },
-    revision: () => revision,
-    block(value: boolean, observed = revision) {
-      if (value) uncertain();
-      else if (observed === revision) blocked = false;
-      return blocked;
+      if (gate.isBlocked() || closing) return sessionFail(gate.reason());
     },
     serial<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       const task = queue.then(run);

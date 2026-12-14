@@ -48,7 +48,8 @@ export async function createBatchBuyer(
   return {
     releaseDeclined: (channel, request) =>
       exclusive(() => releaseDeclined(store, channel, request)),
-    releaseAbandoned: () => exclusive(() => releaseAbandoned(store)),
+    releaseAbandoned: (confirm) =>
+      exclusive(() => releaseAbandoned(store, confirm)),
     openingRecovery: openingRecovery(options, store, exclusive),
     usesBlocks: () => store.read().blocks !== undefined,
     pendingBlockRequest: () => pendingBlockRequest(store),
@@ -291,7 +292,13 @@ function releaseDeclined(
   });
 }
 
-async function releaseAbandoned(store: BatchStore) {
+async function releaseAbandoned(
+  store: BatchStore,
+  confirm: (proof: {
+    channelId: string;
+    cumulativeAtomic: string;
+  }) => Promise<boolean>,
+) {
   const state = store.read();
   const abandoned = Object.values(state.requests).find(
     (request) =>
@@ -301,6 +308,13 @@ async function releaseAbandoned(store: BatchStore) {
       !state.blocks?.[request.requestId]?.accepted,
   );
   if (!abandoned || state.state !== SESSION_STATES.OPEN) return false;
+  if (
+    !(await confirm({
+      channelId: state.channelId,
+      cumulativeAtomic: state.cumulativeAtomic,
+    }))
+  )
+    return false;
   const { requestId, requestDigest, maxAtomic } = abandoned;
   return releaseDeclined(store, state.channelId, {
     requestId,

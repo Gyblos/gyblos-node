@@ -368,6 +368,15 @@ A renewed single-seller journal joins with its closed generations' verified
 charges recorded as evidence, not as committed amount; every read cross-checks
 the catalog against the journal and fails closed on any mismatch.
 
+A request sent without an answer is settled with its seller, not by the buyer
+alone. The buyer asks that seller for its snapshot, retrying a few times over
+about 15 seconds, and releases the request only when the seller's total matches
+the buyer's and shows no acceptance the buyer doesn't know. Until that proof
+arrives, the pool stays blocked. If the seller stays silent, new requests fail
+with `PAYMENT_SESSION_STATUS_UNKNOWN` instead of `PAYMENT_SESSION_UNVERIFIED`,
+and requests to other sellers wait as well. A seller keeps an unaccepted request
+until it finishes or closes idle, so its next request can fail busy until then.
+
 ## Conversations and streaming
 
 ### Terminal conversation history
