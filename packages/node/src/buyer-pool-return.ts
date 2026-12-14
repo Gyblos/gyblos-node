@@ -1,4 +1,7 @@
-import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
+import type {
+  BatchPoolEntry,
+  BatchStoredSession,
+} from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
   SESSION_CODES,
@@ -9,6 +12,16 @@ import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import type { BuyerSessionOptions } from './buyer-session';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 
+export function sellerChannel(
+  stored: BatchStoredSession | undefined,
+  nodeId: string,
+) {
+  const closedElsewhere =
+    stored !== undefined &&
+    stored.terms.sellerNodeId !== nodeId &&
+    stored.snapshot.state === SESSION_STATES.CLOSED;
+  return closedElsewhere ? undefined : stored;
+}
 export function returnableSeller(entry: BatchPoolEntry | undefined) {
   const stored = entry?.stored;
   return (
