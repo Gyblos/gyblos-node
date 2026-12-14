@@ -1,9 +1,9 @@
 import { PREVIEW_FUNDING } from './constants';
 
-export const JOURNEY_SCREEN = 'chat';
+const JOURNEY_SCREEN = 'chat';
 
 export const JOURNEY = { TOPUP: 'topup', PICK: 'pick', CHAT: 'chat' } as const;
-export type Journey = (typeof JOURNEY)[keyof typeof JOURNEY];
+type Journey = (typeof JOURNEY)[keyof typeof JOURNEY];
 
 export const JOURNEY_STEP = {
   PREPARING: 'preparing',
@@ -12,15 +12,14 @@ export const JOURNEY_STEP = {
   KEPT: 'kept',
   SENT: 'sent',
 } as const;
-export type JourneyStep = (typeof JOURNEY_STEP)[keyof typeof JOURNEY_STEP];
+type JourneyStep = (typeof JOURNEY_STEP)[keyof typeof JOURNEY_STEP];
 
 export const JOURNEY_BALANCE = {
   READY: 'ready',
   LOW: 'low',
   EMPTY: 'empty',
 } as const;
-export type JourneyBalance =
-  (typeof JOURNEY_BALANCE)[keyof typeof JOURNEY_BALANCE];
+type JourneyBalance = (typeof JOURNEY_BALANCE)[keyof typeof JOURNEY_BALANCE];
 
 export type JourneyPrice = { readonly input: number; readonly output: number };
 export const JOURNEY_RAISED_PRICE: JourneyPrice = {
@@ -28,7 +27,7 @@ export const JOURNEY_RAISED_PRICE: JourneyPrice = {
   output: 400_000,
 };
 
-export const JOURNEY_TYPICAL_ANSWER = {
+const JOURNEY_TYPICAL_ANSWER = {
   INPUT_TOKENS: 1_000,
   OUTPUT_TOKENS: 500,
 } as const;
@@ -131,12 +130,6 @@ function isBalance(value: string): value is JourneyBalance {
   );
 }
 
-const PRICE_CHANGE_STEPS: readonly JourneyStep[] = [
-  JOURNEY_STEP.RAISED,
-  JOURNEY_STEP.KEPT,
-  JOURNEY_STEP.SENT,
-];
-
 export function journeyFromSearch(
   search: string,
   models: readonly JourneyModel[],
@@ -151,44 +144,59 @@ export function journeyFromSearch(
   if (!isStep(step) || !isBalance(balance)) return null;
   const fallback = models.find(isPaid);
   if (!fallback) return null;
-  const model =
+  const requested =
     models.find((item) => item.id === query.get('model')) ?? fallback;
-  const priceChange = PRICE_CHANGE_STEPS.includes(step);
+  const model =
+    journey === JOURNEY.TOPUP && !isPaid(requested) ? fallback : requested;
+  const raisable =
+    model.raisedPrice !== null && balance !== JOURNEY_BALANCE.EMPTY;
   return {
     journey,
     step:
-      priceChange && model.raisedPrice === null ? JOURNEY_STEP.ANSWER : step,
+      step === JOURNEY_STEP.RAISED && !raisable ? JOURNEY_STEP.ANSWER : step,
     balance,
     model,
   };
 }
 
-export function journeyQuery(route: JourneyRoute): URLSearchParams {
-  return new URLSearchParams({
-    screen: JOURNEY_SCREEN,
-    journey: route.journey,
-    step: route.step,
-    balance: route.balance,
-    model: route.model.id,
-  });
+export function journeyQuery(
+  route: JourneyRoute,
+  current: URLSearchParams = new URLSearchParams(),
+): URLSearchParams {
+  const query = new URLSearchParams(current);
+  query.set('screen', JOURNEY_SCREEN);
+  query.set('journey', route.journey);
+  query.set('step', route.step);
+  query.set('balance', route.balance);
+  query.set('model', route.model.id);
+  return query;
+}
+
+function keepStep(step: JourneyStep): JourneyStep {
+  return step === JOURNEY_STEP.RAISED ? JOURNEY_STEP.KEPT : step;
 }
 
 export function journeyPickRoute(route: JourneyRoute): JourneyRoute {
-  return { ...route, journey: JOURNEY.PICK, step: JOURNEY_STEP.ANSWER };
+  return { ...route, journey: JOURNEY.PICK, step: keepStep(route.step) };
 }
 
 export function journeyChatRoute(
   route: JourneyRoute,
   model: JourneyModel,
 ): JourneyRoute {
-  return { ...route, journey: JOURNEY.CHAT, step: JOURNEY_STEP.ANSWER, model };
+  return { ...route, journey: JOURNEY.CHAT, step: keepStep(route.step), model };
 }
 
 export function journeyTopUpRoute(
   route: JourneyRoute,
   model: JourneyPaidModel,
 ): JourneyRoute {
-  return { ...route, journey: JOURNEY.TOPUP, step: JOURNEY_STEP.ANSWER, model };
+  return {
+    ...route,
+    journey: JOURNEY.TOPUP,
+    step: keepStep(route.step),
+    model,
+  };
 }
 
 export function journeyAcceptRaisedRoute(route: JourneyRoute): JourneyRoute {
@@ -197,4 +205,22 @@ export function journeyAcceptRaisedRoute(route: JourneyRoute): JourneyRoute {
 
 export function journeyKeepDraftRoute(route: JourneyRoute): JourneyRoute {
   return { ...route, journey: JOURNEY.CHAT, step: JOURNEY_STEP.KEPT };
+}
+
+export function journeySubmitRoute(route: JourneyRoute): JourneyRoute | null {
+  if (
+    route.step !== JOURNEY_STEP.KEPT ||
+    route.model.raisedPrice === null ||
+    journeyBlocked(route)
+  ) {
+    return null;
+  }
+  return { ...route, journey: JOURNEY.CHAT, step: JOURNEY_STEP.RAISED };
+}
+
+export function journeyPriceNow(route: JourneyRoute): JourneyPrice | null {
+  if (route.step === JOURNEY_STEP.SENT && route.model.raisedPrice !== null) {
+    return route.model.raisedPrice;
+  }
+  return route.model.price;
 }

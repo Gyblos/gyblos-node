@@ -17,7 +17,7 @@ import { PAID_STATE, CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
-import { JOURNEY, JOURNEY_BALANCE, JOURNEY_BALANCE_ATOMIC, JOURNEY_RAISED_PRICE, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, isPaid, journeyAcceptRaisedRoute, journeyBalanceAtomic, journeyBlocked, journeyChatRoute, journeyFromSearch, journeyKeepDraftRoute, journeyPickRoute, journeyQuery, journeyTopUpRoute, journeyUsdcDetail, type JourneyModel, type JourneyPaidModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
+import { JOURNEY, JOURNEY_BALANCE, JOURNEY_BALANCE_ATOMIC, JOURNEY_RAISED_PRICE, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, isPaid, journeyAcceptRaisedRoute, journeyBalanceAtomic, journeyBlocked, journeyChatRoute, journeyFromSearch, journeyKeepDraftRoute, journeyPickRoute, journeyPriceNow, journeyQuery, journeySubmitRoute, journeyTopUpRoute, journeyUsdcDetail, type JourneyModel, type JourneyPaidModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
@@ -1987,7 +1987,7 @@ export function previewJourneyPage(): boolean {
   return journeyFromSearch(location.search, JOURNEY_MODELS) !== null;
 }
 function journeyGo(route: JourneyRoute) {
-  window.location.search = journeyQuery(route).toString();
+  window.location.search = journeyQuery(route, new URLSearchParams(location.search)).toString();
 }
 function usdRate(atomicPerMtok: number) {
   return usdPerMtok(atomicPerMtok / PREVIEW_FUNDING.ATOMIC_PER_USDC);
@@ -2000,9 +2000,10 @@ function costLine(price: JourneyPrice | null, name: string) {
 }
 function journeyTabText(route: JourneyRoute) {
   const balance = previewUsdc(journeyBalanceAtomic(route.balance));
-  if (!isPaid(route.model)) return 'Free model · ' + balance;
+  const price = journeyPriceNow(route);
+  if (price === null) return 'Free model · ' + balance;
   if (route.balance === JOURNEY_BALANCE.EMPTY) return balance;
-  return 'Balance ' + balance + ' · ' + formatApproximateAnswers(approximateAnswers(journeyBalanceAtomic(route.balance), route.model.price));
+  return 'Balance ' + balance + ' · ' + formatApproximateAnswers(approximateAnswers(journeyBalanceAtomic(route.balance), price));
 }
 async function copyJourneyAddress() {
   return (await window.desktopFunding?.copyAddress(PREVIEW_ONBOARDING.ADDRESS).catch(() => false)) === true;
@@ -2162,7 +2163,7 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
               {step === JOURNEY_STEP.SENT && (
                 <>
                   <JourneyUserTurn text={JOURNEY_QUESTION.THIRD} />
-                  <JourneyAnswer text={JOURNEY_ANSWER.THIRD} cost={costLine(route.model.raisedPrice ?? route.model.price, route.model.name)} />
+                  <JourneyAnswer text={JOURNEY_ANSWER.THIRD} cost={costLine(journeyPriceNow(route), route.model.name)} />
                 </>
               )}
               {blocked && route.journey === JOURNEY.CHAT && (
@@ -2196,7 +2197,10 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
             placeholder={preparing ? 'Your question is kept.' : 'Message'}
             value={draft}
             onChange={() => undefined}
-            onSubmit={() => undefined}
+            onSubmit={() => {
+              const next = journeySubmitRoute(route);
+              if (next) journeyGo(next);
+            }}
           >
             <div className="composer-leading">
               <Button className="preview-journey-model" onClick={() => journeyGo(journeyPickRoute(route))}>
