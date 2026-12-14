@@ -34,7 +34,7 @@ export interface ChatSettings {
   sellerChoice?: boolean;
   parallel?: number;
   paidAuto?: true;
-  tools?: boolean; // true only where every request runs on the free channel
+  tools?: boolean; // whether this endpoint accepts tool input
   // The models served by name; absent, `selection` is the one model.
   models?: readonly ModelRoute[];
   // The context every eligible seller of a route accepts, from verified catalogs; undefined if unknown.
@@ -140,7 +140,13 @@ export function routedInput(
       ...(intent && { openingIntent: intent }),
       ...replacementConfirmation(confirmed, intent),
     };
-    const input = api.parse(rest, selection, route.maxTokens, streaming, false);
+    const input = api.parse(
+      rest,
+      selection,
+      route.maxTokens,
+      streaming,
+      settings.tools ?? false,
+    );
     const { stream: _stream, ...payload } = input;
     return { input, payload: withoutStop(payload), route, model: modelId };
   }

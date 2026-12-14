@@ -79,9 +79,9 @@ export function toolInput(
   messages: FreeChatInput['messages'],
   allowed: boolean,
 ): Pick<FreeChatInput, 'tools' | 'toolChoice'> {
-  // An endpoint that may route to paid execution serves text only, never dropping tools silently.
+  // An endpoint that does not serve tools refuses them instead of dropping them silently.
   if (!allowed && (tools || hasToolTurns(messages)))
-    throw invalidChat('tools', FREE_CHAT_DETAILS.paidTools);
+    throw invalidChat('tools', FREE_CHAT_DETAILS.unsupportedTools);
   if (!tools) {
     if (toolChoice === undefined || toolChoice === 'none') return {};
     throw invalidChat('tool_choice', FREE_CHAT_DETAILS.toolChoice);

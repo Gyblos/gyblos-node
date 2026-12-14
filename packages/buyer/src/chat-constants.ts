@@ -339,7 +339,7 @@ export const FREE_CHAT_DETAILS = {
   noToolSeller: 'no seller offers tools for this model right now',
   noFastSeller:
     'no seller can read a request this size in time right now; shorten the conversation or try again later',
-  paidTools: 'tools are served on free offers only for now',
+  unsupportedTools: 'tools are not served on this endpoint',
   stop: `stop must be a non-empty string or a list of at most ${CHAT_STOP.maxSequences} of them, each at most ${CHAT_STOP.maxBytes} bytes`,
   models: `models must be a list of at most ${OPENROUTER.maxFallbacks} model names`,
   responsesInput:

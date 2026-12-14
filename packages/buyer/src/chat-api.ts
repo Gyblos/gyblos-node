@@ -60,7 +60,7 @@ export interface ChatApi {
     selection: ModelSelection,
     maximum: number,
     allowStreaming: boolean,
-    // False where the endpoint may route to paid execution, which serves text only.
+    // False where this endpoint does not serve tools.
     allowTools?: boolean,
   ): FreeChatInput;
   completion(model: string, result: ChatResult): unknown;
