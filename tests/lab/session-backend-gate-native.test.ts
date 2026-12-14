@@ -15,6 +15,7 @@ import {
   rpcOpeningFunds,
 } from '@gyblos/payments-upto/batch-session';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
@@ -26,14 +27,21 @@ type NativeRpc = ReturnType<typeof sessionNativeRpc>['rpc'];
 
 function feePayerBalance(
   rpc: NativeRpc,
+  feePayer: string,
   balance: () => Promise<bigint>,
 ): NativeRpc {
   return new Proxy(rpc, {
     get(target, key, receiver) {
       if (key !== 'getBalance') return Reflect.get(target, key, receiver);
-      return () => ({
-        send: async () => ({ context: { slot: 0n }, value: await balance() }),
-      });
+      return (owner: string) => {
+        assert.equal(owner, feePayer);
+        return {
+          send: async () => ({
+            context: { slot: 0n },
+            value: await balance(),
+          }),
+        };
+      };
     },
   });
 }
@@ -78,7 +86,7 @@ async function openingAt(
   const sellerPaths = batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller');
   const seller = await openBatchSellerBackend({
     ...base,
-    rpc: feePayerBalance(local.rpc, balance(required)),
+    rpc: feePayerBalance(local.rpc, vm.feePayer.address, balance(required)),
     paths: sellerPaths,
     feePayer: vm.feePayer,
     authorizer: vm.authorizer,
@@ -116,4 +124,17 @@ void test('a seller whose fee payer balance cannot be read refuses the opening a
   });
   assert.equal(f.vm.sends(), sends);
   assert.equal((await inspectBatchSession(f.sellerPaths))?.released, true);
+});
+
+void test('a fee payer that drops below the requirement after the gate is refused by the chain before any deposit lands', async (t) => {
+  const f = await openingAt(t, (required) => async () => required);
+  f.vm.setLamports(f.vm.feePayer.address, 1_000n);
+  const sends = f.vm.sends();
+  const error = await f.seller.open(f.payload).then(
+    () => assert.fail('the opening must fail'),
+    (failure: unknown) => failure,
+  );
+  assert.ok(error instanceof PaymentSessionError);
+  assert.equal(error.code, SESSION_CODES.UNAVAILABLE);
+  assert.equal(f.vm.sends(), sends);
 });

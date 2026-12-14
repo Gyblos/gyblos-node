@@ -217,6 +217,8 @@ void test(
       await buyer.start();
       const generations = paid.generations();
       const sentBefore = host.chain.sent().length;
+      const simulationsBefore =
+        host.chain.calls().get('simulateTransaction') ?? 0;
 
       const reply = await buyer.ask(
         'synthetic question with an unpayable rent',
@@ -226,10 +228,8 @@ void test(
       assert.equal(reply.error, SESSION_CODES.FEE_PAYER_RENT);
       assert.equal(reply.neverSent, true);
       assert.equal(
-        host.chain
-          .errors()
-          .some((line) => line.startsWith('simulateTransaction:')),
-        false,
+        host.chain.calls().get('simulateTransaction') ?? 0,
+        simulationsBefore,
       );
       assert.equal(host.chain.sent().length, sentBefore);
       assert.equal(await buyer.balance(), funded);
