@@ -9,7 +9,7 @@
     "node": ">=24.22.1"
   },
   "scripts": {
-    "lint": "eslint . && pnpm comments:check && pnpm typescript:check && prettier . --check && pnpm tooling:test && pnpm skills:check && pnpm boundaries && pnpm node-kit:check && pnpm cli-e2e:check && pnpm db:check",
+    "lint": "eslint . && pnpm comments:check && pnpm warnings:check && pnpm typescript:check && prettier . --check && pnpm tooling:test && pnpm skills:check && pnpm boundaries && pnpm node-kit:check && pnpm cli-e2e:check && pnpm db:check",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json && tsc -p apps/desktop/tsconfig.renderer.json && tsc -p apps/docs/tsconfig.json && tsc -p apps/explorer/tsconfig.json",
@@ -31,6 +31,8 @@
     "typescript:check": "node --import tsx tooling/typescript-only-cli.ts",
     "workers:check": "node --import tsx tooling/workers-check-cli.ts",
     "comments:report": "node --import tsx tooling/comments-cli.ts report",
+    "warnings:check": "node --import tsx tooling/warnings-cli.ts check",
+    "warnings:report": "node --import tsx tooling/warnings-cli.ts report",
     "skills:materialize": "node --import tsx tooling/skills-cli.ts materialize",
     "skills:materialize:replace": "node --import tsx tooling/skills-cli.ts materialize --replace",
     "tooling:test": "node --import tsx --test \"tooling/**/*.test.ts\"",

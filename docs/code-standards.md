@@ -16,15 +16,28 @@ Related pages:
 `pnpm lint` is the executable list: ESLint
 ([eslint.config.ts](../eslint.config.ts) with the local rules in
 [tooling/code-standards.ts](../tooling/code-standards.ts)), comment budgets,
-TypeScript-only sources, Prettier, tooling tests, skill layout, boundaries, the
-node-kit freeze, CLI end-to-end coverage and the D1 checks. Read those files for
-exact scope and exceptions. Errors fail the check; warnings are reported and
-must not grow in a PR. Review checks the rest: canonical values and derived
-types, error catalogs, boundary parsing, naming beyond the denylist and
-declaration placement.
+lint warning budgets, TypeScript-only sources, Prettier, tooling tests, skill
+layout, boundaries, the node-kit freeze, CLI end-to-end coverage and the D1
+checks. Read those files for exact scope and exceptions. Errors fail the check;
+warnings are counted against a budget and must not grow (see below). Review
+checks the rest: canonical values and derived types, error catalogs, boundary
+parsing, naming beyond the denylist and declaration placement.
 
 Never silence a rule, add a baseline or cast to make a check pass. Fix the code
 or, if the rule is wrong, change the rule in a separate tooling PR with a test.
+
+### Lint warnings
+
+The `warn`-severity rules (`max-lines`, `max-lines-per-function`,
+`no-magic-numbers` and `gyblos/structure`) do not fail on their own.
+`pnpm warnings:check`, inside `pnpm lint`, sums every warning `eslint .` reports
+and compares the total with
+[`tooling/lint-warning-budget.json`](../tooling/lint-warning-budget.json). A
+total above the budget fails; a lower total passes, so a branch that removes a
+warning is never blocked, and `pnpm warnings:report --write` records the live
+total as the new budget, which is how a lower total becomes the ceiling. The
+budget is a ceiling, not an allowance: `--write` is only for recording a lower
+count, and a new warning is removed instead of paid for with a higher budget.
 
 ## Module shape
 
