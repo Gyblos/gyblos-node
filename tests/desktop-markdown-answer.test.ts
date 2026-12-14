@@ -259,6 +259,7 @@ void test('a list chain that nests across lines shows as text instead of failing
     (_, index) => ' '.repeat(128 * index) + '- '.repeat(64) + 'a',
   ).join('\n');
   const html = render(chain);
+  assert.match(html, /^<div class="reply-text"><p>/);
   assert.doesNotMatch(html, /<ul/);
 });
 
@@ -266,6 +267,20 @@ void test('a run of emphasis markers that nests too deep shows as text instead o
   const html = render('*'.repeat(4000) + 'x' + '*'.repeat(4000));
   assert.doesNotMatch(html, /<em>|<strong>/);
   assert.match(html, /^<div class="reply-text"><p>\*\*/);
+});
+
+void test('a list chain that overflows the parser shows as text instead of failing the render', () => {
+  const html = render('- '.repeat(4000) + 'x');
+  assert.match(html, /^<div class="reply-text"><p>- - /);
+  assert.doesNotMatch(html, /<ul/);
+  const streamed = render('- '.repeat(4000) + 'x', true);
+  assert.doesNotMatch(streamed, /<ul/);
+});
+
+void test('a quote chain that overflows the parser shows as text instead of failing the render', () => {
+  const html = render('>'.repeat(5000) + ' x');
+  assert.match(html, /^<div class="reply-text"><p>&gt;&gt;/);
+  assert.doesNotMatch(html, /<blockquote/);
 });
 
 void test('a carriage return ends a line for a streaming answer too', () => {

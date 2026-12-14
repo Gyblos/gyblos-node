@@ -1,4 +1,5 @@
 import { CheckSquare, Square } from '@phosphor-icons/react';
+import type { Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
 import {
   Children,
   createContext,
@@ -9,6 +10,8 @@ import {
 } from 'react';
 import Markdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
 
 import { desktopLinkUrl } from '../links/handlers';
 import { DESKTOP_LINK } from '../links/model';
@@ -20,7 +23,7 @@ import { ScrollTable } from './ScrollTable';
 
 type HastElement = NonNullable<ExtraProps['node']>;
 type HastChild = HastElement['children'][number];
-type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] };
+type MdastNode = Root | RootContent | PhrasingContent;
 
 const LANGUAGE_CLASS = 'language-';
 const FENCE_NAME = /^[\w-]*/;
@@ -150,26 +153,37 @@ const ANSWER_COMPONENTS: Components = {
   tr: AnswerRow,
 };
 
-function deepestNode(root: MarkdownNode) {
+const PARSER = unified().use(remarkParse).use(remarkGfm);
+
+function parses(source: string) {
+  try {
+    PARSER.parse(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function deepestNode(root: MdastNode) {
   let deepest = 0;
-  const pending: [MarkdownNode, number][] = [[root, 0]];
+  const pending: [MdastNode, number][] = [[root, 0]];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     const [node, depth] = next;
     deepest = Math.max(deepest, depth);
-    for (const child of node.children ?? []) pending.push([child, depth + 1]);
+    if ('children' in node)
+      for (const child of node.children) pending.push([child, depth + 1]);
   }
   return deepest;
 }
 
 function limitNesting() {
-  return (tree: MarkdownNode, file: { toString(): string }) => {
+  return (tree: Root, file: { toString(): string }) => {
     if (deepestNode(tree) <= MAX_NODE_DEPTH) return;
-    tree.children = [
-      {
-        type: 'paragraph',
-        children: [{ type: 'text', value: file.toString() }],
-      },
-    ];
+    const paragraph: Paragraph = {
+      type: 'paragraph',
+      children: [{ type: 'text', value: file.toString() }],
+    };
+    tree.children = [paragraph];
   };
 }
 
@@ -181,6 +195,12 @@ export function MessageText({
   streaming?: boolean;
 }) {
   const source = streaming ? stabilizeStreamingMarkdown(text) : text;
+  if (!parses(source))
+    return (
+      <div className="reply-text">
+        <p>{source}</p>
+      </div>
+    );
   return (
     <div className="reply-text">
       <Markdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_COMPONENTS}>
