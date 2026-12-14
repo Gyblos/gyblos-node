@@ -238,6 +238,15 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ),
       funds.CHAT_FUNDS_REWRITES,
     );
+  if (target === `${base}/src/ui/MessageText.tsx`)
+    return (
+      "import { previewMarkdownAnswer } from './MarkdownAnswer';\n" +
+      replaceOnce(
+        source,
+        '  if (streaming)\n',
+        '  const preview = previewMarkdownAnswer(text);\n  if (preview) return preview;\n  if (streaming)\n',
+      )
+    );
   if (target === `${base}/src/ui/ChatAnswer.tsx`)
     return (
       "import { PreviewContinuedNote } from './PreviewKit';\n" +
@@ -268,9 +277,14 @@ const PREVIEW_KIT_HELPERS = [
   'code-highlight',
   'status-tone',
   'market',
+  'markdown-sample',
 ] as const;
 
-const PREVIEW_ONLY_VIEWS = ['PreviewKit', 'BillingChannels'] as const;
+const PREVIEW_ONLY_VIEWS = [
+  'PreviewKit',
+  'BillingChannels',
+  'MarkdownAnswer',
+] as const;
 
 export function reviewBrand(desktop: string): Plugin {
   return {
@@ -292,8 +306,14 @@ export function reviewBrand(desktop: string): Plugin {
         from === `${moduleId(desktop)}/src/ui/Payments.tsx`
       )
         return `${desktop}/src/ui/BillingChannels.tsx`;
+      const answer = `${moduleId(desktop)}/src/ui/MarkdownAnswer.tsx`;
+      if (
+        source === './MarkdownAnswer' &&
+        from === `${moduleId(desktop)}/src/ui/MessageText.tsx`
+      )
+        return `${desktop}/src/ui/MarkdownAnswer.tsx`;
       const helper = PREVIEW_KIT_HELPERS.find((name) => source === `./${name}`);
-      if (helper && from === kit)
+      if (helper && (from === kit || from === answer))
         return fileURLToPath(new URL(`./${helper}.ts`, import.meta.url));
       return null;
     },

@@ -39,6 +39,7 @@ import {
   previewChatTitles,
   seedContinuedTurn,
   seedFailedTurn,
+  seedMarkdownAnswer,
   sharedReviewFailure,
 } from './chat-seed';
 import { PREVIEW, PREVIEW_FAILURE } from './constants';
@@ -51,6 +52,7 @@ import {
   previewShortWalletSendGate,
 } from './funding';
 import { requestObject as read } from './input';
+import { PREVIEW_ANSWER } from './markdown-sample';
 import { previewOnboarding } from './onboarding-bridge';
 import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog, previewSellerLabel } from './seller-listings';
@@ -153,7 +155,13 @@ export function createPreviewHost(search: string) {
       sessionId,
       query.get('review'),
     ) &&
-    !seedFailedTurn(conversations, chatModel, sessionId, query.get('review'))
+    !seedFailedTurn(conversations, chatModel, sessionId, query.get('review')) &&
+    !seedMarkdownAnswer(
+      conversations,
+      chatModel,
+      sessionId,
+      query.get(PREVIEW_ANSWER.QUERY),
+    )
   )
     exampleChat(
       'How can I use Gyblos in my coding tools?',
