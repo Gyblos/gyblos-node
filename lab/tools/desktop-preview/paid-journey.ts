@@ -1,3 +1,5 @@
+import { PREVIEW_FUNDING } from './constants';
+
 export const JOURNEY = { TOPUP: 'topup', PICK: 'pick', CHAT: 'chat' } as const;
 export type Journey = (typeof JOURNEY)[keyof typeof JOURNEY];
 
@@ -33,6 +35,7 @@ export const JOURNEY_TOPUP_ATOMIC = {
 
 const ATOMIC_PER_MTOK = 1_000_000;
 const ESTIMATE = { BASE: 10, DIGITS: 2 } as const;
+const USDC_DETAIL = { DECIMALS: 4 } as const;
 
 export type JourneyRoute = {
   journey: Journey;
@@ -109,6 +112,12 @@ export function approximateAnswers(
   return Math.round(count / unit) * unit;
 }
 
+export function journeyUsdcDetail(atomic: number): string {
+  return (
+    (atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(USDC_DETAIL.DECIMALS) +
+    ' USDC'
+  );
+}
 export function formatApproximateAnswers(count: number): string {
   return 'about ' + count.toLocaleString('en-US') + ' answers';
 }

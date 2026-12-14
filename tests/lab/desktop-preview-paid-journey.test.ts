@@ -15,6 +15,7 @@ import {
   JOURNEY_STEP,
   journeyBalanceAtomic,
   journeyFromSearch,
+  journeyUsdcDetail,
 } from '../../lab/tools/desktop-preview/paid-journey';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
 
@@ -80,6 +81,13 @@ void test('journey routes parse their screen, state and empty balance', () => {
 void test('one typical answer costs what its listed price per million tokens implies', () => {
   assert.equal(answerCostAtomic(JOURNEY_PRICE.LISTED), 280);
   assert.equal(answerCostAtomic(JOURNEY_PRICE.RAISED), 400);
+});
+
+void test('a per-answer cost shows four decimals in USDC', () => {
+  assert.equal(
+    journeyUsdcDetail(answerCostAtomic(JOURNEY_PRICE.LISTED)),
+    '0.0003 USDC',
+  );
 });
 
 void test('the top-up estimate rounds to two digits and reads as about N answers', () => {

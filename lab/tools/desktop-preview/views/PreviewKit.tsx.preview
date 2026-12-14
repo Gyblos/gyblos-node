@@ -17,7 +17,7 @@ import { PAID_STATE, CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
-import { JOURNEY, JOURNEY_BALANCE_ATOMIC, JOURNEY_MODELS, JOURNEY_PAID_MODEL, JOURNEY_PRICE, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, journeyBalanceAtomic, journeyFromSearch, type JourneyModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
+import { JOURNEY, JOURNEY_BALANCE_ATOMIC, JOURNEY_MODELS, JOURNEY_PAID_MODEL, JOURNEY_PRICE, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, journeyBalanceAtomic, journeyFromSearch, journeyUsdcDetail, type JourneyModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
@@ -1970,9 +1970,6 @@ function usdRate(atomicPerMtok: number) {
 function priceText(price: JourneyPrice) {
   return usdRate(price.input) + ' / ' + usdRate(price.output);
 }
-function usdcDetail(atomic: number) {
-  return (atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(4) + ' USDC';
-}
 async function copyJourneyAddress() {
   return (await window.desktopFunding?.copyAddress(PREVIEW_ONBOARDING.ADDRESS).catch(() => false)) === true;
 }
@@ -2114,7 +2111,7 @@ function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; bal
   const preparing = step === JOURNEY_STEP.PREPARING;
   const raised = step === JOURNEY_STEP.RAISED;
   const empty = step === JOURNEY_STEP.EMPTY || route.emptyBalance;
-  const cost = usdcDetail(answerCostAtomic(JOURNEY_PRICE.LISTED));
+  const cost = journeyUsdcDetail(answerCostAtomic(JOURNEY_PRICE.LISTED));
   const spent = previewUsdc(JOURNEY_BALANCE_ATOMIC.READY - JOURNEY_BALANCE_ATOMIC.LOW);
   const draft = raised || empty ? JOURNEY_QUESTION.THIRD : '';
   const modelName = JOURNEY_PAID_MODEL.name;
