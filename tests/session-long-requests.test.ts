@@ -163,7 +163,7 @@ void test('a long answer that completes without approval counts until its approv
     assert.ok(cut);
     now += 1;
     cut.unpaid();
-    budget.approved(BUYER);
+    budget.approved(BUYER, long.params.requestId);
   }
   assert.ok(budget.admit(long, BUYER));
   for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {

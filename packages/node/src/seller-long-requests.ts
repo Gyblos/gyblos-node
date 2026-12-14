@@ -50,7 +50,7 @@ export function requireBlocksForLongRequest(
 
 export function createLongRequestBudget(enabled: boolean, now: () => number) {
   const cuts = new Map<string, Cut[]>();
-  const unapproved = new Map<string, Cut>();
+  const unapproved = new Map<string, { cut: Cut; requestId: string }>();
   const forget = (peer: string) => {
     cuts.delete(peer);
     unapproved.delete(peer);
@@ -105,15 +105,18 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
           if (!SELLER_FAULTS.includes(code)) record(peer, started);
         },
         unpaid() {
-          unapproved.set(peer, record(peer, started));
+          unapproved.set(peer, {
+            cut: record(peer, started),
+            requestId: request.params.requestId,
+          });
         },
       };
     },
-    approved(peer: string) {
+    approved(peer: string, requestId: string) {
       const cut = unapproved.get(peer);
-      if (!cut) return;
+      if (!cut || cut.requestId !== requestId) return;
       unapproved.delete(peer);
-      const kept = (cuts.get(peer) ?? []).filter((entry) => entry !== cut);
+      const kept = (cuts.get(peer) ?? []).filter((entry) => entry !== cut.cut);
       if (kept.length) cuts.set(peer, kept);
       else cuts.delete(peer);
     },
