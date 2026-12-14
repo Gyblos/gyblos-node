@@ -31,7 +31,7 @@ export function parseWarningBudget(text: string): number {
   const budget = isRecord(parsed) ? parsed[BUDGET_KEY] : undefined;
   if (typeof budget !== 'number' || !Number.isSafeInteger(budget) || budget < 0)
     throw new Error(
-      'Lint warning budget needs a non-negative integer "' + BUDGET_KEY + '".',
+      `Lint warning budget needs a non-negative integer "${BUDGET_KEY}".`,
     );
   return budget;
 }
