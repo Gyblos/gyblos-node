@@ -169,7 +169,7 @@ export const WALLET_DIAGNOSTICS = {
   operation: 'create',
 } as const;
 export const WALLET_UNLOCK_DIAGNOSTICS = {
-  component: 'desktop-wallet',
+  component: WALLET_DIAGNOSTICS.component,
   operation: 'unlock',
 } as const;
 export const WALLET_DIAGNOSTIC_PHASES = {
