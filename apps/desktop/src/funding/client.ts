@@ -41,8 +41,10 @@ function channelInspectFailure(
 function refusalCode(status: number): ChannelInspectCode {
   if (status === BUYER_API.POLICY_CHANGED_STATUS) return CODES.POLICY_CHANGED;
   if (status === HTTP_STATUS.badRequest) return CODES.REJECTED;
+  if (status === HTTP_STATUS.unauthorized) return CODES.UNAUTHORIZED;
   if (status === HTTP_STATUS.forbidden) return CODES.FORBIDDEN;
-  return CODES.UNAVAILABLE;
+  if (status === HTTP_STATUS.serviceUnavailable) return CODES.UNAVAILABLE;
+  return CODES.UNEXPECTED_STATUS;
 }
 function timedOut(error: unknown) {
   return (
@@ -51,6 +53,14 @@ function timedOut(error: unknown) {
     'name' in error &&
     error.name === 'TimeoutError'
   );
+}
+function bodyFailure(
+  error: unknown,
+): [ChannelInspectPhase, ChannelInspectCode] {
+  if (timedOut(error)) return [PHASES.REQUEST, CODES.TIMEOUT];
+  if (error instanceof SyntaxError || error instanceof RangeError)
+    return [PHASES.RESPONSE, CODES.INVALID_RESPONSE];
+  return [PHASES.REQUEST, CODES.REQUEST_FAILED];
 }
 
 export async function inspectDesktopChannel(
@@ -96,21 +106,31 @@ export async function inspectDesktopChannel(
     );
     return unverified;
   }
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => {});
-    report(PHASES.RESPONSE, refusalCode(response.status));
+  let answer: unknown;
+  try {
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      report(PHASES.RESPONSE, refusalCode(response.status));
+      return unverified;
+    }
+    if (!response.body) {
+      report(PHASES.RESPONSE, CODES.INVALID_RESPONSE);
+      return unverified;
+    }
+    answer = await readJson(response);
+  } catch (error) {
+    const [phase, code] = bodyFailure(error);
+    report(phase, code);
+    return unverified;
+  }
+  if (!current()) {
+    report(PHASES.CONNECTION, CODES.STALE_CONNECTION);
     return unverified;
   }
   try {
-    const eligibility = parsePaidChannelEligibility(await readJson(response));
-    if (!current()) {
-      report(PHASES.CONNECTION, CODES.STALE_CONNECTION);
-      return unverified;
-    }
-    return eligibility;
-  } catch (error) {
-    if (timedOut(error)) report(PHASES.REQUEST, CODES.TIMEOUT);
-    else report(PHASES.RESPONSE, CODES.INVALID_RESPONSE);
+    return parsePaidChannelEligibility(answer);
+  } catch {
+    report(PHASES.RESPONSE, CODES.INVALID_RESPONSE);
     return unverified;
   }
 }

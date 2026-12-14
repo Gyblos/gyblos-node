@@ -235,7 +235,9 @@ void test('a connection replaced while its answer is read reports a stale connec
     await inspectDesktopChannel(
       connection(),
       seller(),
-      answering(() => new Response('not json', { status: 200 })),
+      answering(() =>
+        Response.json({ blocker: 'not-a-code', channelRemainingAtomic: null }),
+      ),
       replacedAfterFirstCheck,
       log.sink,
     ),

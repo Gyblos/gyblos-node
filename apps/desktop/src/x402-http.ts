@@ -76,7 +76,7 @@ export async function readJson(response: Response, allowError = false) {
       if (next.done) break;
       size += next.value.byteLength;
       if (size > DESKTOP_X402.MAX_RESPONSE)
-        throw new Error('Buyer response is too large');
+        throw new RangeError('Buyer response is too large');
       chunks.push(next.value);
     }
   } finally {
