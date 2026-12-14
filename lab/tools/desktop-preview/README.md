@@ -26,9 +26,10 @@ deposit dialog; add `sol=low` for a wallet without the SOL that recovery fees
 need. `fullscreen=1` hides the macOS window controls, as in full screen.
 In Chat, a paid model with an empty balance shows Top up on its row, with one
 seller or several; choosing it opens the funds dialog instead of selecting the
-model. With `fallback=on`, choosing it selects the model and the free fallback answers. A selected paid model
-with an empty balance blocks sending and suggests its free alternative before
-confirming. Use `alternative=none` to simulate an unavailable substitute and
+model. With `fallback=on` and a free alternative, choosing it selects the model
+and the free fallback answers, so sending is not blocked. Otherwise a selected
+paid model with an empty balance blocks sending and suggests its free
+alternative before confirming. Use `alternative=none` to simulate an unavailable substitute and
 keep the previous selection and draft.
 
 Account-wide settings start off: use `fallback=on` for the free-model fallback
@@ -90,9 +91,10 @@ model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
   confirmation dialog), `step=kept` closes it with the draft kept. Send on a
   kept draft opens the dialog again, so nothing is sent before the new price is
   accepted; `step=sent` is the kept question sent at the new price. Choosing
-  another model keeps the draft; with a free model, Send on the kept draft does
-  nothing in this mock. `balance=empty` on a paid model keeps the draft and asks
-  for a top-up; a free model stays sendable. The footer balance follows the
+  another model keeps the draft; a kept draft for a model without a raised
+  price is sent at once. `balance=empty` on a paid model keeps the draft and asks
+  for a top-up; a free model stays sendable. Journey routes ignore `fallback`.
+  The footer balance follows the
   journey on chat routes only.
 
 The journey routes do not show the spending limit, free-only or channel-open

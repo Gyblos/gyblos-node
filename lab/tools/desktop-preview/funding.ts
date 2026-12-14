@@ -18,6 +18,7 @@ import {
   PREVIEW_QUERY,
   PREVIEW_REFRESH,
   PREVIEW_SHORT_WALLET,
+  type PreviewExhausted,
   type PreviewExhaustedChoice,
 } from './constants';
 
@@ -56,6 +57,20 @@ export function previewMaxChannels(query: URLSearchParams) {
     : PREVIEW_POOL.MAX_DEFAULT;
 }
 
+export function previewExhaustedAfterLimit(
+  exhausted: PreviewExhausted | undefined,
+  nextAtomic: string,
+): PreviewExhausted | undefined {
+  if (!exhausted || exhausted.limit === undefined) return exhausted;
+  const next = BigInt(nextAtomic);
+  const limit = BigInt(exhausted.limit);
+  if (exhausted.state === PREVIEW_EXHAUSTED_STATE.LIMIT && next > limit)
+    return { ...exhausted, state: PREVIEW_EXHAUSTED_STATE.CONTINUED };
+  if (exhausted.state === PREVIEW_EXHAUSTED_STATE.CONTINUED && next <= limit)
+    return { ...exhausted, state: PREVIEW_EXHAUSTED_STATE.LIMIT };
+  return exhausted;
+}
+
 export function previewExhaustedFixture(
   query: URLSearchParams,
   seller: string,
@@ -70,7 +85,11 @@ export function previewExhaustedFixture(
           ? PREVIEW_EXHAUSTED_STATE.STOP
           : null;
   if (!state) return;
-  Object.assign(window, { previewExhausted: { state, seller } });
+  const limit =
+    state === PREVIEW_EXHAUSTED_STATE.LIMIT
+      ? previewContinueAtomic(query)
+      : undefined;
+  Object.assign(window, { previewExhausted: { state, seller, limit } });
 }
 
 export function previewExhaustedDefault(

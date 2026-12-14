@@ -6,6 +6,11 @@ import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
+import {
+  PREVIEW_EXHAUSTED_STATE,
+  type PreviewExhausted,
+} from '../../lab/tools/desktop-preview/constants';
+import { previewExhaustedAfterLimit } from '../../lab/tools/desktop-preview/funding';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
@@ -117,6 +122,10 @@ void test('preview favorites are kept for the preview session, so a journey relo
   const kit = await source('views/PreviewKit.tsx.preview');
   const dropdown = await source('views/ModelDropdown.tsx.preview');
   assert.match(kit, /sessionStorage/);
+  assert.match(
+    kit,
+    /export const savedFavorites = new Set<string>\(readSavedFavorites\(\)\);/,
+  );
   assert.match(kit, /export function toggleSavedFavorite\(/);
   assert.match(dropdown, /toggleSavedFavorite\(id\);/);
   assert.doesNotMatch(dropdown, /savedFavorites\.add\(id\)/);
@@ -128,15 +137,57 @@ void test('the footer balance leaves a journey page for Billing instead of keepi
     kit,
     /journey \? leaveJourney\(\) : window\.previewNavigate\?\.\(UI_VIEW\.PAYMENTS\)/,
   );
-  assert.match(kit, /query\.set\('screen', 'payments'\)/);
+  assert.match(kit, /journeyLeaveQuery\(location\.search\)/);
 });
 
-void test('raising the continue limit unblocks a channel that stopped at its limit, and lowering it back blocks again', async () => {
+void test('a channel stopped at its continue limit unblocks only above that limit, and blocks again when lowered', () => {
+  const stopped: PreviewExhausted = {
+    state: PREVIEW_EXHAUSTED_STATE.LIMIT,
+    seller: 'seller',
+    limit: '5000000',
+  };
+  const lowered = previewExhaustedAfterLimit(stopped, '1000000');
+  const raised = previewExhaustedAfterLimit(lowered, '10000000');
+  const back = previewExhaustedAfterLimit(raised, '5000000');
+  assert.deepEqual(
+    [lowered, raised, back].map((item) => item?.state),
+    [
+      PREVIEW_EXHAUSTED_STATE.LIMIT,
+      PREVIEW_EXHAUSTED_STATE.CONTINUED,
+      PREVIEW_EXHAUSTED_STATE.LIMIT,
+    ],
+  );
+  assert.equal(back?.limit, '5000000');
+  const review: PreviewExhausted = {
+    state: PREVIEW_EXHAUSTED_STATE.CONTINUED,
+    seller: 'seller',
+  };
+  assert.equal(
+    previewExhaustedAfterLimit(review, '1000000')?.state,
+    PREVIEW_EXHAUSTED_STATE.CONTINUED,
+  );
+});
+
+void test('the continue-limit fixture records its stop point, and the settings field uses it', async () => {
+  const funding = await source('funding.ts');
+  assert.match(
+    funding,
+    /const limit =\s+state === PREVIEW_EXHAUSTED_STATE\.LIMIT\s+\? previewContinueAtomic\(query\)\s+: undefined;/,
+  );
   const settings = await source('views/Settings.tsx.preview');
-  assert.match(settings, /state: PREVIEW_EXHAUSTED_STATE\.CONTINUED/);
-  assert.match(settings, /PREVIEW_EXHAUSTED_STATE\.LIMIT/);
-  assert.match(settings, /limit: saved/);
-  assert.match(settings, /Number\(atomic\) <= Number\(exhausted\.limit\)/);
+  assert.match(
+    settings,
+    /previewExhaustedAfterLimit\(window\.previewExhausted, String\(atomic\)\)/,
+  );
+});
+
+void test('a question held while the channel opens is sent when the channel is ready', async () => {
+  const kit = await source('views/PreviewKit.tsx.preview');
+  assert.match(kit, /const ready = journeyReadyRoute\(route\);/);
+  assert.match(
+    kit,
+    /window\.setTimeout\(\(\) => journeyGo\(ready\), JOURNEY_READY_DELAY_MS\)/,
+  );
 });
 
 void test('a blocked session storage cannot blank the preview, and catalog removals persist too', async () => {

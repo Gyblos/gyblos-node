@@ -253,3 +253,34 @@ void test('the balances are ready from funding, low after one answer, and empty'
   assert.equal(journey.journeyBalanceAtomic('low'), 1_970_000);
   assert.equal(journey.journeyBalanceAtomic('empty'), 0);
 });
+
+void test('a question held while the channel opens is sent once the channel is ready, or asks again with a raised price', () => {
+  const free = routeOf(
+    `?screen=chat&journey=chat&step=preparing&model=${LLAMA.id}`,
+  );
+  const raised = routeOf(
+    `?screen=chat&journey=chat&step=preparing&model=${DEEPSEEK.id}`,
+  );
+  assert.equal(
+    journey.journeyReadyRoute(free)?.step,
+    journey.JOURNEY_STEP.SENT,
+  );
+  assert.equal(
+    journey.journeyReadyRoute(raised)?.step,
+    journey.JOURNEY_STEP.RAISED,
+  );
+  assert.equal(
+    journey.journeyReadyRoute(routeOf('?screen=chat&journey=chat&step=kept')),
+    null,
+  );
+});
+
+void test('leaving a journey keeps the other preview settings and lands on Billing', () => {
+  const query = journey.journeyLeaveQuery(
+    `?screen=chat&journey=chat&step=sent&balance=ready&model=${LLAMA.id}&theme=light`,
+  );
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), {
+    screen: 'payments',
+    theme: 'light',
+  });
+});

@@ -224,3 +224,19 @@ export function journeyPriceNow(route: JourneyRoute): JourneyPrice | null {
   }
   return route.model.price;
 }
+
+export const JOURNEY_READY_DELAY_MS = 1600;
+
+export function journeyReadyRoute(route: JourneyRoute): JourneyRoute | null {
+  if (route.step !== JOURNEY_STEP.PREPARING) return null;
+  const step =
+    route.model.raisedPrice === null ? JOURNEY_STEP.SENT : JOURNEY_STEP.RAISED;
+  return { ...route, journey: JOURNEY.CHAT, step };
+}
+
+export function journeyLeaveQuery(search: string): string {
+  const query = new URLSearchParams(search);
+  for (const key of ['journey', 'step', 'balance', 'model']) query.delete(key);
+  query.set('screen', 'payments');
+  return query.toString();
+}

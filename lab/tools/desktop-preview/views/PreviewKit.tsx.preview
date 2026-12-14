@@ -15,7 +15,7 @@ import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNEL_STATE, PREVIEW_DENSITY, PREVIE
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
-import { JOURNEY, JOURNEY_BALANCE, JOURNEY_BALANCE_ATOMIC, JOURNEY_RAISED_PRICE, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, isPaid, journeyAcceptRaisedRoute, journeyBalanceAtomic, journeyBlocked, journeyChatRoute, journeyFromSearch, journeyKeepDraftRoute, journeyPickRoute, journeyPriceNow, journeyQuery, journeySubmitRoute, journeyTopUpRoute, journeyUsdcDetail, type JourneyModel, type JourneyPaidModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
+import { JOURNEY, JOURNEY_BALANCE, JOURNEY_BALANCE_ATOMIC, JOURNEY_RAISED_PRICE, JOURNEY_READY_DELAY_MS, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, isPaid, journeyAcceptRaisedRoute, journeyBalanceAtomic, journeyBlocked, journeyChatRoute, journeyFromSearch, journeyKeepDraftRoute, journeyLeaveQuery, journeyPickRoute, journeyPriceNow, journeyQuery, journeyReadyRoute, journeySubmitRoute, journeyTopUpRoute, journeyUsdcDetail, type JourneyModel, type JourneyPaidModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
@@ -901,10 +901,7 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
   return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED} busy={PREVIEW_BUSY_CHANNEL_STATES.has(channel.state)}>{tag.text}</Tag>;
 }
 function leaveJourney() {
-  const query = new URLSearchParams(location.search);
-  ['journey', 'step', 'balance', 'model'].forEach((key) => query.delete(key));
-  query.set('screen', 'payments');
-  window.location.search = query.toString();
+  window.location.search = journeyLeaveQuery(location.search);
 }
 function PreviewStatusBalance() {
   const held = Number(previewHeldAtomic(usePreviewChannels()));
@@ -1952,7 +1949,7 @@ const JOURNEY_CONTEXT: Record<string, string> = {
   'qwen3-coder-30b-a3b': '256K',
   'gpt-oss-120b': '128K',
 };
-const JOURNEY_OPTIONS: readonly (ModelOption & { context: string })[] = JOURNEY_MODELS.map((model) => ({
+const JOURNEY_OPTIONS: readonly (ModelOption & { context: string; categories: CatalogModel['categories'] })[] = JOURNEY_MODELS.map((model) => ({
   id: model.id,
   name: model.name,
   family: model.publisher,
@@ -1971,6 +1968,12 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
   useEffect(() => {
     if (route.journey === JOURNEY.PICK) leading.current?.querySelector<HTMLElement>('.ui-model-trigger')?.click();
   }, [route.journey]);
+  const ready = journeyReadyRoute(route);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => journeyGo(ready), JOURNEY_READY_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [route.journey, route.step, route.model.id]);
   const preparing = step === JOURNEY_STEP.PREPARING;
   const blocked = journeyBlocked(route);
   const spending = isPaid(route.model) && route.balance === JOURNEY_BALANCE.LOW;
