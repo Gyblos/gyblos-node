@@ -1,6 +1,9 @@
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { createBatchBuyer } from '@gyblos/payments-upto/batch-session';
+import {
+  createBatchBuyer,
+  type BatchBuyerPool,
+} from '@gyblos/payments-upto/batch-session';
 
 import { multisellerLoopback } from './multiseller-session';
 
@@ -8,6 +11,7 @@ export async function adoptedPool(
   t: { after(run: () => Promise<void>): void },
   withdrawn: boolean[],
   whenExhausted: (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED] = CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  wrapPool?: (pool: BatchBuyerPool) => BatchBuyerPool,
 ) {
   const f = await multisellerLoopback(null);
   t.after(f.close);
@@ -31,6 +35,7 @@ export async function adoptedPool(
   await legacy.dispose();
   const buyer = createBuyerSessionPool({
     ...f.options,
+    ...(wrapPool && { pool: async () => wrapPool(await f.options.pool()) }),
     policy: {
       ...f.options.policy,
       renewalBudgetAtomic: '30000',

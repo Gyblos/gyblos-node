@@ -246,3 +246,29 @@ void test('a settled legacy channel keeps reporting its totals after a summary h
   assert.equal((await f.options.inspect()).length, 0);
   assert.deepEqual(await buyer.reconcile(signal), expected);
 });
+
+void test('a withdrawal that fails for a counted seller that is not legacy does not hide the settled totals', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+    (pool) => ({
+      ...pool,
+      withdrawLegacy: async (nodeId) => {
+        const row = (await pool.list()).find(
+          (entry) => entry.terms.sellerNodeId === nodeId,
+        );
+        if (row && !row.legacy) throw new Error('injected withdrawal failure');
+        return pool.withdrawLegacy(nodeId);
+      },
+    }),
+  );
+  await buyer.execute(await f.offers[1]!.quote(1), f.offers[1]!.input, signal);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  const totals = await buyer.settle(signal);
+  assert.ok(totals);
+  assert.ok(BigInt(totals.chargedAtomic) >= 40n);
+});
