@@ -128,6 +128,8 @@ export interface Chain {
   statusFailures: number;
   lagPolls: number;
   sendFails: Set<string>;
+  blockhashGate?: Promise<void>;
+  blockhashCalls: number;
   blockhashFails: boolean;
   receiptFails: boolean;
   scanFails: boolean;
@@ -150,6 +152,7 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
     statusFailures: 0,
     lagPolls: 0,
     sendFails: new Set(),
+    blockhashCalls: 0,
     blockhashFails: false,
     receiptFails: false,
     scanFails: false,
@@ -160,7 +163,9 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
     getSlot: () => ({ send: async () => chain.slot }),
     getLatestBlockhash: () => ({
       send: async () => {
+        chain.blockhashCalls += 1;
         if (chain.blockhashFails) throw new Error('blockhash unavailable');
+        await chain.blockhashGate;
         return {
           value: { blockhash: BLOCKHASH, lastValidBlockHeight: 1_000n },
         };

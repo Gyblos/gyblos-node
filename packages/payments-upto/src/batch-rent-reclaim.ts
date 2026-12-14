@@ -194,8 +194,15 @@ function sendQueue(
     ),
     ...due
       .filter((channelId) => refusalsOf(channelId) > 0)
+      .sort((left, right) => refusalsOf(left) - refusalsOf(right))
       .map((channelId) => [channelId]),
   ];
+}
+
+function haltWhenStopped(signal?: AbortSignal) {
+  return async () => {
+    if (signal?.aborted) throw new Error('stopped');
+  };
 }
 
 function reclaimInstructions(
@@ -278,8 +285,11 @@ export function createSellerRentReclaimer(
             payer,
             reclaimInstructions(options, batch),
             (ms) => wait(ms, signal),
+            undefined,
+            haltWhenStopped(signal),
           );
         } catch (error) {
+          if (signal?.aborted) break;
           if (uptoError(error).code !== UPTO_ERROR_CODES.CHAIN_REJECTED) {
             options.report({ phase: SELLER_RENT_PHASES.RECLAIM, error });
             break;
