@@ -203,7 +203,8 @@ itself never changes the exit status.
 no product entrypoint reaches, whether or not tests, lab or tooling import it,
 and on every exemption that no longer covers an unreachable module. An
 unreachable module that cannot be deleted yet goes in `REACHABILITY_EXEMPTIONS`
-in [tooling/boundaries/reachability.ts](../tooling/boundaries/reachability.ts)
+in
+[tooling/boundaries/reachability-exemptions.ts](../tooling/boundaries/reachability-exemptions.ts)
 with the module path, a one-line reason and the date the exemption was added; an
 entry with no reason or no `YYYY-MM-DD` date fails the gate, and so does a stale
 entry. A module nobody references is deleted with its tests, exports,
