@@ -7,9 +7,9 @@ import {
   assertingSources,
   declaredEntrypoints,
   gateViolations,
-  isNextConvention,
   isProductSource,
   missingEntrypoints,
+  nextConventionEntrypoints,
   rootOf,
   scriptEntrypoints,
   unreachableModules,
@@ -201,10 +201,12 @@ void test('a package.json command naming a lab script is not a product entrypoin
           check: 'node --import tsx tooling/check-boundaries.ts',
           gyblos: 'node --import tsx apps/node/src/bin.ts',
         },
+        dependencies: [],
       },
       {
         base: 'apps/desktop',
         scripts: { build: 'tsx scripts/build.ts' },
+        dependencies: [],
       },
     ],
     [],
@@ -299,44 +301,84 @@ void test('stale or undocumented exemptions fail the gate', () => {
     { source: 'packages/p/src/live.ts', reason: 'moved', date: '2026-12-14' },
     { source: 'packages/p/src/blank.ts', reason: '', date: '2026-12-14' },
     { source: 'packages/p/src/dated.ts', reason: 'kept', date: 'later' },
+    {
+      source: 'packages/p/src/impossible.ts',
+      reason: 'kept',
+      date: '2026-13-45',
+    },
   ];
   assert.deepEqual(
     gateViolations(
       [
         { source: 'packages/p/src/blank.ts', roots: [] },
         { source: 'packages/p/src/dated.ts', roots: [] },
+        { source: 'packages/p/src/impossible.ts', roots: [] },
       ],
       exemptions,
     ),
     [
       'exemption needs a reason and a YYYY-MM-DD date: packages/p/src/blank.ts',
       'exemption needs a reason and a YYYY-MM-DD date: packages/p/src/dated.ts',
+      'exemption needs a reason and a YYYY-MM-DD date: packages/p/src/impossible.ts',
       'stale exemption: packages/p/src/live.ts',
     ],
   );
 });
 
-void test('Next convention files are product entrypoints', () => {
+void test('Next convention files are entrypoints only where Next is a dependency', () => {
+  assert.deepEqual(
+    nextConventionEntrypoints(
+      'apps/explorer',
+      ['next', 'react'],
+      [
+        'apps/explorer/lib/view.ts',
+        'apps/explorer/middleware.ts',
+        'apps/explorer/next.config.ts',
+      ],
+    ),
+    ['apps/explorer/middleware.ts', 'apps/explorer/next.config.ts'],
+  );
+  assert.deepEqual(
+    nextConventionEntrypoints(
+      'apps/node',
+      ['@gyblos/node'],
+      ['apps/node/middleware.ts'],
+    ),
+    [],
+  );
+  assert.deepEqual(
+    nextConventionEntrypoints('apps/docs', ['next'], ['apps/docs/lib/view.ts']),
+    [],
+  );
+});
+
+void test('only a Next app middlewares imports count as product reachable', () => {
   const modules = [
     {
-      source: 'apps/x/middleware.ts',
-      dependencies: ['apps/x/lib/cookie.ts'],
+      source: 'apps/explorer/middleware.ts',
+      dependencies: ['apps/explorer/lib/cookie.ts'],
     },
+    { source: 'apps/explorer/lib/cookie.ts', dependencies: [] },
     {
-      source: 'apps/x/next.config.ts',
-      dependencies: ['apps/x/lib/build.ts'],
+      source: 'apps/node/middleware.ts',
+      dependencies: ['packages/p/src/orphan.ts'],
     },
-    { source: 'apps/x/lib/cookie.ts', dependencies: [] },
-    { source: 'apps/x/lib/build.ts', dependencies: [] },
-    { source: 'apps/x/lib/orphan.ts', dependencies: [] },
+    { source: 'packages/p/src/orphan.ts', dependencies: [] },
   ];
-  assert.deepEqual(unreachableModules(modules), [
-    { source: 'apps/x/lib/orphan.ts', roots: [] },
+  const entrypoints = declaredEntrypoints(
+    [
+      { base: 'apps/explorer', scripts: {}, dependencies: ['next'] },
+      { base: 'apps/node', scripts: {}, dependencies: ['@gyblos/node'] },
+    ],
+    ['apps/x/src/bin.ts'],
+    modules.map((module) => module.source),
+  );
+  assert.deepEqual(entrypoints, [
+    'apps/explorer/middleware.ts',
+    'apps/x/src/bin.ts',
   ]);
-  assert.equal(isNextConvention('apps/x/middleware.ts'), true);
-  assert.equal(isNextConvention('apps/x/next.config.ts'), true);
-  assert.equal(isNextConvention('apps/x/src/middleware.ts'), true);
-  assert.equal(isNextConvention('apps/x/lib/middleware.ts'), false);
-  assert.equal(isNextConvention('packages/p/src/middleware.ts'), false);
-  assert.equal(isNextConvention('apps/x/middleware.test.ts'), false);
+  assert.deepEqual(unreachableModules(modules, entrypoints), [
+    { source: 'apps/node/middleware.ts', roots: [] },
+    { source: 'packages/p/src/orphan.ts', roots: [] },
+  ]);
 });

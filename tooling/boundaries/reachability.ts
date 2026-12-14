@@ -57,12 +57,23 @@ const TOOLING_PATH = /^tooling\//;
 const TEST_PATH = /(?:^|\/)test\//;
 const TEST_FILE = /\.test\.tsx?$/;
 const CONFIG_ENTRY = /^apps\/[^/]+\/[^/]+\.config\.tsx?$/;
-const NEXT_CONVENTION_ENTRY =
-  /^apps\/[^/]+\/(?:src\/)?(?:middleware|next\.config)\.tsx?$/;
 const EXEMPTION_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const NEXT_FRAMEWORK = 'next';
+const NEXT_CONVENTION_SOURCES = [
+  'middleware.ts',
+  'src/middleware.ts',
+  'next.config.ts',
+] as const;
 
-export function isNextConvention(source: string): boolean {
-  return NEXT_CONVENTION_ENTRY.test(source);
+export function nextConventionEntrypoints(
+  base: string,
+  dependencies: readonly string[],
+  present: readonly string[],
+): string[] {
+  if (!dependencies.includes(NEXT_FRAMEWORK)) return [];
+  return NEXT_CONVENTION_SOURCES.map((source) => `${base}/${source}`)
+    .filter((entry) => present.includes(entry))
+    .sort((left, right) => left.localeCompare(right, 'en'));
 }
 
 export function isProductSource(source: string): boolean {
@@ -84,7 +95,6 @@ export function rootOf(source: string): ReachabilityRoot | null {
 
 function underEntrypointDirectory(source: string): boolean {
   return (
-    isNextConvention(source) ||
     CONFIG_ENTRY.test(source) ||
     PRODUCT_ENTRYPOINT_DIRECTORIES.some((directory) =>
       source.startsWith(`${directory}/`),
@@ -304,7 +314,11 @@ export function gateViolations(
     );
   }
   for (const entry of exemptions) {
-    if (entry.reason.trim() === '' || !EXEMPTION_DATE.test(entry.date))
+    if (
+      entry.reason.trim() === '' ||
+      !EXEMPTION_DATE.test(entry.date) ||
+      Number.isNaN(Date.parse(entry.date))
+    )
       problems.push(
         `exemption needs a reason and a YYYY-MM-DD date: ${entry.source}`,
       );
@@ -349,15 +363,24 @@ export function scriptEntrypoints(
 export interface ManifestScripts {
   base: string;
   scripts: Readonly<Record<string, string>>;
+  dependencies: readonly string[];
 }
 
 export function declaredEntrypoints(
   manifests: readonly ManifestScripts[],
   explicit: readonly string[] = PRODUCT_ENTRYPOINTS,
+  present: readonly string[] = [],
 ): string[] {
   const entries = new Set<string>(explicit);
-  for (const manifest of manifests)
+  for (const manifest of manifests) {
     for (const entry of scriptEntrypoints(manifest.scripts, manifest.base))
       if (isProductSource(entry)) entries.add(entry);
+    for (const entry of nextConventionEntrypoints(
+      manifest.base,
+      manifest.dependencies,
+      present,
+    ))
+      entries.add(entry);
+  }
   return [...entries].sort();
 }

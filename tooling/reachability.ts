@@ -29,12 +29,17 @@ function byteSize(source: string): number {
   return statSync(resolve(ROOT, source)).size;
 }
 
-function manifestScripts(path: string): Record<string, string> {
+interface Manifest {
+  readonly scripts: Record<string, string>;
+  readonly dependencies: readonly string[];
+}
+
+function manifest(path: string): Manifest {
   const value: unknown = JSON.parse(readFileSync(resolve(ROOT, path), 'utf8'));
   if (typeof value !== 'object' || value === null)
     throw new Error(`Invalid manifest: ${path}`);
   const scripts = (value as { scripts?: unknown }).scripts;
-  if (scripts === undefined) return {};
+  if (scripts === undefined) return { scripts: {}, dependencies: [] };
   if (typeof scripts !== 'object' || scripts === null)
     throw new Error(`Invalid manifest scripts: ${path}`);
   const result: Record<string, string> = {};
@@ -43,7 +48,11 @@ function manifestScripts(path: string): Record<string, string> {
       throw new Error(`Invalid manifest script: ${path}`);
     result[name] = command;
   }
-  return result;
+  const dependencies = (value as { dependencies?: unknown }).dependencies;
+  if (dependencies === undefined) return { scripts: result, dependencies: [] };
+  if (typeof dependencies !== 'object' || dependencies === null)
+    throw new Error(`Invalid manifest dependencies: ${path}`);
+  return { scripts: result, dependencies: Object.keys(dependencies) };
 }
 
 function entrypointManifests(): ManifestScripts[] {
@@ -51,10 +60,10 @@ function entrypointManifests(): ManifestScripts[] {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
   return [
-    { base: '', scripts: manifestScripts('package.json') },
+    { base: '', ...manifest('package.json') },
     ...apps.map((app) => ({
       base: `apps/${app}`,
-      scripts: manifestScripts(`apps/${app}/package.json`),
+      ...manifest(`apps/${app}/package.json`),
     })),
   ];
 }
@@ -80,7 +89,11 @@ async function main() {
   const product = modules.filter(
     (module) => rootOf(module.source) === REACHABILITY_ROOTS.PRODUCT,
   ).length;
-  const entrypoints = declaredEntrypoints(entrypointManifests());
+  const entrypoints = declaredEntrypoints(
+    entrypointManifests(),
+    undefined,
+    modules.map((module) => module.source),
+  );
   const missing = missingEntrypoints(modules, entrypoints);
   if (missing.length > 0)
     throw new Error(

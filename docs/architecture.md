@@ -189,13 +189,14 @@ structured report; `pnpm tooling:test` tests the checker and the lint rules.
 and `packages/` that no product entrypoint reaches. Entrypoints are the seller
 daemon and `gyblos` CLI, the buyer and desktop executables, the Workers, the
 Next application directories, the Next `middleware.ts` and `next.config.ts`
-convention files of each app, framework `*.config.ts` files, and the app script
-directories plus any local script under `apps/` that a root or `apps/*`
-`package.json` command names; a declared entrypoint that does not exist fails
-the report (exit 1) instead of silently orphaning its imports. Each unreachable
-module is listed with its byte size, the non-product roots that do reach it
-(`tests`, `lab`, `tooling`) or `no root` when nothing imports it, and the number
-of test files that reach it. The report itself never changes the exit status.
+convention files of every app whose manifest depends on `next`, framework
+`*.config.ts` files, and the app script directories plus any local script under
+`apps/` that a root or `apps/*` `package.json` command names; a declared
+entrypoint that does not exist fails the report (exit 1) instead of silently
+orphaning its imports. Each unreachable module is listed with its byte size, the
+non-product roots that do reach it (`tests`, `lab`, `tooling`) or `no root` when
+nothing imports it, and the number of test files that reach it. The report
+itself never changes the exit status.
 
 `pnpm reachability:check` (`--gate`) is the same analysis as a gate, and
 `pnpm lint` runs it. It fails on every module under `apps/` or `packages/` that
