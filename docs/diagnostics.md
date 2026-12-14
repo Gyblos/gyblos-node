@@ -216,6 +216,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   omits model and seller identifiers, URLs, cursors and error text. The picker
   can still use verified listings from pages it received.
 
+- **Desktop catalog refresh.** If a background refresh of the network catalog
+  fails while the desktop still shows its last listings, the main process writes
+  one local warning to stderr. The code is `CATALOG_REFRESH_FAILED`, component
+  `desktop-catalog`, operation `browse`, phase `refresh`. The record omits model
+  and seller identifiers, URLs and error text.
+
 - **Model verifier output publication.** Component `model-verifier`, operation
   `publish-output`, phase `cleanup`: failure to remove the temporary staging
   directory after output publication fails. The only code is
