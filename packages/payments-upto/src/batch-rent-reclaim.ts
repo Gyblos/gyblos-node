@@ -1,5 +1,6 @@
-import type { KeyPairSigner, Signature } from '@solana/kit';
+import type { Instruction, KeyPairSigner, Signature } from '@solana/kit';
 import {
+  COMPUTE_BUDGET_PROGRAM_ADDRESS,
   discoverChannelsByRentPayer,
   toFacilitatorSvmSigner,
   type FacilitatorSvmSigner,
@@ -25,7 +26,7 @@ import {
   SELLER_RENT_PHASES,
   type SellerRentPhase,
 } from './constants';
-import { limitedFeePayer } from './fee-payer';
+import { limitedFeePayer, SET_COMPUTE_UNIT_LIMIT } from './fee-payer';
 import {
   rateLimitedFacilitatorRpc,
   rateLimitedSolanaRpc,
@@ -82,6 +83,18 @@ export interface SellerRentOptions {
 
 export interface SellerRentReclaimer {
   sweep(signal?: AbortSignal): Promise<SellerRentSweep>;
+}
+
+function computeUnitLimit(channels: number): Instruction {
+  const data = new Uint8Array(5);
+  data[0] = SET_COMPUTE_UNIT_LIMIT;
+  new DataView(data.buffer).setUint32(
+    1,
+    BATCH_RENT_RECLAIM.computeUnits.base +
+      BATCH_RENT_RECLAIM.computeUnits.perChannel * channels,
+    true,
+  );
+  return { programAddress: COMPUTE_BUDGET_PROGRAM_ADDRESS, data };
 }
 
 const waitFor = (ms: number, signal?: AbortSignal) =>
@@ -176,9 +189,12 @@ export function createSellerRentReclaimer(
           outcome = await uptoSend(
             options.rpc,
             payer,
-            batch.map((channelId) =>
-              reclaimInstruction(channelId, options.feePayer.address),
-            ),
+            [
+              computeUnitLimit(batch.length),
+              ...batch.map((channelId) =>
+                reclaimInstruction(channelId, options.feePayer.address),
+              ),
+            ],
             (ms) => wait(ms, signal),
           );
         } catch (error) {

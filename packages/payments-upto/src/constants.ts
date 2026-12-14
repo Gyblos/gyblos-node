@@ -142,6 +142,7 @@ export const OPENING_RELEASE_FAILED = Symbol.for(
 export const BATCH_RENT_RECLAIM = {
   maxTxsPerSweep: 24,
   maxFailuresPerChannel: 3,
+  computeUnits: { base: 25_000, perChannel: 5_000 },
 } as const;
 
 export const SELLER_RENT_PHASES = {
