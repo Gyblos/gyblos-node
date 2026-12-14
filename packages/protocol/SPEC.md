@@ -1668,8 +1668,8 @@ adapter replaces the final-only approval with cumulative checkpoints; it never
 starts another generation. Free execution retains its own transport. Reusable-session startup explicitly enables
 the block ALPN. Buyer composition uses block checkpoints for an execution only
 when both its financial port and recount tokenizer support checkpoints and the
-input cannot call tools. A request that offers callable tools uses the
-complete-response protocol instead. A v6 seller refuses unsupported prefix certification before
+input does not offer callable tools. A request that offers callable tools uses
+the complete-response protocol instead. A v6 seller refuses unsupported prefix certification before
 funding; neither side falls back after a possible prompt write.
 
 Already-created legacy channels stay on session-v4 until closed, including

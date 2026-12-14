@@ -525,11 +525,12 @@ then does the buyer sign. The request uses this path even when the answer is
 text only, because its shape is unknowable before generation. Because requests
 are sequential, the seller does not start another request on that channel while
 that approval is pending. Tool choice `none`, and tool-result history without
-currently offered tools, still use block checkpoints. Long requests that offer callable
-tools use the same whole-response path, under the deadlines and per-buyer unpaid
-budget above. Tool definitions and results count toward the input bound, and
-tool-call output counts toward tokens even when the text is empty. The API
-client runs the tools, never the node, the chat or the desktop app.
+currently offered tools, still use block checkpoints. Long requests that offer
+callable tools use the same whole-response path, under the deadlines and
+per-buyer unpaid budget above. Tool definitions and results count toward the
+input bound, and tool-call output counts toward tokens even when the text is
+empty. The API client runs the tools, never the node, the chat or the desktop
+app.
 
 ## Buyer routing
 
