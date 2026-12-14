@@ -38,6 +38,7 @@ export async function summarizePool(
   let charged = 0n;
   let refunded = 0n;
   let complete = true;
+  const counted: string[] = [];
   const entries = await pool.list();
   const overall = AbortSignal.any([
     signal,
@@ -74,12 +75,23 @@ export async function summarizePool(
         await pool.resolve(sellerNodeId);
         charged += BigInt(result.chargedAtomic);
         refunded += BigInt(result.refundedAtomic);
-        await pool.withdrawLegacy(sellerNodeId);
+        counted.push(sellerNodeId);
       });
     } catch {
       complete = false;
     }
   }
+  if (complete)
+    for (const sellerNodeId of counted) {
+      try {
+        await ports.touch(sellerNodeId, () =>
+          pool.withdrawLegacy(sellerNodeId),
+        );
+      } catch {
+        complete = false;
+        break;
+      }
+    }
   return complete
     ? { chargedAtomic: String(charged), refundedAtomic: String(refunded) }
     : undefined;
