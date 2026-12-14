@@ -127,6 +127,11 @@ Payments are in USDC; Solana fees and rent are paid in SOL of the network:
   [Seller-sponsored channel transaction limits](#seller-sponsored-channel-transaction-limits)).
   Fund it with about 0.05 SOL; `gyblos doctor --online` flags less than 0.01
   SOL.
+- The seller node runs a reclaim sweep with its payments, about hourly: it
+  returns the rent of finished channel accounts that name its fee payer as rent
+  payer, and `gyblos doctor` and `gyblos seller status` show the total
+  recovered. Only distributed accounts past the open-slot window are sent, and a
+  channel the chain refuses three times is skipped until the node restarts.
 - The buyer pays no SOL for free models or for opening and settling a channel.
   Its wallet pays fees only for transactions it signs alone: withdrawing an
   unspent deposit (`gyblos buyer withdraw`) and desktop recovery.

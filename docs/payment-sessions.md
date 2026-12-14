@@ -718,7 +718,8 @@ in `BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The
 threshold is not a measured break-even point or a minimum charge. Explicit
 closure, an exhausted deposit, the request-record bound, expiry, a buyer-forced
 close and an abandoned unsigned response all bypass it. The seller pays normal
-finalization fees and fronts rent from its fee payer.
+finalization fees and fronts rent from its fee payer; a later reclaim sweep
+returns the rent of finished channel accounts to that fee payer.
 
 For a deposit D and a verified gross charge C, the buyer receives D − C. The
 payout address and the Gyblos treasury share C with the fee split frozen at

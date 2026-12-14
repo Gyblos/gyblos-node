@@ -62,6 +62,8 @@ El pagador de comisiones necesita SOL de devnet para las transacciones del canal
 `gyblos doctor --online` informa `FEE_PAYER_UNFUNDED`: un fallo si el saldo es cero y el arranque
 todavía debe crear cuentas de token de pago, y una advertencia en otro caso.
 
+Cada cuenta de canal también guarda unos 0,0027 SOL de rent. Cuando un canal termina y su cuenta puede cerrarse, el nodo vendedor devuelve ese rent al pagador de comisiones por sí mismo, cada hora aproximadamente. `gyblos doctor` y `gyblos seller status` muestran el total recuperado.
+
 Un vendedor que cobra necesita un RPC de devnet confiable: consulta [Tu propio RPC de devnet](/es/sellers/beta-guide#rpc-propio) antes de la primera instalación, o [cámbialo después](/es/sellers/beta-guide#cambiar-rpc).
 
 ## 3. Aplica y comprueba

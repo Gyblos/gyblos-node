@@ -58,6 +58,8 @@ The fee payer needs devnet SOL for channel transactions. With less than 0.01 SOL
 reports `FEE_PAYER_UNFUNDED`: a failure if the balance is zero and startup still has to create
 payment token accounts, a warning otherwise.
 
+Each channel account also holds about 0.0027 SOL of rent. Once a channel has finished and its account can be closed, the seller node returns that rent to the fee payer itself, about every hour. `gyblos doctor` and `gyblos seller status` show the total recovered.
+
 A seller that charges needs a dependable devnet RPC: see [Your own devnet RPC](/en/sellers/beta-guide#own-rpc) before the first install, or [change it later](/en/sellers/beta-guide#change-rpc).
 
 ## 3. Apply and verify
