@@ -28,7 +28,7 @@ import {
   poolLive,
   returnedRow,
 } from './batch-pool-live';
-import { addRow, readoptRow, slotFor } from './batch-pool-slots';
+import { addRow, readoptRow, retireLegacy, slotFor } from './batch-pool-slots';
 import {
   openPoolStore,
   poolChild,
@@ -253,6 +253,7 @@ async function resolve(
     !pristine
   )
     return false;
+  if (await retireLegacy(context, row, record)) return true;
   noteLive(context.live, record);
   if (
     row.requestId === null &&
@@ -354,6 +355,11 @@ export async function openBatchBuyerPool(
       }),
     resolve: (id, unsentRequestId) =>
       exclusive(() => resolve(context, id, unsentRequestId)),
+    drop: (id) =>
+      exclusive(async () => {
+        const row = rowFor(id);
+        return retireLegacy(context, row, await poolChild(options.paths, row));
+      }),
     backend: (id) => exclusive(() => cachedBackend(context, id)),
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),

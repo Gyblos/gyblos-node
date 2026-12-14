@@ -81,12 +81,12 @@ function createExpiries() {
     },
   };
 }
-export type PoolTouch = <R>(
+type PoolTouch = <R>(
   sellerNodeId: string,
   work: () => Promise<R>,
 ) => Promise<R>;
 
-function createTouches(
+function createSummaryGate(
   leases: Map<string, PoolLease>,
   expiries: ReturnType<typeof createExpiries>,
   track: <T>(operation: Promise<T>) => Promise<T>,
@@ -135,15 +135,15 @@ export function createPoolAdmissions() {
   };
   const track = <T>(operation: Promise<T>) =>
     trackOperation(pending, operation);
-  const touches = createTouches(leases, expiries, track, () => closing);
+  const gate = createSummaryGate(leases, expiries, track, () => closing);
   return {
     leases,
-    ...touches,
+    ...gate,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id),
     enter(id: string, requestId: string) {
       if (closing) return forbid();
-      if (touches.touching(id) || expiries.has(id))
+      if (gate.touching(id) || expiries.has(id))
         throw new UnsentSellerBusyError(id, true);
       if (leases.has(id) || leases.size >= TRANSPORT_LIMITS.maxConcurrent)
         return forbid();
@@ -155,7 +155,7 @@ export function createPoolAdmissions() {
       if (leases.get(id) === lease) leases.delete(id);
     },
     expire: (id: string, run: () => Promise<void>) =>
-      closing || touches.summarizing() || leases.has(id)
+      closing || gate.summarizing() || leases.has(id)
         ? Promise.resolve()
         : expiries.run(id, run),
     beforeExecute(id: string) {

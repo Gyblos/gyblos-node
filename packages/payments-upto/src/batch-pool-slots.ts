@@ -23,24 +23,14 @@ import type { PoolRecord, PoolRow } from './batch-pool-types';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
+  batchRecordSettled,
   inspectBatchSession,
+  legacyRetired,
   priorBatchSpent,
   readBatchRecord,
-  storedBatchSession,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
-import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
-function settled(record: BatchRecord) {
-  const stored = storedBatchSession(record);
-  return (
-    !stored.pending &&
-    !stored.recoverable &&
-    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
-    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
-    !(record.history ?? []).some((entry) => entry.retired)
-  );
-}
 export function unfundedReplaceable(record: BatchRecord) {
   return emptyPreparation(record) || replaceableOpening(record);
 }
@@ -54,7 +44,7 @@ async function freeable(context: PoolContext, row: PoolRow) {
   )
     return false;
   const record = await poolChild(context.options.paths, row);
-  if (!settled(record)) return false;
+  if (!batchRecordSettled(record)) return false;
   return (
     returnedRow(row, context.live) ||
     (context.live.unfunded.has(row.terms.sellerNodeId) &&
@@ -94,6 +84,30 @@ export async function addRow(
   forgetLive(context.live, freed);
   context.backends.delete(freed);
 }
+export async function retireLegacy(
+  context: PoolContext,
+  row: PoolRow,
+  record: BatchRecord,
+) {
+  const id = row.terms.sellerNodeId;
+  if (
+    !row.legacy ||
+    !row.ready ||
+    row.requestId !== null ||
+    row.uncertain ||
+    !legacyRetired(record) ||
+    row.refundedAtomic !== record.settlement!.refundedAtomic
+  )
+    return false;
+  await context.store.update((next: PoolRecord) => {
+    next.entries = next.entries.filter(
+      (entry) => entry.terms.sellerNodeId !== id,
+    );
+  });
+  forgetLive(context.live, id);
+  context.backends.delete(id);
+  return true;
+}
 export async function readoptRow(
   context: PoolContext,
   checked: PaymentSessionTerms,
@@ -106,7 +120,7 @@ export async function readoptRow(
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
   if ((record.history ?? []).some((entry) => entry.retired))
     throw new UnsentChannelLimitError(id);
-  if (!(closed || unfundedReplaceable(record)) || !settled(record))
+  if (!(closed || unfundedReplaceable(record)) || !batchRecordSettled(record))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (
     !sameBatchParties(record.terms, checked) ||

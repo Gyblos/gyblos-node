@@ -242,3 +242,19 @@ export function batchSessionTerminal(stored: BatchStoredSession | undefined) {
       stored.snapshot.state === SESSION_STATES.CLOSED)
   );
 }
+export function batchRecordSettled(record: BatchRecord) {
+  const stored = storedBatchSession(record);
+  return (
+    !stored.pending &&
+    !stored.recoverable &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
+    !(record.history ?? []).some((entry) => entry.retired)
+  );
+}
+export function legacyRetired(record: BatchRecord) {
+  return (
+    storedBatchSession(record).archivedProof === true &&
+    batchRecordSettled(record)
+  );
+}

@@ -234,6 +234,7 @@ function quoteStartup(desktop: boolean) {
             admitRenewal: unexpected,
             begin: unexpected,
             resolve: unexpected,
+            drop: unexpected,
             backend: unexpected,
             budget: unexpected,
             dispose: async () => undefined,

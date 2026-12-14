@@ -60,6 +60,7 @@ export async function summarizePool(
           await pool.resolve(sellerNodeId);
           return;
         }
+        if (current.legacy && (await pool.drop(sellerNodeId))) return;
         overall.throwIfAborted();
         const host = ports.host(current);
         const peer = AbortSignal.any([overall, AbortSignal.timeout(sliceMs)]);

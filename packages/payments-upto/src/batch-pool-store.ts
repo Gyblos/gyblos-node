@@ -35,6 +35,7 @@ import { sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
+  legacyRetired,
   priorBatchSpent,
   readBatchRecord,
   watermarkBatchSpent,
@@ -184,11 +185,12 @@ async function readPoolState(
   const known = record.entries.find((entry) => entry.legacy);
   if (
     legacy &&
-    (!known ||
-      (canonicalJson(known.terms) !== canonicalJson(legacy.terms) &&
+    (known
+      ? canonicalJson(known.terms) !== canonicalJson(legacy.terms) &&
         (known.ready ||
           known.replacing !== legacy.channelId ||
-          !replaceableOpening(legacy))))
+          !replaceableOpening(legacy))
+      : !legacyRetired(legacy))
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (known && !legacy) return sessionFail(SESSION_CODES.UNVERIFIED);
