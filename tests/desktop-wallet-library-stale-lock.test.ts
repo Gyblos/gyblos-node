@@ -51,6 +51,13 @@ const TEMPORARY_ID = '0f8c1e2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b';
 const VERSION_ONE_ID = '0f8c1e2a-3b4d-1e5f-8a9b-0c1d2e3f4a5b';
 const CANARY = 'canary-7f3a';
 
+function settled(promise: Promise<unknown>) {
+  return promise.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+}
+
 void test('a lock left by a dead owner does not make the next open busy', async (context) => {
   const f = await fixture(context);
   await leaveLock(f.paths.lock, f.paths.lockOwner, String(exitedPid()));
@@ -341,14 +348,16 @@ void test('a dead owner lock directory that holds other content stays busy and k
   );
 });
 
-void test('two spellings of one wallet root in one process share the in-process holds', async (context) => {
+void test('two spellings of one wallet root through a symlinked parent share the in-process holds', async (context) => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
   context.after(() => rm(home, { recursive: true, force: true }));
-  const root = join(home, 'desktop');
-  const alias = join(home, 'desktop-alias');
+  const real = join(home, 'real');
+  await mkdir(real, { mode: 0o700 });
+  const root = join(real, 'desktop');
+  const alias = join(home, 'alias', 'desktop');
   const protection = disposableProtection();
   await createWalletService(root, protection).summary();
-  await symlink(root, alias);
+  await symlink(real, join(home, 'alias'));
   let enter: () => void = () => undefined;
   const entered = new Promise<void>((resolve) => {
     enter = resolve;
@@ -357,22 +366,25 @@ void test('two spellings of one wallet root in one process share the in-process 
   const gate = new Promise<void>((resolve) => {
     open = resolve;
   });
-  const holder = createWalletLibrary(root, {
-    ...protection,
-    decrypt: async (ciphertext) => {
-      enter();
-      await gate;
-      return protection.decrypt(ciphertext);
-    },
-  });
-  const pending = holder.summary();
-  try {
-    await Promise.race([entered, pending]);
-    await assert.rejects(createWalletLibrary(alias, protection).summary(), {
-      code: WALLET_LIBRARY_ERROR.BUSY,
-    });
-  } finally {
-    open();
-    await pending;
-  }
+  const holder = settled(
+    createWalletLibrary(root, {
+      ...protection,
+      decrypt: async (ciphertext) => {
+        enter();
+        await gate;
+        return protection.decrypt(ciphertext);
+      },
+    }).summary(),
+  );
+  await Promise.race([entered, holder]);
+  const second = await settled(
+    createWalletLibrary(alias, protection).summary(),
+  );
+  open();
+  const holderOutcome = await holder;
+  assert.equal(
+    (second as { code?: unknown } | undefined)?.code,
+    WALLET_LIBRARY_ERROR.BUSY,
+  );
+  assert.equal(holderOutcome, undefined);
 });
