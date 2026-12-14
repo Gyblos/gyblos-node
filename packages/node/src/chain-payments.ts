@@ -14,20 +14,16 @@ import {
   type SellerRentReclaimer,
 } from '@gyblos/payments-upto/batch-rent-reclaim';
 import { rateLimitedSolanaRpc } from '@gyblos/payments-upto/rpc-rate-limit';
+import { sellerRentDiagnostics } from '@gyblos/payments-upto/seller-rent-diagnostics';
+import { startSellerRentReclaim } from '@gyblos/payments-upto/seller-rent-reclaim';
+import { addSellerRentRecovery } from '@gyblos/payments-upto/seller-rent-state';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { PaymentDescription } from '@gyblos/protocol/payment';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import {
-  GENESIS_READ_MS,
-  NODE_ERROR_CODES,
-  SELLER_RENT_SCHEDULE,
-} from './constants';
+import { GENESIS_READ_MS, NODE_ERROR_CODES } from './constants';
 import { NodeError } from './errors';
 import { roleSigner, type RoleConfig } from './roles';
-import { sellerRentDiagnostics } from './seller-rent-diagnostics';
-import { startSellerRentReclaim } from './seller-rent-reclaim';
-import { addSellerRentRecovery } from './seller-rent-state';
 import { sellerChainSessions } from './seller-session-chain';
 import type { SellerSessionComposition } from './seller-session-directory';
 
@@ -82,8 +78,8 @@ function startSellerRent(
         report,
       }),
     failed: (error) => report({ phase: SELLER_RENT_PHASES.SWEEP, error }),
-    firstSweepMs: rent.firstSweepMs ?? SELLER_RENT_SCHEDULE.firstSweepMs,
-    sweepMs: rent.sweepMs ?? SELLER_RENT_SCHEDULE.sweepMs,
+    firstSweepMs: rent.firstSweepMs,
+    sweepMs: rent.sweepMs,
   });
 }
 

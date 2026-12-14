@@ -199,6 +199,19 @@ function sendQueue(
   ];
 }
 
+function untilStopped<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  let stop: () => void = () => undefined;
+  const stopped = new Promise<never>((_, reject) => {
+    stop = () => reject(new Error('stopped'));
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+  });
+  return Promise.race([work, stopped]).finally(() =>
+    signal.removeEventListener('abort', stop),
+  );
+}
+
 function haltWhenStopped(signal?: AbortSignal) {
   return async () => {
     if (signal?.aborted) throw new Error('stopped');
@@ -271,8 +284,9 @@ export function createSellerRentReclaimer(
       await countLanded(options, unsettled, failures, result);
       let due: string[];
       try {
-        due = await dueChannels(options);
+        due = await untilStopped(dueChannels(options), signal);
       } catch (error) {
+        if (signal?.aborted) return result;
         options.report({ phase: SELLER_RENT_PHASES.SCAN, error });
         return result;
       }

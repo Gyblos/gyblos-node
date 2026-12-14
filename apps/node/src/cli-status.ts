@@ -9,7 +9,7 @@ import { RECEIPT_STORAGE, SELLER_DAEMON_STATES } from '@gyblos/node/constants';
 import {
   readSellerRentTotals,
   type SellerRentTotals,
-} from '@gyblos/node/seller-rent-state';
+} from '@gyblos/payments-upto/seller-rent-state';
 
 import { failureEntry } from './cli-failure';
 import { solAmount, urlOrigin } from './cli-format';

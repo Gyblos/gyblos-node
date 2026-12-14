@@ -2,13 +2,13 @@ import { dirname } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchSellerPathsIn } from '@gyblos/config/home-payments';
-import type { SellerRentRecovery } from '@gyblos/payments-upto/batch-rent-reclaim';
 import {
   ensurePrivateDirectory,
   readPrivateFile,
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
+import type { SellerRentRecovery } from './batch-rent-reclaim';
 import { SELLER_RENT_STATE } from './constants';
 
 export interface SellerRentTotals {

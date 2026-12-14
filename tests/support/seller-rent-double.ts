@@ -134,6 +134,7 @@ export interface Chain {
   blockhashFails: boolean;
   receiptFails: boolean;
   scanFails: boolean;
+  scanHangs: boolean;
   sent: {
     signature: Signature;
     channels: string[];
@@ -158,6 +159,7 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
     blockhashFails: false,
     receiptFails: false,
     scanFails: false,
+    scanHangs: false,
     sent: [],
     scans: [],
   };
@@ -233,6 +235,7 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
   const facilitator: Pick<FacilitatorSvmSigner, 'getProgramAccounts'> = {
     getProgramAccounts: async (_network, _program, config) => {
       chain.scans.push([...config.filters!]);
+      if (chain.scanHangs) return new Promise<never>(() => undefined);
       if (chain.scanFails) throw new Error('scan unavailable');
       return [...chain.rows.values()];
     },

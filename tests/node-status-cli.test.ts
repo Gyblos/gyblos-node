@@ -9,7 +9,7 @@ import test from 'node:test';
 
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { openReceiptStore } from '@gyblos/node/receipts';
-import { addSellerRentRecovery } from '@gyblos/node/seller-rent-state';
+import { addSellerRentRecovery } from '@gyblos/payments-upto/seller-rent-state';
 import {
   ENGINE_DONE_REASONS,
   FREE_EXECUTION_CODES,

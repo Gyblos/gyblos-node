@@ -1,5 +1,4 @@
-import type { SellerRentReclaimer } from '@gyblos/payments-upto/batch-rent-reclaim';
-
+import type { SellerRentReclaimer } from './batch-rent-reclaim';
 import { SELLER_RENT_SCHEDULE } from './constants';
 
 interface SellerRentSchedule {
@@ -9,11 +8,12 @@ interface SellerRentSchedule {
 export function startSellerRentReclaim(options: {
   reclaimer: SellerRentReclaimer;
   failed(error: unknown): void;
-  firstSweepMs: number;
-  sweepMs: number;
+  firstSweepMs?: number;
+  sweepMs?: number;
   closeMs?: number;
 }): SellerRentSchedule {
   const controller = new AbortController();
+  const sweepMs = options.sweepMs ?? SELLER_RENT_SCHEDULE.sweepMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> | undefined;
   const arm = (ms: number) => {
@@ -27,12 +27,12 @@ export function startSellerRentReclaim(options: {
         )
         .finally(() => {
           inFlight = undefined;
-          if (!controller.signal.aborted) arm(options.sweepMs);
+          if (!controller.signal.aborted) arm(sweepMs);
         });
     }, ms);
     timer.unref();
   };
-  arm(options.firstSweepMs);
+  arm(options.firstSweepMs ?? SELLER_RENT_SCHEDULE.firstSweepMs);
   return {
     async close() {
       controller.abort();

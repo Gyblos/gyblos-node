@@ -13,7 +13,7 @@ import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 import {
   readSellerRentTotals,
   type SellerRentTotals,
-} from '@gyblos/node/seller-rent-state';
+} from '@gyblos/payments-upto/seller-rent-state';
 
 import { issueLine, solAmount, urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';

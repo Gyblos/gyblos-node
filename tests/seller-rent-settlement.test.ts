@@ -150,3 +150,27 @@ void test('a reclaim that lands after its confirmation timed out is counted by t
   });
   assert.deepEqual(recoveries, [{ lamports: 2n * RENT, channels: 2 }]);
 });
+
+void test('a stopped sweep does not wait for a channel scan the chain never answers', async () => {
+  const feePayer = await generateKeyPairSigner();
+  const double = chainDouble(
+    feePayer.address,
+    await distributedRows(feePayer, 2),
+  );
+  double.chain.scanHangs = true;
+  const { sweeper, failures } = reclaimer(feePayer, double);
+  const controller = new AbortController();
+  const stop = setTimeout(() => controller.abort(), 20);
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const outcome = await Promise.race([
+    sweeper.sweep(controller.signal),
+    new Promise<'hung'>((resolve) => {
+      limit = setTimeout(() => resolve('hung'), 1_000);
+    }),
+  ]);
+  clearTimeout(stop);
+  clearTimeout(limit);
+  assert.deepEqual(outcome, { reclaimed: 0, lamports: 0n });
+  assert.deepEqual(double.chain.sent, []);
+  assert.deepEqual(failures, []);
+});

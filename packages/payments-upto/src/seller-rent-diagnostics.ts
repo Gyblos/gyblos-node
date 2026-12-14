@@ -1,7 +1,3 @@
-import {
-  SELLER_RENT_PHASES,
-  type SellerRentFailure,
-} from '@gyblos/payments-upto/batch-rent-reclaim';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import {
   createDiagnostics,
@@ -9,7 +5,11 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
-import { SELLER_RENT_DIAGNOSTICS as RENT } from './constants';
+import type { SellerRentFailure } from './batch-rent-reclaim';
+import {
+  SELLER_RENT_DIAGNOSTICS as RENT,
+  SELLER_RENT_PHASES,
+} from './constants';
 
 const RECORDS = {
   [SELLER_RENT_PHASES.SCAN]: {

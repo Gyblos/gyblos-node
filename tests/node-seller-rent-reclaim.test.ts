@@ -11,16 +11,16 @@ import { batchSellerPathsIn } from '@gyblos/config/home-payments';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { sellerChainPayments } from '@gyblos/node/chain-payments';
 import { loadRole, setupRole } from '@gyblos/node/roles';
-import { sellerRentDiagnostics } from '@gyblos/node/seller-rent-diagnostics';
-import { startSellerRentReclaim } from '@gyblos/node/seller-rent-reclaim';
-import {
-  addSellerRentRecovery,
-  readSellerRentTotals,
-} from '@gyblos/node/seller-rent-state';
 import {
   SELLER_RENT_PHASES,
   type SellerRentReclaimer,
 } from '@gyblos/payments-upto/batch-rent-reclaim';
+import { sellerRentDiagnostics } from '@gyblos/payments-upto/seller-rent-diagnostics';
+import { startSellerRentReclaim } from '@gyblos/payments-upto/seller-rent-reclaim';
+import {
+  addSellerRentRecovery,
+  readSellerRentTotals,
+} from '@gyblos/payments-upto/seller-rent-state';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { doctor, line, scenario } from './support/doctor-fixture';
