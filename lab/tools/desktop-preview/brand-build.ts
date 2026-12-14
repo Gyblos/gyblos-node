@@ -14,6 +14,7 @@ import {
   PREVIEW_RECOVERY,
 } from './constants';
 import * as funds from './funds-build';
+import * as journey from './journey-build';
 import * as layout from './layout-build';
 import { previewModels } from './models-build';
 
@@ -150,8 +151,9 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ['import { UsdcApiKeys }', 'import { UsdcApiKeys, useAgentGuide }'],
       [
         "import { PageBody } from './ui/PageBody';\n",
-        "import { PageBody } from './ui/PageBody';\nimport { PREVIEW_MODELS, PreviewChatDetails, PreviewStatusBar, PreviewWelcome, usePreviewFunds } from './ui/PreviewKit';\n",
+        "import { PageBody } from './ui/PageBody';\nimport { PREVIEW_MODELS, PreviewChatDetails, PreviewJourney, PreviewStatusBar, PreviewWelcome, previewJourneyPage, usePreviewFunds } from './ui/PreviewKit';\n",
       ],
+      ...journey.APP_JOURNEY_REWRITES,
     ]);
     const funded = replaceEach(statusBar, [
       ...funds.APP_FUNDS_REWRITES,

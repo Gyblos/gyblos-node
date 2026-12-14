@@ -5,17 +5,19 @@ import { SignalMark } from './Signal';
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { PlugsConnected, Clock, Stack, CurrencyCircleDollar, ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { PlugsConnected, Clock, Stack, CurrencyCircleDollar, ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Question, Trash, Wallet, Warning, X, ArrowUp, CaretDown, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { modelFamily } from '@gyblos/protocol/model-family';
 
 import { PAID_STATE, CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
+import { JOURNEY, JOURNEY_BALANCE_ATOMIC, JOURNEY_MODELS, JOURNEY_PAID_MODEL, JOURNEY_PRICE, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, journeyBalanceAtomic, journeyFromSearch, type JourneyModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
@@ -24,7 +26,10 @@ import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { FailedTurn } from './FailedTurn';
-import { FormActions, FormField, FormInput } from './Form';
+import { CopyField, FormActions, FormField, FormInput, InfoTip } from './Form';
+import { ChatComposer } from './ChatComposer';
+import { MessageText } from './MessageText';
+import { ModelMark } from './ModelMark';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
@@ -917,7 +922,9 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
 }
 function PreviewStatusBalance() {
   const held = Number(previewHeldAtomic(usePreviewChannels()));
-  const atomic = Math.max(0, usePreviewBalance() - held);
+  const stored = Math.max(0, usePreviewBalance() - held);
+  const journey = journeyFromSearch(location.search);
+  const atomic = journey ? journeyBalanceAtomic(journey) : stored;
   const [checking, setChecking] = useState(false);
   const refresh = () => {
     if (checking) return;
@@ -1939,6 +1946,271 @@ const PREVIEW_SERIES: readonly [lab: string, family: string, sizes: readonly str
 ];
 const SHIPPED_FAMILY: Record<string, string> = { qwen: 'Qwen3', oss: 'gpt-oss', llama: 'Llama 3', gemma: 'Gemma 4', deepseek: 'DeepSeek V4' };
 const PREVIEW_CONTEXTS = ['32K', '40K', '128K', '256K'] as const;
+const JOURNEY_QUESTION = {
+  FIRST: 'Summarize the v2 release notes in five bullets.',
+  SECOND: 'List the open questions for the launch.',
+  THIRD: 'Draft a release note for the desktop update.',
+} as const;
+const JOURNEY_ANSWER = {
+  FIRST: '- Connect agents comes first.\n- Models show the price per Mtok.\n- Top up stays one dialog away.',
+  SECOND: '1. Seller pricing copy\n2. Top-up receipts\n3. Balance refresh cadence',
+} as const;
+
+export function previewJourneyPage(): boolean {
+  return journeyFromSearch(location.search) !== null;
+}
+function journeyTo(query: Record<string, string>) {
+  const params = new URLSearchParams(location.search);
+  for (const [key, value] of Object.entries(query)) params.set(key, value);
+  window.location.assign(location.pathname + '?' + params.toString());
+}
+function usdRate(atomicPerMtok: number) {
+  return usdPerMtok(atomicPerMtok / PREVIEW_FUNDING.ATOMIC_PER_USDC);
+}
+function priceText(price: JourneyPrice) {
+  return usdRate(price.input) + ' / ' + usdRate(price.output);
+}
+function usdcDetail(atomic: number) {
+  return (atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC).toFixed(4) + ' USDC';
+}
+async function copyJourneyAddress() {
+  return (await window.desktopFunding?.copyAddress(PREVIEW_ONBOARDING.ADDRESS).catch(() => false)) === true;
+}
+function qrCellOn(x: number, y: number, hash: number, finders: [number, number][]) {
+  const finder = finders.find(([ox, oy]) => x >= ox && x < ox + 7 && y >= oy && y < oy + 7);
+  if (!finder) return (x * 7 + y * 13 + hash) % 5 < 2;
+  const rx = x - finder[0];
+  const ry = y - finder[1];
+  return rx === 0 || rx === 6 || ry === 0 || ry === 6 || (rx >= 2 && rx <= 4 && ry >= 2 && ry <= 4);
+}
+function qrPath(seed: string) {
+  const size = 21;
+  const finders: [number, number][] = [[0, 0], [size - 7, 0], [0, size - 7]];
+  let hash = 0;
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) % 1_000_003;
+  let path = '';
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++)
+      if (qrCellOn(x, y, hash, finders)) path += `M${x} ${y}h1v1h-1z`;
+  return path;
+}
+function PreviewQrPlaceholder({ seed }: { seed: string }) {
+  return (
+    <svg className="preview-qr" viewBox="0 0 21 21" role="img" aria-label="Placeholder QR, not scannable" shapeRendering="crispEdges">
+      <path d={qrPath(seed)} fill="currentColor" />
+    </svg>
+  );
+}
+
+function PreviewJourneyTopUp({ balanceAtomic }: { balanceAtomic: number }) {
+  const [open, setOpen] = useState(true);
+  const [amount, setAmount] = useState(String(JOURNEY_TOPUP_ATOMIC.MEDIUM));
+  const network = usePreviewNetwork();
+  if (!open) return null;
+  const estimate = formatApproximateAnswers(approximateAnswers(Number(amount), JOURNEY_PRICE.LISTED));
+  return (
+    <Modal
+      title="Top up"
+      description={`Send USDC on ${network} to this wallet address. Your balance updates when it arrives.`}
+      size="md"
+      close={() => setOpen(false)}
+    >
+      <Facts compact>
+        <Pair label="Balance" value={previewUsdc(balanceAtomic)} />
+      </Facts>
+      <FilterChips
+        label="Amount"
+        value={amount}
+        onChange={setAmount}
+        options={Object.values(JOURNEY_TOPUP_ATOMIC).map((atomic) => ({ value: String(atomic), label: '+ ' + previewUsdc(atomic) }))}
+      />
+      <p className="preview-journey-estimate" aria-live="polite">
+        {estimate} with {JOURNEY_PAID_MODEL.name} at its listed price
+        <InfoTip label="estimate" tip="One typical answer uses 1,000 input and 500 output tokens." />
+      </p>
+      <div className="preview-journey-address">
+        <PreviewQrPlaceholder seed={PREVIEW_ONBOARDING.ADDRESS} />
+        <CopyField id="journey-address" label="Wallet address" value={PREVIEW_ONBOARDING.ADDRESS} actionLabel="Copy" onCopy={copyJourneyAddress} />
+      </div>
+    </Modal>
+  );
+}
+
+function JourneyUserTurn({ text, note }: { text: string; note?: string }) {
+  return (
+    <article className="chat-user-message" aria-label="You">
+      <div className="chat-user">
+        <p>{text}</p>
+      </div>
+      {note && (
+        <footer className="chat-user-actions">
+          <span>{note}</span>
+        </footer>
+      )}
+    </article>
+  );
+}
+function JourneyAnswer({ text, cost, note }: { text: string; cost: string; note?: string }) {
+  return (
+    <article className="chat-answer" aria-label="Answer">
+      <MessageText text={text} />
+      <div className="answer-actions">
+        <Tag tone={TONE.NEUTRAL}>{cost}</Tag>
+        {note && <span className="preview-journey-note">{note}</span>}
+      </div>
+    </article>
+  );
+}
+
+function PickerRow({ model, selected, empty }: { model: JourneyModel; selected: boolean; empty: boolean }) {
+  const paid = model.price !== null;
+  return (
+    <div className="preview-journey-row">
+      <MenuItem
+        role="menuitemradio"
+        checked={selected}
+        disabled={paid && empty}
+        label={model.name}
+        detail={model.publisher + ' · ' + model.seller}
+        leading={<ModelMark family={modelFamily(model.modelId)} name={model.name} />}
+        trailing={model.price ? <span className="preview-journey-price">{priceText(model.price)}</span> : <Tag tone={TONE.NEUTRAL}>Free</Tag>}
+        onClick={() => journeyTo({ journey: JOURNEY.CHAT, step: JOURNEY_STEP.ANSWER })}
+      />
+      {paid && empty && (
+        <Button className="preview-journey-topup" onClick={() => journeyTo({ screen: 'chat', journey: JOURNEY.TOPUP, balance: 'empty' })}>
+          Top up
+        </Button>
+      )}
+    </div>
+  );
+}
+function PreviewJourneyPicker({ balanceAtomic }: { balanceAtomic: number }) {
+  const empty = balanceAtomic === 0;
+  const free = JOURNEY_MODELS.filter((model) => model.price === null);
+  const paid = JOURNEY_MODELS.filter((model) => model.price !== null);
+  return (
+    <div className="preview-journey-picker" role="group" aria-label="Choose a model">
+      <div className="preview-journey-head">
+        <SearchField label="Search models" value="" onValueChange={() => undefined} compact />
+        <Tag tone={TONE.NEUTRAL}>
+          <Wallet size={12} aria-hidden="true" />
+          {previewUsdc(balanceAtomic)}
+        </Tag>
+      </div>
+      <p className="preview-journey-group">Free</p>
+      {free.map((model) => (
+        <PickerRow key={model.id} model={model} selected={false} empty={empty} />
+      ))}
+      <p className="preview-journey-group">Paid · price in / out per Mtok</p>
+      {paid.map((model) => (
+        <PickerRow key={model.id} model={model} selected={model.id === JOURNEY_PAID_MODEL.id} empty={empty} />
+      ))}
+    </div>
+  );
+}
+
+function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; balanceAtomic: number }) {
+  const step = route.step ?? JOURNEY_STEP.ANSWER;
+  const preparing = step === JOURNEY_STEP.PREPARING;
+  const raised = step === JOURNEY_STEP.RAISED;
+  const empty = step === JOURNEY_STEP.EMPTY || route.emptyBalance;
+  const cost = usdcDetail(answerCostAtomic(JOURNEY_PRICE.LISTED));
+  const spent = previewUsdc(JOURNEY_BALANCE_ATOMIC.READY - JOURNEY_BALANCE_ATOMIC.LOW);
+  const draft = raised || empty ? JOURNEY_QUESTION.THIRD : '';
+  const modelName = JOURNEY_PAID_MODEL.name;
+  return (
+    <div className="chat-root">
+      <main className="chat-page enhanced-chat preview-journey" data-journey={route.journey} data-step={step}>
+        <div className="chat-stage">
+          <div className="conversation">
+            <div className="chat-transcript">
+              <JourneyUserTurn text={JOURNEY_QUESTION.FIRST} note={preparing ? 'Waiting for payment' : undefined} />
+              {!preparing && <JourneyAnswer text={JOURNEY_ANSWER.FIRST} cost={`Cost ${cost} · ${modelName}`} />}
+              {step === JOURNEY_STEP.BALANCE && (
+                <>
+                  <JourneyUserTurn text={JOURNEY_QUESTION.SECOND} />
+                  <JourneyAnswer text={JOURNEY_ANSWER.SECOND} cost={`Cost ${cost} · ${modelName}`} note={`Balance ${previewUsdc(balanceAtomic)}, down ${spent} in this chat`} />
+                </>
+              )}
+              {empty && route.journey === JOURNEY.CHAT && (
+                <article className="chat-answer journey-failure" role="status">
+                  <p>Your balance is empty. Your draft is kept.</p>
+                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyTo({ screen: 'chat', journey: JOURNEY.TOPUP, balance: 'empty' })}>
+                    Top up
+                  </Button>
+                </article>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="composer-wrap">
+          {route.journey === JOURNEY.PICK && <PreviewJourneyPicker balanceAtomic={balanceAtomic} />}
+          <div className="pk-composer-tab" data-warning={empty || undefined} aria-live="polite">
+            {preparing ? (
+              <span className="pk-tab-item" aria-busy="true">
+                <PreviewInlineSpinner />
+                Preparing payment…
+              </span>
+            ) : (
+              <span className="pk-tab-item">
+                <Wallet size={14} aria-hidden="true" />
+                {empty ? previewUsdc(balanceAtomic) : 'Balance ' + previewUsdc(balanceAtomic) + ' · ' + formatApproximateAnswers(approximateAnswers(balanceAtomic, JOURNEY_PRICE.LISTED))}
+              </span>
+            )}
+          </div>
+          <ChatComposer
+            disabled={preparing}
+            placeholder={preparing ? 'Your question is kept.' : 'Message'}
+            value={draft}
+            onChange={() => undefined}
+            onSubmit={() => undefined}
+          >
+            <div className="composer-leading">
+              <Button className="preview-journey-model" onClick={() => journeyTo({ journey: JOURNEY.PICK })}>
+                <ModelMark family={modelFamily(JOURNEY_PAID_MODEL.modelId)} name={modelName} />
+                <span>{modelName}</span>
+                <CaretDown size={12} aria-hidden="true" />
+              </Button>
+            </div>
+            <div className="composer-actions">
+              <IconButton label="Send message" type="submit" variant={BUTTON_VARIANT.PRIMARY} disabled={preparing || raised || empty}>
+                <ArrowUp size={14} />
+              </IconButton>
+            </div>
+          </ChatComposer>
+        </div>
+      </main>
+      {raised && (
+        <Modal
+          title={modelName + ' costs more'}
+          description={`The seller now charges ${priceText(JOURNEY_PRICE.RAISED)} per Mtok, up from ${priceText(JOURNEY_PRICE.LISTED)}.`}
+          size="sm"
+          close={() => journeyTo({ journey: JOURNEY.CHAT, step: JOURNEY_STEP.ANSWER })}
+        >
+          <FormActions>
+            <Button onClick={() => journeyTo({ journey: JOURNEY.PICK })}>Choose another model</Button>
+            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyTo({ journey: JOURNEY.CHAT, step: JOURNEY_STEP.ANSWER })}>
+              Continue at new price
+            </Button>
+          </FormActions>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export function PreviewJourney() {
+  const route = journeyFromSearch(location.search);
+  if (!route) return null;
+  const balanceAtomic = journeyBalanceAtomic(route);
+  return (
+    <>
+      <PreviewJourneyPage route={route} balanceAtomic={balanceAtomic} />
+      {route.journey === JOURNEY.TOPUP && <PreviewJourneyTopUp balanceAtomic={balanceAtomic} />}
+    </>
+  );
+}
+
 export const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
   ...MODELS.map((model) => ({ model, family: SHIPPED_FAMILY[model.id] ?? model.family })),
   ...PREVIEW_SERIES.flatMap(([lab, family, sizes, categories], series) =>
