@@ -164,5 +164,5 @@ void test('lists a shard selection without running any of its files', (context) 
   assert.ifError(result.error);
   assert.equal(result.stderr, '');
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, `files=${files.join(' ')}\n`);
+  assert.equal(result.stdout, `${files.join(' ')}\n`);
 });

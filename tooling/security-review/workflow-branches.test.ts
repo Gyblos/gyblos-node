@@ -170,3 +170,14 @@ void test('trusted scripts continue refusing unsupported target branches', async
     }
   }
 });
+
+void test('manual baseline follows the trusted repository default branch', async () => {
+  const content = await readFile(
+    '.github/workflows/ai-security-baseline.yml',
+    'utf8',
+  );
+  assert.match(
+    content,
+    /if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/,
+  );
+});

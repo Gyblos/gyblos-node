@@ -130,14 +130,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Select this shard's files
         id: selection
-        run: node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/3 "$LAB_PATTERN" >> "$GITHUB_OUTPUT"
+        run: |
+          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/3 "$LAB_PATTERN")
+          case "$selected" in
+            *tests/lab/cli-e2e-*) echo 'cli_e2e=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: contains(steps.selection.outputs.files, 'tests/lab/cli-e2e-')
+        if: steps.selection.outputs.cli_e2e == 'true'
         with:
           persist-credentials: false
           ref: a936f8403199fc1e317010b9b3bf75ca5d324aaf
           path: legacy-buyer
-      - if: contains(steps.selection.outputs.files, 'tests/lab/cli-e2e-')
+      - if: steps.selection.outputs.cli_e2e == 'true'
         run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
@@ -263,6 +268,8 @@ jobs:
     steps:
       - env:
           TIER: ${{ needs.changes.outputs.tier }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.windows_full }}
           WINDOWS: ${{ needs.windows.result }}
@@ -271,12 +278,18 @@ jobs:
           TESTED_ATTEMPT: ${{ needs.windows.outputs.attempt }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
+          if [[ "$TIER" == post-merge && ( "$EVENT" != push || "$REF" != refs/heads/develop ) ]]; then
+            echo "The post-merge tier runs only from a push to develop."
+            exit 1
+          fi
           if [[ "$FULL" == true && ( -z "$BUILT_ATTEMPT" || "$BUILT_ATTEMPT" != "$TESTED_ATTEMPT" ) ]]; then
             echo "Windows must test the current package. Re-run all jobs."
             exit 1
           fi
           case "$CODE/$FULL/$WINDOWS/$PACKAGE/$TIER" in
-            true/true/success/success/* | true/false/success/skipped/* | false/false/skipped/skipped/*) ;;
+            true/true/success/success/pull-request | true/true/success/success/full | \
+            true/false/success/skipped/pull-request | true/false/success/skipped/full | \
+            false/false/skipped/skipped/pull-request | false/false/skipped/skipped/full | \
             true/false/skipped/skipped/post-merge) ;;
             *) echo "Unexpected Windows check results"; exit 1 ;;
           esac

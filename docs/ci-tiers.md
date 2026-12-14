@@ -6,40 +6,49 @@ What hosted verification runs, and when. The workflows are
 [desktop-platforms.yml](../.github/workflows/desktop-platforms.yml),
 [release-seller-image.yml](../.github/workflows/release-seller-image.yml),
 [security.yml](../.github/workflows/security.yml),
-[semgrep.yml](../.github/workflows/semgrep.yml) and
-[pr-body.yml](../.github/workflows/pr-body.yml). The change selector behind the
-first three tiers is [ci-changes.sh](../.github/scripts/ci-changes.sh).
+[semgrep.yml](../.github/workflows/semgrep.yml),
+[pr-body.yml](../.github/workflows/pr-body.yml),
+[ai-security-baseline.yml](../.github/workflows/ai-security-baseline.yml) and
+[ai-security-review.yml](../.github/workflows/ai-security-review.yml), whose
+request trigger was removed, so it cannot run. The change selector behind the CI
+tiers is [ci-changes.sh](../.github/scripts/ci-changes.sh).
 
 ## The tiers
 
-| Tier                          | Trigger                                         | Runs                                                                                                                                        |
-| ----------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pull request (the merge gate) | A PR into `develop` or `main`                   | `changes`, `static`, `test` (3 shards), `lab` (3 shards), `build`, `windows-package` and `windows` when the diff can reach Windows, `check` |
-| Post-merge                    | A push to `develop`                             | `changes`, the same `static` checks, `lab` with only the CLI end-to-end tests, `check`                                                      |
-| Nightly                       | `schedule` (`17 3 * * *`) on the default branch | The full pull-request matrix, including the full Windows path                                                                               |
-| Release                       | A push to `main`, a release tag                 | The full matrix; `release-seller-image.yml` and `desktop-packages.yml` package and sign                                                     |
-| Manual                        | Actions > Run workflow                          | `desktop-platforms.yml`, `desktop-packages.yml`, `ai-security-baseline.yml`                                                                 |
+| Tier                          | Trigger                                         | Runs                                                                                                                                                  |
+| ----------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pull request (the merge gate) | A PR into `develop` or `main`                   | `changes`, `static`, `test` (3 shards), `lab` (3 shards), `build`, `windows` and `windows-package` when the diff can reach Windows, `check`           |
+| Post-merge                    | A push to `develop`                             | `changes`, the same `static` checks, `lab` with only the CLI end-to-end tests, `check`                                                                |
+| Nightly                       | `schedule` (`17 3 * * *`) on the default branch | The full pull-request matrix, including the full Windows path                                                                                         |
+| Release                       | A push to `main` (a merged release PR)          | The full matrix                                                                                                                                       |
+| Release tag                   | A `v*` tag                                      | `release-seller-image.yml` builds and signs the seller image and the packaged seller and calls `desktop-packages.yml`; no test suite runs for the tag |
+| Manual                        | Actions > Run workflow                          | `desktop-platforms.yml`, `desktop-packages.yml`, `ai-security-baseline.yml`                                                                           |
 
-The pull-request tier decides whether a change may land and is the only tier
-with a required status context. The post-merge tier only proves that the merged
-tree still typechecks, lints and runs its CLI end-to-end suite; it does not
-repeat the sharded suites. `develop` is the default branch, which is where the
-`schedule` trigger fires from, so the nightly runs on the merged tree once a
-day.
+The pull-request tier decides whether a change may land. Every required status
+context (`CI / check`, `Security / Secrets`, `Security / Dependencies`,
+`Static analysis / Semgrep CE`) is produced by the pull-request tier; the
+post-merge tier only proves that the merged tree still typechecks, lints and
+runs its CLI end-to-end suite, without repeating the sharded suites. `develop`
+is the default branch, which is where the `schedule` trigger fires from, so the
+nightly runs on the merged tree once a day.
 
 ## Where each check runs
 
-| Check                                                               | Pull request                         | Post-merge                | Nightly | Release                    |
-| ------------------------------------------------------------------- | ------------------------------------ | ------------------------- | ------- | -------------------------- |
-| `check` (the required context)                                      | yes                                  | yes                       | yes     | yes                        |
-| Static checks, typecheck, lint, docs site                           | yes                                  | yes                       | yes     | yes                        |
-| Product suites, `tests/*` and `packages/*/test`                     | yes, 3 shards                        | no                        | yes     | yes                        |
-| Lab suites                                                          | yes, 3 shards                        | CLI end-to-end tests only | yes     | yes                        |
-| Desktop and packaged-seller build                                   | yes                                  | no                        | yes     | yes                        |
-| Windows tests (package and installer path)                          | only when the diff can reach Windows | no                        | yes     | yes                        |
-| Security scans (`security.yml`, `semgrep.yml`)                      | yes                                  | yes                       | no      | yes                        |
-| Desktop packaging and signing (`desktop-packages.yml`)              | no                                   | no                        | no      | yes                        |
-| Cross-platform wallet and backup exchange (`desktop-platforms.yml`) | no                                   | no                        | no      | manual before distribution |
+| Check                                                               | Pull request                                                                | Post-merge                | Nightly                    | Push to `main`                           |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------- | -------------------------- | ---------------------------------------- |
+| `check` (the required context)                                      | yes                                                                         | yes                       | yes                        | yes                                      |
+| Static checks, typecheck, lint, docs site                           | yes, or the docs-only subset                                                | yes                       | yes                        | yes                                      |
+| Product suites, `tests/*` and `packages/*/test`                     | yes, 3 shards                                                               | no                        | yes                        | yes                                      |
+| Lab suites                                                          | yes, 3 shards                                                               | CLI end-to-end tests only | yes                        | yes                                      |
+| Desktop and packaged-seller build                                   | yes                                                                         | no                        | yes                        | yes                                      |
+| Windows tests                                                       | yes; the packaged-seller and installer path when the diff can reach Windows | no                        | yes, the full Windows path | yes, the full Windows path               |
+| Security scans (`security.yml`, `semgrep.yml`)                      | yes                                                                         | yes                       | no                         | yes                                      |
+| Desktop packaging and signing (`desktop-packages.yml`)              | no                                                                          | no                        | no                         | no; it runs for a release tag or by hand |
+| Cross-platform wallet and backup exchange (`desktop-platforms.yml`) | no                                                                          | no                        | no                         | manual before distribution               |
+
+A pull request that only changes `apps/docs` runs the cheap static subset
+(`comments:check`, `typescript:check`, prettier, `cli-e2e:check`) and the CLI
+end-to-end lab tests instead of the full suites.
 
 ## What every push to `develop` no longer verifies
 
@@ -51,9 +60,9 @@ nightly, not by the merge push.
 
 `desktop-packages.yml` no longer runs on pull requests, so a change under
 `apps/desktop/scripts/` is verified by the desktop build in `build` and by
-`desktop-platforms.yml` (manual) until a release packages it. Desktop packaging
-runs only when a release is cut.
+`desktop-platforms.yml` (manual) until a release packages it.
 
 The AI review workflows (`ai-review-state.yml`, `ai-review-request.yml`) were
 removed: they only reset `ai-review:*` labels on release pull requests, and the
-review that consumed them is disabled.
+review that consumed them is disabled. Re-enabling `ai-security-review.yml`
+needs a new request trigger from the default branch.

@@ -30,7 +30,7 @@ const selected = assignShards(files, new Map(Object.entries(history)), count)[
 ];
 if (!selected) throw new Error('Invalid shard');
 if (listOnly) {
-  console.log(`files=${selected.join(' ')}`);
+  console.log(selected.join(' '));
 } else if (selected.length) {
   const results = run({
     files: selected,
