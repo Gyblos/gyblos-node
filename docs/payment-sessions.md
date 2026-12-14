@@ -474,15 +474,15 @@ response:
    charge and a hash of its content, salted with a random value that the buyer
    can't guess. The buyer checks the count of its own input, the price, the
    request ceiling, the deposit and the increase over already certified output,
-   then signs. For a request that offers no tools, a sealed first block may
-   claim at most the protocol's 8-token unstable-tail allowance and a later
-   sealed block at most the block target plus that allowance; before sealing,
-   the seller checkpoints the final certified prefix, when one exists, whenever
-   the remaining output exceeds that allowance. A tail without a certified
-   boundary beyond that bound fails unpaid. Requests that offer tools keep the
-   existing per-request maximum. Only after the seller durably accepts that
-   signature does it send the final text and tool calls. The buyer checks them
-   against the hash and recounts them before delivering them.
+   then signs. A sealed first block may claim at most the protocol's 8-token
+   unstable-tail allowance and a later sealed block at most the block target
+   plus that allowance; before sealing, the seller checkpoints the final
+   certified prefix, when one exists, whenever the remaining output exceeds that
+   allowance. A tail without a certified boundary beyond that bound, including
+   tool-call output no checkpoint can certify, fails unpaid. Only after the
+   seller durably accepts that signature does it send the final text and tool
+   calls. The buyer checks them against the hash and recounts them before
+   delivering them.
 4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
 
@@ -492,8 +492,7 @@ with no spaces between words) and tool calls arrive in the final block. Because
 that block is sealed, a buyer can't read it without paying for it first.
 
 The risk of the final block is the buyer's, bounded by the certified-output
-increase (for requests without tools), the signed quote's maximum for the
-request and the deposit:
+increase, the signed quote's maximum for the request and the deposit:
 
 - If the revealed content doesn't match the hash or the claim, the request fails
   with `PAYMENT_SESSION_BINDING`. If its recount differs from the claim, or it
@@ -517,10 +516,11 @@ With a payment session, the buyer endpoint supports tools on a priced offer, as
 it does on a free one. The shared inference package validates capabilities,
 keeps system, history and tool turns, and measures the result. The buyer
 verifies the whole result before signing; with block checkpoints it verifies the
-sealed final block's claim before signing and the result before delivering it.
-Tool definitions and results count toward the input bound, and tool-call output
-counts toward tokens even when the text is empty. The API client runs the tools,
-never the node, the chat or the desktop app.
+sealed final block's claim before signing and the result before delivering it. A
+tool-only ending is uncertified output, so the same sealed-block increase bound
+applies before signing. Tool definitions and results count toward the input
+bound, and tool-call output counts toward tokens even when the text is empty.
+The API client runs the tools, never the node, the chat or the desktop app.
 
 ## Buyer routing
 

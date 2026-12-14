@@ -105,8 +105,10 @@ them, or buyers go to another seller.
 When your model is one of the catalog's Qwen3 models, recounted with its public tokenizer, your seller sends a long
 answer in parts, and the buyer pays for each part before it gets the next one. A long request that is not paid
 in parts is refused. Tool calls, and text with no spaces between words, come in the last part. The buyer pays
-for the last part before your seller sends it, at the count your seller states, and then checks that count. A
-model whose usage its provider reports, such as a hosted API, answers in one piece and is billed at the end.
+for the last part before your seller sends it only when its claimed increase over already certified output is
+within the protocol bound; a larger uncertified ending fails before payment. Within that bound, the buyer pays
+at the count your seller states and then checks that count. A model whose usage its provider reports, such as a
+hosted API, answers in one piece and is billed at the end.
 
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
 Update your seller before buyers update their apps.

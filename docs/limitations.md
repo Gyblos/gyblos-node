@@ -104,10 +104,9 @@ For seller fees and channel closure, see
   the revealed block fails verification, or the connection breaks first, that
   block stays paid within the request's ceiling. After the seller accepts the
   signature, a failed or missing reveal stops the buyer choosing that seller for
-  the rest of its runtime. For a request without tools, the final block may
-  claim only a bounded increase over certified output, so a response whose
-  uncertified tail exceeds that bound fails unpaid; a request that offers tools
-  keeps the request's ceiling.
+  the rest of its runtime. The final block may claim only a bounded increase
+  over certified output, so a response whose uncertified tail exceeds that
+  bound, including tool-call output no checkpoint can certify, fails unpaid.
 - A seller offline through the whole forced-close grace can lose signed earnings
   it never claimed.
 - There is no rollback defense for a restored journal, and no validation on a

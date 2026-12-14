@@ -109,9 +109,11 @@ actualiza tu vendedor antes de que los compradores las envíen, o se irán a otr
 Cuando tu modelo es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, tu vendedor envía
 una respuesta larga por partes, y el comprador paga cada parte antes de recibir la siguiente. Se rechaza una
 solicitud larga que no se pague por partes. Las llamadas a herramientas, y el texto sin espacios entre palabras,
-llegan en la última parte. El comprador paga la última parte antes de que tu vendedor la envíe, según el conteo
-que declara tu vendedor, y después revisa ese conteo. Un modelo cuyo uso informa su proveedor, como una API
-alojada, responde de una sola vez y se cobra al final.
+llegan en la última parte. El comprador paga la última parte antes de que tu vendedor la envíe solo cuando el
+aumento declarado sobre la salida ya certificada está dentro del límite del protocolo; un final no certificado
+mayor falla antes del pago. Dentro de ese límite, el comprador paga según el conteo que declara tu vendedor y
+después revisa ese conteo. Un modelo cuyo uso informa su proveedor, como una API alojada, responde de una sola
+vez y se cobra al final.
 
 Pagar primero la última parte cambió el protocolo, y esta versión y las anteriores no pueden pagarse por partes
 entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus apps.
