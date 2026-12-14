@@ -6,13 +6,18 @@ import {
   mkdtemp,
   readFile,
   rm,
+  symlink,
+  utimes,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { desktopWalletLibraryPaths } from '@gyblos/config/home-desktop';
+import {
+  DESKTOP_WALLET_LIBRARY,
+  desktopWalletLibraryPaths,
+} from '@gyblos/config/home-desktop';
 import { createWalletService } from '@gyblos/desktop/wallet';
 import {
   createWalletLibrary,
@@ -21,7 +26,7 @@ import {
 
 import { disposableProtection } from './support/portable-backup-fixture';
 
-const OWNER_RECORD = 'owner.pid';
+const HOUR_MS = 60 * 60 * 1000;
 
 async function fixture(context: { after(fn: () => Promise<void>): void }) {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
@@ -32,7 +37,7 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
   assert.ok(initial.address);
   return {
     root,
-    lock: desktopWalletLibraryPaths(root).lock,
+    paths: desktopWalletLibraryPaths(root),
     initial,
     library: createWalletLibrary(root, protection),
   };
@@ -44,45 +49,90 @@ function exitedPid() {
   return child.pid;
 }
 
-async function leaveLock(lock: string, record: string) {
-  await mkdir(lock, { mode: 0o700 });
-  await writeFile(join(lock, OWNER_RECORD), record, { mode: 0o600 });
+async function leaveLock(directory: string, owner: string, record: string) {
+  await mkdir(directory, { mode: 0o700 });
+  await writeFile(owner, record, { mode: 0o600 });
 }
 
 void test('a lock left by a dead owner does not make the next open busy', async (context) => {
   const f = await fixture(context);
-  await leaveLock(f.lock, String(exitedPid()));
+  await leaveLock(f.paths.lock, f.paths.lockOwner, String(exitedPid()));
   const summary = await f.library.summary();
   assert.equal(summary.activeAddress, f.initial.address);
-  await assert.rejects(lstat(f.lock), { code: 'ENOENT' });
+  await assert.rejects(lstat(f.paths.lock), { code: 'ENOENT' });
 });
 
 void test('a lock whose owner record names a live process stays busy and is not stolen', async (context) => {
   const f = await fixture(context);
-  await leaveLock(f.lock, String(process.pid));
+  await leaveLock(f.paths.lock, f.paths.lockOwner, String(process.pid));
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
   assert.equal(
-    await readFile(join(f.lock, OWNER_RECORD), 'utf8'),
+    await readFile(f.paths.lockOwner, 'utf8'),
     String(process.pid),
   );
 });
 
-void test('a lock without an owner record from an earlier version stays busy', async (context) => {
+void test('a fresh lock without an owner record stays busy within the grace period', async (context) => {
   const f = await fixture(context);
-  await mkdir(f.lock, { mode: 0o700 });
+  await mkdir(f.paths.lock, { mode: 0o700 });
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
-  assert.ok((await lstat(f.lock)).isDirectory());
+  assert.ok((await lstat(f.paths.lock)).isDirectory());
+});
+
+void test('a lock without an owner record older than the grace period is recovered', async (context) => {
+  const f = await fixture(context);
+  await mkdir(f.paths.lock, { mode: 0o700 });
+  const past = new Date(Date.now() - HOUR_MS);
+  await utimes(f.paths.lock, past, past);
+  const summary = await f.library.summary();
+  assert.equal(summary.activeAddress, f.initial.address);
+  await assert.rejects(lstat(f.paths.lock), { code: 'ENOENT' });
 });
 
 void test('a lock with an unparseable owner record stays busy', async (context) => {
   const f = await fixture(context);
-  await leaveLock(f.lock, 'not-a-pid');
+  await leaveLock(f.paths.lock, f.paths.lockOwner, 'not-a-pid');
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
-  assert.ok((await lstat(f.lock)).isDirectory());
+  assert.ok((await lstat(f.paths.lock)).isDirectory());
+});
+
+void test('a symlinked lock path stays busy and never removes the target owner record', async (context) => {
+  const f = await fixture(context);
+  const target = join(f.root, 'elsewhere');
+  const dead = String(exitedPid());
+  await leaveLock(target, join(target, DESKTOP_WALLET_LIBRARY.LOCK_OWNER), dead);
+  await symlink(target, f.paths.lock);
+  await assert.rejects(f.library.summary(), {
+    code: WALLET_LIBRARY_ERROR.BUSY,
+  });
+  assert.equal(
+    await readFile(join(target, DESKTOP_WALLET_LIBRARY.LOCK_OWNER), 'utf8'),
+    dead,
+  );
+});
+
+void test('an open that finds a reclaim in progress stays busy and leaves a dead lock alone', async (context) => {
+  const f = await fixture(context);
+  await leaveLock(f.paths.lock, f.paths.lockOwner, String(exitedPid()));
+  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(process.pid));
+  await assert.rejects(f.library.summary(), {
+    code: WALLET_LIBRARY_ERROR.BUSY,
+  });
+  assert.ok((await lstat(f.paths.lock)).isDirectory());
+});
+
+void test('a reclaim left by a dead owner is recovered and removed with the lock', async (context) => {
+  const f = await fixture(context);
+  await leaveLock(f.paths.lock, f.paths.lockOwner, String(exitedPid()));
+  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(exitedPid()));
+  const summary = await f.library.summary();
+  assert.equal(summary.activeAddress, f.initial.address);
+  await assert.rejects(lstat(f.paths.lock), { code: 'ENOENT' });
+  await assert.rejects(lstat(f.paths.reclaim), { code: 'ENOENT' });
 });

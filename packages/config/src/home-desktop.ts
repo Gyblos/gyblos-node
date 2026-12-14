@@ -7,6 +7,7 @@ import { SOLANA_NETWORKS, type SolanaNetwork } from './network';
 export const DESKTOP_WALLET_LIBRARY = {
   DIRECTORY: 'wallet-library-v1',
   LOCK: 'wallet-library.lock',
+  RECLAIM: 'wallet-library.lock.reclaim',
   LOCK_OWNER: 'owner.pid',
   ACTIVE: 'active.enc',
   PENDING: 'active.pending',
@@ -28,6 +29,12 @@ export function desktopWalletLibraryPaths(root: string, address?: string) {
     lockOwner: join(
       root,
       DESKTOP_WALLET_LIBRARY.LOCK,
+      DESKTOP_WALLET_LIBRARY.LOCK_OWNER,
+    ),
+    reclaim: join(root, DESKTOP_WALLET_LIBRARY.RECLAIM),
+    reclaimOwner: join(
+      root,
+      DESKTOP_WALLET_LIBRARY.RECLAIM,
       DESKTOP_WALLET_LIBRARY.LOCK_OWNER,
     ),
     active: join(directory, DESKTOP_WALLET_LIBRARY.ACTIVE),
