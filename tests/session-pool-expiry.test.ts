@@ -6,14 +6,12 @@ import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import {
-  createBatchBuyer,
-  inspectBatchPool,
-} from '@gyblos/payments-upto/batch-session';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
+import { adoptedPool } from './support/adopted-pool';
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -265,46 +263,6 @@ void test('an abort of the expiry check during a stalled reconcile ends it witho
   );
 });
 
-async function adoptedPool(
-  t: { after(run: () => Promise<void>): void },
-  withdrawn: boolean[],
-) {
-  const f = await multisellerLoopback(null);
-  t.after(f.close);
-  const legacy = await createBatchBuyer({
-    ...f.a.buyerOptions,
-    paths: f.paths.legacy,
-  });
-  const seller = f.a.seller();
-  await seller.open(await legacy.open());
-  await legacy.openingRecovery?.claim();
-  const request = f.a.request(1);
-  await legacy.begin(request);
-  await seller.reserve(request, f.a.terms.buyerNodeId);
-  const bill = await seller.finish(request.requestId, '40');
-  await seller.accept(
-    bill,
-    await legacy.approve(bill, '40'),
-    f.a.terms.buyerNodeId,
-  );
-  await legacy.acknowledge(request.requestId);
-  await legacy.dispose();
-  const buyer = createBuyerSessionPool({
-    ...f.options,
-    policy: {
-      ...f.options.policy,
-      renewalBudgetAtomic: '30000',
-      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-    },
-    withdrawExpired: async (entry) => {
-      withdrawn.push(entry.legacy);
-      return undefined;
-    },
-  });
-  t.after(buyer.close);
-  return { f, buyer, signal: new AbortController().signal };
-}
-
 void test('an adopted single-slot channel the seller closed after expiry is recorded and its refund credited', async (t) => {
   const { f, buyer, signal } = await adoptedPool(t, []);
   await buyer.returnExpired(signal);
@@ -326,6 +284,34 @@ void test('an adopted single-slot channel its seller leaves open is withdrawn af
   f.a.time(f.a.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
   await buyer.returnExpired(signal);
   assert.deepEqual(withdrawn, [true]);
+});
+
+void test('an adopted single-slot channel the seller closed leaves the pool once its refund is recorded', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(t, []);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  await buyer.reconcile(signal);
+  const entries = await inspectBatchPool(f.paths, { includeLegacy: true });
+  assert.deepEqual(
+    entries.filter((row) => row.legacy),
+    [],
+  );
+});
+
+void test('the admission check before a paid request leaves an adopted single-slot channel the seller closed out of the pool', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(t, []);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  assert.equal(await buyer.unresolved(), false);
+  const entries = await inspectBatchPool(f.paths, { includeLegacy: true });
+  assert.deepEqual(
+    entries.filter((row) => row.legacy),
+    [],
+  );
 });
 
 async function heldExpiry(t: { after(run: () => Promise<void>): void }) {
