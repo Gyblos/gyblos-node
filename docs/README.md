@@ -67,8 +67,8 @@ is [apps/docs](../apps/docs/README.md).
 - [AGENTS](../AGENTS.md): the repository rules.
 - [Code standards](code-standards.md): detailed style behind the rules.
 - [Tests](../tests/README.md): test layout, native skips and acceptance runs.
-- [CI tiers](ci-tiers.md): what runs on a pull request, a push to `develop`,
-  the nightly and a release.
+- [CI tiers](ci-tiers.md): what runs on a pull request, a push to `develop`, the
+  nightly and a release.
 - [CLI end-to-end coverage](cli-e2e-coverage.md): every `gyblos` command ships
   with a CLI end-to-end test or a reviewed exception.
 - [Technology stack](stack.md): what the repository runs on and why.

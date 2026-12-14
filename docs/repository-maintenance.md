@@ -47,17 +47,17 @@ pushes, force pushes and branch deletion are blocked.
 
 ## Workflows
 
-| Workflow (file)                                   | Runs on                                                 | Required |
-| ------------------------------------------------- | ------------------------------------------------------- | -------- |
-| CI (`ci.yml`)                                     | PRs into `develop` and `main`, pushes to both, nightly  | yes      |
-| Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`             | yes      |
-| Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`             | yes      |
-| AI security review (`ai-security-review.yml`)     | None: its request trigger was removed                   | no       |
-| AI security baseline (`ai-security-baseline.yml`) | Manual                                                  | no       |
-| Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                 | no       |
-| Desktop platforms (`desktop-platforms.yml`)       | Manual                                                  | no       |
-| Release seller image (`release-seller-image.yml`) | Release tags                                            | no       |
-| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push   | no       |
+| Workflow (file)                                   | Runs on                                                | Required |
+| ------------------------------------------------- | ------------------------------------------------------ | -------- |
+| CI (`ci.yml`)                                     | PRs into `develop` and `main`, pushes to both, nightly | yes      |
+| Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`            | yes      |
+| Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`            | yes      |
+| AI security review (`ai-security-review.yml`)     | None: its request trigger was removed                  | no       |
+| AI security baseline (`ai-security-baseline.yml`) | Manual                                                 | no       |
+| Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                | no       |
+| Desktop platforms (`desktop-platforms.yml`)       | Manual                                                 | no       |
+| Release seller image (`release-seller-image.yml`) | Release tags                                           | no       |
+| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push  | no       |
 
 The required check contexts are `CI / check`, `Security / Secrets`,
 `Security / Dependencies` and `Static analysis / Semgrep CE`. `CI / check`
