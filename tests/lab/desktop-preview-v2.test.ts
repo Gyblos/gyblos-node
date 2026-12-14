@@ -313,7 +313,7 @@ void test('the compact model picker grows with results up to a scroll limit', as
   const css = await source('preview.css');
   assert.match(
     css,
-    /--seller-menu-width: calc\(21rem \+ var\(--publisher-rail\)\)/,
+    /--seller-menu-width: calc\(25rem \+ var\(--publisher-rail\)\)/,
   );
   assert.match(
     css,

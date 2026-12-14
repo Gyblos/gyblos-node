@@ -897,7 +897,7 @@ html
   .compact-dropdown.preview-model-menu.gy-picker:popover-open {
   scale: 1;
   --publisher-rail: 2.5rem;
-  --seller-menu-width: calc(21rem + var(--publisher-rail));
+  --seller-menu-width: calc(25rem + var(--publisher-rail));
   padding-left: var(--publisher-rail);
   scrollbar-gutter: auto;
 }
