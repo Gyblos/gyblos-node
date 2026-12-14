@@ -38,8 +38,7 @@ void test('the send gate clears a legacy channel the chain proves settled, even 
         now: f.a.now,
         backend: async () => ({
           inspect: () => inspectBatchSession(f.a.buyerOptions.paths),
-          create: (terms) =>
-            createBatchBuyer({ ...f.a.buyerOptions, terms }),
+          create: (terms) => createBatchBuyer({ ...f.a.buyerOptions, terms }),
           observe: async (channelId) => chainProof(channelId),
         }),
       }),
