@@ -338,6 +338,7 @@ export async function nativeVm(
       svm.setClock(current);
     },
     balance,
+    rentExemption: (bytes: bigint) => svm.minimumBalanceForRentExemption(bytes),
     requireAccount: async (owner: string) => {
       assert.ok(await tokenAccount(owner));
     },

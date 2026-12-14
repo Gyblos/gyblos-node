@@ -70,6 +70,7 @@ export const BATCH_OPENING_LIMITS = {
 } as const;
 export const BATCH_OPENING_FUNDS = {
   tokenAccountBytes: 165,
+  feePayerBytes: 0,
   lamportsPerSignature: 5_000n,
   microLamportsPerLamport: 1_000_000n,
 } as const;

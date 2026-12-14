@@ -6,14 +6,13 @@ import { PAYMENT_TRANSACTION_LIMITS } from '@gyblos/config/payment-fees';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { BATCH_OPENING_FUNDS } from './constants';
-import { rateLimitedSolanaRpc } from './rpc-rate-limit';
 
 export interface OpeningFundsReader {
   balance(owner: string, signal: AbortSignal): Promise<bigint>;
   rentExemption(bytes: number, signal: AbortSignal): Promise<bigint>;
 }
 
-type OpeningFundsRpc = Pick<
+export type OpeningFundsRpc = Pick<
   Rpc<SolanaRpcApi>,
   'getBalance' | 'getMinimumBalanceForRentExemption'
 >;
@@ -47,11 +46,12 @@ export async function openingFundsRequirement(
   reader: OpeningFundsReader,
   signal: AbortSignal = AbortSignal.timeout(TIMEOUTS.rpc),
 ): Promise<bigint> {
-  const [channel, token] = await Promise.all([
+  const [channel, token, reserve] = await Promise.all([
     reader.rentExemption(Number(CHANNEL_ACCOUNT_SIZE), signal),
     reader.rentExemption(BATCH_OPENING_FUNDS.tokenAccountBytes, signal),
+    reader.rentExemption(BATCH_OPENING_FUNDS.feePayerBytes, signal),
   ]);
-  return channel + token + feeBudget();
+  return channel + token + reserve + feeBudget();
 }
 
 export async function requireOpeningFunds(
@@ -67,12 +67,8 @@ export async function requireOpeningFunds(
 }
 
 export function selfFundedOpeningFunds(query: {
-  rpcUrl: string;
+  rpc: OpeningFundsRpc;
   feePayer: string;
 }): () => Promise<void> {
-  return () =>
-    requireOpeningFunds(
-      rpcOpeningFunds(rateLimitedSolanaRpc(query.rpcUrl)),
-      query.feePayer,
-    );
+  return () => requireOpeningFunds(rpcOpeningFunds(query.rpc), query.feePayer);
 }
