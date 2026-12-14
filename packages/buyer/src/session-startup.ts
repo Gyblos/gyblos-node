@@ -17,6 +17,7 @@ import {
 } from './session-requirements';
 import * as retiring from './session-retirement';
 import { routeScope, sessionRouter } from './session-routing';
+import { choiceCeilings } from './session-seller-choice';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
@@ -66,7 +67,14 @@ function sessionExecutor(
       select,
     });
     const routed = await router
-      .execute(ports, signal, routeScope(request))
+      .execute(
+        ports,
+        signal,
+        routeScope(
+          request,
+          choiceCeilings(options.desktopChosenPrices, model?.sellerChoice),
+        ),
+      )
       .catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
   };
