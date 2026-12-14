@@ -150,6 +150,31 @@ void test('a closed adopted channel whose refund is recorded still counts in the
   });
 });
 
+function otherEligibility(f: Fixture) {
+  return paidChannelEligibility(
+    { GYBLOS_HOME: join(f.a.root, 'multi') },
+    {
+      payer: f.b.terms.buyer,
+      network: f.b.terms.network,
+      mint: f.b.terms.mint,
+      nodeId: f.b.terms.sellerNodeId,
+      owner: f.b.terms.owner,
+      renewalPolicy: {
+        depositAtomic: f.b.terms.depositAtomic,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      },
+    },
+    f.a.now,
+    async () => SESSION_STATES.CLOSED,
+    new AbortController().signal,
+  );
+}
+
+void test('after its only legacy row is withdrawn, another seller is not blocked by the closed legacy journal', async (t) => {
+  const { f } = await retiredPool(t);
+  assert.equal((await otherEligibility(f)).blocker, null);
+});
+
 void test('closing a seller whose closed adopted channel left the pool reports the recorded settlement', async (t) => {
   const { f, buyer, signal } = await retiredPool(t);
   const closed = await buyer.closeChannel(f.a.terms.sellerNodeId, signal);
