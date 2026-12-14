@@ -6,6 +6,7 @@ import {
   sellerRegistrationOperations,
 } from '@gyblos/node/seller-registration';
 
+import { solAmount } from './cli-format';
 import type { Prompt } from './cli-init';
 import { REGISTER } from './constants';
 import {
@@ -80,5 +81,5 @@ export async function registerOnChain(
 
 // Amounts come from bounded registration arithmetic, never user-formatted decimal text.
 export function registrationSol(lamports: bigint): string {
-  return `${lamports / REGISTER.lamportsPerSol}.${String(lamports % REGISTER.lamportsPerSol).padStart(REGISTER.solDecimals, '0')}`;
+  return solAmount(lamports);
 }

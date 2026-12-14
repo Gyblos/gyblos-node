@@ -1,6 +1,3 @@
-// Owns the seller node's rent recovery: the local total of rent it has recovered, the sweep schedule
-// that runs with the payment server, and content-free diagnostics for a failed sweep. The reclaimer is
-// a double here; the chain behaviour of a sweep is covered by tests/seller-rent-reclaim.test.ts.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -26,6 +23,7 @@ import {
 } from '@gyblos/payments-upto/batch-rent-reclaim';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { doctor, line, scenario } from './support/doctor-fixture';
 import { offline } from './support/upto-seller-rpc';
 
 const CANARY = 'canary-rent-secret-7f3a';
@@ -61,8 +59,14 @@ void test('rent recovery totals start at zero and add up across sweeps', () =>
       lamports: 0n,
       channels: 0,
     });
-    await addSellerRentRecovery(process.env, { lamports: 2_672_640n, channels: 1 });
-    await addSellerRentRecovery(process.env, { lamports: 5_345_280n, channels: 2 });
+    await addSellerRentRecovery(process.env, {
+      lamports: 2_672_640n,
+      channels: 1,
+    });
+    await addSellerRentRecovery(process.env, {
+      lamports: 5_345_280n,
+      channels: 2,
+    });
     assert.deepEqual(await readSellerRentTotals(process.env), {
       lamports: 8_017_920n,
       channels: 3,
@@ -133,7 +137,9 @@ void test('a sweep that throws is reported and the schedule keeps running', asyn
   await schedule.close();
   assert.ok(failures.length >= 2);
   assert.ok(
-    failures.every((error) => error instanceof Error && error.message === CANARY),
+    failures.every(
+      (error) => error instanceof Error && error.message === CANARY,
+    ),
   );
 });
 
@@ -187,4 +193,26 @@ void test('a seller whose payments start runs the rent sweep until they close', 
     const atClose = sweeps;
     await delay(20);
     assert.equal(sweeps, atClose);
+  }));
+
+void test('the seller doctor reports the rent recovered so far', () =>
+  scenario({}, async (run) => {
+    await addSellerRentRecovery(
+      { GYBLOS_HOME: run.home },
+      { lamports: 5_345_280n, channels: 2 },
+    );
+    const { output } = await doctor(run);
+    assert.equal(
+      line(output, 'recovered').trim(),
+      'rent recovered  0.005345280 SOL from 2 channel(s)',
+    );
+  }));
+
+void test('the seller doctor reports zero rent recovered before any sweep', () =>
+  scenario({}, async (run) => {
+    const { output } = await doctor(run);
+    assert.equal(
+      line(output, 'recovered').trim(),
+      'rent recovered  0.000000000 SOL from 0 channel(s)',
+    );
   }));

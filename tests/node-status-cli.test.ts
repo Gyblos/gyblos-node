@@ -9,6 +9,7 @@ import test from 'node:test';
 
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { openReceiptStore } from '@gyblos/node/receipts';
+import { addSellerRentRecovery } from '@gyblos/node/seller-rent-state';
 import {
   ENGINE_DONE_REASONS,
   FREE_EXECUTION_CODES,
@@ -204,4 +205,19 @@ void test('seller status: a seller that never ran or stored a receipt reports so
     assert.match(result.stdout, /last request\s+none/);
     assert.deepEqual(await snapshot(home.root), before);
     assert.deepEqual(await readdir(home.seller), ['role.json']);
+  }));
+
+void test('seller status shows the rent the seller node has recovered', () =>
+  withHome(async (home) => {
+    await daemonReady(home, [{ listed: true }]);
+    await installUnit(home);
+    await addSellerRentRecovery(
+      { GYBLOS_HOME: home.home },
+      { lamports: 5_345_280n, channels: 2 },
+    );
+    const result = await status(home, system(home));
+    assert.match(
+      result.stdout,
+      /^\s+rent\s+recovered 0\.005345280 SOL from 2 channel\(s\)$/m,
+    );
   }));

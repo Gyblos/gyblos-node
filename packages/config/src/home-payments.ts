@@ -83,6 +83,7 @@ export const BATCH_SELLER_FILES = {
   state: 'batch-sellers-v1.json',
   lock: 'batch-sellers.lock',
   children: 'batch-buyers',
+  rentTotals: 'batch-sellers-rent-v1.json',
 } as const;
 export function batchSellerPathsIn(environment: HomeEnvironment) {
   const legacy = batchSessionPathsIn(environment, 'seller');
@@ -91,6 +92,7 @@ export function batchSellerPathsIn(environment: HomeEnvironment) {
     children: join(legacy.directory, BATCH_SELLER_FILES.children),
     state: join(legacy.directory, BATCH_SELLER_FILES.state),
     lock: join(legacy.directory, BATCH_SELLER_FILES.lock),
+    rentTotals: join(legacy.directory, BATCH_SELLER_FILES.rentTotals),
     legacy,
   };
 }

@@ -6,9 +6,13 @@
 // location or a value from the environment.
 import { runMode } from '@gyblos/config';
 import { RECEIPT_STORAGE, SELLER_DAEMON_STATES } from '@gyblos/node/constants';
+import {
+  readSellerRentTotals,
+  type SellerRentTotals,
+} from '@gyblos/node/seller-rent-state';
 
 import { failureEntry } from './cli-failure';
-import { urlOrigin } from './cli-format';
+import { solAmount, urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';
 import { jsonFailure, jsonSuccess } from './cli-json';
 import {
@@ -117,6 +121,7 @@ interface StatusHeaderInput {
   offers: readonly { modelId: string; engine: string; listed: boolean }[];
   listing: DiscoveryDocument;
   legacy: boolean;
+  rentRecovery: SellerRentTotals;
   output: StatusOutput;
 }
 
@@ -132,6 +137,12 @@ function statusHeader(input: StatusHeaderInput) {
       `  This service was installed by an older release, or its definition cannot be read: reinstall it with \`${sellerCommand(runMode(input.output.env), 'seller service uninstall')}\`, then \`${sellerCommand(runMode(input.output.env), 'seller service install')}\`.\n`,
     );
   lines.push(line('daemon', daemonLine(input.daemon)));
+  lines.push(
+    line(
+      'rent',
+      `recovered ${solAmount(input.rentRecovery.lamports)} SOL from ${input.rentRecovery.channels} channel(s)`,
+    ),
+  );
   for (const offer of input.offers)
     lines.push(
       line(
@@ -330,6 +341,7 @@ export async function statusCommand(
       offers: status?.offers ?? [],
       listing,
       legacy,
+      rentRecovery: await readSellerRentTotals(homeEnvironment),
       output,
     }),
     ...receiptsAndActivity(receipts, activity),

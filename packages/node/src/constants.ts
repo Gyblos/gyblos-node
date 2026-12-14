@@ -546,3 +546,23 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',
 );
+
+export const SELLER_RENT_SCHEDULE = {
+  firstSweepMs: 60_000,
+  sweepMs: 3_600_000,
+} as const;
+export const SELLER_RENT_STATE = {
+  version: 1,
+  maxBytes: 4_096,
+} as const;
+export const SELLER_RENT_DIAGNOSTICS = {
+  component: 'seller-rent',
+  operation: 'reclaim',
+  codes: {
+    scanFailed: 'SELLER_RENT_SCAN_FAILED',
+    reclaimFailed: 'SELLER_RENT_RECLAIM_FAILED',
+    abandoned: 'SELLER_RENT_CHANNEL_ABANDONED',
+    recordFailed: 'SELLER_RENT_RECORD_FAILED',
+    sweepFailed: 'SELLER_RENT_SWEEP_FAILED',
+  },
+} as const;

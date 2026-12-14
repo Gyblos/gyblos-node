@@ -10,8 +10,12 @@ import {
   FEE_PAYER_FUNDING,
 } from '@gyblos/node/constants';
 import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
+import {
+  readSellerRentTotals,
+  type SellerRentTotals,
+} from '@gyblos/node/seller-rent-state';
 
-import { issueLine, urlOrigin } from './cli-format';
+import { issueLine, solAmount, urlOrigin } from './cli-format';
 import { codeHint } from './cli-hints';
 import { jsonSuccess } from './cli-json';
 import { commandsFor, solFunding } from './cli-next';
@@ -50,6 +54,7 @@ function doctorDocument(
   report: Awaited<ReturnType<typeof sellerDoctor>>,
   options: { env: Readonly<Record<string, string | undefined>> },
   network: SolanaNetwork | undefined,
+  rentRecovery: SellerRentTotals | undefined,
 ) {
   return {
     ready: report.checks.every((check) => check.status !== DOCTOR_STATUS.FAIL),
@@ -65,6 +70,12 @@ function doctorDocument(
     })),
     configIssues: report.configIssues,
     seller: report.seller ?? null,
+    rentRecovery: rentRecovery
+      ? {
+          lamports: rentRecovery.lamports.toString(),
+          channels: rentRecovery.channels,
+        }
+      : null,
     offers: report.offers ?? null,
     publication: report.publication ? urlOrigin(report.publication) : null,
     limits: report.limits ?? null,
@@ -89,6 +100,9 @@ export async function doctor(
   });
   const write = options.json ? () => undefined : output.stdout;
   const network = (await discoverySettings(options))?.network;
+  const rentRecovery = report.seller
+    ? await readSellerRentTotals(options.env)
+    : undefined;
   write('Seller doctor (read-only)\n');
   for (const check of report.checks) {
     const shown = check.code === DOCTOR_CODES.READY ? '' : check.code;
@@ -119,6 +133,10 @@ export async function doctor(
       write(
         `  fee payer  ${report.seller.feePayer}  (pays channel transactions once an offer has a price; send it about ${FEE_PAYER_FUNDING.suggestedSol} ${solFunding(network).sol} first)\n`,
       );
+    if (rentRecovery)
+      write(
+        `  rent recovered  ${solAmount(rentRecovery.lamports)} SOL from ${rentRecovery.channels} channel(s)\n`,
+      );
   }
   if (report.offers) {
     write('Listing:\n');
@@ -139,6 +157,6 @@ export async function doctor(
       : 'Result: READY\n',
   );
   if (options.json)
-    jsonSuccess(output, doctorDocument(report, options, network));
+    jsonSuccess(output, doctorDocument(report, options, network, rentRecovery));
   return failures === 0;
 }
