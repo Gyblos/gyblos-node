@@ -32,6 +32,21 @@ const LISTED = {
   outputAtomicPerMtok: listed(CLI_E2E_PRICES.HIGH.output),
 };
 
+function confirmedChoice(paid: {
+  role: { owner: string; nodeId: string };
+}): BuyerSellerChoice {
+  return {
+    owner: paid.role.owner,
+    nodeId: paid.role.nodeId,
+    modelId: CLI_E2E_MODEL,
+    variant: null,
+    quantization: null,
+    contextTokens: CLI_E2E_CONTEXT_TOKENS,
+    expiresAt: Date.now() + 10 * 60_000,
+    ...LISTED,
+  };
+}
+
 void test(
   'a seller confirmed in the desktop, listed above the auto ceilings, is answered and paid',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
@@ -49,19 +64,11 @@ void test(
       const funded = await buyer.balance();
       await buyer.start();
       const sentBefore = host.chain.sent().length;
-      const choice: BuyerSellerChoice = {
-        owner: paid.role.owner,
-        nodeId: paid.role.nodeId,
-        modelId: CLI_E2E_MODEL,
-        variant: null,
-        quantization: null,
-        contextTokens: CLI_E2E_CONTEXT_TOKENS,
-        expiresAt: Date.now() + 10 * 60_000,
-        ...LISTED,
-      };
-
       const generationsBefore = paid.generations();
-      const reply = await buyer.ask('synthetic confirmed question', choice);
+      const reply = await buyer.ask(
+        'synthetic confirmed question',
+        confirmedChoice(paid),
+      );
       assert.equal(reply.status, 200, JSON.stringify(reply));
       assert.equal(reply.execution, 'paid');
       assert.equal(reply.content, ANSWER);
@@ -78,6 +85,80 @@ void test(
       assert.equal(pool[0]!.uncertain, false);
       assert.equal(host.chain.sent().length, sentBefore + 1);
       assert.equal(await buyer.balance(), funded - DEPOSIT);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'without the desktop chosen-prices flag, the same confirmed choice above the auto ceilings is refused before any send',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.HIGH);
+      const buyer = await host.buyer(
+        [paid],
+        (config: BuyerSelectionConfig) => {
+          config.request.priceCeilings = AUTO_CEILINGS;
+        },
+        { desktopChosenPrices: false },
+      );
+      const funded = await buyer.balance();
+      await buyer.start();
+      const sentBefore = host.chain.sent().length;
+      const generationsBefore = paid.generations();
+      const reply = await buyer.ask(
+        'synthetic confirmed question',
+        confirmedChoice(paid),
+      );
+      assert.equal(reply.status, 503, JSON.stringify(reply));
+      assert.equal(reply.error, 'PINNED_SELLER_REJECTED');
+      assert.equal(reply.neverSent, true);
+      assert.equal(paid.generations(), generationsBefore);
+      assert.equal(host.chain.sent().length, sentBefore);
+      assert.equal(await buyer.balance(), funded);
+      assert.deepEqual(await buyer.pool(), []);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a seller that reprices below its confirmed choice is refused by the exact-price check before any send',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+      const buyer = await host.buyer(
+        [paid],
+        (config: BuyerSelectionConfig) => {
+          config.request.priceCeilings = AUTO_CEILINGS;
+        },
+        { desktopChosenPrices: true },
+      );
+      const funded = await buyer.balance();
+      await buyer.start();
+      const sentBefore = host.chain.sent().length;
+      const generationsBefore = paid.generations();
+      const reply = await buyer.ask(
+        'synthetic confirmed question',
+        confirmedChoice(paid),
+      );
+      assert.equal(reply.status, 400, JSON.stringify(reply));
+      assert.equal(reply.error, 'PAYMENT_SESSION_BINDING');
+      assert.equal(reply.neverSent, true);
+      assert.equal(paid.generations(), generationsBefore);
+      assert.equal(host.chain.sent().length, sentBefore);
+      assert.equal(await buyer.balance(), funded);
+      assert.deepEqual(await buyer.pool(), []);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
     } finally {

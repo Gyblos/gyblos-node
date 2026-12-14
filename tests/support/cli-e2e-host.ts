@@ -235,6 +235,8 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
+      [CLI_E2E_ENV.desktopChosenPrices]:
+        options.desktopChosenPrices === true ? '1' : '0',
       ...extra,
     });
     const first = sellers[0]!;
@@ -306,7 +308,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
           cwd: home.root,
           env,
           root,
-          desktop: options.desktopChosenPrices === true,
+          desktop: options.desktopChosenPrices !== undefined,
         }),
       );
       running = started;

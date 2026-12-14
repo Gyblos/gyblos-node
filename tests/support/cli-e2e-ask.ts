@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { ROUTES } from '@gyblos/config';
 import { BUYER_API, type BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 
 import { CLI_E2E } from './cli-e2e-constants';
@@ -27,7 +28,7 @@ export async function cliE2eAsk(
   choice?: BuyerSellerChoice,
 ) {
   const response = await fetch(
-    url + (choice ? BUYER_API.CHANNEL_CHAT_PATH : '/v1/chat/completions'),
+    url + (choice ? BUYER_API.CHANNEL_CHAT_PATH : ROUTES.inference),
     {
       method: 'POST',
       signal: AbortSignal.timeout(CLI_E2E.stepMs),
