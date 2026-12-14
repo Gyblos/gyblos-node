@@ -4,189 +4,26 @@ import test from 'node:test';
 import {
   address,
   generateKeyPairSigner,
-  getAddressEncoder,
-  getCompiledTransactionMessageDecoder,
-  getProgramDerivedAddress,
-  getSignatureFromTransaction,
-  getTransactionDecoder,
-  getU64Encoder,
-  getUtf8Encoder,
-  type Address,
   type KeyPairSigner,
-  type Signature,
 } from '@solana/kit';
-import { SOLANA_DEVNET_CAIP2, type FacilitatorSvmSigner } from '@x402/svm';
-import { UPTO_CHANNEL_ACCOUNT, UPTO_PROGRAM } from 'x402-upto-metered';
+import { SOLANA_DEVNET_CAIP2 } from '@x402/svm';
 
 import {
   createSellerRentReclaimer,
   type SellerRentFailure,
   type SellerRentRecovery,
-  type SellerRentRpc,
 } from '@gyblos/payments-upto/batch-rent-reclaim';
 
-const PROGRAM = UPTO_PROGRAM.id;
-const { DISTRIBUTED, OPEN, SEALED, CLOSING } = UPTO_CHANNEL_ACCOUNT.statuses;
-const RENT = 2_672_640n;
-const FEE = 5_000n;
-const FEE_PAYER_BALANCE = 1_000_000_000n;
-const BLOCKHASH = '11111111111111111111111111111111';
-const CURRENT_SLOT = 1_601n;
-
-const addressBytes = (value: Address) => getAddressEncoder().encode(value);
-const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
-const newAddress = async () => (await generateKeyPairSigner()).address;
-
-interface ChannelFixture {
-  status: number;
-  openSlot: bigint;
-  rentPayer?: Address;
-}
-
-interface Row {
-  pubkey: Address;
-  account: { owner: Address; data: [string, string] };
-}
-
-async function channelRow(feePayer: Address, fixture: ChannelFixture): Promise<Row> {
-  const payer = await newAddress();
-  const authorizedSigner = await newAddress();
-  const mint = await newAddress();
-  const salt = 7n;
-  const [channelId] = await getProgramDerivedAddress({
-    programAddress: address(PROGRAM),
-    seeds: [
-      getUtf8Encoder().encode('channel'),
-      addressBytes(payer),
-      addressBytes(feePayer),
-      addressBytes(mint),
-      addressBytes(authorizedSigner),
-      getU64Encoder().encode(salt),
-      getU64Encoder().encode(fixture.openSlot),
-    ],
-  });
-  const bytes = new Uint8Array(256);
-  bytes[0] = 1;
-  bytes[1] = 1;
-  bytes[2] = 255;
-  bytes[3] = fixture.status;
-  const view = new DataView(bytes.buffer);
-  view.setBigUint64(4, salt, true);
-  view.setBigUint64(12, 1_000_000n, true);
-  bytes.set(addressBytes(payer), 88);
-  bytes.set(addressBytes(feePayer), 120);
-  bytes.set(addressBytes(authorizedSigner), 152);
-  bytes.set(addressBytes(mint), 184);
-  bytes.set(addressBytes(fixture.rentPayer ?? feePayer), 216);
-  view.setBigUint64(248, fixture.openSlot, true);
-  return {
-    pubkey: channelId,
-    account: { owner: address(PROGRAM), data: [base64(bytes), 'base64'] },
-  };
-}
-
-const decode = (wire: string) =>
-  getTransactionDecoder().decode(Buffer.from(wire, 'base64'));
-
-function reclaimsIn(wire: string) {
-  const message = getCompiledTransactionMessageDecoder().decode(
-    decode(wire).messageBytes,
-  );
-  const channels = message.instructions
-    .filter(
-      (instruction) =>
-        message.staticAccounts[instruction.programAddressIndex] === PROGRAM &&
-        instruction.data?.[0] === UPTO_PROGRAM.discriminators.RECLAIM,
-    )
-    .map((instruction) =>
-      String(message.staticAccounts[instruction.accountIndices![0]!]),
-    );
-  return { channels, instructions: message.instructions.length };
-}
-
-interface Chain {
-  slot: bigint;
-  rows: Map<string, Row>;
-  refused: Set<string>;
-  unconfirmed: boolean;
-  blockhashFails: boolean;
-  receiptFails: boolean;
-  scanFails: boolean;
-  sent: { signature: Signature; channels: string[]; instructions: number }[];
-  scans: unknown[][];
-}
-
-function chainDouble(feePayer: Address, rows: Row[] = []) {
-  const chain: Chain = {
-    slot: CURRENT_SLOT,
-    rows: new Map(rows.map((row) => [String(row.pubkey), row])),
-    refused: new Set(),
-    unconfirmed: false,
-    blockhashFails: false,
-    receiptFails: false,
-    scanFails: false,
-    sent: [],
-    scans: [],
-  };
-  const rpc: SellerRentRpc = {
-    getSlot: () => ({ send: async () => chain.slot }),
-    getLatestBlockhash: () => ({
-      send: async () => {
-        if (chain.blockhashFails) throw new Error('blockhash unavailable');
-        return {
-          value: { blockhash: BLOCKHASH, lastValidBlockHeight: 1_000n },
-        };
-      },
-    }),
-    sendTransaction: (wire) => ({
-      send: async () => {
-        const signature = getSignatureFromTransaction(decode(wire));
-        chain.sent.push({ signature, ...reclaimsIn(wire) });
-        return signature;
-      },
-    }),
-    getSignatureStatuses: (signatures) => ({
-      send: async () => ({
-        value: signatures.map((signature) => {
-          if (chain.unconfirmed) return null;
-          const entry = chain.sent.find((sent) => sent.signature === signature);
-          const refused = entry?.channels.some((channel) =>
-            chain.refused.has(channel),
-          );
-          if (!refused)
-            for (const channel of entry?.channels ?? []) chain.rows.delete(channel);
-          return {
-            err: refused ? { InstructionError: [0, 'Custom'] } : null,
-            confirmationStatus: 'confirmed' as const,
-            slot: chain.slot,
-          };
-        }),
-      }),
-    }),
-    getTransaction: (signature) => ({
-      send: async () => {
-        if (chain.receiptFails) throw new Error('receipt unavailable');
-        const entry = chain.sent.find((sent) => sent.signature === signature);
-        const reclaimed = BigInt(entry?.channels.length ?? 0);
-        return {
-          meta: {
-            fee: FEE,
-            preBalances: [FEE_PAYER_BALANCE, 0n],
-            postBalances: [FEE_PAYER_BALANCE + reclaimed * RENT - FEE, 0n],
-          },
-        };
-      },
-    }),
-  };
-  const facilitator: Pick<FacilitatorSvmSigner, 'getProgramAccounts'> = {
-    getProgramAccounts: async (_network, _program, config) => {
-      chain.scans.push([...config.filters!]);
-      if (chain.scanFails) throw new Error('scan unavailable');
-      return [...chain.rows.values()];
-    },
-  };
-  return { chain, rpc, facilitator };
-}
+import {
+  chainDouble,
+  channelRow,
+  CLOSING,
+  DISTRIBUTED,
+  newAddress,
+  OPEN,
+  RENT,
+  SEALED,
+} from './support/seller-rent-double';
 
 const noSleep = async () => {};
 
@@ -290,7 +127,11 @@ void test('an unconfirmed reclaim is neither counted nor reported, and the chann
   const double = chainDouble(feePayer.address, rows);
   double.chain.unconfirmed = true;
   const { sweeper, recoveries, failures } = reclaimer(feePayer, double);
-  assert.deepEqual(await sweeper.sweep(), { reclaimed: 0, lamports: 0n, abandoned: 0 });
+  assert.deepEqual(await sweeper.sweep(), {
+    reclaimed: 0,
+    lamports: 0n,
+    abandoned: 0,
+  });
   assert.equal(double.chain.sent.length, 1);
   assert.deepEqual(recoveries, []);
   assert.deepEqual(failures, []);
@@ -300,9 +141,18 @@ void test('an unconfirmed reclaim is neither counted nor reported, and the chann
 
 void test('a refused batch is split until the refused channel stands alone, and it is abandoned after three sweeps', async () => {
   const feePayer = await generateKeyPairSigner();
-  const good1 = await channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n });
-  const poison = await channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n });
-  const good2 = await channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n });
+  const good1 = await channelRow(feePayer.address, {
+    status: DISTRIBUTED,
+    openSlot: 0n,
+  });
+  const poison = await channelRow(feePayer.address, {
+    status: DISTRIBUTED,
+    openSlot: 0n,
+  });
+  const good2 = await channelRow(feePayer.address, {
+    status: DISTRIBUTED,
+    openSlot: 0n,
+  });
   const double = chainDouble(feePayer.address, [good1, poison, good2]);
   double.chain.refused.add(String(poison.pubkey));
   const { sweeper, failures } = reclaimer(feePayer, double);
@@ -321,7 +171,11 @@ void test('a refused batch is split until the refused channel stands alone, and 
     ['reclaim', 'reclaim', 'reclaim', 'abandon'],
   );
   const before = double.chain.sent.length;
-  assert.deepEqual(await sweeper.sweep(), { reclaimed: 0, lamports: 0n, abandoned: 0 });
+  assert.deepEqual(await sweeper.sweep(), {
+    reclaimed: 0,
+    lamports: 0n,
+    abandoned: 0,
+  });
   assert.equal(double.chain.sent.length, before);
 });
 
@@ -332,7 +186,11 @@ void test('a scan the RPC refuses is reported as a scan failure and sends nothin
   ]);
   double.chain.scanFails = true;
   const { sweeper, failures } = reclaimer(feePayer, double);
-  assert.deepEqual(await sweeper.sweep(), { reclaimed: 0, lamports: 0n, abandoned: 0 });
+  assert.deepEqual(await sweeper.sweep(), {
+    reclaimed: 0,
+    lamports: 0n,
+    abandoned: 0,
+  });
   assert.equal(double.chain.sent.length, 0);
   assert.deepEqual(
     failures.map((failure) => failure.phase),
@@ -382,7 +240,11 @@ void test('an unreadable receipt keeps the channel count and reports a record fa
   ]);
   double.chain.receiptFails = true;
   const { sweeper, recoveries, failures } = reclaimer(feePayer, double);
-  assert.deepEqual(await sweeper.sweep(), { reclaimed: 2, lamports: 0n, abandoned: 0 });
+  assert.deepEqual(await sweeper.sweep(), {
+    reclaimed: 2,
+    lamports: 0n,
+    abandoned: 0,
+  });
   assert.deepEqual(recoveries, [{ lamports: 0n, channels: 2 }]);
   assert.deepEqual(
     failures.map((failure) => failure.phase),

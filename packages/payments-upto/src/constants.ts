@@ -138,3 +138,18 @@ export const BATCH_POOL_DIAGNOSTICS = {
 export const OPENING_RELEASE_FAILED = Symbol.for(
   'gyblos.batch.openingReleaseFailed',
 );
+
+export const BATCH_RENT_RECLAIM = {
+  maxTxsPerSweep: 24,
+  maxFailuresPerChannel: 3,
+} as const;
+
+export const SELLER_RENT_PHASES = {
+  SCAN: 'scan',
+  RECLAIM: 'reclaim',
+  RECORD: 'record',
+  ABANDON: 'abandon',
+  SWEEP: 'sweep',
+} as const;
+export type SellerRentPhase =
+  (typeof SELLER_RENT_PHASES)[keyof typeof SELLER_RENT_PHASES];

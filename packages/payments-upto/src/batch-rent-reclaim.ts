@@ -1,0 +1,255 @@
+import type { KeyPairSigner, Signature } from '@solana/kit';
+import {
+  discoverChannelsByRentPayer,
+  toFacilitatorSvmSigner,
+  type FacilitatorSvmSigner,
+} from '@x402/svm';
+import { MAX_SAFE_RECLAIMS_PER_TX } from '@x402/svm/batch-settlement/facilitator';
+import {
+  reclaimInstruction,
+  UPTO_CHANNEL_ACCOUNT,
+  UPTO_COMMITMENT,
+  UPTO_ERROR_CODES,
+  UptoError,
+  uptoError,
+  uptoRead,
+  uptoSend,
+  type UptoCall,
+  type UptoSendRpc,
+} from 'x402-upto-metered';
+
+import { reclaimableChannels, reclaimBatches } from '@gyblos/core/rent-reclaim';
+
+import {
+  BATCH_RENT_RECLAIM,
+  SELLER_RENT_PHASES,
+  type SellerRentPhase,
+} from './constants';
+import { limitedFeePayer } from './fee-payer';
+import {
+  rateLimitedFacilitatorRpc,
+  rateLimitedSolanaRpc,
+} from './rpc-rate-limit';
+
+export { BATCH_RENT_RECLAIM, SELLER_RENT_PHASES, type SellerRentPhase };
+
+export interface SellerRentReceipt {
+  meta: {
+    fee: bigint;
+    preBalances: readonly bigint[];
+    postBalances: readonly bigint[];
+  } | null;
+}
+
+export interface SellerRentRpc extends UptoSendRpc {
+  getSlot(config: { commitment: typeof UPTO_COMMITMENT }): UptoCall<bigint>;
+  getTransaction(
+    signature: Signature,
+    config: {
+      encoding: 'json';
+      commitment: typeof UPTO_COMMITMENT;
+      maxSupportedTransactionVersion: 0;
+    },
+  ): UptoCall<SellerRentReceipt | null>;
+}
+
+export interface SellerRentRecovery {
+  lamports: bigint;
+  channels: number;
+}
+
+export interface SellerRentFailure {
+  phase: SellerRentPhase;
+  error?: unknown;
+}
+
+export interface SellerRentSweep {
+  reclaimed: number;
+  lamports: bigint;
+  abandoned: number;
+}
+
+export interface SellerRentOptions {
+  rpc: SellerRentRpc;
+  facilitator: Pick<FacilitatorSvmSigner, 'getProgramAccounts'>;
+  feePayer: KeyPairSigner;
+  network: string;
+  record(recovery: SellerRentRecovery): Promise<void>;
+  report(failure: SellerRentFailure): void;
+  sleep?(ms: number, signal?: AbortSignal): Promise<void>;
+  maxTxsPerSweep?: number;
+}
+
+export interface SellerRentReclaimer {
+  sweep(signal?: AbortSignal): Promise<SellerRentSweep>;
+}
+
+const waitFor = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error('aborted'));
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(new Error('aborted'));
+      },
+      { once: true },
+    );
+  });
+
+async function dueChannels(options: SellerRentOptions) {
+  const found = await discoverChannelsByRentPayer(
+    options.facilitator,
+    options.network,
+    options.feePayer.address,
+  );
+  const currentSlot = await uptoRead(
+    options.rpc.getSlot({ commitment: UPTO_COMMITMENT }),
+  );
+  return reclaimableChannels(
+    found.map(({ channelId, channel }) => ({
+      channelId,
+      status: channel.status,
+      openSlot: channel.openSlot,
+      rentPayer: channel.rentPayer,
+    })),
+    {
+      distributedStatus: UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED,
+      rentPayer: options.feePayer.address,
+      currentSlot,
+      openSlotWindow: BigInt(UPTO_CHANNEL_ACCOUNT.openSlotWindow),
+    },
+  );
+}
+
+async function reclaimedLamports(rpc: SellerRentRpc, transaction: string) {
+  const receipt = await uptoRead(
+    rpc.getTransaction(transaction as Signature, {
+      encoding: 'json',
+      commitment: UPTO_COMMITMENT,
+      maxSupportedTransactionVersion: 0,
+    }),
+  );
+  if (!receipt?.meta) throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
+  return (
+    BigInt(receipt.meta.postBalances[0]!) -
+    BigInt(receipt.meta.preBalances[0]!) +
+    BigInt(receipt.meta.fee)
+  );
+}
+
+export function createSellerRentReclaimer(
+  options: SellerRentOptions,
+): SellerRentReclaimer {
+  const payer = limitedFeePayer(options.feePayer);
+  const budget = options.maxTxsPerSweep ?? BATCH_RENT_RECLAIM.maxTxsPerSweep;
+  const wait = options.sleep ?? waitFor;
+  const refusals = new Map<string, number>();
+  const abandoned = new Set<string>();
+  return {
+    async sweep(signal) {
+      const result: SellerRentSweep = {
+        reclaimed: 0,
+        lamports: 0n,
+        abandoned: 0,
+      };
+      if (signal?.aborted) return result;
+      let due: string[];
+      try {
+        due = await dueChannels(options);
+      } catch (error) {
+        options.report({ phase: SELLER_RENT_PHASES.SCAN, error });
+        return result;
+      }
+      let queue = reclaimBatches(
+        due.filter((channelId) => !abandoned.has(channelId)),
+        MAX_SAFE_RECLAIMS_PER_TX,
+      );
+      let sent = 0;
+      while (queue.length > 0 && sent < budget && !signal?.aborted) {
+        const [batch = [], ...rest] = queue;
+        queue = rest;
+        sent += 1;
+        let outcome: { transaction: string; confirmed: boolean };
+        try {
+          outcome = await uptoSend(
+            options.rpc,
+            payer,
+            batch.map((channelId) =>
+              reclaimInstruction(channelId, options.feePayer.address),
+            ),
+            (ms) => wait(ms, signal),
+          );
+        } catch (error) {
+          if (uptoError(error).code !== UPTO_ERROR_CODES.CHAIN_REJECTED) {
+            options.report({ phase: SELLER_RENT_PHASES.RECLAIM, error });
+            break;
+          }
+          if (batch.length > 1) {
+            const middle = Math.floor(batch.length / 2);
+            queue = [batch.slice(0, middle), batch.slice(middle), ...queue];
+            continue;
+          }
+          const channelId = batch[0]!;
+          const count = (refusals.get(channelId) ?? 0) + 1;
+          refusals.set(channelId, count);
+          options.report({ phase: SELLER_RENT_PHASES.RECLAIM, error });
+          if (count >= BATCH_RENT_RECLAIM.maxFailuresPerChannel) {
+            abandoned.add(channelId);
+            result.abandoned += 1;
+            options.report({ phase: SELLER_RENT_PHASES.ABANDON });
+          }
+          continue;
+        }
+        if (!outcome.confirmed) continue;
+        result.reclaimed += batch.length;
+        result.lamports += await recordReclaimed(
+          options,
+          batch.length,
+          outcome.transaction,
+        );
+      }
+      return result;
+    },
+  };
+}
+
+async function recordReclaimed(
+  options: SellerRentOptions,
+  channels: number,
+  transaction: string,
+): Promise<bigint> {
+  let lamports = 0n;
+  try {
+    lamports = await reclaimedLamports(options.rpc, transaction);
+  } catch (error) {
+    options.report({ phase: SELLER_RENT_PHASES.RECORD, error });
+  }
+  try {
+    await options.record({ lamports, channels });
+  } catch (error) {
+    options.report({ phase: SELLER_RENT_PHASES.RECORD, error });
+  }
+  return lamports;
+}
+
+export function openSellerRentReclaimer(options: {
+  rpcUrl: string;
+  feePayer: KeyPairSigner;
+  network: string;
+  record(recovery: SellerRentRecovery): Promise<void>;
+  report(failure: SellerRentFailure): void;
+}): SellerRentReclaimer {
+  return createSellerRentReclaimer({
+    rpc: rateLimitedSolanaRpc(options.rpcUrl),
+    facilitator: toFacilitatorSvmSigner(
+      limitedFeePayer(options.feePayer),
+      rateLimitedFacilitatorRpc(options.rpcUrl),
+    ),
+    feePayer: options.feePayer,
+    network: options.network,
+    record: options.record,
+    report: options.report,
+  });
+}

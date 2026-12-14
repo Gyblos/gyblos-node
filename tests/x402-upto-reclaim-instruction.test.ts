@@ -13,16 +13,15 @@ import {
 } from 'x402-upto-metered';
 
 interface SdkReclaim {
-  buildReclaimInstruction(args: {
-    channelId: string;
-    rentPayer: string;
-  }): { programAddress: string; accounts: readonly AccountMeta[]; data?: Iterable<number> };
+  buildReclaimInstruction(args: { channelId: string; rentPayer: string }): {
+    programAddress: string;
+    accounts: readonly AccountMeta[];
+    data?: Iterable<number>;
+  };
   OPEN_SLOT_WINDOW: bigint;
   PAYMENT_CHANNELS_PROGRAM_ADDRESS: string;
 }
 
-// The reclaim builder is not exported by @x402/svm; its chunk is found by the export list, as the
-// withdrawal test does.
 async function sdk(): Promise<SdkReclaim> {
   const entry = createRequire(
     new URL('../packages/x402-upto-metered/package.json', import.meta.url),
@@ -74,6 +73,9 @@ void test('the reclaim instruction matches the SDK builder byte for byte', async
 void test('the reclaim discriminator and open-slot window are the SDK values', async () => {
   const builders = await sdk();
   assert.equal(UPTO_PROGRAM.discriminators.RECLAIM, 9);
-  assert.equal(UPTO_CHANNEL_ACCOUNT.openSlotWindow, Number(builders.OPEN_SLOT_WINDOW));
+  assert.equal(
+    UPTO_CHANNEL_ACCOUNT.openSlotWindow,
+    Number(builders.OPEN_SLOT_WINDOW),
+  );
   assert.equal(UPTO_PROGRAM.id, builders.PAYMENT_CHANNELS_PROGRAM_ADDRESS);
 });

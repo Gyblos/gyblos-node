@@ -8,7 +8,8 @@
     "./fee-payer": "./src/fee-payer.ts",
     "./rpc-rate-limit": "./src/rpc-rate-limit.ts",
     ".": "./src/index.ts",
-    "./batch-session": "./src/batch-session.ts"
+    "./batch-session": "./src/batch-session.ts",
+    "./batch-rent-reclaim": "./src/batch-rent-reclaim.ts"
   },
   "dependencies": {
     "@gyblos/config": "workspace:*",

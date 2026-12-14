@@ -46,6 +46,7 @@ export {
 export {
   distributeInstruction,
   payerTokenAccountInstruction,
+  reclaimInstruction,
   tokenAccountInstruction,
   requestCloseInstruction,
   sealInstruction,
@@ -55,4 +56,10 @@ export {
   type UptoDistributeQuery,
   type UptoProgramInstruction,
 } from './withdraw-instructions';
+export {
+  uptoRead,
+  uptoSend,
+  type UptoCall,
+  type UptoSendRpc,
+} from './transactions';
 export type * from './types';
