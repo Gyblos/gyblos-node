@@ -52,7 +52,7 @@ pushes, force pushes and branch deletion are blocked.
 | CI (`ci.yml`)                                     | PRs into `develop` and `main`, pushes to both, nightly  | yes      |
 | Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`             | yes      |
 | Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`             | yes      |
-| AI review request, state and security review      | Release PRs into `main`, when enabled                   | no       |
+| AI security review (`ai-security-review.yml`)     | None: its request trigger was removed                   | no       |
 | AI security baseline (`ai-security-baseline.yml`) | Manual                                                  | no       |
 | Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                 | no       |
 | Desktop platforms (`desktop-platforms.yml`)       | Manual                                                  | no       |
@@ -121,8 +121,7 @@ workflows without authorization.
   GitHub-hosted runners, with no secrets, write tokens or persistent
   credentials.
 - Pin third-party actions by commit SHA.
-- Never use `pull_request_target` to run PR code. `ai-review-state.yml` uses it
-  only to clear labels without checking out the PR; see
+- Never use `pull_request_target` to run PR code; see
   [tooling/security-review/README.md](../tooling/security-review/README.md).
 - The Semgrep CE scanner runs with read permissions, without network access or
   credentials, and never builds or runs product source. Do not add secrets or
