@@ -131,6 +131,24 @@ void test('a closed adopted channel whose refund is recorded still counts in the
   });
 });
 
+void test('a closed adopted channel whose refund is recorded still counts in the summary totals after unresolved runs first', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  );
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  assert.equal(await buyer.unresolved(), false);
+  const totals = await buyer.reconcile(signal);
+  assert.deepEqual(totals, {
+    chargedAtomic: '40',
+    refundedAtomic: String(BigInt(f.a.terms.depositAtomic) - 40n),
+  });
+});
+
 void test('closing a seller whose closed adopted channel left the pool reports the recorded settlement', async (t) => {
   const { f, buyer, signal } = await retiredPool(t);
   const closed = await buyer.closeChannel(f.a.terms.sellerNodeId, signal);
