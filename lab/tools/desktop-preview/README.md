@@ -26,7 +26,10 @@ deposit dialog; add `sol=low` for a wallet without the SOL that recovery fees
 need. `fullscreen=1` hides the macOS window controls, as in full screen.
 In Chat, a paid model with an empty balance shows Top up on its row, with one
 seller or several; choosing it opens the funds dialog instead of selecting the
-model. With `fallback=on`, paid models stay selectable.
+model. With `fallback=on`, choosing it selects the model and the free fallback answers. A selected paid model
+with an empty balance blocks sending and suggests its free alternative before
+confirming. Use `alternative=none` to simulate an unavailable substitute and
+keep the previous selection and draft.
 
 Account-wide settings start off: use `fallback=on` for the free-model fallback
 and `testnet=hidden` for the post-launch network menu without Testnet. Use

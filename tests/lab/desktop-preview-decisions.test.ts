@@ -117,12 +117,13 @@ void test('preview keeps a pinned seller first and announces its replacement whe
   assert.match(row, /sellers\.filter\(\(s\) => s\.online\)/);
 });
 
-void test('preview offers Top up on paid-only models without funds unless the free fallback is on', async () => {
+void test('preview offers Top up on paid-only models without funds; the free fallback gates only the click', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
   assert.match(
     dropdown,
-    /const topUpRow = broke && !fallback && !list\.some\(\(item\) => item\.free\)/,
+    /const topUpRow = broke && !list\.some\(\(item\) => item\.free\)/,
   );
+  assert.match(dropdown, /const topUpClick = topUpRow && !fallback;/);
   assert.doesNotMatch(dropdown, /disabled=\{locked\}/);
 });
 

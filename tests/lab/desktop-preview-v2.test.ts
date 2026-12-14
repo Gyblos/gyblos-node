@@ -144,11 +144,11 @@ void test('configured agents can retry a check without writing their configurati
   );
 });
 
-void test('a single paid offer at an empty balance offers Top up instead of a review', async () => {
+void test('a paid offer at an empty balance offers Top up instead of a review', async () => {
   const picker = await source('views/ModelDropdown.tsx.preview');
   assert.ok(
     picker.includes(
-      'const topUpRow = broke && !fallback && !list.some((item) => item.free);',
+      'const topUpRow = broke && !list.some((item) => item.free);',
     ),
   );
   assert.doesNotMatch(picker, /\breviewFunds\b/);

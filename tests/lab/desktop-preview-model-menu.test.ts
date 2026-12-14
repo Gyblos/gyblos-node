@@ -83,15 +83,25 @@ void test('the shared dropdown moves the seller count and access into the inspec
   assert.match(dropdown, /<strong>\{shownName\(detail\)\}<\/strong>/);
 });
 
-void test('a paid row offers Top up at an empty balance with or without a route handler', async () => {
+void test('a paid row offers Top up at an empty balance; the free fallback only changes the click', async () => {
   const dropdown = await source('views/ModelDropdown.tsx.preview');
   assert.match(
     dropdown,
-    /const topUpRow = broke && !fallback && !list\.some\(\(item\) => item\.free\);/,
+    /const topUpRow = broke && !list\.some\(\(item\) => item\.free\);/,
   );
-  assert.doesNotMatch(dropdown, /!!onTopUp/);
+  assert.match(dropdown, /const topUpClick = topUpRow && !fallback;/);
   assert.match(
     dropdown,
-    /if \(onTopUp\) onTopUp\(first\.id\);\s*else openPreviewFunds\(\);/,
+    /if \(topUpClick\) \{\s*close\(\);\s*if \(onTopUp\) onTopUp\(first\.id\);\s*else openPreviewFunds\(\);/,
   );
+  assert.doesNotMatch(dropdown, /!!onTopUp/);
+});
+
+void test('a top-up click row is not announced as a submenu', async () => {
+  const dropdown = await source('views/ModelDropdown.tsx.preview');
+  assert.match(
+    dropdown,
+    /aria-haspopup=\{several && !topUpClick \? 'menu' : undefined\}/,
+  );
+  assert.match(dropdown, /\{several && !topUpClick \? \(/);
 });
