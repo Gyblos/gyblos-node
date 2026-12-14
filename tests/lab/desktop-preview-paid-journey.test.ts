@@ -278,8 +278,8 @@ void test('a question held while the channel opens is sent once the channel is r
       routeOf(
         `?screen=chat&journey=chat&step=preparing&balance=empty&model=${DEEPSEEK.id}`,
       ),
-    ),
-    null,
+    )?.step,
+    journey.JOURNEY_STEP.KEPT,
   );
   assert.equal(
     journey.journeyReadyRoute(

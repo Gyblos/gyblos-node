@@ -234,12 +234,11 @@ export function journeyPriceNow(route: JourneyRoute): JourneyPrice | null {
 export const JOURNEY_READY_DELAY_MS = 1600;
 
 export function journeyReadyRoute(route: JourneyRoute): JourneyRoute | null {
-  if (
-    route.step !== JOURNEY_STEP.PREPARING ||
-    route.journey !== JOURNEY.CHAT ||
-    journeyBlocked(route)
-  ) {
+  if (route.step !== JOURNEY_STEP.PREPARING || route.journey !== JOURNEY.CHAT) {
     return null;
+  }
+  if (journeyBlocked(route)) {
+    return { ...route, step: JOURNEY_STEP.KEPT };
   }
   return { ...route, step: sentOrRaisedStep(route.model) };
 }

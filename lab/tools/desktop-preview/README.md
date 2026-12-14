@@ -92,12 +92,13 @@ model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
   kept draft opens the dialog again, so nothing is sent before the new price is
   accepted; `step=sent` is the kept question sent at the new price. Choosing
   another model keeps the draft; a kept draft for a model without a raised
-  price is sent at once. `balance=empty` on a paid model keeps the draft and asks
-  for a top-up; a free model stays sendable. The journey send ignores
+  price is sent at once. `balance=empty` on a paid model keeps the draft and
+  asks for a top-up; a free model stays sendable. The journey send ignores
   `fallback`; the picker's top-up click still follows it. A held question
-  (`step=preparing`) advances after 1.6 s to `sent`, or to the price dialog
-  when the listing has a raised price. With an empty balance on a paid model,
-  or outside the chat journey, it stays put. The advance replaces the page in
+  (`step=preparing`) shows once, in the transcript, and advances after 1.6 s to
+  `sent`, or to the price dialog when the listing has a raised price. With an
+  empty balance on a paid model it becomes a kept draft with the top-up notice.
+  Outside the chat journey it stays put. The advance replaces the page in
   history, so Back does not return to the wait. The footer balance follows the
   journey on chat routes only.
 

@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
-import { LLAMA } from './paid-journey-fixtures';
+import { DEEPSEEK, LLAMA } from './paid-journey-fixtures';
 
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const source = (path: string) => readFile(new URL(path, preview), 'utf8');
@@ -103,6 +103,36 @@ void test('the chat states show one visible progress or price message each', asy
   );
   assert.match(preparing, /data-step="preparing"/);
   assert.match(preparing, /aria-busy="true"[^>]*>[\s\S]*?Preparing payment…/);
+  assert.equal(
+    preparing.split(DRAFT).length - 1,
+    1,
+    'the held question shows once, in the transcript',
+  );
+  const blockedPreparing = await journeyHtml(
+    `?screen=chat&journey=chat&step=preparing&balance=empty&model=${DEEPSEEK.id}`,
+  );
+  assert.equal(
+    blockedPreparing.split(DRAFT).length - 1,
+    1,
+    'the held question shows once while the channel opens with an empty balance',
+  );
+  assert.doesNotMatch(
+    blockedPreparing,
+    /Preparing payment…/,
+    'an empty balance does not show a payment that cannot advance',
+  );
+  assert.match(
+    blockedPreparing,
+    /Your balance is empty\. Your draft is kept\./,
+  );
+  const topUpPreparing = await journeyHtml(
+    `?screen=chat&journey=topup&step=preparing&balance=empty&model=${DEEPSEEK.id}`,
+  );
+  assert.doesNotMatch(
+    topUpPreparing,
+    /Preparing payment…/,
+    'the spinner is not left behind the Top up dialog',
+  );
 
   const raised = await journeyHtml('?screen=chat&journey=chat&step=raised');
   assert.match(raised, /DeepSeek V4\.1 Flash costs more/);
