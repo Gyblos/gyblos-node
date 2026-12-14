@@ -7,6 +7,7 @@ import { sourceFiles } from './boundaries/inventory';
 import {
   assertingSources,
   declaredEntrypoints,
+  gateViolations,
   missingEntrypoints,
   REACHABILITY_ROOTS,
   rootOf,
@@ -18,6 +19,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ARGUMENTS = process.argv.slice(2);
 const SOURCE = /\.(?:ts|tsx)$/;
 const AMBIENT = /\.d\.ts$/;
+const GATE_OPTIONS = new Set(['--json', '--gate']);
 
 function repositoryPath(source: string): string {
   return source.startsWith(`${ROOT}/`) ? source.slice(ROOT.length + 1) : source;
@@ -58,8 +60,8 @@ function entrypointManifests(): ManifestScripts[] {
 }
 
 async function main() {
-  if (ARGUMENTS.some((argument) => argument !== '--json'))
-    throw new Error('Supported options: --json.');
+  if (ARGUMENTS.some((argument) => !GATE_OPTIONS.has(argument)))
+    throw new Error('Supported options: --json, --gate.');
   process.chdir(ROOT);
   const graph = await moduleGraph(await sourceFiles(ROOT), ROOT);
   const modules = graph.modules
@@ -95,6 +97,21 @@ async function main() {
         right.bytes - left.bytes ||
         left.source.localeCompare(right.source, 'en'),
     );
+  if (ARGUMENTS.includes('--gate')) {
+    const violations = gateViolations(unreachable);
+    if (violations.length === 0) {
+      console.log(
+        `Reachability gate: ${product} product modules reachable; ${unreachable.length} unreachable module(s) exempted.`,
+      );
+      return;
+    }
+    console.error(
+      `Reachability gate failed with ${violations.length} problem(s).`,
+    );
+    for (const problem of violations) console.error(problem);
+    process.exitCode = 1;
+    return;
+  }
   if (ARGUMENTS.includes('--json')) {
     console.log(JSON.stringify({ product, unreachable }, null, 2));
     return;
