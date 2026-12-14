@@ -67,7 +67,7 @@ void test('one preview code block shows the language, colors tokens and copies',
     assert.match(css, new RegExp(`\\[data-token='${kind}'\\]`));
 });
 
-void test('every mockup code sample uses the shared code block', async () => {
+void test('model answer code and mockup code samples use the shared code block', async () => {
   const message = await transformed('apps/desktop/src/ui/MessageText.tsx');
   assert.match(message, /<CodeBlock/);
   assert.doesNotMatch(message, /<pre key=\{index\}>/);

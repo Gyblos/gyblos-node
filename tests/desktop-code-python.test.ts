@@ -3,14 +3,14 @@ import test from 'node:test';
 
 import {
   CODE_LANGUAGE,
+  codeLanguageFromName,
   codeLanguageLabel,
-  fenceLanguage,
   highlightCode,
 } from '@gyblos/desktop/code-highlight';
 
 void test('python fences highlight keywords, strings, comments and literals under a Python label', () => {
-  assert.equal(fenceLanguage('```python\n'), CODE_LANGUAGE.PYTHON);
-  assert.equal(fenceLanguage('```py\n'), CODE_LANGUAGE.PYTHON);
+  assert.equal(codeLanguageFromName('python'), CODE_LANGUAGE.PYTHON);
+  assert.equal(codeLanguageFromName('py'), CODE_LANGUAGE.PYTHON);
   assert.equal(codeLanguageLabel(CODE_LANGUAGE.PYTHON), 'Python');
   const code =
     'def read(path: str) -> str:  # open\n    return "ok" if None else 1\n';

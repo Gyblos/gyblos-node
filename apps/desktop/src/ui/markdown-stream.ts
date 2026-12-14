@@ -23,17 +23,41 @@ function isDelimiterRow(line: string, columns: number) {
   );
 }
 
+function isHeaderCandidate(line: string) {
+  const trimmed = line.trim();
+  return (
+    trimmed.startsWith('|') ||
+    trimmed.endsWith('|') ||
+    trimmed.split('|').length > 2
+  );
+}
+
+function opensTable(header: string | undefined, delimiter: string) {
+  return (
+    header !== undefined &&
+    isHeaderCandidate(header) &&
+    isDelimiterRow(delimiter, cells(header).length)
+  );
+}
+
 function withoutOpenTable(lines: string[]) {
-  const start = lines.map(isBreak).lastIndexOf(true) + 1;
-  const [header, delimiter, ...rest] = lines.slice(start);
-  if (header === undefined || !header.includes('|') || rest.length > 0)
-    return lines;
+  const body = lines.at(-1) === '' ? lines.slice(0, -1) : lines;
+  const start = body.map(isBreak).lastIndexOf(true) + 1;
+  const block = body.slice(start);
   if (
-    delimiter === undefined ||
-    (DELIMITER_LINE.test(delimiter) &&
-      !isDelimiterRow(delimiter, cells(header).length))
+    block.some((line, index) => index > 0 && opensTable(block[index - 1], line))
   )
-    return lines.slice(0, start);
+    return lines;
+  const last = block.at(-1);
+  const before = block.slice(0, -1).at(-1);
+  if (last === undefined) return lines;
+  if (
+    before !== undefined &&
+    isHeaderCandidate(before) &&
+    DELIMITER_LINE.test(last)
+  )
+    return [...body.slice(0, -1).slice(0, -1), ''];
+  if (isHeaderCandidate(last)) return [...body.slice(0, -1), ''];
   return lines;
 }
 

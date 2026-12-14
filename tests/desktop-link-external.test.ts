@@ -29,6 +29,15 @@ void test('external links accept only http and https addresses', () => {
     assert.equal(desktopLinkUrl(DESKTOP_LINK.EXTERNAL, value, null), null);
 });
 
+void test('external links reject credentials in the address, so the opened host is the visible one', () => {
+  for (const value of [
+    'https://docs.gyblos.com@evil.example/',
+    'https://user:secret@docs.gyblos.com/en',
+    'http://docs.gyblos.com:x@evil.example/',
+  ])
+    assert.equal(desktopLinkUrl(DESKTOP_LINK.EXTERNAL, value, null), null);
+});
+
 void test('external link opening reaches the operating system only for web addresses', async () => {
   const opened: string[] = [];
   const handlers = desktopLinkHandlers({

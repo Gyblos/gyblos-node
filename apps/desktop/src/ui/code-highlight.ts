@@ -135,7 +135,3 @@ export function codeLanguageFromName(name: string): CodeLanguage {
     ? (FENCE_LANGUAGE[key] ?? CODE_LANGUAGE.TEXT)
     : CODE_LANGUAGE.TEXT;
 }
-
-export function fenceLanguage(fence: string): CodeLanguage {
-  return codeLanguageFromName(/^```\s*([\w-]*)/.exec(fence)?.[1] ?? '');
-}

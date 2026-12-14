@@ -267,16 +267,6 @@ export function CodeBlock({ code, language, title, onCopy, copyDisabled = false 
     </figure>
   );
 }
-const FENCE_LANGUAGE: Record<string, CodeLanguage> = {
-  sh: CODE_LANGUAGE.SHELL, bash: CODE_LANGUAGE.SHELL, zsh: CODE_LANGUAGE.SHELL, shell: CODE_LANGUAGE.SHELL, console: CODE_LANGUAGE.SHELL,
-  json: CODE_LANGUAGE.JSON, toml: CODE_LANGUAGE.TOML,
-  ts: CODE_LANGUAGE.TS, tsx: CODE_LANGUAGE.TS, typescript: CODE_LANGUAGE.TS, js: CODE_LANGUAGE.TS, javascript: CODE_LANGUAGE.TS,
-};
-/** Language of a Markdown fence such as "```json"; unlabeled fences stay plain text. */
-export function fenceLanguage(fence: string): CodeLanguage {
-  return FENCE_LANGUAGE[/^```\s*([\w-]*)/.exec(fence)?.[1]?.toLowerCase() ?? ''] ?? CODE_LANGUAGE.TEXT;
-}
-
 export type DetailItem = { label: string; value: ReactNode; note?: string };
 /** The one detail-dialog summary: status line, headline numbers, then a key/value list. */
 export function DetailSummary({ status, meta, totals, rows = [] }: {

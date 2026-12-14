@@ -67,10 +67,20 @@ void test('raw HTML, scripts and remote images in a model answer never become ma
   );
   assert.doesNotMatch(
     html,
-    /<script|<img|<div(?! class="reply-text")|onerror|onclick|evil\.example|alert\(/,
+    /<script|<img|<div(?! class="reply-text")|<[a-z][^>]*\s(?:on[a-z]+|src|href)=/,
   );
+  assert.doesNotMatch(html, /(?:src|href)="https:\/\/evil\.example/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /Safe/);
   assert.match(html, /pixel/);
+});
+
+void test('angle brackets and tag-like text in an answer stay visible as text', () => {
+  const html = render('Use Vec<u8> and List<String>, not <div>x</div>.');
+  assert.match(html, /Vec&lt;u8&gt;/);
+  assert.match(html, /List&lt;String&gt;/);
+  assert.match(html, /&lt;div&gt;x&lt;\/div&gt;/);
+  assert.doesNotMatch(html, /<div(?! class="reply-text")/);
 });
 
 void test('GFM tables and task lists render through the shared table and check marks', () => {
@@ -132,4 +142,21 @@ void test('a streaming answer keeps unfinished fences, tables and markers from f
   const code = render('Use `npm i', true);
   assert.match(code, /Use/);
   assert.doesNotMatch(code, /`/);
+});
+
+void test('a streaming answer keeps prose visible around a stray pipe', () => {
+  const pipe = render('Run `ls | grep err` to filter', true);
+  assert.match(pipe, /Run/);
+  assert.match(pipe, /to filter/);
+});
+
+void test('a streaming answer holds back a header written after text but keeps the text', () => {
+  const afterText = render('Prices:\n| Model | Price |', true);
+  assert.match(afterText, /Prices:/);
+  assert.doesNotMatch(afterText, /\|/);
+});
+
+void test('a streaming answer holds back a header that ends with a newline', () => {
+  const newline = render('| Model | Price |\n', true);
+  assert.doesNotMatch(newline, /\|/);
 });

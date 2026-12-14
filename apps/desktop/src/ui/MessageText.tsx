@@ -151,11 +151,7 @@ export function MessageText({
 }) {
   return (
     <div className="reply-text">
-      <Markdown
-        remarkPlugins={REMARK_PLUGINS}
-        skipHtml
-        components={ANSWER_COMPONENTS}
-      >
+      <Markdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_COMPONENTS}>
         {streaming ? stabilizeStreamingMarkdown(text) : text}
       </Markdown>
     </div>

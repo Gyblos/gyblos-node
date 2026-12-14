@@ -160,6 +160,7 @@
 .reply-text p {
   margin: var(--space-2) 0;
   max-width: 76ch;
+  white-space: pre-line;
 }
 .reply-text h1 {
   font-size: 22px;
@@ -190,19 +191,22 @@
 .reply-text li {
   margin: var(--space-1) 0;
 }
-.reply-text ul.contains-task-list:not(:has(> li:not(.task-list-item))) {
+.reply-text > ul.contains-task-list:not(:has(> li:not(.task-list-item))) {
   padding-inline-start: 0;
   margin-top: var(--space-3);
 }
 .reply-text li.task-list-item {
+  list-style: none;
+}
+.reply-text li.task-list-item:not(:has(> ul, > ol)) {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
 }
 .reply-text li.task-list-item > svg {
   flex: none;
   align-self: center;
   color: var(--muted);
+  margin-inline-end: var(--space-2);
 }
 .reply-text :not(pre) > code {
   font-family: var(--font-mono);
