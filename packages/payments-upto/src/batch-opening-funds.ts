@@ -12,20 +12,29 @@ export interface OpeningFundsReader {
   rentExemption(bytes: number, signal: AbortSignal): Promise<bigint>;
 }
 
-export type OpeningFundsRpc = Pick<
+type OpeningFundsRpc = Pick<
   Rpc<SolanaRpcApi>,
   'getBalance' | 'getMinimumBalanceForRentExemption'
 >;
 
+const atomicAnswer = (value: unknown): bigint =>
+  typeof value === 'bigint' && value >= 0n
+    ? value
+    : sessionFail(SESSION_CODES.UNAVAILABLE);
+
 export function rpcOpeningFunds(rpc: OpeningFundsRpc): OpeningFundsReader {
   return {
     balance: async (owner, signal) =>
-      (await rpc.getBalance(address(owner)).send({ abortSignal: signal }))
-        .value,
-    rentExemption: (bytes, signal) =>
-      rpc
-        .getMinimumBalanceForRentExemption(BigInt(bytes))
-        .send({ abortSignal: signal }),
+      atomicAnswer(
+        (await rpc.getBalance(address(owner)).send({ abortSignal: signal }))
+          .value,
+      ),
+    rentExemption: async (bytes, signal) =>
+      atomicAnswer(
+        await rpc
+          .getMinimumBalanceForRentExemption(BigInt(bytes))
+          .send({ abortSignal: signal }),
+      ),
   };
 }
 

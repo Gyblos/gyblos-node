@@ -4,6 +4,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
@@ -41,7 +42,10 @@ import {
   reserve,
   snapshot,
 } from './batch-session-common';
-import { confirmSentOpening } from './batch-session-opening-confirm';
+import {
+  confirmSentOpening,
+  depositMayBeSent,
+} from './batch-session-opening-confirm';
 import {
   depositSettlementsRunning,
   releaseUnsentOpening,
@@ -248,8 +252,15 @@ async function openSeller(context: BatchSellerContext, payload: string) {
       confirmMs: options.openingConfirmMs,
     });
     if (!confirmed) {
+      const mayBeSent = depositMayBeSent(store, opening);
       if (settled() && !depositSettlementsRunning(store))
         await releaseUnsentOpening(store, opening, error);
+      if (
+        mayBeSent &&
+        error instanceof PaymentSessionError &&
+        error.code === SESSION_CODES.FEE_PAYER_RENT
+      )
+        sessionFail(SESSION_CODES.UNAVAILABLE);
       throw error;
     }
     await verifyOpenedVoucher(context, opening);

@@ -25,7 +25,8 @@ Un vendedor gratis solo financia al dueño. Un comprador de modelos gratis no ne
   dueño tiene muy poco, indica cuánto SOL falta y su dirección. Ver [Tu identidad de vendedor](/es/sellers/identity).
 - **Pagador de comisiones.** Cuando una oferta tiene precio, el pagador de comisiones crea las cuentas de pago y
   paga las transacciones de apertura, liquidación y pago de cada canal de pago. Envíale unos 0,05 SOL.
-  `gyblos doctor --online` avisa cuando tiene menos de 0,01 SOL. Ver [Cobrar](/es/sellers/get-paid).
+  `gyblos doctor --online` avisa cuando tiene menos de 0,01 SOL, y falla con `FEE_PAYER_RENT` cuando no puede
+  pagar la renta de un canal nuevo. Ver [Cobrar](/es/sellers/get-paid).
 - **Tus ganancias.** El USDC llega a la cuenta de pago del vendedor cuando se liquida un canal; esa transacción la
   paga el pagador de comisiones. Mover ese USDC, por ejemplo a un exchange, le cuesta una comisión de red a la
   wallet que lo envía.

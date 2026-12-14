@@ -313,15 +313,15 @@ to keep the old cap.
 - All channels share the buyer wallet, buyer NodeId, network and asset. A seller
   whose owner, payment keys, network, asset or terms change can't replace its
   old channel.
-- A seller whose fee payer can't pay the rent of a new channel, the opening
-  transaction's fees and the fee payer's own rent minimum (the channel account
-  and its token account) refuses the opening with
+- A seller whose fee payer can't pay the rent of a new channel (the channel
+  account and its token account), the opening transaction's fees and the fee
+  payer's own rent minimum refuses the opening with
   `PAYMENT_SESSION_FEE_PAYER_RENT` before it sends the deposit, including a
   stored opening retried later. Nothing reaches the chain, and the buyer reports
   the refusal as never sent with a reason to choose another seller. The check is
-  read-only and runs before the first deposit of each channel, so a renewal is
-  checked when its opening is sent; `doctor --online` fails with
-  `FEE_PAYER_RENT` until the fee payer holds the amount.
+  read-only and runs before the deposit of each channel, so a renewal is checked
+  when its opening is sent; `doctor --online` fails with `FEE_PAYER_RENT` until
+  the fee payer holds the amount.
 - `max_channels` (5 when omitted, at most 16; set it with
   `pnpm gyblos buyer max-channels <1-16>` while the buyer is stopped) caps the
   channels open at once: every row that isn't closed or returned counts, an

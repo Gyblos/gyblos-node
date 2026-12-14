@@ -56,9 +56,11 @@ address. Send it about 0.05 devnet SOL from [the devnet faucet](https://faucet.s
 
 The fee payer needs devnet SOL for channel transactions. With less than 0.01 SOL, `gyblos doctor --online`
 reports `FEE_PAYER_UNFUNDED`: a failure if the balance is zero and startup still has to create
-payment token accounts, a warning otherwise.
+payment token accounts, a warning otherwise, unless the balance is below the channel requirement (`FEE_PAYER_RENT`,
+below).
 
-A new payment channel also costs rent: the channel account and its token account, plus the transaction fees and the fee payer's own rent minimum.
+A new payment channel also costs rent: the channel account and its token account, plus the transaction fees and
+the fee payer's own rent minimum.
 When the fee payer can't pay that, `gyblos doctor --online` fails with `FEE_PAYER_RENT`, and your seller refuses
 new channel openings (buyers see the reason and can choose another seller) until the fee payer holds enough SOL.
 
