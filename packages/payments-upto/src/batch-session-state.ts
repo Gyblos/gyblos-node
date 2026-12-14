@@ -166,12 +166,6 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     !!record.settlement?.transaction &&
     record.settlement.chargedAtomic === record.cumulativeAtomic &&
     !recoverable;
-  const settled =
-    record.state === SESSION_STATES.CLOSED &&
-    !!record.settlement?.transaction &&
-    pending.length === 0 &&
-    !recoverable &&
-    withdrawalAndRetirementClear(record);
   return {
     ...((record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory && {
       renewalLimitReached: true as const,
@@ -184,7 +178,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       openingPending: true as const,
     }),
     ...(archivedProof ? { archivedProof: true as const } : {}),
-    ...(settled && { settled: true as const }),
+    ...(record.state === SESSION_STATES.CLOSED &&
+      record.settlement !== null && { settled: true as const }),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
@@ -265,10 +260,11 @@ export function batchRecordSettled(record: BatchRecord) {
     withdrawalAndRetirementClear(record)
   );
 }
-export function legacyWithdrawable(stored: BatchStoredSession) {
+export function legacyWithdrawable(record: BatchRecord) {
+  const stored = storedBatchSession(record);
   return (
     stored.archivedProof === true &&
-    stored.settled === true &&
+    batchRecordSettled(record) &&
     stored.interruptedQuestions === undefined
   );
 }

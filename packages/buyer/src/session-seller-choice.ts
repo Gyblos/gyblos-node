@@ -1,6 +1,7 @@
 // Restrict a single owner-authenticated chat to the verified seller and terms that were selected.
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
@@ -49,6 +50,16 @@ export function prepareChosenSeller(
       ...prepared,
       config: { ...config, sellers: [seller], pinnedNodeId: seller.nodeId },
     },
+  };
+}
+export function choiceCeilings(
+  desktopChosenPrices: boolean | undefined,
+  choice: BuyerSellerChoice | undefined,
+): TokenPricesV2 | undefined {
+  if (!desktopChosenPrices || !choice) return undefined;
+  return {
+    inputAtomicPerMtok: choice.inputAtomicPerMtok,
+    outputAtomicPerMtok: choice.outputAtomicPerMtok,
   };
 }
 export function verifyChosenOffer(

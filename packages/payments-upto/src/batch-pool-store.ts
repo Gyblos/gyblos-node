@@ -38,7 +38,6 @@ import {
   legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
-  storedBatchSession,
   watermarkBatchSpent,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
@@ -191,7 +190,7 @@ async function readPoolState(
         (known.ready ||
           known.replacing !== legacy.channelId ||
           !replaceableOpening(legacy))
-      : !legacyWithdrawable(storedBatchSession(legacy)))
+      : !legacyWithdrawable(legacy))
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (known && !legacy) return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -226,7 +225,7 @@ export async function retiredLegacy(
     !record ||
     record.terms.sellerNodeId !== controlHex(nodeId) ||
     !record.settlement ||
-    !legacyWithdrawable(storedBatchSession(record))
+    !legacyWithdrawable(record)
   )
     return undefined;
   return {

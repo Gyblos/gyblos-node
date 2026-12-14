@@ -81,7 +81,7 @@ void test('the automatic review releases an abandoned unbilled request and unblo
     scope,
     confirmCharge: async (ref, current) => {
       reviews++;
-      await rig.buyer.releaseAbandoned?.();
+      await rig.buyer.releaseAbandoned?.(async () => true);
       return declinedKeyCharge(
         rig.buyerOptions.paths,
         ref,

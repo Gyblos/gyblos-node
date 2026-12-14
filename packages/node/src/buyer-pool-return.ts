@@ -1,7 +1,7 @@
-import type {
-  BatchBuyerPool,
-  BatchPoolEntry,
-  BatchStoredSession,
+import {
+  inspectBatchSession,
+  type BatchBuyerPool,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
@@ -15,21 +15,18 @@ import {
   UnsentSellerChoiceError,
 } from './buyer-channel-prepare';
 import type { BuyerSessionOptions } from './buyer-session';
+import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 
-export function sellerChannel(
-  stored: BatchStoredSession | undefined,
+export async function ownJournal(
+  paths: Parameters<typeof inspectBatchSession>[0],
   nodeId: string,
+  signal: AbortSignal,
 ) {
-  const settledElsewhere =
-    stored?.settled === true && stored.terms.sellerNodeId !== nodeId;
-  return settledElsewhere ? undefined : stored;
-}
-export function legacyOwnChannel(
-  stored: BatchStoredSession | undefined,
-  nodeId: string,
-) {
-  return stored?.terms.sellerNodeId === nodeId ? stored : undefined;
+  const stored = await bounded(inspectBatchSession(paths), signal);
+  return stored?.settled === true && stored.terms.sellerNodeId !== nodeId
+    ? undefined
+    : stored;
 }
 export function returnableSeller(entry: BatchPoolEntry | undefined) {
   const stored = entry?.stored;

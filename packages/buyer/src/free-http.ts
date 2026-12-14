@@ -276,7 +276,7 @@ export function freeBuyerHandler(
     const diagnostic = observe();
     const caller = await accept(request, response);
     if (!caller) {
-      diagnostic.refused();
+      if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
     if (await desktop.handled(request, response, caller.owner)) {

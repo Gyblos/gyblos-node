@@ -179,6 +179,7 @@ export async function cliE2eChain(now = Date.now) {
       context: context(),
       value: await account(text(params[0]), option(params, 1).get('encoding')),
     }),
+    getProgramAccounts: () => [],
     getMultipleAccounts: async (params) => {
       assert.ok(Array.isArray(params[0]));
       const encoding = option(params, 1).get('encoding');

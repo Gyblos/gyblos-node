@@ -31,7 +31,6 @@ import {
   legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
-  storedBatchSession,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 
@@ -99,7 +98,7 @@ async function retireLegacy(
     !row.ready ||
     row.requestId !== null ||
     row.uncertain ||
-    !legacyWithdrawable(storedBatchSession(record)) ||
+    !legacyWithdrawable(record) ||
     row.refundedAtomic !== record.settlement!.refundedAtomic
   )
     return false;
@@ -120,12 +119,9 @@ export async function withdrawLegacy(context: PoolContext, id: string) {
 }
 export async function retiredLegacyTotal(paths: BatchPoolPaths) {
   const record = await readBatchRecord(paths.legacy);
-  if (!record?.settlement || !legacyWithdrawable(storedBatchSession(record)))
+  if (!record?.settlement || !legacyWithdrawable(record)) return undefined;
+  if (listedIn((await readPool(paths)).entries, record.terms.sellerNodeId))
     return undefined;
-  const listed = (await readPool(paths)).entries.some(
-    (row) => row.terms.sellerNodeId === record.terms.sellerNodeId,
-  );
-  if (listed) return undefined;
   return {
     chargedAtomic: record.settlement.chargedAtomic,
     refundedAtomic: record.settlement.refundedAtomic,
