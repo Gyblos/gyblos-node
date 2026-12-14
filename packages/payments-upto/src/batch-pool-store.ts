@@ -38,6 +38,7 @@ import {
   legacyRetired,
   priorBatchSpent,
   readBatchRecord,
+  storedBatchSession,
   watermarkBatchSpent,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
@@ -208,6 +209,33 @@ function refundedConsistent(record: BatchRecord, row: PoolRow) {
     (record.state === SESSION_STATES.CLOSED &&
       record.settlement?.refundedAtomic === row.refundedAtomic)
   );
+}
+export function listedIn(entries: PoolRow[], nodeId: string) {
+  return entries.some(
+    (entry) => entry.terms.sellerNodeId === controlHex(nodeId),
+  );
+}
+export async function retiredLegacy(
+  paths: BatchPoolPaths,
+  store: { read(): PoolRecord },
+  nodeId: string,
+) {
+  if (listedIn(store.read().entries, nodeId)) return undefined;
+  const record = await readBatchRecord(paths.legacy);
+  if (
+    !record ||
+    record.terms.sellerNodeId !== controlHex(nodeId) ||
+    !record.settlement ||
+    !storedBatchSession(record).settled
+  )
+    return undefined;
+  return {
+    channelId: record.channelId,
+    settlement: {
+      chargedAtomic: record.settlement.chargedAtomic,
+      refundedAtomic: record.settlement.refundedAtomic,
+    },
+  };
 }
 export function withPrior(entry: PoolRow, prior: bigint) {
   if (prior > 0n) entry.priorSpentAtomic = String(prior);

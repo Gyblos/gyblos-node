@@ -164,7 +164,7 @@ function poolTerms<Remote extends BatchDestination>(
     if (await unresolved(state)) return sessionFail(SESSION_CODES.UNVERIFIED);
     signal.throwIfAborted();
     const pool = await catalog(state);
-    const existing = await sellerRow(pool, quote.offer.nodeId, state.managers);
+    const existing = await sellerRow(pool, quote, state);
     const stored = existing?.stored;
     const retired =
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;

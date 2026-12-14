@@ -6,6 +6,7 @@ import {
 } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import {
+  legacyOwnChannel,
   returnableSeller,
   sellerChannel,
 } from '@gyblos/node/buyer-pool-return';
@@ -185,7 +186,8 @@ function closedChannel(
 ) {
   const policy = selection.renewalPolicy;
   if (!stored.archivedProof) return unavailable(SESSION_CODES.STATUS_UNKNOWN);
-  if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
+  const returnable = matching ? returnableSeller(matching) : stored.settled;
+  if (!policy || opensNoChannel(policy) || !returnable)
     return unavailable(SESSION_CODES.CLOSED);
   return unavailable(
     replacementNeedsConsent(policy) && !selection.replacementConfirmed
@@ -290,6 +292,9 @@ function renewalFits(pool: BatchPoolPaths, selection: Selection) {
     policy.depositAtomic,
   );
 }
+function legacyJournal(pool: BatchPoolPaths, signal: AbortSignal) {
+  return bounded(inspectBatchSession(pool.legacy), signal);
+}
 export async function paidChannelEligibility(
   environment: HomeEnvironment,
   selection: Selection,
@@ -313,12 +318,10 @@ export async function paidChannelEligibility(
       matching && !matching.legacy
         ? batchPoolChannelPaths(pool, selection.nodeId)
         : pool.legacy;
+    const legacy = matching ? undefined : await legacyJournal(pool, signal);
     const stored = entries.length
-      ? matching?.stored
-      : sellerChannel(
-          await bounded(inspectBatchSession(paths), signal),
-          selection.nodeId,
-        );
+      ? (matching?.stored ?? legacyOwnChannel(legacy, selection.nodeId))
+      : sellerChannel(legacy, selection.nodeId);
     if (entries.some((row) => blocksPoolRequest(row, selection)))
       return unavailable(
         retiredClosure(selection, stored)

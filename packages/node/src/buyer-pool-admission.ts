@@ -6,6 +6,7 @@ import {
   type BatchBuyerPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   PaymentSessionError,
@@ -19,6 +20,8 @@ import {
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
+import { admitRetiredLegacy } from './buyer-pool-return';
+import type { BuyerSessionOptions } from './buyer-session';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
 import { bounded } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
@@ -222,16 +225,21 @@ export async function checkChannelCount(
     throw new UnsentChannelCountError(nodeId);
 }
 export async function sellerRow(
-  pool: Pick<BatchBuyerPool, 'list'>,
-  nodeId: string,
-  managers: Map<string, { close(): Promise<void> }>,
+  pool: Pick<BatchBuyerPool, 'list' | 'retiredLegacy'>,
+  quote: SignedOfferV2,
+  state: {
+    options: Pick<BuyerSessionOptions<never>, 'policy' | 'replacementAllowed'>;
+    managers: Map<string, { close(): Promise<void> }>;
+  },
 ) {
+  const nodeId = quote.offer.nodeId;
   const row = (await pool.list()).find(
     (entry) => entry.terms.sellerNodeId === nodeId,
   );
   if (row) return row;
-  const cached = managers.get(nodeId);
-  managers.delete(nodeId);
+  await admitRetiredLegacy(state.options, quote, state.managers, pool);
+  const cached = state.managers.get(nodeId);
+  state.managers.delete(nodeId);
   await cached?.close();
 }
 export async function countedPool(

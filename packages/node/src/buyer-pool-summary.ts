@@ -60,7 +60,6 @@ export async function summarizePool(
           await pool.resolve(sellerNodeId);
           return;
         }
-        if (current.legacy && (await pool.drop(sellerNodeId))) return;
         overall.throwIfAborted();
         const host = ports.host(current);
         const peer = AbortSignal.any([overall, AbortSignal.timeout(sliceMs)]);
@@ -95,8 +94,12 @@ export function closeSeller(
     const entry = (await pool.list()).find(
       (row) => row.terms.sellerNodeId === nodeId,
     );
-    const channelId = entry?.stored?.snapshot.channelId ?? '';
-    if (!entry || channelId === '' || entry.stored?.notCreated)
+    if (!entry)
+      return (
+        (await pool.retiredLegacy(nodeId)) ?? sessionFail(SESSION_CODES.INVALID)
+      );
+    const channelId = entry.stored?.snapshot.channelId ?? '';
+    if (channelId === '' || entry.stored?.notCreated)
       return sessionFail(SESSION_CODES.INVALID);
     if (entry.stored?.openingPending)
       return sessionFail(SESSION_CODES.OPENING_PENDING);

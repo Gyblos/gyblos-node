@@ -30,10 +30,12 @@ import {
 } from './batch-pool-live';
 import { addRow, readoptRow, retireLegacy, slotFor } from './batch-pool-slots';
 import {
+  listedIn,
   openPoolStore,
   poolChild,
   poolPaths,
   readPool,
+  retiredLegacy,
 } from './batch-pool-store';
 import type {
   BatchBuyerPool,
@@ -207,6 +209,7 @@ async function resolve(
   unsentRequestId?: string,
 ) {
   const { options, store, rowFor } = context;
+  if (!listedIn(store.read().entries, id)) return true;
   const row = rowFor(id);
   const record = await poolChild(options.paths, row);
   const notCreated = batchOpeningAbsent(record) !== undefined;
@@ -355,11 +358,8 @@ export async function openBatchBuyerPool(
       }),
     resolve: (id, unsentRequestId) =>
       exclusive(() => resolve(context, id, unsentRequestId)),
-    drop: (id) =>
-      exclusive(async () => {
-        const row = rowFor(id);
-        return retireLegacy(context, row, await poolChild(options.paths, row));
-      }),
+    retiredLegacy: (id) =>
+      exclusive(() => retiredLegacy(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),

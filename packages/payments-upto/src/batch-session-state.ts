@@ -27,6 +27,7 @@ export interface BatchStoredSession {
   terms: PaymentSessionTerms;
   snapshot: SessionSnapshot;
   archivedProof?: true;
+  settled?: true;
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
@@ -165,6 +166,14 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     !!record.settlement?.transaction &&
     record.settlement.chargedAtomic === record.cumulativeAtomic &&
     !recoverable;
+  const settled =
+    record.state === SESSION_STATES.CLOSED &&
+    !!record.settlement?.transaction &&
+    pending.length === 0 &&
+    !recoverable &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
+    !(record.history ?? []).some((entry) => entry.retired);
   return {
     ...((record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory && {
       renewalLimitReached: true as const,
@@ -177,6 +186,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       openingPending: true as const,
     }),
     ...(archivedProof ? { archivedProof: true as const } : {}),
+    ...(settled && { settled: true as const }),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),

@@ -16,7 +16,6 @@ type Policy =
   (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED];
 type Fixture = Awaited<ReturnType<typeof adoptedPool>>['f'];
 
-// The seller's close is only observed by the buyer under continue (see the ask note in the PR body).
 async function retiredPool(t: { after(run: () => Promise<void>): void }) {
   const pool = await adoptedPool(t, [], CHANNEL_WHEN_EXHAUSTED.CONTINUE);
   await pool.buyer.returnExpired(pool.signal);
