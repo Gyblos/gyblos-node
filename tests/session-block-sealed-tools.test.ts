@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { EngineResult } from '@gyblos/protocol/engine';
@@ -83,6 +84,60 @@ void test('tool requests use whole response before and after checkpointed text r
   assert.equal(none.text, BLOCK_TEXT);
   assert.equal(blocks.mock.callCount(), 2);
   assert.equal(f.f.buyer.snapshot().channelId, channelId);
+});
+
+void test('a channel opened by a tool request keeps checkpoints after the buyer host is restored', async (t) => {
+  const toolMeter = {
+    ...blockTestMeter,
+    output: (text: string) => text.length + 15,
+  };
+  const f = await blockProduct({
+    meter: toolMeter,
+    blockTargetTokens: 64,
+    perConnection: true,
+    depositAtomic: '4000',
+  });
+  t.after(f.close);
+  f.offers.live.meter = recountedMeter(toolMeter);
+  f.offers.live.engine.supportsTools = () => true;
+  f.offers.generate(async (): Promise<EngineResult> => ({
+    text: '',
+    toolCalls: [CALL],
+    finishReason: TOOL_CALLS_DONE,
+    usage: usage(15),
+  }));
+  await f.buyer.execute(
+    await f.offers.quote(1, { maxTokens: 120, maxAtomic: '1000' }),
+    { ...INPUT, maxTokens: 120 },
+  );
+  await f.buyer.disconnect();
+  await f.buyer.settled();
+  const restored = createBuyerBatchSession({
+    ...f.wire,
+    terms: f.f.terms,
+    buyer: f.f.buyer,
+    meter: toolMeter,
+    now: f.f.now,
+    unresolved: async () => false,
+    verify: async () => {},
+    observe: f.f.sellerOptions.observe,
+  });
+  t.after(async () => {
+    await restored.disconnect();
+    await restored.settled();
+  });
+  configureBlockEngine(f.offers);
+  f.offers.live.meter = recountedMeter(toolMeter);
+  const blocks = t.mock.method(f.f.buyer, 'beginBlocks');
+  const value = await restored.execute(
+    await f.offers.quote(2, { maxTokens: 120, maxAtomic: '1000' }),
+    {
+      messages: INPUT.messages,
+      maxTokens: 120,
+    },
+  );
+  assert.equal(value.text, BLOCK_TEXT);
+  assert.equal(blocks.mock.callCount(), 1);
 });
 
 void test('a long callable-tool request is charged by whole response on a checkpointing seller', async (t) => {
