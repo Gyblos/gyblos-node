@@ -1,5 +1,8 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
+import {
+  batchPoolChannelPaths,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -18,7 +21,7 @@ import {
   noteLive,
   returnedRow,
 } from './batch-pool-live';
-import { listedIn, poolChild, withPrior } from './batch-pool-store';
+import { listedIn, poolChild, readPool, withPrior } from './batch-pool-store';
 import type { PoolRecord, PoolRow } from './batch-pool-types';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
@@ -114,6 +117,19 @@ export async function withdrawLegacy(context: PoolContext, id: string) {
   if (!listedIn(store.read().entries, id)) return false;
   const row = rowFor(id);
   return retireLegacy(context, row, await poolChild(options.paths, row));
+}
+export async function retiredLegacyTotal(paths: BatchPoolPaths) {
+  const record = await readBatchRecord(paths.legacy);
+  if (!record?.settlement || !legacyWithdrawable(storedBatchSession(record)))
+    return undefined;
+  const listed = (await readPool(paths)).entries.some(
+    (row) => row.terms.sellerNodeId === record.terms.sellerNodeId,
+  );
+  if (listed) return undefined;
+  return {
+    chargedAtomic: record.settlement.chargedAtomic,
+    refundedAtomic: record.settlement.refundedAtomic,
+  };
 }
 export async function readoptRow(
   context: PoolContext,

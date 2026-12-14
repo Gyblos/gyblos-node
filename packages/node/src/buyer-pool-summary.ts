@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type {
   BatchBuyerPool,
   BatchPoolEntry,
@@ -25,7 +26,7 @@ interface SummaryPorts {
   touch<T>(sellerNodeId: string, work: () => Promise<T>): Promise<T>;
   lifetime: AbortSignal;
   operationMs: number;
-  closeMs: number;
+  retiredTotals?(): Promise<SummaryResult | undefined>;
 }
 
 export async function summarizePool(
@@ -33,10 +34,11 @@ export async function summarizePool(
   signal: AbortSignal,
   close: boolean,
 ) {
-  if ((await ports.inspect()).length === 0) return undefined;
+  const retired = await ports.retiredTotals?.();
+  if ((await ports.inspect()).length === 0) return retired;
   const pool = await ports.pool();
-  let charged = 0n;
-  let refunded = 0n;
+  let charged = BigInt(retired?.chargedAtomic ?? '0');
+  let refunded = BigInt(retired?.refundedAtomic ?? '0');
   let complete = true;
   const counted: string[] = [];
   const entries = await pool.list();
@@ -121,12 +123,12 @@ export function closeSeller(
     const peer = AbortSignal.any([
       signal,
       ports.lifetime,
-      AbortSignal.timeout(ports.closeMs + ports.operationMs),
+      AbortSignal.timeout(BATCH_SESSION_DEFAULTS.closeMs + ports.operationMs),
     ]);
     let settled: SummaryResult | undefined;
     try {
       settled = await bounded(
-        ports.host(entry).settle(peer, ports.closeMs),
+        ports.host(entry).settle(peer, BATCH_SESSION_DEFAULTS.closeMs),
         peer,
       );
     } catch {

@@ -45,6 +45,7 @@ export {
   poolFundingPending,
   poolRenewalFits,
 } from './batch-pool';
+export { retiredLegacyTotal } from './batch-pool-slots';
 export type {
   BatchBuyerPool,
   BatchPoolEntry,

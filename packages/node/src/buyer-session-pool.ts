@@ -57,6 +57,7 @@ type Options<Remote extends BatchDestination> = Omit<
   pool(): Promise<BatchBuyerPool>;
   withdrawExpired?: ExpiryOptions['withdrawExpired'];
   operationMs?: number;
+  retiredTotals?: Parameters<typeof summarizePool>[0]['retiredTotals'];
 };
 interface State<Remote extends BatchDestination> {
   options: Options<Remote>;
@@ -279,13 +280,12 @@ function maintained<Remote extends BatchDestination, T>(
   run: (ports: Parameters<typeof summarizePool>[0]) => Promise<T>,
 ) {
   const ports: Parameters<typeof summarizePool>[0] = {
-    inspect: state.options.inspect,
+    ...state.options,
     pool: () => catalog(state),
     host: (entry) => manager(state, entry),
     touch: state.admission.touch,
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
-    closeMs: BATCH_SESSION_DEFAULTS.closeMs,
   };
   return state.admission.maintain(() => run(ports), signal);
 }
