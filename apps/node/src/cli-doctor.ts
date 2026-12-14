@@ -125,6 +125,10 @@ export async function doctor(
     );
   }
   for (const issue of report.configIssues) write(`        ${issueLine(issue)}`);
+  if (rentRecovery)
+    write(
+      `  rent recovered  ${solAmount(rentRecovery.lamports)} SOL from ${rentRecovery.channels} channel(s)\n`,
+    );
   if (report.seller) {
     write(identityHeading(options.env));
     write(`  nodeId  ${report.seller.nodeId}\n`);
@@ -132,10 +136,6 @@ export async function doctor(
     if (report.seller.feePayer)
       write(
         `  fee payer  ${report.seller.feePayer}  (pays channel transactions once an offer has a price; send it about ${FEE_PAYER_FUNDING.suggestedSol} ${solFunding(network).sol} first)\n`,
-      );
-    if (rentRecovery)
-      write(
-        `  rent recovered  ${solAmount(rentRecovery.lamports)} SOL from ${rentRecovery.channels} channel(s)\n`,
       );
   }
   if (report.offers) {

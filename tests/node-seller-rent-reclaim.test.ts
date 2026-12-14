@@ -206,6 +206,17 @@ void test('the seller doctor reports the rent recovered so far', () =>
     );
   }));
 
+void test('the rent recovered line stays out of the public seller identity block', () =>
+  scenario({}, async (run) => {
+    await addSellerRentRecovery(
+      { GYBLOS_HOME: run.home },
+      { lamports: 1_977_600n, channels: 2 },
+    );
+    const { output } = await doctor(run);
+    const identity = output.slice(output.indexOf('Seller identity'));
+    assert.equal(identity.includes('rent recovered'), false);
+  }));
+
 void test('the seller doctor reports zero rent recovered before any sweep', () =>
   scenario({}, async (run) => {
     const { output } = await doctor(run);
