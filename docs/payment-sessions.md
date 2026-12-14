@@ -405,14 +405,18 @@ sellers before buyers when rolling out these higher bounds
   whose operator set `[limits] long_requests = false`. The buyer then tries
   another seller; if none accepts, the answer explains that the seller must
   update or has long requests off. There is no fallback to 128 tokens.
-- When the model's tokenizer has certified boundaries, a long request must use
-  [block checkpoints](#block-checkpoints): the seller refuses it over the
-  whole-response protocol, at PREPARE and again at EXECUTE. A long request for a
-  model without them (declared usage) still runs whole, bounded by the per-buyer
-  count below. A channel opened without blocks, for example by a declared first
-  request, can't carry a long request for a model with them: that seller refuses
-  it and the buyer tries another. This lasts until a request within the former
-  bounds opens that seller's next channel.
+- When the model's tokenizer has certified boundaries, a long request that
+  cannot call tools must use [block checkpoints](#block-checkpoints): the seller
+  refuses it over the whole-response protocol at EXECUTE. PREPARE does not carry
+  the input, so a long whole-response PREPARE is admitted and the distinction is
+  enforced at EXECUTE. A long request that offers callable tools uses the
+  whole-response protocol, and unpaid use counts toward the per-buyer budget
+  below; tool choice `none` can still use blocks. A long request for a model
+  without certified boundaries (declared usage) also runs whole. A channel
+  opened without blocks, for example by a declared first request, can't carry a
+  long request that needs them: that seller refuses it and the buyer tries
+  another. This lasts until a request within the former bounds opens that
+  seller's next channel.
 - Financial signatures and channel recovery keep their original formats.
 - Every request has an absolute deadline that progress never extends: 180
   seconds within the former bounds; for a long request, 180 seconds plus 10 ms
@@ -478,18 +482,17 @@ response:
    unstable-tail allowance and a later sealed block at most the block target
    plus that allowance; before sealing, the seller checkpoints the final
    certified prefix, when one exists, whenever the remaining output exceeds that
-   allowance. A tail without a certified boundary beyond that bound, including
-   tool-call output no checkpoint can certify, fails unpaid. Only after the
-   seller durably accepts that signature does it send the final text and tool
-   calls. The buyer checks them against the hash and recounts them before
-   delivering them.
+   allowance. A tail without a certified boundary beyond that bound fails
+   unpaid. Only after the seller durably accepts that signature does it send the
+   final text. The buyer checks it against the hash and recounts it before
+   delivering it.
 4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
 
 The seller's unpaid exposure is one intermediate block, not a fixed amount. A
 block ends only at a certified boundary, so text without one (for example, text
-with no spaces between words) and tool calls arrive in the final block. Because
-that block is sealed, a buyer can't read it without paying for it first.
+with no spaces between words) arrives in the final block. Because that block is
+sealed, a buyer can't read it without paying for it first.
 
 The risk of the final block is the buyer's, bounded by the certified-output
 increase, the signed quote's maximum for the request and the deposit:
@@ -514,13 +517,19 @@ receipts.
 
 With a payment session, the buyer endpoint supports tools on a priced offer, as
 it does on a free one. The shared inference package validates capabilities,
-keeps system, history and tool turns, and measures the result. The buyer
-verifies the whole result before signing; with block checkpoints it verifies the
-sealed final block's claim before signing and the result before delivering it. A
-tool-only ending is uncertified output, so the same sealed-block increase bound
-applies before signing. Tool definitions and results count toward the input
-bound, and tool-call output counts toward tokens even when the text is empty.
-The API client runs the tools, never the node, the chat or the desktop app.
+keeps system, history and tool turns, and measures the result. Tool-call output
+is not a certifiable text prefix, so a priced request that offers callable tools
+uses whole-response execution even when its model can checkpoint text: the
+seller generates the answer, the buyer recounts the complete result, and only
+then does the buyer sign. The request uses this path even when the answer is
+text only, because its shape is unknowable before generation. Because requests
+are sequential, the seller does not start another request on that channel while
+that approval is pending. Tool choice `none`, and tool-result history without
+currently offered tools, still use block checkpoints. Long requests that offer callable
+tools use the same whole-response path, under the deadlines and per-buyer unpaid
+budget above. Tool definitions and results count toward the input bound, and
+tool-call output counts toward tokens even when the text is empty. The API
+client runs the tools, never the node, the chat or the desktop app.
 
 ## Buyer routing
 
@@ -547,7 +556,8 @@ otherwise). A declared offer (no pinned tokenizer) bills the provider's usage:
 the buyer approves it only within the request's byte bounds
 (`declared-usage.ts`) and runs it without blocks. On a channel that already
 checkpoints recounted requests with the same seller, it runs over the
-whole-response protocol on that same channel, so no new deposit is needed.
+whole-response protocol on that same channel, so no new deposit is needed. A
+recounted request that offers callable tools uses the same whole-response path.
 
 Selection errors:
 

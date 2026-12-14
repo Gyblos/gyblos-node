@@ -106,14 +106,20 @@ hasta 256 KiB de conversación y herramientas, y hasta 4.096 tokens de salida po
 de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta:
 actualiza tu vendedor antes de que los compradores las envíen, o se irán a otro vendedor.
 
-Cuando tu modelo es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, tu vendedor envía
-una respuesta larga por partes, y el comprador paga cada parte antes de recibir la siguiente. Se rechaza una
-solicitud larga que no se pague por partes. Las llamadas a herramientas, y el texto sin espacios entre palabras,
-llegan en la última parte. El comprador paga la última parte antes de que tu vendedor la envíe solo cuando el
-aumento declarado sobre la salida ya certificada está dentro del límite del protocolo; un final no certificado
-mayor falla antes del pago. Dentro de ese límite, el comprador paga según el conteo que declara tu vendedor y
-después revisa ese conteo. Un modelo cuyo uso informa su proveedor, como una API alojada, responde de una sola
-vez y se cobra al final.
+Cuando tu modelo es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, y la
+solicitud no puede llamar herramientas, tu vendedor envía una respuesta larga por partes, y el comprador paga
+cada parte antes de recibir la siguiente. Se rechaza una solicitud larga que no puede llamar herramientas y no
+se pague por partes. El texto sin espacios entre palabras llega en la última parte. El comprador paga la última
+parte antes de que tu vendedor la envíe solo cuando el aumento declarado sobre la salida ya certificada está
+dentro del límite del protocolo; un final no certificado mayor falla antes del pago. Dentro de ese límite, el
+comprador paga según el conteo que declara tu vendedor y después revisa ese conteo.
+
+Una solicitud que ofrece herramientas ejecutables no usa esas partes: tu vendedor genera la respuesta antes de
+cualquier aprobación, y el comprador firma solo después de verificar el resultado completo. Tu vendedor no inicia
+la siguiente solicitud de ese comprador en el canal mientras la respuesta espera aprobación. Si una solicitud
+larga de este tipo termina sin pago, ese tiempo cuenta en el límite por comprador descrito abajo. Tool choice
+`none` todavía puede usar pago por partes. Un modelo cuyo uso informa su proveedor, como una API alojada,
+responde de una sola vez y se cobra al final.
 
 Pagar primero la última parte cambió el protocolo, y esta versión y las anteriores no pueden pagarse por partes
 entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus apps.

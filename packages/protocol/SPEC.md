@@ -1399,8 +1399,12 @@ canonical assistant text, tool names, arguments and template markup, excluding
 local call identifiers. A tool-only response can therefore have positive usage
 with empty text. This is the agreed public rendering, not a claim that every
 remote provider tokenizes internally in that form. A paid tool request requires
-a tokenizer able to render tool output before financial construction. Declared
-provider usage remains suitable for conservative free caps only.
+a tokenizer able to render tool output before financial construction. Because
+that output is not a certifiable text prefix, a recounted paid request that
+offers callable tools uses complete-response execution: the buyer verifies the
+terminal before signing. Tool choice `none`, or tool-result history without
+currently offered definitions, may use block checkpoints. Declared provider
+usage is not an independent recount; byte bounds limit it.
 
 Telemetry is observational: failed sinks, clocks and generation callbacks do
 not change inference, caps or billing. Both peers record received, first usable
@@ -1416,8 +1420,11 @@ deposit or replacement for one, the buyer sends PREPARE with
 reply. A seller with long requests turned off refuses with
 `PAID_EXECUTION_UNSUPPORTED`, and one pausing that buyer after unpaid cuts with
 `PAYMENT_SESSION_LIMIT`. When the offer's tokenizer certifies prefixes, a long
-PREPARE or EXECUTE over the whole-response protocol is refused with
-`PAID_EXECUTION_UNSUPPORTED`; it must use block checkpoints (v6).
+EXECUTE over the whole-response protocol is refused with
+`PAID_EXECUTION_UNSUPPORTED` unless the input offers callable tools; any other
+long input must use block checkpoints (v6). PREPARE does not carry the input,
+so a long PREPARE over the whole-response protocol is admitted and this
+distinction is enforced at EXECUTE.
 
 Every request has one absolute deadline: 180 seconds within the former bounds,
 otherwise 180 seconds plus 10 ms per estimated input token (4 bytes each) plus
@@ -1549,6 +1556,14 @@ unclaimed signed totals. No adaptor signatures, conditional cryptographic
 payments, new service, protocol fee change or perfect fair-exchange claim is
 introduced by this extension.
 
+A paid request that offers callable tools stays outside that block exchange:
+because its output shape cannot be certified before generation, it uses
+whole-response execution. The seller therefore carries the unpaid generation of
+one unapproved response on that channel. Request admission is sequential, so
+another execution on the channel cannot start while that approval is pending.
+For a long request, the per-buyer unpaid-time budget also applies; it does not
+bound the execution already in flight.
+
 ### Durable block ports and certified metering
 
 `SessionBlockBuyer` and `SessionBlockSeller` extend the existing financial ports
@@ -1651,10 +1666,11 @@ A block-capable paid session uses the same inference lifecycle, engine, input
 validation and terminal tool checks as complete-response sessions. The economic
 adapter replaces the final-only approval with cumulative checkpoints; it never
 starts another generation. Free execution retains its own transport. Reusable-session startup explicitly enables
-the block ALPN. Buyer composition selects it before PREPARE only when both its
-financial port and recount tokenizer support checkpoints. A v6 seller refuses
-unsupported prefix certification before funding; neither side falls back after
-a possible prompt write.
+the block ALPN. Buyer composition uses block checkpoints for an execution only
+when both its financial port and recount tokenizer support checkpoints and the
+input cannot call tools. A request that offers callable tools uses the
+complete-response protocol instead. A v6 seller refuses unsupported prefix certification before
+funding; neither side falls back after a possible prompt write.
 
 Already-created legacy channels stay on session-v4 until closed, including
 financial recovery against an older seller. The financial `usesBlocks()` port

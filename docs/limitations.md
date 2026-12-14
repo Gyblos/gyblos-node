@@ -105,8 +105,17 @@ For seller fees and channel closure, see
   block stays paid within the request's ceiling. After the seller accepts the
   signature, a failed or missing reveal stops the buyer choosing that seller for
   the rest of its runtime. The final block may claim only a bounded increase
-  over certified output, so a response whose uncertified tail exceeds that
-  bound, including tool-call output no checkpoint can certify, fails unpaid.
+  over certified output, so a response whose uncertified tail exceeds that bound
+  fails unpaid.
+- A recounted paid request that offers callable tools uses whole-response
+  execution because tool output cannot be certified in blocks. The seller spends
+  the generation before any approval, and a disconnecting or malicious buyer can
+  leave that answer unpaid. For long requests, the existing per-buyer budget
+  counts an unpaid execution's duration, at least 75 seconds, and refuses that
+  buyer's long requests after 10 counted minutes in one hour; one execution can
+  still run up to the 20-minute deadline before it counts. Short requests do not
+  use that budget. At any length, the seller does not start that buyer's next
+  request on the channel while the answer awaits approval.
 - A seller offline through the whole forced-close grace can lose signed earnings
   it never claimed.
 - There is no rollback defense for a restored journal, and no validation on a
