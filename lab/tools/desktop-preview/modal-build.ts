@@ -15,6 +15,6 @@ export function modal(source: string, id: string, desktop: string) {
   const target = id.replaceAll('\\', '/');
   const base = desktop.replaceAll('\\', '/').replace(/\/$/, '');
   return target === `${base}/src/ui/Modal.tsx`
-    ? replaceEach(source, MODAL_REWRITES)
+    ? replaceEach(source.replaceAll('\r\n', '\n'), MODAL_REWRITES)
     : source;
 }
