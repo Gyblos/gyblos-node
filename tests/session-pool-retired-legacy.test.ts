@@ -141,7 +141,7 @@ void test('closing a seller whose closed adopted channel left the pool reports t
   });
 });
 
-void test('resolving a seller whose closed adopted channel a summary retired after it was listed does not fail', async (t) => {
+void test('resolving a seller whose closed adopted channel retired by an earlier resolve does not fail', async (t) => {
   const { f, buyer, signal } = await adoptedPool(
     t,
     [],
@@ -155,6 +155,6 @@ void test('resolving a seller whose closed adopted channel a summary retired aft
   const id = f.a.terms.sellerNodeId;
   const pool = await f.options.pool();
   await pool.list();
-  assert.equal(await pool.drop(id), true);
+  assert.equal(await pool.resolve(id), true);
   await assert.doesNotReject(pool.resolve(id));
 });
