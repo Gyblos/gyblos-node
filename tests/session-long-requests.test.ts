@@ -175,6 +175,35 @@ void test('a long answer that completes without approval counts until its approv
   assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
 });
 
+void test('an approval clears only the unpaid execution for its own request', async () => {
+  const { long } = await requests();
+  const approvedId = long.params.requestId;
+  const otherId = '02'.repeat(16);
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  const first = budget.admit(long, BUYER);
+  assert.ok(first);
+  first.unpaid();
+  budget.approved(BUYER, otherId);
+  for (let index = 1; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = budget.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+  }
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+
+  const recovered = createLongRequestBudget(true, () => now);
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = recovered.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+    recovered.approved(BUYER, approvedId);
+  }
+  assert.ok(recovered.admit(long, BUYER));
+});
+
 void test('config.toml turns long paid requests off with a boolean that defaults to on', () => {
   const read = (limits: string) => {
     const parsed = parseNodeConfig(`${BASE}${FREE_SELLER_OFFER}${limits}`);
