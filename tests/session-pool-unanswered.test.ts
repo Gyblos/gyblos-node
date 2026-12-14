@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -235,4 +236,28 @@ void test('a finalized refund on the chain clears the unanswered request even wh
     'a finalized refund must clear the unanswered request',
   );
   assert.equal((await entryFor()).requestId, null);
+});
+
+void test('a diagnostics sink that throws does not change the unreachable-seller outcome', async (t) => {
+  const rig = await setup(t, () => {
+    throw new Error('diagnostics sink down');
+  });
+  const hung = await hangThirdRequest(t, rig);
+  let attempts = 0;
+  t.mock.method(hung.seller, 'snapshot', () => {
+    attempts++;
+    throw new Error('seller unreachable');
+  });
+  await hung.release();
+  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  assert.equal(attempts, BATCH_SESSION_DEFAULTS.sellerProofAttempts);
+  const other = rig.fixture.offers[1]!;
+  await assert.rejects(
+    rig.buyer.execute(
+      await other.quote(4),
+      other.input,
+      AbortSignal.timeout(WAIT_MS),
+    ),
+    { code: SESSION_CODES.STATUS_UNKNOWN },
+  );
 });
