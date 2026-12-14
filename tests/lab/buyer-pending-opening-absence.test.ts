@@ -1,132 +1,24 @@
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 
-import { getBase58Decoder } from '@solana/kit';
-
-import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
-import {
-  reconcileOpeningAt,
-  type ReleaseOpening,
-} from '@gyblos/buyer/channel-observer';
-import {
-  batchPoolChannelPaths,
-  batchPoolPathsIn,
-} from '@gyblos/config/home-payments';
-import {
-  batchSessionObserver,
-  createBatchBuyer,
-  inspectBatchPool,
-  inspectBatchSession,
-  openBatchBuyerPool,
-  type BatchBuyerPool,
-} from '@gyblos/payments-upto/batch-session';
-import {
-  OPENING_STATUS,
-  SESSION_CODES,
-} from '@gyblos/protocol/payment-session';
-import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+import type { ReleaseOpening } from '@gyblos/buyer/channel-observer';
+import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchNativeFinancial } from '../support/batch-native';
 import { sessionNativeRpc } from '../support/session-native-rpc';
-
-type Rig = Awaited<ReturnType<typeof batchNativeFinancial>>;
-type Rpc = Parameters<typeof batchSessionObserver>[0]['rpc'];
-type Records = Parameters<DiagnosticSink>[0][];
-
-const SYNTHETIC_SIGNATURE = getBase58Decoder().decode(
-  new Uint8Array(64).fill(7),
-);
-const OFFLINE_RPC_URL = 'http://127.0.0.1:9';
-
-function channelPaths(rig: Rig) {
-  return batchPoolChannelPaths(
-    batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
-    rig.terms.sellerNodeId,
-  );
-}
-
-const REQUEST_ID = '11'.repeat(16);
-
-async function neverLandedOpening(rig: Rig, now: number, held: BatchBuyerPool) {
-  const env = { GYBLOS_HOME: rig.root };
-  const terms = rig.terms;
-  await rig.buyer.dispose();
-  await held.allocate(terms);
-  await held.begin(terms.sellerNodeId, REQUEST_ID);
-  const vm = rig.vm;
-  const buyer = await createBatchBuyer({
-    terms,
-    paths: batchPoolChannelPaths(batchPoolPathsIn(env), terms.sellerNodeId),
-    payer: vm.payer,
-    now: () => now,
-    hints: async () => ({
-      blockhash: vm.hints().recentBlockhash,
-      lastValidBlockHeight: vm.hints().lastValidBlockHeight,
-      slot: vm.hints().recentSlot,
-    }),
-    openingStatus: async () => OPENING_STATUS.UNKNOWN,
-  });
-  try {
-    await buyer.open();
-    assert.equal(await buyer.openingRecovery!.claim(), true);
-  } finally {
-    await buyer.dispose();
-  }
-  rig.vm.expire();
-}
-
-function withRpc(rpc: object, methods: Record<string, unknown>) {
-  return new Proxy(rpc, {
-    get: (target, name) =>
-      typeof name === 'string' && Object.hasOwn(methods, name)
-        ? methods[name]
-        : Reflect.get(target, name),
-  });
-}
-
-function eligibility(
-  rig: Rig,
-  now: number,
-  rpc: Rpc,
-  records: Records,
-  release: ReleaseOpening,
-) {
-  return paidChannelEligibility(
-    { GYBLOS_HOME: rig.root },
-    {
-      payer: rig.terms.buyer,
-      network: rig.terms.network,
-      mint: rig.terms.mint,
-      nodeId: rig.terms.sellerNodeId,
-      owner: rig.terms.owner,
-    },
-    () => now,
-    (paths, terms, channelId, signal) =>
-      batchSessionObserver({
-        paths,
-        terms,
-        rpc,
-        rpcUrl: OFFLINE_RPC_URL,
-      }).status(channelId, signal),
-    new AbortController().signal,
-    reconcileOpeningAt({
-      rpcUrl: OFFLINE_RPC_URL,
-      rpc,
-      diagnostics: (record) => records.push(record),
-      release,
-      flights: new Map(),
-    }),
-  );
-}
-
-async function heldPool(rig: Rig, now: number) {
-  return openBatchBuyerPool({
-    paths: batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
-    totalDepositAtomic: '1000',
-    now: () => now,
-    backend: async () => assert.fail('No replacement backend'),
-  });
-}
+import {
+  channelPaths,
+  eligibility,
+  heldPool,
+  neverLandedOpening,
+  OFFLINE_RPC_URL,
+  reconciler,
+  REQUEST_ID,
+  SYNTHETIC_SIGNATURE,
+  unsentRig,
+  withRpc,
+} from '../support/unsent-opening';
 
 void test('a sent opening that provably never landed resolves on eligibility while the buyer holds its pool', async (t) => {
   const now = 1_800_000_000_000;
@@ -278,54 +170,6 @@ void test('an opening that cannot be proven absent stays blocked: RPC outage and
   }
   assert.equal(JSON.stringify(records).includes('synthetic RPC outage'), false);
 });
-
-function reconciler(
-  rpc: Rpc,
-  release: ReleaseOpening,
-  records: Records,
-  retired?: () => ReadonlySet<string>,
-) {
-  return reconcileOpeningAt({
-    rpcUrl: OFFLINE_RPC_URL,
-    rpc,
-    diagnostics: (record) => records.push(record),
-    release,
-    flights: new Map(),
-    retired,
-  });
-}
-
-async function unsentRig(t: TestContext) {
-  const now = 1_800_000_000_000;
-  t.mock.method(Date, 'now', () => now);
-  t.mock.method(globalThis, 'fetch', async () =>
-    assert.fail('External RPC forbidden'),
-  );
-  const rig = await batchNativeFinancial(() => now, {
-    buyerNodeId: '12'.repeat(32),
-    sellerNodeId: '34'.repeat(32),
-  });
-  t.after(() => rig.seller().dispose());
-  const held = await heldPool(rig, now);
-  t.after(() => held.dispose());
-  await neverLandedOpening(rig, now, held);
-  const records: Records = [];
-  const released: string[] = [];
-  const release: ReleaseOpening = async (sellerNodeId, channelId) => {
-    released.push(channelId);
-    return held.resolve(sellerNodeId, undefined, channelId);
-  };
-  const pool = batchPoolPathsIn({ GYBLOS_HOME: rig.root });
-  return {
-    rig,
-    local: sessionNativeRpc(rig.vm),
-    records,
-    released,
-    release,
-    pool,
-    entries: await inspectBatchPool(pool, { includeLegacy: true }),
-  };
-}
 
 void test('a probe joined by a second caller survives the abort of the caller that started it', async (t) => {
   const { local, records, released, release, pool, entries } =
