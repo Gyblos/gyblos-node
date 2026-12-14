@@ -77,7 +77,7 @@ export async function summarizePool(
         await pool.resolve(sellerNodeId);
         charged += BigInt(result.chargedAtomic);
         refunded += BigInt(result.refundedAtomic);
-        counted.push(sellerNodeId);
+        if (current.legacy) counted.push(sellerNodeId);
       });
     } catch {
       complete = false;
