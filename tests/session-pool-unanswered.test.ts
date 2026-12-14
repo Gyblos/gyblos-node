@@ -208,3 +208,31 @@ void test('a seller with a different total keeps the unanswered request and the 
     { code: SESSION_CODES.UNVERIFIED },
   );
 });
+
+void test('a finalized refund on the chain clears the unanswered request even when the seller stays silent', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  const sellerId = rig.fixture.a.terms.sellerNodeId;
+  const entryFor = async () =>
+    (await inspectBatchPool(rig.fixture.paths)).find(
+      (entry) => entry.terms.sellerNodeId === sellerId,
+    )!;
+  const pending = (await entryFor()).stored!.snapshot;
+  const deposit = BigInt(rig.fixture.a.terms.depositAtomic);
+  const charged = BigInt(pending.cumulativeAtomic);
+  t.mock.method(hung.seller, 'snapshot', () => {
+    throw new Error('seller unreachable');
+  });
+  t.mock.method(rig.fixture.a.sellerOptions, 'observe', async (id: string) => ({
+    channelId: id,
+    chargedAtomic: String(charged),
+    refundedAtomic: String(deposit - charged),
+    transaction: 'synthetic-confirmed-close',
+  }));
+  assert.equal(
+    await bounded(rig.buyer.unresolved()),
+    false,
+    'a finalized refund must clear the unanswered request',
+  );
+  assert.equal((await entryFor()).requestId, null);
+});
