@@ -363,8 +363,10 @@ void test('a sealed claim within the block target plus unstable tail completes h
   v.finish();
 });
 
-void test('a request that may end in tool calls keeps its first sealed claim within the request bounds', async () => {
+void test('a request that may end in tool calls rejects a first sealed claim beyond the unstable tail', async () => {
   const v = verifier(10, true);
-  const accepted = await v.acceptSealed(sealedClaim(0, 10));
-  assert.equal(accepted.block.usage.outputTokens, 10);
+  await assert.rejects(
+    v.acceptSealed(sealedClaim(0, 10)),
+    code(SESSION_CODES.LIMIT),
+  );
 });

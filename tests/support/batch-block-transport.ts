@@ -9,6 +9,7 @@ import {
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   SESSION_BLOCK_KINDS,
   SESSION_BLOCKS,
@@ -17,6 +18,7 @@ import {
   type SessionBlockIntent,
   type SessionCheckpoint,
 } from '@gyblos/protocol/session-blocks';
+import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 import {
   createBatchChannelClient,
   type BatchBlockClient,
@@ -26,7 +28,11 @@ import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
 import { sessionRig } from './batch-session';
 
-export async function blockTransportFixture(t: TestContext, count = 2) {
+export async function blockTransportFixture(
+  t: TestContext,
+  count = 2,
+  input: FreeExecutionBuildInput | undefined = undefined,
+) {
   const f = await sessionRig();
   t.after(f.dispose);
   await f.open();
@@ -35,7 +41,7 @@ export async function blockTransportFixture(t: TestContext, count = 2) {
   const execution = buildBatchExecutionRequest(
     f.buyer.snapshot().channelId,
     quote,
-    offers.input,
+    input ?? offers.input,
   );
   const pending = {
     requestId: execution.requestId,
@@ -135,6 +141,9 @@ export async function blockTransportFixture(t: TestContext, count = 2) {
       depositAtomic: f.terms.depositAtomic,
       maxTokens: 10,
       blockTargetTokens: 4,
+      toolCalls:
+        Boolean(execution.input.tools) &&
+        execution.input.toolChoice !== TOOL_CHOICES.NONE,
       verify: async (text, terminal) => {
         events.push(`verify:${terminal ? 'final' : text}`);
         const outputTokens = terminal ? text.length : text.length - 1;
