@@ -66,3 +66,23 @@ void test('the client sends an inspection failure to the diagnostic sink without
   );
   assert.equal(JSON.stringify(records).includes('canary'), false);
 });
+
+void test('a diagnostic sink that throws does not change the unverified answer', async () => {
+  const client = new X402Client(
+    budget(),
+    async (url, init) => {
+      if (init?.method !== 'POST') return Response.json(policy);
+      assert.equal(
+        new URL(String(url)).pathname,
+        BUYER_API.CHANNEL_ELIGIBILITY_PATH,
+      );
+      throw new Error('canary-socket-detail');
+    },
+    SOLANA_NETWORKS.DEVNET,
+    () => {
+      throw new Error('canary-sink-failure');
+    },
+  );
+  await client.connect('http://127.0.0.1:8090/v1/chat/completions', token);
+  assert.deepEqual(await client.inspectChannel(seller()), UNVERIFIED);
+});

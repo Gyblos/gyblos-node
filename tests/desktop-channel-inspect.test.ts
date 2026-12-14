@@ -260,3 +260,57 @@ void test('a fetch that resolves to something other than an answer keeps the unv
     UNVERIFIED,
   );
 });
+
+void test('a connection replaced after a valid answer is read reports a stale connection', async () => {
+  const log = recorder();
+  let checks = 0;
+  const replacedAfterFirstCheck = () => {
+    checks += 1;
+    return checks === 1;
+  };
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      answering(() =>
+        Response.json({
+          blocker: null,
+          channelRemainingAtomic: '500000',
+          channelId: CHANNEL_ID,
+        }),
+      ),
+      replacedAfterFirstCheck,
+      log.sink,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.CONNECTION, CODES.STALE_CONNECTION]]);
+});
+
+void test('a body that runs past its deadline while it is read reports a timeout', async () => {
+  const log = recorder();
+  const stalled = answering(
+    () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.error(
+              new DOMException('The operation timed out.', 'TimeoutError'),
+            );
+          },
+        }),
+        { status: 200 },
+      ),
+  );
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      stalled,
+      () => true,
+      log.sink,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.REQUEST, CODES.TIMEOUT]]);
+});
