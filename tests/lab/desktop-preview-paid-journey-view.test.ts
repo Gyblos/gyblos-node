@@ -133,6 +133,18 @@ void test('the chat states show one visible progress or price message each', asy
     /Preparing payment…/,
     'the spinner is not left behind the Top up dialog',
   );
+  const funded = await journeyHtml(
+    `?screen=chat&journey=topup&step=preparing&model=${DEEPSEEK.id}`,
+  );
+  assert.doesNotMatch(
+    funded,
+    /Preparing payment…/,
+    'a funded top-up or pick route never shows a spinner that cannot advance',
+  );
+  const picking = await journeyHtml(
+    `?screen=chat&journey=pick&step=preparing&model=${DEEPSEEK.id}`,
+  );
+  assert.doesNotMatch(picking, /Preparing payment…/);
 
   const raised = await journeyHtml('?screen=chat&journey=chat&step=raised');
   assert.match(raised, /DeepSeek V4\.1 Flash costs more/);

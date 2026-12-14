@@ -1978,7 +1978,7 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
     return () => window.clearTimeout(timer);
   }, [route.journey, route.step, route.model.id, route.balance]);
   const blocked = journeyBlocked(route);
-  const preparing = step === JOURNEY_STEP.PREPARING && !blocked;
+  const preparing = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.PREPARING && !blocked;
   const spending = isPaid(route.model) && route.balance === JOURNEY_BALANCE.LOW;
   const raised = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.RAISED ? paid.raisedPrice : null;
   const draft = blocked || step === JOURNEY_STEP.RAISED || step === JOURNEY_STEP.KEPT ? JOURNEY_QUESTION.THIRD : '';

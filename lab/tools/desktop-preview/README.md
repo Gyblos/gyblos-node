@@ -95,12 +95,13 @@ model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
   price is sent at once. `balance=empty` on a paid model keeps the draft and
   asks for a top-up; a free model stays sendable. The journey send ignores
   `fallback`; the picker's top-up click still follows it. A held question
-  (`step=preparing`) shows once, in the transcript, and advances after 1.6 s to
+  (`step=preparing`) shows once: in the transcript with "Waiting for payment",
+  or as the composer draft when the balance is empty. It advances after 1.6 s to
   `sent`, or to the price dialog when the listing has a raised price. With an
   empty balance on a paid model it becomes a kept draft with the top-up notice.
-  Outside the chat journey it stays put. The advance replaces the page in
-  history, so Back does not return to the wait. The footer balance follows the
-  journey on chat routes only.
+  Outside the chat journey it shows no wait and stays put. The advance replaces
+  the page in history, so Back does not return to the wait. The footer balance
+  follows the journey on chat routes only.
 
 The journey routes do not show the spending limit, free-only or channel-open
 controls; they are replaced by the journey composer. Add `&theme=light` to
