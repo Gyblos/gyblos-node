@@ -719,8 +719,9 @@ threshold is not a measured break-even point or a minimum charge. Explicit
 closure, an exhausted deposit, the request-record bound, expiry, a buyer-forced
 close and an abandoned unsigned response all bypass it. The seller pays normal
 finalization fees and fronts rent from its fee payer. A channel that finishes
-inside its open-slot window keeps that rent until a later reclaim sweep returns
-it to the fee payer.
+more than its open-slot window after it opened returns that rent in the same
+transaction. One that finishes inside the window keeps it until a later reclaim
+sweep returns it to the fee payer.
 
 For a deposit D and a verified gross charge C, the buyer receives D − C. The
 payout address and the Gyblos treasury share C with the fee split frozen at

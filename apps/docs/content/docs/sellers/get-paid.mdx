@@ -58,7 +58,7 @@ The fee payer needs devnet SOL for channel transactions. With less than 0.01 SOL
 reports `FEE_PAYER_UNFUNDED`: a failure if the balance is zero and startup still has to create
 payment token accounts, a warning otherwise.
 
-Most channels return their rent when they finish. A channel that finishes within about 10 minutes of opening (1,500 slots) keeps about 0.001 SOL of rent in its account until it is reclaimed. The seller node sends that reclaim itself, about every hour, once the window has passed. `gyblos doctor` and `gyblos seller status` show the total recovered.
+A channel that finishes more than about 10 minutes (1,500 slots) after it opened gets its rent back in the same transaction. One that finishes sooner keeps about 0.001 SOL of rent in its account until it is reclaimed. The seller node sends that reclaim itself, about every hour, once the window has passed. `gyblos doctor` and `gyblos seller status` show the total recovered.
 
 A seller that charges needs a dependable devnet RPC: see [Your own devnet RPC](/en/sellers/beta-guide#own-rpc) before the first install, or [change it later](/en/sellers/beta-guide#change-rpc).
 

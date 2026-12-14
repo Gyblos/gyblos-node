@@ -25,9 +25,9 @@ A free seller funds only the owner. A buyer of free models needs no SOL and no U
   little, it prints how much more SOL to send and the owner address. See [Your seller identity](/en/sellers/identity).
 - **Fee payer.** Once an offer has a price, the fee payer creates the payment token accounts and pays the opening,
   settlement and payout transactions of every payment channel. Send it about 0.05 SOL. `gyblos doctor --online`
-  warns when it holds less than 0.01 SOL. Most channels return their rent when they finish. A channel that finishes
-  within about 10 minutes of opening keeps about 0.001 SOL of rent until the
-  seller node reclaims it. `gyblos doctor` and `gyblos seller status` show the
+  warns when it holds less than 0.01 SOL. A channel that finishes more than about 10 minutes (1,500 slots) after it
+  opened gets its rent back in the same transaction. One that finishes sooner
+  keeps about 0.001 SOL of rent until the seller node reclaims it. `gyblos doctor` and `gyblos seller status` show the
   total recovered. See [Get paid](/en/sellers/get-paid).
 - **Your earnings.** USDC reaches the seller's payout account when a channel settles; the fee payer pays that
   transaction. Moving the USDC on, for example to an exchange, costs the sending wallet one network fee.
