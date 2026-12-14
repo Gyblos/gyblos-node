@@ -19,6 +19,7 @@
     "./network-view": "./src/network-view.ts",
     "./network-selection": "./src/network-selection.ts",
     "./funding-handlers": "./src/funding/handlers.ts",
+    "./funding-client": "./src/funding/client.ts",
     "./buyer-error": "./src/buyer-error.ts",
     "./constants": "./src/constants.ts",
     "./usdc-api-model": "./src/usdc-api-model.ts",

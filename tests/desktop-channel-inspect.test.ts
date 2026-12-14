@@ -1,0 +1,195 @@
+// Synthetic buyer answers and failures only: no wallet, RPC, loopback listener or external request.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { inspectDesktopChannel } from '@gyblos/desktop/funding-client';
+import { CHANNEL_INSPECT_DIAGNOSTICS } from '@gyblos/desktop/funding-model';
+import {
+  BUYER_API,
+  parseBuyerSellerChoice,
+  type BuyerSellerChoice,
+} from '@gyblos/protocol/buyer-api';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import { policy, token } from './support/desktop-paid-chat';
+
+const { phases: PHASES, codes: CODES } = CHANNEL_INSPECT_DIAGNOSTICS;
+const CHANNEL_ID = '11111111111111111111111111111111';
+const UNVERIFIED = {
+  blocker: SESSION_CODES.STATUS_UNKNOWN,
+  channelRemainingAtomic: null,
+};
+
+function seller(): BuyerSellerChoice {
+  return parseBuyerSellerChoice(
+    {
+      owner: CHANNEL_ID,
+      nodeId: 'b'.repeat(64),
+      modelId: MODEL_IDS.QWEN3_0_6B,
+      variant: null,
+      quantization: null,
+      contextTokens: 128,
+      expiresAt: Date.now() + 60_000,
+      inputAtomicPerMtok: '1',
+      outputAtomicPerMtok: '1',
+    },
+    Date.now(),
+  );
+}
+function connection() {
+  return {
+    url: new URL('http://127.0.0.1:8090/v1/chat/completions'),
+    token,
+    policy,
+  };
+}
+function recorder() {
+  const events: [string, string][] = [];
+  return {
+    events,
+    report: (phase: string, code: string) => {
+      events.push([phase, code]);
+    },
+  };
+}
+function answering(response: () => Response): typeof fetch {
+  return async (url) => {
+    assert.equal(
+      new URL(url).pathname,
+      BUYER_API.CHANNEL_ELIGIBILITY_PATH,
+    );
+    return response();
+  };
+}
+const unused: typeof fetch = async () => {
+  throw new Error('The request must not be sent.');
+};
+
+void test('a healthy buyer answer is returned without a failure report', async () => {
+  const log = recorder();
+  const result = await inspectDesktopChannel(
+    connection(),
+    seller(),
+    answering(() =>
+      Response.json({
+        blocker: null,
+        channelRemainingAtomic: '500000',
+        channelId: CHANNEL_ID,
+      }),
+    ),
+    () => true,
+    log.report,
+  );
+  assert.deepEqual(result, {
+    blocker: null,
+    channelRemainingAtomic: '500000',
+    channelId: CHANNEL_ID,
+  });
+  assert.deepEqual(log.events, []);
+});
+
+void test('a missing connection reports no connection and keeps the unverified status', async () => {
+  const log = recorder();
+  assert.deepEqual(
+    await inspectDesktopChannel(null, seller(), unused, () => true, log.report),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.CONNECTION, CODES.NO_CONNECTION]]);
+});
+
+void test('a connection replaced before the request reports a stale connection', async () => {
+  const log = recorder();
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      unused,
+      () => false,
+      log.report,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.CONNECTION, CODES.STALE_CONNECTION]]);
+});
+
+void test('a request past its deadline reports a timeout', async () => {
+  const log = recorder();
+  const timedOut: typeof fetch = async () => {
+    throw new DOMException('The operation timed out.', 'TimeoutError');
+  };
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      timedOut,
+      () => true,
+      log.report,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.REQUEST, CODES.TIMEOUT]]);
+});
+
+void test('a failed request reports only its static code, never the error text', async () => {
+  const log = recorder();
+  const broken: typeof fetch = async () => {
+    throw new Error('canary-socket-detail');
+  };
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      broken,
+      () => true,
+      log.report,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.REQUEST, CODES.REQUEST_FAILED]]);
+  assert.equal(JSON.stringify(log.events).includes('canary'), false);
+});
+
+void test('each buyer refusal status reports its own static code', async () => {
+  for (const [status, code] of [
+    [412, CODES.POLICY_CHANGED],
+    [400, CODES.REJECTED],
+    [403, CODES.FORBIDDEN],
+    [503, CODES.UNAVAILABLE],
+  ] as const) {
+    const log = recorder();
+    assert.deepEqual(
+      await inspectDesktopChannel(
+        connection(),
+        seller(),
+        answering(() =>
+          Response.json({ error: { code: 'SYNTHETIC' } }, { status }),
+        ),
+        () => true,
+        log.report,
+      ),
+      UNVERIFIED,
+    );
+    assert.deepEqual(log.events, [[PHASES.RESPONSE, code]]);
+  }
+});
+
+void test('an answer that does not match the channel schema reports an invalid response', async () => {
+  for (const body of [
+    () => Response.json({ blocker: 'not-a-code', channelRemainingAtomic: null }),
+    () => new Response('not json', { status: 200 }),
+  ]) {
+    const log = recorder();
+    assert.deepEqual(
+      await inspectDesktopChannel(
+        connection(),
+        seller(),
+        answering(body),
+        () => true,
+        log.report,
+      ),
+      UNVERIFIED,
+    );
+    assert.deepEqual(log.events, [[PHASES.RESPONSE, CODES.INVALID_RESPONSE]]);
+  }
+});
