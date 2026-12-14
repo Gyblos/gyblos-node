@@ -209,6 +209,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
   with phase `cleanup` follows and the directory is kept. Records hold no key,
   path, address or error text, and a diagnostics failure never changes the
   reported wallet status.
+- **Desktop wallet library lock.** Component `desktop-wallet`, with the
+  operation of the wallet diagnostics. `WALLET_LIBRARY_OWNER_INVALID` (level
+  `warn`, phase `lock`) records a lock whose owner record is malformed,
+  oversized or unreadable: the lock stays busy. `WALLET_LIBRARY_CLEANUP_FAILED`
+  (level `error`, phase `cleanup`) records a failed removal of a temporary lock
+  directory, or a failed release after the work finished. When the work itself
+  failed, its original error is kept and the release failure is only recorded.
+  Records hold no owner record content, path or error text.
 
 - **Desktop catalog lookup.** If a signed search result has more pages and the
   next page fails, the main process writes one local warning to stderr. The code

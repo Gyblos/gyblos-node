@@ -77,7 +77,7 @@ class DesktopWalletSession {
     private readonly paying: PayingOptions = {},
     private readonly report?: WalletReport,
   ) {
-    this.library = createWalletLibrary(root, protection);
+    this.library = createWalletLibrary(root, protection, report);
   }
   private async notify<T>(operation: Promise<T>) {
     try {

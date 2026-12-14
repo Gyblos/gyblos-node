@@ -11,6 +11,7 @@ import {
   WALLET_LIBRARY_ERROR,
   WALLET_STATUS,
 } from './constants';
+import type { WalletReport } from './diagnostics';
 import { checkWalletRoot, syncWalletDirectory } from './files';
 import { walletAddress } from './key';
 import { checkLibraryCancellation, WalletLibraryError } from './library-error';
@@ -104,7 +105,11 @@ async function selected(
     ciphertext.fill(0);
   }
 }
-function libraryRunner(root: string, protection: WalletProtection | null) {
+function libraryRunner(
+  root: string,
+  protection: WalletProtection | null,
+  report?: WalletReport,
+) {
   async function run<T>(
     operation: (store: WalletProtection) => Promise<T>,
     signal?: AbortSignal,
@@ -113,10 +118,14 @@ function libraryRunner(root: string, protection: WalletProtection | null) {
       checkLibraryCancellation(signal);
       if (!protection || !(await protection.available()))
         throw new WalletLibraryError(WALLET_LIBRARY_ERROR.UNAVAILABLE);
-      return await withLibraryLock(root, async () => {
-        checkLibraryCancellation(signal);
-        return operation(protection);
-      });
+      return await withLibraryLock(
+        root,
+        async () => {
+          checkLibraryCancellation(signal);
+          return operation(protection);
+        },
+        report,
+      );
     } catch (error) {
       if (error instanceof WalletLibraryError) throw error;
       checkLibraryCancellation(signal);
@@ -240,8 +249,9 @@ async function selectedKeyPair(
 export function createWalletLibrary(
   root: string,
   protection: WalletProtection | null,
+  report?: WalletReport,
 ) {
-  const run = libraryRunner(root, protection);
+  const run = libraryRunner(root, protection, report);
   return {
     summary: () =>
       run(async (store) => {

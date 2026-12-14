@@ -4,6 +4,7 @@ import { readdir, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
+import { desktopWalletLibraryOwnEntry } from '@gyblos/config/home-desktop';
 
 import { adoptBuyerKey } from './buyer-key';
 import { WALLET, WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
@@ -17,8 +18,9 @@ import { unavailableCollection, type WalletCollection } from './settings-model';
 export async function readWalletCollection(
   root: string,
   protection: WalletProtection | null,
+  report?: WalletReport,
 ): Promise<WalletCollection> {
-  const result = await createWalletLibrary(root, protection).summary();
+  const result = await createWalletLibrary(root, protection, report).summary();
   const wallet = result.wallets.find(
     (item) => item.address === result.activeAddress,
   );
@@ -51,7 +53,9 @@ async function emptyRoot(root: string) {
     if (isMissing(error)) return true;
     throw error;
   }
-  const names = await readdir(root);
+  const names = (await readdir(root)).filter(
+    (name) => !desktopWalletLibraryOwnEntry(name),
+  );
   if (names.length === 1 && names[0] === WALLET.DIRECTORY)
     return clearEmptyMarker(root);
   return names.length === 0;
@@ -93,7 +97,7 @@ export async function prepareDesktopWallet(
     }
     if (buyer) await adoptBuyerKey(root, protection, buyer, signal);
     if (signal.aborted) return unavailableCollection();
-    return await readWalletCollection(root, protection);
+    return await readWalletCollection(root, protection, report);
   } catch (error) {
     return signal.aborted
       ? unavailableCollection()
