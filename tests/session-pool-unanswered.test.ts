@@ -225,7 +225,9 @@ void test('a finalized refund on the chain clears the unanswered request even wh
   const pending = (await entryFor()).stored!.snapshot;
   const deposit = BigInt(rig.fixture.a.terms.depositAtomic);
   const charged = BigInt(pending.cumulativeAtomic);
+  let attempts = 0;
   t.mock.method(hung.seller, 'snapshot', () => {
+    attempts++;
     throw new Error('seller unreachable');
   });
   t.mock.method(rig.fixture.a.sellerOptions, 'observe', async (id: string) => ({
@@ -234,11 +236,17 @@ void test('a finalized refund on the chain clears the unanswered request even wh
     refundedAtomic: String(deposit - charged),
     transaction: 'synthetic-confirmed-close',
   }));
-  assert.equal(
-    await bounded(rig.buyer.unresolved()),
-    false,
-    'a finalized refund must clear the unanswered request',
+  await hung.release();
+  assert.deepEqual(
+    await bounded(rig.buyer.reconcile(AbortSignal.timeout(WAIT_MS))),
+    {
+      chargedAtomic: String(charged),
+      refundedAtomic: String(deposit - charged),
+    },
+    'the finalized refund must be summarized',
   );
+  assert.equal(attempts, BATCH_SESSION_DEFAULTS.sellerProofAttempts);
+  assert.equal(await bounded(rig.buyer.unresolved()), false);
   assert.equal((await entryFor()).requestId, null);
 });
 
