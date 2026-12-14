@@ -49,12 +49,12 @@ pushes, force pushes and branch deletion are blocked.
 
 | Workflow (file)                                   | Runs on                                                 | Required |
 | ------------------------------------------------- | ------------------------------------------------------- | -------- |
-| CI (`ci.yml`)                                     | PRs into and pushes to `develop` and `main`             | yes      |
+| CI (`ci.yml`)                                     | PRs into `develop` and `main`, pushes to both, nightly  | yes      |
 | Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`             | yes      |
 | Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`             | yes      |
 | AI review request, state and security review      | Release PRs into `main`, when enabled                   | no       |
 | AI security baseline (`ai-security-baseline.yml`) | Manual                                                  | no       |
-| Desktop packages (`desktop-packages.yml`)         | Manual, PRs that change desktop packaging, release tags | no       |
+| Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                 | no       |
 | Desktop platforms (`desktop-platforms.yml`)       | Manual                                                  | no       |
 | Release seller image (`release-seller-image.yml`) | Release tags                                            | no       |
 | PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push   | no       |
@@ -64,6 +64,10 @@ The required check contexts are `CI / check`, `Security / Secrets`,
 passes only when every CI part (static checks and the docs site, tests, lab,
 build and the Windows jobs) succeeded or was skipped.
 
+- **CI** is split into tiers: a pull request runs the merge gate, a push to
+  `develop` runs typecheck, lint and the CLI end-to-end suite, and a nightly
+  scheduled run repeats the full matrix. [CI tiers](ci-tiers.md) lists every
+  check and the tier that runs it.
 - **CI** runs Linux checks plus targeted Windows checks. On the full Windows
   path, Linux builds the package while Windows installs dependencies and runs
   its desktop tests. A Windows-only rerun uses the same run's latest package

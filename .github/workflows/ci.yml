@@ -8,12 +8,14 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  schedule:
+    - cron: '17 3 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -23,6 +25,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       attempt: ${{ github.run_attempt }}
+      tier: ${{ steps.diff.outputs.tier }}
+      cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
       windows_full: ${{ steps.diff.outputs.windows_full }}
     steps:
@@ -35,6 +39,7 @@ jobs:
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
           TARGET: ${{ github.base_ref }}
         run: bash .github/scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
@@ -79,7 +84,7 @@ jobs:
   # `pnpm test` split by file; the patterns match its script in package.json.
   test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -106,7 +111,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      LAB_PATTERN: ${{ needs.changes.outputs.code == 'false' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
+      LAB_PATTERN: ${{ needs.changes.outputs.cli_e2e_only == 'true' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
     strategy:
       fail-fast: false
       matrix:
@@ -142,7 +147,7 @@ jobs:
 
   build:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -200,7 +205,7 @@ jobs:
   # only the Windows-specific tests run here.
   windows:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     permissions:
       contents: read
       actions: read
@@ -257,6 +262,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - env:
+          TIER: ${{ needs.changes.outputs.tier }}
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.windows_full }}
           WINDOWS: ${{ needs.windows.result }}
@@ -269,8 +275,9 @@ jobs:
             echo "Windows must test the current package. Re-run all jobs."
             exit 1
           fi
-          case "$CODE/$FULL/$WINDOWS/$PACKAGE" in
-            true/true/success/success | true/false/success/skipped | false/false/skipped/skipped) ;;
+          case "$CODE/$FULL/$WINDOWS/$PACKAGE/$TIER" in
+            true/true/success/success/* | true/false/success/skipped/* | false/false/skipped/skipped/*) ;;
+            true/false/skipped/skipped/post-merge) ;;
             *) echo "Unexpected Windows check results"; exit 1 ;;
           esac
           for result in $RESULTS; do

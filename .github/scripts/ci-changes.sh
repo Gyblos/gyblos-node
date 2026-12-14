@@ -32,24 +32,34 @@ windows_source_changed() {
   exit "$result"
 }
 
+tier=full
 code=true
 windows_full=true
-if [[ $EVENT == pull_request && $TARGET == develop ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-  if ! changed -- . ':(exclude)apps/docs/**'; then
-    code=false
-    windows_full=false
-  elif ! changed -- \
-    '.github/**' 'scripts/**' 'install.*' 'LICENSE' 'NOTICE' '.gitattributes' '.dockerignore' 'compose.yaml' 'Dockerfile' 'docker/**' 'patches/**' \
-    'package.json' '**/package.json' 'pnpm-*' '.npmrc' '.node-version' '.nvmrc' 'tsconfig*.json' \
-    ':(icase,glob)**/*windows*' ':(icase,glob)**/*win32*' '*.ps1' '*.cmd' '*.bat' \
-    ':(icase,glob)**/*windows*/**' ':(icase,glob)**/*win32*/**' \
-    'apps/node/**' 'apps/desktop/**' \
-    'packages/config/**' 'packages/runtime/**' 'packages/node/**' 'packages/transport-iroh/**' \
-    'tooling/native-*' 'tooling/npm-*' 'tests/native-*' 'tests/npm-*' 'tests/release-*' 'tests/*packag*' 'tests/*install*' \
-    'tests/support/node-config-fixtures.ts' 'tests/lab/seller-daemon-files.test.ts' \
-    'tests/free-execution-iroh.test.ts' 'tests/iroh-transport.test.ts' 'tests/node-startup-failure.test.ts' \
-    && ! windows_source_changed; then
-    windows_full=false
+cli_e2e_only=false
+if [[ ${EVENT:-} == pull_request && ${TARGET:-} == develop ]]; then
+  tier=pull-request
+  if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+    if ! changed -- . ':(exclude)apps/docs/**'; then
+      code=false
+      windows_full=false
+      cli_e2e_only=true
+    elif ! changed -- \
+      '.github/**' 'scripts/**' 'install.*' 'LICENSE' 'NOTICE' '.gitattributes' '.dockerignore' 'compose.yaml' 'Dockerfile' 'docker/**' 'patches/**' \
+      'package.json' '**/package.json' 'pnpm-*' '.npmrc' '.node-version' '.nvmrc' 'tsconfig*.json' \
+      ':(icase,glob)**/*windows*' ':(icase,glob)**/*win32*' '*.ps1' '*.cmd' '*.bat' \
+      ':(icase,glob)**/*windows*/**' ':(icase,glob)**/*win32*/**' \
+      'apps/node/**' 'apps/desktop/**' \
+      'packages/config/**' 'packages/runtime/**' 'packages/node/**' 'packages/transport-iroh/**' \
+      'tooling/native-*' 'tooling/npm-*' 'tests/native-*' 'tests/npm-*' 'tests/release-*' 'tests/*packag*' 'tests/*install*' \
+      'tests/support/node-config-fixtures.ts' 'tests/lab/seller-daemon-files.test.ts' \
+      'tests/free-execution-iroh.test.ts' 'tests/iroh-transport.test.ts' 'tests/node-startup-failure.test.ts' \
+      && ! windows_source_changed; then
+      windows_full=false
+    fi
   fi
+elif [[ ${EVENT:-} == push && ${REF:-} == refs/heads/develop ]]; then
+  tier=post-merge
+  windows_full=false
+  cli_e2e_only=true
 fi
-printf 'code=%s\nwindows_full=%s\n' "$code" "$windows_full"
+printf 'tier=%s\ncli_e2e_only=%s\ncode=%s\nwindows_full=%s\n' "$tier" "$cli_e2e_only" "$code" "$windows_full"
