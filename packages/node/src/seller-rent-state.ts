@@ -61,11 +61,14 @@ export async function addSellerRentRecovery(
   environment: HomeEnvironment,
   recovery: SellerRentRecovery,
 ): Promise<void> {
+  if (
+    recovery.lamports < 0n ||
+    !Number.isSafeInteger(recovery.channels) ||
+    recovery.channels < 0
+  )
+    throw new RangeError('Invalid seller rent recovery');
   const path = batchSellerPathsIn(environment).rentTotals;
-  const current = (await storedTotals(environment)) ?? {
-    lamports: 0n,
-    channels: 0,
-  };
+  const current = await readSellerRentTotals(environment);
   await ensurePrivateDirectory(dirname(path));
   await writePrivateFile(
     path,

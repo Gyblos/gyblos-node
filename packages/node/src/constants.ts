@@ -550,6 +550,7 @@ export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
 export const SELLER_RENT_SCHEDULE = {
   firstSweepMs: 60_000,
   sweepMs: 3_600_000,
+  closeMs: 5_000,
 } as const;
 export const SELLER_RENT_STATE = {
   version: 1,
@@ -561,7 +562,6 @@ export const SELLER_RENT_DIAGNOSTICS = {
   codes: {
     scanFailed: 'SELLER_RENT_SCAN_FAILED',
     reclaimFailed: 'SELLER_RENT_RECLAIM_FAILED',
-    abandoned: 'SELLER_RENT_CHANNEL_ABANDONED',
     recordFailed: 'SELLER_RENT_RECORD_FAILED',
     sweepFailed: 'SELLER_RENT_SWEEP_FAILED',
   },

@@ -15,7 +15,7 @@ import { PaymentError } from '@gyblos/protocol/payment';
 
 export const SET_COMPUTE_UNIT_LIMIT = 2;
 const SET_COMPUTE_UNIT_PRICE = 3;
-const LIMIT_BYTES = 5;
+export const LIMIT_BYTES = 5;
 const PRICE_BYTES = 9;
 function refused(): never {
   throw new PaymentError(PAYMENT_ERROR_CODES.UNTRUSTED_TERMS);

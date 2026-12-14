@@ -77,7 +77,7 @@ void test('a sweep reclaims only this seller’s distributed channels past the o
     [...sent].sort(),
     [String(rows[0]!.pubkey), String(rows[1]!.pubkey)].sort(),
   );
-  assert.deepEqual(result, { reclaimed: 2, lamports: 2n * RENT, abandoned: 0 });
+  assert.deepEqual(result, { reclaimed: 2, lamports: 2n * RENT });
   assert.deepEqual(recoveries, [{ lamports: 2n * RENT, channels: 2 }]);
   assert.deepEqual(failures, []);
   assert.deepEqual(double.chain.scans[0], [
@@ -132,7 +132,6 @@ void test('an unconfirmed reclaim is neither counted nor reported, and the chann
   assert.deepEqual(await sweeper.sweep(), {
     reclaimed: 0,
     lamports: 0n,
-    abandoned: 0,
   });
   assert.equal(double.chain.sent.length, 1);
   assert.deepEqual(recoveries, []);
@@ -141,7 +140,7 @@ void test('an unconfirmed reclaim is neither counted nor reported, and the chann
   assert.equal((await sweeper.sweep()).reclaimed, 2);
 });
 
-void test('a refused batch is split until the refused channel stands alone, and it is abandoned after three sweeps', async () => {
+void test('a refused batch is split until the refused channel stands alone, and that channel is retried on every sweep', async () => {
   const feePayer = await generateKeyPairSigner();
   const good1 = await channelRow(feePayer.address, {
     status: DISTRIBUTED,
@@ -159,26 +158,24 @@ void test('a refused batch is split until the refused channel stands alone, and 
   double.chain.refused.add(String(poison.pubkey));
   const { sweeper, failures } = reclaimer(feePayer, double);
   assert.equal((await sweeper.sweep()).reclaimed, 2);
-  const first = double.chain.sent.map((tx) => tx.channels.length);
-  assert.deepEqual(first, [3, 1, 2, 1, 1]);
+  assert.deepEqual(
+    double.chain.sent.map((tx) => tx.channels.length),
+    [3, 1, 2, 1, 1],
+  );
   assert.deepEqual(
     failures.map((failure) => failure.phase),
     ['reclaim'],
   );
-  assert.equal((await sweeper.sweep()).reclaimed, 0);
-  const third = await sweeper.sweep();
-  assert.deepEqual(third, { reclaimed: 0, lamports: 0n, abandoned: 1 });
+  assert.deepEqual(await sweeper.sweep(), { reclaimed: 0, lamports: 0n });
+  assert.deepEqual(await sweeper.sweep(), { reclaimed: 0, lamports: 0n });
+  assert.deepEqual(
+    double.chain.sent.map((tx) => tx.channels.length),
+    [3, 1, 2, 1, 1, 1, 1],
+  );
   assert.deepEqual(
     failures.map((failure) => failure.phase),
-    ['reclaim', 'reclaim', 'reclaim', 'abandon'],
+    ['reclaim', 'reclaim', 'reclaim'],
   );
-  const before = double.chain.sent.length;
-  assert.deepEqual(await sweeper.sweep(), {
-    reclaimed: 0,
-    lamports: 0n,
-    abandoned: 0,
-  });
-  assert.equal(double.chain.sent.length, before);
 });
 
 void test('a scan the RPC refuses is reported as a scan failure and sends nothing', async () => {
@@ -191,7 +188,6 @@ void test('a scan the RPC refuses is reported as a scan failure and sends nothin
   assert.deepEqual(await sweeper.sweep(), {
     reclaimed: 0,
     lamports: 0n,
-    abandoned: 0,
   });
   assert.equal(double.chain.sent.length, 0);
   assert.deepEqual(
@@ -245,7 +241,6 @@ void test('an unreadable receipt keeps the channel count and reports a record fa
   assert.deepEqual(await sweeper.sweep(), {
     reclaimed: 2,
     lamports: 0n,
-    abandoned: 0,
   });
   assert.deepEqual(recoveries, [{ lamports: 0n, channels: 2 }]);
   assert.deepEqual(
@@ -265,7 +260,25 @@ void test('an aborted sweep sends nothing', async () => {
   assert.deepEqual(await sweeper.sweep(controller.signal), {
     reclaimed: 0,
     lamports: 0n,
-    abandoned: 0,
   });
   assert.equal(double.chain.sent.length, 0);
+});
+
+void test('a channel the chain refuses on several sweeps is still reclaimed once the chain accepts it', async () => {
+  const feePayer = await generateKeyPairSigner();
+  const double = chainDouble(feePayer.address, [
+    await channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n }),
+  ]);
+  const channel = String([...double.chain.rows.keys()][0]);
+  double.chain.refused.add(channel);
+  const { sweeper, recoveries } = reclaimer(feePayer, double);
+  for (let sweep = 0; sweep < 4; sweep += 1)
+    assert.equal((await sweeper.sweep()).reclaimed, 0);
+  double.chain.refused.delete(channel);
+  assert.deepEqual(await sweeper.sweep(), {
+    reclaimed: 1,
+    lamports: RENT,
+  });
+  assert.deepEqual(recoveries, [{ lamports: RENT, channels: 1 }]);
+  assert.equal(double.chain.rows.size, 0);
 });

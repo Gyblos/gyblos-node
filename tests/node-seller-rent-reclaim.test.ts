@@ -27,7 +27,7 @@ import { doctor, line, scenario } from './support/doctor-fixture';
 import { offline } from './support/upto-seller-rpc';
 
 const CANARY = 'canary-rent-secret-7f3a';
-const ZERO_SWEEP = { reclaimed: 0, lamports: 0n, abandoned: 0 };
+const ZERO_SWEEP = { reclaimed: 0, lamports: 0n };
 const ON_DEVNET = { network: SOLANA_NETWORKS.DEVNET };
 
 async function withHome(run: () => Promise<void>) {
@@ -60,15 +60,15 @@ void test('rent recovery totals start at zero and add up across sweeps', () =>
       channels: 0,
     });
     await addSellerRentRecovery(process.env, {
-      lamports: 2_672_640n,
+      lamports: 988_800n,
       channels: 1,
     });
     await addSellerRentRecovery(process.env, {
-      lamports: 5_345_280n,
+      lamports: 1_977_600n,
       channels: 2,
     });
     assert.deepEqual(await readSellerRentTotals(process.env), {
-      lamports: 8_017_920n,
+      lamports: 2_966_400n,
       channels: 3,
     });
   }));
@@ -150,7 +150,6 @@ void test('failed sweeps are recorded by phase with catalog codes and no error t
   });
   report({ phase: SELLER_RENT_PHASES.SCAN, error: new Error(CANARY) });
   report({ phase: SELLER_RENT_PHASES.RECLAIM, error: new Error(CANARY) });
-  report({ phase: SELLER_RENT_PHASES.ABANDON });
   report({ phase: SELLER_RENT_PHASES.RECORD, error: new Error(CANARY) });
   report({ phase: SELLER_RENT_PHASES.SWEEP, error: new Error(CANARY) });
   const text = JSON.stringify(records);
@@ -161,7 +160,6 @@ void test('failed sweeps are recorded by phase with catalog codes and no error t
     [
       'SELLER_RENT_SCAN_FAILED',
       'SELLER_RENT_RECLAIM_FAILED',
-      'SELLER_RENT_CHANNEL_ABANDONED',
       'SELLER_RENT_RECORD_FAILED',
       'SELLER_RENT_SWEEP_FAILED',
     ],
@@ -199,12 +197,12 @@ void test('the seller doctor reports the rent recovered so far', () =>
   scenario({}, async (run) => {
     await addSellerRentRecovery(
       { GYBLOS_HOME: run.home },
-      { lamports: 5_345_280n, channels: 2 },
+      { lamports: 1_977_600n, channels: 2 },
     );
     const { output } = await doctor(run);
     assert.equal(
       line(output, 'recovered').trim(),
-      'rent recovered  0.005345280 SOL from 2 channel(s)',
+      'rent recovered  0.001977600 SOL from 2 channel(s)',
     );
   }));
 
@@ -215,4 +213,64 @@ void test('the seller doctor reports zero rent recovered before any sweep', () =
       line(output, 'recovered').trim(),
       'rent recovered  0.000000000 SOL from 0 channel(s)',
     );
+  }));
+
+void test('closing the rent scheduler stops waiting for a sweep the RPC never answers', async () => {
+  let started = 0;
+  const schedule = startSellerRentReclaim({
+    reclaimer: {
+      sweep: () => {
+        started += 1;
+        return new Promise<never>(() => {});
+      },
+    },
+    failed: () => {},
+    firstSweepMs: 1,
+    sweepMs: 1,
+    closeMs: 10,
+  });
+  await waitFor(() => started === 1);
+  const outcome = await Promise.race([
+    schedule.close().then(() => 'closed'),
+    delay(1_000).then(() => 'still waiting'),
+  ]);
+  assert.equal(outcome, 'closed');
+});
+
+void test('an unreadable rent total does not block the next recovery from being recorded', () =>
+  withHome(async () => {
+    const path = batchSellerPathsIn(process.env).rentTotals;
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    await writeFile(path, '{not json', { mode: 0o600 });
+    await addSellerRentRecovery(process.env, {
+      lamports: 988_800n,
+      channels: 1,
+    });
+    assert.deepEqual(await readSellerRentTotals(process.env), {
+      lamports: 988_800n,
+      channels: 1,
+    });
+  }));
+
+void test('a negative recovery is refused and leaves the recorded totals unchanged', () =>
+  withHome(async () => {
+    await addSellerRentRecovery(process.env, {
+      lamports: 988_800n,
+      channels: 1,
+    });
+    await assert.rejects(
+      addSellerRentRecovery(process.env, {
+        lamports: -2_327_360n,
+        channels: 1,
+      }),
+      RangeError,
+    );
+    await assert.rejects(
+      addSellerRentRecovery(process.env, { lamports: 1n, channels: -1 }),
+      RangeError,
+    );
+    assert.deepEqual(await readSellerRentTotals(process.env), {
+      lamports: 988_800n,
+      channels: 1,
+    });
   }));

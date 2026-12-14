@@ -20,10 +20,6 @@ const RECORDS = {
     code: RENT.codes.reclaimFailed,
     level: DIAGNOSTIC_LEVELS.WARN,
   },
-  [SELLER_RENT_PHASES.ABANDON]: {
-    code: RENT.codes.abandoned,
-    level: DIAGNOSTIC_LEVELS.WARN,
-  },
   [SELLER_RENT_PHASES.RECORD]: {
     code: RENT.codes.recordFailed,
     level: DIAGNOSTIC_LEVELS.ERROR,

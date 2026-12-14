@@ -1,6 +1,8 @@
 import type { SellerRentReclaimer } from '@gyblos/payments-upto/batch-rent-reclaim';
 
-export interface SellerRentSchedule {
+import { SELLER_RENT_SCHEDULE } from './constants';
+
+interface SellerRentSchedule {
   close(): Promise<void>;
 }
 
@@ -9,6 +11,7 @@ export function startSellerRentReclaim(options: {
   failed(error: unknown): void;
   firstSweepMs: number;
   sweepMs: number;
+  closeMs?: number;
 }): SellerRentSchedule {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,7 +37,17 @@ export function startSellerRentReclaim(options: {
     async close() {
       controller.abort();
       clearTimeout(timer);
-      await inFlight;
+      let bound: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        inFlight,
+        new Promise<void>((resolve) => {
+          bound = setTimeout(
+            resolve,
+            options.closeMs ?? SELLER_RENT_SCHEDULE.closeMs,
+          );
+        }),
+      ]);
+      clearTimeout(bound);
     },
   };
 }

@@ -1,4 +1,9 @@
-import type { Instruction, KeyPairSigner, Signature } from '@solana/kit';
+import {
+  address,
+  type Instruction,
+  type KeyPairSigner,
+  type Signature,
+} from '@solana/kit';
 import {
   COMPUTE_BUDGET_PROGRAM_ADDRESS,
   discoverChannelsByRentPayer,
@@ -26,15 +31,19 @@ import {
   SELLER_RENT_PHASES,
   type SellerRentPhase,
 } from './constants';
-import { limitedFeePayer, SET_COMPUTE_UNIT_LIMIT } from './fee-payer';
+import {
+  LIMIT_BYTES,
+  limitedFeePayer,
+  SET_COMPUTE_UNIT_LIMIT,
+} from './fee-payer';
 import {
   rateLimitedFacilitatorRpc,
   rateLimitedSolanaRpc,
 } from './rpc-rate-limit';
 
-export { BATCH_RENT_RECLAIM, SELLER_RENT_PHASES, type SellerRentPhase };
+export { SELLER_RENT_PHASES };
 
-export interface SellerRentReceipt {
+interface SellerRentReceipt {
   meta: {
     fee: bigint;
     preBalances: readonly bigint[];
@@ -64,13 +73,12 @@ export interface SellerRentFailure {
   error?: unknown;
 }
 
-export interface SellerRentSweep {
+interface SellerRentSweep {
   reclaimed: number;
   lamports: bigint;
-  abandoned: number;
 }
 
-export interface SellerRentOptions {
+interface SellerRentOptions {
   rpc: SellerRentRpc;
   facilitator: Pick<FacilitatorSvmSigner, 'getProgramAccounts'>;
   feePayer: KeyPairSigner;
@@ -86,7 +94,7 @@ export interface SellerRentReclaimer {
 }
 
 function computeUnitLimit(channels: number): Instruction {
-  const data = new Uint8Array(5);
+  const data = new Uint8Array(LIMIT_BYTES);
   data[0] = SET_COMPUTE_UNIT_LIMIT;
   new DataView(data.buffer).setUint32(
     1,
@@ -94,7 +102,7 @@ function computeUnitLimit(channels: number): Instruction {
       BATCH_RENT_RECLAIM.computeUnits.perChannel * channels,
     true,
   );
-  return { programAddress: COMPUTE_BUDGET_PROGRAM_ADDRESS, data };
+  return { programAddress: address(COMPUTE_BUDGET_PROGRAM_ADDRESS), data };
 }
 
 const waitFor = (ms: number, signal?: AbortSignal) =>
@@ -158,14 +166,11 @@ export function createSellerRentReclaimer(
   const payer = limitedFeePayer(options.feePayer);
   const budget = options.maxTxsPerSweep ?? BATCH_RENT_RECLAIM.maxTxsPerSweep;
   const wait = options.sleep ?? waitFor;
-  const refusals = new Map<string, number>();
-  const abandoned = new Set<string>();
   return {
     async sweep(signal) {
       const result: SellerRentSweep = {
         reclaimed: 0,
         lamports: 0n,
-        abandoned: 0,
       };
       if (signal?.aborted) return result;
       let due: string[];
@@ -175,10 +180,7 @@ export function createSellerRentReclaimer(
         options.report({ phase: SELLER_RENT_PHASES.SCAN, error });
         return result;
       }
-      let queue = reclaimBatches(
-        due.filter((channelId) => !abandoned.has(channelId)),
-        MAX_SAFE_RECLAIMS_PER_TX,
-      );
+      let queue = reclaimBatches(due, MAX_SAFE_RECLAIMS_PER_TX);
       let sent = 0;
       while (queue.length > 0 && sent < budget && !signal?.aborted) {
         const [batch = [], ...rest] = queue;
@@ -207,15 +209,7 @@ export function createSellerRentReclaimer(
             queue = [batch.slice(0, middle), batch.slice(middle), ...queue];
             continue;
           }
-          const channelId = batch[0]!;
-          const count = (refusals.get(channelId) ?? 0) + 1;
-          refusals.set(channelId, count);
           options.report({ phase: SELLER_RENT_PHASES.RECLAIM, error });
-          if (count >= BATCH_RENT_RECLAIM.maxFailuresPerChannel) {
-            abandoned.add(channelId);
-            result.abandoned += 1;
-            options.report({ phase: SELLER_RENT_PHASES.ABANDON });
-          }
           continue;
         }
         if (!outcome.confirmed) continue;

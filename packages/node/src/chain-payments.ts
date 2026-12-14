@@ -61,7 +61,7 @@ export interface SellerPayments {
   close(): Promise<void>;
 }
 
-export interface SellerRentWiring {
+interface SellerRentWiring {
   reclaimer?: SellerRentReclaimer;
   firstSweepMs?: number;
   sweepMs?: number;

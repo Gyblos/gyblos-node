@@ -192,13 +192,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
   record per failed step of the sweep that returns the rent of finished channel
   accounts to the fee payer. Phase `scan` records `SELLER_RENT_SCAN_FAILED`;
-  `reclaim` records `SELLER_RENT_RECLAIM_FAILED` and is retried on a later
-  sweep; `abandon` records `SELLER_RENT_CHANNEL_ABANDONED` when the chain
-  refused a channel three times, which skips it until the node restarts;
-  `record` records `SELLER_RENT_RECORD_FAILED` when a landed reclaim could not
-  be added to the total; `sweep` records `SELLER_RENT_SWEEP_FAILED` for an
-  unexpected failure. Records hold no address, signature or error text, and a
-  failed sweep never changes payment, settlement or admission.
+  `reclaim` records `SELLER_RENT_RECLAIM_FAILED` for each refused or failed
+  reclaim, and the channel is tried again on every later sweep; `record` records
+  `SELLER_RENT_RECORD_FAILED` when a landed reclaim could not be added to the
+  total; `sweep` records `SELLER_RENT_SWEEP_FAILED` for an unexpected failure.
+  Records hold no address, signature or error text, and a failed sweep never
+  changes payment, settlement or admission.
 
 - **Desktop buyer API key files.** Component `desktop-usdc-api`, operation
   `agent-key-file`. A failed save of a new key's file records one
