@@ -209,18 +209,11 @@ function rejectExpiredUnsent(seller: string, error: unknown): never {
     throw new UnsentChannelRequestError(seller, failure);
   throw error;
 }
-export async function runBuyerBatch<Remote extends BatchDestination>(
+function routedBuyerContext<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
-  value: SignedOfferV2,
-  data: FreeExecutionBuildInput,
-  signal: AbortSignal,
-  onDelta?: (text: string) => Promise<void>,
+  quote: SignedOfferV2,
+  input: ReturnType<typeof recountSessionInput>['input'],
 ) {
-  const quote = {
-    offer: parseOfferV2(value.offer),
-    signature: parseOfferSignatureV2(value.signature),
-  };
-  const { input } = recountSessionInput(quote, data, channel.options.meter);
   const callable = inferenceAllowsToolCalls(input);
   const whole =
     quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED || callable;
@@ -239,6 +232,22 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
       terms.sellerNodeId,
       new BatchChannelError(PAID_EXECUTION_CODES.UNSUPPORTED),
     );
+  return context;
+}
+export async function runBuyerBatch<Remote extends BatchDestination>(
+  channel: BuyerBatchContext<Remote>,
+  value: SignedOfferV2,
+  data: FreeExecutionBuildInput,
+  signal: AbortSignal,
+  onDelta?: (text: string) => Promise<void>,
+) {
+  const quote = {
+    offer: parseOfferV2(value.offer),
+    signature: parseOfferSignatureV2(value.signature),
+  };
+  const { input } = recountSessionInput(quote, data, channel.options.meter);
+  const context = routedBuyerContext(channel, quote, input);
+  const { options, terms, blockMode } = context;
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
   const unsent = rejectExpiredUnsent.bind(undefined, terms.sellerNodeId);
