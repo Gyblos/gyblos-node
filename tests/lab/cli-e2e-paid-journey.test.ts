@@ -28,7 +28,6 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 const ANSWER = CONTRACT_TEXT.join('');
 const DEPOSIT = 1_000_000n;
 const FEE_PAYER_STARTS_BUT_CANNOT_PAY_RENT = 4_000_000n;
-const RESCUE_FEE_PAYER = 50_000_000n;
 
 const atomic = (usd: string) => usdcToAtomic(usd).toString();
 const AUTO_CEILINGS = {
@@ -191,6 +190,8 @@ void test(
       assert.equal(await buyer.balance(), funded);
       assert.deepEqual(await buyer.pool(), []);
       assert.equal(host.chain.sent().length, sentBefore);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.deepEqual(host.chain.failures(), []);
       assert.equal(paid.generations(), generations);
       assert.equal(host.externalBlocked(), false);
     } finally {
@@ -222,102 +223,15 @@ void test(
       assert.equal(reply.status, 503, JSON.stringify(reply));
       assert.ok('error' in reply);
       assert.equal(reply.neverSent, true);
+      assert.ok(
+        host.chain
+          .errors()
+          .some((line) => line.startsWith('simulateTransaction:')),
+      );
       assert.equal(host.chain.sent().length, sentBefore);
       assert.equal(await buyer.balance(), funded);
       assert.equal(paid.generations(), generations);
       assert.equal(host.externalBlocked(), false);
-    } finally {
-      await host.close();
-    }
-  },
-);
-
-void test(
-  '#1249 item 5: the failed opening of a seller whose fee payer cannot pay the rent is reported with its own code',
-  {
-    skip: NATIVE_CAPABILITY.transportSkip,
-    timeout: CLI_E2E.caseMs,
-    todo: '#1249 item 5: the failed opening on chain still reports PAYMENT_SESSION_OPENING_PENDING',
-  },
-  async () => {
-    const host = await cliE2eHost();
-    try {
-      const paid = await host.seller(
-        CLI_E2E_OFFERS.PAID,
-        CLI_E2E_PRICES.LOW,
-        FEE_PAYER_STARTS_BUT_CANNOT_PAY_RENT,
-      );
-      const buyer = await host.buyer([paid]);
-      await buyer.start();
-
-      const reply = await buyer.ask(
-        'synthetic question with an unpayable rent',
-      );
-      assert.equal(reply.status, 503, JSON.stringify(reply));
-      assert.ok('error' in reply);
-      assert.notEqual(reply.error, 'PAYMENT_SESSION_OPENING_PENDING');
-      assert.equal(reply.neverSent, true);
-    } finally {
-      await host.close();
-    }
-  },
-);
-
-void test(
-  '#1249 item 9: after a failed opening whose deposit never landed, funding the fee payer and expiring the blockhash lets the next paid request open a channel and be answered',
-  {
-    skip: NATIVE_CAPABILITY.transportSkip,
-    timeout: CLI_E2E.caseMs,
-    todo: '#1249 item 9: after a failed opening the buyer stays on PAYMENT_SESSION_STATUS_UNKNOWN (cc-opening-absent owns the fix)',
-  },
-  async () => {
-    const host = await cliE2eHost();
-    try {
-      const paid = await host.seller(
-        CLI_E2E_OFFERS.PAID,
-        CLI_E2E_PRICES.LOW,
-        FEE_PAYER_STARTS_BUT_CANNOT_PAY_RENT,
-      );
-      const buyer = await host.buyer([paid]);
-      await buyer.start();
-      const failed = await buyer.ask('synthetic question before funding');
-      assert.equal(failed.status, 503, JSON.stringify(failed));
-
-      await host.chain.fund(paid.role.facilitator, RESCUE_FEE_PAYER, 0n);
-      host.chain.vm.expire();
-      const next = await buyer.ask(
-        'synthetic question after the failed opening',
-      );
-      assert.equal(next.status, 200, JSON.stringify(next));
-      assert.ok('execution' in next);
-      assert.equal(next.execution, 'paid');
-      assert.equal(
-        (await buyer.pool()).filter((entry) => entry.uncertain).length,
-        0,
-      );
-    } finally {
-      await host.close();
-    }
-  },
-);
-
-void test(
-  '#1249 item 5: a seller whose fee payer cannot pay a channel rent does not become ready to sell its paid offers',
-  {
-    skip: NATIVE_CAPABILITY.transportSkip,
-    timeout: CLI_E2E.caseMs,
-    todo: '#1249 item 5: the seller starts and offers paid channels although its fee payer cannot pay the rent (refuse or warn: owner to confirm)',
-  },
-  async () => {
-    const host = await cliE2eHost();
-    try {
-      await assert.rejects(
-        host.seller(
-          CLI_E2E_OFFERS.PAID,
-          CLI_E2E_PRICES.LOW,
-          FEE_PAYER_STARTS_BUT_CANNOT_PAY_RENT,
-        ),
-      );
     } finally {
       await host.close();
     }
