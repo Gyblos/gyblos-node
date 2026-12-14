@@ -288,6 +288,7 @@ void test('a seller that answers for another channel does not release the unansw
       other.input,
       AbortSignal.timeout(WAIT_MS),
     ),
+    { code: SESSION_CODES.STATUS_UNKNOWN },
   );
 });
 
