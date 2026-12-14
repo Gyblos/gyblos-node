@@ -31,10 +31,15 @@ const LISTED = {
   inputAtomicPerMtok: listed(CLI_E2E_PRICES.HIGH.input),
   outputAtomicPerMtok: listed(CLI_E2E_PRICES.HIGH.output),
 };
+const LISTED_LOW = {
+  inputAtomicPerMtok: listed(CLI_E2E_PRICES.LOW.input),
+  outputAtomicPerMtok: listed(CLI_E2E_PRICES.LOW.output),
+};
 
-function confirmedChoice(paid: {
-  role: { owner: string; nodeId: string };
-}): BuyerSellerChoice {
+function confirmedChoice(
+  paid: { role: { owner: string; nodeId: string } },
+  prices: { inputAtomicPerMtok: string; outputAtomicPerMtok: string } = LISTED,
+): BuyerSellerChoice {
   return {
     owner: paid.role.owner,
     nodeId: paid.role.nodeId,
@@ -43,7 +48,7 @@ function confirmedChoice(paid: {
     quantization: null,
     contextTokens: CLI_E2E_CONTEXT_TOKENS,
     expiresAt: Date.now() + 10 * 60_000,
-    ...LISTED,
+    ...prices,
   };
 }
 
@@ -160,6 +165,38 @@ void test(
       assert.equal(await buyer.balance(), funded);
       assert.deepEqual(await buyer.pool(), []);
       assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a seller that keeps the prices it confirmed is answered and paid',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+      const buyer = await host.buyer(
+        [paid],
+        (config: BuyerSelectionConfig) => {
+          config.request.priceCeilings = AUTO_CEILINGS;
+        },
+        { desktopChosenPrices: true },
+      );
+      await buyer.start();
+      const generationsBefore = paid.generations();
+      const reply = await buyer.ask(
+        'synthetic confirmed question',
+        confirmedChoice(paid, LISTED_LOW),
+      );
+      assert.equal(reply.status, 200, JSON.stringify(reply));
+      assert.equal(reply.execution, 'paid');
+      assert.equal(reply.content, ANSWER);
+      assert.equal(paid.generations(), generationsBefore + 1);
+      assert.equal((await buyer.pool()).length, 1);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
