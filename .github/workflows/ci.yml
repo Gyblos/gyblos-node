@@ -8,12 +8,14 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  schedule:
+    - cron: '17 3 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -23,6 +25,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       attempt: ${{ github.run_attempt }}
+      tier: ${{ steps.diff.outputs.tier }}
+      cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
       windows_full: ${{ steps.diff.outputs.windows_full }}
     steps:
@@ -35,6 +39,7 @@ jobs:
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
           TARGET: ${{ github.base_ref }}
         run: bash .github/scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
@@ -79,7 +84,7 @@ jobs:
   # `pnpm test` split by file; the patterns match its script in package.json.
   test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -105,10 +110,12 @@ jobs:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      LAB_PATTERN: ${{ needs.changes.outputs.cli_e2e_only == 'true' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,22 +128,31 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Select this shard's files
+        id: selection
+        run: |
+          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/3 "$LAB_PATTERN")
+          case "$selected" in
+            *tests/lab/cli-e2e-*) echo 'cli_e2e=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.selection.outputs.cli_e2e == 'true'
         with:
           persist-credentials: false
           ref: a936f8403199fc1e317010b9b3bf75ca5d324aaf
           path: legacy-buyer
-      - run: |
+      - if: steps.selection.outputs.cli_e2e == 'true'
+        run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/2 "$LAB_PATTERN"
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/3 "$LAB_PATTERN"
         env:
           CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
-          LAB_PATTERN: ${{ needs.changes.outputs.code == 'false' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
 
   build:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -194,7 +210,7 @@ jobs:
   # only the Windows-specific tests run here.
   windows:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     permissions:
       contents: read
       actions: read
@@ -251,6 +267,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - env:
+          TIER: ${{ needs.changes.outputs.tier }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.windows_full }}
           WINDOWS: ${{ needs.windows.result }}
@@ -259,12 +278,19 @@ jobs:
           TESTED_ATTEMPT: ${{ needs.windows.outputs.attempt }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
+          if [[ "$TIER" == post-merge && ( "$EVENT" != push || "$REF" != refs/heads/develop ) ]]; then
+            echo "The post-merge tier runs only from a push to develop."
+            exit 1
+          fi
           if [[ "$FULL" == true && ( -z "$BUILT_ATTEMPT" || "$BUILT_ATTEMPT" != "$TESTED_ATTEMPT" ) ]]; then
             echo "Windows must test the current package. Re-run all jobs."
             exit 1
           fi
-          case "$CODE/$FULL/$WINDOWS/$PACKAGE" in
-            true/true/success/success | true/false/success/skipped | false/false/skipped/skipped) ;;
+          case "$CODE/$FULL/$WINDOWS/$PACKAGE/$TIER" in
+            true/true/success/success/pull-request | true/true/success/success/full | \
+            true/false/success/skipped/pull-request | true/false/success/skipped/full | \
+            false/false/skipped/skipped/pull-request | false/false/skipped/skipped/full | \
+            true/false/skipped/skipped/post-merge) ;;
             *) echo "Unexpected Windows check results"; exit 1 ;;
           esac
           for result in $RESULTS; do
