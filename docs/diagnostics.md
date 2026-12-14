@@ -116,14 +116,15 @@ unreadable file falls back to the defaults and never stops a withdraw.
   error text, and a diagnostics failure never changes the withdrawal.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
-  pool opening that was sent but has no channel row, it probes whether the
-  opening provably never landed. A proven absence records one `success` with
-  `OPENING_ABSENT` and releases only that unfunded reservation. A probe that
-  throws records one `failure`: the typed session code when the error carries
-  one, otherwise the code from the buyer error catalog (`UNKNOWN` when no
-  mapping applies). The spending block stays in place. A probe stopped by an
-  abort records nothing. The records hold no channel id, seller id, signature,
-  address or error text.
+  pool opening that was sent and is still pending, it probes whether the opening
+  provably never landed. A proven absence records one `success` with
+  `OPENING_ABSENT` once the reservation is released through the pool the buyer
+  already holds. A probe that throws records one `failure`: the typed session
+  code when the error carries one, otherwise the buyer error code (`UNKNOWN`
+  when no mapping applies). An uncertain result or a refused release records
+  nothing and keeps spending blocked. A probe stopped by an abort records
+  nothing. The records hold no channel id, seller id, signature, address or
+  error text.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure

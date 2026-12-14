@@ -38,7 +38,11 @@ import {
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
-import { reconcileOpeningAt } from './channel-observer';
+import {
+  reconcileOpeningAt,
+  releaseOpeningVia,
+  type ReleaseOpening,
+} from './channel-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
   permitsWinner,
@@ -76,6 +80,7 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
 
 export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
+  releaseOpening?: ReleaseOpening;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
@@ -189,6 +194,7 @@ function pickerChannel(
   const reconcile = reconcileOpeningAt({
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
+    release: releaseOpeningVia(state),
   });
   return (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
@@ -233,6 +239,7 @@ function checkSelectedChannel(
   const reconcile = reconcileOpeningAt({
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
+    release: releaseOpeningVia(state),
   });
   return async (
     quote: SignedOfferV2,
@@ -347,6 +354,7 @@ export function makeManager(
     context.diagnostics,
   );
   state.activeRequest = manager.ownsRequest;
+  state.releaseOpening = manager.resolveOpening;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
   const check = createSessionPreflight(
     loadMeter,

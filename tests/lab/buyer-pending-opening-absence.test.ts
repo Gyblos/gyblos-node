@@ -5,19 +5,19 @@ import { getBase58Decoder } from '@solana/kit';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import {
-  type ReleaseOpening,
   reconcileOpeningAt,
+  type ReleaseOpening,
 } from '@gyblos/buyer/channel-observer';
 import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
 import {
-  type BatchBuyerPool,
   batchSessionObserver,
   createBatchBuyer,
   inspectBatchSession,
   openBatchBuyerPool,
+  type BatchBuyerPool,
 } from '@gyblos/payments-upto/batch-session';
 import {
   OPENING_STATUS,
@@ -44,8 +44,7 @@ function channelPaths(rig: Rig) {
   );
 }
 
-// The send path begins the request on the pool row before the opening writes its journal.
-const REQUEST_ID = "11".repeat(16);
+const REQUEST_ID = '11'.repeat(16);
 
 async function neverLandedOpening(rig: Rig, now: number, held: BatchBuyerPool) {
   const env = { GYBLOS_HOME: rig.root };
@@ -118,7 +117,6 @@ function eligibility(
   );
 }
 
-// The buyer process keeps its pool open for the whole session, so the release runs against that handle.
 async function heldPool(rig: Rig, now: number) {
   return openBatchBuyerPool({
     paths: batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
@@ -242,6 +240,14 @@ void test('an opening that cannot be proven absent stays blocked: RPC outage and
       ],
     }),
   });
+  const existing = withRpc(local.rpc, {
+    getAccountInfo: (...args: Parameters<typeof local.rpc.getAccountInfo>) => ({
+      send: async () => ({
+        ...(await local.rpc.getAccountInfo(...args).send()),
+        value: { lamports: 1n },
+      }),
+    }),
+  });
   const records: Records = [];
   const release: ReleaseOpening = async () =>
     assert.fail('An uncertain opening is never released');
@@ -250,6 +256,7 @@ void test('an opening that cannot be proven absent stays blocked: RPC outage and
     outage('getSignaturesForAddress'),
     outage('getAccountInfo'),
     signed,
+    existing,
   ] as Rpc[]) {
     const result = await eligibility(rig, now, rpc, records, release);
     assert.equal(result.blocker, SESSION_CODES.STATUS_UNKNOWN);

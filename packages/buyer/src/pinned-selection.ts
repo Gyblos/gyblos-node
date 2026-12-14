@@ -13,7 +13,11 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { paidChannelEligibility } from './channel-eligibility';
-import { reconcileOpeningAt } from './channel-observer';
+import {
+  reconcileOpeningAt,
+  releaseOpeningVia,
+  type ReleaseOpening,
+} from './channel-observer';
 import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import { pinnedFallback } from './pinned-policy';
@@ -28,6 +32,7 @@ interface PinnedContext {
 }
 
 interface PinnedState extends retiring.RetirementState {
+  releaseOpening?: ReleaseOpening;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
 export type PinnedConfirmation = (
@@ -46,6 +51,7 @@ function sellerReader(
   const reconcile = reconcileOpeningAt({
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
+    release: releaseOpeningVia(state),
   });
   return (
     buyer: string,

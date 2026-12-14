@@ -24,7 +24,6 @@ import {
   unfundedOpening,
   type BatchOpeningAbsence,
 } from './batch-opening-proof';
-import { openBatchBuyerPool } from './batch-pool';
 import type { BatchPoolEntry } from './batch-pool-types';
 import { initialRecord } from './batch-session-common';
 import { openBatchStore, type BatchStore } from './batch-session-store';
@@ -35,8 +34,8 @@ import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 import { verifyPaymentNetwork } from './seller-network';
 
-const reconciling = new Map<string, Promise<boolean>>();
-export function reconcileUnsentBatchOpening(
+const proving = new Map<string, Promise<string | undefined>>();
+export function proveUnsentBatchOpening(
   options: {
     pool: BatchPoolPaths;
     row: BatchPoolEntry;
@@ -45,29 +44,28 @@ export function reconcileUnsentBatchOpening(
     rpc?: ReturnType<typeof createSolanaRpc>;
   },
   signal: AbortSignal,
-): Promise<boolean> {
+): Promise<string | undefined> {
   const { pool, row } = options;
   const paths = row.legacy
     ? pool.legacy
     : batchPoolChannelPaths(pool, row.terms.sellerNodeId);
-  const running = reconciling.get(paths.state);
+  const running = proving.get(paths.state);
   if (running) return running;
-  const pending = proveUnsentOpening(options, paths, signal).finally(() =>
-    reconciling.delete(paths.state),
+  const pending = proveAt(options, paths, signal).finally(() =>
+    proving.delete(paths.state),
   );
-  reconciling.set(paths.state, pending);
+  proving.set(paths.state, pending);
   return pending;
 }
 
-async function proveUnsentOpening(
-  options: Parameters<typeof reconcileUnsentBatchOpening>[0],
+async function proveAt(
+  options: Parameters<typeof proveUnsentBatchOpening>[0],
   paths: BatchPaths,
   signal: AbortSignal,
-) {
-  const { pool, row } = options;
+): Promise<string | undefined> {
   const store = await openBatchStore(
-    { terms: row.terms, paths, now: options.now },
-    initialRecord(row.terms, options.now()),
+    { terms: options.row.terms, paths, now: options.now },
+    initialRecord(options.row.terms, options.now()),
     true,
   );
   let absent: boolean;
@@ -77,20 +75,13 @@ async function proveUnsentOpening(
       options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
       signal,
     );
-  } finally {
-    await store.dispose();
+  } catch (error) {
+    await store.dispose().catch(() => undefined);
+    throw error;
   }
-  if (!absent || row.legacy) return absent;
-  const buyerPool = await openBatchBuyerPool({
-    paths: pool,
-    now: options.now,
-    backend: async () => sessionFail(SESSION_CODES.UNAVAILABLE),
-  });
-  try {
-    return await buyerPool.resolve(row.terms.sellerNodeId);
-  } finally {
-    await buyerPool.dispose();
-  }
+  const channelId = store.read().channelId;
+  await store.dispose();
+  return absent && typeof channelId === 'string' ? channelId : undefined;
 }
 
 export async function resolveAbsentBatchOpening(

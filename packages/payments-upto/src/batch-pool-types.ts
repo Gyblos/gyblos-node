@@ -37,7 +37,11 @@ export interface BatchBuyerPool {
     retire: boolean,
   ): Promise<void>;
   begin(nodeId: string, requestId: string): Promise<void>;
-  resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;
+  resolve(
+    nodeId: string,
+    unsentRequestId?: string,
+    expectedChannelId?: string,
+  ): Promise<boolean>;
   backend(nodeId: string): Promise<ReturnType<typeof openBatchBuyerBackend>>;
   budget(): Promise<{
     committedAtomic: string;

@@ -314,7 +314,7 @@ export async function paidChannelEligibility(
     const stored = entries.length
       ? matching?.stored
       : await bounded(inspectBatchSession(paths), signal);
-    if (reconcile && (await reconcile(pool, entries, signal)))
+    if (reconcile && (await reconcile(pool, entries, selection, signal)))
       return paidChannelEligibility(
         environment,
         selection,

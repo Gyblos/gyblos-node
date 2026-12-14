@@ -4,7 +4,7 @@ import { bounded } from '@gyblos/node/operation';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
-  reconcileUnsentBatchOpening,
+  proveUnsentBatchOpening,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
@@ -28,16 +28,52 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 
+export interface OpeningProbeSelection {
+  activeRequest?: (id: string, seller: string) => boolean;
+  retiredSellerIds?: ReadonlySet<string>;
+}
+
 export type ReconcileOpening = (
   pool: BatchPoolPaths,
   entries: BatchPoolEntry[],
+  selection: OpeningProbeSelection,
   signal: AbortSignal,
 ) => Promise<boolean>;
 
+export type ReleaseOpening = (
+  sellerNodeId: string,
+  channelId: string,
+) => Promise<boolean>;
+
+export function releaseOpeningVia(holder: {
+  releaseOpening?: ReleaseOpening;
+}): ReleaseOpening {
+  return async (sellerNodeId, channelId) =>
+    (await holder.releaseOpening?.(sellerNodeId, channelId)) === true;
+}
+
+function openingProbeable(
+  row: BatchPoolEntry,
+  selection: OpeningProbeSelection,
+): boolean {
+  const seller = row.terms.sellerNodeId;
+  return (
+    row.stored !== undefined &&
+    (row.stored.openingPending === true || row.stored.notCreated === true) &&
+    !(
+      row.requestId !== null &&
+      selection.activeRequest?.(row.requestId, seller) === true
+    ) &&
+    !selection.retiredSellerIds?.has(seller) &&
+    row.stored.retiredSellerNodeIds?.includes(seller) !== true
+  );
+}
+
 export function reconcileOpeningAt(options: {
   rpcUrl: string;
+  release: ReleaseOpening;
   diagnostics?: DiagnosticSink;
-  rpc?: Parameters<typeof reconcileUnsentBatchOpening>[0]['rpc'];
+  rpc?: Parameters<typeof proveUnsentBatchOpening>[0]['rpc'];
 }): ReconcileOpening {
   const { component, operation, phases } = BUYER_OPENING_RECONCILE_DIAGNOSTICS;
   const operationDiagnostics = createDiagnostics({
@@ -51,12 +87,12 @@ export function reconcileOpeningAt(options: {
     ],
     sink: options.diagnostics,
   });
-  const reconcileRow = (
+  const reconcileRow = async (
     pool: BatchPoolPaths,
     row: BatchPoolEntry,
     signal: AbortSignal,
-  ) =>
-    reconcileUnsentBatchOpening(
+  ) => {
+    const channelId = await proveUnsentBatchOpening(
       {
         pool,
         row,
@@ -65,15 +101,25 @@ export function reconcileOpeningAt(options: {
         rpc: options.rpc,
       },
       signal,
-    ).then(
-      (absent) => {
-        if (absent)
+    );
+    if (channelId === undefined) return false;
+    signal.throwIfAborted();
+    return options.release(row.terms.sellerNodeId, channelId);
+  };
+  const reconcileDiagnosed = (
+    pool: BatchPoolPaths,
+    row: BatchPoolEntry,
+    signal: AbortSignal,
+  ) =>
+    reconcileRow(pool, row, signal).then(
+      (released) => {
+        if (released)
           operationDiagnostics.start().report({
             phase: phases.RECONCILE,
             code: SESSION_CODES.OPENING_ABSENT,
             outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
           });
-        return absent;
+        return released;
       },
       (error: unknown) => {
         if (!signal.aborted)
@@ -89,15 +135,15 @@ export function reconcileOpeningAt(options: {
         throw error;
       },
     );
-  return async (pool, entries, signal) => {
-    let proven = false;
+  return async (pool, entries, selection, signal) => {
+    let released = false;
     for (const row of entries)
-      if (row.stored?.openingPending && !row.stored.notCreated)
-        proven =
-          (await bounded(reconcileRow(pool, row, signal), signal).catch(
+      if (openingProbeable(row, selection))
+        released =
+          (await bounded(reconcileDiagnosed(pool, row, signal), signal).catch(
             () => false,
-          )) || proven;
-    return proven;
+          )) || released;
+    return released;
   };
 }
 

@@ -389,6 +389,8 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     ) => run(state, quote, input, signal, onDelta),
     reconcile: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, false)),
+    resolveOpening: (id: string, channelId: string) =>
+      catalog(state).then((pool) => pool.resolve(id, undefined, channelId)),
     settle: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
