@@ -11,6 +11,10 @@ import {
 } from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
+import {
+  batchPoolChannelPaths,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { originalBatchOpening } from './batch-opening-original';
@@ -20,11 +24,74 @@ import {
   unfundedOpening,
   type BatchOpeningAbsence,
 } from './batch-opening-proof';
-import type { BatchStore } from './batch-session-store';
+import { openBatchBuyerPool } from './batch-pool';
+import type { BatchPoolEntry } from './batch-pool-types';
+import { initialRecord } from './batch-session-common';
+import { openBatchStore, type BatchStore } from './batch-session-store';
+import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
+import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 import { verifyPaymentNetwork } from './seller-network';
+
+const reconciling = new Map<string, Promise<boolean>>();
+export function reconcileUnsentBatchOpening(
+  options: {
+    pool: BatchPoolPaths;
+    row: BatchPoolEntry;
+    now: () => number;
+    rpcUrl: string;
+    rpc?: ReturnType<typeof createSolanaRpc>;
+  },
+  signal: AbortSignal,
+): Promise<boolean> {
+  const { pool, row } = options;
+  const paths = row.legacy
+    ? pool.legacy
+    : batchPoolChannelPaths(pool, row.terms.sellerNodeId);
+  const running = reconciling.get(paths.state);
+  if (running) return running;
+  const pending = proveUnsentOpening(options, paths, signal).finally(() =>
+    reconciling.delete(paths.state),
+  );
+  reconciling.set(paths.state, pending);
+  return pending;
+}
+
+async function proveUnsentOpening(
+  options: Parameters<typeof reconcileUnsentBatchOpening>[0],
+  paths: BatchPaths,
+  signal: AbortSignal,
+) {
+  const { pool, row } = options;
+  const store = await openBatchStore(
+    { terms: row.terms, paths, now: options.now },
+    initialRecord(row.terms, options.now()),
+    true,
+  );
+  let absent: boolean;
+  try {
+    absent = await resolveAbsentBatchOpening(
+      store,
+      options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
+      signal,
+    );
+  } finally {
+    await store.dispose();
+  }
+  if (!absent || row.legacy) return absent;
+  const buyerPool = await openBatchBuyerPool({
+    paths: pool,
+    now: options.now,
+    backend: async () => sessionFail(SESSION_CODES.UNAVAILABLE),
+  });
+  try {
+    return await buyerPool.resolve(row.terms.sellerNodeId);
+  } finally {
+    await buyerPool.dispose();
+  }
+}
 
 export async function resolveAbsentBatchOpening(
   store: BatchStore,

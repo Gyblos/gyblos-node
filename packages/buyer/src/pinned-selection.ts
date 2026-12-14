@@ -10,8 +10,10 @@ import type { RoleConfig } from '@gyblos/node/roles';
 import type { PaidChannelEligibility } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { paidChannelEligibility } from './channel-eligibility';
+import { reconcileOpeningAt } from './channel-observer';
 import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import { pinnedFallback } from './pinned-policy';
@@ -22,6 +24,7 @@ import * as retiring from './session-retirement';
 interface PinnedContext {
   prepared: { config: BuyerSelectionConfig };
   role: RoleConfig;
+  diagnostics?: DiagnosticSink;
 }
 
 interface PinnedState extends retiring.RetirementState {
@@ -40,6 +43,10 @@ function sellerReader(
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
+  const reconcile = reconcileOpeningAt({
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+  });
   return (
     buyer: string,
     retired: ReadonlySet<string>,
@@ -63,6 +70,7 @@ function sellerReader(
       options.channelClock ?? Date.now,
       retiring.closedWhenRetired(state, observe, seller.nodeId),
       signal,
+      reconcile,
     );
 }
 export function pinnedConfirmation(

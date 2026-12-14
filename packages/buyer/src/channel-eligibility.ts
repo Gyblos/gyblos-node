@@ -31,7 +31,7 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import type { ObserveChannel } from './channel-observer';
+import type { ObserveChannel, ReconcileOpening } from './channel-observer';
 
 export async function sellerReplacementAuthorized(
   paidAuto: boolean,
@@ -293,6 +293,7 @@ export async function paidChannelEligibility(
   now: () => number,
   observe: ObserveChannel,
   signal: AbortSignal,
+  reconcile?: ReconcileOpening,
 ): Promise<PaidChannelEligibility> {
   if (selection.credentialBlocked) return unavailable(BUYER_KEY_CODES.REVIEW);
   if (selection.pinnedNodeId && selection.pinnedNodeId !== selection.nodeId)
@@ -313,6 +314,14 @@ export async function paidChannelEligibility(
     const stored = entries.length
       ? matching?.stored
       : await bounded(inspectBatchSession(paths), signal);
+    if (reconcile && (await reconcile(pool, entries, signal)))
+      return paidChannelEligibility(
+        environment,
+        selection,
+        now,
+        observe,
+        signal,
+      );
     if (entries.some((row) => blocksPoolRequest(row, selection)))
       return unavailable(
         retiredClosure(selection, stored)

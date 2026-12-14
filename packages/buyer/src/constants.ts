@@ -92,6 +92,13 @@ export const BUYER_CATALOG_DIAGNOSTICS = {
     REFRESH_FAILED: 'BUYER_CATALOG_REFRESH_FAILED',
   },
 } as const;
+export const BUYER_OPENING_RECONCILE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'reconcile-opening',
+  phases: {
+    RECONCILE: 'reconcile',
+  },
+} as const;
 export const BUYER_SELECTION = {
   statsFile: 'selection-stats.json',
   maxConfigBytes: BUYER_SELECTION_FILE.maxBytes,

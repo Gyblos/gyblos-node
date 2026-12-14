@@ -38,6 +38,7 @@ import {
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
+import { reconcileOpeningAt } from './channel-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
   permitsWinner,
@@ -185,6 +186,10 @@ function pickerChannel(
 ) {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
+  const reconcile = reconcileOpeningAt({
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+  });
   return (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
@@ -214,6 +219,7 @@ function pickerChannel(
       options.channelClock ?? Date.now,
       observe,
       signal,
+      reconcile,
     );
   };
 }
@@ -224,6 +230,10 @@ function checkSelectedChannel(
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
+  const reconcile = reconcileOpeningAt({
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+  });
   return async (
     quote: SignedOfferV2,
     signal: AbortSignal,
@@ -260,6 +270,7 @@ function checkSelectedChannel(
         signal,
         AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
       ]),
+      reconcile,
     );
     if (result.blocker === BUYER_KEY_CODES.REVIEW)
       return buyerKeyFail(result.blocker);

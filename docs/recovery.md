@@ -110,6 +110,13 @@ clears uncertainty. The pool releases only that unfunded reservation and keeps
 deposits and consumed amounts remain committed. The common buyer startup guard
 recognizes this terminal outcome, and the original slot cannot reopen.
 
+The buyer's own eligibility check runs the same proof, without the command, for
+a sent opening that has no channel row. A pending opening therefore resolves on
+the next status check instead of waiting for a send that the pool would refuse.
+A proven absence releases only that reservation, as described above. Any
+uncertain result keeps spending blocked. The check never signs or broadcasts a
+transaction.
+
 No prompt is replayed and no replacement channel is opened. Automatic
 same-seller channel rotation, protection against an older home backup and
 automatic top-up are not part of recovery. Older binaries do not recognize the
