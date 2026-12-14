@@ -86,13 +86,11 @@ async function directory(blocks: boolean) {
   };
 }
 
-void test('a seller that can checkpoint the model refuses a long PREPARE outside block mode before any permit', async (t) => {
+void test('a seller that can checkpoint the model admits a long PREPARE outside block mode before the input is known', async (t) => {
   const seller = await directory(true);
   t.after(seller.close);
-  await assert.rejects(seller.exchange(true), {
-    code: PAID_EXECUTION_CODES.UNSUPPORTED,
-  });
-  assert.equal(seller.permits(), 0);
+  assert.ok('terms' in (await seller.exchange(true)));
+  assert.equal(seller.permits(), 1);
   assert.ok('terms' in (await seller.exchange(true, true)));
   assert.ok('terms' in (await seller.exchange(false)));
 });

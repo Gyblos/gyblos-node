@@ -62,7 +62,7 @@ void test(
       ),
       usage,
     );
-    const f = await batchConversation(meter);
+    const f = await batchConversation(meter, undefined, true);
     t.after(f.close);
     f.offers.live.engine.supportsTools = () => true;
     f.offers.generate(async () => ({
@@ -77,6 +77,16 @@ void test(
         outputDurationNs: 0,
       },
     }));
+    const original = f.rig.seller().checkpoint.bind(f.rig.seller());
+    const checkpoints: boolean[] = [];
+    t.mock.method(
+      f.rig.seller(),
+      'checkpoint',
+      async (intent: Parameters<typeof original>[0]) => {
+        checkpoints.push(intent.terminal);
+        return original(intent);
+      },
+    );
     const result = await f
       .buyer()
       .execute(
@@ -84,6 +94,7 @@ void test(
         input,
         new AbortController().signal,
       );
+    assert.deepEqual(checkpoints, []);
     assert.deepEqual(result.value.usage, usage);
     assert.equal(
       result.approval.approvedAtomic,

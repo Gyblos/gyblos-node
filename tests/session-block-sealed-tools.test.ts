@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { recountedMeter } from '@gyblos/node/free-meter';
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import type { EngineResult } from '@gyblos/protocol/engine';
+import type { InferenceBuildInput } from '@gyblos/protocol/inference';
+import { TOOL_CALLS_DONE, TOOL_CHOICES } from '@gyblos/protocol/tools';
+
+import {
+  BLOCK_TEXT,
+  blockProduct,
+  blockTestMeter,
+  configureBlockEngine,
+} from './support/batch-block-product';
+
+const CALL = { id: 'synthetic-call', name: 'get_time', arguments: '{}' };
+const INPUT: InferenceBuildInput = {
+  messages: [{ role: FREE_CHAT_ROLES.USER, content: 'synthetic input' }],
+  maxTokens: 10,
+  tools: [{ name: 'get_time', parameters: '{"type":"object"}' }],
+  toolChoice: TOOL_CHOICES.AUTO,
+};
+const usage = (outputTokens: number) => ({
+  inputTokens: 2,
+  outputTokens,
+  totalDurationNs: 0,
+  loadDurationNs: 0,
+  inputDurationNs: 0,
+  outputDurationNs: 0,
+});
+
+void test('tool requests use whole response before and after checkpointed text requests', async (t) => {
+  const toolMeter = {
+    ...blockTestMeter,
+    output: (text: string) => text.length + 15,
+  };
+  const f = await blockProduct({
+    meter: toolMeter,
+    blockTargetTokens: 64,
+    perConnection: true,
+    depositAtomic: '4000',
+  });
+  t.after(f.close);
+  f.offers.live.meter = recountedMeter(toolMeter);
+  f.offers.live.engine.supportsTools = () => true;
+  const toolResult = async (): Promise<EngineResult> => ({
+    text: '',
+    toolCalls: [CALL],
+    finishReason: TOOL_CALLS_DONE,
+    usage: usage(15),
+  });
+  const textInput = {
+    messages: INPUT.messages,
+    maxTokens: 120,
+  };
+  const toolInput = { ...INPUT, maxTokens: 120 };
+  const quote = (index: number) =>
+    f.offers.quote(index, { maxTokens: 120, maxAtomic: '1000' });
+  const useTextEngine = () => {
+    configureBlockEngine(f.offers);
+    f.offers.live.meter = recountedMeter(toolMeter);
+  };
+  const blocks = t.mock.method(f.f.buyer, 'beginBlocks');
+  f.offers.generate(toolResult);
+  const firstTools = await f.buyer.execute(await quote(1), toolInput);
+  assert.deepEqual(firstTools.toolCalls, [CALL]);
+  assert.equal(blocks.mock.callCount(), 0);
+  const channelId = f.f.buyer.snapshot().channelId;
+  useTextEngine();
+  const text = await f.buyer.execute(await quote(2), textInput);
+  assert.equal(text.text, BLOCK_TEXT);
+  assert.equal(blocks.mock.callCount(), 1);
+  f.offers.generate(toolResult);
+  const toolsAgain = await f.buyer.execute(await quote(3), toolInput);
+  assert.deepEqual(toolsAgain.toolCalls, [CALL]);
+  assert.equal(blocks.mock.callCount(), 1);
+  useTextEngine();
+  const none = await f.buyer.execute(await quote(4), {
+    ...toolInput,
+    toolChoice: TOOL_CHOICES.NONE,
+  });
+  assert.equal(none.text, BLOCK_TEXT);
+  assert.equal(blocks.mock.callCount(), 2);
+  assert.equal(f.f.buyer.snapshot().channelId, channelId);
+});
+
+void test('a long callable-tool request is charged by whole response on a checkpointing seller', async (t) => {
+  const toolMeter = {
+    ...blockTestMeter,
+    output: (text: string) => text.length + 15,
+  };
+  const f = await blockProduct({
+    meter: toolMeter,
+    perConnection: true,
+    depositAtomic: '3000',
+  });
+  t.after(f.close);
+  f.offers.live.meter = recountedMeter(toolMeter);
+  f.offers.live.engine.supportsTools = () => true;
+  f.offers.generate(async () => ({
+    text: '',
+    toolCalls: [CALL],
+    finishReason: TOOL_CALLS_DONE,
+    usage: usage(15),
+  }));
+  const blocks = t.mock.method(f.f.buyer, 'beginBlocks');
+  const value = await f.buyer.execute(
+    await f.offers.quote(1, { maxTokens: 129, maxAtomic: '1200' }),
+    { ...INPUT, maxTokens: 129 },
+  );
+  assert.deepEqual(value.toolCalls, [CALL]);
+  assert.equal(f.offers.generations(), 1);
+  assert.equal(blocks.mock.callCount(), 0);
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '136');
+  assert.equal(f.f.seller().snapshot().cumulativeAtomic, '136');
+});

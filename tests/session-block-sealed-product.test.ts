@@ -37,13 +37,14 @@ const usage = (outputTokens: number) => ({
   outputDurationNs: 0,
 });
 
-void test('an answer that ends in a tool call is paid for before the buyer recounts the call', async (t) => {
+void test('an answer that ends in a tool call is recounted before the buyer pays it', async (t) => {
   const toolMeter = {
     ...blockTestMeter,
     output: (text: string) => text.length + 3,
   };
   let paidAtRecount: string | undefined;
   const f = await blockProduct({
+    perConnection: true,
     meter: {
       ...toolMeter,
       output: (text) => {
@@ -74,8 +75,8 @@ void test('an answer that ends in a tool call is paid for before the buyer recou
     },
   );
   assert.deepEqual(value.toolCalls, [CALL]);
-  assert.equal(paidAtRecount, '64');
-  assert.deepEqual(chunks, ['aa ', '']);
+  assert.equal(paidAtRecount, '0');
+  assert.deepEqual(chunks, ['aa ']);
   assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '64');
   assert.equal(f.f.seller().snapshot().cumulativeAtomic, '64');
   assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
@@ -237,12 +238,16 @@ void test('a short final answer checkpoints its certified prefix before the seal
 });
 
 for (const outputTokens of [15, 100]) {
-  void test(`an uncertified ${outputTokens}-token tool call is refused before payment`, async (t) => {
+  void test(`an uncertified ${outputTokens}-token tool call is charged by whole response`, async (t) => {
     const toolMeter = {
       ...blockTestMeter,
       output: (text: string) => text.length + outputTokens,
     };
-    const f = await blockProduct({ meter: toolMeter, blockTargetTokens: 64 });
+    const f = await blockProduct({
+      meter: toolMeter,
+      blockTargetTokens: 64,
+      perConnection: true,
+    });
     t.after(f.close);
     f.offers.live.meter = recountedMeter(toolMeter);
     f.offers.live.engine.supportsTools = () => true;
@@ -252,15 +257,25 @@ for (const outputTokens of [15, 100]) {
       finishReason: TOOL_CALLS_DONE,
       usage: usage(outputTokens),
     }));
-    await assert.rejects(
-      f.buyer.execute(
-        await f.offers.quote(1, { maxTokens: 120, maxAtomic: '1000' }),
-        { ...INPUT, maxTokens: 120 },
-      ),
-      { code: SESSION_CODES.LIMIT },
+    const original = f.f.seller().checkpoint.bind(f.f.seller());
+    const checkpoints: boolean[] = [];
+    t.mock.method(
+      f.f.seller(),
+      'checkpoint',
+      async (intent: Parameters<typeof original>[0]) => {
+        checkpoints.push(intent.terminal);
+        return original(intent);
+      },
     );
-    assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
-    assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
+    const value = await f.buyer.execute(
+      await f.offers.quote(1, { maxTokens: 120, maxAtomic: '1000' }),
+      { ...INPUT, maxTokens: 120 },
+    );
+    assert.deepEqual(value.toolCalls, [CALL]);
+    const paid = String(8 * (2 + outputTokens));
+    assert.equal(f.f.buyer.snapshot().cumulativeAtomic, paid);
+    assert.equal(f.f.seller().snapshot().cumulativeAtomic, paid);
+    assert.deepEqual(checkpoints, []);
   });
 }
 
