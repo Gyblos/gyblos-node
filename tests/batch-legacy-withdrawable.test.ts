@@ -9,6 +9,7 @@ import {
   inspectBatchSession,
   legacyWithdrawable,
 } from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { adoptedPool } from './support/adopted-pool';
 
@@ -74,7 +75,7 @@ async function closedLegacy(t: { after(run: () => Promise<void>): void }) {
   const record = JSON.parse(
     await readFile(f.paths.legacy.state, 'utf8'),
   ) as Json;
-  return { f, record };
+  return { f, buyer, signal, record };
 }
 
 void test('a closed, settled legacy journal without interrupted history is withdrawable', async (t) => {
@@ -99,4 +100,25 @@ void test('a closed, settled legacy journal whose history holds an interrupted a
   assert.ok(stored);
   assert.deepEqual(stored.interruptedQuestions, [QUESTION_DIGEST]);
   assert.equal(legacyWithdrawable(stored), false);
+});
+
+void test('a legacy journal with an interrupted answer, withdrawn from the pool, is refused when the pool is read', async (t) => {
+  const { f, buyer, signal } = await closedLegacy(t);
+  await buyer.reconcile(signal);
+  assert.equal((await f.options.inspect()).length, 0);
+  const current = JSON.parse(
+    await readFile(f.paths.legacy.state, 'utf8'),
+  ) as Json;
+  await writeFile(
+    f.paths.legacy.state,
+    JSON.stringify({
+      ...current,
+      version: BATCH_RENEWAL_STATE.version,
+      history: [interruptedGeneration(current)],
+    }),
+    { mode: 0o600 },
+  );
+  await assert.rejects(f.options.inspect(), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
 });
