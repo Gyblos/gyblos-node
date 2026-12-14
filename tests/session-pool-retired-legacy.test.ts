@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import { adoptedPool } from './support/adopted-pool';
+
+type Policy =
+  (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED];
+type Fixture = Awaited<ReturnType<typeof adoptedPool>>['f'];
+
+// The seller's close is only observed by the buyer under continue (see the ask note in the PR body).
+async function retiredPool(t: { after(run: () => Promise<void>): void }) {
+  const pool = await adoptedPool(t, [], CHANNEL_WHEN_EXHAUSTED.CONTINUE);
+  await pool.buyer.returnExpired(pool.signal);
+  pool.f.a.time(pool.f.a.terms.expiresAt + 1);
+  await pool.f.a.seller().close();
+  await pool.buyer.returnExpired(pool.signal);
+  assert.equal(await pool.buyer.unresolved(), false);
+  return pool;
+}
+
+async function askingBuyer(
+  t: { after(run: () => Promise<void>): void },
+  f: Fixture,
+  policy: Policy,
+) {
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy: {
+      ...f.options.policy,
+      ...(policy === CHANNEL_WHEN_EXHAUSTED.ASK
+        ? {}
+        : { renewalBudgetAtomic: '30000' }),
+      whenExhausted: policy,
+    },
+  });
+  t.after(buyer.close);
+  return buyer;
+}
+
+function ownEligibility(f: Fixture, whenExhausted: Policy) {
+  return paidChannelEligibility(
+    { GYBLOS_HOME: join(f.a.root, 'multi') },
+    {
+      payer: f.a.terms.buyer,
+      network: f.a.terms.network,
+      mint: f.a.terms.mint,
+      nodeId: f.a.terms.sellerNodeId,
+      owner: f.a.terms.owner,
+      renewalPolicy: {
+        depositAtomic: f.a.terms.depositAtomic,
+        whenExhausted,
+      },
+    },
+    f.a.now,
+    async () => SESSION_STATES.CLOSED,
+    new AbortController().signal,
+  );
+}
+
+void test('a retired adopted channel makes its own seller ask for replacement consent under ask before any new channel', async (t) => {
+  const { f, buyer } = await retiredPool(t);
+  await buyer.close();
+  const asking = await askingBuyer(t, f, CHANNEL_WHEN_EXHAUSTED.ASK);
+  const signal = new AbortController().signal;
+  const refused = await asking
+    .execute(await f.offers[0]!.quote(2), f.offers[0]!.input, signal)
+    .then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  assert.ok(refused instanceof Error && 'code' in refused);
+  assert.equal(refused.code, SESSION_CODES.REPLACEMENT_REQUIRED);
+});
+
+void test('a retired adopted channel asks its own seller for replacement consent in eligibility under ask', async (t) => {
+  const { f } = await retiredPool(t);
+  assert.equal(
+    (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.ASK)).blocker,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+});
+
+void test('a retired adopted channel does not block its own seller in eligibility under continue', async (t) => {
+  const { f } = await retiredPool(t);
+  assert.equal(
+    (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.CONTINUE)).blocker,
+    null,
+  );
+});
+
+void test('a retired adopted channel still asks its own seller for consent in eligibility once another seller has a channel', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  );
+  await buyer.execute(await f.offers[1]!.quote(1), f.offers[1]!.input, signal);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  assert.equal(await buyer.unresolved(), false);
+  assert.equal(
+    (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.ASK)).blocker,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+});
+
+void test('a closed adopted channel whose refund is recorded still counts in the summary totals', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  );
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  const totals = await buyer.reconcile(signal);
+  assert.deepEqual(totals, {
+    chargedAtomic: '40',
+    refundedAtomic: String(BigInt(f.a.terms.depositAtomic) - 40n),
+  });
+});
+
+void test('closing a seller whose closed adopted channel left the pool reports the recorded settlement', async (t) => {
+  const { f, buyer, signal } = await retiredPool(t);
+  const closed = await buyer.closeChannel(f.a.terms.sellerNodeId, signal);
+  assert.deepEqual(closed.settlement, {
+    chargedAtomic: '40',
+    refundedAtomic: String(BigInt(f.a.terms.depositAtomic) - 40n),
+  });
+});
+
+void test('resolving a seller whose closed adopted channel a summary retired after it was listed does not fail', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  );
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  await buyer.close();
+  const id = f.a.terms.sellerNodeId;
+  const pool = await f.options.pool();
+  await pool.list();
+  assert.equal(await pool.drop(id), true);
+  await assert.doesNotReject(pool.resolve(id));
+});

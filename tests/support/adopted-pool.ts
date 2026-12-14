@@ -7,6 +7,7 @@ import { multisellerLoopback } from './multiseller-session';
 export async function adoptedPool(
   t: { after(run: () => Promise<void>): void },
   withdrawn: boolean[],
+  whenExhausted: (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED] = CHANNEL_WHEN_EXHAUSTED.CONTINUE,
 ) {
   const f = await multisellerLoopback(null);
   t.after(f.close);
@@ -33,7 +34,7 @@ export async function adoptedPool(
     policy: {
       ...f.options.policy,
       renewalBudgetAtomic: '30000',
-      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      whenExhausted,
     },
     withdrawExpired: async (entry) => {
       withdrawn.push(entry.legacy);

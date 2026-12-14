@@ -4,7 +4,11 @@ import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { createBatchBuyer } from '@gyblos/payments-upto/batch-session';
+import { sellerChannel } from '@gyblos/node/buyer-pool-return';
+import {
+  createBatchBuyer,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
 import {
   OPENING_STATUS,
   SESSION_CODES,
@@ -102,4 +106,15 @@ void test('a settled legacy channel of another seller does not block opening a c
     signal,
   );
   assert.equal(eligibility.blocker, null);
+});
+
+void test('a closed channel of another seller without a recorded settlement still blocks a new seller', async (t) => {
+  const { f } = await adoptedPool(t, []);
+  const open = await inspectBatchSession(f.paths.legacy);
+  assert.ok(open);
+  const closed = {
+    ...open,
+    snapshot: { ...open.snapshot, state: SESSION_STATES.CLOSED },
+  };
+  assert.equal(sellerChannel(closed, f.b.terms.sellerNodeId), closed);
 });
