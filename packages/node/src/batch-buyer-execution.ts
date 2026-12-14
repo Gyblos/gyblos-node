@@ -31,12 +31,14 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   type SessionBill,
+  type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { runBuyerBlocks } from './batch-block-buyer';
+import { isBlockBuyer } from './batch-block-ports';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import {
@@ -146,6 +148,14 @@ function verifyOpeningTime(
   validateOfferV2Time(quote.offer, now);
   if (now >= expiresAt) return batchFail(SESSION_CODES.LIMIT);
 }
+function openSessionBuyer(
+  buyer: SessionBuyer,
+  blocks: boolean,
+  check: () => void,
+) {
+  if (blocks && isBlockBuyer(buyer)) return buyer.open(check, true);
+  return buyer.open(check);
+}
 export async function verifyPreparation<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   quote: SignedOfferV2,
@@ -242,10 +252,14 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     options.buyer,
     async () => {
       signal.throwIfAborted();
-      const payload = await options.buyer.open(() => {
-        signal.throwIfAborted();
-        verifyOpeningTime(quote, terms.expiresAt, options.now());
-      });
+      const payload = await openSessionBuyer(
+        options.buyer,
+        channel.blockMode,
+        () => {
+          signal.throwIfAborted();
+          verifyOpeningTime(quote, terms.expiresAt, options.now());
+        },
+      );
       const channelId = options.buyer.snapshot().channelId;
       const prepared = buildBatchExecutionRequest(channelId, quote, input);
       const started = performance.now();
