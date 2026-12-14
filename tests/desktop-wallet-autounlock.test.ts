@@ -298,13 +298,17 @@ void test('a denied startup unlock records one content-free auto-unlock failure'
   ]);
 });
 
-void test('an unreadable legacy key file does not keep the wallet locked at startup', { skip: process.platform === 'win32' && 'POSIX file modes' }, async (context) => {
-  const f = await fixture(context);
-  await createWalletService(f.root, f.base).summary();
-  const legacy = await legacyBuyerKeyFile(context);
-  await chmod(legacy.keyFile, 0o000);
-  const result = await f.open({ buyer: legacy.environment }).unlockExisting();
-  assert.equal(result.wallet.status, WALLET_STATUS.READY);
-  assert.equal(f.calls.decrypt, 1);
-  await access(legacy.keyFile);
-});
+void test(
+  'an unreadable legacy key file does not keep the wallet locked at startup',
+  { skip: process.platform === 'win32' && 'POSIX file modes' },
+  async (context) => {
+    const f = await fixture(context);
+    await createWalletService(f.root, f.base).summary();
+    const legacy = await legacyBuyerKeyFile(context);
+    await chmod(legacy.keyFile, 0o000);
+    const result = await f.open({ buyer: legacy.environment }).unlockExisting();
+    assert.equal(result.wallet.status, WALLET_STATUS.READY);
+    assert.equal(f.calls.decrypt, 1);
+    await access(legacy.keyFile);
+  },
+);

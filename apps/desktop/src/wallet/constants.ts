@@ -168,15 +168,21 @@ export const WALLET_DIAGNOSTICS = {
   component: 'desktop-wallet',
   operation: 'create',
 } as const;
+export const WALLET_UNLOCK_DIAGNOSTICS = {
+  component: 'desktop-wallet',
+  operation: 'unlock',
+} as const;
 export const WALLET_DIAGNOSTIC_PHASES = {
   PROTECT: 'protect',
   PUBLISH: 'publish',
   VERIFY: 'verify',
   CLEANUP: 'cleanup',
+  READ: 'read',
 } as const;
 export const WALLET_DIAGNOSTIC_CODES = {
   CREATE_FAILED: 'WALLET_CREATE_FAILED',
   CLEANUP_FAILED: 'WALLET_CREATE_CLEANUP_FAILED',
+  AUTO_UNLOCK_FAILED: 'WALLET_AUTO_UNLOCK_FAILED',
 } as const;
 export type WalletDiagnosticPhase =
   (typeof WALLET_DIAGNOSTIC_PHASES)[keyof typeof WALLET_DIAGNOSTIC_PHASES];
@@ -188,4 +194,5 @@ export const WALLET_DIAGNOSTIC_CODE_LEVELS: Record<
 > = {
   [WALLET_DIAGNOSTIC_CODES.CREATE_FAILED]: DIAGNOSTIC_LEVELS.WARN,
   [WALLET_DIAGNOSTIC_CODES.CLEANUP_FAILED]: DIAGNOSTIC_LEVELS.ERROR,
+  [WALLET_DIAGNOSTIC_CODES.AUTO_UNLOCK_FAILED]: DIAGNOSTIC_LEVELS.WARN,
 };

@@ -11,6 +11,7 @@ import {
 import type { HomeEnvironment } from '@gyblos/config/home';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import { desktopOnboardingStore } from '../onboarding-store';
 import { writeClipboardText } from '../secret-clipboard-electron';
 import {
   BACKUP_FLOW,
@@ -25,6 +26,7 @@ import { fundingAllowed } from './model';
 import { walletProtection } from './protection';
 import { createDesktopWalletSession } from './session';
 import { WALLET_SETTINGS } from './settings-model';
+import { unlockMarkedWallet } from './startup';
 
 const RECOVERY_FILE_FILTERS = [
   { name: 'Gyblos recovery file', extensions: ['json'] },
@@ -153,6 +155,16 @@ function walletChanged(
     await Promise.all([...listeners].map((listener) => listener()));
   };
 }
+function unlockStartupWallet(
+  session: { unlockExisting(): Promise<unknown> } | null,
+  buyer?: HomeEnvironment,
+) {
+  const profile = buyer?.GYBLOS_HOME;
+  if (session && profile)
+    void unlockMarkedWallet(session, () =>
+      desktopOnboardingStore(profile).read(),
+    );
+}
 export function registerDesktopWallet(
   window: BrowserWindow,
   root: string,
@@ -177,7 +189,7 @@ export function registerDesktopWallet(
         },
         walletFailure(sink),
       );
-  void session?.unlockExisting();
+  unlockStartupWallet(session, buyer);
   const handlers = createWalletHandlers(
     session,
     {

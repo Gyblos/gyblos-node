@@ -207,6 +207,7 @@ class DesktopWalletSession {
       this.protection,
       this.signal,
       this.paying.buyer,
+      this.report,
     );
     this.current = this.signal.aborted
       ? unavailableCollection()

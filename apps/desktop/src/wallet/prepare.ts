@@ -4,10 +4,16 @@ import { lstat, readdir, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
-import { buyerKeyFilePresent } from '@gyblos/node/buyer-payer';
+import { buyerKeyFileReadable } from '@gyblos/node/buyer-payer';
 
 import { adoptBuyerKey } from './buyer-key';
-import { WALLET, WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
+import {
+  WALLET,
+  WALLET_DIAGNOSTIC_CODES,
+  WALLET_DIAGNOSTIC_PHASES,
+  WALLET_LIBRARY_ERROR,
+  WALLET_STATUS,
+} from './constants';
 import type { WalletReport } from './diagnostics';
 import { checkWalletRoot, isMissing, syncWalletDirectory } from './files';
 import { createWalletLibrary, WalletLibraryError } from './library';
@@ -84,24 +90,31 @@ async function storedWallet(root: string) {
     throw error;
   }
 }
+function autoUnlockFailed(signal: AbortSignal, report?: WalletReport) {
+  if (!signal.aborted)
+    report?.(
+      WALLET_DIAGNOSTIC_PHASES.READ,
+      WALLET_DIAGNOSTIC_CODES.AUTO_UNLOCK_FAILED,
+    );
+  return null;
+}
 export async function unlockExistingWallet(
   root: string,
   protection: WalletProtection | null,
   signal: AbortSignal,
   buyer?: HomeEnvironment,
+  report?: WalletReport,
 ): Promise<WalletCollection | null> {
   if (signal.aborted || !protection) return null;
   try {
-    if (
-      !(await storedWallet(root)) ||
-      !(await protection.available()) ||
-      signal.aborted ||
-      (buyer && (await buyerKeyFilePresent(buyer)))
-    )
-      return null;
+    if (!(await storedWallet(root))) return null;
+    if (buyer && (await buyerKeyFileReadable(buyer))) return null;
+    if (!(await protection.available()))
+      return autoUnlockFailed(signal, report);
+    if (signal.aborted) return null;
     return await readWalletCollection(root, protection);
   } catch {
-    return null;
+    return autoUnlockFailed(signal, report);
   }
 }
 export async function prepareDesktopWallet(

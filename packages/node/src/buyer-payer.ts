@@ -1,4 +1,5 @@
-import { lstat, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, lstat, unlink } from 'node:fs/promises';
 
 import { createKeyPairSignerFromBytes } from '@solana/kit';
 
@@ -141,8 +142,13 @@ function keyBytes(value: unknown) {
   return Uint8Array.from(value);
 }
 
-export function buyerKeyFilePresent(environment: HomeEnvironment) {
-  return present(keyFile(environment));
+export async function buyerKeyFileReadable(environment: HomeEnvironment) {
+  try {
+    await access(keyFile(environment), constants.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function readBuyerKeyFile(environment: HomeEnvironment) {
