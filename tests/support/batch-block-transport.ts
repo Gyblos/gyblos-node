@@ -18,7 +18,6 @@ import {
   type SessionBlockIntent,
   type SessionCheckpoint,
 } from '@gyblos/protocol/session-blocks';
-import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 import {
   createBatchChannelClient,
   type BatchBlockClient,
@@ -141,9 +140,6 @@ export async function blockTransportFixture(
       depositAtomic: f.terms.depositAtomic,
       maxTokens: 10,
       blockTargetTokens: 4,
-      toolCalls:
-        Boolean(execution.input.tools) &&
-        execution.input.toolChoice !== TOOL_CHOICES.NONE,
       verify: async (text, terminal) => {
         events.push(`verify:${terminal ? 'final' : text}`);
         const outputTokens = terminal ? text.length : text.length - 1;

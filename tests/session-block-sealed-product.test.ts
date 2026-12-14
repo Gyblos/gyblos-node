@@ -237,7 +237,7 @@ void test('a short final answer checkpoints its certified prefix before the seal
 });
 
 for (const outputTokens of [15, 100]) {
-  void test(`an honest ${outputTokens}-token tool call is paid and delivered`, async (t) => {
+  void test(`an uncertified ${outputTokens}-token tool call is refused before payment`, async (t) => {
     const toolMeter = {
       ...blockTestMeter,
       output: (text: string) => text.length + outputTokens,
@@ -252,14 +252,15 @@ for (const outputTokens of [15, 100]) {
       finishReason: TOOL_CALLS_DONE,
       usage: usage(outputTokens),
     }));
-    const value = await f.buyer.execute(
-      await f.offers.quote(1, { maxTokens: 120, maxAtomic: '1000' }),
-      { ...INPUT, maxTokens: 120 },
+    await assert.rejects(
+      f.buyer.execute(
+        await f.offers.quote(1, { maxTokens: 120, maxAtomic: '1000' }),
+        { ...INPUT, maxTokens: 120 },
+      ),
+      { code: SESSION_CODES.LIMIT },
     );
-    assert.deepEqual(value.toolCalls, [CALL]);
-    const paid = String(8 * (2 + outputTokens));
-    assert.equal(f.f.buyer.snapshot().cumulativeAtomic, paid);
-    assert.equal(f.f.seller().snapshot().cumulativeAtomic, paid);
+    assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
+    assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
   });
 }
 

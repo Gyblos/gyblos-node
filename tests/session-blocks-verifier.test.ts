@@ -15,7 +15,7 @@ import {
 
 import { binding, block } from './support/session-blocks';
 
-function verifier(maxTokens = 10, toolCalls = false) {
+function verifier(maxTokens = 10) {
   return createSessionBlockVerifier({
     binding,
     request: block.bill,
@@ -23,7 +23,6 @@ function verifier(maxTokens = 10, toolCalls = false) {
     depositAtomic: '25',
     maxTokens,
     blockTargetTokens: 4,
-    toolCalls,
     verify: async (text) => ({
       inputTokens: 2,
       outputTokens: text.length,
@@ -361,12 +360,4 @@ void test('a sealed claim within the block target plus unstable tail completes h
   v.acknowledge(ack(accepted.digest, 1, final.bill.cumulativeAtomic));
   assert.deepEqual(await v.reveal(final), final);
   v.finish();
-});
-
-void test('a request that may end in tool calls rejects a first sealed claim beyond the unstable tail', async () => {
-  const v = verifier(10, true);
-  await assert.rejects(
-    v.acceptSealed(sealedClaim(0, 10)),
-    code(SESSION_CODES.LIMIT),
-  );
 });
