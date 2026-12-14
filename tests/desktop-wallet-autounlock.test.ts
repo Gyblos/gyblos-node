@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   access,
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -21,6 +22,10 @@ import {
   WALLET,
   WALLET_STATUS,
 } from '@gyblos/desktop/wallet';
+import {
+  WALLET_DIAGNOSTIC_CODES,
+  WALLET_DIAGNOSTIC_PHASES,
+} from '@gyblos/desktop/wallet-constants';
 import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
 
 import { disposableProtection } from './support/portable-backup-fixture';
@@ -75,6 +80,7 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
     save: async () => null,
     select: async () => null,
   };
+  const reports: string[] = [];
   const open = (paying?: Parameters<typeof createDesktopWalletSession>[5]) =>
     createDesktopWalletSession(
       root,
@@ -86,8 +92,21 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
         return state.approve;
       },
       paying,
+      (phase, code) => {
+        reports.push(`${phase}:${code}`);
+      },
     );
-  return { root, base, calls, state, dialogs, controller, protection, open };
+  return {
+    root,
+    base,
+    calls,
+    state,
+    dialogs,
+    controller,
+    protection,
+    open,
+    reports,
+  };
 }
 
 async function legacyBuyerKeyFile(context: {
@@ -260,4 +279,32 @@ void test('the unlocked state is published to listeners', async (context) => {
   });
   await session.unlockExisting();
   assert.deepEqual(published, [WALLET_STATUS.READY]);
+});
+
+void test('a successful startup unlock records no diagnostic', async (context) => {
+  const f = await fixture(context);
+  await createWalletService(f.root, f.base).summary();
+  await f.open().unlockExisting();
+  assert.deepEqual(f.reports, []);
+});
+
+void test('a denied startup unlock records one content-free auto-unlock failure', async (context) => {
+  const f = await fixture(context);
+  await createWalletService(f.root, f.base).summary();
+  f.state.denied = true;
+  await f.open().unlockExisting();
+  assert.deepEqual(f.reports, [
+    `${WALLET_DIAGNOSTIC_PHASES.READ}:${WALLET_DIAGNOSTIC_CODES.AUTO_UNLOCK_FAILED}`,
+  ]);
+});
+
+void test('an unreadable legacy key file does not keep the wallet locked at startup', { skip: process.platform === 'win32' && 'POSIX file modes' }, async (context) => {
+  const f = await fixture(context);
+  await createWalletService(f.root, f.base).summary();
+  const legacy = await legacyBuyerKeyFile(context);
+  await chmod(legacy.keyFile, 0o000);
+  const result = await f.open({ buyer: legacy.environment }).unlockExisting();
+  assert.equal(result.wallet.status, WALLET_STATUS.READY);
+  assert.equal(f.calls.decrypt, 1);
+  await access(legacy.keyFile);
 });
