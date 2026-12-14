@@ -45,6 +45,7 @@
     "./history-constants": "./src/ui/history-constants.ts",
     "./theme": "./src/theme.ts",
     "./modal-model": "./src/ui/modal-model.ts",
+    "./x402-constants": "./src/x402/constants.ts",
     "./x402-budget": "./src/x402-budget.ts",
     "./x402-client": "./src/x402-client.ts",
     "./x402-model": "./src/x402-model.ts",

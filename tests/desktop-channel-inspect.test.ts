@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { inspectDesktopChannel } from '@gyblos/desktop/funding-client';
 import { CHANNEL_INSPECT_DIAGNOSTICS } from '@gyblos/desktop/funding-constants';
+import { DESKTOP_X402 } from '@gyblos/desktop/x402-constants';
 import {
   BUYER_API,
   parseBuyerSellerChoice,
@@ -259,6 +260,7 @@ void test('a fetch that resolves to something other than an answer keeps the unv
     ),
     UNVERIFIED,
   );
+  assert.deepEqual(log.events, [[PHASES.REQUEST, CODES.REQUEST_FAILED]]);
 });
 
 void test('a connection replaced after a valid answer is read reports a stale connection', async () => {
@@ -313,4 +315,38 @@ void test('a body that runs past its deadline while it is read reports a timeout
     UNVERIFIED,
   );
   assert.deepEqual(log.events, [[PHASES.REQUEST, CODES.TIMEOUT]]);
+});
+
+void test('a body over the response cap reports an invalid answer, never its text', async () => {
+  const log = recorder();
+  const oversized = new TextEncoder().encode(
+    'canary-body-detail' + 'x'.repeat(DESKTOP_X402.MAX_RESPONSE),
+  );
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      answering(() => new Response(oversized, { status: 200 })),
+      () => true,
+      log.sink,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.RESPONSE, CODES.INVALID_RESPONSE]]);
+  assert.equal(JSON.stringify(log.events).includes('canary'), false);
+});
+
+void test('an answer without a body reports an invalid answer', async () => {
+  const log = recorder();
+  assert.deepEqual(
+    await inspectDesktopChannel(
+      connection(),
+      seller(),
+      answering(() => new Response(null, { status: 200 })),
+      () => true,
+      log.sink,
+    ),
+    UNVERIFIED,
+  );
+  assert.deepEqual(log.events, [[PHASES.RESPONSE, CODES.INVALID_RESPONSE]]);
 });
