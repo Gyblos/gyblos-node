@@ -4,6 +4,7 @@ import { recountSessionInput } from '@gyblos/core/session-input';
 import { verifyInferenceUsage } from '@gyblos/inference/conversation';
 import {
   BATCH_METHODS,
+  BatchChannelError,
   batchError,
   batchExecutionDigest,
   batchFail,
@@ -47,6 +48,7 @@ import {
   refusedLongRequest,
   remotePreparationBusy,
   UnsentChannelRequestError,
+  UnsentLongRequestError,
 } from './buyer-channel-prepare';
 import { verifyDecline } from './buyer-declined-request';
 import {
@@ -209,13 +211,24 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     signature: parseOfferSignatureV2(value.signature),
   };
   const { input } = recountSessionInput(quote, data, channel.options.meter);
+  const callable = inferenceAllowsToolCalls(input);
   const whole =
-    quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED ||
-    inferenceAllowsToolCalls(input);
+    quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED || callable;
   const context = whole ? channel.wholeResponse() : channel;
   const { options, terms, blockMode } = context;
   if (blockMode && typeof options.meter.stablePrefix !== 'function')
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+  if (
+    quote.offer.meteringMode !== CONTROL_METERING_MODES.DECLARED &&
+    requiresAgentLimits(input) &&
+    !blockMode &&
+    !callable &&
+    typeof options.meter.stablePrefix === 'function'
+  )
+    throw new UnsentLongRequestError(
+      terms.sellerNodeId,
+      new BatchChannelError(PAID_EXECUTION_CODES.UNSUPPORTED),
+    );
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
   const unsent = rejectExpiredUnsent.bind(undefined, terms.sellerNodeId);

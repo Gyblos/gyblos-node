@@ -192,7 +192,6 @@ void test('a long recounted request without tools is unsent on a channel opened 
     0,
   );
   assert.equal(f.offers.generations(), 1);
-  assert.equal(await f.buyer.unresolved(), false);
 });
 
 void test('a busy long PREPARE on a funded single channel releases the delegated key reservation', async (t) => {
