@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,6 +14,8 @@ import { createWalletLibrary } from '@gyblos/desktop/wallet-library';
 import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
 
 import { disposableProtection } from './portable-backup-fixture';
+
+export const CANARY = 'canary-7f3a';
 
 export async function fixture(context: {
   after(fn: () => Promise<void>): void;
@@ -79,6 +81,13 @@ export async function activateRoot(
   context: { after(fn: () => Promise<void>): void },
   leftovers: (lock: string) => Promise<void>,
 ) {
+  return (await activateRootEntries(context, leftovers)).status;
+}
+
+export async function activateRootEntries(
+  context: { after(fn: () => Promise<void>): void },
+  leftovers: (lock: string) => Promise<void>,
+) {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
   context.after(() => rm(home, { recursive: true, force: true }));
   const root = join(home, 'wallet');
@@ -99,5 +108,8 @@ export async function activateRoot(
     async () => true,
   );
   const collection = await session.activate();
-  return collection.wallet.status;
+  return {
+    status: collection.wallet.status,
+    names: (await readdir(root)).sort(),
+  };
 }

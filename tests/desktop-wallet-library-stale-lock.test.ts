@@ -17,13 +17,8 @@ import test from 'node:test';
 import {
   DESKTOP_WALLET_LIBRARY,
   desktopWalletLibraryPaths,
-  desktopWalletLibraryTemporary,
 } from '@gyblos/config/home-desktop';
-import {
-  createWalletService,
-  WALLET_STATUS,
-  type BackupDialogs,
-} from '@gyblos/desktop/wallet';
+import { createWalletService } from '@gyblos/desktop/wallet';
 import {
   WALLET_DIAGNOSTIC_CODES,
   WALLET_DIAGNOSTIC_PHASES,
@@ -33,12 +28,11 @@ import {
   createWalletLibrary,
   WALLET_LIBRARY_ERROR,
 } from '@gyblos/desktop/wallet-library';
-import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { disposableProtection } from './support/portable-backup-fixture';
 import {
-  activateRoot,
+  CANARY,
   exitedPid,
   fixture,
   leaveLock,
@@ -47,9 +41,6 @@ import {
 } from './support/wallet-library-lock';
 
 const HOUR_MS = 60 * 60 * 1000;
-const TEMPORARY_ID = '0f8c1e2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b';
-const VERSION_ONE_ID = '0f8c1e2a-3b4d-1e5f-8a9b-0c1d2e3f4a5b';
-const CANARY = 'canary-7f3a';
 
 function settled(promise: Promise<unknown>) {
   return promise.then(
@@ -185,45 +176,6 @@ void test('two opens that meet a dead lock and a dead reclaim both fail busy, ne
       );
 });
 
-void test('a root holding only the library lock and its own temporary names creates a fresh wallet', async (context) => {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
-  context.after(() => rm(home, { recursive: true, force: true }));
-  const root = join(home, 'wallet');
-  await mkdir(root, { mode: 0o700 });
-  const paths = desktopWalletLibraryPaths(root);
-  await leaveLock(paths.lock, paths.lockOwner, String(exitedPid()));
-  await mkdir(
-    desktopWalletLibraryTemporary(
-      paths.lock,
-      DESKTOP_WALLET_LIBRARY.STAGING,
-      TEMPORARY_ID,
-    ),
-    { mode: 0o700 },
-  );
-  await mkdir(
-    desktopWalletLibraryTemporary(
-      paths.lock,
-      DESKTOP_WALLET_LIBRARY.RETIRED,
-      TEMPORARY_ID,
-    ),
-    { mode: 0o700 },
-  );
-  const dialogs: BackupDialogs = {
-    approve: async () => true,
-    save: async () => join(home, 'saved.json'),
-    select: async () => join(home, 'restore.json'),
-  };
-  const session = createDesktopWalletSession(
-    root,
-    disposableProtection(),
-    dialogs,
-    new AbortController().signal,
-    async () => true,
-  );
-  const collection = await session.activate();
-  assert.equal(collection.wallet.status, WALLET_STATUS.READY);
-});
-
 void test('an invalid owner record is reported content-free and keeps the lock busy', async (context) => {
   const f = await fixture(context);
   await leaveLock(f.paths.lock, f.paths.lockOwner, CANARY);
@@ -271,53 +223,6 @@ void test('a release failure through the public entry leaves a lock this process
   const summary = await library.summary();
   assert.equal(summary.activeAddress, initial.address);
   await assert.rejects(lstat(paths.lock), { code: 'ENOENT' });
-});
-
-void test('a root holding only the library lock file creates a fresh wallet', async (context) => {
-  assert.equal(
-    await activateRoot(context, async () => undefined),
-    WALLET_STATUS.READY,
-  );
-});
-
-void test('a staging name whose suffix is not a v4 uuid still needs recovery', async (context) => {
-  assert.equal(
-    await activateRoot(context, async (lock) => {
-      await mkdir(
-        desktopWalletLibraryTemporary(
-          lock,
-          DESKTOP_WALLET_LIBRARY.STAGING,
-          VERSION_ONE_ID,
-        ),
-        { mode: 0o700 },
-      );
-    }),
-    WALLET_STATUS.RECOVERY_REQUIRED,
-  );
-});
-
-void test('any other entry beside the library lock still needs recovery', async (context) => {
-  assert.equal(
-    await activateRoot(context, async (lock) => {
-      await mkdir(`${lock}.staging-notes`, { mode: 0o700 });
-    }),
-    WALLET_STATUS.RECOVERY_REQUIRED,
-  );
-});
-
-void test('a temporary name of the library lock that holds other content still needs recovery', async (context) => {
-  assert.equal(
-    await activateRoot(context, async (lock) => {
-      const staging = desktopWalletLibraryTemporary(
-        lock,
-        DESKTOP_WALLET_LIBRARY.STAGING,
-        TEMPORARY_ID,
-      );
-      await mkdir(staging, { mode: 0o700 });
-      await writeFile(join(staging, 'wallet.enc'), CANARY, { mode: 0o600 });
-    }),
-    WALLET_STATUS.RECOVERY_REQUIRED,
-  );
 });
 
 void test('an aged lock directory without an owner record that holds other content stays busy and keeps it', async (context) => {
