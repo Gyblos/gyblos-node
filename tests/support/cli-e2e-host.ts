@@ -119,6 +119,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
   async function seller(
     offer: CliE2eOffer = CLI_E2E_OFFERS.PAID,
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
+    feePayerLamports: bigint = CLI_E2E.sellerLamports,
   ) {
     const engine = await startFakeOpenAi(contractCompletion('ok'));
     engines.push(engine);
@@ -150,7 +151,8 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
     assert.equal(role.rpcUrl, chain.url);
-    await chain.fund(role.facilitator, CLI_E2E.sellerLamports, 0n);
+    if (feePayerLamports > 0n)
+      await chain.fund(role.facilitator, feePayerLamports, 0n);
     index.allow(role.nodeId);
     await registry.bind(
       {
