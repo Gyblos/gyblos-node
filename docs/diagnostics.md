@@ -26,7 +26,8 @@ From a checkout, use `pnpm gyblos` instead of `gyblos`. Replace `CORRELATION_ID`
 with the `correlationId` of a record you already found.
 
 - `--role` is `buyer`, `seller` or `lab`; the default is `seller`. The seller
-  records only failed payment-channel operations (see [Coverage](#coverage)).
+  records only failed payment-channel operations and failed rent sweeps (see
+  [Coverage](#coverage)).
 - `--level` is `debug`, `info`, `warn` or `error`.
 - `--limit` accepts 1 to 1000 records (default 100). With `--follow`, it bounds
   the initial tail; new matching records then print until you cancel.
@@ -193,6 +194,18 @@ unreadable file falls back to the defaults and never stops a withdraw.
   kept: it can hold transactions, addresses or RPC URLs. A failed attempt does
   not establish the outcome of earlier attempts. Check confirmed chain state and
   local recovery status before considering a retry.
+
+- **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
+  record per failed step of the sweep that returns the rent of finished channel
+  accounts to the fee payer. Phase `scan` records `SELLER_RENT_SCAN_FAILED`;
+  `reclaim` records `SELLER_RENT_RECLAIM_FAILED` for each refused or failed
+  reclaim, each failed status lookup and each sent reclaim that did not land;
+  the channel is tried again on every later sweep; `record` records
+  `SELLER_RENT_RECORD_FAILED` when a landed reclaim's receipt could not be read
+  or its total could not be added (the channels still count, with zero lamports
+  for an unreadable receipt); `sweep` records `SELLER_RENT_SWEEP_FAILED` for an
+  unexpected failure. Records hold no address, signature or error text, and a
+  failed sweep never changes payment, settlement or admission.
 
 - **Desktop buyer API key files.** Component `desktop-usdc-api`, operation
   `agent-key-file`. A failed save of a new key's file records one
