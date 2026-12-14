@@ -12,6 +12,7 @@ import {
   failedWalletCollection,
   prepareDesktopWallet,
   readWalletCollection,
+  unlockExistingWallet,
 } from './prepare';
 import { exportWalletPrivateKey } from './private-key';
 import type { WalletProtection } from './protection';
@@ -67,6 +68,7 @@ class DesktopWalletSession {
   private readonly library;
   private pending: Promise<unknown> | undefined;
   private activation: Promise<WalletCollection> | undefined;
+  private unlockAttempted = false;
   private current = unavailableCollection(WALLET_STATUS.LOCKED);
   constructor(
     private readonly root: string,
@@ -170,18 +172,41 @@ class DesktopWalletSession {
       ? unavailableCollection().wallet
       : this.current.wallet;
   }
+  unlockExisting(): Promise<WalletCollection> {
+    if (
+      this.unlockAttempted ||
+      this.signal.aborted ||
+      this.current.wallet.status === WALLET_STATUS.READY
+    )
+      return this.collection();
+    this.unlockAttempted = true;
+    return this.shared(() => this.unlockStored());
+  }
   activate(): Promise<WalletCollection> {
     if (this.signal.aborted) return Promise.resolve(unavailableCollection());
     if (this.current.wallet.status === WALLET_STATUS.READY)
       return this.collection();
+    return this.shared(() => this.prepare());
+  }
+  private shared(task: () => Promise<WalletCollection>) {
     this.activation ??= this.notify(
-      this.exclusive(this.current, unavailableCollection(), () =>
-        this.prepare(),
-      ),
+      this.exclusive(this.current, unavailableCollection(), task),
     ).finally(() => {
       this.activation = undefined;
     });
     return this.activation;
+  }
+  private async unlockStored() {
+    const value = await unlockExistingWallet(
+      this.root,
+      this.protection,
+      this.signal,
+      this.paying.buyer,
+    );
+    this.current = this.signal.aborted
+      ? unavailableCollection()
+      : (value ?? unavailableCollection(WALLET_STATUS.LOCKED));
+    return this.current;
   }
   async payingKey(address: string) {
     await this.pending?.catch(() => {});

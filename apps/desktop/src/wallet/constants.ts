@@ -161,6 +161,7 @@ export const WALLET_SETTINGS = {
   ACTIVATE_CHANNEL: 'desktop:wallet-activate',
   CHANNEL: 'desktop:wallet-settings',
   COLLECTION_CHANNEL: 'desktop:wallet-collection',
+  CHANGED_CHANNEL: 'desktop:wallet-changed',
 } as const;
 
 export const WALLET_DIAGNOSTICS = {

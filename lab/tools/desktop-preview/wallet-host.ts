@@ -64,6 +64,7 @@ export function previewWallet(query: URLSearchParams, payer: string) {
   return {
     summary: async () => clone(wallet),
     collection: async () => collection(),
+    onChanged: () => () => {},
     activate: async () => {
       await delay();
       if (wallet.status === WALLET_STATUS.LOCKED) {

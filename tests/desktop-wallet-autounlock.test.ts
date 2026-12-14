@@ -1,5 +1,3 @@
-// Startup unlocks only an existing protected wallet, without the explanation.
-// Disposable homes and synthetic OS protection only: no keystore, key, funds or remote service.
 import assert from 'node:assert/strict';
 import {
   access,

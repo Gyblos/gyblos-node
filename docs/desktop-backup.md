@@ -9,9 +9,11 @@ installation and everyday use.
 
 In short:
 
-- The wallet starts locked. Every action on this page needs it unlocked first,
-  through **Set up or unlock wallet** and the native explanation that follows.
-  Normal startup and status reads never consult the OS secret store.
+- The wallet starts locked, unless an existing wallet unlocks itself at startup.
+  Every action on this page needs it unlocked first; if it is still locked, use
+  **Set up or unlock wallet**, which shows the native explanation. Status reads
+  never consult the OS secret store, and the startup unlock is the only access
+  at startup.
 - The user-facing names are **recovery file** (the encrypted backup) and
   **recovery password** (the password that encrypts only that file).
 - A new profile saves and checks a recovery file in the
@@ -132,8 +134,9 @@ status. It never receives a key, a path, file contents or decrypted material.
   frame. The startup window renders only the loader and cannot perform wallet
   actions.
 - Public reads return only the session snapshot; they never decrypt or open a
-  native dialog. Explicit unlocking is coalesced. Restore, select, backup and
-  copy run one at a time, and a locked wallet refuses them without unlocking.
+  native dialog. Explicit unlocking is coalesced, including with a startup
+  unlock still waiting on the OS. Restore, select, backup and copy run one at a
+  time, and a locked wallet refuses them without unlocking.
 - Quitting cancels pending work and waits only for work already started: an
   approval, protected preparation, a native file dialog, or a backup or restore.
   An unused wallet never delays it. A write that already started may finish with

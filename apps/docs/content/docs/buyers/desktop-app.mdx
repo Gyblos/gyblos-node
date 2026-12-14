@@ -149,7 +149,7 @@ Free answers need no funding or transaction. Paid answers are paid from the acti
 [protected wallet](#protected-wallet). Its key is stored encrypted and reaches the local buyer only in
 memory, after you unlock the wallet. The local buyer's network identity is separate and holds no funds.
 
-Unlock the wallet each time you open the app before you pay. While it is locked, Chat and your connected
+The app unlocks the wallet when it opens. If it stays locked, unlock it before you pay. While it is locked, Chat and your connected
 tools can't pay, and your message isn't sent. On Linux, paying needs GNOME Keyring or KWallet, like the
 wallet itself.
 
@@ -237,7 +237,12 @@ using it. A saved code reaches the buyer the next time it starts.
 ## Protected wallet [#protected-wallet]
 
 You set up the wallet the first time the app opens ([Set up your wallet and save your recovery file](#first-open)).
-After that it starts locked each time, and free chat doesn't need it unlocked. To unlock it:
+After that, the app unlocks it by itself each time it starts, without the explanation below. Your system may
+still ask for access; on macOS, choose **Always Allow** in the Keychain dialog to stop the prompt from coming
+back. Free chat never needs the wallet.
+
+If the wallet stays locked, for example because you cancelled the system prompt or secure storage isn't
+available, free chat still works. To unlock it yourself:
 
 1. In **Billing → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the balance of the wallet that pays.
 2. Gyblos explains what happens next before it touches your system's secure storage. Choose **Continue**

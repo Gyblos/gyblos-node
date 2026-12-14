@@ -144,6 +144,16 @@ function registerPrivateKey(
     handlers.copyPrivateKey(event, args),
   );
 }
+function walletChanged(
+  window: BrowserWindow,
+  listeners: Set<() => Promise<unknown>>,
+) {
+  return async () => {
+    if (!window.isDestroyed())
+      window.webContents.mainFrame.send(WALLET_SETTINGS.CHANGED_CHANNEL);
+    await Promise.all([...listeners].map((listener) => listener()));
+  };
+}
 export function registerDesktopWallet(
   window: BrowserWindow,
   root: string,
@@ -164,11 +174,11 @@ export function registerDesktopWallet(
         () => approveWalletAccess(window, signal),
         {
           ...(buyer && { buyer }),
-          changed: () =>
-            Promise.all([...listeners].map((listener) => listener())),
+          changed: walletChanged(window, listeners),
         },
         walletFailure(sink),
       );
+  void session?.unlockExisting();
   const handlers = createWalletHandlers(
     session,
     {

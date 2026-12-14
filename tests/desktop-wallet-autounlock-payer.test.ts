@@ -1,5 +1,3 @@
-// The paying key follows a startup unlock to the buyer, in either order with its connection.
-// Disposable homes and a fake buyer that only verifies the address it received; no funds or network.
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

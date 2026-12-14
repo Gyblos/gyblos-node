@@ -398,26 +398,38 @@ no address, backup-verification claim or balance is exposed. Passive status,
 opening **Billing** and quitting with an unused wallet never consult OS
 encryption.
 
-Custody starts only on request:
+**Automatic unlock.** When a protected wallet already exists, the app unlocks it
+once at startup, without the native explanation below, and the wallet view
+updates when that finishes. The OS may still prompt; on macOS, choosing **Always
+Allow** for "Gyblos Safe Storage" stops later prompts. Startup never creates a
+wallet, never removes or replaces interrupted or empty custody, and reads
+nothing when no wallet record exists, so the wallet stays locked. If the OS
+denies access or secure storage is unavailable, the wallet stays locked, free
+chat keeps working, the attempt is not repeated, and the manual unlock below
+still asks.
+
+Creating a wallet and every explicit unlock need a user action:
 
 1. In **Billing → Overview**, choose **Details** on the **USDC wallet** row,
    then **Set up or unlock wallet**. The row shows the paying wallet's balance.
 2. A native explanation appears before any secure-storage availability check,
    encryption or decryption. **Continue** permits access; **Cancel** keeps free
-   chat running with the wallet locked.
+   chat running with the wallet locked. The automatic startup unlock shows no
+   explanation.
 3. The OS may then prompt. On macOS, any "Gyblos Safe Storage" password goes
    only into the system dialog, never a Gyblos form. Windows normally uses the
    account's DPAPI without a prompt. Linux may ask to unlock GNOME Keyring or
    KWallet.
 
-Denied or unavailable access is not retried until another explicit action.
+Denied or unavailable access, at startup or in an explicit attempt, is not
+retried until another explicit action.
 
 Approved access creates an Ed25519 wallet only when its dedicated directory is
 absent or empty. Existing state is read without creating another identity; a
 missing original inside a retained wallet library never generates a replacement.
-The active address and backup-verification metadata are checked again on
-approved access in each new process and after each wallet operation, never by
-background polling.
+The active address and backup-verification metadata are checked again on each
+unlock in each new process, automatic or approved, and after each wallet
+operation, never by background polling.
 
 - The original wallet lives under
   `app.getPath('appData')/gyblos-wallet/wallet-v1`. Restored wallets get
@@ -512,8 +524,9 @@ Durability:
 - POSIX directories and files are owner-only and flushed. Windows relies on the
   user profile and DPAPI, without equivalent power-loss guarantees.
 - Explicit unlocking is shared, and an orderly quit waits only for wallet work
-  already started. After approval, an unresponsive OS secret-store prompt can
-  delay quitting; an unused wallet never does.
+  already started. After approval, or while the startup unlock waits on the OS,
+  an unresponsive OS secret-store prompt can delay quitting; an unused wallet
+  never does.
 - Plaintext is briefly present in main-process memory, and JavaScript strings
   cannot be reliably zeroed. The active key pair stays in the buyer utility's
   memory until it exits. This is not a Secure Enclave wallet.
@@ -523,15 +536,17 @@ Durability:
 The key that pays sellers is the active protected wallet's key. There is one
 key, one address and one backup.
 
-- **Delivery.** After an approved unlock, a wallet selection or restore, and
-  every managed buyer start, the host decrypts the active key and posts it as a
-  64-byte key pair over the buyer utility's private parent port
-  (`BUYER_SIDECAR.PAYER`), but only when the buyer reports the active address as
-  its payer. The buyer (`@gyblos/node/buyer-payer`) keeps it in memory after
-  checking it against the `buyer` address in its `role.json`. Without it, every
-  paid request stops before quote checks with `PAID_BUYER_PAYER_LOCKED` and is
-  reported as never sent. Free chat needs no key, and passive status never
-  decrypts.
+- **Delivery.** After an unlock (automatic at startup or approved), a wallet
+  selection or restore, and every managed buyer start, the host decrypts the
+  active key and posts it as a 64-byte key pair over the buyer utility's private
+  parent port (`BUYER_SIDECAR.PAYER`), but only when the buyer reports the
+  active address as its payer. The key follows whichever comes last, the unlock
+  or the buyer's connection, so a buyer that starts before the startup unlock
+  still receives it. The buyer (`@gyblos/node/buyer-payer`) keeps it in memory
+  after checking it against the `buyer` address in its `role.json`. Without it,
+  every paid request stops before quote checks with `PAID_BUYER_PAYER_LOCKED`
+  and is reported as never sent. Free chat needs no key, and passive status
+  never decrypts.
 - **New buyer homes.** The buyer utility creates its role with
   `keylessBuyerRole`: the key file that role setup has just generated is deleted
   at once and never used for payment, so `role.json` names a placeholder address
@@ -539,7 +554,8 @@ key, one address and one backup.
 - **Migration.** A home from an earlier version keeps a plaintext
   `buyer/buyer.json`. On approved unlock the host reads it with the role-key
   file checks and adds it to the wallet library as another wallet, creating a
-  fresh `wallet-v1` first when none exists. A plaintext key never becomes the
+  fresh `wallet-v1` first when none exists. The automatic startup unlock moves
+  it only when a wallet already exists. A plaintext key never becomes the
   original wallet. When the buyer's `role.json` names that key, as it does in
   every home an earlier version created, the moved key becomes the active
   wallet, so the paying address and its funds do not change. `buyer.json` is
@@ -578,8 +594,8 @@ key, one address and one backup.
   path is still the directory the attempt created. A claim that holds a record
   or another file, no longer matches that directory, or cannot be removed
   reports recovery. Approved unlock also removes an empty `wallet-v1` directory
-  left by an earlier version and runs setup again. A directory holding any file
-  is never removed.
+  left by an earlier version and runs setup again; the automatic startup unlock
+  leaves that directory alone. A directory holding any file is never removed.
 - **Folders.** Deleting `gyblos-desktop` removes conversations, buyer settings,
   API keys and payment records, including open channel state, but not the paying
   key. The next buyer home binds to the active wallet. Deleting `gyblos-wallet`

@@ -1,6 +1,6 @@
 // Explicitly approved access initializes only an absent or empty dedicated root.
 // Any retained state is read without creating a replacement identity.
-import { readdir, rmdir } from 'node:fs/promises';
+import { lstat, readdir, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
@@ -73,6 +73,36 @@ async function createWallet(
   )
     return unavailableCollection();
   return { wallet: created, wallets: [] };
+}
+async function storedWallet(root: string) {
+  try {
+    await lstat(join(root, WALLET.DIRECTORY, WALLET.RECORD));
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
+}
+export async function unlockExistingWallet(
+  root: string,
+  protection: WalletProtection | null,
+  signal: AbortSignal,
+  buyer?: HomeEnvironment,
+): Promise<WalletCollection | null> {
+  if (signal.aborted || !protection) return null;
+  try {
+    if (
+      !(await storedWallet(root)) ||
+      !(await protection.available()) ||
+      signal.aborted
+    )
+      return null;
+    if (buyer) await adoptBuyerKey(root, protection, buyer, signal);
+    if (signal.aborted) return null;
+    return await readWalletCollection(root, protection);
+  } catch {
+    return null;
+  }
 }
 export async function prepareDesktopWallet(
   root: string,

@@ -159,7 +159,7 @@ desde la [billetera protegida](#billetera-protegida) activa. Su llave se guarda 
 comprador local solo en memoria, después de que desbloqueas la billetera. La identidad de red del
 comprador local es aparte y no guarda fondos.
 
-Desbloquea la billetera cada vez que abras la app, antes de pagar. Mientras está bloqueada, ni el chat ni
+La app desbloquea la billetera al abrirla. Si sigue bloqueada, desbloquéala antes de pagar. Mientras está bloqueada, ni el chat ni
 tus herramientas conectadas pueden pagar, y tu mensaje no se envía. En Linux, pagar necesita GNOME
 Keyring o KWallet, igual que la billetera.
 
@@ -251,7 +251,12 @@ guardado llega al comprador la próxima vez que arranca.
 ## Billetera protegida [#billetera-protegida]
 
 Configuras la billetera la primera vez que abres la app ([Configura tu billetera y guarda tu archivo de recuperación](#primer-inicio)).
-Después empieza bloqueada cada vez, y el chat gratis no necesita desbloquearla. Para desbloquearla:
+Después, la app la desbloquea sola cada vez que se abre, sin la explicación de abajo. Tu sistema puede
+pedir acceso; en macOS, elige **Always Allow** en el diálogo del llavero para que el aviso no vuelva a
+aparecer. El chat gratis nunca necesita la billetera.
+
+Si la billetera queda bloqueada, por ejemplo porque cancelaste el aviso del sistema o el almacenamiento
+seguro no está disponible, el chat gratis sigue funcionando. Para desbloquearla tú:
 
 1. En **Billing → Overview**, elige **Details** en la fila **USDC wallet** y luego **Set up or unlock wallet**. La fila muestra el saldo de la billetera que paga.
 2. Gyblos te explica qué va a pasar antes de tocar el almacenamiento seguro de tu sistema. Elige
