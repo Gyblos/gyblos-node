@@ -51,12 +51,32 @@ function topUps(html: string) {
   return (journeyMain(html).match(/>Top up</g) ?? []).length;
 }
 
-void test('the top-up route opens over the chat page with its QR placeholder, caption and address', async () => {
+void test('the top-up dialog puts the network tag on the title row, one subtitle line and a truncated address with copy', async () => {
   const html = await journeyHtml('?screen=chat&journey=topup');
   assert.match(html, /data-journey="topup"/);
-  assert.match(html, /Send USDC on \w+ to this wallet address/);
+  assert.match(
+    html,
+    /<h2[^>]*>Top up<span class="pk-tag"[^>]*>(Testnet|Mainnet)<\/span><\/h2>/,
+  );
+  assert.match(html, /Send USDC to this address/);
+  assert.doesNotMatch(html, /to this wallet address|Your balance updates/);
   assert.match(html, /aria-label="Placeholder QR, not scannable"/);
-  assert.match(html, /Placeholder, not scannable<\/figcaption>/);
+  assert.doesNotMatch(html, /preview-qr-figure|Placeholder, not scannable/);
+  assert.match(html, /preview-topup-balance[^]*?Balance[^]*?2\.00 USDC/);
+  assert.match(html, /pk-chips-segmented/);
+  for (const label of ['+2 USDC', '+5 USDC', '+10 USDC'])
+    assert.ok(html.includes('>' + label + '<'), label);
+  assert.match(
+    html,
+    /about 18,000 answers · <span class="preview-model-name"><span class="model-mark"[^>]*>[\s\S]*?<\/span>DeepSeek V4\.1 Flash<\/span>/,
+  );
+  assert.ok(html.includes('>Gyb…Kz3<'), 'the address is middle-truncated');
+  assert.ok(
+    html.includes('title="GybPrev1ewWa11etExamp1eAddress7xQ9mKz3"'),
+    'the full address stays in the title',
+  );
+  assert.match(html, /Waiting for deposit/);
+  assert.match(html, /preview-topup-copy/);
   assert.match(html, /class="chat-root" hidden/);
 });
 
@@ -147,13 +167,31 @@ void test('the chat states show one visible progress or price message each', asy
   assert.doesNotMatch(picking, /Preparing payment…/);
 
   const raised = await journeyHtml('?screen=chat&journey=chat&step=raised');
-  assert.match(raised, /DeepSeek V4\.1 Flash costs more/);
-  assert.match(raised, /Continue at new price/);
+  assert.match(raised, /Price went up/);
+  assert.match(raised, /preview-price-rows/);
+  assert.match(raised, /<s class="preview-price-old">\$0\.14<\/s>/);
+  assert.match(raised, /class="preview-price-new">\$0\.20</);
+  assert.match(raised, /\+43%/);
+  assert.match(
+    raised,
+    /about 5,000 answers with your balance at the new price/,
+  );
+  assert.match(raised, /Continue at \$0\.20 \/ \$0\.40/);
   assert.match(raised, /Choose another model/);
+  assert.doesNotMatch(raised, /The seller now charges|costs more/);
   assert.equal(raised.split(DRAFT).length - 1, 1, 'the draft is kept');
 
+  const lowered = await journeyHtml('?screen=chat&journey=chat&step=lowered');
+  assert.match(lowered, /−20% DeepSeek price dropped/);
+  assert.doesNotMatch(lowered, /Continue at|Price went up/);
+  assert.equal(
+    lowered.split(DRAFT).length - 1,
+    0,
+    'the note does not reopen the draft',
+  );
+
   const kept = await journeyHtml('?screen=chat&journey=chat&step=kept');
-  assert.doesNotMatch(kept, /costs more/);
+  assert.doesNotMatch(kept, /Price went up/);
   assert.equal(
     kept.split(DRAFT).length - 1,
     1,
@@ -161,7 +199,7 @@ void test('the chat states show one visible progress or price message each', asy
   );
 
   const sent = await journeyHtml('?screen=chat&journey=chat&step=sent');
-  assert.doesNotMatch(sent, /costs more/);
+  assert.doesNotMatch(sent, /Price went up/);
   assert.equal(
     sent.split(DRAFT).length - 1,
     1,
@@ -225,7 +263,6 @@ void test('journey screens show the required copy and none of the retired paid c
     'formatApproximateAnswers(',
     'per Mtok',
     'Placeholder QR',
-    'Placeholder, not scannable',
   ])
     assert.ok(block.includes(copy), copy);
   for (const retired of [
@@ -262,7 +299,7 @@ void test('the shared model dropdown takes the balance chip and the top-up actio
   assert.match(dropdown, /onTopUp\?\(id: string\): void;/);
 });
 
-void test('the journey styles keep the QR colours and the failure note, and drop the retired picker styles', async () => {
+void test('the journey styles use theme tokens for the QR and the top-up dialog, keep the failure note, and drop the retired picker styles', async () => {
   const css = await source('preview.css');
   assert.doesNotMatch(
     css,
@@ -270,7 +307,90 @@ void test('the journey styles keep the QR colours and the failure note, and drop
   );
   assert.match(
     css,
-    /\.desktop-frame \.preview-qr \{[^}]*color: #111111;[^}]*background: #f5f5f5;/,
+    /\.desktop-frame \.preview-qr \{[^}]*color: var\(--ink\);[^}]*background: var\(--raised\);/,
   );
+  assert.doesNotMatch(
+    css,
+    /\.desktop-frame \.preview-(qr|topup|price)[^{]*\{[^}]*#[0-9a-fA-F]{3,6}\b/,
+  );
+  assert.match(css, /\.desktop-frame \.preview-topup-balance[^{]*\{/);
+  assert.match(css, /\.desktop-frame \.preview-topup-copy[ ,]/);
   assert.match(css, /\.desktop-frame \.preview-journey-failure \{/);
+});
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+function nameMarks(html: string, name: string) {
+  const text = escapeRegExp(name);
+  const named = new RegExp(`>(?![^<]*[Ff]avorite)[^<]*${text}<`, 'g');
+  const marked = new RegExp(
+    `<span class="model-mark" data-model="${text}" aria-hidden="true">(?:<span[^>]*></span>|[^<]{1})</span>(?:<[a-z][a-z0-9]*[^>]*>){0,3}${text}<`,
+    'g',
+  );
+  const count = (pattern: RegExp) => (html.match(pattern) ?? []).length;
+  return { named: count(named), marked: count(marked) };
+}
+
+void test('every model name in the journey is printed right after its lab mark', async () => {
+  const states: [string, string][] = [
+    ['?screen=chat&journey=topup', DEEPSEEK.name],
+    [
+      `?screen=chat&journey=chat&step=preparing&model=${DEEPSEEK.id}`,
+      DEEPSEEK.name,
+    ],
+    [`?screen=chat&journey=chat&step=sent&model=${DEEPSEEK.id}`, DEEPSEEK.name],
+    [
+      `?screen=chat&journey=chat&step=lowered&model=${DEEPSEEK.id}`,
+      DEEPSEEK.name,
+    ],
+    [`?screen=chat&journey=chat&model=${LLAMA.id}`, LLAMA.name],
+  ];
+  for (const [search, name] of states) {
+    const { named, marked } = nameMarks(await journeyHtml(search), name);
+    assert.ok(named > 0, `${name} is shown for ${search}`);
+    assert.equal(
+      marked,
+      named,
+      `every ${name} text for ${search} has its mark`,
+    );
+  }
+});
+
+void test('the response summary, conversation details and paid-model dialogs name each model with its mark', async () => {
+  const kit = await source('views/PreviewKit.tsx.preview');
+  const funds = await source('funds-build.ts');
+  const summary = kit.slice(
+    kit.indexOf('export function PreviewResponseSummary'),
+    kit.indexOf('export function PreviewChatDetails'),
+  );
+  assert.match(
+    summary,
+    /<strong><PreviewModelName model=\{message\.model\} \/><\/strong>/,
+  );
+  assert.match(
+    kit,
+    /<Pair label="Model" value=\{last \? <PreviewModelName model=\{last\.model\} \/> : '—'\} \/>/,
+  );
+  assert.match(
+    kit,
+    /<strong><PreviewModelName model=\{funds\.model\} \/><\/strong>/,
+  );
+  assert.match(
+    funds,
+    /lead=\{<ModelMark family=\{chatModelFamily\(paidModel\)\} name=\{paidModel\.name\} \/>\}/,
+  );
+  assert.match(
+    funds,
+    /<p className="modal-note"><PreviewModelName model=\{model\} \/> stays selected/,
+  );
+  assert.match(funds, /<PreviewModelName model=\{alternative\} \/> for free/);
+  assert.match(
+    funds,
+    /<strong><PreviewModelName model=\{paidModel\} \/><\/strong>/,
+  );
+  assert.doesNotMatch(
+    funds,
+    /\{model\.name\} stays selected|\{alternative\.name\} for free/,
+  );
 });

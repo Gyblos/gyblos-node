@@ -9,6 +9,7 @@ export const JOURNEY_STEP = {
   PREPARING: 'preparing',
   ANSWER: 'answer',
   RAISED: 'raised',
+  LOWERED: 'lowered',
   KEPT: 'kept',
   SENT: 'sent',
 } as const;
@@ -25,6 +26,10 @@ export type JourneyPrice = { readonly input: number; readonly output: number };
 export const JOURNEY_RAISED_PRICE: JourneyPrice = {
   input: 200_000,
   output: 400_000,
+};
+export const JOURNEY_LOWERED_PRICE: JourneyPrice = {
+  input: 112_000,
+  output: 224_000,
 };
 
 const JOURNEY_TYPICAL_ANSWER = {
@@ -44,6 +49,7 @@ export const JOURNEY_TOPUP_ATOMIC = {
 
 const ATOMIC_PER_MTOK = 1_000_000;
 const ESTIMATE = { BASE: 10, DIGITS: 2 } as const;
+const PERCENT = { SCALE: 100 } as const;
 const USDC_DETAIL = { DECIMALS: 4 } as const;
 
 export type JourneyModel = {
@@ -54,6 +60,7 @@ export type JourneyModel = {
   readonly seller: string;
   readonly price: JourneyPrice | null;
   readonly raisedPrice: JourneyPrice | null;
+  readonly loweredPrice: JourneyPrice | null;
 };
 export type JourneyPaidModel = JourneyModel & { readonly price: JourneyPrice };
 
@@ -117,6 +124,7 @@ function isStep(value: string): value is JourneyStep {
     value === JOURNEY_STEP.PREPARING ||
     value === JOURNEY_STEP.ANSWER ||
     value === JOURNEY_STEP.RAISED ||
+    value === JOURNEY_STEP.LOWERED ||
     value === JOURNEY_STEP.KEPT ||
     value === JOURNEY_STEP.SENT
   );
@@ -152,10 +160,17 @@ export function journeyFromSearch(
     journey === JOURNEY.CHAT &&
     model.raisedPrice !== null &&
     balance !== JOURNEY_BALANCE.EMPTY;
+  const lowerable =
+    journey === JOURNEY.CHAT &&
+    model.loweredPrice !== null &&
+    balance !== JOURNEY_BALANCE.EMPTY;
   return {
     journey,
     step:
-      step === JOURNEY_STEP.RAISED && !raisable ? JOURNEY_STEP.ANSWER : step,
+      (step === JOURNEY_STEP.RAISED && !raisable) ||
+      (step === JOURNEY_STEP.LOWERED && !lowerable)
+        ? JOURNEY_STEP.ANSWER
+        : step,
     balance,
     model,
   };
@@ -222,6 +237,10 @@ export function journeySubmitRoute(route: JourneyRoute): JourneyRoute | null {
     journey: JOURNEY.CHAT,
     step: sentOrRaisedStep(route.model),
   };
+}
+
+export function journeyChangePercent(from: number, to: number): number {
+  return Math.round((to / from - 1) * PERCENT.SCALE);
 }
 
 export function journeyPriceNow(route: JourneyRoute): JourneyPrice | null {

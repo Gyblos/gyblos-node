@@ -16,6 +16,7 @@ import {
 import * as funds from './funds-build';
 import * as journey from './journey-build';
 import * as layout from './layout-build';
+import { modal } from './modal-build';
 import { previewModels } from './models-build';
 
 export { brand };
@@ -151,7 +152,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ['import { UsdcApiKeys }', 'import { UsdcApiKeys, useAgentGuide }'],
       [
         "import { PageBody } from './ui/PageBody';\n",
-        "import { PageBody } from './ui/PageBody';\nimport { PREVIEW_MODELS, PreviewChatDetails, PreviewJourney, PreviewStatusBar, PreviewWelcome, previewJourneyPage, usePreviewFunds } from './ui/PreviewKit';\n",
+        "import { PageBody } from './ui/PageBody';\nimport { PREVIEW_MODELS, PreviewChatDetails, PreviewJourney, PreviewModelName, PreviewStatusBar, PreviewWelcome, previewJourneyPage, usePreviewFunds } from './ui/PreviewKit';\n",
       ],
       ...journey.APP_JOURNEY_REWRITES,
     ]);
@@ -390,7 +391,7 @@ export function reviewBrand(desktop: string): Plugin {
       );
     },
     transform(source, id) {
-      return transformBrand(source, id, desktop);
+      return transformBrand(source, id, desktop) ?? modal(source, id, desktop);
     },
   };
 }

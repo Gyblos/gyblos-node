@@ -10,6 +10,7 @@ export const LLAMA: journey.JourneyModel = {
   seller: 'Community node',
   price: null,
   raisedPrice: null,
+  loweredPrice: null,
 };
 export const DEEPSEEK: journey.JourneyPaidModel = {
   id: 'deepseek-v4-1-flash',
@@ -19,5 +20,6 @@ export const DEEPSEEK: journey.JourneyPaidModel = {
   seller: 'Seller 4b91…1f32',
   price: { input: 140_000, output: 280_000 },
   raisedPrice: journey.JOURNEY_RAISED_PRICE,
+  loweredPrice: journey.JOURNEY_LOWERED_PRICE,
 };
 export const MODELS: readonly journey.JourneyModel[] = [LLAMA, DEEPSEEK];

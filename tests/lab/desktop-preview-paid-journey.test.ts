@@ -6,6 +6,7 @@ import * as journey from '../../lab/tools/desktop-preview/paid-journey';
 import { DEEPSEEK, LLAMA, MODELS } from './paid-journey-fixtures';
 
 const RAISED = journey.JOURNEY_RAISED_PRICE;
+const LOWERED = journey.JOURNEY_LOWERED_PRICE;
 
 function parse(search: string) {
   return journey.journeyFromSearch(search, MODELS);
@@ -16,7 +17,7 @@ function routeOf(search: string) {
   return route;
 }
 
-void test('the journey has three screens, five chat steps and three balances', () => {
+void test('the journey has three screens, six chat steps and three balances', () => {
   assert.deepEqual(Object.values(journey.JOURNEY).sort(), [
     'chat',
     'pick',
@@ -25,6 +26,7 @@ void test('the journey has three screens, five chat steps and three balances', (
   assert.deepEqual(Object.values(journey.JOURNEY_STEP).sort(), [
     'answer',
     'kept',
+    'lowered',
     'preparing',
     'raised',
     'sent',
@@ -34,6 +36,44 @@ void test('the journey has three screens, five chat steps and three balances', (
     'low',
     'ready',
   ]);
+});
+
+void test('a price drop opens a lowered note with its own percent and never the raised dialog', () => {
+  assert.equal(
+    routeOf('?screen=chat&journey=chat&step=lowered').step,
+    journey.JOURNEY_STEP.LOWERED,
+  );
+  assert.equal(
+    routeOf('?screen=chat&journey=chat&step=lowered&model=' + LLAMA.id).step,
+    journey.JOURNEY_STEP.ANSWER,
+    'a model without a lower price has no note',
+  );
+  assert.equal(
+    routeOf('?screen=chat&journey=chat&step=lowered&balance=empty').step,
+    journey.JOURNEY_STEP.ANSWER,
+    'an empty balance shows the top-up notice instead',
+  );
+  assert.equal(
+    routeOf('?screen=chat&journey=pick&step=lowered').step,
+    journey.JOURNEY_STEP.ANSWER,
+    'the picker has no chat note',
+  );
+  assert.equal(
+    journey.journeyChangePercent(DEEPSEEK.price.input, RAISED.input),
+    43,
+  );
+  assert.equal(
+    journey.journeyChangePercent(DEEPSEEK.price.output, RAISED.output),
+    43,
+  );
+  assert.equal(
+    journey.journeyChangePercent(DEEPSEEK.price.input, LOWERED.input),
+    -20,
+  );
+  assert.equal(
+    journey.journeyChangePercent(DEEPSEEK.price.output, LOWERED.output),
+    -20,
+  );
 });
 
 void test('journey routes parse the screen, step, balance and model they name', () => {

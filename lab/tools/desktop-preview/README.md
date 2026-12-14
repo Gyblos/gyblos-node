@@ -76,11 +76,19 @@ Paid use as one journey (top up, pick a model, chat), with synthetic data only.
 Every journey route needs `screen=chat`; the query names the state: `journey`
 (`topup`, `pick` or `chat`), `balance` (`ready`, `low` or `empty`), `model` (a
 model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
-`kept` or `sent`):
+`lowered`, `kept` or `sent`):
 
-- `?screen=chat&journey=topup` opens Top up over the chat: balance, three amount
-  chips, an "about N answers" estimate from the selected paid model's listed
-  price, a placeholder QR (not scannable) and a Copy wallet address action.
+- `?screen=chat&journey=topup` opens Top up over the chat: the network as a tag
+  on the title row, a one-line subtitle, a compact balance row, three equal
+  amount segments (+2, +5, +10 USDC), an "about N answers · model" estimate
+  (its "at its listed price" wording sits in the "?" tip), then a QR and an
+  address column with a middle-truncated address, a full-width Copy action and
+  a "Waiting for deposit" tag. The QR is a placeholder and not scannable; the
+  dialog shows no caption for it.
+- Every model name in the journey, the top-up estimate, the answer cost, the
+  price note, the picker, the detail card and the funds dialogs is printed right
+  after its lab mark. The star buttons' labels and hover tooltips still name the
+  model; the visible text does not.
 - `?screen=chat&journey=pick` opens the model picker above the composer: free
   and paid models with price per Mtok, the balance chip and the selected model
   marked. With `balance=empty`, each paid model shows a Top up action and free
@@ -88,7 +96,12 @@ model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
 - `?screen=chat&journey=chat&step=preparing` shows a payment channel being
   prepared. `step=answer` is a normal answer; `balance=low` adds a second turn
   whose balance went down. `step=raised` shows a seller price increase (the only
-  confirmation dialog), `step=kept` closes it with the draft kept. Send on a
+  confirmation dialog: the title "Price went up" with the model mark, the old
+  and new price per 1M tokens with the percent computed from them, the answers
+  the balance buys at the new price, and two equal actions), `step=kept` closes
+  it with the draft kept. `step=lowered` is a price drop: no dialog, only a
+  small note above the composer ("−20% DeepSeek price dropped", computed from
+  the listed prices) and the picker shows the lower price. Send on a
   kept draft opens the dialog again, so nothing is sent before the new price is
   accepted; `step=sent` is the kept question sent at the new price. Choosing
   another model keeps the draft; a kept draft for a model without a raised

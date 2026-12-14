@@ -18,15 +18,15 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
   [
     '          paidModel && (\n            <Modal title="Use a paid model?"',
     `          paidModel && pendingFunds.blocked ? (
-            <Modal title={paidModel.name + (pendingFunds.restriction ? ' unavailable' : ' needs funds')} close={() => setPaidModel(null)}>
+            <Modal title={paidModel.name + (pendingFunds.restriction ? ' unavailable' : ' needs funds')} lead={<ModelMark family={chatModelFamily(paidModel)} name={paidModel.name} />} close={() => setPaidModel(null)}>
               {pendingFunds.restriction && <p role="status">{pendingFunds.restriction}</p>}
-              <p className="modal-note">{model.name} stays selected. Your draft is kept.</p>
+              <p className="modal-note"><PreviewModelName model={model} /> stays selected. Your draft is kept.</p>
               {alternative ? (
                 <Button variant={BUTTON_VARIANT.PRIMARY} className="wide" onClick={() => {
                   setPaidModel(null);
                   choose(alternative);
                 }}>
-                  {(alternative.id === model.id ? 'Keep ' : 'Use ') + alternative.name + ' for free'}
+                  {alternative.id === model.id ? 'Keep ' : 'Use '}<PreviewModelName model={alternative} /> for free
                 </Button>
               ) : <p role="status">No free alternative is available for this offer.</p>}
               <Button className="wide" onClick={() => {
@@ -46,7 +46,7 @@ export const APP_FUNDS_REWRITES: readonly [string, string][] = [
   ],
   [
     '<strong>{paidModel.name}</strong>',
-    '<strong>{paidModel.name}</strong>{paidModel.sellerName && <small>{paidModel.sellerName} · {paidModel.quantization}</small>}',
+    '<strong><PreviewModelName model={paidModel} /></strong>{paidModel.sellerName && <small>{paidModel.sellerName} · {paidModel.quantization}</small>}',
   ],
   [
     '      { credits, spent, budget },',

@@ -5,7 +5,7 @@ import { SignalMark } from './Signal';
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { PlugsConnected, Clock, Stack, CurrencyCircleDollar, ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, Trash, Wallet, Warning, X, ArrowUp, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { PlugsConnected, Clock, Stack, CurrencyCircleDollar, ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, QrCode, Trash, Wallet, Warning, X, ArrowDown, ArrowRight, ArrowUp, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -15,7 +15,7 @@ import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNEL_STATE, PREVIEW_DENSITY, PREVIE
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
-import { JOURNEY, JOURNEY_BALANCE, JOURNEY_BALANCE_ATOMIC, JOURNEY_RAISED_PRICE, JOURNEY_READY_DELAY_MS, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, isPaid, journeyAcceptRaisedRoute, journeyBalanceAtomic, journeyBlocked, journeyChatRoute, journeyFromSearch, journeyKeepDraftRoute, journeyLeaveQuery, journeyPickRoute, journeyPriceNow, journeyQuery, journeyReadyRoute, journeySubmitRoute, journeyTopUpRoute, journeyUsdcDetail, type JourneyModel, type JourneyPaidModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
+import { JOURNEY, JOURNEY_BALANCE, JOURNEY_BALANCE_ATOMIC, JOURNEY_LOWERED_PRICE, JOURNEY_RAISED_PRICE, journeyChangePercent, JOURNEY_READY_DELAY_MS, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, isPaid, journeyAcceptRaisedRoute, journeyBalanceAtomic, journeyBlocked, journeyChatRoute, journeyFromSearch, journeyKeepDraftRoute, journeyLeaveQuery, journeyPickRoute, journeyPriceNow, journeyQuery, journeyReadyRoute, journeySubmitRoute, journeyTopUpRoute, journeyUsdcDetail, type JourneyModel, type JourneyPaidModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
@@ -23,11 +23,13 @@ import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { FailedTurn } from './FailedTurn';
-import { CopyField, FormActions, FormField, FormInput, InfoTip } from './Form';
+import { FormActions, FormField, FormInput, InfoTip } from './Form';
 import { ChatComposer } from './ChatComposer';
 import { ChatUserMessage } from './ChatUserMessage';
 import { MessageText } from './MessageText';
 import { ModelDropdown } from './ModelDropdown';
+import { ModelMark } from './ModelMark';
+import { chatModelFamily } from './model-mark';
 import { useDesktopWallet } from './WalletState';
 import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
@@ -1056,11 +1058,11 @@ export function PreviewComposerTab({
           <>
             <Warning size={15} weight="fill" aria-hidden="true" />
             <p role="status">
-              <strong>{funds.model.name}</strong> · {funds.restriction || 'Needs USDC to send.'} Your draft is kept.
+              <strong><PreviewModelName model={funds.model} /></strong> · {funds.restriction || 'Needs USDC to send.'} Your draft is kept.
             </p>
             {free && (
               <Button onClick={() => onSelectModel(free.id)}>
-                {free.name === funds.model.name ? 'Use a free seller' : 'Use ' + free.name}
+                {free.name === funds.model.name ? 'Use a free seller' : <>Use <PreviewModelName model={free} /></>}
               </Button>
             )}
             {funds.restriction ? <Button onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>Review billing</Button> : <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
@@ -1721,6 +1723,15 @@ function responseSeller(message: ChatMessage) {
   return message.seller || ('sellerName' in message.model && typeof message.model.sellerName === 'string' ? message.model.sellerName : undefined);
 }
 
+export function PreviewModelName({ model }: { model: Pick<ChatMessage['model'], 'id' | 'name' | 'catalogId'> }) {
+  return (
+    <span className="preview-model-name">
+      <ModelMark family={chatModelFamily(model)} name={model.name} />
+      {model.name}
+    </span>
+  );
+}
+
 export function PreviewResponseSummary({ message }: { message: ChatMessage }) {
   const speed = generationSpeed(message.metrics);
   const ms = message.metrics?.responseMs;
@@ -1731,7 +1742,7 @@ export function PreviewResponseSummary({ message }: { message: ChatMessage }) {
   const seller = responseSeller(message);
   return (
     <div className="preview-response-summary">
-      <strong>{message.model.name}</strong>
+      <strong><PreviewModelName model={message.model} /></strong>
       {seller && <span>{seller}</span>}
       {speed !== null && <span>{speed.toFixed(1)} tok/s</span>}
       {input != null && output != null && <span title={input + ' input · ' + output + ' output'}><Stack size={13} aria-hidden="true" />{(input + output).toLocaleString()} tokens</span>}
@@ -1773,7 +1784,7 @@ export function PreviewChatDetails({ chat, onClose }: { chat: ChatController; on
         <p className="ui-help-text">Send a message to see its model, seller and cost.</p>
       ) : (
         <Facts compact>
-          <Pair label="Model" value={last?.model.name ?? '—'} />
+          <Pair label="Model" value={last ? <PreviewModelName model={last.model} /> : '—'} />
           <Pair label="Seller" value={last ? responseSeller(last) ?? 'Unavailable' : '—'} />
           <Pair label="Messages" value={String(session.messages.length)} />
           <Pair label="Tokens" value={sum((metrics) => metrics.inputTokens).toLocaleString() + ' in · ' + sum((metrics) => metrics.outputTokens).toLocaleString() + ' out'} />
@@ -1830,12 +1841,13 @@ const JOURNEY_PAID_MODEL: JourneyPaidModel = {
     output: Math.round(JOURNEY_DEEPSEEK.output * PREVIEW_FUNDING.ATOMIC_PER_USDC),
   },
   raisedPrice: JOURNEY_RAISED_PRICE,
+  loweredPrice: JOURNEY_LOWERED_PRICE,
 };
 const JOURNEY_MODELS: readonly JourneyModel[] = [
-  { id: 'llama-3-2-1b', name: 'Llama 3.2 1B', publisher: 'Meta', modelId: 'meta/llama-3.2-1b', seller: 'Community node', price: null, raisedPrice: null },
+  { id: 'llama-3-2-1b', name: 'Llama 3.2 1B', publisher: 'Meta', modelId: 'meta/llama-3.2-1b', seller: 'Community node', price: null, raisedPrice: null, loweredPrice: null },
   JOURNEY_PAID_MODEL,
-  { id: 'qwen3-coder-30b-a3b', name: 'Qwen3 Coder 30B-A3B', publisher: 'Qwen', modelId: 'qwen/qwen3-coder-30b-a3b', seller: 'Seller 7c02…9a1d', price: { input: 110_000, output: 330_000 }, raisedPrice: null },
-  { id: 'gpt-oss-120b', name: 'gpt-oss 120B', publisher: 'OpenAI', modelId: 'openai/gpt-oss-120b', seller: 'Seller e13a…44b0', price: { input: 250_000, output: 750_000 }, raisedPrice: null },
+  { id: 'qwen3-coder-30b-a3b', name: 'Qwen3 Coder 30B-A3B', publisher: 'Qwen', modelId: 'qwen/qwen3-coder-30b-a3b', seller: 'Seller 7c02…9a1d', price: { input: 110_000, output: 330_000 }, raisedPrice: null, loweredPrice: null },
+  { id: 'gpt-oss-120b', name: 'gpt-oss 120B', publisher: 'OpenAI', modelId: 'openai/gpt-oss-120b', seller: 'Seller e13a…44b0', price: { input: 250_000, output: 750_000 }, raisedPrice: null, loweredPrice: null },
 ];
 
 export function previewJourneyPage(): boolean {
@@ -1853,8 +1865,15 @@ function usdRate(atomicPerMtok: number) {
 function priceText(price: JourneyPrice) {
   return usdRate(price.input) + ' / ' + usdRate(price.output);
 }
-function costLine(price: JourneyPrice | null, name: string) {
-  return price ? `Cost ${journeyUsdcDetail(answerCostAtomic(price))} · ${name}` : `Free · ${name}`;
+function journeyNamed(model: { id: string; name: string; modelId: string }) {
+  return { id: model.id, name: model.name, catalogId: model.modelId };
+}
+function costLine(price: JourneyPrice | null, model: { id: string; name: string; modelId: string }) {
+  return price ? (
+    <>Cost {journeyUsdcDetail(answerCostAtomic(price))} · <PreviewModelName model={journeyNamed(model)} /></>
+  ) : (
+    <>Free · <PreviewModelName model={journeyNamed(model)} /></>
+  );
 }
 function journeyTabText(route: JourneyRoute) {
   const balance = previewUsdc(journeyBalanceAtomic(route.balance));
@@ -1886,13 +1905,13 @@ function qrPath(seed: string) {
 }
 function PreviewQrPlaceholder({ seed }: { seed: string }) {
   return (
-    <figure className="preview-qr-figure">
-      <svg className="preview-qr" viewBox="0 0 21 21" role="img" aria-label="Placeholder QR, not scannable" shapeRendering="crispEdges">
-        <path d={qrPath(seed)} fill="currentColor" />
-      </svg>
-      <figcaption>Placeholder, not scannable</figcaption>
-    </figure>
+    <svg className="preview-qr" viewBox="0 0 21 21" role="img" aria-label="Placeholder QR, not scannable" shapeRendering="crispEdges">
+      <path d={qrPath(seed)} fill="currentColor" />
+    </svg>
   );
+}
+function shortAddress(value: string) {
+  return value.slice(0, 3) + '…' + value.slice(-3);
 }
 
 function PreviewJourneyTopUp({ route }: { route: JourneyRoute }) {
@@ -1905,26 +1924,45 @@ function PreviewJourneyTopUp({ route }: { route: JourneyRoute }) {
   return (
     <Modal
       title="Top up"
-      description={`Send USDC on ${network} to this wallet address. Your balance updates when it arrives.`}
+      description="Send USDC to this address"
+      aside={<Tag>{network}</Tag>}
       size="md"
       close={() => setOpen(false)}
     >
-      <Facts compact>
-        <Pair label="Balance" value={previewUsdc(journeyBalanceAtomic(route.balance))} />
-      </Facts>
-      <FilterChips
-        label="Amount"
-        value={amount}
-        onChange={setAmount}
-        options={Object.values(JOURNEY_TOPUP_ATOMIC).map((atomic) => ({ value: String(atomic), label: '+ ' + previewUsdc(atomic) }))}
-      />
-      <p className="preview-journey-estimate" aria-live="polite">
-        {estimate} with {model.name} at its listed price
-        <InfoTip label="estimate" tip="One typical answer uses 1,000 input and 500 output tokens." />
-      </p>
-      <div className="preview-journey-address">
-        <PreviewQrPlaceholder seed={PREVIEW_ONBOARDING.ADDRESS} />
-        <CopyField id="journey-address" label="Wallet address" value={PREVIEW_ONBOARDING.ADDRESS} actionLabel="Copy" onCopy={copyJourneyAddress} />
+      <div className="preview-topup">
+        <p className="preview-topup-balance">
+          <Wallet {...previewIcon(16)} aria-hidden="true" />
+          Balance
+          <strong>{previewUsdc(journeyBalanceAtomic(route.balance))}</strong>
+        </p>
+        <FilterChips
+          label="Amount"
+          value={amount}
+          onChange={setAmount}
+          segmented
+          options={Object.values(JOURNEY_TOPUP_ATOMIC).map((atomic) => ({ value: String(atomic), label: `+${atomic / PREVIEW_FUNDING.ATOMIC_PER_USDC} USDC` }))}
+        />
+        <p className="preview-topup-estimate" aria-live="polite">
+          <ChatCircle {...previewIcon(16)} aria-hidden="true" />
+          {estimate} · <PreviewModelName model={journeyNamed(model)} />
+          <InfoTip label="estimate" tip="At its listed price. One typical answer uses 1,000 input and 500 output tokens." />
+        </p>
+        <div className="preview-topup-deposit">
+          <PreviewQrPlaceholder seed={PREVIEW_ONBOARDING.ADDRESS} />
+          <div className="preview-topup-address">
+            <p className="preview-topup-label">
+              <QrCode {...previewIcon(16)} aria-hidden="true" />
+              Address
+            </p>
+            <span className="preview-topup-mono" title={PREVIEW_ONBOARDING.ADDRESS}>
+              {shortAddress(PREVIEW_ONBOARDING.ADDRESS)}
+            </span>
+            <div className="preview-topup-copy">
+              <PreviewCopyButton label="Copy" onCopy={copyJourneyAddress} />
+            </div>
+            <Tag busy>Waiting for deposit</Tag>
+          </div>
+        </div>
       </div>
     </Modal>
   );
@@ -1933,7 +1971,7 @@ function PreviewJourneyTopUp({ route }: { route: JourneyRoute }) {
 function JourneyUserTurn({ text, note }: { text: string; note?: string }) {
   return <ChatUserMessage text={text} action={note ? <span>{note}</span> : undefined} />;
 }
-function JourneyAnswer({ text, cost, note }: { text: string; cost: string; note?: string }) {
+function JourneyAnswer({ text, cost, note }: { text: string; cost: ReactNode; note?: string }) {
   return (
     <article className="chat-answer" aria-label="Answer">
       <MessageText text={text} />
@@ -1963,11 +2001,57 @@ const JOURNEY_OPTIONS: readonly (ModelOption & { context: string; categories: Ca
   categories: MODELS.find((entry) => entry.catalogId === model.modelId)?.categories ?? [],
 }));
 
+function PreviewPriceRow({ label, from, to }: { label: string; from: number; to: number }) {
+  const change = journeyChangePercent(from, to);
+  return (
+    <div className="preview-price-row">
+      <span className="preview-price-label">
+        {label} <span className="preview-price-unit">per 1M</span>
+      </span>
+      <s className="preview-price-old">{usdRate(from)}</s>
+      <ArrowRight {...previewIcon(12)} aria-hidden="true" />
+      <span className="preview-price-new">{usdRate(to)}</span>
+      <Tag tone={change > 0 ? TONE.WARNING : TONE.SUCCESS}>
+        {change > 0 ? <ArrowUp {...previewIcon(12)} aria-hidden="true" /> : <ArrowDown {...previewIcon(12)} aria-hidden="true" />}
+        {(change > 0 ? '+' : '−') + Math.abs(change) + '%'}
+      </Tag>
+    </div>
+  );
+}
+function PreviewRaisedDialog({ route, paid, next }: { route: JourneyRoute; paid: JourneyPaidModel; next: JourneyPrice }) {
+  const answers = formatApproximateAnswers(approximateAnswers(journeyBalanceAtomic(route.balance), next));
+  return (
+    <Modal
+      title="Price went up"
+      lead={<ModelMark family={chatModelFamily({ id: paid.id, name: paid.name, catalogId: paid.modelId })} name={paid.name} />}
+      size="sm"
+      close={() => journeyGo(journeyKeepDraftRoute(route))}
+    >
+      <div className="preview-price-rows">
+        <PreviewPriceRow label="Input" from={paid.price.input} to={next.input} />
+        <PreviewPriceRow label="Output" from={paid.price.output} to={next.output} />
+      </div>
+      <p className="preview-price-note">
+        <ChatCircle {...previewIcon(16)} aria-hidden="true" />
+        {answers} with your balance at the new price
+      </p>
+      <div className="preview-price-actions">
+        <Button onClick={() => journeyGo(journeyPickRoute(route))}>Choose another model</Button>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyGo(journeyAcceptRaisedRoute(route))}>
+          Continue at {priceText(next)}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
   const step = route.step;
   const paid = isPaid(route.model) ? route.model : JOURNEY_PAID_MODEL;
   const leading = useRef<HTMLDivElement>(null);
-  const current = JOURNEY_OPTIONS.find((option) => option.id === route.model.id);
+  const loweredNow = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.LOWERED ? paid.loweredPrice : null;
+  const listed = JOURNEY_OPTIONS.find((option) => option.id === route.model.id);
+  const current = listed && loweredNow ? { ...listed, input: loweredNow.input / PREVIEW_FUNDING.ATOMIC_PER_USDC, output: loweredNow.output / PREVIEW_FUNDING.ATOMIC_PER_USDC } : listed;
   useEffect(() => {
     if (route.journey === JOURNEY.PICK) leading.current?.querySelector<HTMLElement>('.ui-model-trigger')?.click();
   }, [route.journey]);
@@ -1981,6 +2065,7 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
   const preparing = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.PREPARING && !blocked;
   const spending = isPaid(route.model) && route.balance === JOURNEY_BALANCE.LOW;
   const raised = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.RAISED ? paid.raisedPrice : null;
+  const lowered = loweredNow;
   const draft = blocked || step === JOURNEY_STEP.RAISED || step === JOURNEY_STEP.KEPT ? JOURNEY_QUESTION.THIRD : '';
   return (
     <div className="chat-root">
@@ -1989,13 +2074,13 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
           <div className="conversation">
             <div className="chat-transcript">
               <JourneyUserTurn text={JOURNEY_QUESTION.FIRST} />
-              <JourneyAnswer text={JOURNEY_ANSWER.FIRST} cost={costLine(route.model.price, route.model.name)} />
+              <JourneyAnswer text={JOURNEY_ANSWER.FIRST} cost={costLine(route.model.price, route.model)} />
               {!preparing && spending && (
                 <>
                   <JourneyUserTurn text={JOURNEY_QUESTION.SECOND} />
                   <JourneyAnswer
                     text={JOURNEY_ANSWER.SECOND}
-                    cost={costLine(route.model.price, route.model.name)}
+                    cost={costLine(route.model.price, route.model)}
                     note={`Balance ${previewUsdc(journeyBalanceAtomic(route.balance))}, down ${previewUsdc(JOURNEY_BALANCE_ATOMIC.READY - JOURNEY_BALANCE_ATOMIC.LOW)} in this chat`}
                   />
                 </>
@@ -2004,7 +2089,7 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
               {step === JOURNEY_STEP.SENT && (
                 <>
                   <JourneyUserTurn text={JOURNEY_QUESTION.THIRD} />
-                  <JourneyAnswer text={JOURNEY_ANSWER.THIRD} cost={costLine(journeyPriceNow(route), route.model.name)} />
+                  <JourneyAnswer text={JOURNEY_ANSWER.THIRD} cost={costLine(journeyPriceNow(route), route.model)} />
                 </>
               )}
               {blocked && route.journey === JOURNEY.CHAT && (
@@ -2027,8 +2112,18 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
               </span>
             ) : (
               <span className="pk-tab-item">
-                <Wallet size={14} aria-hidden="true" />
-                {journeyTabText(route)}
+                {lowered ? (
+                  <Tag tone={TONE.SUCCESS}>
+                    <ArrowDown {...previewIcon(12)} aria-hidden="true" />
+                    <ModelMark family={chatModelFamily(journeyNamed(paid))} name={paid.name} />
+                    {'−' + Math.abs(journeyChangePercent(paid.price.input, lowered.input)) + '% ' + paid.publisher + ' price dropped'}
+                  </Tag>
+                ) : (
+                  <>
+                    <Wallet size={14} aria-hidden="true" />
+                    {journeyTabText(route)}
+                  </>
+                )}
               </span>
             )}
           </div>
@@ -2068,21 +2163,7 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
           </ChatComposer>
         </div>
       </main>
-      {raised && (
-        <Modal
-          title={paid.name + ' costs more'}
-          description={`The seller now charges ${priceText(raised)} per Mtok, up from ${priceText(paid.price)}.`}
-          size="sm"
-          close={() => journeyGo(journeyKeepDraftRoute(route))}
-        >
-          <FormActions>
-            <Button onClick={() => journeyGo(journeyPickRoute(route))}>Choose another model</Button>
-            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyGo(journeyAcceptRaisedRoute(route))}>
-              Continue at new price
-            </Button>
-          </FormActions>
-        </Modal>
-      )}
+      {raised && <PreviewRaisedDialog route={route} paid={paid} next={raised} />}
     </div>
   );
 }

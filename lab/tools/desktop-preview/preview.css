@@ -1362,45 +1362,145 @@ html
 .desktop-frame .preview-journey .composer-wrap {
   position: relative;
 }
-.desktop-frame .preview-journey-estimate {
+.desktop-frame .preview-topup {
+  display: grid;
+  gap: var(--space-3);
+}
+.desktop-frame .preview-topup-balance,
+.desktop-frame .preview-topup-estimate,
+.desktop-frame .preview-topup-label {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0;
+  gap: var(--space-2);
+  margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--ui-detail);
 }
-.desktop-frame .preview-journey-address {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 16px;
-  margin-top: 12px;
+.desktop-frame .preview-topup-balance strong {
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
-.desktop-frame .preview-journey-address .ui-field {
-  flex: 1 1 220px;
+.desktop-frame .preview-topup .pk-chips-segmented button {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+}
+.desktop-frame .preview-topup-deposit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.desktop-frame .preview-topup-address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  justify-items: start;
   min-width: 0;
 }
-.desktop-frame .preview-qr-figure {
-  display: grid;
-  flex: none;
-  gap: 4px;
-  justify-items: center;
-  margin: 0;
+.desktop-frame .preview-topup-mono {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--ui-detail);
 }
-.desktop-frame .preview-qr-figure figcaption {
-  color: var(--muted);
-  font-size: 11px;
+.desktop-frame .preview-topup-copy,
+.desktop-frame .preview-topup-copy .pk-copy-action {
+  display: block;
+  width: 100%;
+}
+.desktop-frame .preview-topup-copy .pk-copy {
+  width: 100%;
+  justify-content: center;
 }
 .desktop-frame .preview-qr {
   flex: none;
   width: 104px;
   height: 104px;
-  padding: 8px;
+  padding: var(--space-2);
   border-radius: var(--radius-control);
-  color: #111111;
-  background: #f5f5f5;
+  color: var(--ink);
+  background: var(--raised);
+}
+.desktop-frame .modal h2 > .pk-tag,
+.desktop-frame .modal h2 > .model-mark {
+  margin-left: var(--space-2);
+  vertical-align: middle;
+}
+.desktop-frame .modal h2 > .model-mark {
+  margin-left: 0;
+  margin-right: var(--space-2);
+}
+.desktop-frame .preview-model-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  vertical-align: middle;
+}
+.desktop-frame .preview-model-name .model-mark {
+  flex: none;
+}
+.desktop-frame .preview-price-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.desktop-frame .preview-price-row {
+  display: contents;
+}
+.desktop-frame .preview-price-label {
+  color: var(--ink);
+  font-size: var(--ui-font);
+}
+.desktop-frame .preview-price-unit {
+  margin-left: var(--space-1);
+  color: var(--muted);
+  font-size: var(--ui-detail);
+}
+.desktop-frame .preview-price-old,
+.desktop-frame .preview-price-new {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.desktop-frame .preview-price-old {
+  color: var(--muted);
+}
+.desktop-frame .preview-price-new {
+  color: var(--ink);
+  font-weight: 400;
+}
+.desktop-frame .preview-price-row > svg {
+  justify-self: center;
+  color: var(--muted);
+}
+.desktop-frame .preview-price-row > .pk-tag {
+  justify-self: end;
+}
+.desktop-frame .preview-price-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: var(--ui-detail);
+}
+.desktop-frame .preview-price-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.desktop-frame .preview-price-actions > button {
+  width: 100%;
+  justify-content: center;
 }
 .desktop-frame .preview-journey-note {
   color: var(--muted);
