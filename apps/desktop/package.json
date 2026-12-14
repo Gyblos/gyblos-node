@@ -6,6 +6,7 @@
   "main": "dist/main.cjs",
   "exports": {
     "./funding-model": "./src/funding/model.ts",
+    "./funding-constants": "./src/funding/constants.ts",
     "./channels-model": "./src/channels-model.ts",
     "./channels-constants": "./src/channels/constants.ts",
     "./channels-handlers": "./src/channels/handlers.ts",
@@ -19,6 +20,7 @@
     "./network-view": "./src/network-view.ts",
     "./network-selection": "./src/network-selection.ts",
     "./funding-handlers": "./src/funding/handlers.ts",
+    "./funding-client": "./src/funding/client.ts",
     "./buyer-error": "./src/buyer-error.ts",
     "./constants": "./src/constants.ts",
     "./usdc-api-model": "./src/usdc-api-model.ts",
