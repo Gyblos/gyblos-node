@@ -6,6 +6,7 @@ import {
   mkdir,
   readdir,
   readFile,
+  realpath,
   rename,
   rm,
   writeFile,
@@ -183,11 +184,27 @@ async function takeStale(
     return 'busy';
   return retire(path, observed, report);
 }
+export async function isLibraryDebris(path: string) {
+  try {
+    if (!(await lstat(path)).isDirectory()) return false;
+    const names = await readdir(path);
+    if (names.length === 0) return true;
+    if (names.length !== 1 || names[0] !== DESKTOP_WALLET_LIBRARY.LOCK_OWNER)
+      return false;
+    return (
+      await lstat(join(path, DESKTOP_WALLET_LIBRARY.LOCK_OWNER))
+    ).isFile();
+  } catch (error) {
+    if (isMissing(error)) return true;
+    throw error;
+  }
+}
 async function retire(
   path: string,
   observed: Stats,
   report?: WalletReport,
 ): Promise<Retirement> {
+  if (!(await isLibraryDebris(path))) return 'busy';
   const quarantine = desktopWalletLibraryTemporary(
     path,
     DESKTOP_WALLET_LIBRARY.RETIRED,
@@ -200,7 +217,11 @@ async function retire(
     throw error;
   }
   const moved = await lstat(quarantine);
-  if (moved.dev !== observed.dev || moved.ino !== observed.ino) {
+  if (
+    moved.dev !== observed.dev ||
+    moved.ino !== observed.ino ||
+    !(await isLibraryDebris(quarantine))
+  ) {
     await rename(quarantine, path);
     return 'busy';
   }
@@ -335,7 +356,7 @@ export async function withLibraryLock<T>(
   report?: WalletReport,
 ) {
   await checkWalletRoot(root);
-  const paths = desktopWalletLibraryPaths(root);
+  const paths = desktopWalletLibraryPaths(await realpath(root));
   const reserved = await acquireLock(paths, report);
   try {
     return await withDiagnosticCleanup(

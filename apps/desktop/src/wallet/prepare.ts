@@ -18,6 +18,7 @@ import {
 import type { WalletReport } from './diagnostics';
 import { checkWalletRoot, isMissing, syncWalletDirectory } from './files';
 import { createWalletLibrary, WalletLibraryError } from './library';
+import { isLibraryDebris } from './library-files';
 import type { WalletProtection } from './protection';
 import { createWalletService } from './service';
 import { unavailableCollection, type WalletCollection } from './settings-model';
@@ -60,9 +61,13 @@ async function emptyRoot(root: string) {
     if (isMissing(error)) return true;
     throw error;
   }
-  const names = (await readdir(root)).filter(
-    (name) => !desktopWalletLibraryOwnEntry(name),
-  );
+  const names: string[] = [];
+  for (const name of await readdir(root))
+    if (
+      !desktopWalletLibraryOwnEntry(name) ||
+      !(await isLibraryDebris(join(root, name)))
+    )
+      names.push(name);
   if (names.length === 1 && names[0] === WALLET.DIRECTORY)
     return clearEmptyMarker(root);
   return names.length === 0;
