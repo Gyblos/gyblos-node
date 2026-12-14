@@ -89,6 +89,17 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
         },
       };
     },
+    getBalance: (id: Address) => ({
+      send: async () => ({
+        context: { slot: vm.slot() },
+        value: BigInt(
+          (await vm.accountInfo(address(id), vm.network))?.lamports ?? 0,
+        ),
+      }),
+    }),
+    getMinimumBalanceForRentExemption: (bytes: bigint) => ({
+      send: async () => vm.rentExemption(BigInt(bytes)),
+    }),
     getAccountInfo: (id: Address, config: { commitment: string }) => {
       calls.push('getAccountInfo');
       return {

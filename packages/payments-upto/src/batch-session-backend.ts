@@ -13,6 +13,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { resolveAbsentBatchOpening } from './batch-opening-absence';
+import { selfFundedOpeningFunds } from './batch-opening-funds';
 import { requireVerifiedPayer } from './batch-sdk-diagnostics';
 import { createBatchBuyer } from './batch-session-buyer';
 import { openingFor, requirementsFor, termsFor } from './batch-session-checks';
@@ -34,7 +35,10 @@ import { paymentTokenBalance } from './buyer-funding';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { BATCH_OPENING_LIMITS } from './constants';
 import { assertFeeWire, limitedFeePayer } from './fee-payer';
-import { rateLimitedFacilitatorRpc } from './rpc-rate-limit';
+import {
+  rateLimitedFacilitatorRpc,
+  rateLimitedSolanaRpc,
+} from './rpc-rate-limit';
 import { verifyPaymentNetwork } from './seller-network';
 
 interface Options {
@@ -176,6 +180,11 @@ export function openBatchSellerBackend(
       limitedFeePayer(options.feePayer),
       rateLimitedFacilitatorRpc(options.rpcUrl),
     );
+  const openingFunds = (terms: PaymentSessionTerms) =>
+    selfFundedOpeningFunds({
+      rpc: options.rpc ?? rateLimitedSolanaRpc(options.rpcUrl),
+      feePayer: terms.feePayer,
+    });
   return {
     inspect: () => inspectBatchSession(options.paths),
     async renew(
@@ -227,6 +236,7 @@ export function openBatchSellerBackend(
         facilitator,
         observe: observer.settlement,
         observeOpening: (opening) => observer.opening(opening),
+        openingFunds: openingFunds(terms),
         closing: observer.closing,
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,

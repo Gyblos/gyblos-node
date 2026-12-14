@@ -29,6 +29,7 @@ export async function sessionRig(nodes?: {
   payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
   mint?: string;
   network?: string;
+  openingFunds?: () => Promise<void>;
 }) {
   const root = await mkdtemp(join(tmpdir(), 'gyb-batch-session-test-'));
   let now = 1_800_000_000_000;
@@ -77,6 +78,7 @@ export async function sessionRig(nodes?: {
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     minSettlementAtomic: '100',
     idleMs: 1000,
+    openingFunds: nodes?.openingFunds,
     closing: async () => closing,
     observeOpening: async () => opened,
     observe: async () => (confirmed ? chainSettlement : undefined),
