@@ -26,3 +26,10 @@ export const CATALOG_DIAGNOSTICS = {
   phase: 'continuation',
   code: 'CATALOG_PAGE_FAILED',
 } as const;
+
+export const CATALOG_REFRESH_DIAGNOSTICS = {
+  component: CATALOG_DIAGNOSTICS.component,
+  operation: 'browse',
+  phase: 'refresh',
+  code: 'CATALOG_REFRESH_FAILED',
+} as const;
