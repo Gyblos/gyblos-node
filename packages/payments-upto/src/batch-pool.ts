@@ -62,7 +62,7 @@ export async function inspectBatchPool(
   );
 }
 export function poolFundingPending(row: BatchPoolEntry) {
-  if (row.stored?.settled) return false;
+  if (row.legacy && row.stored?.settled) return false;
   return (
     !row.stored ||
     row.uncertain ||

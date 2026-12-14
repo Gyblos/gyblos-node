@@ -175,13 +175,19 @@ function remainingChannel(
     channelId: snapshot.channelId ?? undefined,
   };
 }
+function settledLegacy(
+  stored: BatchStoredSession,
+  matching: Awaited<ReturnType<typeof inspectBatchPool>>[number] | undefined,
+) {
+  return stored.settled === true && matching?.legacy === true;
+}
 function closedChannel(
   stored: BatchStoredSession,
   matching: Awaited<ReturnType<typeof inspectBatchPool>>[number] | undefined,
   selection: Selection,
 ) {
   const policy = selection.renewalPolicy;
-  if (!stored.archivedProof && !stored.settled)
+  if (!stored.archivedProof && !settledLegacy(stored, matching))
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);
   if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
     return unavailable(SESSION_CODES.CLOSED);
@@ -354,7 +360,10 @@ export async function paidChannelEligibility(
         selection.replacementConfirmed === true,
         await renewalFits(pool, selection),
       );
-    if ((stored.pending || stored.recoverable) && !stored.settled)
+    if (
+      (stored.pending || stored.recoverable) &&
+      !settledLegacy(stored, matching)
+    )
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     if (snapshot.state === SESSION_STATES.CLOSED)
       return closedChannel(stored, matching, selection);
