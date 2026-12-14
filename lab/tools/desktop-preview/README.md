@@ -93,7 +93,9 @@ model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
   accepted; `step=sent` is the kept question sent at the new price. Choosing
   another model keeps the draft; a kept draft for a model without a raised
   price is sent at once. `balance=empty` on a paid model keeps the draft and asks
-  for a top-up; a free model stays sendable. Journey routes ignore `fallback`.
+  for a top-up; a free model stays sendable. The journey send ignores `fallback`; the picker's top-up click still follows it.
+  A held question (`step=preparing`) is sent after 1.6 s by replacing the page
+  in history, so Back does not return to the wait.
   The footer balance follows the
   journey on chat routes only.
 

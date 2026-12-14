@@ -209,13 +209,19 @@ export function journeyKeepDraftRoute(route: JourneyRoute): JourneyRoute {
   return { ...route, journey: JOURNEY.CHAT, step: JOURNEY_STEP.KEPT };
 }
 
+function sentOrRaisedStep(model: JourneyModel): JourneyStep {
+  return model.raisedPrice === null ? JOURNEY_STEP.SENT : JOURNEY_STEP.RAISED;
+}
+
 export function journeySubmitRoute(route: JourneyRoute): JourneyRoute | null {
   if (route.step !== JOURNEY_STEP.KEPT || journeyBlocked(route)) {
     return null;
   }
-  const step =
-    route.model.raisedPrice === null ? JOURNEY_STEP.SENT : JOURNEY_STEP.RAISED;
-  return { ...route, journey: JOURNEY.CHAT, step };
+  return {
+    ...route,
+    journey: JOURNEY.CHAT,
+    step: sentOrRaisedStep(route.model),
+  };
 }
 
 export function journeyPriceNow(route: JourneyRoute): JourneyPrice | null {
@@ -228,10 +234,14 @@ export function journeyPriceNow(route: JourneyRoute): JourneyPrice | null {
 export const JOURNEY_READY_DELAY_MS = 1600;
 
 export function journeyReadyRoute(route: JourneyRoute): JourneyRoute | null {
-  if (route.step !== JOURNEY_STEP.PREPARING) return null;
-  const step =
-    route.model.raisedPrice === null ? JOURNEY_STEP.SENT : JOURNEY_STEP.RAISED;
-  return { ...route, journey: JOURNEY.CHAT, step };
+  if (
+    route.step !== JOURNEY_STEP.PREPARING ||
+    route.journey !== JOURNEY.CHAT ||
+    journeyBlocked(route)
+  ) {
+    return null;
+  }
+  return { ...route, step: sentOrRaisedStep(route.model) };
 }
 
 export function journeyLeaveQuery(search: string): string {

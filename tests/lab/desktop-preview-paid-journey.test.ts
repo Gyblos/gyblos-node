@@ -273,6 +273,20 @@ void test('a question held while the channel opens is sent once the channel is r
     journey.journeyReadyRoute(routeOf('?screen=chat&journey=chat&step=kept')),
     null,
   );
+  assert.equal(
+    journey.journeyReadyRoute(
+      routeOf(
+        `?screen=chat&journey=chat&step=preparing&balance=empty&model=${DEEPSEEK.id}`,
+      ),
+    ),
+    null,
+  );
+  assert.equal(
+    journey.journeyReadyRoute(
+      routeOf(`?screen=chat&journey=topup&step=preparing&model=${DEEPSEEK.id}`),
+    ),
+    null,
+  );
 });
 
 void test('leaving a journey keeps the other preview settings and lands on Billing', () => {

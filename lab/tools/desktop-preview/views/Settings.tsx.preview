@@ -8,7 +8,7 @@ import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
-import { PREVIEW_EXHAUSTED, PREVIEW_EXHAUSTED_STATE, PREVIEW_POOL, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_EXHAUSTED, PREVIEW_POOL, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { previewExhaustedAfterLimit } from '../../../../lab/tools/desktop-preview/funding';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';

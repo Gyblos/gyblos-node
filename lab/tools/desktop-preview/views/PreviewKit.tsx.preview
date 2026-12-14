@@ -1971,9 +1971,9 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
   const ready = journeyReadyRoute(route);
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => journeyGo(ready), JOURNEY_READY_DELAY_MS);
+    const timer = window.setTimeout(() => window.location.replace('?' + journeyQuery(ready, new URLSearchParams(location.search)).toString()), JOURNEY_READY_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [route.journey, route.step, route.model.id]);
+  }, [route.journey, route.step, route.model.id, route.balance]);
   const preparing = step === JOURNEY_STEP.PREPARING;
   const blocked = journeyBlocked(route);
   const spending = isPaid(route.model) && route.balance === JOURNEY_BALANCE.LOW;

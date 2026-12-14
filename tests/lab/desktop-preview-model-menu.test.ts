@@ -186,7 +186,7 @@ void test('a question held while the channel opens is sent when the channel is r
   assert.match(kit, /const ready = journeyReadyRoute\(route\);/);
   assert.match(
     kit,
-    /window\.setTimeout\(\(\) => journeyGo\(ready\), JOURNEY_READY_DELAY_MS\)/,
+    /window\.setTimeout\(\(\) => window\.location\.replace\('\?' \+ journeyQuery\(ready, new URLSearchParams\(location\.search\)\)\.toString\(\)\), JOURNEY_READY_DELAY_MS\)/,
   );
 });
 
