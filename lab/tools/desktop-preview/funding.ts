@@ -23,7 +23,7 @@ import {
 
 declare global {
   interface Window {
-    previewFunds?: { atomic: number; open: boolean; channelOpen?: boolean };
+    previewFunds?: { atomic: number; open: boolean };
   }
 }
 
@@ -93,7 +93,6 @@ export function previewExhaustedSendGate(
   if (!window.previewExhausted) return null;
   if (window.previewExhausted.state === PREVIEW_EXHAUSTED_STATE.CONTINUED)
     return null;
-  if (window.previewFunds?.channelOpen === true) return null;
   if (typeof request.offerId !== 'string') return null;
   return {
     error: 'This channel cannot continue with the current setting.',
@@ -106,7 +105,6 @@ export function previewShortWalletSendGate(
   request: Record<string, unknown>,
 ): Pick<X402Result, 'error' | 'failureReason'> | null {
   if (typeof request.offerId !== 'string') return null;
-  if (window.previewFunds?.channelOpen === true) return null;
   const required = BigInt(
     window.previewSettings?.channelDepositAtomic ??
       previewChannelDepositAtomic(query),
@@ -150,7 +148,6 @@ export function previewShortWalletFixture(
           ? PREVIEW_FUNDING.READY_ATOMIC
           : PREVIEW_SHORT_WALLET.BALANCE_ATOMIC,
       open: false,
-      channelOpen: false,
     },
     previewShortWallet: {
       balanceAtomic: String(PREVIEW_SHORT_WALLET.BALANCE_ATOMIC),

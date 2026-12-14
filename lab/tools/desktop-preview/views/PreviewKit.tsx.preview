@@ -456,7 +456,7 @@ export function PreviewKitShowcase() {
 /* Synthetic buyer balance for the funds-needed flow; it never reads or moves real funds. */
 declare global {
   interface Window {
-    previewFunds?: { atomic: number; open: boolean; channelOpen?: boolean; host?: FundsHost };
+    previewFunds?: { atomic: number; open: boolean; host?: FundsHost };
   }
 }
 export const FUNDS_HOST = { CHAT: 'chat', PAYMENTS: 'payments' } as const;
@@ -479,7 +479,7 @@ function subscribeFunds(listener: () => void) {
     fundsListeners.delete(listener);
   };
 }
-function updateFunds(next: Partial<{ atomic: number; open: boolean; channelOpen: boolean; host: FundsHost }>) {
+function updateFunds(next: Partial<{ atomic: number; open: boolean; host: FundsHost }>) {
   window.previewFunds = { ...fundsState(), ...next };
   fundsListeners.forEach((listener) => listener());
 }

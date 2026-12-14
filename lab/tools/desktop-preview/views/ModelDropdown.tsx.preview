@@ -465,7 +465,7 @@ export function ModelDropdown({
                 const previous = visible[index - 1]?.[1][0];
                 const selected = name === model.name || list.some((item) => item.id === model.id);
                 const several = list.length > 1;
-                const topUpRow = !!onTopUp && broke && !several && !first.free;
+                const topUpRow = broke && !list.some((item) => item.free);
                 const lowest = best(list) ?? first;
                 const reviewFunds = !topUpRow && needsFunds(list) && !selected && !several && !first.offerId;
                 const locked = !topUpRow && needsFunds(list) && !selected && !reviewFunds;
@@ -487,7 +487,7 @@ export function ModelDropdown({
                     title={locked ? PREVIEW_COPY.needsFunds : undefined}
                     label={shownName(first)}
                     aria-description={topUpRow ? 'Needs funds · Top up' : reviewFunds ? 'Needs funds · Review options' : locked ? PREVIEW_COPY.needsFunds : undefined}
-                    badge={several && !list.some((item) => item.free) ? <span className="gy-rate" title={'Input per 1M ' + usdPerMtok(lowest.input) + ' · Output per 1M ' + usdPerMtok(lowest.output)}>{'from ' + offerPrice(lowest)}</span> : several || first.free ? <Tag tone={TONE.SUCCESS}>Free</Tag> : <>
+                    badge={several && !list.some((item) => item.free) ? <><span className="gy-rate" title={'Input per 1M ' + usdPerMtok(lowest.input) + ' · Output per 1M ' + usdPerMtok(lowest.output)}>{'from ' + offerPrice(lowest)}</span>{topUpRow && <Tag tone={TONE.INFO}>Top up</Tag>}</> : several || first.free ? <Tag tone={TONE.SUCCESS}>Free</Tag> : <>
                       <span className="gy-rate" title={'Input per 1M ' + usdPerMtok(first.input) + ' · Output per 1M ' + usdPerMtok(first.output)}>{offerPrice(first)}</span>
                       {topUpRow && <Tag tone={TONE.INFO}>Top up</Tag>}
                     </>}
@@ -503,7 +503,8 @@ export function ModelDropdown({
                     onClick={() => {
                       if (topUpRow) {
                         close();
-                        onTopUp?.(first.id);
+                        if (onTopUp) onTopUp(first.id);
+                        else openPreviewFunds();
                         return;
                       }
                       if (!several) {

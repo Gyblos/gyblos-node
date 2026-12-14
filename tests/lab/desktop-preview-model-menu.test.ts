@@ -82,3 +82,16 @@ void test('the shared dropdown moves the seller count and access into the inspec
   assert.match(dropdown, /accessLabel\(focused\[1\]\)/);
   assert.match(dropdown, /<strong>\{shownName\(detail\)\}<\/strong>/);
 });
+
+void test('a paid row offers Top up at an empty balance with or without a route handler', async () => {
+  const dropdown = await source('views/ModelDropdown.tsx.preview');
+  assert.match(
+    dropdown,
+    /const topUpRow = broke && !list\.some\(\(item\) => item\.free\);/,
+  );
+  assert.doesNotMatch(dropdown, /!!onTopUp/);
+  assert.match(
+    dropdown,
+    /if \(onTopUp\) onTopUp\(first\.id\);\s*else openPreviewFunds\(\);/,
+  );
+});

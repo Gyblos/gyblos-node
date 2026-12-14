@@ -54,6 +54,7 @@ void test('preview spending limit starts unset and zero is not a limit', async (
   assert.equal(accountBudgetSnapshot('0', [], false).limited, false);
   const host = await readFile(new URL('host.ts', preview), 'utf8');
   assert.doesNotMatch(host, /limitQuery === '0'/);
+  assert.match(host, /let limited = query\.get\('limit'\) === 'set';/);
   const kit = await view('PreviewKit.tsx.preview');
   assert.match(kit, /const limited = account\.limited;/);
   assert.doesNotMatch(kit, /Free models only/);

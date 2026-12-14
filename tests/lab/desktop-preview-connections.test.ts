@@ -5,6 +5,14 @@ import test from 'node:test';
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const source = (path: string) => readFile(new URL(path, preview), 'utf8');
 
+void test('the account spending limit rejects zero like the key form', async () => {
+  const x402 = await source('views/X402Payments.tsx.preview');
+  assert.match(
+    x402,
+    /if \(limitAtomic === '0'\) throw new Error\('Enter an amount above 0 USDC\.'\);/,
+  );
+});
+
 void test('agent verification has its own step after configuration', async () => {
   const keys = await source('views/UsdcApiKeys.tsx.preview');
   const verify = keys.indexOf('<li data-done={verified}>');
