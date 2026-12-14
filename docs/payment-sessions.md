@@ -368,6 +368,22 @@ A renewed single-seller journal joins with its closed generations' verified
 charges recorded as evidence, not as committed amount; every read cross-checks
 the catalog against the journal and fails closed on any mismatch.
 
+A request sent without an answer is settled with its seller, not by the buyer
+alone. The buyer asks that seller for its snapshot, retrying a few times over up
+to about 15 seconds, and releases the request only when the seller still has
+that channel open and its total matches the buyer's, so the seller has charged
+nothing the buyer does not know about. Until that proof arrives, or the channel
+settles on chain, the pool stays blocked. For a request the buyer never signed,
+`/settle` does not close the channel while the seller refuses the proof, stays
+silent, or answers for another channel. A seller that answers with a different
+total or state keeps the request and the pool blocked as
+`PAYMENT_SESSION_UNVERIFIED`, and nothing is released. If the seller stays
+silent, or answers for another channel, the retries end as
+`PAYMENT_SESSION_STATUS_UNKNOWN` instead of `PAYMENT_SESSION_UNVERIFIED`, and
+requests to other sellers also fail with that code. A seller keeps an unaccepted
+request until it finishes or closes idle, so its next request can fail busy
+until then.
+
 ## Conversations and streaming
 
 ### Terminal conversation history
