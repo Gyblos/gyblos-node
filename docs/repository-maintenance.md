@@ -61,8 +61,8 @@ pushes, force pushes and branch deletion are blocked.
 
 The required check contexts are `CI / check`, `Security / Secrets`,
 `Security / Dependencies` and `Static analysis / Semgrep CE`. `CI / check`
-passes only when every CI part (docs, static checks, tests, lab, build and the
-Windows jobs) succeeded or was skipped.
+passes only when every CI part (static checks and the docs site, tests, lab,
+build and the Windows jobs) succeeded or was skipped.
 
 - **CI** runs Linux checks plus targeted Windows checks. On the full Windows
   path, Linux builds the package while Windows installs dependencies and runs
