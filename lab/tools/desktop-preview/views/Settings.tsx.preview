@@ -8,7 +8,7 @@ import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
-import { PREVIEW_EXHAUSTED, PREVIEW_POOL, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_EXHAUSTED, PREVIEW_EXHAUSTED_STATE, PREVIEW_POOL, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
 import { FormActions, FormField, FormInput } from './Form';
@@ -143,8 +143,11 @@ function ChannelContinueLimit() {
             onChange={(next) => {
               setValue(next);
               const atomic = channelDepositAtomic(next);
-              if (!continueLimitError(next, depositAtomic) && atomic !== null)
+              if (!continueLimitError(next, depositAtomic) && atomic !== null) {
                 setPreviewSetting('continueAtomic', String(atomic));
+                if (window.previewExhausted?.state === PREVIEW_EXHAUSTED_STATE.LIMIT && Number(atomic) > Number(saved))
+                  Object.assign(window, { previewExhausted: { ...window.previewExhausted, state: PREVIEW_EXHAUSTED_STATE.CONTINUED } });
+              }
             }}
             parse={channelDepositAtomic}
             format={atomicToUsdc}

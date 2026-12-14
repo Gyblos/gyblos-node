@@ -97,6 +97,37 @@ void test('a paid row offers Top up at an empty balance; the free fallback only 
   assert.doesNotMatch(dropdown, /!!onTopUp/);
 });
 
+void test('the picker search matches the display name a network row shows', async () => {
+  const dropdown = await source('views/ModelDropdown.tsx.preview');
+  assert.match(
+    dropdown,
+    /\(item\.name \+ ' ' \+ shownName\(item\) \+ ' ' \+ lab\(item\)\)/,
+  );
+});
+
+void test('journey picker models carry their catalog categories so the quick picks find them', async () => {
+  const kit = await source('views/PreviewKit.tsx.preview');
+  assert.match(
+    kit,
+    /categories: MODELS\.find\(\(entry\) => entry\.catalogId === model\.modelId\)\?\.categories/,
+  );
+});
+
+void test('preview favorites are kept for the preview session, so a journey reload keeps them', async () => {
+  const kit = await source('views/PreviewKit.tsx.preview');
+  const dropdown = await source('views/ModelDropdown.tsx.preview');
+  assert.match(kit, /sessionStorage/);
+  assert.match(kit, /export function toggleSavedFavorite\(/);
+  assert.match(dropdown, /toggleSavedFavorite\(id\);/);
+  assert.doesNotMatch(dropdown, /savedFavorites\.add\(id\)/);
+});
+
+void test('raising the continue limit unblocks a channel that stopped at its limit', async () => {
+  const settings = await source('views/Settings.tsx.preview');
+  assert.match(settings, /state: PREVIEW_EXHAUSTED_STATE\.CONTINUED/);
+  assert.match(settings, /PREVIEW_EXHAUSTED_STATE\.LIMIT/);
+});
+
 void test('a top-up click row is not announced as a submenu', async () => {
   const dropdown = await source('views/ModelDropdown.tsx.preview');
   assert.match(

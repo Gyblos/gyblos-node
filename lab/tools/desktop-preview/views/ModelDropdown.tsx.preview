@@ -33,7 +33,7 @@ import { ModelMark } from './ModelMark';
 import { chatModelFamily } from './model-mark';
 import { priceRange, usdPerMtok } from './model-price';
 import { categoryLabel } from './catalog-state';
-import { savedFavorites, TONE, quickPicks, latencyOf, useSpending, previewRates, feeLabel, openPreviewFunds, PREVIEW_COPY, READY_SELLER_MODES, Tag, usePreviewBalance, usePreviewSetting, type SellerMode } from './PreviewKit';
+import { savedFavorites, toggleSavedFavorite, TONE, quickPicks, latencyOf, useSpending, previewRates, feeLabel, openPreviewFunds, PREVIEW_COPY, READY_SELLER_MODES, Tag, usePreviewBalance, usePreviewSetting, type SellerMode } from './PreviewKit';
 import { Badge, Button, IconButton, MenuItem } from './UI';
 
 export type { ModelOption } from './model-types';
@@ -214,7 +214,7 @@ export function ModelDropdown({
   const fallback = usePreviewSetting('freeFallback');
   const [, refresh] = useState(0);
   const toggleFavorite = (id: string) => {
-    if (!savedFavorites.delete(id)) savedFavorites.add(id);
+    toggleSavedFavorite(id);
     refresh(value => value + 1);
   };
   const flyout = useRef<HTMLDivElement>(null);
@@ -373,7 +373,7 @@ export function ModelDropdown({
         const labs = new Map(models.map(item => [lab(item), item]));
         const filtered = ordered.filter(item =>
           (!publisher || lab(item) === publisher) && (!stars || savedFavorites.has(item.id)) &&
-          (item.name + ' ' + lab(item)).toLowerCase().includes(needle),
+          (item.name + ' ' + shownName(item) + ' ' + lab(item)).toLowerCase().includes(needle),
         );
         const groups = group(filtered);
         const picking = quick && !needle;

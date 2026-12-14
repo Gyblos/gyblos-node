@@ -1954,6 +1954,7 @@ const JOURNEY_OPTIONS: readonly (ModelOption & { context: string })[] = JOURNEY_
   input: isPaid(model) ? model.price.input / PREVIEW_FUNDING.ATOMIC_PER_USDC : 0,
   output: isPaid(model) ? model.price.output / PREVIEW_FUNDING.ATOMIC_PER_USDC : 0,
   context: JOURNEY_CONTEXT[model.id] ?? '128K',
+  categories: MODELS.find((entry) => entry.catalogId === model.modelId)?.categories ?? [],
 }));
 
 function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
@@ -2109,4 +2110,9 @@ export const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
   ),
 ];
 export const PREVIEW_MODELS = PREVIEW_CATALOG.map(({model}) => model);
-export const savedFavorites = new Set<string>();
+const FAVORITES_KEY = 'gyblos-preview-favorites';
+export const savedFavorites = new Set<string>(JSON.parse(sessionStorage.getItem(FAVORITES_KEY) ?? '[]'));
+export function toggleSavedFavorite(id: string) {
+  if (!savedFavorites.delete(id)) savedFavorites.add(id);
+  sessionStorage.setItem(FAVORITES_KEY, JSON.stringify([...savedFavorites]));
+}

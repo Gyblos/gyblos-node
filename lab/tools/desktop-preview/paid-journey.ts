@@ -210,14 +210,12 @@ export function journeyKeepDraftRoute(route: JourneyRoute): JourneyRoute {
 }
 
 export function journeySubmitRoute(route: JourneyRoute): JourneyRoute | null {
-  if (
-    route.step !== JOURNEY_STEP.KEPT ||
-    route.model.raisedPrice === null ||
-    journeyBlocked(route)
-  ) {
+  if (route.step !== JOURNEY_STEP.KEPT || journeyBlocked(route)) {
     return null;
   }
-  return { ...route, journey: JOURNEY.CHAT, step: JOURNEY_STEP.RAISED };
+  const step =
+    route.model.raisedPrice === null ? JOURNEY_STEP.SENT : JOURNEY_STEP.RAISED;
+  return { ...route, journey: JOURNEY.CHAT, step };
 }
 
 export function journeyPriceNow(route: JourneyRoute): JourneyPrice | null {

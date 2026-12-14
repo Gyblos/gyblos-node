@@ -138,14 +138,22 @@ void test('a question waiting in the composer or a sent answer survives the pick
   );
 });
 
-void test('sending a kept question asks for the raised price again, and only a listing with a raised price can ask', () => {
+void test('sending a kept question asks again only when the listing has a raised price; otherwise it is sent', () => {
   const kept = routeOf('?screen=chat&journey=chat&step=kept');
   assert.equal(
     journey.journeySubmitRoute(kept)?.step,
     journey.JOURNEY_STEP.RAISED,
   );
   const free = routeOf('?screen=chat&journey=chat&step=kept&model=' + LLAMA.id);
-  assert.equal(journey.journeySubmitRoute(free), null);
+  assert.equal(
+    journey.journeySubmitRoute(free)?.step,
+    journey.JOURNEY_STEP.SENT,
+  );
+  const unraised = { ...kept, model: { ...DEEPSEEK, raisedPrice: null } };
+  assert.equal(
+    journey.journeySubmitRoute(unraised)?.step,
+    journey.JOURNEY_STEP.SENT,
+  );
   assert.equal(
     journey.journeySubmitRoute(routeOf('?screen=chat&journey=chat')),
     null,
