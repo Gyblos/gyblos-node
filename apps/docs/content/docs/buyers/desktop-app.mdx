@@ -149,7 +149,7 @@ Free answers need no funding or transaction. Paid answers are paid from the acti
 [protected wallet](#protected-wallet). Its key is stored encrypted and reaches the local buyer only in
 memory, after you unlock the wallet. The local buyer's network identity is separate and holds no funds.
 
-The app unlocks the wallet when it opens. If it stays locked, unlock it before you pay. While it is locked, Chat and your connected
+The app unlocks the wallet when it opens, once you finish the wallet setup steps in this app. If it stays locked, unlock it before you pay. While it is locked, Chat and your connected
 tools can't pay, and your message isn't sent. On Linux, paying needs GNOME Keyring or KWallet, like the
 wallet itself.
 
@@ -237,7 +237,7 @@ using it. A saved code reaches the buyer the next time it starts.
 ## Protected wallet [#protected-wallet]
 
 You set up the wallet the first time the app opens ([Set up your wallet and save your recovery file](#first-open)).
-After that, the app unlocks it by itself each time it starts, without the explanation below, unless a plaintext key from an earlier version is still in the app's folder (see the note on earlier versions below). Your system may
+After that, the app unlocks it by itself each time it starts, without the explanation below, once you finish the wallet setup steps in this app, unless a plaintext key from an earlier version can still be read in the app's folder (see the note on earlier versions below). Your system may
 still ask for access; on macOS, choose **Always Allow** in the Keychain dialog to stop the prompt from coming
 back. On macOS, any password goes only into the system dialog, never a Gyblos form. Free chat never needs
 the wallet.
@@ -272,7 +272,7 @@ restarted while another wallet is active, it can't pay.
 
 If you used an earlier version, its buyer kept a key in an unprotected file in `gyblos-desktop`. The
 first approved unlock adds that key, and the funds at its address, to your protected wallets as another
-wallet, then deletes the file. While the file remains, the wallet stays locked at startup. That key becomes your active wallet, so the local buyer keeps paying from the
+wallet, then deletes the file. While the file can still be read, the wallet stays locked at startup. That key becomes your active wallet, so the local buyer keeps paying from the
 same address. Save a recovery file of it before you add funds. If the app
 can't read or move the file, it leaves it in place and tries again at the next approved unlock. After this move, an
 earlier version of the app can't pay from that key.

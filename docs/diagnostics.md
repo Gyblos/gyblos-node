@@ -201,14 +201,22 @@ unreadable file falls back to the defaults and never stops a withdraw.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
   the phase it reached: `protect` (encryption or its verification), `publish`
   (claiming `wallet-v1` and writing the record) or `verify` (reading the
-  published record back, so this phase follows the write). An attempt that only
-  reads an existing wallet records nothing, including one whose record cannot be
-  decrypted. When the attempt's own directory cannot be discarded — it holds a
-  record or another file, the path no longer names the directory the attempt
-  created, or the removal itself fails — a second `WALLET_CREATE_CLEANUP_FAILED`
-  with phase `cleanup` follows and the directory is kept. Records hold no key,
-  path, address or error text, and a diagnostics failure never changes the
-  reported wallet status.
+  published record back, so this phase follows the write). An explicit attempt
+  that only reads an existing wallet records nothing, including one whose record
+  cannot be decrypted. When the attempt's own directory cannot be discarded — it
+  holds a record or another file, the path no longer names the directory the
+  attempt created, or the removal itself fails — a second
+  `WALLET_CREATE_CLEANUP_FAILED` with phase `cleanup` follows and the directory
+  is kept. Records hold no key, path, address or error text, and a diagnostics
+  failure never changes the reported wallet status.
+
+- **Desktop startup unlock.** Component `desktop-wallet`, operation `unlock`.
+  When the app opens a stored wallet and cannot unlock it (the OS denies access,
+  secure storage is unavailable, or the read fails), one
+  `WALLET_AUTO_UNLOCK_FAILED` is recorded in phase `read` at warning level.
+  Nothing is recorded when no wallet record exists, when a readable legacy key
+  file holds the wallet locked, when the wallet has no onboarding marker, or
+  when the app is closing. The record holds no key, path, address or error text.
 
 - **Desktop catalog lookup.** If a signed search result has more pages and the
   next page fails, the main process writes one local warning to stderr. The code
