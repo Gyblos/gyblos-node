@@ -7,7 +7,10 @@ import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
@@ -384,7 +387,9 @@ void test('settlement waiting for a running expiry ends at its own deadline and 
   assert.ok(
     !(
       other[0]?.status === 'rejected' &&
-      other[0].reason instanceof UnsentSellerBusyError
+      (other[0].reason instanceof UnsentSellerBusyError ||
+        (other[0].reason as { code?: unknown }).code ===
+          SESSION_CODES.UNVERIFIED)
     ),
   );
   release.resolve();
