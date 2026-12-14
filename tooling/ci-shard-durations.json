@@ -515,7 +515,7 @@
   "tests/lab/buyer-existing-channel-only.test.ts": 14979235000,
   "tests/lab/buyer-open-partial-fallback.test.ts": 6740718500,
   "tests/lab/buyer-opening-rollover.test.ts": 1083406000,
-  "tests/lab/buyer-pending-opening-absence.test.ts": 450000000,
+  "tests/lab/buyer-pending-opening-absence.test.ts": 2000000000,
   "tests/lab/buyer-receipt-concurrency.test.ts": 5252843500,
   "tests/lab/buyer-warm-predispatch-measurement.test.ts": 1128653500,
   "tests/lab/cli-e2e-agent-setup.test.ts": 3096073000,

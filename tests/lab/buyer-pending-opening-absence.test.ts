@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { getBase58Decoder } from '@solana/kit';
 
@@ -15,6 +15,7 @@ import {
 import {
   batchSessionObserver,
   createBatchBuyer,
+  inspectBatchPool,
   inspectBatchSession,
   openBatchBuyerPool,
   type BatchBuyerPool,
@@ -113,6 +114,7 @@ function eligibility(
       rpc,
       diagnostics: (record) => records.push(record),
       release,
+      flights: new Map(),
     }),
   );
 }
@@ -171,6 +173,11 @@ void test('a sent opening that provably never landed resolves on eligibility whi
   const serialized = JSON.stringify(records);
   assert.equal(serialized.includes(rig.terms.buyer), false);
   assert.equal(serialized.includes(rig.terms.sellerNodeId), false);
+
+  const again = await eligibility(rig, now, local.rpc, records, release);
+  assert.equal(again.blocker, null);
+  assert.equal(released.length, 1);
+  assert.equal(records.length, 1);
 });
 
 void test('a proven absence whose release is refused is released on the next check', async (t) => {
@@ -270,4 +277,106 @@ void test('an opening that cannot be proven absent stays blocked: RPC outage and
     assert.equal(record.outcome, 'failure');
   }
   assert.equal(JSON.stringify(records).includes('synthetic RPC outage'), false);
+});
+
+function reconciler(
+  rpc: Rpc,
+  release: ReleaseOpening,
+  records: Records,
+  retired?: () => ReadonlySet<string>,
+) {
+  return reconcileOpeningAt({
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc,
+    diagnostics: (record) => records.push(record),
+    release,
+    flights: new Map(),
+    retired,
+  });
+}
+
+async function unsentRig(t: TestContext) {
+  const now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async () =>
+    assert.fail('External RPC forbidden'),
+  );
+  const rig = await batchNativeFinancial(() => now, {
+    buyerNodeId: '12'.repeat(32),
+    sellerNodeId: '34'.repeat(32),
+  });
+  t.after(() => rig.seller().dispose());
+  const held = await heldPool(rig, now);
+  t.after(() => held.dispose());
+  await neverLandedOpening(rig, now, held);
+  const records: Records = [];
+  const released: string[] = [];
+  const release: ReleaseOpening = async (sellerNodeId, channelId) => {
+    released.push(channelId);
+    return held.resolve(sellerNodeId, undefined, channelId);
+  };
+  const pool = batchPoolPathsIn({ GYBLOS_HOME: rig.root });
+  return {
+    rig,
+    local: sessionNativeRpc(rig.vm),
+    records,
+    released,
+    release,
+    pool,
+    entries: await inspectBatchPool(pool, { includeLegacy: true }),
+  };
+}
+
+void test('a probe joined by a second caller survives the abort of the caller that started it', async (t) => {
+  const { local, records, released, release, pool, entries } =
+    await unsentRig(t);
+  const reconcile = reconciler(local.rpc, release, records);
+  const starter = new AbortController();
+  const joiner = new AbortController();
+
+  const started = reconcile(pool, entries, {}, starter.signal);
+  const joined = reconcile(pool, entries, {}, joiner.signal);
+  starter.abort();
+
+  assert.equal(await joined, true);
+  assert.equal(await started, false);
+  assert.equal(released.length, 1);
+});
+
+void test('a seller retired in this process is not probed', async (t) => {
+  const { rig, local, records, released, release, pool, entries } =
+    await unsentRig(t);
+  const retired = new Set([rig.terms.sellerNodeId]);
+  const reconcile = reconciler(local.rpc, release, records, () => retired);
+
+  const result = await reconcile(
+    pool,
+    entries,
+    {},
+    new AbortController().signal,
+  );
+
+  assert.equal(result, false);
+  assert.deepEqual(released, []);
+  assert.deepEqual(records, []);
+  const stored = await inspectBatchSession(channelPaths(rig));
+  assert.equal(stored!.openingPending, true);
+});
+
+void test('a request still owned by this process is not probed', async (t) => {
+  const { local, records, released, release, pool, entries } =
+    await unsentRig(t);
+  const reconcile = reconciler(local.rpc, release, records);
+
+  const result = await reconcile(
+    pool,
+    entries,
+    { activeRequest: () => true },
+    new AbortController().signal,
+  );
+
+  assert.equal(result, false);
+  assert.deepEqual(released, []);
+  assert.deepEqual(records, []);
+  assert.equal(entries[0]!.requestId, REQUEST_ID);
 });
