@@ -122,7 +122,7 @@ export function createPoolAdmissions() {
   const leases = new Map<string, PoolLease>();
   const pending = new Set<Promise<unknown>>();
   const expiries = createExpiries();
-  const gate = createBlock(leases);
+  const blockState = createBlock(leases);
   let queue = Promise.resolve();
   let maintenance = false;
   let closing = false;
@@ -155,16 +155,17 @@ export function createPoolAdmissions() {
         !lease ||
         !lease.registered ||
         !lease.running ||
-        gate.isBlocked() ||
+        blockState.isBlocked() ||
         closing
       )
-        return sessionFail(gate.reason());
+        return sessionFail(blockState.reason());
       lease.controller.signal.throwIfAborted();
       lease.sent = true;
     },
-    ...gate,
+    ...blockState,
     check() {
-      if (gate.isBlocked() || closing) return sessionFail(gate.reason());
+      if (blockState.isBlocked() || closing)
+        return sessionFail(blockState.reason());
     },
     serial<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       const task = queue.then(run);

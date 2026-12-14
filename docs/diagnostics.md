@@ -98,6 +98,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
   started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still
   prints and no error text is kept.
+- **Unanswered buyer requests.** Component `buyer-channel`, operation
+  `seller-proof`, phase `verify`: when the seller stays unreachable through the
+  bounded snapshot retries, the buyer records `SELLER_PROOF_UNREACHABLE` and the
+  pool stays blocked. The record holds no reply, channel id or error text.
 - **Buyer channel usage.** Component `buyer-channel`, operation `record-usage`,
   phase `write`: when the buyer cannot write the models used on a pool channel,
   it records `CHANNEL_USAGE_WRITE_FAILED`. The record holds no model id, channel
