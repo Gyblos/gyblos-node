@@ -3,8 +3,8 @@ import type { TestContext } from 'node:test';
 
 import { getBase58Decoder } from '@solana/kit';
 
-import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import {
+  reconciledEligibility,
   reconcileOpeningAt,
   type ReleaseHeld,
   type ReleaseOpening,
@@ -93,7 +93,7 @@ export function eligibility(
   release: ReleaseOpening,
   releaseHeld?: ReleaseHeld,
 ) {
-  return paidChannelEligibility(
+  return reconciledEligibility(
     { GYBLOS_HOME: rig.root },
     {
       payer: rig.terms.buyer,

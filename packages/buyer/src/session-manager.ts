@@ -34,13 +34,13 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
 import {
-  paidChannelEligibility,
   poolChannelSeller,
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
 import {
   openingReconcilerFor,
+  reconciledEligibility,
   type ReleaseHeld,
   type ReleaseOpening,
 } from './channel-observer';
@@ -213,7 +213,7 @@ function pickerChannel(
         blocker: SESSION_CODES.BINDING,
         channelRemainingAtomic: null,
       });
-    return paidChannelEligibility(
+    return reconciledEligibility(
       process.env,
       {
         ...choice,
@@ -258,7 +258,7 @@ function checkSelectedChannel(
       quote.offer.nodeId,
       () => poolChannelSeller(process.env, quote.offer.nodeId),
     );
-    const result = await paidChannelEligibility(
+    const result = await reconciledEligibility(
       process.env,
       {
         ...quote.offer,

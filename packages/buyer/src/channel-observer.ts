@@ -1,9 +1,13 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import type { BatchPoolPaths } from '@gyblos/config/home-payments';
+import {
+  batchPoolPathsIn,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import { bounded } from '@gyblos/node/operation';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
+  inspectBatchPool,
   poolFundingPending,
   proveUnsentBatchOpening,
   type BatchPoolEntry,
@@ -23,6 +27,7 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
+import { paidChannelEligibility } from './channel-eligibility';
 import {
   BUYER_OPENING_RECONCILE,
   BUYER_OPENING_RECONCILE_DIAGNOSTICS,
@@ -239,4 +244,27 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
     }
     return observer.status(channelId, signal);
   };
+}
+
+export async function reconciledEligibility(
+  environment: Parameters<typeof paidChannelEligibility>[0],
+  selection: Parameters<typeof paidChannelEligibility>[1],
+  now: Parameters<typeof paidChannelEligibility>[2],
+  observe: ObserveChannel,
+  signal: AbortSignal,
+  reconcile?: ReconcileOpening,
+): ReturnType<typeof paidChannelEligibility> {
+  if (
+    reconcile &&
+    !selection.credentialBlocked &&
+    (!selection.pinnedNodeId || selection.pinnedNodeId === selection.nodeId)
+  ) {
+    const pool = batchPoolPathsIn(environment);
+    const entries = await bounded(
+      inspectBatchPool(pool, { includeLegacy: true }),
+      signal,
+    ).catch(() => undefined);
+    if (entries) await reconcile(pool, entries, selection, signal);
+  }
+  return paidChannelEligibility(environment, selection, now, observe, signal);
 }

@@ -28,7 +28,6 @@ import {
   verifyUnsentPoolQuote,
   type PreparedChannel,
 } from './buyer-channel-prepare';
-import { openingPorts } from './buyer-opening-state';
 import {
   allocateFunded,
   checkPoolBudget,
@@ -47,6 +46,7 @@ import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
+import { withOpeningPorts } from './opening-ports';
 import { bounded, disposeWhenReady } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
 
@@ -373,7 +373,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     },
     state.lifetime.signal,
   );
-  return {
+  return withOpeningPorts(state.managers, () => catalog(state), {
     returnExpired: state.expiry.run,
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (
@@ -391,11 +391,10 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     ) => run(state, quote, input, signal, onDelta),
     reconcile: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, false)),
-    ...openingPorts(() => catalog(state), state.managers),
     settle: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
       maintained(state, signal, (ports) => closeSeller(ports, nodeId, signal)),
     close: () => (state.closing ??= close(state)),
-  };
+  });
 }

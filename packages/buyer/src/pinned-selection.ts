@@ -13,9 +13,9 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import { paidChannelEligibility } from './channel-eligibility';
 import {
   openingReconcilerFor,
+  reconciledEligibility,
   type ReleaseHeld,
   type ReleaseOpening,
 } from './channel-observer';
@@ -62,7 +62,7 @@ function sellerReader(
     seller: { nodeId: string; owner: string },
     signal: AbortSignal,
   ): Promise<PaidChannelEligibility> =>
-    paidChannelEligibility(
+    reconciledEligibility(
       process.env,
       {
         payer: buyer,
