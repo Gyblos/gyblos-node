@@ -1,5 +1,8 @@
 // Resolves the previous OPEN before considering renewal or closing an expired channel.
-import type { BatchStoredSession } from '@gyblos/payments-upto/batch-session';
+import type {
+  BatchBuyerPool,
+  BatchStoredSession,
+} from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
   OPENING_STATUS,
@@ -51,6 +54,38 @@ export async function disposeAbsent<Remote extends BatchDestination>(
     // Keep the owner on cleanup failure; the durable absence proof remains authoritative.
     throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
   }
+}
+export async function releaseHeld<Remote extends BatchDestination>(
+  state: State<Remote>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const opened = state.current
+    ? await bounded(state.current, signal).catch(() => undefined)
+    : undefined;
+  const recovery = opened?.financial.openingRecovery;
+  if (!opened || !recovery) return false;
+  const status = await bounded(recovery.status(signal), signal).catch(
+    () => OPENING_STATUS.UNKNOWN,
+  );
+  if (status !== OPENING_STATUS.ABSENT) return false;
+  return disposeAbsent(state, opened).then(
+    () => true,
+    () => false,
+  );
+}
+export function openingPorts(
+  load: () => Promise<BatchBuyerPool>,
+  managers: ReadonlyMap<
+    string,
+    { releaseHeldOpening(signal: AbortSignal): Promise<boolean> }
+  >,
+) {
+  return {
+    resolveOpening: (id: string, channelId: string) =>
+      load().then((pool) => pool.resolve(id, undefined, channelId)),
+    releaseHeldOpening: async (id: string, signal: AbortSignal) =>
+      (await managers.get(id)?.releaseHeldOpening(signal)) === true,
+  };
 }
 export async function checkPreviousOpening<Remote extends BatchDestination>(
   state: State<Remote>,

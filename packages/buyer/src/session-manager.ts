@@ -40,9 +40,8 @@ import {
   sellerReplacementAuthorized,
 } from './channel-eligibility';
 import {
-  reconcileOpeningAt,
-  releaseOpeningVia,
-  unsentOpeningFlights,
+  openingReconcilerFor,
+  type ReleaseHeld,
   type ReleaseOpening,
 } from './channel-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
@@ -83,6 +82,7 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
 export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
   releaseOpening?: ReleaseOpening;
+  releaseHeldOpening?: ReleaseHeld;
   unsentOpenings?: UnsentOpeningFlights;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
@@ -194,11 +194,9 @@ function pickerChannel(
 ) {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  const reconcile = reconcileOpeningAt({
+  const reconcile = openingReconcilerFor(state, {
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
-    release: releaseOpeningVia(state),
-    flights: unsentOpeningFlights(state),
     retired: () => retiring.retiredSellers(state),
   });
   return (choice: BuyerSellerChoice, signal: AbortSignal) => {
@@ -241,11 +239,9 @@ function checkSelectedChannel(
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  const reconcile = reconcileOpeningAt({
+  const reconcile = openingReconcilerFor(state, {
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
-    release: releaseOpeningVia(state),
-    flights: unsentOpeningFlights(state),
     retired: () => retiring.retiredSellers(state),
   });
   return async (
@@ -362,6 +358,7 @@ export function makeManager(
   );
   state.activeRequest = manager.ownsRequest;
   state.releaseOpening = manager.resolveOpening;
+  state.releaseHeldOpening = manager.releaseHeldOpening;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
   const check = createSessionPreflight(
     loadMeter,

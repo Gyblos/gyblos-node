@@ -15,9 +15,8 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { paidChannelEligibility } from './channel-eligibility';
 import {
-  reconcileOpeningAt,
-  releaseOpeningVia,
-  unsentOpeningFlights,
+  openingReconcilerFor,
+  type ReleaseHeld,
   type ReleaseOpening,
 } from './channel-observer';
 import { BUYER_SELECTION_CODES } from './constants';
@@ -35,6 +34,7 @@ interface PinnedContext {
 
 interface PinnedState extends retiring.RetirementState {
   releaseOpening?: ReleaseOpening;
+  releaseHeldOpening?: ReleaseHeld;
   unsentOpenings?: UnsentOpeningFlights;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
@@ -51,11 +51,9 @@ function sellerReader(
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  const reconcile = reconcileOpeningAt({
+  const reconcile = openingReconcilerFor(state, {
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
-    release: releaseOpeningVia(state),
-    flights: unsentOpeningFlights(state),
     retired: () => retiring.retiredSellers(state),
   });
   return (

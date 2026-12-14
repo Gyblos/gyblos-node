@@ -29,10 +29,9 @@ import {
   reconciler,
   unsentRig,
   type Records,
-  type Rpc,
 } from '../support/unsent-opening';
 
-function stalledRpc(rpc: Rpc): Rpc {
+function stalledRpc<T extends object>(rpc: T): T {
   return new Proxy(rpc, {
     get: (target, name) =>
       typeof name === 'string' && /^(get|is)[A-Z]/.test(name)

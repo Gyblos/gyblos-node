@@ -28,6 +28,7 @@ import {
   verifyUnsentPoolQuote,
   type PreparedChannel,
 } from './buyer-channel-prepare';
+import { openingPorts } from './buyer-opening-state';
 import {
   allocateFunded,
   checkPoolBudget,
@@ -389,8 +390,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     ) => run(state, quote, input, signal, onDelta),
     reconcile: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, false)),
-    resolveOpening: (id: string, channelId: string) =>
-      catalog(state).then((pool) => pool.resolve(id, undefined, channelId)),
+    ...openingPorts(() => catalog(state), state.managers),
     settle: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>

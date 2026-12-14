@@ -36,7 +36,7 @@ import { verifyPaymentNetwork } from './seller-network';
 
 export type UnsentOpeningFlights = Map<
   string,
-  { proof: Promise<string | undefined>; owner: AbortSignal }
+  { proof: Promise<boolean>; owner: AbortSignal }
 >;
 export function proveUnsentBatchOpening(
   options: {
@@ -46,9 +46,10 @@ export function proveUnsentBatchOpening(
     rpcUrl: string;
     rpc?: ReturnType<typeof createSolanaRpc>;
     flights: UnsentOpeningFlights;
+    release: (channelId: string) => Promise<boolean>;
   },
   signal: AbortSignal,
-): Promise<string | undefined> {
+): Promise<boolean> {
   const { pool, row, flights } = options;
   const paths = row.legacy
     ? pool.legacy
@@ -59,9 +60,13 @@ export function proveUnsentBatchOpening(
       if (!running.owner.aborted || signal.aborted) throw error;
       return proveUnsentBatchOpening(options, signal);
     });
-  const proof = proveAt(options, paths, signal).finally(() =>
-    flights.delete(paths.state),
-  );
+  const proof = proveAt(options, paths, signal)
+    .then(async (channelId) => {
+      if (channelId === undefined) return false;
+      signal.throwIfAborted();
+      return options.release(channelId);
+    })
+    .finally(() => flights.delete(paths.state));
   flights.set(paths.state, { proof, owner: signal });
   return proof;
 }

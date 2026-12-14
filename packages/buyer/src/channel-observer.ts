@@ -10,7 +10,6 @@ import {
   type UnsentOpeningFlights,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
-import { PROTOCOL_ERROR_CODES } from '@gyblos/protocol/constants';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -25,8 +24,8 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import {
+  BUYER_OPENING_RECONCILE,
   BUYER_OPENING_RECONCILE_DIAGNOSTICS,
-  ERROR_DIAGNOSTICS,
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 
@@ -47,14 +46,28 @@ export type ReleaseOpening = (
   channelId: string,
 ) => Promise<boolean>;
 
-export function releaseOpeningVia(holder: {
+function releaseOpeningVia(holder: {
   releaseOpening?: ReleaseOpening;
 }): ReleaseOpening {
   return async (sellerNodeId, channelId) =>
     (await holder.releaseOpening?.(sellerNodeId, channelId)) === true;
 }
 
-export function unsentOpeningFlights(holder: {
+export type ReleaseHeld = (
+  sellerNodeId: string,
+  signal: AbortSignal,
+) => Promise<boolean>;
+
+function releaseHeldVia(holder: {
+  releaseHeldOpening?: ReleaseHeld;
+}): ReleaseHeld {
+  return async (sellerNodeId, signal) =>
+    (await holder
+      .releaseHeldOpening?.(sellerNodeId, signal)
+      .catch(() => false)) === true;
+}
+
+function unsentOpeningFlights(holder: {
   unsentOpenings?: UnsentOpeningFlights;
 }): UnsentOpeningFlights {
   holder.unsentOpenings ??= new Map();
@@ -81,32 +94,26 @@ function openingProbeable(
   );
 }
 
-export function reconcileOpeningAt(options: {
+interface ReconcileOptions {
   rpcUrl: string;
   release: ReleaseOpening;
+  releaseHeld?: ReleaseHeld;
   diagnostics?: DiagnosticSink;
   rpc?: Parameters<typeof proveUnsentBatchOpening>[0]['rpc'];
   flights: UnsentOpeningFlights;
   retired?: () => ReadonlySet<string>;
-}): ReconcileOpening {
-  const { component, operation, phases } = BUYER_OPENING_RECONCILE_DIAGNOSTICS;
-  const operationDiagnostics = createDiagnostics({
-    component,
-    operation,
-    phases: Object.values(phases),
-    codes: [
-      ...Object.values(PROTOCOL_ERROR_CODES),
-      ...Object.values(ERROR_DIAGNOSTICS),
-      ...Object.values(SESSION_CODES),
-    ],
-    sink: options.diagnostics,
-  });
-  const reconcileRow = async (
-    pool: BatchPoolPaths,
-    row: BatchPoolEntry,
-    signal: AbortSignal,
-  ) => {
-    const channelId = await proveUnsentBatchOpening(
+  budgetMs?: number;
+}
+
+async function probeRow(
+  options: ReconcileOptions,
+  diagnostics: ReturnType<typeof createDiagnostics>,
+  pool: BatchPoolPaths,
+  row: BatchPoolEntry,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const probe = () =>
+    proveUnsentBatchOpening(
       {
         pool,
         row,
@@ -114,31 +121,54 @@ export function reconcileOpeningAt(options: {
         rpcUrl: options.rpcUrl,
         rpc: options.rpc,
         flights: options.flights,
+        release: async (channelId) => {
+          const released = await options.release(
+            row.terms.sellerNodeId,
+            channelId,
+          );
+          if (released)
+            diagnostics.start().report({
+              phase: BUYER_OPENING_RECONCILE_DIAGNOSTICS.phases.RECONCILE,
+              code: SESSION_CODES.OPENING_ABSENT,
+              outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
+            });
+          return released;
+        },
       },
       signal,
     );
-    if (channelId === undefined) return false;
-    signal.throwIfAborted();
-    return options.release(row.terms.sellerNodeId, channelId);
-  };
+  try {
+    return await probe();
+  } catch (error: unknown) {
+    if (signal.aborted) throw error;
+    const freed =
+      (await options.releaseHeld?.(row.terms.sellerNodeId, signal)) === true;
+    if (!freed) throw error;
+    return probe();
+  }
+}
+
+export function reconcileOpeningAt(
+  options: ReconcileOptions,
+): ReconcileOpening {
+  const { component, operation, phases, codes } =
+    BUYER_OPENING_RECONCILE_DIAGNOSTICS;
+  const diagnostics = createDiagnostics({
+    component,
+    operation,
+    phases: Object.values(phases),
+    codes,
+    sink: options.diagnostics,
+  });
   const reconcileDiagnosed = (
     pool: BatchPoolPaths,
     row: BatchPoolEntry,
     signal: AbortSignal,
   ) =>
-    reconcileRow(pool, row, signal).then(
-      (released) => {
-        if (released)
-          operationDiagnostics.start().report({
-            phase: phases.RECONCILE,
-            code: SESSION_CODES.OPENING_ABSENT,
-            outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
-          });
-        return released;
-      },
+    probeRow(options, diagnostics, pool, row, signal).catch(
       (error: unknown) => {
         if (!signal.aborted)
-          operationDiagnostics.start().report({
+          diagnostics.start().report({
             phase: phases.RECONCILE,
             code:
               error instanceof PaymentSessionError
@@ -151,15 +181,37 @@ export function reconcileOpeningAt(options: {
       },
     );
   return async (pool, entries, selection, signal) => {
+    const pass = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(options.budgetMs ?? BUYER_OPENING_RECONCILE.budgetMs),
+    ]);
     let released = false;
-    for (const row of entries)
+    for (const row of entries) {
+      if (pass.aborted) break;
       if (openingProbeable(row, selection, options.retired))
         released =
-          (await bounded(reconcileDiagnosed(pool, row, signal), signal).catch(
+          (await bounded(reconcileDiagnosed(pool, row, pass), pass).catch(
             () => false,
           )) || released;
+    }
     return released;
   };
+}
+
+export function openingReconcilerFor(
+  holder: {
+    releaseOpening?: ReleaseOpening;
+    releaseHeldOpening?: ReleaseHeld;
+    unsentOpenings?: UnsentOpeningFlights;
+  },
+  options: Omit<ReconcileOptions, 'release' | 'releaseHeld' | 'flights'>,
+): ReconcileOpening {
+  return reconcileOpeningAt({
+    ...options,
+    release: releaseOpeningVia(holder),
+    releaseHeld: releaseHeldVia(holder),
+    flights: unsentOpeningFlights(holder),
+  });
 }
 
 export type ObserveChannel = (

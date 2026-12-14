@@ -18,6 +18,8 @@ import {
   SYNTHETIC_SIGNATURE,
   unsentRig,
   withRpc,
+  type Records,
+  type Rpc,
 } from '../support/unsent-opening';
 
 void test('a sent opening that provably never landed resolves on eligibility while the buyer holds its pool', async (t) => {
