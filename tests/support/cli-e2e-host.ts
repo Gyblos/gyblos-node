@@ -151,8 +151,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
     assert.equal(role.rpcUrl, chain.url);
-    if (feePayerLamports > 0n)
-      await chain.fund(role.facilitator, feePayerLamports, 0n);
+    await chain.fund(role.facilitator, feePayerLamports, 0n);
     index.allow(role.nodeId);
     await registry.bind(
       {
