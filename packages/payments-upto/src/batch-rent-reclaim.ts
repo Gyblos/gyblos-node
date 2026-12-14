@@ -78,6 +78,11 @@ interface SellerRentSweep {
   lamports: bigint;
 }
 
+interface PendingReclaim {
+  transaction: string;
+  channels: number;
+}
+
 interface SellerRentOptions {
   rpc: SellerRentRpc;
   facilitator: Pick<FacilitatorSvmSigner, 'getProgramAccounts'>;
@@ -160,12 +165,53 @@ async function reclaimedLamports(rpc: SellerRentRpc, transaction: string) {
   );
 }
 
+async function settled(rpc: SellerRentRpc, transaction: string) {
+  const { value } = await uptoRead(
+    rpc.getSignatureStatuses([transaction as Signature]),
+  );
+  const status = value[0];
+  return (
+    status !== null &&
+    status !== undefined &&
+    status.err === null &&
+    UPTO_CHANNEL_ACCOUNT.landedStatuses.some(
+      (landed) => landed === status.confirmationStatus,
+    )
+  );
+}
+
+async function countLanded(
+  options: SellerRentOptions,
+  unsettled: PendingReclaim[],
+  result: SellerRentSweep,
+) {
+  for (const item of unsettled.splice(0)) {
+    let landed: boolean;
+    try {
+      landed = await settled(options.rpc, item.transaction);
+    } catch (error) {
+      options.report({ phase: SELLER_RENT_PHASES.RECLAIM, error });
+      continue;
+    }
+    if (!landed) continue;
+    result.reclaimed += item.channels;
+    result.lamports += await recordReclaimed(
+      options,
+      item.channels,
+      item.transaction,
+    );
+  }
+}
+
 export function createSellerRentReclaimer(
   options: SellerRentOptions,
 ): SellerRentReclaimer {
   const payer = limitedFeePayer(options.feePayer);
   const budget = options.maxTxsPerSweep ?? BATCH_RENT_RECLAIM.maxTxsPerSweep;
   const wait = options.sleep ?? waitFor;
+  const refusals = new Map<string, number>();
+  const refusalsOf = (channelId: string) => refusals.get(channelId) ?? 0;
+  const unsettled: PendingReclaim[] = [];
   return {
     async sweep(signal) {
       const result: SellerRentSweep = {
@@ -173,6 +219,7 @@ export function createSellerRentReclaimer(
         lamports: 0n,
       };
       if (signal?.aborted) return result;
+      await countLanded(options, unsettled, result);
       let due: string[];
       try {
         due = await dueChannels(options);
@@ -180,7 +227,10 @@ export function createSellerRentReclaimer(
         options.report({ phase: SELLER_RENT_PHASES.SCAN, error });
         return result;
       }
-      let queue = reclaimBatches(due, MAX_SAFE_RECLAIMS_PER_TX);
+      let queue = reclaimBatches(
+        [...due].sort((left, right) => refusalsOf(left) - refusalsOf(right)),
+        MAX_SAFE_RECLAIMS_PER_TX,
+      );
       let sent = 0;
       while (queue.length > 0 && sent < budget && !signal?.aborted) {
         const [batch = [], ...rest] = queue;
@@ -209,10 +259,19 @@ export function createSellerRentReclaimer(
             queue = [batch.slice(0, middle), batch.slice(middle), ...queue];
             continue;
           }
+          const channelId = batch[0]!;
+          refusals.set(channelId, refusalsOf(channelId) + 1);
           options.report({ phase: SELLER_RENT_PHASES.RECLAIM, error });
           continue;
         }
-        if (!outcome.confirmed) continue;
+        if (!outcome.confirmed) {
+          unsettled.push({
+            transaction: outcome.transaction,
+            channels: batch.length,
+          });
+          continue;
+        }
+        for (const channelId of batch) refusals.delete(channelId);
         result.reclaimed += batch.length;
         result.lamports += await recordReclaimed(
           options,

@@ -282,3 +282,38 @@ void test('a channel the chain refuses on several sweeps is still reclaimed once
   assert.deepEqual(recoveries, [{ lamports: RENT, channels: 1 }]);
   assert.equal(double.chain.rows.size, 0);
 });
+
+void test('refused channels spread through the scan do not hold back the healthy ones behind them', async () => {
+  const feePayer = await generateKeyPairSigner();
+  const rows = await Promise.all(
+    Array.from({ length: 256 }, () =>
+      channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n }),
+    ),
+  );
+  const double = chainDouble(feePayer.address, rows);
+  for (const row of rows.filter((_, index) => index % 16 === 0))
+    double.chain.refused.add(String(row.pubkey));
+  const { sweeper } = reclaimer(feePayer, double);
+  let reclaimed = 0;
+  for (let sweep = 0; sweep < 8; sweep += 1)
+    reclaimed += (await sweeper.sweep()).reclaimed;
+  assert.equal(reclaimed, 240);
+});
+
+void test('a reclaim that lands after its confirmation timed out is counted by the next sweep', async () => {
+  const feePayer = await generateKeyPairSigner();
+  const double = chainDouble(feePayer.address, [
+    await channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n }),
+    await channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n }),
+  ]);
+  double.chain.unconfirmed = true;
+  const { sweeper, recoveries } = reclaimer(feePayer, double);
+  assert.equal((await sweeper.sweep()).reclaimed, 0);
+  double.chain.rows.clear();
+  double.chain.unconfirmed = false;
+  assert.deepEqual(await sweeper.sweep(), {
+    reclaimed: 2,
+    lamports: 2n * RENT,
+  });
+  assert.deepEqual(recoveries, [{ lamports: 2n * RENT, channels: 2 }]);
+});
