@@ -471,6 +471,13 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
 } as const;
 
+export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'seller-proof',
+  phase: 'verify',
+  code: 'SELLER_PROOF_UNREACHABLE',
+} as const;
+
 export const BUYER_OVERBILLED_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'declared-usage',

@@ -69,6 +69,8 @@ no puede pagarla, `gyblos doctor --online` falla con
 `FEE_PAYER_RENT`, y tu vendedor rechaza las nuevas aperturas de canal (los compradores ven el motivo y pueden
 elegir otro vendedor) hasta que el pagador de comisiones tenga SOL suficiente.
 
+Un canal que termina más de unos 10 minutos (1.500 slots) después de abrirse recupera su rent en la misma transacción. Uno que termina antes conserva unos 0,001 SOL de rent en su cuenta hasta que se recupera. El nodo vendedor envía esa recuperación por sí mismo, cada hora aproximadamente, una vez pasada la ventana. `gyblos doctor` y `gyblos seller status` muestran el total recuperado.
+
 Un vendedor que cobra necesita un RPC de devnet confiable: consulta [Tu propio RPC de devnet](/es/sellers/beta-guide#rpc-propio) antes de la primera instalación, o [cámbialo después](/es/sellers/beta-guide#cambiar-rpc).
 
 ## 3. Aplica y comprueba
