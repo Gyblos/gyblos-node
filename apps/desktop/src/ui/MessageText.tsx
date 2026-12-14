@@ -23,8 +23,9 @@ type HastChild = HastElement['children'][number];
 
 const LANGUAGE_CLASS = 'language-';
 const FENCE_NAME = /^[\w-]*/;
-const QUOTE_PREFIX = /^[\s>]*/;
-const MAX_QUOTE_DEPTH = 64;
+const CONTAINER_PREFIX = /^(?:\s*(?:>|[-*+](?=\s)|\d+[.)](?=\s)))*\s*/;
+const CONTAINER_MARKER = />|[-*+](?=\s)|\d+[.)](?=\s)/g;
+const MAX_CONTAINER_DEPTH = 64;
 const ANSWER_TABLE_LABEL = 'Answer table';
 const REMARK_PLUGINS = [remarkGfm];
 const TableHeadings = createContext<readonly string[]>([]);
@@ -150,12 +151,15 @@ const ANSWER_COMPONENTS: Components = {
   tr: AnswerRow,
 };
 
-function quoteDepth(line: string) {
-  return (QUOTE_PREFIX.exec(line)?.[0].match(/>/g) ?? []).length;
+function containerDepth(line: string) {
+  const prefix = CONTAINER_PREFIX.exec(line)?.[0] ?? '';
+  return (prefix.match(CONTAINER_MARKER) ?? []).length;
 }
 
-function tooDeeplyQuoted(text: string) {
-  return text.split('\n').some((line) => quoteDepth(line) > MAX_QUOTE_DEPTH);
+function tooDeeplyNested(text: string) {
+  return text
+    .split('\n')
+    .some((line) => containerDepth(line) > MAX_CONTAINER_DEPTH);
 }
 
 export function MessageText({
@@ -166,7 +170,7 @@ export function MessageText({
   streaming?: boolean;
 }) {
   const source = streaming ? stabilizeStreamingMarkdown(text) : text;
-  if (tooDeeplyQuoted(source))
+  if (tooDeeplyNested(source))
     return (
       <div className="reply-text">
         <p>{source}</p>

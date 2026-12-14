@@ -2,6 +2,7 @@ const FENCE = /^\s*(?:```|~~~)/;
 const DELIMITER_LINE = /^[\s|:-]*$/;
 const DELIMITER_CELL = /^:?-+:?$/;
 const UNFINISHED_MARKERS = ['**', '~~', '`'] as const;
+const FENCE_MARKER = /^(?:`{3,}|~{3,})/;
 
 function isBreak(line: string) {
   return line.trim() === '' || FENCE.test(line);
@@ -57,6 +58,23 @@ function withoutOpenTable(lines: string[]) {
   return lines;
 }
 
+function hasOpenFence(lines: string[]) {
+  let open = '';
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+    const marker = FENCE_MARKER.exec(trimmed)?.[0] ?? '';
+    if (marker === '') continue;
+    if (open === '') open = marker;
+    else if (
+      marker[0] === open[0] &&
+      marker.length >= open.length &&
+      trimmed.slice(marker.length).trim() === ''
+    )
+      open = '';
+  }
+  return open !== '';
+}
+
 function unfinishedStart(line: string) {
   let start = line.length;
   for (const marker of UNFINISHED_MARKERS) {
@@ -76,7 +94,7 @@ function unfinishedStart(line: string) {
 
 export function stabilizeStreamingMarkdown(text: string) {
   const lines = text.split('\n');
-  if (lines.filter((line) => FENCE.test(line)).length % 2 === 1) return text;
+  if (hasOpenFence(lines)) return text;
   const kept = withoutOpenTable(lines);
   const tail = kept.at(-1);
   if (tail === undefined || FENCE.test(tail)) return kept.join('\n');

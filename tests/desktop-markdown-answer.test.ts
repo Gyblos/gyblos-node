@@ -197,7 +197,18 @@ void test('a streaming answer keeps prose with several pipes visible', () => {
 
 void test('a deeply nested quote in a model answer shows as text instead of failing the render', () => {
   const html = render('>'.repeat(2500) + ' x');
-  assert.match(html, / x/);
+  assert.match(html, /^<div class="reply-text"><p>&gt;&gt;/);
+  assert.doesNotMatch(html, /<blockquote/);
+});
+
+void test('a quote nested 64 levels still renders as a blockquote', () => {
+  const html = render('>'.repeat(64) + ' x');
+  assert.match(html, /<blockquote>/);
+});
+
+void test('a long line of dashes does not downgrade the rest of a model answer', () => {
+  const html = render('-'.repeat(80) + '\n\n**Done**');
+  assert.match(html, /<strong>Done<\/strong>/);
 });
 
 void test('a streaming tilde fence keeps its lines inside the code block', () => {
@@ -220,4 +231,17 @@ void test('an image in a table header keeps its alt text as the column label', (
     ),
   );
   assert.match(html, /status<\/span>ok<\/td>/);
+});
+
+void test('a streaming fence closes only with its own marker', () => {
+  const table = render('```md\n~~~\n| a | b |', true);
+  assert.match(table, /\| a \| b \|/);
+  const code = render('~~~text\n```\nkeep `x', true);
+  assert.match(code, /keep `x/);
+});
+
+void test('a list nested past the depth limit in one line shows as text instead of failing the render', () => {
+  const html = render('- '.repeat(1000) + 'x');
+  assert.match(html, /^<div class="reply-text"><p>- - /);
+  assert.doesNotMatch(html, /<ul/);
 });
