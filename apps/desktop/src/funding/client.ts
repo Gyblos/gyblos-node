@@ -11,7 +11,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { desktopDiagnostics } from '../desktop-diagnostics';
-import { readJson } from '../x402-http';
+import { BuyerResponseTooLarge, readJson } from '../x402-http';
 import {
   CHANNEL_INSPECT_CODE_LEVELS,
   CHANNEL_INSPECT_DIAGNOSTICS,
@@ -58,7 +58,7 @@ function bodyFailure(
   error: unknown,
 ): [ChannelInspectPhase, ChannelInspectCode] {
   if (timedOut(error)) return [PHASES.REQUEST, CODES.TIMEOUT];
-  if (error instanceof SyntaxError || error instanceof RangeError)
+  if (error instanceof SyntaxError || error instanceof BuyerResponseTooLarge)
     return [PHASES.RESPONSE, CODES.INVALID_RESPONSE];
   return [PHASES.REQUEST, CODES.REQUEST_FAILED];
 }

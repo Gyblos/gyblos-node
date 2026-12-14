@@ -64,6 +64,7 @@ export function sellerFields(choice?: DesktopSellerChoice) {
   return choice && { [BUYER_API.SELLER_CHOICE_FIELD]: choice };
 }
 
+export class BuyerResponseTooLarge extends Error {}
 export async function readJson(response: Response, allowError = false) {
   if ((!response.ok && !allowError) || !response.body)
     throw new Error('Buyer did not complete the request');
@@ -76,7 +77,7 @@ export async function readJson(response: Response, allowError = false) {
       if (next.done) break;
       size += next.value.byteLength;
       if (size > DESKTOP_X402.MAX_RESPONSE)
-        throw new RangeError('Buyer response is too large');
+        throw new BuyerResponseTooLarge('Buyer response is too large');
       chunks.push(next.value);
     }
   } finally {
