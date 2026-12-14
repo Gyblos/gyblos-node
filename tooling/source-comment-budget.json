@@ -104,7 +104,6 @@
   "apps/desktop/src/ui/WalletDetails.tsx": 0,
   "apps/desktop/src/ui/WalletRestore.tsx": 1,
   "apps/desktop/src/ui/WalletSelector.tsx": 1,
-  "apps/desktop/src/ui/WalletSetup.tsx": 2,
   "apps/desktop/src/ui/WalletState.tsx": 3,
   "apps/desktop/src/ui/WindowTitlebar.tsx": 1,
   "apps/desktop/src/ui/WorkspaceLayout.tsx": 1,
