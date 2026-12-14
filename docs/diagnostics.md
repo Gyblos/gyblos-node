@@ -197,24 +197,53 @@ unreadable file falls back to the defaults and never stops a withdraw.
   tool replaces records the same code in phase `remove` when a connect command
   runs. Records carry no key, path or error text.
 
+- **Desktop channel inspection.** Component `desktop-funding`, operation
+  `channel-inspect`. A failed inspection of the buyer's channel records one code
+  in the phase where it failed: `connection` (`CHANNEL_INSPECT_NO_CONNECTION`,
+  `CHANNEL_INSPECT_STALE_CONNECTION`); `request` (`CHANNEL_INSPECT_TIMEOUT` and
+  `CHANNEL_INSPECT_REQUEST_FAILED`, including a body that breaks or times out
+  while it is read); and `response` (`CHANNEL_INSPECT_POLICY_CHANGED` for 412,
+  `CHANNEL_INSPECT_REJECTED` for 400, `CHANNEL_INSPECT_UNAUTHORIZED` for 401,
+  `CHANNEL_INSPECT_FORBIDDEN` for 403, `CHANNEL_INSPECT_UNAVAILABLE` for 503,
+  `CHANNEL_INSPECT_UNEXPECTED_STATUS` for any other refusal, and
+  `CHANNEL_INSPECT_INVALID_RESPONSE` for an answer that is not JSON, is too
+  large or does not match the schema). Every code is `warn` except
+  `CHANNEL_INSPECT_INVALID_RESPONSE`, which is `error`. Records hold no request,
+  response or error text, and a diagnostics failure never changes the
+  inspection: the channel status stays unverified.
+
 - **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
   the phase it reached: `protect` (encryption or its verification), `publish`
   (claiming `wallet-v1` and writing the record) or `verify` (reading the
-  published record back, so this phase follows the write). An attempt that only
-  reads an existing wallet records nothing, including one whose record cannot be
-  decrypted. When the attempt's own directory cannot be discarded — it holds a
-  record or another file, the path no longer names the directory the attempt
-  created, or the removal itself fails — a second `WALLET_CREATE_CLEANUP_FAILED`
-  with phase `cleanup` follows and the directory is kept. Records hold no key,
-  path, address or error text, and a diagnostics failure never changes the
-  reported wallet status.
+  published record back, so this phase follows the write). An explicit attempt
+  that only reads an existing wallet records nothing, including one whose record
+  cannot be decrypted. When the attempt's own directory cannot be discarded — it
+  holds a record or another file, the path no longer names the directory the
+  attempt created, or the removal itself fails — a second
+  `WALLET_CREATE_CLEANUP_FAILED` with phase `cleanup` follows and the directory
+  is kept. Records hold no key, path, address or error text, and a diagnostics
+  failure never changes the reported wallet status.
+
+- **Desktop startup unlock.** Component `desktop-wallet`, operation `unlock`.
+  When the app opens a stored wallet and cannot unlock it (the OS denies access,
+  secure storage is unavailable, or the read fails), one
+  `WALLET_AUTO_UNLOCK_FAILED` is recorded in phase `read` at warning level.
+  Nothing is recorded when no wallet record exists, when a readable legacy key
+  file holds the wallet locked, when the wallet has no onboarding marker, or
+  when the app is closing. The record holds no key, path, address or error text.
 
 - **Desktop catalog lookup.** If a signed search result has more pages and the
   next page fails, the main process writes one local warning to stderr. The code
   is `CATALOG_PAGE_FAILED`, operation `lookup`, phase `continuation`. The record
   omits model and seller identifiers, URLs, cursors and error text. The picker
   can still use verified listings from pages it received.
+
+- **Desktop catalog refresh.** If a background refresh of the network catalog
+  fails while the desktop still shows its last listings, the main process writes
+  one local warning to stderr. The code is `CATALOG_REFRESH_FAILED`, component
+  `desktop-catalog`, operation `browse`, phase `refresh`. The record omits model
+  and seller identifiers, URLs and error text.
 
 - **Model verifier output publication.** Component `model-verifier`, operation
   `publish-output`, phase `cleanup`: failure to remove the temporary staging

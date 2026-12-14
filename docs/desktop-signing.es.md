@@ -3,10 +3,10 @@
 Los paquetes de la app de escritorio se firman para que macOS y Windows muestren
 a Gyblos como editor conocido, y no como "desarrollador no identificado" o
 "editor desconocido". `.github/workflows/desktop-packages.yml` los firma cuando
-existen los secretos y variables de abajo; los pull requests y los forks siempre
-compilan sin firma. Esta página es la configuración para mantenedores; la
-versión en inglés es [desktop-signing.md](desktop-signing.md) y ambas se
-actualizan juntas.
+existen los secretos y variables de abajo; el workflow corre en un dispatch
+manual y en los releases, así que un pull request o un fork no compilan ni
+firman aquí. Esta página es la configuración para mantenedores; la versión en
+inglés es [desktop-signing.md](desktop-signing.md) y ambas se actualizan juntas.
 
 Todo esto lo hace una sola vez quien es dueño de las cuentas. No pegues un
 certificado, contraseña o clave en un issue, chat o commit: agrégalo solo como
@@ -17,11 +17,11 @@ secreto del environment `desktop-signing`.
 Todos los secretos y variables de esta página van en un environment de GitHub,
 nunca en los secretos del repositorio: cualquiera que pueda subir una rama
 podría leer los secretos del repositorio desde un workflow que edite. Solo los
-jobs que firman nombran el environment, y solo fuera de los pull requests. Un
-release llega al workflow de escritorio a través de `release-seller-image.yml`,
-que pasa cada secreto por nombre; GitHub entrega un valor vacío a un workflow
-reutilizable por cada secreto del environment que su llamador no pase, así que
-un secreto de firma nuevo va en ambos workflows.
+jobs que firman nombran el environment. Un release llega al workflow de
+escritorio a través de `release-seller-image.yml`, que pasa cada secreto por
+nombre; GitHub entrega un valor vacío a un workflow reutilizable por cada
+secreto del environment que su llamador no pase, así que un secreto de firma
+nuevo va en ambos workflows.
 
 1. Abre **Settings > Environments** y crea `desktop-signing` (puede que una
    ejecución de release ya lo haya creado, vacío).
@@ -187,8 +187,9 @@ reputación se construye con el tiempo y ningún tipo de certificado se la salta
    empaquetado. Los jobs de firma de macOS y Windows la esperan juntos, así que
    una aprobación normalmente cubre ambos; aprueba otra vez si uno sigue
    esperando. Una ejecución manual firma, así que usa una notarización y algunas
-   firmas. Las ejecuciones de pull requests nunca firman. Cada release también
-   espera esa aprobación antes de firmar la app de escritorio.
+   firmas. Un pull request no puede disparar este workflow, así que nunca firma.
+   Cada release también espera esa aprobación antes de firmar la app de
+   escritorio.
 2. Descarga los artifacts. En un Mac, descomprime y ejecuta
    `spctl --assess --type execute -vv Gyblos.app`: debe imprimir
    `source=Notarized Developer ID`, igual que

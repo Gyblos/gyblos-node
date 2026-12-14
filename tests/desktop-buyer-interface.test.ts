@@ -7,7 +7,7 @@ import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 
 const buyerScreens = [
   'apps/desktop/src/desktop-app.tsx',
-  'apps/desktop/src/ui/Connections.tsx',
+  'apps/desktop/src/ui/UsdcApiKeys.tsx',
   'apps/desktop/src/ui/Chat.tsx',
   'apps/desktop/src/ui/ChatPaymentSelector.tsx',
   'apps/desktop/src/ui/SpendingHistory.tsx',
@@ -17,7 +17,7 @@ void test('buyer screens keep content visible without accordions', async () => {
   for (const screen of buyerScreens) {
     const source = await readFile(screen, 'utf8');
     assert.doesNotMatch(source, /<details\b|<summary\b/, screen);
-    if (screen.endsWith('/Connections.tsx') || screen.endsWith('/Chat.tsx')) {
+    if (screen.endsWith('/Chat.tsx')) {
       assert.doesNotMatch(
         source,
         /aria-expanded|MOTION_VARIANT\.EXPAND/,

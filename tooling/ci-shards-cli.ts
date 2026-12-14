@@ -8,12 +8,14 @@ import history from './ci-shard-durations.json' with { type: 'json' };
 import { assignShards } from './ci-shards';
 import { testConcurrency } from './test-suites';
 
-const [selection, ...patterns] = process.argv.slice(2);
-const [index, count] = (selection ?? '').split('/').map(Number);
+const args = process.argv.slice(2);
+const listOnly = args[0] === '--files';
+const [selection = '', ...patterns] = listOnly ? args.slice(1) : args;
+const [index, count] = selection.split('/').map(Number);
 if (
   !index ||
   !count ||
-  !/^\d+\/\d+$/.test(selection ?? '') ||
+  !/^\d+\/\d+$/.test(selection) ||
   index > count ||
   !patterns.length
 ) {
@@ -27,7 +29,9 @@ const selected = assignShards(files, new Map(Object.entries(history)), count)[
   index - 1
 ];
 if (!selected) throw new Error('Invalid shard');
-if (selected.length) {
+if (listOnly) {
+  console.log(selected.join(' '));
+} else if (selected.length) {
   const results = run({
     files: selected,
     concurrency: testConcurrency(availableParallelism()),

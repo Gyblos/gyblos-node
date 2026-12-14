@@ -311,7 +311,7 @@ function run<T>(
     owner: Symbol(),
     scope,
     pinnedNodeId: state.options.pinnedNodeId,
-    priceCeilings: { ...state.options.priceCeilings },
+    priceCeilings: { ...(scope?.priceCeilings ?? state.options.priceCeilings) },
   };
   const signal = AbortSignal.any([external, state.lifetime.signal]);
   const operation = executeBuyerQuote(
