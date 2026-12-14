@@ -300,7 +300,12 @@ void test('a denied startup unlock records one content-free auto-unlock failure'
 
 void test(
   'an unreadable legacy key file does not keep the wallet locked at startup',
-  { skip: process.platform === 'win32' && 'POSIX file modes' },
+  {
+    skip:
+      process.platform === 'win32'
+        ? 'POSIX file modes'
+        : process.getuid?.() === 0 && 'root reads files with mode 000',
+  },
   async (context) => {
     const f = await fixture(context);
     await createWalletService(f.root, f.base).summary();
