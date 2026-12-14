@@ -202,3 +202,28 @@ void test('resolving a seller whose closed adopted channel was withdrawn by an e
   assert.equal(await pool.resolve(id), true);
   await assert.doesNotReject(pool.resolve(id));
 });
+
+void test('a legacy settlement recorded while another seller stays open keeps its row until a summary completes', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  );
+  await buyer.execute(await f.offers[1]!.quote(1), f.offers[1]!.input, signal);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await buyer.reconcile(signal), undefined);
+  const listed = (await f.options.inspect()).map(
+    (row) => row.terms.sellerNodeId,
+  );
+  assert.ok(listed.includes(f.a.terms.sellerNodeId));
+  const totals = await buyer.settle(signal);
+  assert.ok(totals);
+  assert.ok(BigInt(totals.chargedAtomic) >= 40n);
+  assert.ok(
+    BigInt(totals.refundedAtomic) >= BigInt(f.a.terms.depositAtomic) - 40n,
+  );
+});
