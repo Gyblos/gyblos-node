@@ -27,6 +27,7 @@ export {
   openingFundsRequirement,
   requireOpeningFunds,
   rpcOpeningFunds,
+  selfFundedOpeningFunds,
   type OpeningFundsReader,
 } from './batch-opening-funds';
 export {

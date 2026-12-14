@@ -6,6 +6,7 @@ import { PAYMENT_TRANSACTION_LIMITS } from '@gyblos/config/payment-fees';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { BATCH_OPENING_FUNDS } from './constants';
+import { rateLimitedSolanaRpc } from './rpc-rate-limit';
 
 export interface OpeningFundsReader {
   balance(owner: string, signal: AbortSignal): Promise<bigint>;
@@ -63,4 +64,15 @@ export async function requireOpeningFunds(
     reader.balance(feePayer, signal),
   ]).catch(() => sessionFail(SESSION_CODES.UNAVAILABLE));
   if (balance < required) sessionFail(SESSION_CODES.FEE_PAYER_RENT);
+}
+
+export function selfFundedOpeningFunds(query: {
+  rpcUrl: string;
+  feePayer: string;
+}): () => Promise<void> {
+  return () =>
+    requireOpeningFunds(
+      rpcOpeningFunds(rateLimitedSolanaRpc(query.rpcUrl)),
+      query.feePayer,
+    );
 }
