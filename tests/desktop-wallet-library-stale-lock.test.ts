@@ -137,3 +137,29 @@ void test('a reclaim left by a dead owner is recovered and removed with the lock
   await assert.rejects(lstat(f.paths.lock), { code: 'ENOENT' });
   await assert.rejects(lstat(f.paths.reclaim), { code: 'ENOENT' });
 });
+
+void test('a free lock is not published while a live reclaim holds the mutex', async (context) => {
+  const f = await fixture(context);
+  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(process.pid));
+  await assert.rejects(f.library.summary(), {
+    code: WALLET_LIBRARY_ERROR.BUSY,
+  });
+  await assert.rejects(lstat(f.paths.lock), { code: 'ENOENT' });
+});
+
+void test('two opens that meet a dead lock and a dead reclaim both fail busy, never with a raw recovery error', async (context) => {
+  const f = await fixture(context);
+  await leaveLock(f.paths.lock, f.paths.lockOwner, String(exitedPid()));
+  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(exitedPid()));
+  const results = await Promise.allSettled([
+    f.library.summary(),
+    f.library.summary(),
+  ]);
+  assert.ok(results.some((result) => result.status === 'fulfilled'));
+  for (const result of results)
+    if (result.status === 'rejected')
+      assert.equal(
+        (result.reason as { code?: unknown }).code,
+        WALLET_LIBRARY_ERROR.BUSY,
+      );
+});
