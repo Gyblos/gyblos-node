@@ -69,20 +69,26 @@ unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
 `reservation=pending` fixture shows the reserved amount, usage approval and
 settlement separately.
 
-Paid use as one journey (top up, pick a model, chat), with synthetic data only:
+Paid use as one journey (top up, pick a model, chat), with synthetic data only.
+Every journey route needs `screen=chat`; the query names the state: `journey`
+(`topup`, `pick` or `chat`), `balance` (`ready`, `low` or `empty`), `model` (a
+model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
+`kept` or `sent`):
 
 - `?screen=chat&journey=topup` opens Top up over the chat: balance, three amount
-  chips, an "about N answers" estimate from the paid model's listed price, a
-  placeholder QR (not scannable) and a Copy wallet address action. Add
-  `&balance=empty` for an empty balance.
+  chips, an "about N answers" estimate from the selected paid model's listed
+  price, a placeholder QR (not scannable) and a Copy wallet address action.
 - `?screen=chat&journey=pick` opens the model picker above the composer: free
-  and paid models with price per Mtok, the balance chip and the current model
-  marked. Add `&balance=empty` to show a Top up action on each paid model.
-- `?screen=chat&journey=chat&step=preparing|answer|balance|raised|empty` shows
-  the chat states: a payment channel being prepared, a normal answer, a balance
-  that went down, a seller price increase (the only confirmation dialog), and an
-  empty balance with the draft kept. The footer balance follows the journey on
-  every route.
+  and paid models with price per Mtok, the balance chip and the selected model
+  marked. With `balance=empty`, each paid model shows a Top up action and free
+  models stay enabled.
+- `?screen=chat&journey=chat&step=preparing` shows a payment channel being
+  prepared. `step=answer` is a normal answer; `balance=low` adds a second turn
+  whose balance went down. `step=raised` shows a seller price increase (the only
+  confirmation dialog), `step=kept` closes it with the draft kept, and
+  `step=sent` sends the kept question at the new price. `balance=empty` on a paid
+  model keeps the draft and asks for a top-up; a free model stays sendable. The
+  footer balance follows the journey on chat routes only.
 
 The journey routes do not show the spending limit, free-only or channel-open
 controls; they are replaced by the journey composer. Add `&theme=light` to

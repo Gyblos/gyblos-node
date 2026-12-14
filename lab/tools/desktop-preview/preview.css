@@ -1425,6 +1425,17 @@ html
   flex: 1 1 220px;
   min-width: 0;
 }
+.desktop-frame .preview-qr-figure {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  justify-items: center;
+  margin: 0;
+}
+.desktop-frame .preview-qr-figure figcaption {
+  color: var(--muted);
+  font-size: 11px;
+}
 .desktop-frame .preview-qr {
   flex: none;
   width: 104px;
@@ -1438,7 +1449,7 @@ html
   color: var(--muted);
   font-size: 12px;
 }
-.desktop-frame .journey-failure {
+.desktop-frame .preview-journey-failure {
   display: flex;
   flex-direction: column;
   align-items: flex-start;

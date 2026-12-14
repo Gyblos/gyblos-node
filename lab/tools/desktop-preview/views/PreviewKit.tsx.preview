@@ -17,7 +17,7 @@ import { PAID_STATE, CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
-import { JOURNEY, JOURNEY_BALANCE_ATOMIC, JOURNEY_MODELS, JOURNEY_PAID_MODEL, JOURNEY_PRICE, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, journeyBalanceAtomic, journeyFromSearch, journeyUsdcDetail, type JourneyModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
+import { JOURNEY, JOURNEY_BALANCE, JOURNEY_BALANCE_ATOMIC, JOURNEY_RAISED_PRICE, JOURNEY_STEP, JOURNEY_TOPUP_ATOMIC, answerCostAtomic, approximateAnswers, formatApproximateAnswers, isPaid, journeyAcceptRaisedRoute, journeyBalanceAtomic, journeyBlocked, journeyChatRoute, journeyFromSearch, journeyKeepDraftRoute, journeyPickRoute, journeyQuery, journeyTopUpRoute, journeyUsdcDetail, type JourneyModel, type JourneyPaidModel, type JourneyPrice, type JourneyRoute } from '../../../../lab/tools/desktop-preview/paid-journey';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
@@ -28,6 +28,7 @@ import { Dropdown } from './Dropdown';
 import { FailedTurn } from './FailedTurn';
 import { CopyField, FormActions, FormField, FormInput, InfoTip } from './Form';
 import { ChatComposer } from './ChatComposer';
+import { ChatUserMessage } from './ChatUserMessage';
 import { MessageText } from './MessageText';
 import { ModelMark } from './ModelMark';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
@@ -923,8 +924,8 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
 function PreviewStatusBalance() {
   const held = Number(previewHeldAtomic(usePreviewChannels()));
   const stored = Math.max(0, usePreviewBalance() - held);
-  const journey = journeyFromSearch(location.search);
-  const atomic = journey ? journeyBalanceAtomic(journey) : stored;
+  const journey = journeyFromSearch(location.search, JOURNEY_MODELS);
+  const atomic = journey ? journeyBalanceAtomic(journey.balance) : stored;
   const [checking, setChecking] = useState(false);
   const refresh = () => {
     if (checking) return;
@@ -1954,21 +1955,54 @@ const JOURNEY_QUESTION = {
 const JOURNEY_ANSWER = {
   FIRST: '- Connect agents comes first.\n- Models show the price per Mtok.\n- Top up stays one dialog away.',
   SECOND: '1. Seller pricing copy\n2. Top-up receipts\n3. Balance refresh cadence',
+  THIRD: '- Paid use starts with a top-up.\n- A price rise asks once, before it is paid.\n- Closing the dialog keeps your draft.',
 } as const;
 
-export function previewJourneyPage(): boolean {
-  return journeyFromSearch(location.search) !== null;
+function journeyCatalogModel(catalogId: string): CatalogModel {
+  const model = MODELS.find((item) => item.catalogId === catalogId);
+  if (!model) throw new Error('Journey model is missing from the desktop catalog');
+  return model;
 }
-function journeyTo(query: Record<string, string>) {
-  const params = new URLSearchParams(location.search);
-  for (const [key, value] of Object.entries(query)) params.set(key, value);
-  window.location.assign(location.pathname + '?' + params.toString());
+const JOURNEY_DEEPSEEK = journeyCatalogModel(MODEL_IDS.DEEPSEEK_V4_1_FLASH);
+const JOURNEY_PAID_MODEL: JourneyPaidModel = {
+  id: 'deepseek-v4-1-flash',
+  name: JOURNEY_DEEPSEEK.name,
+  publisher: JOURNEY_DEEPSEEK.family,
+  modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  seller: 'Seller 4b91…1f32',
+  price: {
+    input: Math.round(JOURNEY_DEEPSEEK.input * PREVIEW_FUNDING.ATOMIC_PER_USDC),
+    output: Math.round(JOURNEY_DEEPSEEK.output * PREVIEW_FUNDING.ATOMIC_PER_USDC),
+  },
+  raisedPrice: JOURNEY_RAISED_PRICE,
+};
+const JOURNEY_MODELS: readonly JourneyModel[] = [
+  { id: 'llama-3-2-1b', name: 'Llama 3.2 1B', publisher: 'Meta', modelId: 'meta/llama-3.2-1b', seller: 'Community node', price: null, raisedPrice: null },
+  JOURNEY_PAID_MODEL,
+  { id: 'qwen3-coder-30b-a3b', name: 'Qwen3 Coder 30B-A3B', publisher: 'Qwen', modelId: 'qwen/qwen3-coder-30b-a3b', seller: 'Seller 7c02…9a1d', price: { input: 110_000, output: 330_000 }, raisedPrice: null },
+  { id: 'gpt-oss-120b', name: 'gpt-oss 120B', publisher: 'OpenAI', modelId: 'openai/gpt-oss-120b', seller: 'Seller e13a…44b0', price: { input: 250_000, output: 750_000 }, raisedPrice: null },
+];
+
+export function previewJourneyPage(): boolean {
+  return journeyFromSearch(location.search, JOURNEY_MODELS) !== null;
+}
+function journeyGo(route: JourneyRoute) {
+  window.location.search = journeyQuery(route).toString();
 }
 function usdRate(atomicPerMtok: number) {
   return usdPerMtok(atomicPerMtok / PREVIEW_FUNDING.ATOMIC_PER_USDC);
 }
 function priceText(price: JourneyPrice) {
   return usdRate(price.input) + ' / ' + usdRate(price.output);
+}
+function costLine(price: JourneyPrice | null, name: string) {
+  return price ? `Cost ${journeyUsdcDetail(answerCostAtomic(price))} · ${name}` : `Free · ${name}`;
+}
+function journeyTabText(route: JourneyRoute) {
+  const balance = previewUsdc(journeyBalanceAtomic(route.balance));
+  if (!isPaid(route.model)) return 'Free model · ' + balance;
+  if (route.balance === JOURNEY_BALANCE.EMPTY) return balance;
+  return 'Balance ' + balance + ' · ' + formatApproximateAnswers(approximateAnswers(journeyBalanceAtomic(route.balance), route.model.price));
 }
 async function copyJourneyAddress() {
   return (await window.desktopFunding?.copyAddress(PREVIEW_ONBOARDING.ADDRESS).catch(() => false)) === true;
@@ -1993,18 +2027,22 @@ function qrPath(seed: string) {
 }
 function PreviewQrPlaceholder({ seed }: { seed: string }) {
   return (
-    <svg className="preview-qr" viewBox="0 0 21 21" role="img" aria-label="Placeholder QR, not scannable" shapeRendering="crispEdges">
-      <path d={qrPath(seed)} fill="currentColor" />
-    </svg>
+    <figure className="preview-qr-figure">
+      <svg className="preview-qr" viewBox="0 0 21 21" role="img" aria-label="Placeholder QR, not scannable" shapeRendering="crispEdges">
+        <path d={qrPath(seed)} fill="currentColor" />
+      </svg>
+      <figcaption>Placeholder, not scannable</figcaption>
+    </figure>
   );
 }
 
-function PreviewJourneyTopUp({ balanceAtomic }: { balanceAtomic: number }) {
+function PreviewJourneyTopUp({ route }: { route: JourneyRoute }) {
   const [open, setOpen] = useState(true);
   const [amount, setAmount] = useState(String(JOURNEY_TOPUP_ATOMIC.MEDIUM));
   const network = usePreviewNetwork();
   if (!open) return null;
-  const estimate = formatApproximateAnswers(approximateAnswers(Number(amount), JOURNEY_PRICE.LISTED));
+  const model = isPaid(route.model) ? route.model : JOURNEY_PAID_MODEL;
+  const estimate = formatApproximateAnswers(approximateAnswers(Number(amount), model.price));
   return (
     <Modal
       title="Top up"
@@ -2013,7 +2051,7 @@ function PreviewJourneyTopUp({ balanceAtomic }: { balanceAtomic: number }) {
       close={() => setOpen(false)}
     >
       <Facts compact>
-        <Pair label="Balance" value={previewUsdc(balanceAtomic)} />
+        <Pair label="Balance" value={previewUsdc(journeyBalanceAtomic(route.balance))} />
       </Facts>
       <FilterChips
         label="Amount"
@@ -2022,7 +2060,7 @@ function PreviewJourneyTopUp({ balanceAtomic }: { balanceAtomic: number }) {
         options={Object.values(JOURNEY_TOPUP_ATOMIC).map((atomic) => ({ value: String(atomic), label: '+ ' + previewUsdc(atomic) }))}
       />
       <p className="preview-journey-estimate" aria-live="polite">
-        {estimate} with {JOURNEY_PAID_MODEL.name} at its listed price
+        {estimate} with {model.name} at its listed price
         <InfoTip label="estimate" tip="One typical answer uses 1,000 input and 500 output tokens." />
       </p>
       <div className="preview-journey-address">
@@ -2034,18 +2072,7 @@ function PreviewJourneyTopUp({ balanceAtomic }: { balanceAtomic: number }) {
 }
 
 function JourneyUserTurn({ text, note }: { text: string; note?: string }) {
-  return (
-    <article className="chat-user-message" aria-label="You">
-      <div className="chat-user">
-        <p>{text}</p>
-      </div>
-      {note && (
-        <footer className="chat-user-actions">
-          <span>{note}</span>
-        </footer>
-      )}
-    </article>
-  );
+  return <ChatUserMessage text={text} action={note ? <span>{note}</span> : undefined} />;
 }
 function JourneyAnswer({ text, cost, note }: { text: string; cost: string; note?: string }) {
   return (
@@ -2059,62 +2086,61 @@ function JourneyAnswer({ text, cost, note }: { text: string; cost: string; note?
   );
 }
 
-function PickerRow({ model, selected, empty }: { model: JourneyModel; selected: boolean; empty: boolean }) {
-  const paid = model.price !== null;
+function PickerRow({ route, model }: { route: JourneyRoute; model: JourneyModel }) {
+  const paid = isPaid(model);
+  const empty = route.balance === JOURNEY_BALANCE.EMPTY;
   return (
     <div className="preview-journey-row">
       <MenuItem
         role="menuitemradio"
-        checked={selected}
+        checked={model.id === route.model.id}
         disabled={paid && empty}
         label={model.name}
         detail={model.publisher + ' · ' + model.seller}
         leading={<ModelMark family={modelFamily(model.modelId)} name={model.name} />}
-        trailing={model.price ? <span className="preview-journey-price">{priceText(model.price)}</span> : <Tag tone={TONE.NEUTRAL}>Free</Tag>}
-        onClick={() => journeyTo({ journey: JOURNEY.CHAT, step: JOURNEY_STEP.ANSWER })}
+        trailing={paid ? <span className="preview-journey-price">{priceText(model.price)}</span> : <Tag tone={TONE.NEUTRAL}>Free</Tag>}
+        onClick={() => journeyGo(journeyChatRoute(route, model))}
       />
       {paid && empty && (
-        <Button className="preview-journey-topup" onClick={() => journeyTo({ screen: 'chat', journey: JOURNEY.TOPUP, balance: 'empty' })}>
+        <Button className="preview-journey-topup" onClick={() => journeyGo(journeyTopUpRoute(route, model))}>
           Top up
         </Button>
       )}
     </div>
   );
 }
-function PreviewJourneyPicker({ balanceAtomic }: { balanceAtomic: number }) {
-  const empty = balanceAtomic === 0;
-  const free = JOURNEY_MODELS.filter((model) => model.price === null);
-  const paid = JOURNEY_MODELS.filter((model) => model.price !== null);
+function PreviewJourneyPicker({ route }: { route: JourneyRoute }) {
+  const free = JOURNEY_MODELS.filter((model) => !isPaid(model));
+  const paid = JOURNEY_MODELS.filter(isPaid);
   return (
     <div className="preview-journey-picker" role="group" aria-label="Choose a model">
       <div className="preview-journey-head">
         <SearchField label="Search models" value="" onValueChange={() => undefined} compact />
         <Tag tone={TONE.NEUTRAL}>
           <Wallet size={12} aria-hidden="true" />
-          {previewUsdc(balanceAtomic)}
+          {previewUsdc(journeyBalanceAtomic(route.balance))}
         </Tag>
       </div>
       <p className="preview-journey-group">Free</p>
       {free.map((model) => (
-        <PickerRow key={model.id} model={model} selected={false} empty={empty} />
+        <PickerRow key={model.id} route={route} model={model} />
       ))}
       <p className="preview-journey-group">Paid · price in / out per Mtok</p>
       {paid.map((model) => (
-        <PickerRow key={model.id} model={model} selected={model.id === JOURNEY_PAID_MODEL.id} empty={empty} />
+        <PickerRow key={model.id} route={route} model={model} />
       ))}
     </div>
   );
 }
 
-function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; balanceAtomic: number }) {
-  const step = route.step ?? JOURNEY_STEP.ANSWER;
+function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
+  const step = route.step;
+  const paid = isPaid(route.model) ? route.model : JOURNEY_PAID_MODEL;
   const preparing = step === JOURNEY_STEP.PREPARING;
-  const raised = step === JOURNEY_STEP.RAISED;
-  const empty = step === JOURNEY_STEP.EMPTY || route.emptyBalance;
-  const cost = journeyUsdcDetail(answerCostAtomic(JOURNEY_PRICE.LISTED));
-  const spent = previewUsdc(JOURNEY_BALANCE_ATOMIC.READY - JOURNEY_BALANCE_ATOMIC.LOW);
-  const draft = raised || empty ? JOURNEY_QUESTION.THIRD : '';
-  const modelName = JOURNEY_PAID_MODEL.name;
+  const blocked = journeyBlocked(route);
+  const spending = isPaid(route.model) && route.balance === JOURNEY_BALANCE.LOW;
+  const raised = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.RAISED ? paid.raisedPrice : null;
+  const draft = blocked || step === JOURNEY_STEP.RAISED || step === JOURNEY_STEP.KEPT ? JOURNEY_QUESTION.THIRD : '';
   return (
     <div className="chat-root">
       <main className="chat-page enhanced-chat preview-journey" data-journey={route.journey} data-step={step}>
@@ -2122,17 +2148,27 @@ function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; bal
           <div className="conversation">
             <div className="chat-transcript">
               <JourneyUserTurn text={JOURNEY_QUESTION.FIRST} note={preparing ? 'Waiting for payment' : undefined} />
-              {!preparing && <JourneyAnswer text={JOURNEY_ANSWER.FIRST} cost={`Cost ${cost} · ${modelName}`} />}
-              {step === JOURNEY_STEP.BALANCE && (
+              {!preparing && <JourneyAnswer text={JOURNEY_ANSWER.FIRST} cost={costLine(route.model.price, route.model.name)} />}
+              {!preparing && spending && (
                 <>
                   <JourneyUserTurn text={JOURNEY_QUESTION.SECOND} />
-                  <JourneyAnswer text={JOURNEY_ANSWER.SECOND} cost={`Cost ${cost} · ${modelName}`} note={`Balance ${previewUsdc(balanceAtomic)}, down ${spent} in this chat`} />
+                  <JourneyAnswer
+                    text={JOURNEY_ANSWER.SECOND}
+                    cost={costLine(route.model.price, route.model.name)}
+                    note={`Balance ${previewUsdc(journeyBalanceAtomic(route.balance))}, down ${previewUsdc(JOURNEY_BALANCE_ATOMIC.READY - JOURNEY_BALANCE_ATOMIC.LOW)} in this chat`}
+                  />
                 </>
               )}
-              {empty && route.journey === JOURNEY.CHAT && (
-                <article className="chat-answer journey-failure" role="status">
+              {step === JOURNEY_STEP.SENT && (
+                <>
+                  <JourneyUserTurn text={JOURNEY_QUESTION.THIRD} />
+                  <JourneyAnswer text={JOURNEY_ANSWER.THIRD} cost={costLine(route.model.raisedPrice ?? route.model.price, route.model.name)} />
+                </>
+              )}
+              {blocked && route.journey === JOURNEY.CHAT && (
+                <article className="chat-answer preview-journey-failure" role="status">
                   <p>Your balance is empty. Your draft is kept.</p>
-                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyTo({ screen: 'chat', journey: JOURNEY.TOPUP, balance: 'empty' })}>
+                  <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyGo(journeyTopUpRoute(route, paid))}>
                     Top up
                   </Button>
                 </article>
@@ -2141,8 +2177,8 @@ function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; bal
           </div>
         </div>
         <div className="composer-wrap">
-          {route.journey === JOURNEY.PICK && <PreviewJourneyPicker balanceAtomic={balanceAtomic} />}
-          <div className="pk-composer-tab" data-warning={empty || undefined} aria-live="polite">
+          {route.journey === JOURNEY.PICK && <PreviewJourneyPicker route={route} />}
+          <div className="pk-composer-tab" data-warning={blocked || undefined} aria-live="polite">
             {preparing ? (
               <span className="pk-tab-item" aria-busy="true">
                 <PreviewInlineSpinner />
@@ -2151,7 +2187,7 @@ function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; bal
             ) : (
               <span className="pk-tab-item">
                 <Wallet size={14} aria-hidden="true" />
-                {empty ? previewUsdc(balanceAtomic) : 'Balance ' + previewUsdc(balanceAtomic) + ' · ' + formatApproximateAnswers(approximateAnswers(balanceAtomic, JOURNEY_PRICE.LISTED))}
+                {journeyTabText(route)}
               </span>
             )}
           </div>
@@ -2163,14 +2199,14 @@ function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; bal
             onSubmit={() => undefined}
           >
             <div className="composer-leading">
-              <Button className="preview-journey-model" onClick={() => journeyTo({ journey: JOURNEY.PICK })}>
-                <ModelMark family={modelFamily(JOURNEY_PAID_MODEL.modelId)} name={modelName} />
-                <span>{modelName}</span>
+              <Button className="preview-journey-model" onClick={() => journeyGo(journeyPickRoute(route))}>
+                <ModelMark family={modelFamily(route.model.modelId)} name={route.model.name} />
+                <span>{route.model.name}</span>
                 <CaretDown size={12} aria-hidden="true" />
               </Button>
             </div>
             <div className="composer-actions">
-              <IconButton label="Send message" type="submit" variant={BUTTON_VARIANT.PRIMARY} disabled={preparing || raised || empty}>
+              <IconButton label="Send message" type="submit" variant={BUTTON_VARIANT.PRIMARY} disabled={preparing || step === JOURNEY_STEP.RAISED || blocked}>
                 <ArrowUp size={14} />
               </IconButton>
             </div>
@@ -2179,14 +2215,14 @@ function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; bal
       </main>
       {raised && (
         <Modal
-          title={modelName + ' costs more'}
-          description={`The seller now charges ${priceText(JOURNEY_PRICE.RAISED)} per Mtok, up from ${priceText(JOURNEY_PRICE.LISTED)}.`}
+          title={paid.name + ' costs more'}
+          description={`The seller now charges ${priceText(raised)} per Mtok, up from ${priceText(paid.price)}.`}
           size="sm"
-          close={() => journeyTo({ journey: JOURNEY.CHAT, step: JOURNEY_STEP.ANSWER })}
+          close={() => journeyGo(journeyKeepDraftRoute(route))}
         >
           <FormActions>
-            <Button onClick={() => journeyTo({ journey: JOURNEY.PICK })}>Choose another model</Button>
-            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyTo({ journey: JOURNEY.CHAT, step: JOURNEY_STEP.ANSWER })}>
+            <Button onClick={() => journeyGo(journeyPickRoute(route))}>Choose another model</Button>
+            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => journeyGo(journeyAcceptRaisedRoute(route))}>
               Continue at new price
             </Button>
           </FormActions>
@@ -2197,13 +2233,12 @@ function PreviewJourneyPage({ route, balanceAtomic }: { route: JourneyRoute; bal
 }
 
 export function PreviewJourney() {
-  const route = journeyFromSearch(location.search);
+  const route = journeyFromSearch(location.search, JOURNEY_MODELS);
   if (!route) return null;
-  const balanceAtomic = journeyBalanceAtomic(route);
   return (
     <>
-      <PreviewJourneyPage route={route} balanceAtomic={balanceAtomic} />
-      {route.journey === JOURNEY.TOPUP && <PreviewJourneyTopUp balanceAtomic={balanceAtomic} />}
+      <PreviewJourneyPage route={route} />
+      {route.journey === JOURNEY.TOPUP && <PreviewJourneyTopUp route={route} />}
     </>
   );
 }

@@ -1,29 +1,39 @@
 import { PREVIEW_FUNDING } from './constants';
 
+export const JOURNEY_SCREEN = 'chat';
+
 export const JOURNEY = { TOPUP: 'topup', PICK: 'pick', CHAT: 'chat' } as const;
 export type Journey = (typeof JOURNEY)[keyof typeof JOURNEY];
 
 export const JOURNEY_STEP = {
   PREPARING: 'preparing',
   ANSWER: 'answer',
-  BALANCE: 'balance',
   RAISED: 'raised',
-  EMPTY: 'empty',
+  KEPT: 'kept',
+  SENT: 'sent',
 } as const;
 export type JourneyStep = (typeof JOURNEY_STEP)[keyof typeof JOURNEY_STEP];
 
+export const JOURNEY_BALANCE = {
+  READY: 'ready',
+  LOW: 'low',
+  EMPTY: 'empty',
+} as const;
+export type JourneyBalance =
+  (typeof JOURNEY_BALANCE)[keyof typeof JOURNEY_BALANCE];
+
 export type JourneyPrice = { readonly input: number; readonly output: number };
-export const JOURNEY_PRICE = {
-  LISTED: { input: 140_000, output: 280_000 },
-  RAISED: { input: 200_000, output: 400_000 },
-} as const satisfies Record<string, JourneyPrice>;
+export const JOURNEY_RAISED_PRICE: JourneyPrice = {
+  input: 200_000,
+  output: 400_000,
+};
 
 export const JOURNEY_TYPICAL_ANSWER = {
   INPUT_TOKENS: 1_000,
   OUTPUT_TOKENS: 500,
 } as const;
 export const JOURNEY_BALANCE_ATOMIC = {
-  READY: 2_000_000,
+  READY: PREVIEW_FUNDING.READY_ATOMIC,
   LOW: 1_970_000,
   EMPTY: 0,
 } as const;
@@ -37,62 +47,37 @@ const ATOMIC_PER_MTOK = 1_000_000;
 const ESTIMATE = { BASE: 10, DIGITS: 2 } as const;
 const USDC_DETAIL = { DECIMALS: 4 } as const;
 
-export type JourneyRoute = {
-  journey: Journey;
-  step: JourneyStep | null;
-  emptyBalance: boolean;
-};
-
 export type JourneyModel = {
-  id: string;
-  name: string;
-  publisher: string;
-  modelId: string;
-  price: JourneyPrice | null;
-  seller: string;
+  readonly id: string;
+  readonly name: string;
+  readonly publisher: string;
+  readonly modelId: string;
+  readonly seller: string;
+  readonly price: JourneyPrice | null;
+  readonly raisedPrice: JourneyPrice | null;
 };
-const LLAMA_FREE: JourneyModel = {
-  id: 'llama-3-2-1b',
-  name: 'Llama 3.2 1B',
-  publisher: 'Meta',
-  modelId: 'meta/llama-3.2-1b',
-  price: null,
-  seller: 'Community node',
-};
-export const JOURNEY_PAID_MODEL: JourneyModel = {
-  id: 'deepseek-v4-1-flash',
-  name: 'DeepSeek V4.1 Flash',
-  publisher: 'DeepSeek',
-  modelId: 'deepseek/deepseek-v4.1-flash',
-  price: JOURNEY_PRICE.LISTED,
-  seller: 'Seller 4b91…1f32',
-};
-export const JOURNEY_MODELS: readonly JourneyModel[] = [
-  LLAMA_FREE,
-  JOURNEY_PAID_MODEL,
-  {
-    id: 'qwen3-coder-30b-a3b',
-    name: 'Qwen3 Coder 30B-A3B',
-    publisher: 'Qwen',
-    modelId: 'qwen/qwen3-coder-30b-a3b',
-    price: { input: 110_000, output: 330_000 },
-    seller: 'Seller 7c02…9a1d',
-  },
-  {
-    id: 'gpt-oss-120b',
-    name: 'gpt-oss 120B',
-    publisher: 'OpenAI',
-    modelId: 'openai/gpt-oss-120b',
-    price: { input: 250_000, output: 750_000 },
-    seller: 'Seller e13a…44b0',
-  },
-];
+export type JourneyPaidModel = JourneyModel & { readonly price: JourneyPrice };
 
-export function journeyBalanceAtomic(route: JourneyRoute): number {
-  if (route.emptyBalance) return JOURNEY_BALANCE_ATOMIC.EMPTY;
-  return route.step === JOURNEY_STEP.BALANCE
+export type JourneyRoute = {
+  readonly journey: Journey;
+  readonly step: JourneyStep;
+  readonly balance: JourneyBalance;
+  readonly model: JourneyModel;
+};
+
+export function isPaid(model: JourneyModel): model is JourneyPaidModel {
+  return model.price !== null;
+}
+
+export function journeyBalanceAtomic(balance: JourneyBalance): number {
+  if (balance === JOURNEY_BALANCE.EMPTY) return JOURNEY_BALANCE_ATOMIC.EMPTY;
+  return balance === JOURNEY_BALANCE.LOW
     ? JOURNEY_BALANCE_ATOMIC.LOW
     : JOURNEY_BALANCE_ATOMIC.READY;
+}
+
+export function journeyBlocked(route: JourneyRoute): boolean {
+  return isPaid(route.model) && route.balance === JOURNEY_BALANCE.EMPTY;
 }
 
 export function answerCostAtomic(price: JourneyPrice): number {
@@ -132,23 +117,84 @@ function isStep(value: string): value is JourneyStep {
   return (
     value === JOURNEY_STEP.PREPARING ||
     value === JOURNEY_STEP.ANSWER ||
-    value === JOURNEY_STEP.BALANCE ||
     value === JOURNEY_STEP.RAISED ||
-    value === JOURNEY_STEP.EMPTY
+    value === JOURNEY_STEP.KEPT ||
+    value === JOURNEY_STEP.SENT
   );
 }
 
-export function journeyFromSearch(search: string): JourneyRoute | null {
+function isBalance(value: string): value is JourneyBalance {
+  return (
+    value === JOURNEY_BALANCE.READY ||
+    value === JOURNEY_BALANCE.LOW ||
+    value === JOURNEY_BALANCE.EMPTY
+  );
+}
+
+const PRICE_CHANGE_STEPS: readonly JourneyStep[] = [
+  JOURNEY_STEP.RAISED,
+  JOURNEY_STEP.KEPT,
+  JOURNEY_STEP.SENT,
+];
+
+export function journeyFromSearch(
+  search: string,
+  models: readonly JourneyModel[],
+): JourneyRoute | null {
   const query = new URLSearchParams(search);
+  const screen = query.get('screen');
+  if (screen !== null && screen !== JOURNEY_SCREEN) return null;
   const journey = query.get('journey');
   if (!isJourney(journey)) return null;
-  const emptyBalance = query.get('balance') === 'empty';
-  if (journey !== JOURNEY.CHAT) return { journey, step: null, emptyBalance };
   const step = query.get('step') ?? JOURNEY_STEP.ANSWER;
-  if (!isStep(step)) return null;
+  const balance = query.get('balance') ?? JOURNEY_BALANCE.READY;
+  if (!isStep(step) || !isBalance(balance)) return null;
+  const fallback = models.find(isPaid);
+  if (!fallback) return null;
+  const model =
+    models.find((item) => item.id === query.get('model')) ?? fallback;
+  const priceChange = PRICE_CHANGE_STEPS.includes(step);
   return {
     journey,
-    step,
-    emptyBalance: emptyBalance || step === JOURNEY_STEP.EMPTY,
+    step:
+      priceChange && model.raisedPrice === null ? JOURNEY_STEP.ANSWER : step,
+    balance,
+    model,
   };
+}
+
+export function journeyQuery(route: JourneyRoute): URLSearchParams {
+  return new URLSearchParams({
+    screen: JOURNEY_SCREEN,
+    journey: route.journey,
+    step: route.step,
+    balance: route.balance,
+    model: route.model.id,
+  });
+}
+
+export function journeyPickRoute(route: JourneyRoute): JourneyRoute {
+  return { ...route, journey: JOURNEY.PICK, step: JOURNEY_STEP.ANSWER };
+}
+
+export function journeyChatRoute(
+  route: JourneyRoute,
+  model: JourneyModel,
+): JourneyRoute {
+  return { ...route, journey: JOURNEY.CHAT, step: JOURNEY_STEP.ANSWER, model };
+}
+
+export function journeyTopUpRoute(
+  route: JourneyRoute,
+  model: JourneyPaidModel,
+): JourneyRoute {
+  return { ...route, journey: JOURNEY.TOPUP, step: JOURNEY_STEP.ANSWER, model };
+}
+
+export function journeyAcceptRaisedRoute(route: JourneyRoute): JourneyRoute {
+  return { ...route, journey: JOURNEY.CHAT, step: JOURNEY_STEP.SENT };
+}
+
+export function journeyKeepDraftRoute(route: JourneyRoute): JourneyRoute {
+  return { ...route, journey: JOURNEY.CHAT, step: JOURNEY_STEP.KEPT };
 }
