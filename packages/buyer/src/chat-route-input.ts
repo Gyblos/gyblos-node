@@ -34,7 +34,7 @@ export interface ChatSettings {
   sellerChoice?: boolean;
   parallel?: number;
   paidAuto?: true;
-  tools?: boolean; // whether this endpoint accepts tool input
+  tools?: boolean;
   // The models served by name; absent, `selection` is the one model.
   models?: readonly ModelRoute[];
   // The context every eligible seller of a route accepts, from verified catalogs; undefined if unknown.

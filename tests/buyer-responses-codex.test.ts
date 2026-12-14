@@ -1,7 +1,3 @@
-// What a real Codex CLI session needs from the Responses route: its always-offered web search left out,
-// reasoning and search records from another provider skipped, images kept as a placeholder so the session
-// goes on, one turn's calls checked together before any seller, a full context reported so Codex compacts,
-// and an endpoint without tool support refusing them plainly. Injected executors and loopback ports only.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

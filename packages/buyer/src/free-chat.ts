@@ -79,7 +79,6 @@ export function toolInput(
   messages: FreeChatInput['messages'],
   allowed: boolean,
 ): Pick<FreeChatInput, 'tools' | 'toolChoice'> {
-  // An endpoint that does not serve tools refuses them instead of dropping them silently.
   if (!allowed && (tools || hasToolTurns(messages)))
     throw invalidChat('tools', FREE_CHAT_DETAILS.unsupportedTools);
   if (!tools) {
