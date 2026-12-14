@@ -20,6 +20,13 @@ export const NETWORK_CATALOG = {
     /^[a-zA-Z0-9][a-zA-Z0-9._:-]*(?:\/[a-zA-Z0-9][a-zA-Z0-9._:-]*)*$/,
 } as const;
 
+export const CATALOG_REFRESH_DIAGNOSTICS = {
+  component: 'desktop-catalog',
+  operation: 'browse',
+  phase: 'refresh',
+  code: 'CATALOG_REFRESH_FAILED',
+} as const;
+
 export const CATALOG_DIAGNOSTICS = {
   component: 'desktop-catalog',
   operation: 'lookup',
