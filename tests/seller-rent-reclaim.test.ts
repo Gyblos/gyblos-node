@@ -86,7 +86,7 @@ void test('a sweep reclaims only this seller’s distributed channels past the o
   ]);
 });
 
-void test('each reclaim transaction holds at most sixteen channels and only reclaim instructions', async () => {
+void test('each reclaim transaction holds at most sixteen channels, one reclaim each and a compute limit sized to them', async () => {
   const feePayer = await generateKeyPairSigner();
   const rows = await Promise.all(
     Array.from({ length: 37 }, () =>
@@ -98,8 +98,10 @@ void test('each reclaim transaction holds at most sixteen channels and only recl
   const result = await sweeper.sweep();
   const sizes = double.chain.sent.map((tx) => tx.channels.length);
   assert.deepEqual(sizes, [16, 16, 5]);
-  for (const tx of double.chain.sent)
-    assert.equal(tx.instructions, tx.channels.length);
+  for (const tx of double.chain.sent) {
+    assert.equal(tx.instructions, tx.channels.length + 1);
+    assert.deepEqual(tx.computeUnits, [25_000 + 5_000 * tx.channels.length]);
+  }
   assert.equal(result.reclaimed, 37);
 });
 

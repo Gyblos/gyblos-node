@@ -12,7 +12,10 @@ import {
   type Blockhash,
   type Signature,
 } from '@solana/kit';
-import { type FacilitatorSvmSigner } from '@x402/svm';
+import {
+  COMPUTE_BUDGET_PROGRAM_ADDRESS,
+  type FacilitatorSvmSigner,
+} from '@x402/svm';
 import { UPTO_CHANNEL_ACCOUNT, UPTO_PROGRAM } from 'x402-upto-metered';
 
 import { type SellerRentRpc } from '@gyblos/payments-upto/batch-rent-reclaim';
@@ -23,7 +26,7 @@ export const { DISTRIBUTED, OPEN, SEALED, CLOSING } =
 export const RENT = 2_672_640n;
 export const FEE = 5_000n;
 export const FEE_PAYER_BALANCE = 1_000_000_000n;
-export const BLOCKHASH = '11111111111111111111111111111111' as Blockhash;
+export const BLOCKHASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG' as Blockhash;
 export const CURRENT_SLOT = 1_601n;
 
 export const addressBytes = (value: Address) =>
@@ -99,7 +102,22 @@ export function reclaimsIn(wire: string) {
     .map((instruction) =>
       String(message.staticAccounts[instruction.accountIndices![0]!]),
     );
-  return { channels, instructions: message.instructions.length };
+  const computeUnits = message.instructions
+    .filter(
+      (instruction) =>
+        message.staticAccounts[instruction.programAddressIndex] ===
+          COMPUTE_BUDGET_PROGRAM_ADDRESS && instruction.data?.[0] === 2,
+    )
+    .map((instruction) =>
+      new DataView(
+        Uint8Array.from(instruction.data!).buffer,
+      ).getUint32(1, true),
+    );
+  return {
+    channels,
+    instructions: message.instructions.length,
+    computeUnits,
+  };
 }
 
 export interface Chain {
