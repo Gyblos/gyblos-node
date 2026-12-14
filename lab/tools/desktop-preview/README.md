@@ -86,9 +86,9 @@ model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
   a "Waiting for deposit" tag. The QR is a placeholder and not scannable; the
   dialog shows no caption for it.
 - Every model name in the journey, the top-up estimate, the answer cost, the
-  price note, the picker, the detail card and the funds dialogs is printed right
-  after its lab mark. The star buttons' labels and hover tooltips still name the
-  model; the visible text does not.
+  picker, the detail card and the funds dialogs is printed right after its lab
+  mark; the lowered note names the publisher with its mark. The star buttons'
+  labels and hover tooltips still name the model; the visible text does not.
 - `?screen=chat&journey=pick` opens the model picker above the composer: free
   and paid models with price per Mtok, the balance chip and the selected model
   marked. With `balance=empty`, each paid model shows a Top up action and free

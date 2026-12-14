@@ -183,6 +183,8 @@ void test('the chat states show one visible progress or price message each', asy
 
   const lowered = await journeyHtml('?screen=chat&journey=chat&step=lowered');
   assert.match(lowered, /−20% DeepSeek price dropped/);
+  assert.match(row(lowered, DEEPSEEK.name), /0\.112/);
+  assert.doesNotMatch(journeyMain(lowered), /Input per 1M \$0\.14/);
   assert.doesNotMatch(lowered, /Continue at|Price went up/);
   assert.equal(
     lowered.split(DRAFT).length - 1,
@@ -291,6 +293,10 @@ void test('journey screens show the required copy and none of the retired paid c
     2,
     'top-up and price-change are the only dialogs',
   );
+  assert.match(
+    block,
+    /function copyJourneyAddress\(\) \{\s*return navigator\.clipboard\.writeText\(PREVIEW_ONBOARDING\.ADDRESS\)/,
+  );
 });
 
 void test('the shared model dropdown takes the balance chip and the top-up action as optional props', async () => {
@@ -333,17 +339,12 @@ function nameMarks(html: string, name: string) {
 }
 
 void test('every model name in the journey is printed right after its lab mark', async () => {
+  const deepseek = `?screen=chat&journey=chat&model=${DEEPSEEK.id}`;
   const states: [string, string][] = [
     ['?screen=chat&journey=topup', DEEPSEEK.name],
-    [
-      `?screen=chat&journey=chat&step=preparing&model=${DEEPSEEK.id}`,
-      DEEPSEEK.name,
-    ],
-    [`?screen=chat&journey=chat&step=sent&model=${DEEPSEEK.id}`, DEEPSEEK.name],
-    [
-      `?screen=chat&journey=chat&step=lowered&model=${DEEPSEEK.id}`,
-      DEEPSEEK.name,
-    ],
+    [`${deepseek}&step=preparing`, DEEPSEEK.name],
+    [`${deepseek}&step=sent`, DEEPSEEK.name],
+    [`${deepseek}&step=lowered`, DEEPSEEK.name],
     [`?screen=chat&journey=chat&model=${LLAMA.id}`, LLAMA.name],
   ];
   for (const [search, name] of states) {

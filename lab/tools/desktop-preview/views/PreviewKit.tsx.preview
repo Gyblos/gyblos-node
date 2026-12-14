@@ -1883,7 +1883,7 @@ function journeyTabText(route: JourneyRoute) {
   return 'Balance ' + balance + ' · ' + formatApproximateAnswers(approximateAnswers(journeyBalanceAtomic(route.balance), price));
 }
 async function copyJourneyAddress() {
-  return (await window.desktopFunding?.copyAddress(PREVIEW_ONBOARDING.ADDRESS).catch(() => false)) === true;
+  return navigator.clipboard.writeText(PREVIEW_ONBOARDING.ADDRESS).then(() => true, () => false);
 }
 function qrCellOn(x: number, y: number, hash: number, finders: [number, number][]) {
   const finder = finders.find(([ox, oy]) => x >= ox && x < ox + 7 && y >= oy && y < oy + 7);
@@ -2050,8 +2050,8 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
   const paid = isPaid(route.model) ? route.model : JOURNEY_PAID_MODEL;
   const leading = useRef<HTMLDivElement>(null);
   const loweredNow = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.LOWERED ? paid.loweredPrice : null;
-  const listed = JOURNEY_OPTIONS.find((option) => option.id === route.model.id);
-  const current = listed && loweredNow ? { ...listed, input: loweredNow.input / PREVIEW_FUNDING.ATOMIC_PER_USDC, output: loweredNow.output / PREVIEW_FUNDING.ATOMIC_PER_USDC } : listed;
+  const options = loweredNow ? JOURNEY_OPTIONS.map((option) => (option.id === paid.id ? { ...option, input: loweredNow.input / PREVIEW_FUNDING.ATOMIC_PER_USDC, output: loweredNow.output / PREVIEW_FUNDING.ATOMIC_PER_USDC } : option)) : JOURNEY_OPTIONS;
+  const current = options.find((option) => option.id === route.model.id);
   useEffect(() => {
     if (route.journey === JOURNEY.PICK) leading.current?.querySelector<HTMLElement>('.ui-model-trigger')?.click();
   }, [route.journey]);
@@ -2141,7 +2141,7 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
               {current && (
                 <ModelDropdown
                   model={current}
-                  models={JOURNEY_OPTIONS}
+                  models={options}
                   balanceLabel={previewUsdc(journeyBalanceAtomic(route.balance))}
                   onSelect={(id) => {
                     const model = journeyModel(id);
