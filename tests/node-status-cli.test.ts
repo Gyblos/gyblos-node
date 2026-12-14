@@ -213,11 +213,11 @@ void test('seller status shows the rent the seller node has recovered', () =>
     await installUnit(home);
     await addSellerRentRecovery(
       { GYBLOS_HOME: home.home },
-      { lamports: 5_345_280n, channels: 2 },
+      { lamports: 1_977_600n, channels: 2 },
     );
     const result = await status(home, system(home));
     assert.match(
       result.stdout,
-      /^\s+rent\s+recovered 0\.005345280 SOL from 2 channel\(s\)$/m,
+      /^\s+rent\s+recovered 0\.001977600 SOL from 2 channel\(s\)$/m,
     );
   }));
