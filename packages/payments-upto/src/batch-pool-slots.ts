@@ -85,7 +85,7 @@ export async function addRow(
   forgetLive(context.live, freed);
   context.backends.delete(freed);
 }
-export async function retireLegacy(
+async function retireLegacy(
   context: PoolContext,
   row: PoolRow,
   record: BatchRecord,

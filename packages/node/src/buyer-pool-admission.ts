@@ -21,7 +21,6 @@ import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { admitRetiredLegacy } from './buyer-pool-return';
-import type { BuyerSessionOptions } from './buyer-session';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
 import { bounded } from './operation';
 import type { BuyerSessionBackend } from './session-backend';
