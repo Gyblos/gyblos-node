@@ -68,10 +68,7 @@ void test('a lock whose owner record names a live process stays busy and is not 
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
-  assert.equal(
-    await readFile(f.paths.lockOwner, 'utf8'),
-    String(process.pid),
-  );
+  assert.equal(await readFile(f.paths.lockOwner, 'utf8'), String(process.pid));
 });
 
 void test('a fresh lock without an owner record stays busy within the grace period', async (context) => {
@@ -106,7 +103,11 @@ void test('a symlinked lock path stays busy and never removes the target owner r
   const f = await fixture(context);
   const target = join(f.root, 'elsewhere');
   const dead = String(exitedPid());
-  await leaveLock(target, join(target, DESKTOP_WALLET_LIBRARY.LOCK_OWNER), dead);
+  await leaveLock(
+    target,
+    join(target, DESKTOP_WALLET_LIBRARY.LOCK_OWNER),
+    dead,
+  );
   await symlink(target, f.paths.lock);
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,

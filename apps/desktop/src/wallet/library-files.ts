@@ -1,15 +1,16 @@
 // Serializes independent library instances and publishes only protected selection metadata.
-// Interrupted claims/locks are retained for recovery; never steals a lock or deletes custody.
+import { randomUUID } from 'node:crypto';
+import type { Stats } from 'node:fs';
 import {
   lstat,
   mkdir,
   readdir,
   readFile,
   rename,
-  rmdir,
-  unlink,
+  rm,
   writeFile,
 } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import {
   DESKTOP_WALLET_LIBRARY,
@@ -76,12 +77,24 @@ export async function publishSelection(
   await rename(paths.pending, paths.active);
   await syncWalletDirectory(paths.directory);
 }
-async function ownerPid(record: string) {
+
+type LockPaths = ReturnType<typeof desktopWalletLibraryPaths>;
+type OwnerRecord = { pid: number } | 'absent' | 'invalid';
+type Takeover = 'absent' | 'busy' | 'removed';
+
+async function ownerRecord(record: string): Promise<OwnerRecord> {
   try {
+    const metadata = await lstat(record);
+    if (
+      !metadata.isFile() ||
+      metadata.size > WALLET_LIBRARY.OWNER_RECORD_MAX_BYTES
+    )
+      return 'invalid';
+    if (metadata.size === 0) return 'absent';
     const text = await readFile(record, 'utf8');
-    return /^[1-9]\d{0,9}$/.test(text) ? Number(text) : null;
-  } catch {
-    return null;
+    return /^[1-9]\d{0,9}$/.test(text) ? { pid: Number(text) } : 'invalid';
+  } catch (error) {
+    return isMissing(error) ? 'absent' : 'invalid';
   }
 }
 function processAlive(pid: number) {
@@ -96,39 +109,107 @@ function processAlive(pid: number) {
     );
   }
 }
-async function removeStaleLock(path: string, record: string) {
+async function isStale(directory: Stats, record: string) {
+  const owner = await ownerRecord(record);
+  if (owner === 'absent')
+    return (
+      Date.now() - directory.mtimeMs >= WALLET_LIBRARY.LEGACY_LOCK_GRACE_MS
+    );
+  if (owner === 'invalid') return false;
+  return !processAlive(owner.pid);
+}
+async function takeStale(path: string, record: string): Promise<Takeover> {
+  let observed: Stats;
   try {
-    const observed = await lstat(path);
-    const pid = await ownerPid(record);
-    if (pid === null || processAlive(pid)) return false;
-    const current = await lstat(path);
-    if (
-      current.dev !== observed.dev ||
-      current.ino !== observed.ino ||
-      (await ownerPid(record)) !== pid
-    )
-      return false;
-    await unlink(record);
-    await rmdir(path);
-    return true;
-  } catch {
+    observed = await lstat(path);
+  } catch (error) {
+    if (isMissing(error)) return 'absent';
+    throw error;
+  }
+  if (!observed.isDirectory() || !(await isStale(observed, record)))
+    return 'busy';
+  return (await retire(path, observed)) ? 'removed' : 'busy';
+}
+async function retire(path: string, observed: Stats) {
+  const quarantine = `${path}.retired-${randomUUID()}`;
+  await rename(path, quarantine);
+  const moved = await lstat(quarantine);
+  if (moved.dev !== observed.dev || moved.ino !== observed.ino) {
+    await rename(quarantine, path);
     return false;
   }
+  await rm(quarantine, { recursive: true, force: true });
+  return true;
 }
-async function acquireLock(path: string, record: string, retry: boolean) {
+async function occupied(path: string) {
   try {
-    await mkdir(path, { mode: WALLET.PRIVATE_DIRECTORY });
+    await lstat(path);
+    return true;
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST'))
-      throw error;
-    if (!retry || !(await removeStaleLock(path, record)))
-      throw new WalletLibraryError(WALLET_LIBRARY_ERROR.BUSY);
-    return acquireLock(path, record, false);
+    if (isMissing(error)) return false;
+    throw error;
   }
-  await writeFile(record, String(process.pid), {
-    flag: 'wx',
-    mode: WALLET.PRIVATE_FILE,
-  });
+}
+function contested(error: unknown) {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    ['EEXIST', 'ENOTEMPTY', 'ENOTDIR'].includes(String(error.code))
+  );
+}
+async function publish(path: string) {
+  if (await occupied(path)) return false;
+  const staging = `${path}.staging-${randomUUID()}`;
+  await mkdir(staging, { mode: WALLET.PRIVATE_DIRECTORY });
+  try {
+    await writeFile(
+      join(staging, DESKTOP_WALLET_LIBRARY.LOCK_OWNER),
+      String(process.pid),
+      { flag: 'wx', mode: WALLET.PRIVATE_FILE },
+    );
+    await rename(staging, path);
+    return true;
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    if (contested(error)) return false;
+    throw error;
+  }
+}
+async function claimReclaim(paths: LockPaths) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (await publish(paths.reclaim)) return true;
+    if ((await takeStale(paths.reclaim, paths.reclaimOwner)) === 'busy')
+      return false;
+  }
+  return false;
+}
+async function releaseReclaim(paths: LockPaths) {
+  const quarantine = `${paths.reclaim}.released-${randomUUID()}`;
+  await rename(paths.reclaim, quarantine);
+  await rm(quarantine, { recursive: true, force: true });
+}
+async function reclaimStaleLock(paths: LockPaths) {
+  if (!(await claimReclaim(paths))) return false;
+  try {
+    return (await takeStale(paths.lock, paths.lockOwner)) !== 'busy';
+  } finally {
+    await releaseReclaim(paths);
+  }
+}
+async function acquireLock(paths: LockPaths) {
+  if (await publish(paths.lock)) return;
+  if (!(await reclaimStaleLock(paths)) || !(await publish(paths.lock)))
+    throw new WalletLibraryError(WALLET_LIBRARY_ERROR.BUSY);
+}
+async function releaseLock(paths: LockPaths, reserved: Stats) {
+  await checkWalletRoot(paths.lock);
+  const owner = await ownerRecord(paths.lockOwner);
+  if (
+    typeof owner === 'string' ||
+    owner.pid !== process.pid ||
+    !(await retire(paths.lock, reserved))
+  )
+    throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
 }
 export async function withLibraryLock<T>(
   root: string,
@@ -136,16 +217,11 @@ export async function withLibraryLock<T>(
 ) {
   await checkWalletRoot(root);
   const paths = desktopWalletLibraryPaths(root);
-  await acquireLock(paths.lock, paths.lockOwner, true);
+  await acquireLock(paths);
   const reserved = await lstat(paths.lock);
   try {
     return await operation();
   } finally {
-    const current = await lstat(paths.lock);
-    await checkWalletRoot(paths.lock);
-    if (current.dev !== reserved.dev || current.ino !== reserved.ino)
-      throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
-    await unlink(paths.lockOwner);
-    await rmdir(paths.lock);
+    await releaseLock(paths, reserved);
   }
 }
