@@ -520,9 +520,11 @@ it does on a free one. The shared inference package validates capabilities,
 keeps system, history and tool turns, and measures the result. Tool-call output
 is not a certifiable text prefix, so a priced request that offers callable tools
 uses whole-response execution even when its model can checkpoint text: the
-seller generates the answer, the buyer recounts the complete result, and only
-then does the buyer sign. The request uses this path even when the answer is
-text only, because its shape is unknowable before generation. Because requests
+seller generates the answer, the buyer verifies the complete result, and only
+then does the buyer sign. For a recounted offer that verification recounts the
+result; for a declared offer it validates provider-reported usage against byte
+bounds. The request uses this path even when the answer is text only, because
+its shape is unknowable before generation. Because requests
 are sequential, the seller does not start another request on that channel while
 that approval is pending. Tool choice `none`, and tool-result history without
 currently offered tools, still use block checkpoints. Long requests that offer

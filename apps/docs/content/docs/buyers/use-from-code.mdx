@@ -151,8 +151,10 @@ paid, within the request's spending limit. For these models, your app and the se
 in parts.
 
 A priced request that offers callable tools instead runs as one whole answer: the seller generates it, your buyer
-recounts the complete result, and only then signs. This also applies when the model answers with text only,
-because the answer's shape is unknowable before generation. Tool choice `none` can still use payment in parts.
+verifies the complete result, and only then signs. For a recounted model, the buyer recounts that result; for
+provider-reported usage, it checks the count against byte bounds. This also applies when the model answers with
+text only, because the answer's shape is unknowable before generation. Tool choice `none` can still use payment
+in parts.
 
 ## Use the key in your own code [#use-the-key]
 

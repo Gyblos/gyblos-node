@@ -157,9 +157,10 @@ no calzan, la solicitud falla y esa parte queda pagada, dentro del límite de ga
 modelos, tu app y el vendedor necesitan la misma versión para pagar por partes.
 
 Una solicitud de pago que ofrece herramientas ejecutables se ejecuta en cambio como una respuesta completa: el
-vendedor la genera, tu comprador recuenta el resultado completo y solo después firma. Esto también se aplica cuando
-el modelo responde solo texto, porque la forma de la respuesta no puede saberse antes de generarla. Tool choice
-`none` todavía puede usar pago por partes.
+vendedor la genera, tu comprador verifica el resultado completo y solo después firma. En un modelo cuyo uso se
+recuenta, el comprador recuenta ese resultado; cuando el uso lo informa el proveedor, comprueba el conteo contra
+límites de bytes. Esto también se aplica cuando el modelo responde solo texto, porque la forma de la respuesta no
+puede saberse antes de generarla. Tool choice `none` todavía puede usar pago por partes.
 
 ## Usa la key en tu propio código [#usar-la-key]
 

@@ -1398,13 +1398,15 @@ sent to the engine, excluding the definitions block. Recounted output includes
 canonical assistant text, tool names, arguments and template markup, excluding
 local call identifiers. A tool-only response can therefore have positive usage
 with empty text. This is the agreed public rendering, not a claim that every
-remote provider tokenizes internally in that form. A paid tool request requires
-a tokenizer able to render tool output before financial construction. Because
-that output is not a certifiable text prefix, a recounted paid request that
-offers callable tools uses complete-response execution: the buyer verifies the
-terminal before signing. Tool choice `none`, or tool-result history without
-currently offered definitions, may use block checkpoints. Declared provider
-usage is not an independent recount; byte bounds limit it.
+remote provider tokenizes internally in that form. A recounted paid request
+that offers callable tools requires a tokenizer able to render tool output
+before financial construction, and because that output is not a certifiable
+text prefix it uses complete-response execution: the buyer recounts the
+terminal before signing. A declared paid tool request uses the same
+complete-response shape; the buyer validates provider-reported usage against
+byte bounds instead of recounting it. Tool choice `none`, or
+tool-result history without currently offered definitions, may use block
+checkpoints.
 
 Telemetry is observational: failed sinks, clocks and generation callbacks do
 not change inference, caps or billing. Both peers record received, first usable
@@ -1680,10 +1682,12 @@ Already-created legacy channels stay on session-v4 until closed, including
 financial recovery against an older seller. The financial `usesBlocks()` port
 identifies an existing checkpoint journal without exposing private data. A new
 unfunded channel or an existing checkpoint channel can use v6; upgrading the
-buyer never strands an old v4 voucher by requiring a newer remote ALPN. A
-block channel uses the block ALPN for every method, so a channel opened under
-v5 can't execute, close or recover cooperatively until both peers run v6; the
-seller keeps its highest accepted voucher meanwhile. Sellers update first.
+buyer never strands an old v4 voucher by requiring a newer remote ALPN. In v6,
+checkpointed methods use the block ALPN while declared or callable-tool
+executions may use the whole-response ALPN on the same financial channel. A
+channel opened under v5 uses the block ALPN for every method and can't execute,
+close or recover cooperatively until both peers run v6; the seller keeps its
+highest accepted voucher meanwhile. Sellers update first.
 
 The default soft target is 64 newly billable output tokens. A terminal sealed
 claim may increase certified output by at most that target plus the 8-token
