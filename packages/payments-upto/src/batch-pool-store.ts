@@ -35,7 +35,6 @@ import { sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
-  legacyRetired,
   legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
@@ -192,7 +191,7 @@ async function readPoolState(
         (known.ready ||
           known.replacing !== legacy.channelId ||
           !replaceableOpening(legacy))
-      : !legacyRetired(legacy))
+      : !legacyWithdrawable(storedBatchSession(legacy)))
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (known && !legacy) return sessionFail(SESSION_CODES.UNVERIFIED);

@@ -262,12 +262,6 @@ export function batchRecordSettled(record: BatchRecord) {
     !(record.history ?? []).some((entry) => entry.retired)
   );
 }
-export function legacyRetired(record: BatchRecord) {
-  return (
-    storedBatchSession(record).archivedProof === true &&
-    batchRecordSettled(record)
-  );
-}
 export function legacyWithdrawable(stored: BatchStoredSession) {
   return (
     stored.archivedProof === true &&
