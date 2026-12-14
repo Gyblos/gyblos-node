@@ -28,7 +28,12 @@ import {
   poolLive,
   returnedRow,
 } from './batch-pool-live';
-import { addRow, readoptRow, retireLegacy, slotFor } from './batch-pool-slots';
+import {
+  addRow,
+  readoptRow,
+  slotFor,
+  withdrawLegacy,
+} from './batch-pool-slots';
 import {
   listedIn,
   openPoolStore,
@@ -203,12 +208,6 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
   return { ...rowFor(checked.sellerNodeId), stored };
 }
 
-async function withdrawLegacy(context: PoolContext, id: string) {
-  const { options, store, rowFor } = context;
-  if (!listedIn(store.read().entries, id)) return false;
-  const row = rowFor(id);
-  return retireLegacy(context, row, await poolChild(options.paths, row));
-}
 async function resolve(
   context: PoolContext,
   id: string,

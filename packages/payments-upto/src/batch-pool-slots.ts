@@ -18,7 +18,7 @@ import {
   noteLive,
   returnedRow,
 } from './batch-pool-live';
-import { poolChild, withPrior } from './batch-pool-store';
+import { listedIn, poolChild, withPrior } from './batch-pool-store';
 import type { PoolRecord, PoolRow } from './batch-pool-types';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
@@ -107,6 +107,12 @@ export async function retireLegacy(
   forgetLive(context.live, id);
   context.backends.delete(id);
   return true;
+}
+export async function withdrawLegacy(context: PoolContext, id: string) {
+  const { options, store, rowFor } = context;
+  if (!listedIn(store.read().entries, id)) return false;
+  const row = rowFor(id);
+  return retireLegacy(context, row, await poolChild(options.paths, row));
 }
 export async function readoptRow(
   context: PoolContext,
