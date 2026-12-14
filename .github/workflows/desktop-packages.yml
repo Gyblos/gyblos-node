@@ -2,11 +2,6 @@ name: Desktop packages
 
 on:
   workflow_dispatch:
-  # Only pull requests that change the packaging, since macOS and Windows runners cost more minutes.
-  pull_request:
-    paths:
-      - .github/workflows/desktop-packages.yml
-      - apps/desktop/scripts/**
   workflow_call:
     inputs:
       tag:
@@ -129,11 +124,11 @@ jobs:
     needs: [macos, linux]
     runs-on: macos-15
     timeout-minutes: 60
-    environment: ${{ github.event_name != 'pull_request' && 'desktop-signing' || '' }}
+    environment: desktop-signing
     outputs:
       signed: ${{ env.SIGNING }}
     env:
-      SIGNING: ${{ github.event_name != 'pull_request' && (secrets.MACOS_CERTIFICATE != '' || secrets.MACOS_CERTIFICATE_PASSWORD != '' || secrets.APPLE_API_KEY != '' || secrets.APPLE_API_KEY_ID != '' || secrets.APPLE_API_ISSUER_ID != '') }}
+      SIGNING: ${{ (secrets.MACOS_CERTIFICATE != '' || secrets.MACOS_CERTIFICATE_PASSWORD != '' || secrets.APPLE_API_KEY != '' || secrets.APPLE_API_KEY_ID != '' || secrets.APPLE_API_ISSUER_ID != '') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -214,11 +209,11 @@ jobs:
     needs: [macos, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: ${{ github.event_name != 'pull_request' && 'desktop-signing' || '' }}
+    environment: desktop-signing
     outputs:
       signed: ${{ env.SIGNING }}
     env:
-      SIGNING: ${{ github.event_name != 'pull_request' && (vars.WINDOWS_SIGNING_STORETYPE != '' || vars.WINDOWS_SIGNING_KEYSTORE != '' || vars.WINDOWS_SIGNING_ALIAS != '' || secrets.WINDOWS_SIGNING_STOREPASS != '' || secrets.WINDOWS_SIGNING_KEYPASS != '' || secrets.AZURE_TENANT_ID != '' || secrets.AZURE_CLIENT_ID != '' || secrets.AZURE_CLIENT_SECRET != '') }}
+      SIGNING: ${{ (vars.WINDOWS_SIGNING_STORETYPE != '' || vars.WINDOWS_SIGNING_KEYSTORE != '' || vars.WINDOWS_SIGNING_ALIAS != '' || secrets.WINDOWS_SIGNING_STOREPASS != '' || secrets.WINDOWS_SIGNING_KEYPASS != '' || secrets.AZURE_TENANT_ID != '' || secrets.AZURE_CLIENT_ID != '' || secrets.AZURE_CLIENT_SECRET != '') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

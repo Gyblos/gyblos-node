@@ -163,11 +163,16 @@ export const WALLET_SETTINGS = {
   ACTIVATE_CHANNEL: 'desktop:wallet-activate',
   CHANNEL: 'desktop:wallet-settings',
   COLLECTION_CHANNEL: 'desktop:wallet-collection',
+  CHANGED_CHANNEL: 'desktop:wallet-changed',
 } as const;
 
 export const WALLET_DIAGNOSTICS = {
   component: 'desktop-wallet',
   operation: 'create',
+} as const;
+export const WALLET_UNLOCK_DIAGNOSTICS = {
+  component: WALLET_DIAGNOSTICS.component,
+  operation: 'unlock',
 } as const;
 export const WALLET_DIAGNOSTIC_PHASES = {
   PROTECT: 'protect',
@@ -175,12 +180,14 @@ export const WALLET_DIAGNOSTIC_PHASES = {
   VERIFY: 'verify',
   CLEANUP: 'cleanup',
   LOCK: 'lock',
+  READ: 'read',
 } as const;
 export const WALLET_DIAGNOSTIC_CODES = {
   CREATE_FAILED: 'WALLET_CREATE_FAILED',
   CLEANUP_FAILED: 'WALLET_CREATE_CLEANUP_FAILED',
   LOCK_CLEANUP_FAILED: 'WALLET_LIBRARY_CLEANUP_FAILED',
   LOCK_OWNER_INVALID: 'WALLET_LIBRARY_OWNER_INVALID',
+  AUTO_UNLOCK_FAILED: 'WALLET_AUTO_UNLOCK_FAILED',
 } as const;
 export type WalletDiagnosticPhase =
   (typeof WALLET_DIAGNOSTIC_PHASES)[keyof typeof WALLET_DIAGNOSTIC_PHASES];
@@ -194,4 +201,5 @@ export const WALLET_DIAGNOSTIC_CODE_LEVELS: Record<
   [WALLET_DIAGNOSTIC_CODES.CLEANUP_FAILED]: DIAGNOSTIC_LEVELS.ERROR,
   [WALLET_DIAGNOSTIC_CODES.LOCK_CLEANUP_FAILED]: DIAGNOSTIC_LEVELS.ERROR,
   [WALLET_DIAGNOSTIC_CODES.LOCK_OWNER_INVALID]: DIAGNOSTIC_LEVELS.WARN,
+  [WALLET_DIAGNOSTIC_CODES.AUTO_UNLOCK_FAILED]: DIAGNOSTIC_LEVELS.WARN,
 };

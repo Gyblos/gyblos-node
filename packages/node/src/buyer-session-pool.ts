@@ -137,11 +137,12 @@ async function unresolved<Remote extends BatchDestination>(
       continue;
     }
     if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
-      try {
+      await state.admission.recover(async () => {
         await bounded(manager(state, entry).unresolved(), signal);
-      } catch {
-        /* Original intent remains; only financial recovery or finality can clear it. */
-      }
+        if (entry.legacy && !entry.stored?.pending)
+          await bounded(manager(state, entry).reconcile(signal), signal);
+      });
+      /* Original intent remains; only financial recovery or finality can clear it. */
       if (!(await pool.resolve(entry.terms.sellerNodeId))) pending = true;
       if (
         (await pool.list()).find(
@@ -160,7 +161,7 @@ function poolTerms<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   return state.admission.serial(async () => {
-    if (await unresolved(state)) return sessionFail(SESSION_CODES.UNVERIFIED);
+    if (await unresolved(state)) return sessionFail(state.admission.reason());
     signal.throwIfAborted();
     const pool = await catalog(state);
     const existing = await sellerRow(pool, quote.offer.nodeId, state.managers);
@@ -247,7 +248,7 @@ async function execute<Remote extends BatchDestination>(
       )
     : undefined;
   const entry = await state.admission.serial(async () => {
-    if (await unresolved(state)) return sessionFail(SESSION_CODES.UNVERIFIED);
+    if (await unresolved(state)) return sessionFail(state.admission.reason());
     signal.throwIfAborted();
     await verifyUnsentPoolQuote(
       quote,
