@@ -5,6 +5,7 @@ import {
   requiresAgentLimits,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -37,7 +38,13 @@ export function requireBlocksForLongRequest(
   live: Pick<LiveSellerOffer, 'meter'>,
   blockMode: boolean,
 ) {
-  if (!blockMode && live.meter.stablePrefix && isLongRequest(request))
+  if (
+    !blockMode &&
+    live.meter.stablePrefix &&
+    request.method === BATCH_METHODS.EXECUTE &&
+    isLongRequest(request) &&
+    !inferenceAllowsToolCalls(request.params.input)
+  )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
 }
 

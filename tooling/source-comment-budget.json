@@ -730,7 +730,7 @@
   "packages/node/src/batch-block-buyer.ts": 1,
   "packages/node/src/batch-block-ports.ts": 1,
   "packages/node/src/batch-block-seller.ts": 2,
-  "packages/node/src/batch-buyer-execution.ts": 5,
+  "packages/node/src/batch-buyer-execution.ts": 3,
   "packages/node/src/batch-buyer-opened.ts": 4,
   "packages/node/src/batch-buyer-types.ts": 8,
   "packages/node/src/batch-buyer.ts": 10,

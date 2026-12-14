@@ -20,6 +20,7 @@ import type {
   FreeExecutionBuildInput,
   FreeExecutionResult,
 } from '@gyblos/protocol/free-execution';
+import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
 import {
   parseOfferSignatureV2,
   parseOfferV2,
@@ -207,14 +208,14 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     offer: parseOfferV2(value.offer),
     signature: parseOfferSignatureV2(value.signature),
   };
-  // Blocks certify prefixes with the model's tokenizer; a declared offer has none, so it runs whole, over
-  // the whole-response protocol even on a channel that checkpoints other requests.
-  const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
-  const context = declared ? channel.wholeResponse() : channel;
+  const { input } = recountSessionInput(quote, data, channel.options.meter);
+  const whole =
+    quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED ||
+    inferenceAllowsToolCalls(input);
+  const context = whole ? channel.wholeResponse() : channel;
   const { options, terms, blockMode } = context;
   if (blockMode && typeof options.meter.stablePrefix !== 'function')
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
-  const { input } = recountSessionInput(quote, data, context.options.meter);
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
   const unsent = rejectExpiredUnsent.bind(undefined, terms.sellerNodeId);
