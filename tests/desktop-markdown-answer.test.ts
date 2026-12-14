@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { MessageText } from '@gyblos/desktop/message-text';
+
+import { renderMarkup } from './support/desktop-markup';
+
+const render = (text: string, streaming = false) =>
+  renderMarkup(MessageText({ text, streaming }));
+
+void test('model answers render headings, emphasis, lists, quotes and rules as elements', () => {
+  const html = render(
+    [
+      '# Summary',
+      '## Steps',
+      '',
+      'Use **bold**, *italic* and `code`.',
+      '',
+      '1. Open the app',
+      '   - Confirm the channel',
+      '2. Send a prompt',
+      '',
+      '- First',
+      '- Second',
+      '',
+      '> Keep the seller open.',
+      '',
+      '---',
+    ].join('\n'),
+  );
+  assert.match(html, /<h1>Summary<\/h1>/);
+  assert.match(html, /<h2>Steps<\/h2>/);
+  assert.match(html, /<strong>bold<\/strong>/);
+  assert.match(html, /<em>italic<\/em>/);
+  assert.match(html, /<code>code<\/code>/);
+  assert.match(
+    html,
+    /<ol>[\s\S]*<li>Open the app[\s\S]*<ul>[\s\S]*Confirm the channel[\s\S]*<\/ol>/,
+  );
+  assert.match(html, /<ul>[\s\S]*<li>First<\/li>/);
+  assert.match(html, /<blockquote>[\s\S]*Keep the seller open/);
+  assert.match(html, /<hr\/?>/);
+  assert.doesNotMatch(html, /\*\*|# Summary|> Keep/);
+});
+
+void test('model answer links open only web addresses and never load in the app', () => {
+  const html = render(
+    '[Docs](https://docs.gyblos.com/en) [Script](javascript:alert(1)) [Data](data:text/html,hi) [Mail](mailto:help@example.org)',
+  );
+  assert.match(html, /<a href="https:\/\/docs\.gyblos\.com\/en">Docs<\/a>/);
+  assert.doesNotMatch(html, /javascript:|data:|mailto:|target=/);
+  assert.match(html, />Script</);
+  assert.match(html, />Mail</);
+});
+
+void test('raw HTML, scripts and remote images in a model answer never become markup', () => {
+  const html = render(
+    [
+      '<script>alert(1)</script>',
+      '',
+      'Safe <img src="https://evil.example/p.png" onerror="alert(1)"> text',
+      '',
+      '<div onclick="alert(1)">block</div>',
+      '',
+      '![pixel](https://evil.example/pixel.png)',
+    ].join('\n'),
+  );
+  assert.doesNotMatch(
+    html,
+    /<script|<img|<div(?! class="reply-text")|onerror|onclick|evil\.example|alert\(/,
+  );
+  assert.match(html, /Safe/);
+  assert.match(html, /pixel/);
+});
+
+void test('GFM tables and task lists render through the shared table and check marks', () => {
+  const html = render(
+    [
+      '| Model | Price | Free |',
+      '| --- | --- | --- |',
+      '| qwen3-0.6b | 0 USDC | yes |',
+      '',
+      '- [x] Backup the recovery file',
+      '- [ ] Add funds',
+    ].join('\n'),
+  );
+  assert.match(html, /<table/);
+  assert.match(html, /<caption[^>]*>Answer table<\/caption>/);
+  assert.match(html, /<th[^>]*>Price<\/th>/);
+  assert.match(html, /Price<\/span>0 USDC<\/td>/);
+  assert.match(html, /Done: [\s\S]*Backup the recovery file/);
+  assert.match(html, /To do: [\s\S]*Add funds/);
+  assert.doesNotMatch(html, /<input/);
+});
+
+void test('fenced code renders through the shared code block with its language label', () => {
+  const html = render(
+    '```python\ndef read_file(path: str) -> str:\n    return path\n```\n\n```bash\nnpm test\n```',
+  );
+  assert.match(html, /<figure class="pk-code">/);
+  assert.match(html, /<span class="pk-code-language">Python<\/span>/);
+  assert.match(html, /data-token="keyword">def</);
+  assert.match(html, /<span class="pk-code-language">SHELL<\/span>/);
+  assert.doesNotMatch(html, /```/);
+  assert.equal(html.match(/class="pk-code-line"/g)?.length, 3);
+});
+
+void test('a streaming answer keeps unfinished fences, tables and markers from flashing raw text', () => {
+  const fence = render('Run:\n\n```python\ndef read_file(path', true);
+  assert.match(fence, /<span class="pk-code-language">Python<\/span>/);
+  assert.doesNotMatch(fence, /```/);
+
+  const header = render('Models:\n\n| Model | Price | Free |', true);
+  assert.match(header, /Models:/);
+  assert.doesNotMatch(header, /\||<table/);
+
+  const delimiter = render('| Model | Price |\n|---', true);
+  assert.doesNotMatch(delimiter, /\||<table/);
+
+  const table = render(
+    '| Model | Price | Free |\n| --- | --- | --- |\n| Inkling | 0.02 USDC | n',
+    true,
+  );
+  assert.match(table, /<table/);
+  assert.match(table, /0\.02 USDC/);
+  assert.doesNotMatch(table, /\| Inkling/);
+
+  const bold = render('Use **bol', true);
+  assert.match(bold, /Use/);
+  assert.doesNotMatch(bold, /\*\*/);
+
+  const code = render('Use `npm i', true);
+  assert.match(code, /Use/);
+  assert.doesNotMatch(code, /`/);
+});

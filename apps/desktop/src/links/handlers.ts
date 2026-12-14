@@ -19,6 +19,17 @@ export function bugReportUrl(version: string) {
   });
   return LINK_URLS.BUG_REPORT + '?' + query.toString();
 }
+function webAddress(value: unknown) {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:'
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
 function explorerUrl(path: string, network: SolanaNetwork | null) {
   const url = LINK_URLS.EXPLORER + path;
   if (!network) return url;
@@ -39,6 +50,7 @@ export function desktopLinkUrl(
     return typeof value === 'string' && ADDRESS.test(value)
       ? explorerUrl(LINK_URLS.ADDRESSES_PATH + value, network)
       : null;
+  if (kind === DESKTOP_LINK.EXTERNAL) return webAddress(value);
   if (value !== undefined) return null;
   if (kind === DESKTOP_LINK.CLOSE_DOCS) return LINK_URLS.CLOSE_DOCS;
   if (kind === DESKTOP_LINK.CHANNELS_DOCS) return LINK_URLS.CHANNELS_DOCS;

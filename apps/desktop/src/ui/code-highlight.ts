@@ -3,6 +3,7 @@ export const CODE_LANGUAGE = {
   JSON: 'json',
   TOML: 'toml',
   TS: 'ts',
+  PYTHON: 'python',
   TEXT: 'text',
 } as const;
 export type CodeLanguage = (typeof CODE_LANGUAGE)[keyof typeof CODE_LANGUAGE];
@@ -25,8 +26,19 @@ export type CodeToken = {
 type Rule = [RegExp, CodeToken['kind']];
 
 const STRING = String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'`;
+const PYTHON_STRING = String.raw`"""[\s\S]*?"""|'''[\s\S]*?'''|${STRING}`;
 const RULES: Record<CodeLanguage, Rule[]> = {
   text: [],
+  python: [
+    [/#[^\n]*/y, CODE_TOKEN.COMMENT],
+    [new RegExp(PYTHON_STRING, 'y'), CODE_TOKEN.STRING],
+    [
+      /\b(?:def|class|return|import|from|as|with|if|elif|else|for|while|in|not|and|or|is|lambda|try|except|finally|raise|pass|yield|async|await)\b/y,
+      CODE_TOKEN.KEYWORD,
+    ],
+    [/\b(?:True|False|None)\b/y, CODE_TOKEN.LITERAL],
+    [/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/y, CODE_TOKEN.NUMBER],
+  ],
   shell: [
     [/#[^\n]*/y, CODE_TOKEN.COMMENT],
     [new RegExp(STRING, 'y'), CODE_TOKEN.STRING],
@@ -95,6 +107,7 @@ export function highlightCode(code: string, language: CodeLanguage) {
 
 export function codeLanguageLabel(language: CodeLanguage) {
   if (language === CODE_LANGUAGE.TS) return 'TypeScript';
+  if (language === CODE_LANGUAGE.PYTHON) return 'Python';
   if (language === CODE_LANGUAGE.TEXT) return 'Text';
   return language.toUpperCase();
 }
@@ -112,11 +125,17 @@ const FENCE_LANGUAGE: Record<string, CodeLanguage> = {
   typescript: CODE_LANGUAGE.TS,
   js: CODE_LANGUAGE.TS,
   javascript: CODE_LANGUAGE.TS,
+  python: CODE_LANGUAGE.PYTHON,
+  py: CODE_LANGUAGE.PYTHON,
 };
 
-export function fenceLanguage(fence: string): CodeLanguage {
-  const name = /^```\s*([\w-]*)/.exec(fence)?.[1]?.toLowerCase() ?? '';
-  return Object.prototype.hasOwnProperty.call(FENCE_LANGUAGE, name)
-    ? (FENCE_LANGUAGE[name] ?? CODE_LANGUAGE.TEXT)
+export function codeLanguageFromName(name: string): CodeLanguage {
+  const key = name.toLowerCase();
+  return Object.prototype.hasOwnProperty.call(FENCE_LANGUAGE, key)
+    ? (FENCE_LANGUAGE[key] ?? CODE_LANGUAGE.TEXT)
     : CODE_LANGUAGE.TEXT;
+}
+
+export function fenceLanguage(fence: string): CodeLanguage {
+  return codeLanguageFromName(/^```\s*([\w-]*)/.exec(fence)?.[1] ?? '');
 }

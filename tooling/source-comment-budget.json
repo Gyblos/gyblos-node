@@ -72,7 +72,7 @@
   "apps/desktop/src/ui/Dropdown.tsx": 2,
   "apps/desktop/src/ui/Form.tsx": 1,
   "apps/desktop/src/ui/Management.tsx": 1,
-  "apps/desktop/src/ui/MessageText.tsx": 2,
+  "apps/desktop/src/ui/MessageText.tsx": 0,
   "apps/desktop/src/ui/Modal.tsx": 1,
   "apps/desktop/src/ui/ModelDropdown.tsx": 1,
   "apps/desktop/src/ui/Models.tsx": 1,
