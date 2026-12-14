@@ -139,6 +139,8 @@ async function unresolved<Remote extends BatchDestination>(
     if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
       try {
         await bounded(manager(state, entry).unresolved(), signal);
+        if (entry.legacy && !entry.stored?.pending)
+          await bounded(manager(state, entry).reconcile(signal), signal);
       } catch {
         /* Original intent remains; only financial recovery or finality can clear it. */
       }

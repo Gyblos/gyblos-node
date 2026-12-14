@@ -27,6 +27,7 @@ export interface BatchStoredSession {
   terms: PaymentSessionTerms;
   snapshot: SessionSnapshot;
   archivedProof?: true;
+  settled?: true;
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
@@ -177,6 +178,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       openingPending: true as const,
     }),
     ...(archivedProof ? { archivedProof: true as const } : {}),
+    ...(record.state === SESSION_STATES.CLOSED &&
+      record.settlement !== null && { settled: true as const }),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
