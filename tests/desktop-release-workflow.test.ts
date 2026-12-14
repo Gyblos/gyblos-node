@@ -28,7 +28,7 @@ const DESKTOP_SIGNING_SECRETS = [
   'AZURE_CLIENT_SECRET',
 ];
 
-void test('the desktop app is packaged after the release exists and signs only outside pull requests', () => {
+void test('the desktop app is packaged after the release exists and signs only when a release runs it', () => {
   const workflow = read(WORKFLOW);
   assert.match(
     workflow,
@@ -37,6 +37,8 @@ void test('the desktop app is packaged after the release exists and signs only o
     ),
   );
   const desktop = read('.github/workflows/desktop-packages.yml');
+  assert.match(desktop, /\non:\n {2}workflow_dispatch:\n/);
+  assert.doesNotMatch(desktop, /\n {2}pull_request:/);
   assert.match(
     desktop,
     /publish:\n(?: {4}.*\n)*? {4}needs: \[linux, smoke-macos, smoke-windows\]\n/,
@@ -71,10 +73,7 @@ void test('the desktop app is packaged after the release exists and signs only o
   );
   assert.deepEqual(
     [...desktop.matchAll(/^ {4}environment: (.+)$/gm)].map((match) => match[1]),
-    [
-      "${{ github.event_name != 'pull_request' && 'desktop-signing' || '' }}",
-      "${{ github.event_name != 'pull_request' && 'desktop-signing' || '' }}",
-    ],
+    ['desktop-signing', 'desktop-signing'],
   );
   assert.doesNotMatch(desktop, /id-token/);
   assert.ok(
@@ -86,11 +85,7 @@ void test('the desktop app is packaged after the release exists and signs only o
     (match) => match[1],
   );
   assert.deepEqual(
-    gates
-      .slice(0, 2)
-      .map((gate) =>
-        gate?.startsWith("${{ github.event_name != 'pull_request' && "),
-      ),
+    gates.slice(0, 2).map((gate) => gate?.startsWith('${{ (')),
     [true, true],
   );
   assert.deepEqual(gates.slice(2), [
@@ -108,7 +103,7 @@ void test('the desktop app is packaged after the release exists and signs only o
   for (const line of desktop.split('\n').filter((text) => SECRET.test(text)))
     assert.match(
       line,
-      /^ {6}SIGNING: \$\{\{ github\.event_name != 'pull_request' && \((secrets|vars)\.|^ {10}[A-Z_]+: \$\{\{ secrets\.[A-Z_]+ \}\}$/,
+      /^ {6}SIGNING: \$\{\{ \((secrets|vars)\.|^ {10}[A-Z_]+: \$\{\{ secrets\.[A-Z_]+ \}\}$/,
     );
 });
 
@@ -305,10 +300,7 @@ void test('any part of a platform signing setup turns signing on, so a partial o
     ...desktop.matchAll(/^ {6}SIGNING: (.+)$/gm),
   ].map((match) => match[1]);
   const anyOf = (gate: string) =>
-    /^\$\{\{ github\.event_name != 'pull_request' && \((.+)\) \}\}$/
-      .exec(gate)?.[1]
-      ?.split(' || ')
-      .sort();
+    /^\$\{\{ \((.+)\) \}\}$/.exec(gate)?.[1]?.split(' || ').sort();
   const set = (names: string[]) => names.map((name) => `${name} != ''`).sort();
   assert.deepEqual(
     anyOf(mac),

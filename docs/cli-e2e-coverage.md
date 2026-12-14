@@ -311,11 +311,14 @@ cases when the native transport is unavailable. The migration cases also need
   only `apps/docs` the job runs `pnpm cli-e2e:check` by itself. The `check` job
   requires `static`. Which branches require `check` is set by the branch
   rulesets.
-- The two Linux `lab` shards run `tests/lab/**/*.test.ts`. For a docs-site-only
-  pull request into `develop`, they run just `tests/lab/cli-e2e-*.test.ts`. Both
-  shards install the pinned single-slot buyer and set `CLI_E2E_LEGACY_ROOT`.
-  [The shard runner](../tooling/ci-shards-cli.ts) prints counts for each CLI E2E
-  file and fails if Node reports a skipped or TODO case in one of them.
+- The three Linux `lab` shards run `tests/lab/**/*.test.ts`. For a
+  docs-site-only pull request into `develop` and for a push to `develop`, they
+  run just `tests/lab/cli-e2e-*.test.ts`. A shard checks out and installs the
+  pinned single-slot buyer only when its own selection includes a
+  `tests/lab/cli-e2e-*.test.ts` case, and every shard sets
+  `CLI_E2E_LEGACY_ROOT`. [The shard runner](../tooling/ci-shards-cli.ts) prints
+  counts for each CLI E2E file and fails if Node reports a skipped or TODO case
+  in one of them.
 
 ## Limits
 

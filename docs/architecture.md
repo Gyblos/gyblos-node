@@ -188,15 +188,28 @@ structured report; `pnpm tooling:test` tests the checker and the lint rules.
 `pnpm reachability` reports the opposite direction: every module under `apps/`
 and `packages/` that no product entrypoint reaches. Entrypoints are the seller
 daemon and `gyblos` CLI, the buyer and desktop executables, the Workers, the
-Next application directories, framework `*.config.ts` files, and the app script
-directories plus any local script under `apps/` that a root or `apps/*`
-`package.json` command names; a declared entrypoint that does not exist fails
-the report (exit 1) instead of silently orphaning its imports. Each unreachable
-module is listed with its byte size, the non-product roots that do reach it
-(`tests`, `lab`, `tooling`) or `no root` when nothing imports it, and the number
-of test files that reach it. It is a report, not a gate: whenever the analysis
-completes its findings never change the exit status, and it is not part of
-`pnpm check`.
+Next application directories, the Next `middleware.ts` and `next.config.ts`
+convention files of every app whose manifest depends on `next`, framework
+`*.config.ts` files, and the app script directories plus any local script under
+`apps/` that a root or `apps/*` `package.json` command names; a declared
+entrypoint that does not exist fails the report (exit 1) instead of silently
+orphaning its imports. Each unreachable module is listed with its byte size, the
+non-product roots that do reach it (`tests`, `lab`, `tooling`) or `no root` when
+nothing imports it, and the number of test files that reach it. The report
+itself never changes the exit status.
+
+`pnpm reachability:check` (`--gate`) is the same analysis as a gate, and
+`pnpm lint` runs it. It fails on every module under `apps/` or `packages/` that
+no product entrypoint reaches, whether or not tests, lab or tooling import it,
+and on every exemption that no longer covers an unreachable module. An
+unreachable module that cannot be deleted yet goes in `REACHABILITY_EXEMPTIONS`
+in
+[tooling/boundaries/reachability-exemptions.ts](../tooling/boundaries/reachability-exemptions.ts)
+with the module path, a one-line reason and the date the exemption was added; an
+entry with no reason or no `YYYY-MM-DD` date fails the gate, and so does a stale
+entry. A module nobody references is deleted with its tests, exports,
+documentation and workspace entries in the same change; the gate is where the
+backlog becomes visible, not where it is parked.
 
 ### Where `@gyblos/*` comes from
 

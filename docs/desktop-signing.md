@@ -3,8 +3,9 @@
 The desktop release packages are signed so that macOS and Windows show Gyblos as
 a known publisher instead of an unidentified developer.
 `.github/workflows/desktop-packages.yml` signs them when the secrets and
-variables below exist; pull requests and forks always build unsigned. This page
-is the maintainer setup. A Spanish copy is in
+variables below exist; the workflow runs on a manual dispatch and on releases,
+so a pull request or a fork cannot build or sign here. This page is the
+maintainer setup. A Spanish copy is in
 [desktop-signing.es.md](desktop-signing.es.md); keep both in step.
 
 Everything here is a one-time setup by an account owner. Do not paste a
@@ -15,11 +16,11 @@ secret of the `desktop-signing` environment.
 
 Every secret and variable on this page goes in a GitHub environment, never in
 repository secrets: anyone who can push a branch could read repository secrets
-from a workflow they edit. Only the signing jobs name the environment, and only
-outside pull requests. A release reaches the desktop workflow through
-`release-seller-image.yml`, which passes each secret by name; GitHub gives a
-reusable workflow an empty value for any environment secret its caller does not
-pass, so a new signing secret goes in both workflows.
+from a workflow they edit. Only the signing jobs name the environment. A release
+reaches the desktop workflow through `release-seller-image.yml`, which passes
+each secret by name; GitHub gives a reusable workflow an empty value for any
+environment secret its caller does not pass, so a new signing secret goes in
+both workflows.
 
 1. Open **Settings > Environments** and create `desktop-signing` (a release run
    may already have created it, empty).
@@ -180,8 +181,9 @@ and no certificate type skips it.
    the `desktop-signing` deployment once both packaging jobs finish. The macOS
    and Windows signing jobs wait for it together, so one approval normally
    covers both; approve again if one is still waiting. A manual run signs, so it
-   uses a notarization and a few signatures. Pull request runs never sign. Each
-   release also waits for that approval before signing the desktop app.
+   uses a notarization and a few signatures. A pull request cannot trigger this
+   workflow, so it never signs. Each release also waits for that approval before
+   signing the desktop app.
 2. Download the artifacts. On a Mac, unzip and run
    `spctl --assess --type execute -vv Gyblos.app`: it should print
    `source=Notarized Developer ID`, and so should
