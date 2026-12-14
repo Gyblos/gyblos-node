@@ -9,9 +9,11 @@ import {
   declaredEntrypoints,
   gateViolations,
   missingEntrypoints,
+  parseManifest,
   REACHABILITY_ROOTS,
   rootOf,
   unreachableModules,
+  type ManifestFields,
   type ManifestScripts,
 } from './boundaries/reachability';
 
@@ -29,30 +31,9 @@ function byteSize(source: string): number {
   return statSync(resolve(ROOT, source)).size;
 }
 
-interface Manifest {
-  readonly scripts: Record<string, string>;
-  readonly dependencies: readonly string[];
-}
-
-function manifest(path: string): Manifest {
-  const value: unknown = JSON.parse(readFileSync(resolve(ROOT, path), 'utf8'));
-  if (typeof value !== 'object' || value === null)
-    throw new Error(`Invalid manifest: ${path}`);
-  const scripts = (value as { scripts?: unknown }).scripts;
-  if (scripts === undefined) return { scripts: {}, dependencies: [] };
-  if (typeof scripts !== 'object' || scripts === null)
-    throw new Error(`Invalid manifest scripts: ${path}`);
-  const result: Record<string, string> = {};
-  for (const [name, command] of Object.entries(scripts)) {
-    if (typeof command !== 'string')
-      throw new Error(`Invalid manifest script: ${path}`);
-    result[name] = command;
-  }
-  const dependencies = (value as { dependencies?: unknown }).dependencies;
-  if (dependencies === undefined) return { scripts: result, dependencies: [] };
-  if (typeof dependencies !== 'object' || dependencies === null)
-    throw new Error(`Invalid manifest dependencies: ${path}`);
-  return { scripts: result, dependencies: Object.keys(dependencies) };
+function manifest(path: string): ManifestFields {
+  const source = readFileSync(resolve(ROOT, path), 'utf8');
+  return parseManifest(path, JSON.parse(source));
 }
 
 function entrypointManifests(): ManifestScripts[] {

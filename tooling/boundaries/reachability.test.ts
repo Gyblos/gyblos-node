@@ -10,6 +10,7 @@ import {
   isProductSource,
   missingEntrypoints,
   nextConventionEntrypoints,
+  parseManifest,
   rootOf,
   scriptEntrypoints,
   unreachableModules,
@@ -263,6 +264,37 @@ void test('asserting sources name the tests that reach a module', () => {
     [],
   );
 });
+void test('a manifest without scripts still reports its dependencies', () => {
+  assert.deepEqual(
+    parseManifest('apps/node/package.json', {
+      name: 'node',
+      dependencies: { next: '16.5.1', '@gyblos/node': 'workspace:*' },
+    }),
+    { scripts: {}, dependencies: ['next', '@gyblos/node'] },
+  );
+  assert.deepEqual(
+    parseManifest('package.json', {
+      scripts: { gyblos: 'node --import tsx apps/node/src/bin.ts' },
+    }),
+    {
+      scripts: { gyblos: 'node --import tsx apps/node/src/bin.ts' },
+      dependencies: [],
+    },
+  );
+  assert.throws(
+    () => parseManifest('apps/x/package.json', { dependencies: 'next' }),
+    /Invalid manifest dependencies: apps\/x\/package.json/,
+  );
+  assert.throws(
+    () => parseManifest('apps/x/package.json', { scripts: { build: 1 } }),
+    /Invalid manifest script: apps\/x\/package.json/,
+  );
+  assert.throws(
+    () => parseManifest('apps/x/package.json', null),
+    /Invalid manifest: apps\/x\/package.json/,
+  );
+});
+
 void test('the gate reports every module no product entrypoint reaches', () => {
   assert.deepEqual(
     gateViolations(

@@ -223,7 +223,8 @@ export const REACHABILITY_EXEMPTIONS: readonly ReachabilityExemption[] = [
   },
   {
     source: 'apps/desktop/src/wallet/index.ts',
-    reason: 'test and tooling barrel over live wallet modules',
+    reason:
+      'barrel only tests and tooling import; removal re-points 37 imports',
     date: '2026-12-14',
   },
   {
@@ -263,7 +264,7 @@ export const REACHABILITY_EXEMPTIONS: readonly ReachabilityExemption[] = [
   },
   {
     source: 'packages/telemetry-console/src/index.ts',
-    reason: 'optional sink with no product consumer, removal undecided',
+    reason: 'optional sink with no consumer; waits on the telemetry decision',
     date: '2026-12-14',
   },
   {
@@ -364,6 +365,35 @@ export interface ManifestScripts {
   base: string;
   scripts: Readonly<Record<string, string>>;
   dependencies: readonly string[];
+}
+
+export type ManifestFields = Omit<ManifestScripts, 'base'>;
+
+export function parseManifest(path: string, value: unknown): ManifestFields {
+  if (typeof value !== 'object' || value === null)
+    throw new Error(`Invalid manifest: ${path}`);
+  const dependencies = (value as { dependencies?: unknown }).dependencies;
+  if (
+    dependencies !== undefined &&
+    (typeof dependencies !== 'object' || dependencies === null)
+  )
+    throw new Error(`Invalid manifest dependencies: ${path}`);
+  const scripts = (value as { scripts?: unknown }).scripts;
+  if (
+    scripts !== undefined &&
+    (typeof scripts !== 'object' || scripts === null)
+  )
+    throw new Error(`Invalid manifest scripts: ${path}`);
+  const entries: Record<string, string> = {};
+  for (const [name, command] of Object.entries(scripts ?? {})) {
+    if (typeof command !== 'string')
+      throw new Error(`Invalid manifest script: ${path}`);
+    entries[name] = command;
+  }
+  return {
+    scripts: entries,
+    dependencies: dependencies === undefined ? [] : Object.keys(dependencies),
+  };
 }
 
 export function declaredEntrypoints(
