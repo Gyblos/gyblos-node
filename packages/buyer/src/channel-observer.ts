@@ -4,8 +4,10 @@ import { bounded } from '@gyblos/node/operation';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
+  poolFundingPending,
   proveUnsentBatchOpening,
   type BatchPoolEntry,
+  type UnsentOpeningFlights,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { PROTOCOL_ERROR_CODES } from '@gyblos/protocol/constants';
@@ -28,7 +30,7 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 
-export interface OpeningProbeSelection {
+interface OpeningProbeSelection {
   activeRequest?: (id: string, seller: string) => boolean;
   retiredSellerIds?: ReadonlySet<string>;
 }
@@ -52,19 +54,29 @@ export function releaseOpeningVia(holder: {
     (await holder.releaseOpening?.(sellerNodeId, channelId)) === true;
 }
 
+export function unsentOpeningFlights(holder: {
+  unsentOpenings?: UnsentOpeningFlights;
+}): UnsentOpeningFlights {
+  holder.unsentOpenings ??= new Map();
+  return holder.unsentOpenings;
+}
+
 function openingProbeable(
   row: BatchPoolEntry,
   selection: OpeningProbeSelection,
+  retired?: () => ReadonlySet<string>,
 ): boolean {
   const seller = row.terms.sellerNodeId;
   return (
     row.stored !== undefined &&
+    poolFundingPending(row) &&
     (row.stored.openingPending === true || row.stored.notCreated === true) &&
     !(
       row.requestId !== null &&
       selection.activeRequest?.(row.requestId, seller) === true
     ) &&
     !selection.retiredSellerIds?.has(seller) &&
+    !retired?.().has(seller) &&
     row.stored.retiredSellerNodeIds?.includes(seller) !== true
   );
 }
@@ -74,6 +86,8 @@ export function reconcileOpeningAt(options: {
   release: ReleaseOpening;
   diagnostics?: DiagnosticSink;
   rpc?: Parameters<typeof proveUnsentBatchOpening>[0]['rpc'];
+  flights: UnsentOpeningFlights;
+  retired?: () => ReadonlySet<string>;
 }): ReconcileOpening {
   const { component, operation, phases } = BUYER_OPENING_RECONCILE_DIAGNOSTICS;
   const operationDiagnostics = createDiagnostics({
@@ -99,6 +113,7 @@ export function reconcileOpeningAt(options: {
         now: Date.now,
         rpcUrl: options.rpcUrl,
         rpc: options.rpc,
+        flights: options.flights,
       },
       signal,
     );
@@ -138,7 +153,7 @@ export function reconcileOpeningAt(options: {
   return async (pool, entries, selection, signal) => {
     let released = false;
     for (const row of entries)
-      if (openingProbeable(row, selection))
+      if (openingProbeable(row, selection, options.retired))
         released =
           (await bounded(reconcileDiagnosed(pool, row, signal), signal).catch(
             () => false,

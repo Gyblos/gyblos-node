@@ -34,7 +34,10 @@ import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 import { verifyPaymentNetwork } from './seller-network';
 
-const proving = new Map<string, Promise<string | undefined>>();
+export type UnsentOpeningFlights = Map<
+  string,
+  { proof: Promise<string | undefined>; owner: AbortSignal }
+>;
 export function proveUnsentBatchOpening(
   options: {
     pool: BatchPoolPaths;
@@ -42,20 +45,25 @@ export function proveUnsentBatchOpening(
     now: () => number;
     rpcUrl: string;
     rpc?: ReturnType<typeof createSolanaRpc>;
+    flights: UnsentOpeningFlights;
   },
   signal: AbortSignal,
 ): Promise<string | undefined> {
-  const { pool, row } = options;
+  const { pool, row, flights } = options;
   const paths = row.legacy
     ? pool.legacy
     : batchPoolChannelPaths(pool, row.terms.sellerNodeId);
-  const running = proving.get(paths.state);
-  if (running) return running;
-  const pending = proveAt(options, paths, signal).finally(() =>
-    proving.delete(paths.state),
+  const running = flights.get(paths.state);
+  if (running)
+    return running.proof.catch((error: unknown) => {
+      if (!running.owner.aborted || signal.aborted) throw error;
+      return proveUnsentBatchOpening(options, signal);
+    });
+  const proof = proveAt(options, paths, signal).finally(() =>
+    flights.delete(paths.state),
   );
-  proving.set(paths.state, pending);
-  return pending;
+  flights.set(paths.state, { proof, owner: signal });
+  return proof;
 }
 
 async function proveAt(

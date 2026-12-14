@@ -23,7 +23,10 @@ export {
   type BatchSellerRegistryEntry,
 } from './batch-seller-registry';
 export { renewBatchSession } from './batch-session-renewal';
-export { proveUnsentBatchOpening } from './batch-opening-absence';
+export {
+  proveUnsentBatchOpening,
+  type UnsentOpeningFlights,
+} from './batch-opening-absence';
 export {
   recoverBatchBuyer,
   type BatchRecoveryOptions,

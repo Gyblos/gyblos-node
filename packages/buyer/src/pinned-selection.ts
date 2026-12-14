@@ -7,6 +7,7 @@ import {
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
+import type { UnsentOpeningFlights } from '@gyblos/payments-upto/batch-session';
 import type { PaidChannelEligibility } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -16,6 +17,7 @@ import { paidChannelEligibility } from './channel-eligibility';
 import {
   reconcileOpeningAt,
   releaseOpeningVia,
+  unsentOpeningFlights,
   type ReleaseOpening,
 } from './channel-observer';
 import { BUYER_SELECTION_CODES } from './constants';
@@ -33,6 +35,7 @@ interface PinnedContext {
 
 interface PinnedState extends retiring.RetirementState {
   releaseOpening?: ReleaseOpening;
+  unsentOpenings?: UnsentOpeningFlights;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
 export type PinnedConfirmation = (
@@ -52,6 +55,8 @@ function sellerReader(
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
     release: releaseOpeningVia(state),
+    flights: unsentOpeningFlights(state),
+    retired: () => retiring.retiredSellers(state),
   });
   return (
     buyer: string,

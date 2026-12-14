@@ -20,6 +20,7 @@ import {
 import {
   batchSessionTerminal,
   inspectBatchPool,
+  type UnsentOpeningFlights,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
@@ -41,6 +42,7 @@ import {
 import {
   reconcileOpeningAt,
   releaseOpeningVia,
+  unsentOpeningFlights,
   type ReleaseOpening,
 } from './channel-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
@@ -81,6 +83,7 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
 export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
   releaseOpening?: ReleaseOpening;
+  unsentOpenings?: UnsentOpeningFlights;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
@@ -195,6 +198,8 @@ function pickerChannel(
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
     release: releaseOpeningVia(state),
+    flights: unsentOpeningFlights(state),
+    retired: () => retiring.retiredSellers(state),
   });
   return (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
@@ -240,6 +245,8 @@ function checkSelectedChannel(
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
     release: releaseOpeningVia(state),
+    flights: unsentOpeningFlights(state),
+    retired: () => retiring.retiredSellers(state),
   });
   return async (
     quote: SignedOfferV2,
