@@ -20,7 +20,7 @@ export function bugReportUrl(version: string) {
   return LINK_URLS.BUG_REPORT + '?' + query.toString();
 }
 function webAddress(value: unknown) {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string' || value.includes('\\')) return null;
   try {
     const url = new URL(value);
     return (url.protocol === 'https:' || url.protocol === 'http:') &&

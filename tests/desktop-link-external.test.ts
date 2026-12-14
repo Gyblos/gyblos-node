@@ -38,6 +38,21 @@ void test('external links reject credentials in the address, so the opened host 
     assert.equal(desktopLinkUrl(DESKTOP_LINK.EXTERNAL, value, null), null);
 });
 
+void test('external links reject backslashes, which some URL parsers read as a host separator', () => {
+  assert.equal(
+    desktopLinkUrl(
+      DESKTOP_LINK.EXTERNAL,
+      'https://evil.example\\@docs.gyblos.com/',
+      null,
+    ),
+    null,
+  );
+  assert.equal(
+    desktopLinkUrl(DESKTOP_LINK.EXTERNAL, 'https://docs.gyblos.com\\en', null),
+    null,
+  );
+});
+
 void test('external link opening reaches the operating system only for web addresses', async () => {
   const opened: string[] = [];
   const handlers = desktopLinkHandlers({

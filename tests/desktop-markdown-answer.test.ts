@@ -83,6 +83,33 @@ void test('angle brackets and tag-like text in an answer stay visible as text', 
   assert.doesNotMatch(html, /<div(?! class="reply-text")/);
 });
 
+void test('raw HTML elements that load, run or navigate never become markup', () => {
+  const html = render(
+    [
+      '<iframe srcdoc="<b>x</b>"></iframe>',
+      '',
+      '<object data="https://evil.example/x.swf"></object>',
+      '',
+      '<svg onload="alert(1)"><a xlink:href="javascript:alert(1)">x</a></svg>',
+      '',
+      '<style>p { color: red }</style>',
+      '',
+      '<form><button formaction="https://evil.example">b</button></form>',
+      '',
+      '<meta http-equiv="refresh" content="0;url=https://evil.example">',
+    ].join('\n'),
+  );
+  assert.doesNotMatch(
+    html,
+    /<(?:iframe|object|svg|style|form|button|meta|embed|link|a|img|script)\b/,
+  );
+  assert.doesNotMatch(
+    html,
+    /<[a-z][^>]*\s(?:srcdoc|formaction|xlink:href|onload|http-equiv|src|href|data)=/,
+  );
+  assert.match(html, /&lt;iframe srcdoc=/);
+});
+
 void test('GFM tables and task lists render through the shared table and check marks', () => {
   const html = render(
     [
@@ -159,4 +186,38 @@ void test('a streaming answer holds back a header written after text but keeps t
 void test('a streaming answer holds back a header that ends with a newline', () => {
   const newline = render('| Model | Price |\n', true);
   assert.doesNotMatch(newline, /\|/);
+});
+
+void test('a streaming answer keeps prose with several pipes visible', () => {
+  const prose = render('Run `ls | grep err | wc -l` to count', true);
+  assert.match(prose, /to count/);
+  const compare = render('Compare a | b | c here', true);
+  assert.match(compare, /Compare a/);
+});
+
+void test('a deeply nested quote in a model answer shows as text instead of failing the render', () => {
+  const html = render('>'.repeat(2500) + ' x');
+  assert.match(html, / x/);
+});
+
+void test('a streaming tilde fence keeps its lines inside the code block', () => {
+  const html = render('~~~\n| A | B |', true);
+  assert.match(html, /<figure class="pk-code">/);
+  assert.match(html, /\| A \| B \|/);
+});
+
+void test('a fence label followed by a file name or a line range keeps its language', () => {
+  const file = render('```ts:app.ts\nconst a = 1\n```');
+  assert.match(file, /<span class="pk-code-language">TypeScript<\/span>/);
+  const range = render('```python{1,3}\ndef f():\n    pass\n```');
+  assert.match(range, /<span class="pk-code-language">Python<\/span>/);
+});
+
+void test('an image in a table header keeps its alt text as the column label', () => {
+  const html = render(
+    ['| ![status](s.png) | Note |', '| --- | --- |', '| ok | fine |'].join(
+      '\n',
+    ),
+  );
+  assert.match(html, /status<\/span>ok<\/td>/);
 });

@@ -1,4 +1,4 @@
-const FENCE = /^\s*```/;
+const FENCE = /^\s*(?:```|~~~)/;
 const DELIMITER_LINE = /^[\s|:-]*$/;
 const DELIMITER_CELL = /^:?-+:?$/;
 const UNFINISHED_MARKERS = ['**', '~~', '`'] as const;
@@ -25,11 +25,7 @@ function isDelimiterRow(line: string, columns: number) {
 
 function isHeaderCandidate(line: string) {
   const trimmed = line.trim();
-  return (
-    trimmed.startsWith('|') ||
-    trimmed.endsWith('|') ||
-    trimmed.split('|').length > 2
-  );
+  return trimmed.startsWith('|') || trimmed.endsWith('|');
 }
 
 function opensTable(header: string | undefined, delimiter: string) {

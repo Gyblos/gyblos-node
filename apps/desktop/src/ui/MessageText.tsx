@@ -22,6 +22,10 @@ type HastElement = NonNullable<ExtraProps['node']>;
 type HastChild = HastElement['children'][number];
 
 const LANGUAGE_CLASS = 'language-';
+const FENCE_NAME = /^[\w-]*/;
+const QUOTE_PREFIX = /^[\s>]*/;
+const MAX_QUOTE_DEPTH = 64;
+const ANSWER_TABLE_LABEL = 'Answer table';
 const REMARK_PLUGINS = [remarkGfm];
 const TableHeadings = createContext<readonly string[]>([]);
 
@@ -36,7 +40,9 @@ function childElements(node: HastElement | HastChild | undefined) {
 function textOf(node: HastChild | undefined): string {
   if (node === undefined) return '';
   if (node.type === 'text') return node.value;
-  return node.type === 'element' ? node.children.map(textOf).join('') : '';
+  if (node.type !== 'element') return '';
+  if (node.tagName === 'img') return String(node.properties.alt ?? '');
+  return node.children.map(textOf).join('');
 }
 
 function codeLanguage(pre: HastElement | undefined): CodeLanguage {
@@ -44,7 +50,9 @@ function codeLanguage(pre: HastElement | undefined): CodeLanguage {
   const name = Array.isArray(classes)
     ? classes.map(String).find((value) => value.startsWith(LANGUAGE_CLASS))
     : undefined;
-  return codeLanguageFromName(name?.slice(LANGUAGE_CLASS.length) ?? '');
+  return codeLanguageFromName(
+    FENCE_NAME.exec(name?.slice(LANGUAGE_CLASS.length) ?? '')?.[0] ?? '',
+  );
 }
 
 function AnswerLink({ href, children }: ComponentProps<'a'>) {
@@ -98,9 +106,9 @@ function AnswerTable({ node, children }: ComponentProps<'table'> & ExtraProps) {
   return (
     <TableHeadings.Provider value={headings}>
       <ScrollTable
-        caption="Answer table"
+        caption={ANSWER_TABLE_LABEL}
         headings={headings}
-        regionLabel="Answer table"
+        regionLabel={ANSWER_TABLE_LABEL}
         resetKey="answer-table"
       >
         {children}
@@ -142,6 +150,14 @@ const ANSWER_COMPONENTS: Components = {
   tr: AnswerRow,
 };
 
+function quoteDepth(line: string) {
+  return (QUOTE_PREFIX.exec(line)?.[0].match(/>/g) ?? []).length;
+}
+
+function tooDeeplyQuoted(text: string) {
+  return text.split('\n').some((line) => quoteDepth(line) > MAX_QUOTE_DEPTH);
+}
+
 export function MessageText({
   text,
   streaming = false,
@@ -149,10 +165,17 @@ export function MessageText({
   text: string;
   streaming?: boolean;
 }) {
+  const source = streaming ? stabilizeStreamingMarkdown(text) : text;
+  if (tooDeeplyQuoted(source))
+    return (
+      <div className="reply-text">
+        <p>{source}</p>
+      </div>
+    );
   return (
     <div className="reply-text">
       <Markdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_COMPONENTS}>
-        {streaming ? stabilizeStreamingMarkdown(text) : text}
+        {source}
       </Markdown>
     </div>
   );
