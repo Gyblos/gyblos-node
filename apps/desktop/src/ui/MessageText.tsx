@@ -31,9 +31,10 @@ const FENCE_NAME = /^[\w-]*/;
 const MAX_NODE_DEPTH = 256;
 const MAX_MARKDOWN_LENGTH = 32768;
 const MAX_STREAMING_LENGTH = 8192;
-const MARKER_CHAIN = /(?:(?:[-*+>]|\d{1,9}[.)])[ \t]*){128,}/;
+const MARKER_CHAIN = /(?:>[ \t]*|(?:[-*+]|\d{1,9}[.)])[ \t]+){128,}/;
 const MARKER_RUN = /([*_`~])\1{127,}/;
-const HOST_TEXT = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?=[/?#:]|$)/i;
+const HOST_IN_TEXT =
+  /(?:^|[^a-z0-9.-])((?:[a-z0-9-]+\.)+[a-z]{2,})(?![a-z0-9-])/gi;
 const ANSWER_TABLE_LABEL = 'Answer table';
 const REMARK_PLUGINS = [remarkGfm, limitNesting];
 const TableHeadings = createContext<readonly string[]>([]);
@@ -64,14 +65,10 @@ function codeLanguage(pre: HastElement | undefined): CodeLanguage {
   );
 }
 
-function namedHost(text: string) {
-  const bare = text.trim().replace(/^https?:\/\//i, '');
-  if (!HOST_TEXT.test(bare)) return null;
-  try {
-    return new URL('https://' + bare).hostname;
-  } catch {
-    return null;
-  }
+function namedHosts(text: string) {
+  return [...text.matchAll(HOST_IN_TEXT)].map((match) =>
+    (match[1] ?? '').toLowerCase().replace(/\.$/, ''),
+  );
 }
 
 function AnswerLink({
@@ -81,9 +78,9 @@ function AnswerLink({
 }: ComponentProps<'a'> & ExtraProps) {
   const url = desktopLinkUrl(DESKTOP_LINK.EXTERNAL, href, null);
   if (url === null) return <span>{children}</span>;
-  const target = new URL(url).hostname;
+  const target = new URL(url).hostname.replace(/\.$/, '');
   if (isLocalWebHost(target)) return <span>{children}</span>;
-  const named = namedHost(textOf(node));
+  const named = namedHosts(textOf(node));
   return (
     <>
       <a
@@ -97,7 +94,7 @@ function AnswerLink({
       >
         {children}
       </a>
-      {named !== null && named !== target ? (
+      {named.some((host) => host !== target) ? (
         <span className="link-target"> ({target})</span>
       ) : null}
     </>

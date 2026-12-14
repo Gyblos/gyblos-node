@@ -349,3 +349,36 @@ void test('a model answer link whose text names another host shows the target ho
     /link-target/,
   );
 });
+
+void test('a link label that names another host shows the target however it is written', () => {
+  for (const label of [
+    'Docs: docs.gyblos.com',
+    'docs.gyblos.com (verified)',
+    'docs.gyblos.com.',
+    'docs.gyblоs.com',
+  ]) {
+    const html = render(`[${label}](https://evil.example/)`);
+    assert.match(
+      html,
+      /<span class="link-target"> \(evil\.example\)<\/span>/,
+      label,
+    );
+  }
+});
+
+void test('a link to a trailing-dot localhost name is text, not a link', () => {
+  for (const url of [
+    'http://localhost./',
+    'http://localhost.:8080/',
+    'http://foo.localhost./',
+  ]) {
+    const html = render(`[Local](${url})`);
+    assert.doesNotMatch(html, /<a /, url);
+    assert.match(html, />Local</, url);
+  }
+});
+
+void test('a line of 128 dashes is a rule, not a marker chain, so the answer still renders', () => {
+  const html = render('-'.repeat(128) + '\n\n**Done**');
+  assert.match(html, /<strong>Done<\/strong>/);
+});
