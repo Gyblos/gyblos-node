@@ -10,6 +10,15 @@ import { DESKTOP_LINK } from './model';
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,32})?$/;
+const LOCAL_IPV4 =
+  /^(?:0|10|127)\.\d+\.\d+\.\d+$|^192\.168\.\d+\.\d+$|^172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+$|^169\.254\.\d+\.\d+$/;
+const LOCAL_IPV6 = /^\[(?:::1?\]|::ffff:|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
+
+export function isLocalWebHost(hostname: string) {
+  const host = hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  return host.startsWith('[') ? LOCAL_IPV6.test(host) : LOCAL_IPV4.test(host);
+}
 
 export function bugReportUrl(version: string) {
   if (!VERSION.test(version)) return null;

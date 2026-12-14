@@ -288,3 +288,64 @@ void test('a carriage return ends a line for a streaming answer too', () => {
   assert.match(html, /Intro/);
   assert.doesNotMatch(html, /\|/);
 });
+
+void test('a streaming answer above 8 KB shows as plain text until it completes', () => {
+  const answer =
+    '## Title\n\n**bold** and [docs](https://docs.gyblos.com/en)\n\n'.repeat(
+      160,
+    );
+  assert.ok(answer.length > 8 * 1024);
+  assert.doesNotMatch(render(answer, true), /<h2>|<strong>|<a /);
+  assert.match(render(answer), /<h2>Title<\/h2>/);
+});
+
+void test('a complete answer above 32 KB shows as plain text', () => {
+  const answer = '## Title\n\n**bold** text\n\n'.repeat(1400);
+  assert.ok(answer.length > 32 * 1024);
+  const html = render(answer);
+  assert.doesNotMatch(html, /<h2>|<strong>/);
+  assert.match(html, /^<div class="reply-text"><p>## Title/);
+});
+
+void test('a chain of 128 or more list, quote or emphasis markers shows as text', () => {
+  const quotes = render('> '.repeat(130) + 'deep');
+  assert.match(quotes, /^<div class="reply-text"><p>/);
+  assert.doesNotMatch(quotes, /<blockquote/);
+  assert.doesNotMatch(
+    render('*'.repeat(128) + 'x' + '*'.repeat(128)),
+    /<em>|<strong>/,
+  );
+});
+
+void test('model answer links to loopback, private and link-local hosts show as text', () => {
+  for (const url of [
+    'http://127.0.0.1:8080/x',
+    'http://localhost:3000/',
+    'http://[::1]/',
+    'http://192.168.1.10/',
+    'https://10.0.0.5/',
+    'http://172.16.0.9/',
+    'http://169.254.169.254/latest',
+    'http://[fd00::1]/',
+  ]) {
+    const html = render(`[Local](${url})`);
+    assert.doesNotMatch(html, /<a /, url);
+    assert.match(html, />Local</, url);
+  }
+});
+
+void test('a model answer link whose text names another host shows the target host', () => {
+  const html = render('[evil.test](https://docs.gyblos.com/en)');
+  assert.match(
+    html,
+    /<a href="https:\/\/docs\.gyblos\.com\/en">evil\.test<\/a>/,
+  );
+  assert.match(
+    html,
+    /<span class="link-target"> \(docs\.gyblos\.com\)<\/span>/,
+  );
+  assert.doesNotMatch(
+    render('[docs.gyblos.com](https://docs.gyblos.com/en)'),
+    /link-target/,
+  );
+});

@@ -222,6 +222,10 @@
   text-decoration-color: var(--accent);
   text-underline-offset: 0.2em;
 }
+.reply-text .link-target {
+  color: var(--muted);
+}
+
 .reply-text blockquote {
   margin: var(--space-3) 0;
   padding-inline-start: var(--space-3);

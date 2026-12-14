@@ -2,6 +2,7 @@ import { CheckSquare, Square } from '@phosphor-icons/react';
 import type { Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
 import {
   Children,
+  Component,
   createContext,
   isValidElement,
   useContext,
@@ -13,7 +14,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 
-import { desktopLinkUrl } from '../links/handlers';
+import { desktopLinkUrl, isLocalWebHost } from '../links/handlers';
 import { DESKTOP_LINK } from '../links/model';
 import { codeLanguageFromName, type CodeLanguage } from './code-highlight';
 import { CodeBlock } from './CodeBlock';
@@ -28,6 +29,11 @@ type MdastNode = Root | RootContent | PhrasingContent;
 const LANGUAGE_CLASS = 'language-';
 const FENCE_NAME = /^[\w-]*/;
 const MAX_NODE_DEPTH = 256;
+const MAX_MARKDOWN_LENGTH = 32768;
+const MAX_STREAMING_LENGTH = 8192;
+const MARKER_CHAIN = /(?:(?:[-*+>]|\d{1,9}[.)])[ \t]*){128,}/;
+const MARKER_RUN = /([*_`~])\1{127,}/;
+const HOST_TEXT = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?=[/?#:]|$)/i;
 const ANSWER_TABLE_LABEL = 'Answer table';
 const REMARK_PLUGINS = [remarkGfm, limitNesting];
 const TableHeadings = createContext<readonly string[]>([]);
@@ -58,21 +64,43 @@ function codeLanguage(pre: HastElement | undefined): CodeLanguage {
   );
 }
 
-function AnswerLink({ href, children }: ComponentProps<'a'>) {
+function namedHost(text: string) {
+  const bare = text.trim().replace(/^https?:\/\//i, '');
+  if (!HOST_TEXT.test(bare)) return null;
+  try {
+    return new URL('https://' + bare).hostname;
+  } catch {
+    return null;
+  }
+}
+
+function AnswerLink({
+  href,
+  children,
+  node,
+}: ComponentProps<'a'> & ExtraProps) {
   const url = desktopLinkUrl(DESKTOP_LINK.EXTERNAL, href, null);
   if (url === null) return <span>{children}</span>;
+  const target = new URL(url).hostname;
+  if (isLocalWebHost(target)) return <span>{children}</span>;
+  const named = namedHost(textOf(node));
   return (
-    <a
-      href={url}
-      onClick={(event) => {
-        event.preventDefault();
-        void window.desktopLinks
-          ?.open(DESKTOP_LINK.EXTERNAL, url)
-          .catch(() => false);
-      }}
-    >
-      {children}
-    </a>
+    <>
+      <a
+        href={url}
+        onClick={(event) => {
+          event.preventDefault();
+          void window.desktopLinks
+            ?.open(DESKTOP_LINK.EXTERNAL, url)
+            .catch(() => false);
+        }}
+      >
+        {children}
+      </a>
+      {named !== null && named !== target ? (
+        <span className="link-target"> ({target})</span>
+      ) : null}
+    </>
   );
 }
 
@@ -164,6 +192,13 @@ function parses(source: string) {
   }
 }
 
+function rendersAsMarkdown(source: string, streaming: boolean) {
+  if (source.length > (streaming ? MAX_STREAMING_LENGTH : MAX_MARKDOWN_LENGTH))
+    return false;
+  if (MARKER_CHAIN.test(source) || MARKER_RUN.test(source)) return false;
+  return parses(source);
+}
+
 function deepestNode(root: MdastNode) {
   let deepest = 0;
   const pending: [MdastNode, number][] = [[root, 0]];
@@ -187,6 +222,26 @@ function limitNesting() {
   };
 }
 
+class MarkdownBoundary extends Component<
+  { text: string; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidUpdate(previous: { text: string }) {
+    if (this.state.failed && previous.text !== this.props.text)
+      this.setState({ failed: false });
+  }
+
+  render() {
+    return this.state.failed ? <p>{this.props.text}</p> : this.props.children;
+  }
+}
+
 export function MessageText({
   text,
   streaming = false,
@@ -195,7 +250,7 @@ export function MessageText({
   streaming?: boolean;
 }) {
   const source = streaming ? stabilizeStreamingMarkdown(text) : text;
-  if (!parses(source))
+  if (!rendersAsMarkdown(source, streaming))
     return (
       <div className="reply-text">
         <p>{source}</p>
@@ -203,9 +258,11 @@ export function MessageText({
     );
   return (
     <div className="reply-text">
-      <Markdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_COMPONENTS}>
-        {source}
-      </Markdown>
+      <MarkdownBoundary text={source}>
+        <Markdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_COMPONENTS}>
+          {source}
+        </Markdown>
+      </MarkdownBoundary>
     </div>
   );
 }

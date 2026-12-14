@@ -128,12 +128,17 @@ app session. The composer owns model, thinking, tools and the payment control;
 USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
 prefills the draft. Navigation and composer selection never submit a chat turn.
 
-While an answer streams, Chat shows it as plain text, so `**`, `##` and code
-fences stay literal and no syntax highlighting runs. Formatting and highlighting
-happen once, when the answer completes, and the finished answer renders exactly
-as before. Decision for the 2026-12-09 pilot: re-parsing and re-rendering the
-whole accumulated answer on every streamed delta is the freeze the desktop
-penetration test proved, so live text stays plain and the rich render runs once.
+While an answer streams, Chat renders it progressively up to 8,192 characters. Above that,
+live text stays plain while streaming, so `**`, `##` and code fences stay literal
+and no syntax highlighting runs, and the full Markdown render runs once when the
+answer completes. Decision for the 2026-12-09 pilot: re-parsing and re-rendering
+the whole accumulated answer on every streamed delta is the freeze the desktop
+penetration test proved, so the progressive render is bounded. Measured render
+cost per delta is about 100 ms at 8 KB and about 170 ms at 16 KB. An answer that
+completes above 32,768 characters, or that contains 128 or more list, quote or emphasis markers
+in a row, also stays plain text. Links to loopback, private or link-local hosts
+show as text, and a link whose text names another host shows the target host in
+muted text.
 
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown
