@@ -1,7 +1,7 @@
 // Signed listing examples for the isolated preview.
 import { CATALOG_STATE, type NetworkCatalog } from '@gyblos/node/catalog-model';
 
-import { PREVIEW } from './constants';
+import { PREVIEW, PREVIEW_ANSWER } from './constants';
 
 const FIXTURE_PADDING = 56;
 export function previewCatalog(
@@ -77,6 +77,39 @@ export function previewSellerLabel(modelId: string, now: number): string {
     '…' +
     fingerprint.slice(-FINGERPRINT_EDGE)
   );
+}
+
+function previewAnswerAtomic(modelId: string, now: number): bigint | null {
+  const prices = previewCatalog(modelId, now, '')
+    .models.filter(
+      (item) =>
+        item.modelId === modelId && !item.free && item.sellerFingerprint,
+    )
+    .map(
+      (item) =>
+        (PREVIEW_ANSWER.INPUT_TOKENS * BigInt(item.inputAtomicPerMtok) +
+          PREVIEW_ANSWER.OUTPUT_TOKENS * BigInt(item.outputAtomicPerMtok)) /
+        PREVIEW_ANSWER.MTOK,
+    );
+  return prices.length
+    ? prices.reduce((low, price) => (price < low ? price : low))
+    : null;
+}
+
+export function previewAnswers(
+  depositAtomic: bigint,
+  modelId: string,
+  now: number,
+): string | null {
+  const perAnswer = previewAnswerAtomic(modelId, now);
+  if (!perAnswer || perAnswer <= 0n) return null;
+  const answers = Number(depositAtomic / perAnswer);
+  const shown =
+    answers >= PREVIEW_ANSWER.ANSWER_STEP
+      ? Math.floor(answers / PREVIEW_ANSWER.ANSWER_STEP) *
+        PREVIEW_ANSWER.ANSWER_STEP
+      : answers;
+  return 'about ' + shown.toLocaleString('en-US') + ' answers';
 }
 
 // Desktop catalog bridge: an exact-model lookup returns only that model.

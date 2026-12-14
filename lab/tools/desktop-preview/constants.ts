@@ -193,6 +193,51 @@ export const PREVIEW_WALLET_STATE = {
   LOCKED: 'locked',
 } as const;
 
+export const PREVIEW_WALLET_ACCESS = {
+  QUERY: 'wallet-access',
+  DENIED: 'denied',
+} as const;
+
+export const PREVIEW_PAID_STATE = {
+  WALLET_LOCKED: 'wallet-locked',
+  SELLER_CANNOT_OPEN: 'seller-cannot-open',
+  NOT_ENOUGH_USDC: 'not-enough-usdc',
+  OPENING: 'opening',
+  CONNECTION_LOST: 'connection-lost',
+  UNCERTAIN: 'uncertain',
+  OS_DENIED: 'os-denied',
+} as const;
+
+export type PreviewPaidState =
+  (typeof PREVIEW_PAID_STATE)[keyof typeof PREVIEW_PAID_STATE];
+
+export const PREVIEW_PAID_REVIEW = 'paid-';
+
+export const PREVIEW_MODEL_LIST = {
+  QUERY: 'models',
+  LOADING: 'loading',
+  REFRESHING: 'refreshing',
+  SKELETON_ROWS: 5,
+} as const;
+
+export const PREVIEW_PREOPEN = {
+  QUERY: 'preopen',
+  OPENING: 'opening',
+  READY: 'ready',
+} as const;
+
+export const PREVIEW_CHAT_MODEL = {
+  QUERY: 'chat-model',
+  PAID: 'paid',
+} as const;
+
+export const PREVIEW_ANSWER = {
+  INPUT_TOKENS: 1000n,
+  OUTPUT_TOKENS: 500n,
+  MTOK: 1_000_000n,
+  ANSWER_STEP: 100,
+} as const;
+
 export const PREVIEW_REFRESH = {
   QUERY: 'refresh',
   CHECKING: 'checking',

@@ -20,6 +20,7 @@ import {
 } from 'react';
 
 import { MENU_GEOMETRY, MODEL_SOURCE } from './constants';
+import { PREVIEW_MODEL_LIST } from '../../../../lab/tools/desktop-preview/constants';
 import { Dropdown } from './Dropdown';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -28,7 +29,7 @@ import { ModelMenuBadges } from './ModelMenuBadges';
 import { ModelMark } from './ModelMark';
 import { chatModelFamily } from './model-mark';
 import { priceRange, usdPerMtok } from './model-price';
-import { feeLabel, openPreviewFunds, PREVIEW_COPY, READY_SELLER_MODES, Tag, usePreviewBalance, usePreviewSetting, type SellerMode } from './PreviewKit';
+import { feeLabel, openPreviewFunds, PREVIEW_COPY, PreviewInlineSpinner, PreviewSkeletonRows, previewModelList, READY_SELLER_MODES, Tag, usePreviewBalance, usePreviewSetting, type SellerMode } from './PreviewKit';
 import { Badge, MenuItem } from './UI';
 
 export type { ModelOption } from './model-types';
@@ -353,10 +354,18 @@ export function ModelDropdown({
         const offers = active ? (group(models).find(([name]) => name === active)?.[1] ?? []) : [];
         const top = best(offers);
         const current = !!active && (active === model.name || offers.some((item) => item.id === model.id));
+        const listing = previewModelList();
         return (
           <>
+            {listing === PREVIEW_MODEL_LIST.REFRESHING && (
+              <p className="dropdown-note" role="status">
+                <PreviewInlineSpinner />{' '}
+                Updating models…
+              </p>
+            )}
             <div
               className="preview-model-list"
+              data-model-list={listing ?? 'ready'}
               onKeyDown={(event) => {
                 if (moveFocus(event, '.preview-model-list > [role^="menuitem"]')) return;
                 const name = event.target instanceof HTMLElement ? event.target.dataset.model : undefined;
@@ -367,7 +376,9 @@ export function ModelDropdown({
                 }
               }}
             >
-              {visible.map(([name, list]) => {
+              {listing === PREVIEW_MODEL_LIST.LOADING ? (
+                <PreviewSkeletonRows count={PREVIEW_MODEL_LIST.SKELETON_ROWS} label="Loading models" />
+              ) : visible.map(([name, list]) => {
                 const first = list[0];
                 if (!first) return null;
                 const selected = name === model.name || list.some((item) => item.id === model.id);
@@ -410,7 +421,7 @@ export function ModelDropdown({
                 );
               })}
             </div>
-            {!visible.length && (
+            {!visible.length && listing !== PREVIEW_MODEL_LIST.LOADING && (
               <p className="dropdown-note" role="status">
                 No models found
               </p>

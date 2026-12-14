@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 
-import { PREVIEW_NETWORK } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_NETWORK, PREVIEW_WALLET_ACCESS } from '../../../../lab/tools/desktop-preview/constants';
 import { networkStatus } from '../network-view';
 import { LOCAL_NODE_STATE, type LocalNodeState } from '../node-status';
 import { WALLET_STATUS } from '../wallet/model';
@@ -11,7 +11,7 @@ import { LOCAL_NODE_LABELS } from './constants';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { NetworkStatus } from './NetworkStatus';
-import { openPreviewUpdate, TONE, usePreviewNetwork, usePreviewNewerVersion, type Tone } from './PreviewKit';
+import { openPreviewUpdate, showPreviewToast, TONE, usePreviewNetwork, usePreviewNewerVersion, type Tone } from './PreviewKit';
 import { Button } from './UI';
 import { useDesktopWallet } from './WalletState';
 
@@ -31,18 +31,21 @@ export function SystemStatus({ state, onRetry, onPayments }: { state: LocalNodeS
   const network = usePreviewNetwork();
   const update = usePreviewNewerVersion();
   const manage = { label: 'Manage', run: () => { setOpen(false); onPayments(); } };
+  const denied = new URLSearchParams(location.search).get(PREVIEW_WALLET_ACCESS.QUERY) === PREVIEW_WALLET_ACCESS.DENIED;
   const checks: StatusCheck[] = [
-    wallet.status === WALLET_STATUS.READY
-      ? { label: 'Wallet', value: 'Ready', tone: TONE.SUCCESS }
-      : wallet.status === WALLET_STATUS.LOCKED
-        ? { label: 'Wallet', value: 'Locked · free chat still works', tone: TONE.NEUTRAL, action: manage }
-        : wallet.status === WALLET_STATUS.LOADING
-          ? { label: 'Wallet', value: 'Loading', tone: TONE.INFO }
-          : wallet.status === WALLET_STATUS.RECOVERY_REQUIRED
-            ? { label: 'Wallet', value: 'Recovery required', tone: TONE.DANGER, summary: 'Wallet recovery required', action: manage }
-            : { label: 'Wallet', value: 'Unavailable', tone: TONE.DANGER, summary: 'Wallet unavailable', action: manage },
+    denied
+      ? { label: 'Wallet', value: 'Access denied by the system', tone: TONE.WARNING, summary: 'Wallet access denied by the system', action: { label: 'Try again', run: () => showPreviewToast('Asking the system for wallet access…') } }
+      : wallet.status === WALLET_STATUS.READY
+        ? { label: 'Wallet', value: 'Ready', tone: TONE.SUCCESS }
+        : wallet.status === WALLET_STATUS.LOCKED
+          ? { label: 'Wallet', value: 'Locked · free chat still works', tone: TONE.NEUTRAL, action: manage }
+          : wallet.status === WALLET_STATUS.LOADING
+            ? { label: 'Wallet', value: 'Loading', tone: TONE.INFO }
+            : wallet.status === WALLET_STATUS.RECOVERY_REQUIRED
+              ? { label: 'Wallet', value: 'Recovery required', tone: TONE.DANGER, summary: 'Wallet recovery required', action: manage }
+              : { label: 'Wallet', value: 'Unavailable', tone: TONE.DANGER, summary: 'Wallet unavailable', action: manage },
   ];
-  if (wallet.status === WALLET_STATUS.READY)
+  if (wallet.status === WALLET_STATUS.READY && !denied)
     checks.push(
       wallet.backupVerified
         ? { label: 'Recovery backup', value: 'Verified', tone: TONE.SUCCESS }

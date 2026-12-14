@@ -10,7 +10,12 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
+import {
+  PREVIEW_CONTINUED_TURN,
+  PREVIEW_FAILURE,
+  PREVIEW_PAID_REVIEW,
+  PREVIEW_PAID_STATE,
+} from './constants';
 
 const AGE_DAYS: Record<number, number> = {
   0: 4,
@@ -63,6 +68,8 @@ export function seedFailedTurn(
     [PREVIEW_FAILURE.CONTINUE_LIMIT, SESSION_CODES.REPLACEMENT_REQUIRED],
     [PREVIEW_FAILURE.STOP_CURRENT_CHANNEL, SESSION_CODES.REPLACEMENT_REQUIRED],
   ]);
+  for (const state of Object.values(PREVIEW_PAID_STATE))
+    failures.set(PREVIEW_PAID_REVIEW + state, PAID_EXECUTION_CODES.PEER);
   if (!example || !failures.has(example)) return false;
   const id = 'interrupted-turn';
   const origin = chat.startPayment(

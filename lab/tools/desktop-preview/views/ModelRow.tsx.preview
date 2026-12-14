@@ -306,6 +306,7 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
   const [sort, setSort] = useState<(typeof CATALOG_SORTS)[number]>(CATALOG_SORTS[0]);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(HISTORY.PAGE_SIZES[0]);
+  const listing = previewModelList();
   const labs = [ALL_LABS, ...new Set(PREVIEW_CATALOG.map((entry) => entry.model.family))];
   const families = [ALL_FAMILIES, ...new Set(PREVIEW_CATALOG.filter((entry) => lab === ALL_LABS || entry.model.family === lab).map((entry) => entry.family))];
   const minContext = CONTEXT_OPTIONS.find((option) => option.label === context)?.tokens ?? 0;
@@ -332,19 +333,26 @@ function PreviewCatalog({ query, filter, selected, canSelect, onSelect }: {
         <ChoiceMenu label="Model family" value={family} options={families} onChange={(v) => reset(() => setFamily(v))} />
         <ChoiceMenu label="Model context" value={context} options={CONTEXT_OPTIONS.map((option) => option.label)} onChange={(v) => reset(() => setContext(v))} />
         <ChoiceMenu label="Sort models" value={sort} options={CATALOG_SORTS} onChange={(v) => reset(() => setSort(v))} />
-        <span className="ui-help-text" aria-live="polite">{rows.length === 1 ? '1 model' : rows.length + ' models'}</span>
+        {listing !== PREVIEW_MODEL_LIST.LOADING && <span className="ui-help-text" aria-live="polite">{rows.length === 1 ? '1 model' : rows.length + ' models'}</span>}
+        {listing === PREVIEW_MODEL_LIST.REFRESHING && <span className="ui-help-text" role="status"><PreviewInlineSpinner />{' '}Updating models…</span>}
         {filtered && <Button onClick={() => reset(() => { setLab(ALL_LABS); setFamily(ALL_FAMILIES); setContext(CONTEXT_FILTER.ANY); })}>Clear filters</Button>}
       </div>
-      <List label="Model catalog">
-        {rows.length ? (
-          rows.slice((current - 1) * size, current * size).map((model) => (
-            <ModelRow key={model.id} model={model} selected={selected} canSelect={canSelect} onSelect={onSelect} />
-          ))
+      <div data-model-list={listing ?? 'ready'}>
+        {listing === PREVIEW_MODEL_LIST.LOADING ? (
+          <PreviewSkeletonRows count={PREVIEW_MODEL_LIST.SKELETON_ROWS} label="Loading models" />
         ) : (
-          <p className="ui-list-empty">No models match your search.</p>
+          <List label="Model catalog">
+            {rows.length ? (
+              rows.slice((current - 1) * size, current * size).map((model) => (
+                <ModelRow key={model.id} model={model} selected={selected} canSelect={canSelect} onSelect={onSelect} />
+              ))
+            ) : (
+              <p className="ui-list-empty">No models match your search.</p>
+            )}
+          </List>
         )}
-      </List>
-      {rows.length >= HISTORY.PAGE_SIZES[0] && (
+      </div>
+      {listing !== PREVIEW_MODEL_LIST.LOADING && rows.length >= HISTORY.PAGE_SIZES[0] && (
         <Pagination label="Model catalog pagination" total={rows.length} page={current} pageSize={size} onPage={setPage} onPageSize={(v) => reset(() => setSize(v))} />
       )}
     </>

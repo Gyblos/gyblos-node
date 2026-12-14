@@ -151,13 +151,16 @@ channel with <seller> for <deposit> USDC?") whose confirm opens the channel and
 sends the kept draft; add `channel-dialog=open` to render the dialog already
 open. Add `wallet-state=locked` for a locked paying wallet: the turn gives
 unlock advice with an "Unlock wallet" action instead of the copy button, and
-never asks for a backup. The Settings screen has the matching "Open payment
-channels automatically" switch and an editable "Deposit per channel" (1 USDC by
-default, 0.01 to 1 USDC) in its own Payment channels section; use `deposit=0.25`
-for an edited value or `deposit=2` for the out-of-range error. A valid deposit
-edit is kept in the preview state and read by the chat shortfall message and the
-send gate, so the same value drives the Settings field, the dialog and the turn.
-With `channels=off` the deposit stays visible but disabled.
+never asks for a backup. Add `wallet-access=denied` for a system that denied
+wallet access at startup: the status check says "Access denied by the system"
+with "Try again", and `review=paid-os-denied` shows the chat turn. Neither uses
+the word recovery. The Settings screen has the matching "Open payment channels
+automatically" switch and an editable "Deposit per channel" (1 USDC by default,
+0.01 to 1 USDC) in its own Payment channels section; use `deposit=0.25` for an
+edited value or `deposit=2` for the out-of-range error. A valid deposit edit is
+kept in the preview state and read by the chat shortfall message and the send
+gate, so the same value drives the Settings field, the dialog and the turn. With
+`channels=off` the deposit stays visible but disabled.
 
 Settings -> Payment channels also holds one three-way choice, "When a channel
 runs out": Continue with the same seller (default), Ask me, or Stop: only use my

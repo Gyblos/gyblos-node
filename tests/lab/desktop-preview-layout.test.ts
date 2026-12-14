@@ -237,8 +237,9 @@ void test('compact loading and shortcut hints stay accessible', async () => {
   const kit = await read('views/PreviewKit.tsx.preview');
   assert.match(
     kit,
-    /<span className="pk-skeleton-rows" role="status" aria-label="Loading conversations">/,
+    /<span className="pk-skeleton-rows" role="status" aria-label=\{label\}>/,
   );
+  assert.match(kit, /label = 'Loading conversations'/);
   assert.match(kit, /<kbd className="pk-kbd" aria-hidden="true">/);
   assert.match(
     kit,

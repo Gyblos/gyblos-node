@@ -8,10 +8,10 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_MODEL_LIST, PREVIEW_ONBOARDING, PREVIEW_CHAT_MODEL, PREVIEW_PAID_REVIEW, PREVIEW_PAID_STATE, PREVIEW_POOL, PREVIEW_PREOPEN, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewPaidState, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
-import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
+import { previewAnswers, previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
 import { fundingAmount, type BuyerFunding } from '../funding/model';
@@ -20,7 +20,7 @@ import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
 import { Dropdown } from './Dropdown';
 import { FailedTurn } from './FailedTurn';
-import { FormActions, FormField, FormInput } from './Form';
+import { FormActions, FormField, FormInput, InfoTip } from './Form';
 import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
@@ -333,6 +333,11 @@ export function PreviewKitShowcase() {
   const usd = (value: number) => value.toFixed(3) + ' USDC';
   return (
     <div className="pk-showcase">
+      <Panel title="Paid chat states">
+        {Object.values(PREVIEW_PAID_STATE).map((state) => (
+          <PreviewPaidStateTurn key={state} state={state} />
+        ))}
+      </Panel>
       <Panel title="Agents and conversation state">
         <div className="pk-row">
           <PreviewAgentLogos />
@@ -625,7 +630,7 @@ export function PreviewUpdateButton({ version, onClick }: { version: string; onC
     </Button>
   );
 }
-export function PreviewProgress({ value, label }: { value: number; label: string }) {
+export function PreviewProgress({ value, label }: { value?: number; label: string }) {
   return <progress className="pk-progress" aria-label={label} max={PREVIEW.percentScale} value={value} />;
 }
 type PreviewDownload = { phase: PreviewFooterState; percent: number; install(): void; restart(): void };
@@ -714,7 +719,7 @@ function previewFooterState(): PreviewFooterState | null {
   const value = new URLSearchParams(location.search).get(PREVIEW_FOOTER.QUERY);
   return FOOTER_STATES.find((state) => state === value) ?? null;
 }
-export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: string; onCopy(): boolean | Promise<boolean>; disabled?: boolean }) {
+export function PreviewCopyButton({ label, onCopy, disabled = false, variant, text = 'Copy' }: { label: string; onCopy(): boolean | Promise<boolean>; disabled?: boolean; variant?: ComponentProps<typeof Button>['variant']; text?: string }) {
   const [result, setResult] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   useEffect(() => {
     if (result !== 'copied' && result !== 'failed') return;
@@ -725,6 +730,7 @@ export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: 
     <span className="pk-copy-action">
       <Button
         className="pk-copy"
+        variant={variant}
         aria-label={label}
         disabled={disabled || result === 'copying'}
         onClick={() => {
@@ -735,7 +741,7 @@ export function PreviewCopyButton({ label, onCopy, disabled = false }: { label: 
         }}
       >
         <Copy size={14} aria-hidden="true" />
-        Copy
+        {text}
       </Button>
       {result === 'copied' && (
         <span className="pk-copy-feedback" role="status">
@@ -1010,6 +1016,10 @@ export function PreviewComposerTab({
   const percent = limited && limit > 0n ? Math.min(100, Number((spent * 100n) / limit)) : 0;
   const network = usePreviewNetwork();
   const free = funds.free;
+  const preopen = previewPreopen();
+  const deposit = usePreviewSetting('channelDepositAtomic');
+  const answers = previewAnswers(BigInt(deposit), MODEL_IDS.QWEN3_0_6B, Date.now());
+  const seller = previewSellerLabel(MODEL_IDS.QWEN3_0_6B, Date.now());
   return (
     <>
       <div className="pk-composer-tab" data-warning={funds.blocked || funds.fallback || undefined}>
@@ -1058,6 +1068,21 @@ export function PreviewComposerTab({
                 </>
               )}
             </span>
+            {preopen && (
+              <span className="pk-tab-item" data-preopen={preopen} aria-live="polite">
+                {preopen === PREVIEW_PREOPEN.OPENING ? (
+                  <>
+                    <PreviewInlineSpinner />
+                    {'Opening channel with ' + seller + '…'}
+                  </>
+                ) : (
+                  <>
+                    <span className="pk-dot" aria-hidden="true" />
+                    {'Channel open · ' + previewUsdcDigits(BigInt(deposit)) + ' USDC' + (answers ? ' · ' + answers : '')}
+                  </>
+                )}
+              </span>
+            )}
             <span className="pk-tab-item pk-tab-limit" title="Spending limit used">
               <span
                 className="pk-ring"
@@ -1102,9 +1127,10 @@ declare global {
   }
 }
 
-export function PreviewChannelDialog({ seller, deposit, open, close, confirm }: {
+export function PreviewChannelDialog({ seller, deposit, answers, open, close, confirm }: {
   seller: string;
   deposit: string;
+  answers?: string | null;
   open: boolean;
   close(): void;
   confirm(): void;
@@ -1114,7 +1140,7 @@ export function PreviewChannelDialog({ seller, deposit, open, close, confirm }: 
       {open && (
         <Modal
           title="Open a channel"
-          description={PREVIEW_COPY.openChannel(seller, deposit)}
+          description={PREVIEW_COPY.openChannel(seller, deposit) + (answers ? ' This deposit buys ' + answers + ' at this seller\'s price.' : '')}
           size="sm"
           close={close}
         >
@@ -1171,6 +1197,7 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
         <PreviewChannelDialog
           seller={shortfall.seller}
           deposit={atomicToUsdc(required)}
+          answers={previewAnswers(required, MODEL_IDS.QWEN3_0_6B, Date.now())}
           open={askOpen}
           close={() => setAskOpen(false)}
           confirm={() => {
@@ -1258,6 +1285,7 @@ export function PreviewExhaustedTurn({ onResendDraft }: { onResendDraft?(): void
         <PreviewChannelDialog
           seller={seller}
           deposit={atomicToUsdc(deposit)}
+          answers={previewAnswers(deposit, MODEL_IDS.QWEN3_0_6B, Date.now())}
           open={askOpen}
           close={() => setAskOpen(false)}
           confirm={() => {
@@ -1283,7 +1311,118 @@ export function PreviewExhaustedTurn({ onResendDraft }: { onResendDraft?(): void
   );
 }
 
+const PAID_STATE_VALUES: readonly string[] = Object.values(PREVIEW_PAID_STATE);
+function isPaidState(value: string): value is PreviewPaidState {
+  return PAID_STATE_VALUES.includes(value);
+}
+export function previewPaidState(): PreviewPaidState | null {
+  const review = new URLSearchParams(location.search).get('review') ?? '';
+  const state = review.startsWith(PREVIEW_PAID_REVIEW) ? review.slice(PREVIEW_PAID_REVIEW.length) : '';
+  return isPaidState(state) ? state : null;
+}
+export function previewModelList(): string | null {
+  const value = new URLSearchParams(location.search).get(PREVIEW_MODEL_LIST.QUERY);
+  return value === PREVIEW_MODEL_LIST.LOADING || value === PREVIEW_MODEL_LIST.REFRESHING ? value : null;
+}
+function previewPreopen(): string | null {
+  const query = new URLSearchParams(location.search);
+  if (query.get(PREVIEW_CHAT_MODEL.QUERY) !== PREVIEW_CHAT_MODEL.PAID) return null;
+  const value = query.get(PREVIEW_PREOPEN.QUERY);
+  return value === PREVIEW_PREOPEN.OPENING || value === PREVIEW_PREOPEN.READY ? value : null;
+}
+function paidStateSentence(state: PreviewPaidState, have: string, need: string) {
+  switch (state) {
+    case PREVIEW_PAID_STATE.WALLET_LOCKED:
+      return 'Unlock your wallet to send this question; your draft is kept.';
+    case PREVIEW_PAID_STATE.SELLER_CANNOT_OPEN:
+      return 'This seller cannot open a channel, so nothing was sent; your draft is kept.';
+    case PREVIEW_PAID_STATE.NOT_ENOUGH_USDC:
+      return 'Your wallet has ' + have + ' USDC and a channel needs ' + need + ' USDC; your draft is kept.';
+    case PREVIEW_PAID_STATE.OPENING:
+      return 'Opening a channel with this seller, about 20 seconds; your question is kept and sends when it is ready.';
+    case PREVIEW_PAID_STATE.CONNECTION_LOST:
+      return 'Lost the connection to the local buyer; your draft is kept.';
+    case PREVIEW_PAID_STATE.UNCERTAIN:
+      return 'A payment could not be confirmed yet, so new questions wait until it is checked.';
+    case PREVIEW_PAID_STATE.OS_DENIED:
+      return 'Your system did not let Gyblos open the wallet at startup, so this question was not sent; your draft is kept.';
+  }
+}
+export function PreviewPaidStateTurn({ state }: { state: PreviewPaidState }) {
+  const wallet = useDesktopWallet();
+  const { busy, activate } = useDesktopWalletActions();
+  const balance = usePreviewBalance();
+  const deposit = BigInt(usePreviewSetting('channelDepositAtomic'));
+  const address = window.previewShortWallet?.address ?? wallet.address ?? PREVIEW_ONBOARDING.ADDRESS;
+  const sentence = paidStateSentence(state, previewUsdcDigits(BigInt(balance)), previewUsdcDigits(deposit));
+  const tone = state === PREVIEW_PAID_STATE.UNCERTAIN ? TONE.DANGER : state === PREVIEW_PAID_STATE.OPENING ? TONE.INFO : TONE.WARNING;
+  const primary = (() => {
+    switch (state) {
+      case PREVIEW_PAID_STATE.WALLET_LOCKED:
+        return (
+          <Button variant={BUTTON_VARIANT.PRIMARY} disabled={busy} onClick={() => void activate()}>
+            {busy ? 'Waiting for device approval…' : 'Unlock wallet'}
+          </Button>
+        );
+      case PREVIEW_PAID_STATE.SELLER_CANNOT_OPEN:
+        return (
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => window.previewNavigate?.(UI_VIEW.MODELS)}>
+            Choose another seller
+          </Button>
+        );
+      case PREVIEW_PAID_STATE.NOT_ENOUGH_USDC:
+        return (
+          <PreviewCopyButton
+            label="Copy address"
+            text="Copy address"
+            variant={BUTTON_VARIANT.PRIMARY}
+            onCopy={async () => (await window.desktopFunding?.copyAddress(address).catch(() => false)) === true}
+          />
+        );
+      case PREVIEW_PAID_STATE.CONNECTION_LOST:
+        return (
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => showPreviewToast('Reconnecting to the local buyer…')}>
+            Reconnect
+          </Button>
+        );
+      case PREVIEW_PAID_STATE.UNCERTAIN:
+        return (
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>
+            Review in Payments
+          </Button>
+        );
+      case PREVIEW_PAID_STATE.OS_DENIED:
+        return (
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => showPreviewToast('Asking the system for wallet access…')}>
+            Try again
+          </Button>
+        );
+      default:
+        return null;
+    }
+  })();
+  return (
+    <div className="preview-paid-state" data-paid-state={state}>
+      <Notice tone={tone}>{sentence}</Notice>
+      {state === PREVIEW_PAID_STATE.OPENING && <PreviewProgress label="Opening the channel" />}
+      {(primary || state === PREVIEW_PAID_STATE.SELLER_CANNOT_OPEN) && (
+        <div className="answer-actions">
+          {primary}
+          {state === PREVIEW_PAID_STATE.SELLER_CANNOT_OPEN && (
+            <InfoTip
+              label="the seller's payment account"
+              tip="The seller's payment account has no SOL for the channel's network fee. Only the seller can add it."
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PreviewFailedTurn(props: ComponentProps<typeof FailedTurn> & { onResendDraft?(): void; onRefreshBalance?(): void }) {
+  const paid = previewPaidState();
+  if (paid) return <PreviewPaidStateTurn state={paid} />;
   if (window.previewExhausted)
     return <PreviewExhaustedTurn onResendDraft={props.onResendDraft} />;
   if (window.previewShortWallet && props.message.failureReason)
@@ -1323,9 +1462,9 @@ export function previewShortcut(shortcut: PreviewShortcut) {
 export function Kbd({ children }: { children: string }) {
   return <kbd className="pk-kbd" aria-hidden="true">{children}</kbd>;
 }
-export function PreviewSkeletonRows({ count }: { count: number }) {
+export function PreviewSkeletonRows({ count, label = 'Loading conversations' }: { count: number; label?: string }) {
   return (
-    <span className="pk-skeleton-rows" role="status" aria-label="Loading conversations">
+    <span className="pk-skeleton-rows" role="status" aria-label={label}>
       {Array.from({ length: count }, (_, index) => (
         <i key={index} aria-hidden="true" />
       ))}
