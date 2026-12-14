@@ -291,6 +291,32 @@ void test('a seller that answers for another channel does not release the unansw
   );
 });
 
+void test('a seller that does not confirm an unanswered request blocks settlement, so the channel is not closed', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  const snapshot = hung.seller.snapshot.bind(hung.seller);
+  t.mock.method(hung.seller, 'snapshot', () => {
+    const real = snapshot();
+    return {
+      ...real,
+      cumulativeAtomic: String(BigInt(real.cumulativeAtomic) + 1n),
+    };
+  });
+  const seller = rig.fixture.a.seller();
+  const close = seller.close.bind(seller);
+  let closes = 0;
+  t.mock.method(seller, 'close', () => {
+    closes++;
+    return close();
+  });
+  await hung.release();
+  assert.equal(
+    await bounded(rig.buyer.settle(AbortSignal.timeout(WAIT_MS))),
+    undefined,
+  );
+  assert.equal(closes, 0);
+});
+
 void test('a diagnostics sink that throws does not change the unreachable-seller outcome', async (t) => {
   const rig = await setup(t, () => {
     throw new Error('diagnostics sink down');
