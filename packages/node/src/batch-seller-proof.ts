@@ -71,15 +71,23 @@ export async function reconcileUnanswered<Remote extends BatchDestination>(
   options: BuyerBatchSessionOptions<Remote>,
   current: AbortSignal,
 ) {
+  const proven = sellerProof(context, current);
+  let refused = false;
   let unproven: unknown;
   try {
-    await options.buyer.releaseAbandoned?.(sellerProof(context, current));
+    await options.buyer.releaseAbandoned?.(async (proof) => {
+      const confirmed = await proven(proof);
+      refused ||= !confirmed;
+      return confirmed;
+    });
   } catch (error) {
     unproven = error;
   }
   const settled = await options.buyer.reconcile((id) =>
     bounded(options.observe(id), current),
   );
-  if (unproven !== undefined && !settled) throw unproven;
+  if (settled) return settled;
+  if (unproven !== undefined) throw unproven;
+  if (refused) return sessionFail(SESSION_CODES.UNVERIFIED);
   return settled;
 }

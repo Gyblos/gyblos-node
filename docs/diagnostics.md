@@ -101,9 +101,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Unanswered buyer requests.** Component `buyer-channel`, operation
   `seller-proof`, phase `verify`: when the seller gives no usable snapshot
   through the bounded retries (silent, unreachable, or answering with an error,
-  including a different channel), the buyer records `SELLER_PROOF_UNREACHABLE`
-  and the pool stays blocked. The record holds no reply, channel id or error
-  text.
+  including a different channel), the buyer records `SELLER_PROOF_UNREACHABLE`,
+  and the pool stays blocked until the channel settles on chain. The record
+  holds no reply, channel id or error text.
 - **Buyer channel usage.** Component `buyer-channel`, operation `record-usage`,
   phase `write`: when the buyer cannot write the models used on a pool channel,
   it records `CHANNEL_USAGE_WRITE_FAILED`. The record holds no model id, channel
