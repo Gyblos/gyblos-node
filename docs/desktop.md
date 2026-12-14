@@ -748,9 +748,9 @@ pnpm desktop:package -- --target win32-x64
   should install the `.deb`, which makes `chrome-sandbox` setuid root, rather
   than pass `--no-sandbox`.
 
-`.github/workflows/desktop-packages.yml` runs by hand, on pull requests that
-change `apps/desktop/scripts/` or the workflow, and from
-`release-seller-image.yml`, which passes the tag. Its jobs:
+`.github/workflows/desktop-packages.yml` runs by hand and from
+`release-seller-image.yml`, which passes the tag; it has no pull-request
+trigger. Its jobs:
 
 - `macos` and `linux` install dependencies, build and package all three targets
   unsigned. They have no environment and no secrets. `linux` installs the `.deb`
@@ -777,16 +777,16 @@ change `apps/desktop/scripts/` or the workflow, and from
 Every job that installs dependencies uses
 `pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
 script runs in this workflow. The signing jobs keep the code that runs near the
-secrets small. Outside pull requests they run in the protected `desktop-signing`
-environment and sign when its secrets and variables exist; pull requests and
-forks never sign. They build nothing, and run only `scripts/sign.ts` and
-`scripts/package.ts --archive-only`, which does not load the Electron packager.
-Each secret reaches only the step that uses it: the macOS certificate and API
-key reach the step that imports them into a temporary keychain, and the signing
-settings reach the signing step. Nothing is written to `$GITHUB_ENV`. The
-keychain and the notarization key are removed right after signing, even when it
-fails, before the archives are written. The Windows job checks the `jsign`
-package against its SHA-256 before installing it.
+secrets small. They run in the protected `desktop-signing` environment and sign
+when its secrets and variables exist; with no pull-request trigger, a fork
+cannot run this workflow at all. They build nothing, and run only
+`scripts/sign.ts` and `scripts/package.ts --archive-only`, which does not load
+the Electron packager. Each secret reaches only the step that uses it: the macOS
+certificate and API key reach the step that imports them into a temporary
+keychain, and the signing settings reach the signing step. Nothing is written to
+`$GITHUB_ENV`. The keychain and the notarization key are removed right after
+signing, even when it fails, before the archives are written. The Windows job
+checks the `jsign` package against its SHA-256 before installing it.
 `tests/desktop-release-workflow.test.ts` fails if any job installs with
 lifecycle scripts, or if a job that can reach the signing secrets runs any other
 `pnpm`, `npm` or `node` command, uses another action, writes `$GITHUB_ENV` or
