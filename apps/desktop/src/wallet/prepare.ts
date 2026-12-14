@@ -4,6 +4,7 @@ import { lstat, readdir, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
+import { buyerKeyFilePresent } from '@gyblos/node/buyer-payer';
 
 import { adoptBuyerKey } from './buyer-key';
 import { WALLET, WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
@@ -94,11 +95,10 @@ export async function unlockExistingWallet(
     if (
       !(await storedWallet(root)) ||
       !(await protection.available()) ||
-      signal.aborted
+      signal.aborted ||
+      (buyer && (await buyerKeyFilePresent(buyer)))
     )
       return null;
-    if (buyer) await adoptBuyerKey(root, protection, buyer, signal);
-    if (signal.aborted) return null;
     return await readWalletCollection(root, protection);
   } catch {
     return null;

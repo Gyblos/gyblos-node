@@ -393,15 +393,16 @@ uploaded.
 ## Protected local wallet
 
 The app creates its private data folder and starts the buyer without asking for
-a folder and without touching protected custody. The wallet starts **locked**:
-no address, backup-verification claim or balance is exposed. Passive status,
-opening **Billing** and quitting with an unused wallet never consult OS
-encryption.
+a folder and without touching protected custody. Until an unlock succeeds, the
+wallet is **locked**: no address, backup-verification claim or balance is
+exposed. Passive status, opening **Billing** and quitting with an unused wallet
+never consult OS encryption.
 
 **Automatic unlock.** When a protected wallet already exists, the app unlocks it
 once at startup, without the native explanation below, and the wallet view
 updates when that finishes. The OS may still prompt; on macOS, choosing **Always
-Allow** for "Gyblos Safe Storage" stops later prompts. Startup never creates a
+Allow** for "Gyblos Safe Storage" stops later prompts. On macOS, any password
+goes only into the system dialog, never a Gyblos form. Startup never creates a
 wallet, never removes or replaces interrupted or empty custody, and reads
 nothing when no wallet record exists, so the wallet stays locked. If the OS
 denies access or secure storage is unavailable, the wallet stays locked, free
@@ -422,7 +423,8 @@ Creating a wallet and every explicit unlock need a user action:
    KWallet.
 
 Denied or unavailable access, at startup or in an explicit attempt, is not
-retried until another explicit action.
+retried until another explicit action. An explicit attempt asks for the
+explanation first, even when it overlaps a denied startup unlock.
 
 Approved access creates an Ed25519 wallet only when its dedicated directory is
 absent or empty. Existing state is read without creating another identity; a
@@ -554,17 +556,18 @@ key, one address and one backup.
 - **Migration.** A home from an earlier version keeps a plaintext
   `buyer/buyer.json`. On approved unlock the host reads it with the role-key
   file checks and adds it to the wallet library as another wallet, creating a
-  fresh `wallet-v1` first when none exists. The automatic startup unlock moves
-  it only when a wallet already exists. A plaintext key never becomes the
-  original wallet. When the buyer's `role.json` names that key, as it does in
-  every home an earlier version created, the moved key becomes the active
-  wallet, so the paying address and its funds do not change. `buyer.json` is
-  deleted only after the protected copy reads back with the same address and,
-  when `role.json` names it, after it becomes the active wallet. A key file or
-  `role.json` that cannot be read, a failed import, a failed selection or a
-  failed deletion leaves the file in place without hiding the wallet's status;
-  the next unlock tries again, and an address already in the library is not
-  imported twice. These failures write no diagnostic record.
+  fresh `wallet-v1` first when none exists. The automatic startup unlock never
+  moves it: while that file exists, the wallet stays locked at startup until an
+  approved unlock moves it. A plaintext key never becomes the original wallet.
+  When the buyer's `role.json` names that key, as it does in every home an
+  earlier version created, the moved key becomes the active wallet, so the
+  paying address and its funds do not change. `buyer.json` is deleted only after
+  the protected copy reads back with the same address and, when `role.json`
+  names it, after it becomes the active wallet. A key file or `role.json` that
+  cannot be read, a failed import, a failed selection or a failed deletion
+  leaves the file in place without hiding the wallet's status; the next unlock
+  tries again, and an address already in the library is not imported twice.
+  These failures write no diagnostic record.
 - **Binding.** The buyer pays from the address in its `role.json`. When that is
   not the active address, the host runs the buyer utility with
   `set-payer <address>` while the managed buyer is stopped, then restarts it.

@@ -141,6 +141,10 @@ function keyBytes(value: unknown) {
   return Uint8Array.from(value);
 }
 
+export function buyerKeyFilePresent(environment: HomeEnvironment) {
+  return present(keyFile(environment));
+}
+
 export async function readBuyerKeyFile(environment: HomeEnvironment) {
   const path = keyFile(environment);
   if (!(await present(path))) return null;

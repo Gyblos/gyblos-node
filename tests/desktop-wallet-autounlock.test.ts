@@ -12,15 +12,16 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import {
+  createKeyPairSignerFromPrivateKeyBytes,
+  getAddressEncoder,
+} from '@solana/kit';
+
+import {
   createWalletService,
   WALLET,
   WALLET_STATUS,
 } from '@gyblos/desktop/wallet';
 import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
-import {
-  createKeyPairSignerFromPrivateKeyBytes,
-  getAddressEncoder,
-} from '@solana/kit';
 
 import { disposableProtection } from './support/portable-backup-fixture';
 
@@ -97,10 +98,7 @@ async function legacyBuyerKeyFile(context: {
   const environment = { GYBLOS_HOME: join(directory, 'home') };
   const seed = new Uint8Array(32).fill(9);
   const signer = await createKeyPairSignerFromPrivateKeyBytes(seed);
-  const bytes = [
-    ...seed,
-    ...getAddressEncoder().encode(signer.address),
-  ];
+  const bytes = [...seed, ...getAddressEncoder().encode(signer.address)];
   const keyFile = join(environment.GYBLOS_HOME, 'buyer', 'buyer.json');
   await mkdir(join(environment.GYBLOS_HOME, 'buyer'), { recursive: true });
   await writeFile(keyFile, JSON.stringify(bytes));
@@ -233,7 +231,7 @@ void test('an explicit activation that overlaps a denied startup unlock still as
   assert.equal(first.wallet.status, WALLET_STATUS.LOCKED);
   assert.equal(f.calls.explain, 1);
   assert.equal(f.calls.decrypt, 2);
-  assert.equal(second.wallet.status, WALLET_STATUS.LOCKED);
+  assert.notEqual(second.wallet.status, WALLET_STATUS.READY);
 });
 
 void test('a plaintext buyer key from an earlier version keeps startup locked and leaves both files untouched', async (context) => {

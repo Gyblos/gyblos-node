@@ -69,6 +69,7 @@ class DesktopWalletSession {
   private pending: Promise<unknown> | undefined;
   private activation: Promise<WalletCollection> | undefined;
   private unlockAttempted = false;
+  private startup: Promise<WalletCollection> | undefined;
   private current = unavailableCollection(WALLET_STATUS.LOCKED);
   constructor(
     private readonly root: string,
@@ -180,12 +181,17 @@ class DesktopWalletSession {
     )
       return this.collection();
     this.unlockAttempted = true;
-    return this.shared(() => this.unlockStored());
+    this.startup = this.shared(() => this.unlockStored());
+    return this.startup;
   }
-  activate(): Promise<WalletCollection> {
-    if (this.signal.aborted) return Promise.resolve(unavailableCollection());
+  async activate(): Promise<WalletCollection> {
+    if (this.signal.aborted) return unavailableCollection();
     if (this.current.wallet.status === WALLET_STATUS.READY)
       return this.collection();
+    await this.startup?.catch(() => {});
+    if (this.signal.aborted) return unavailableCollection();
+    const settled = await this.collection();
+    if (settled.wallet.status === WALLET_STATUS.READY) return settled;
     return this.shared(() => this.prepare());
   }
   private shared(task: () => Promise<WalletCollection>) {

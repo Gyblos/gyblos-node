@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createKeyPairSignerFromBytes } from '@solana/kit';
+import {
+  createKeyPairSignerFromBytes,
+  createKeyPairSignerFromPrivateKeyBytes,
+} from '@solana/kit';
 
 import { payerSync } from '@gyblos/desktop/payer-sync';
 import { createWalletService, WALLET_STATUS } from '@gyblos/desktop/wallet';
@@ -117,6 +120,38 @@ void test('a buyer that connects while the wallet is locked receives the key whe
   await assert.rejects(side.paidMessage(), { message: LOCKED_CODE });
   await session.unlockExisting();
   assert.equal(await side.paidMessage(), f.address);
+});
+
+async function otherPayer() {
+  const signer = await createKeyPairSignerFromPrivateKeyBytes(
+    new Uint8Array(32).fill(3),
+  );
+  return signer.address;
+}
+
+void test('a buyer that pays from another address gets no key when the wallet unlocks first', async (context) => {
+  const f = await fixture(context);
+  const side = buyer(await otherPayer());
+  let sync: (walletChanged?: boolean) => Promise<void> = async () => {};
+  const session = f.open({ changed: () => sync(true) });
+  sync = wire(session, side);
+  await session.unlockExisting();
+  side.connect();
+  await sync();
+  await assert.rejects(side.paidMessage(), { message: LOCKED_CODE });
+});
+
+void test('a buyer that pays from another address gets no key when it connects first', async (context) => {
+  const f = await fixture(context);
+  const side = buyer(await otherPayer());
+  let sync: (walletChanged?: boolean) => Promise<void> = async () => {};
+  const session = f.open({ changed: () => sync(true) });
+  sync = wire(session, side);
+  side.connect();
+  await sync();
+  await session.unlockExisting();
+  await sync();
+  await assert.rejects(side.paidMessage(), { message: LOCKED_CODE });
 });
 
 void test('a denied startup unlock sends no key until the manual unlock, which then reaches the buyer', async (context) => {
