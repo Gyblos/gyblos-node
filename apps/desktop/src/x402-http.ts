@@ -65,6 +65,7 @@ export function sellerFields(choice?: DesktopSellerChoice) {
 }
 
 export class BuyerResponseTooLarge extends Error {}
+
 export async function readJson(response: Response, allowError = false) {
   if ((!response.ok && !allowError) || !response.body)
     throw new Error('Buyer did not complete the request');

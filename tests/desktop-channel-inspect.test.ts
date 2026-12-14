@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { inspectDesktopChannel } from '@gyblos/desktop/funding-client';
 import { CHANNEL_INSPECT_DIAGNOSTICS } from '@gyblos/desktop/funding-constants';
-import { DESKTOP_X402 } from '@gyblos/desktop/x402-constants';
+import { DESKTOP_X402 } from '@gyblos/desktop/x402-model';
 import {
   BUYER_API,
   parseBuyerSellerChoice,
@@ -47,9 +47,12 @@ function connection() {
 }
 function recorder() {
   const events: [string, string][] = [];
+  const records: DiagnosticRecord[] = [];
   return {
     events,
+    records,
     sink: (record: DiagnosticRecord) => {
+      records.push(record);
       events.push([record.phase, record.code]);
     },
   };
@@ -148,7 +151,7 @@ void test('a failed request reports only its static code, never the error text',
     UNVERIFIED,
   );
   assert.deepEqual(log.events, [[PHASES.REQUEST, CODES.REQUEST_FAILED]]);
-  assert.equal(JSON.stringify(log.events).includes('canary'), false);
+  assert.equal(JSON.stringify(log.records).includes('canary'), false);
 });
 
 void test('each buyer refusal status reports its own static code', async () => {
@@ -222,7 +225,7 @@ void test('a body that breaks while it is read reports a failed request, not an 
     UNVERIFIED,
   );
   assert.deepEqual(log.events, [[PHASES.REQUEST, CODES.REQUEST_FAILED]]);
-  assert.equal(JSON.stringify(log.events).includes('canary'), false);
+  assert.equal(JSON.stringify(log.records).includes('canary'), false);
 });
 
 void test('a connection replaced while its answer is read reports a stale connection, not an invalid answer', async () => {
@@ -333,7 +336,7 @@ void test('a body over the response cap reports an invalid answer, never its tex
     UNVERIFIED,
   );
   assert.deepEqual(log.events, [[PHASES.RESPONSE, CODES.INVALID_RESPONSE]]);
-  assert.equal(JSON.stringify(log.events).includes('canary'), false);
+  assert.equal(JSON.stringify(log.records).includes('canary'), false);
 });
 
 void test('an answer without a body reports an invalid answer', async () => {
