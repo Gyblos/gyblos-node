@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
 import {
   lstat,
   mkdir,
@@ -24,7 +23,6 @@ import {
   createWalletService,
   WALLET_STATUS,
   type BackupDialogs,
-  type WalletProtection,
 } from '@gyblos/desktop/wallet';
 import {
   WALLET_DIAGNOSTIC_CODES,
@@ -39,92 +37,19 @@ import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { disposableProtection } from './support/portable-backup-fixture';
+import {
+  activateRoot,
+  exitedPid,
+  fixture,
+  leaveLock,
+  livePid,
+  sabotagedProtection,
+} from './support/wallet-library-lock';
 
 const HOUR_MS = 60 * 60 * 1000;
 const TEMPORARY_ID = '0f8c1e2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b';
 const VERSION_ONE_ID = '0f8c1e2a-3b4d-1e5f-8a9b-0c1d2e3f4a5b';
 const CANARY = 'canary-7f3a';
-
-async function fixture(context: { after(fn: () => Promise<void>): void }) {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
-  context.after(() => rm(home, { recursive: true, force: true }));
-  const root = join(home, 'desktop');
-  const protection = disposableProtection();
-  const initial = await createWalletService(root, protection).summary();
-  assert.ok(initial.address);
-  return {
-    root,
-    paths: desktopWalletLibraryPaths(root),
-    initial,
-    library: createWalletLibrary(root, protection),
-  };
-}
-
-function exitedPid() {
-  const child = spawnSync(process.execPath, ['--version']);
-  assert.ok(child.pid);
-  return child.pid;
-}
-
-function livePid(context: { after(fn: () => void): void }) {
-  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
-    stdio: 'ignore',
-  });
-  context.after(() => {
-    child.kill();
-  });
-  assert.ok(child.pid);
-  return child.pid;
-}
-
-async function leaveLock(directory: string, owner: string, record: string) {
-  await mkdir(directory, { mode: 0o700 });
-  await writeFile(owner, record, { mode: 0o600 });
-}
-
-function sabotagedProtection(
-  protection: WalletProtection,
-  sabotage: () => Promise<void>,
-): WalletProtection {
-  let armed = true;
-  return {
-    ...protection,
-    decrypt: async (ciphertext) => {
-      if (armed) {
-        armed = false;
-        await sabotage();
-      }
-      return protection.decrypt(ciphertext);
-    },
-  };
-}
-
-async function activateRoot(
-  context: { after(fn: () => Promise<void>): void },
-  leftovers: (lock: string) => string[],
-) {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
-  context.after(() => rm(home, { recursive: true, force: true }));
-  const root = join(home, 'wallet');
-  await mkdir(root, { mode: 0o700 });
-  const paths = desktopWalletLibraryPaths(root);
-  await leaveLock(paths.lock, paths.lockOwner, String(exitedPid()));
-  for (const name of leftovers(paths.lock)) await mkdir(name, { mode: 0o700 });
-  const dialogs: BackupDialogs = {
-    approve: async () => true,
-    save: async () => join(home, 'saved.json'),
-    select: async () => join(home, 'restore.json'),
-  };
-  const session = createDesktopWalletSession(
-    root,
-    disposableProtection(),
-    dialogs,
-    new AbortController().signal,
-    async () => true,
-  );
-  const collection = await session.activate();
-  return collection.wallet.status;
-}
 
 void test('a lock left by a dead owner does not make the next open busy', async (context) => {
   const f = await fixture(context);
@@ -342,25 +267,112 @@ void test('a release failure through the public entry leaves a lock this process
 });
 
 void test('a root holding only the library lock file creates a fresh wallet', async (context) => {
-  assert.equal(await activateRoot(context, () => []), WALLET_STATUS.READY);
+  assert.equal(
+    await activateRoot(context, async () => undefined),
+    WALLET_STATUS.READY,
+  );
 });
 
 void test('a staging name whose suffix is not a v4 uuid still needs recovery', async (context) => {
   assert.equal(
-    await activateRoot(context, (lock) => [
-      desktopWalletLibraryTemporary(
-        lock,
-        DESKTOP_WALLET_LIBRARY.STAGING,
-        VERSION_ONE_ID,
-      ),
-    ]),
+    await activateRoot(context, async (lock) => {
+      await mkdir(
+        desktopWalletLibraryTemporary(
+          lock,
+          DESKTOP_WALLET_LIBRARY.STAGING,
+          VERSION_ONE_ID,
+        ),
+        { mode: 0o700 },
+      );
+    }),
     WALLET_STATUS.RECOVERY_REQUIRED,
   );
 });
 
 void test('any other entry beside the library lock still needs recovery', async (context) => {
   assert.equal(
-    await activateRoot(context, (lock) => [`${lock}.staging-notes`]),
+    await activateRoot(context, async (lock) => {
+      await mkdir(`${lock}.staging-notes`, { mode: 0o700 });
+    }),
     WALLET_STATUS.RECOVERY_REQUIRED,
   );
+});
+
+void test('a temporary name of the library lock that holds other content still needs recovery', async (context) => {
+  assert.equal(
+    await activateRoot(context, async (lock) => {
+      const staging = desktopWalletLibraryTemporary(
+        lock,
+        DESKTOP_WALLET_LIBRARY.STAGING,
+        TEMPORARY_ID,
+      );
+      await mkdir(staging, { mode: 0o700 });
+      await writeFile(join(staging, 'wallet.enc'), CANARY, { mode: 0o600 });
+    }),
+    WALLET_STATUS.RECOVERY_REQUIRED,
+  );
+});
+
+void test('an aged lock directory without an owner record that holds other content stays busy and keeps it', async (context) => {
+  const f = await fixture(context);
+  await mkdir(f.paths.lock, { mode: 0o700 });
+  await writeFile(join(f.paths.lock, 'wallet.enc'), CANARY, { mode: 0o600 });
+  const past = new Date(Date.now() - HOUR_MS);
+  await utimes(f.paths.lock, past, past);
+  await assert.rejects(f.library.summary(), {
+    code: WALLET_LIBRARY_ERROR.BUSY,
+  });
+  assert.equal(
+    await readFile(join(f.paths.lock, 'wallet.enc'), 'utf8'),
+    CANARY,
+  );
+});
+
+void test('a dead owner lock directory that holds other content stays busy and keeps it', async (context) => {
+  const f = await fixture(context);
+  await leaveLock(f.paths.lock, f.paths.lockOwner, String(exitedPid()));
+  await writeFile(join(f.paths.lock, 'wallet.enc'), CANARY, { mode: 0o600 });
+  await assert.rejects(f.library.summary(), {
+    code: WALLET_LIBRARY_ERROR.BUSY,
+  });
+  assert.equal(
+    await readFile(join(f.paths.lock, 'wallet.enc'), 'utf8'),
+    CANARY,
+  );
+});
+
+void test('two spellings of one wallet root in one process share the in-process holds', async (context) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
+  context.after(() => rm(home, { recursive: true, force: true }));
+  const root = join(home, 'desktop');
+  const alias = join(home, 'desktop-alias');
+  const protection = disposableProtection();
+  await createWalletService(root, protection).summary();
+  await symlink(root, alias);
+  let enter: () => void = () => undefined;
+  const entered = new Promise<void>((resolve) => {
+    enter = resolve;
+  });
+  let open: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const holder = createWalletLibrary(root, {
+    ...protection,
+    decrypt: async (ciphertext) => {
+      enter();
+      await gate;
+      return protection.decrypt(ciphertext);
+    },
+  });
+  const pending = holder.summary();
+  try {
+    await Promise.race([entered, pending]);
+    await assert.rejects(createWalletLibrary(alias, protection).summary(), {
+      code: WALLET_LIBRARY_ERROR.BUSY,
+    });
+  } finally {
+    open();
+    await pending;
+  }
 });
