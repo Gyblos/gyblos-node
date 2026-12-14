@@ -17,6 +17,10 @@ import {
   WALLET_STATUS,
 } from '@gyblos/desktop/wallet';
 import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
+import {
+  createKeyPairSignerFromPrivateKeyBytes,
+  getAddressEncoder,
+} from '@solana/kit';
 
 import { disposableProtection } from './support/portable-backup-fixture';
 
@@ -83,6 +87,24 @@ async function fixture(context: { after(fn: () => Promise<void>): void }) {
       paying,
     );
   return { root, base, calls, state, dialogs, controller, protection, open };
+}
+
+async function legacyBuyerKeyFile(context: {
+  after(fn: () => Promise<void>): void;
+}) {
+  const directory = await mkdtemp(join(tmpdir(), 'gyblos-legacy-buyer-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: join(directory, 'home') };
+  const seed = new Uint8Array(32).fill(9);
+  const signer = await createKeyPairSignerFromPrivateKeyBytes(seed);
+  const bytes = [
+    ...seed,
+    ...getAddressEncoder().encode(signer.address),
+  ];
+  const keyFile = join(environment.GYBLOS_HOME, 'buyer', 'buyer.json');
+  await mkdir(join(environment.GYBLOS_HOME, 'buyer'), { recursive: true });
+  await writeFile(keyFile, JSON.stringify(bytes));
+  return { environment, keyFile };
 }
 
 void test('an existing protected wallet unlocks at startup without the explanation or any approval', async (context) => {
@@ -193,7 +215,43 @@ void test('an activation that overlaps the startup unlock shares its single OS a
   assert.equal(f.calls.decrypt, 1);
 });
 
-void test('the unlocked state is published before the paying key is requested', async (context) => {
+void test('an explicit activation that overlaps a denied startup unlock still asks for the explanation', async (context) => {
+  const f = await fixture(context);
+  await createWalletService(f.root, f.base).summary();
+  let release: () => void = () => {};
+  f.state.gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  f.state.denied = true;
+  f.state.approve = true;
+  const session = f.open();
+  const startup = session.unlockExisting();
+  const click = session.activate();
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  const [first, second] = await Promise.all([startup, click]);
+  assert.equal(first.wallet.status, WALLET_STATUS.LOCKED);
+  assert.equal(f.calls.explain, 1);
+  assert.equal(f.calls.decrypt, 2);
+  assert.equal(second.wallet.status, WALLET_STATUS.LOCKED);
+});
+
+void test('a plaintext buyer key from an earlier version keeps startup locked and leaves both files untouched', async (context) => {
+  const f = await fixture(context);
+  await createWalletService(f.root, f.base).summary();
+  const legacy = await legacyBuyerKeyFile(context);
+  const record = join(f.root, WALLET.DIRECTORY, WALLET.RECORD);
+  const recordBytes = await readFile(record);
+  const keyBytes = await readFile(legacy.keyFile);
+  const result = await f.open({ buyer: legacy.environment }).unlockExisting();
+  assert.equal(result.wallet.status, WALLET_STATUS.LOCKED);
+  assert.equal(f.calls.decrypt, 0);
+  assert.equal(f.calls.explain, 0);
+  assert.deepEqual(await readFile(record), recordBytes);
+  assert.deepEqual(await readFile(legacy.keyFile), keyBytes);
+});
+
+void test('the unlocked state is published to listeners', async (context) => {
   const f = await fixture(context);
   await createWalletService(f.root, f.base).summary();
   const published: string[] = [];
