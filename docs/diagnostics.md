@@ -102,6 +102,18 @@ unreadable file falls back to the defaults and never stops a withdraw.
   phase `write`: when the buyer cannot write the models used on a pool channel,
   it records `CHANNEL_USAGE_WRITE_FAILED`. The record holds no model id, channel
   id or error text, and never changes the paid request.
+- **Expired buyer payment channels.** Component `buyer-channel`, operation
+  `return-expired`, phases `reconcile` and `withdraw`: when the seller reconcile
+  of an expired open channel throws while the expiry check is still running, the
+  buyer records `EXPIRED_CHANNEL_RECONCILE_FAILED` and then applies the usual
+  withdrawal rule. A seller reconcile stopped by an abort, for example at
+  shutdown, or a seller host that cannot be looked up, records the same code and
+  withdraws nothing. A channel whose withdrawal the buyer has already started
+  (journal state closing) skips the reconcile, so an abort there can record
+  `EXPIRED_CHANNEL_WITHDRAW_FAILED` instead. A withdrawal that throws records
+  `EXPIRED_CHANNEL_WITHDRAW_FAILED`; a withdrawal that returns an unverified or
+  refused result records nothing. The records hold no channel id, seller id or
+  error text, and a diagnostics failure never changes the withdrawal.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
