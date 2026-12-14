@@ -1,4 +1,3 @@
-// Synthetic buyer answers and failures only: no wallet, RPC, loopback listener or external request.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -11,6 +10,7 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { policy, token } from './support/desktop-paid-chat';
 
@@ -48,15 +48,15 @@ function recorder() {
   const events: [string, string][] = [];
   return {
     events,
-    report: (phase: string, code: string) => {
-      events.push([phase, code]);
+    sink: (record: DiagnosticRecord) => {
+      events.push([record.phase, record.code]);
     },
   };
 }
 function answering(response: () => Response): typeof fetch {
   return async (url) => {
     assert.equal(
-      new URL(url).pathname,
+      new URL(String(url)).pathname,
       BUYER_API.CHANNEL_ELIGIBILITY_PATH,
     );
     return response();
@@ -79,7 +79,7 @@ void test('a healthy buyer answer is returned without a failure report', async (
       }),
     ),
     () => true,
-    log.report,
+    log.sink,
   );
   assert.deepEqual(result, {
     blocker: null,
@@ -92,7 +92,7 @@ void test('a healthy buyer answer is returned without a failure report', async (
 void test('a missing connection reports no connection and keeps the unverified status', async () => {
   const log = recorder();
   assert.deepEqual(
-    await inspectDesktopChannel(null, seller(), unused, () => true, log.report),
+    await inspectDesktopChannel(null, seller(), unused, () => true, log.sink),
     UNVERIFIED,
   );
   assert.deepEqual(log.events, [[PHASES.CONNECTION, CODES.NO_CONNECTION]]);
@@ -106,7 +106,7 @@ void test('a connection replaced before the request reports a stale connection',
       seller(),
       unused,
       () => false,
-      log.report,
+      log.sink,
     ),
     UNVERIFIED,
   );
@@ -124,7 +124,7 @@ void test('a request past its deadline reports a timeout', async () => {
       seller(),
       timedOut,
       () => true,
-      log.report,
+      log.sink,
     ),
     UNVERIFIED,
   );
@@ -142,7 +142,7 @@ void test('a failed request reports only its static code, never the error text',
       seller(),
       broken,
       () => true,
-      log.report,
+      log.sink,
     ),
     UNVERIFIED,
   );
@@ -166,7 +166,7 @@ void test('each buyer refusal status reports its own static code', async () => {
           Response.json({ error: { code: 'SYNTHETIC' } }, { status }),
         ),
         () => true,
-        log.report,
+        log.sink,
       ),
       UNVERIFIED,
     );
@@ -176,7 +176,8 @@ void test('each buyer refusal status reports its own static code', async () => {
 
 void test('an answer that does not match the channel schema reports an invalid response', async () => {
   for (const body of [
-    () => Response.json({ blocker: 'not-a-code', channelRemainingAtomic: null }),
+    () =>
+      Response.json({ blocker: 'not-a-code', channelRemainingAtomic: null }),
     () => new Response('not json', { status: 200 }),
   ]) {
     const log = recorder();
@@ -186,7 +187,7 @@ void test('an answer that does not match the channel schema reports an invalid r
         seller(),
         answering(body),
         () => true,
-        log.report,
+        log.sink,
       ),
       UNVERIFIED,
     );

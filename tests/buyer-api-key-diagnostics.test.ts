@@ -1,4 +1,3 @@
-// Synthetic owner key and in-memory key journal: no wallet, chat execution or external request.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
