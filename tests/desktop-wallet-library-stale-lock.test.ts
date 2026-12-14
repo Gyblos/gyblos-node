@@ -18,6 +18,7 @@ import test from 'node:test';
 import {
   DESKTOP_WALLET_LIBRARY,
   desktopWalletLibraryPaths,
+  desktopWalletLibraryTemporary,
 } from '@gyblos/config/home-desktop';
 import {
   createWalletService,
@@ -259,8 +260,22 @@ void test('a root holding only the library lock and its own temporary names crea
   await mkdir(root, { mode: 0o700 });
   const paths = desktopWalletLibraryPaths(root);
   await leaveLock(paths.lock, paths.lockOwner, String(exitedPid()));
-  await mkdir(`${paths.lock}.staging-${TEMPORARY_ID}`, { mode: 0o700 });
-  await mkdir(`${paths.lock}.retired-${TEMPORARY_ID}`, { mode: 0o700 });
+  await mkdir(
+    desktopWalletLibraryTemporary(
+      paths.lock,
+      DESKTOP_WALLET_LIBRARY.STAGING,
+      TEMPORARY_ID,
+    ),
+    { mode: 0o700 },
+  );
+  await mkdir(
+    desktopWalletLibraryTemporary(
+      paths.lock,
+      DESKTOP_WALLET_LIBRARY.RETIRED,
+      TEMPORARY_ID,
+    ),
+    { mode: 0o700 },
+  );
   const dialogs: BackupDialogs = {
     approve: async () => true,
     save: async () => join(home, 'saved.json'),
@@ -327,16 +342,17 @@ void test('a release failure through the public entry leaves a lock this process
 });
 
 void test('a root holding only the library lock file creates a fresh wallet', async (context) => {
-  assert.equal(
-    await activateRoot(context, () => []),
-    WALLET_STATUS.READY,
-  );
+  assert.equal(await activateRoot(context, () => []), WALLET_STATUS.READY);
 });
 
 void test('a staging name whose suffix is not a v4 uuid still needs recovery', async (context) => {
   assert.equal(
     await activateRoot(context, (lock) => [
-      `${lock}.staging-${VERSION_ONE_ID}`,
+      desktopWalletLibraryTemporary(
+        lock,
+        DESKTOP_WALLET_LIBRARY.STAGING,
+        VERSION_ONE_ID,
+      ),
     ]),
     WALLET_STATUS.RECOVERY_REQUIRED,
   );

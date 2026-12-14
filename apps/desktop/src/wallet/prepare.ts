@@ -95,7 +95,7 @@ export async function prepareDesktopWallet(
       const created = await createWallet(root, protection, report);
       if (created.wallet.status !== WALLET_STATUS.READY) return created;
     }
-    if (buyer) await adoptBuyerKey(root, protection, buyer, signal);
+    if (buyer) await adoptBuyerKey(root, protection, buyer, signal, report);
     if (signal.aborted) return unavailableCollection();
     return await readWalletCollection(root, protection, report);
   } catch (error) {

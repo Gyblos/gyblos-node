@@ -89,7 +89,7 @@ export async function publishSelection(
 
 type LockPaths = ReturnType<typeof desktopWalletLibraryPaths>;
 type OwnerRecord = { pid: number } | 'absent' | 'invalid';
-type Takeover = 'absent' | 'busy' | 'removed';
+type Retirement = 'absent' | 'busy' | 'removed';
 
 const holds = new Map<string, number>();
 
@@ -115,25 +115,27 @@ function invalidOwner(report: WalletReport | undefined): 'invalid' {
   );
   return 'invalid';
 }
-async function ownerRecord(
-  record: string,
-  report?: WalletReport,
-): Promise<OwnerRecord> {
+async function readOwnerRecord(record: string): Promise<OwnerRecord> {
   try {
     const metadata = await lstat(record);
     if (
       !metadata.isFile() ||
       metadata.size > WALLET_LIBRARY.OWNER_RECORD_MAX_BYTES
     )
-      return invalidOwner(report);
+      return 'invalid';
     if (metadata.size === 0) return 'absent';
     const text = await readFile(record, 'utf8');
-    return /^[1-9]\d{0,9}$/.test(text)
-      ? { pid: Number(text) }
-      : invalidOwner(report);
+    return /^[1-9]\d{0,9}$/.test(text) ? { pid: Number(text) } : 'invalid';
   } catch (error) {
-    return isMissing(error) ? 'absent' : invalidOwner(report);
+    return isMissing(error) ? 'absent' : 'invalid';
   }
+}
+async function ownerRecord(
+  record: string,
+  report?: WalletReport,
+): Promise<OwnerRecord> {
+  const owner = await readOwnerRecord(record);
+  return owner === 'invalid' ? invalidOwner(report) : owner;
 }
 function processAlive(pid: number) {
   try {
@@ -166,7 +168,7 @@ async function takeStale(
   path: string,
   record: string,
   report?: WalletReport,
-): Promise<Takeover> {
+): Promise<Retirement> {
   let observed: Stats;
   try {
     observed = await lstat(path);
@@ -185,7 +187,7 @@ async function retire(
   path: string,
   observed: Stats,
   report?: WalletReport,
-): Promise<Takeover> {
+): Promise<Retirement> {
   const quarantine = desktopWalletLibraryTemporary(
     path,
     DESKTOP_WALLET_LIBRARY.RETIRED,
