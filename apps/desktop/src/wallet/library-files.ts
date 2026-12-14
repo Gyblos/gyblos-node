@@ -1,6 +1,15 @@
 // Serializes independent library instances and publishes only protected selection metadata.
 // Interrupted claims/locks are retained for recovery; never steals a lock or deletes custody.
-import { lstat, mkdir, readdir, rename, rmdir } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rmdir,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 
 import {
   DESKTOP_WALLET_LIBRARY,
@@ -67,27 +76,76 @@ export async function publishSelection(
   await rename(paths.pending, paths.active);
   await syncWalletDirectory(paths.directory);
 }
+async function ownerPid(record: string) {
+  try {
+    const text = await readFile(record, 'utf8');
+    return /^[1-9]\d{0,9}$/.test(text) ? Number(text) : null;
+  } catch {
+    return null;
+  }
+}
+function processAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !(
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'ESRCH'
+    );
+  }
+}
+async function removeStaleLock(path: string, record: string) {
+  try {
+    const observed = await lstat(path);
+    const pid = await ownerPid(record);
+    if (pid === null || processAlive(pid)) return false;
+    const current = await lstat(path);
+    if (
+      current.dev !== observed.dev ||
+      current.ino !== observed.ino ||
+      (await ownerPid(record)) !== pid
+    )
+      return false;
+    await unlink(record);
+    await rmdir(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function acquireLock(path: string, record: string, retry: boolean) {
+  try {
+    await mkdir(path, { mode: WALLET.PRIVATE_DIRECTORY });
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST'))
+      throw error;
+    if (!retry || !(await removeStaleLock(path, record)))
+      throw new WalletLibraryError(WALLET_LIBRARY_ERROR.BUSY);
+    return acquireLock(path, record, false);
+  }
+  await writeFile(record, String(process.pid), {
+    flag: 'wx',
+    mode: WALLET.PRIVATE_FILE,
+  });
+}
 export async function withLibraryLock<T>(
   root: string,
   operation: () => Promise<T>,
 ) {
   await checkWalletRoot(root);
-  const path = desktopWalletLibraryPaths(root).lock;
-  try {
-    await mkdir(path, { mode: WALLET.PRIVATE_DIRECTORY });
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST')
-      throw new WalletLibraryError(WALLET_LIBRARY_ERROR.BUSY);
-    throw error;
-  }
-  const reserved = await lstat(path);
+  const paths = desktopWalletLibraryPaths(root);
+  await acquireLock(paths.lock, paths.lockOwner, true);
+  const reserved = await lstat(paths.lock);
   try {
     return await operation();
   } finally {
-    const current = await lstat(path);
-    await checkWalletRoot(path);
+    const current = await lstat(paths.lock);
+    await checkWalletRoot(paths.lock);
     if (current.dev !== reserved.dev || current.ino !== reserved.ino)
       throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
-    await rmdir(path);
+    await unlink(paths.lockOwner);
+    await rmdir(paths.lock);
   }
 }
