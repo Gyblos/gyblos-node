@@ -131,10 +131,29 @@ void test('the footer balance leaves a journey page for Billing instead of keepi
   assert.match(kit, /query\.set\('screen', 'payments'\)/);
 });
 
-void test('raising the continue limit unblocks a channel that stopped at its limit', async () => {
+void test('raising the continue limit unblocks a channel that stopped at its limit, and lowering it back blocks again', async () => {
   const settings = await source('views/Settings.tsx.preview');
   assert.match(settings, /state: PREVIEW_EXHAUSTED_STATE\.CONTINUED/);
   assert.match(settings, /PREVIEW_EXHAUSTED_STATE\.LIMIT/);
+  assert.match(settings, /limit: saved/);
+  assert.match(settings, /Number\(atomic\) <= Number\(exhausted\.limit\)/);
+});
+
+void test('a blocked session storage cannot blank the preview, and catalog removals persist too', async () => {
+  const kit = await source('views/PreviewKit.tsx.preview');
+  const row = await source('views/ModelRow.tsx.preview');
+  assert.doesNotMatch(kit, /new Set<string>\(JSON\.parse\(sessionStorage/);
+  assert.match(
+    kit,
+    /try \{\s*const stored: unknown = JSON\.parse\(sessionStorage\.getItem\(FAVORITES_KEY\)/,
+  );
+  assert.match(kit, /try \{\s*sessionStorage\.setItem\(FAVORITES_KEY/);
+  assert.match(
+    row,
+    /import \{[^}]*\btoggleSavedFavorite\b[^}]*\} from '\.\/PreviewKit'/,
+  );
+  assert.match(row, /toggleSavedFavorite\(id\);/);
+  assert.doesNotMatch(row, /savedFavorites\.add\(id\)/);
 });
 
 void test('a top-up click row is not announced as a submenu', async () => {
@@ -144,4 +163,8 @@ void test('a top-up click row is not announced as a submenu', async () => {
     /aria-haspopup=\{several && !topUpClick \? 'menu' : undefined\}/,
   );
   assert.match(dropdown, /\{several && !topUpClick \? \(/);
+  assert.match(
+    dropdown,
+    /data-model=\{several && !topUpClick \? name : undefined\}/,
+  );
 });

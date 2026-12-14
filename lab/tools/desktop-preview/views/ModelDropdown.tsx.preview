@@ -475,7 +475,7 @@ export function ModelDropdown({
                     data-model-row={name}
                     onPointerEnter={() => setInspect(name)}
                     onFocus={() => setInspect(name)}
-                    data-model={several ? name : undefined}
+                    data-model={several && !topUpClick ? name : undefined}
                     data-active={active === name || focused?.[0] === name || undefined}
                     role="menuitemradio"
                     checked={selected}

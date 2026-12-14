@@ -175,6 +175,7 @@ export const PREVIEW_EXHAUSTED_STATE = {
 export interface PreviewExhausted {
   state: (typeof PREVIEW_EXHAUSTED_STATE)[keyof typeof PREVIEW_EXHAUSTED_STATE];
   seller: string;
+  limit?: string;
 }
 declare global {
   interface Window {

@@ -1,4 +1,4 @@
-import { PREVIEW_CATALOG, PREVIEW_MODELS, savedFavorites, comparisonLimit, toggleComparison, offerRestriction, selectedOffer, usePreviewBalance, useSpending, previewRates, comparableMedian, DetailSummary, feeLabel, Notice, PREVIEW_COPY, previewSetting, READY_SELLER_MODES, Savings, SELLER_MODES, Tag, TONE, type SellerMode } from './PreviewKit';
+import { PREVIEW_CATALOG, PREVIEW_MODELS, savedFavorites, toggleSavedFavorite, comparisonLimit, toggleComparison, offerRestriction, selectedOffer, usePreviewBalance, useSpending, previewRates, comparableMedian, DetailSummary, feeLabel, Notice, PREVIEW_COPY, previewSetting, READY_SELLER_MODES, Savings, SELLER_MODES, Tag, TONE, type SellerMode } from './PreviewKit';
 import { useTooltip } from './Tooltip';
 import { ScrollTable } from './ScrollTable';
 import { DataCell, TableRow } from './DataTable';
@@ -394,7 +394,7 @@ function PreviewCatalog({ setFilter, clearSearch, query, filter, selected, canSe
   const [showComparison, setShowComparison] = useState(false);
   const comparedModels = PREVIEW_MODELS.filter((item) => shortlist.includes(item.id));
   const toggleFavorite = (id: string) => {
-    if (!savedFavorites.delete(id)) savedFavorites.add(id);
+    toggleSavedFavorite(id);
     setFavorites(new Set(savedFavorites));
   };
   const [lab, setLab] = useState(ALL_LABS);

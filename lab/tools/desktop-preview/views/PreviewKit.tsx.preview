@@ -2117,8 +2117,20 @@ export const PREVIEW_CATALOG: { model: CatalogModel; family: string }[] = [
 ];
 export const PREVIEW_MODELS = PREVIEW_CATALOG.map(({model}) => model);
 const FAVORITES_KEY = 'gyblos-preview-favorites';
-export const savedFavorites = new Set<string>(JSON.parse(sessionStorage.getItem(FAVORITES_KEY) ?? '[]'));
+function readSavedFavorites(): string[] {
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(FAVORITES_KEY) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+export const savedFavorites = new Set<string>(readSavedFavorites());
 export function toggleSavedFavorite(id: string) {
   if (!savedFavorites.delete(id)) savedFavorites.add(id);
-  sessionStorage.setItem(FAVORITES_KEY, JSON.stringify([...savedFavorites]));
+  try {
+    sessionStorage.setItem(FAVORITES_KEY, JSON.stringify([...savedFavorites]));
+  } catch {
+    return;
+  }
 }

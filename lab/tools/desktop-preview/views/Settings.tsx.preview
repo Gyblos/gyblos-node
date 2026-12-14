@@ -145,8 +145,11 @@ function ChannelContinueLimit() {
               const atomic = channelDepositAtomic(next);
               if (!continueLimitError(next, depositAtomic) && atomic !== null) {
                 setPreviewSetting('continueAtomic', String(atomic));
-                if (window.previewExhausted?.state === PREVIEW_EXHAUSTED_STATE.LIMIT && Number(atomic) > Number(saved))
-                  Object.assign(window, { previewExhausted: { ...window.previewExhausted, state: PREVIEW_EXHAUSTED_STATE.CONTINUED } });
+                const exhausted = window.previewExhausted;
+                if (exhausted?.state === PREVIEW_EXHAUSTED_STATE.LIMIT && Number(atomic) > Number(saved))
+                  Object.assign(window, { previewExhausted: { ...exhausted, state: PREVIEW_EXHAUSTED_STATE.CONTINUED, limit: saved } });
+                else if (exhausted?.state === PREVIEW_EXHAUSTED_STATE.CONTINUED && exhausted.limit !== undefined && Number(atomic) <= Number(exhausted.limit))
+                  Object.assign(window, { previewExhausted: { ...exhausted, state: PREVIEW_EXHAUSTED_STATE.LIMIT } });
               }
             }}
             parse={channelDepositAtomic}
