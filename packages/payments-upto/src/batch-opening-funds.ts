@@ -7,7 +7,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { BATCH_OPENING_FUNDS } from './constants';
 
-export interface OpeningFundsReader {
+interface OpeningFundsReader {
   balance(owner: string, signal: AbortSignal): Promise<bigint>;
   rentExemption(bytes: number, signal: AbortSignal): Promise<bigint>;
 }
@@ -63,7 +63,7 @@ export async function openingFundsRequirement(
   return channel + token + reserve + feeBudget();
 }
 
-export async function requireOpeningFunds(
+async function requireOpeningFunds(
   reader: OpeningFundsReader,
   feePayer: string,
   signal: AbortSignal = AbortSignal.timeout(TIMEOUTS.rpc),

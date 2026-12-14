@@ -25,10 +25,7 @@ export {
 export { renewBatchSession } from './batch-session-renewal';
 export {
   openingFundsRequirement,
-  requireOpeningFunds,
   rpcOpeningFunds,
-  selfFundedOpeningFunds,
-  type OpeningFundsReader,
 } from './batch-opening-funds';
 export {
   recoverBatchBuyer,
