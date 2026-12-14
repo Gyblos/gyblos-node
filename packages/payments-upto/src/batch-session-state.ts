@@ -269,5 +269,9 @@ export function legacyRetired(record: BatchRecord) {
   );
 }
 export function legacyWithdrawable(stored: BatchStoredSession) {
-  return stored.archivedProof === true && stored.settled === true;
+  return (
+    stored.archivedProof === true &&
+    stored.settled === true &&
+    stored.interruptedQuestions === undefined
+  );
 }

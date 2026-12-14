@@ -71,7 +71,9 @@ async function closedLegacy(t: { after(run: () => Promise<void>): void }) {
   f.a.time(f.a.terms.expiresAt + 1);
   await f.a.seller().close();
   await buyer.returnExpired(signal);
-  const record = JSON.parse(await readFile(f.paths.legacy.state, 'utf8')) as Json;
+  const record = JSON.parse(
+    await readFile(f.paths.legacy.state, 'utf8'),
+  ) as Json;
   return { f, record };
 }
 

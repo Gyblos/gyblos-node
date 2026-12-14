@@ -26,9 +26,9 @@ import {
   batchRecordSettled,
   inspectBatchSession,
   legacyWithdrawable,
-  storedBatchSession,
   priorBatchSpent,
   readBatchRecord,
+  storedBatchSession,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 

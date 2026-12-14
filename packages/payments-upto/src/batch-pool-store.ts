@@ -37,9 +37,9 @@ import { emptyPreparation } from './batch-session-opening-release';
 import {
   legacyRetired,
   legacyWithdrawable,
-  storedBatchSession,
   priorBatchSpent,
   readBatchRecord,
+  storedBatchSession,
   watermarkBatchSpent,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
