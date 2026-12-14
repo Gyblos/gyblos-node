@@ -69,6 +69,25 @@ unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
 `reservation=pending` fixture shows the reserved amount, usage approval and
 settlement separately.
 
+Paid use as one journey (top up, pick a model, chat), with synthetic data only:
+
+- `?screen=chat&journey=topup` opens Top up over the chat: balance, three amount
+  chips, an "about N answers" estimate from the paid model's listed price, a
+  placeholder QR (not scannable) and a Copy wallet address action. Add
+  `&balance=empty` for an empty balance.
+- `?screen=chat&journey=pick` opens the model picker above the composer: free
+  and paid models with price per Mtok, the balance chip and the current model
+  marked. Add `&balance=empty` to show a Top up action on each paid model.
+- `?screen=chat&journey=chat&step=preparing|answer|balance|raised|empty` shows
+  the chat states: a payment channel being prepared, a normal answer, a balance
+  that went down, a seller price increase (the only confirmation dialog), and an
+  empty balance with the draft kept. The footer balance follows the journey on
+  every route.
+
+The journey routes do not show the spending limit, free-only or channel-open
+controls; they are replaced by the journey composer. Add `&theme=light` to
+review the light theme; resize the window to 584 px to check the minimum width.
+
 ## Approved brand assets
 
 The browser build applies the approved brand kit 3.0.0 terminal symbol and the

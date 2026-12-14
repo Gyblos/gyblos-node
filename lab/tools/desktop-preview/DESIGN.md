@@ -53,6 +53,7 @@ This table governs the mockup. The preview and desktop share the shipped `Notice
 `PreviewUpdateButton`, `PreviewReportBug`, `PreviewSkeletonRows`, `PreviewInlineSpinner`,
 `PreviewEmptyLine`, `PreviewSectionIcon`, `Kbd`, `PreviewToaster` / `showPreviewToast`,
 `PreviewConversationPanel`, `PreviewConversationMenu`, `PreviewChatDetails`,
+`PreviewJourney`, `PreviewJourneyPage`, `PreviewJourneyPicker`, `PreviewJourneyTopUp`, `PreviewQrPlaceholder`, `previewJourneyPage` (paid journey, `journey-build.ts`),
 `PreviewAgentLogos`, `PreviewShortWalletTurn`, `PreviewExhaustedTurn`, `PreviewContinuedNote`, `PreviewChannelDialog`, `PreviewChoiceCards` / `PREVIEW_EXHAUSTED_OPTIONS`, `PreviewChannelTag` / `previewChannelEnds`, `BillingChannels`, `PreviewFailedTurn`, `previewUsdcDigits`, `previewIcon`, `PreviewCopyButton`, `PreviewUpdateControl`, `PreviewProgress`, `PreviewApplicationsPrompt`
 exist only in the preview views until a port is approved; shipped desktop code
 follows [`apps/desktop/DESIGN.md`](../../../apps/desktop/DESIGN.md).
