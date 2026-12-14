@@ -185,16 +185,16 @@ async function settled(rpc: SellerRentRpc, transaction: string) {
 
 function sendQueue(
   due: readonly string[],
-  refusalsOf: (channelId: string) => number,
+  failuresOf: (channelId: string) => number,
 ): string[][] {
   return [
     ...reclaimBatches(
-      due.filter((channelId) => refusalsOf(channelId) === 0),
+      due.filter((channelId) => failuresOf(channelId) === 0),
       MAX_SAFE_RECLAIMS_PER_TX,
     ),
     ...due
-      .filter((channelId) => refusalsOf(channelId) > 0)
-      .sort((left, right) => refusalsOf(left) - refusalsOf(right))
+      .filter((channelId) => failuresOf(channelId) > 0)
+      .sort((left, right) => failuresOf(left) - failuresOf(right))
       .map((channelId) => [channelId]),
   ];
 }
@@ -217,10 +217,14 @@ function reclaimInstructions(
   ];
 }
 
+function countFailure(failures: Map<string, number>, channelId: string) {
+  failures.set(channelId, (failures.get(channelId) ?? 0) + 1);
+}
+
 async function countLanded(
   options: SellerRentOptions,
   unsettled: PendingReclaim[],
-  refusals: Map<string, number>,
+  failures: Map<string, number>,
   result: SellerRentSweep,
 ) {
   for (const item of unsettled.splice(0)) {
@@ -235,7 +239,7 @@ async function countLanded(
     }
     if (!landed) {
       for (const channelId of item.channelIds)
-        refusals.set(channelId, (refusals.get(channelId) ?? 0) + 1);
+        countFailure(failures, channelId);
       options.report({ phase: SELLER_RENT_PHASES.RECLAIM });
       continue;
     }
@@ -254,8 +258,8 @@ export function createSellerRentReclaimer(
   const payer = limitedFeePayer(options.feePayer);
   const budget = options.maxTxsPerSweep ?? BATCH_RENT_RECLAIM.maxTxsPerSweep;
   const wait = options.sleep ?? waitFor;
-  const refusals = new Map<string, number>();
-  const refusalsOf = (channelId: string) => refusals.get(channelId) ?? 0;
+  const failures = new Map<string, number>();
+  const failuresOf = (channelId: string) => failures.get(channelId) ?? 0;
   const unsettled: PendingReclaim[] = [];
   return {
     async sweep(signal) {
@@ -264,7 +268,7 @@ export function createSellerRentReclaimer(
         lamports: 0n,
       };
       if (signal?.aborted) return result;
-      await countLanded(options, unsettled, refusals, result);
+      await countLanded(options, unsettled, failures, result);
       let due: string[];
       try {
         due = await dueChannels(options);
@@ -272,7 +276,7 @@ export function createSellerRentReclaimer(
         options.report({ phase: SELLER_RENT_PHASES.SCAN, error });
         return result;
       }
-      let queue = sendQueue(due, refusalsOf);
+      let queue = sendQueue(due, failuresOf);
       let sent = 0;
       while (queue.length > 0 && sent < budget && !signal?.aborted) {
         const [batch = [], ...rest] = queue;
@@ -300,7 +304,7 @@ export function createSellerRentReclaimer(
             continue;
           }
           const channelId = batch[0]!;
-          refusals.set(channelId, refusalsOf(channelId) + 1);
+          countFailure(failures, channelId);
           options.report({ phase: SELLER_RENT_PHASES.RECLAIM, error });
           continue;
         }
@@ -312,7 +316,7 @@ export function createSellerRentReclaimer(
           });
           continue;
         }
-        for (const channelId of batch) refusals.delete(channelId);
+        for (const channelId of batch) failures.delete(channelId);
         result.reclaimed += batch.length;
         result.lamports += await recordReclaimed(
           options,

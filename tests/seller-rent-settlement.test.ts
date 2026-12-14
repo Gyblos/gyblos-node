@@ -62,12 +62,10 @@ void test('a status lookup that fails once is tried again on the next sweep', as
 void test('a status lookup that keeps failing stops being retried', async () => {
   const { double, sweeper } = await sentUnconfirmed(1);
   double.chain.statusFailures = 10;
+  const lookups = double.chain.statusLookups;
   for (let sweep = 0; sweep < 5; sweep += 1)
     assert.equal((await sweeper.sweep()).reclaimed, 0);
-  assert.ok(
-    double.chain.statusFailures > 0,
-    'lookups stopped before 10 failures',
-  );
+  assert.equal(double.chain.statusLookups - lookups, 3);
   double.chain.statusFailures = 0;
   assert.equal((await sweeper.sweep()).reclaimed, 0);
 });

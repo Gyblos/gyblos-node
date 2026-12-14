@@ -126,6 +126,7 @@ export interface Chain {
   unconfirmed: boolean;
   statusCacheExpired: boolean;
   statusFailures: number;
+  statusLookups: number;
   lagPolls: number;
   sendFails: Set<string>;
   blockhashGate?: Promise<void>;
@@ -150,6 +151,7 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
     unconfirmed: false,
     statusCacheExpired: false,
     statusFailures: 0,
+    statusLookups: 0,
     lagPolls: 0,
     sendFails: new Set(),
     blockhashCalls: 0,
@@ -183,6 +185,7 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
     }),
     getSignatureStatuses: (signatures, config) => ({
       send: async () => {
+        chain.statusLookups += 1;
         if (chain.statusFailures > 0) {
           chain.statusFailures -= 1;
           throw new Error('status unavailable');
@@ -198,12 +201,11 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
               (sent) => sent.signature === signature,
             );
             if (entry === undefined) return null;
-            const refused = entry?.channels.some((channel) =>
+            const refused = entry.channels.some((channel) =>
               chain.refused.has(channel),
             );
             if (!refused)
-              for (const channel of entry?.channels ?? [])
-                chain.rows.delete(channel);
+              for (const channel of entry.channels) chain.rows.delete(channel);
             return {
               err: refused ? { InstructionError: [0, 'Custom'] } : null,
               confirmationStatus: 'confirmed' as const,

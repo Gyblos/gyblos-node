@@ -193,7 +193,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   record per failed step of the sweep that returns the rent of finished channel
   accounts to the fee payer. Phase `scan` records `SELLER_RENT_SCAN_FAILED`;
   `reclaim` records `SELLER_RENT_RECLAIM_FAILED` for each refused or failed
-  reclaim, and the channel is tried again on every later sweep; `record` records
+  reclaim, each failed status lookup and each sent reclaim that did not land;
+  the channel is tried again on every later sweep; `record` records
   `SELLER_RENT_RECORD_FAILED` when a landed reclaim's receipt could not be read
   or its total could not be added (the channels still count, with zero lamports
   for an unreadable receipt); `sweep` records `SELLER_RENT_SWEEP_FAILED` for an
