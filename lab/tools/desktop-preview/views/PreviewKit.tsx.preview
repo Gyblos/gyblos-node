@@ -1844,6 +1844,9 @@ export function previewJourneyPage(): boolean {
 function journeyGo(route: JourneyRoute) {
   window.location.search = journeyQuery(route, new URLSearchParams(location.search)).toString();
 }
+function journeyReplace(route: JourneyRoute) {
+  window.location.replace('?' + journeyQuery(route, new URLSearchParams(location.search)).toString());
+}
 function usdRate(atomicPerMtok: number) {
   return usdPerMtok(atomicPerMtok / PREVIEW_FUNDING.ATOMIC_PER_USDC);
 }
@@ -1971,22 +1974,22 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
   const ready = journeyReadyRoute(route);
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => window.location.replace('?' + journeyQuery(ready, new URLSearchParams(location.search)).toString()), JOURNEY_READY_DELAY_MS);
+    const timer = window.setTimeout(() => journeyReplace(ready), JOURNEY_READY_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [route.journey, route.step, route.model.id, route.balance]);
   const preparing = step === JOURNEY_STEP.PREPARING;
   const blocked = journeyBlocked(route);
   const spending = isPaid(route.model) && route.balance === JOURNEY_BALANCE.LOW;
   const raised = route.journey === JOURNEY.CHAT && step === JOURNEY_STEP.RAISED ? paid.raisedPrice : null;
-  const draft = blocked || step === JOURNEY_STEP.RAISED || step === JOURNEY_STEP.KEPT ? JOURNEY_QUESTION.THIRD : '';
+  const draft = blocked || preparing || step === JOURNEY_STEP.RAISED || step === JOURNEY_STEP.KEPT ? JOURNEY_QUESTION.THIRD : '';
   return (
     <div className="chat-root">
       <main className="chat-page enhanced-chat preview-journey" data-journey={route.journey} data-step={step}>
         <div className="chat-stage">
           <div className="conversation">
             <div className="chat-transcript">
-              <JourneyUserTurn text={JOURNEY_QUESTION.FIRST} note={preparing ? 'Waiting for payment' : undefined} />
-              {!preparing && <JourneyAnswer text={JOURNEY_ANSWER.FIRST} cost={costLine(route.model.price, route.model.name)} />}
+              <JourneyUserTurn text={JOURNEY_QUESTION.FIRST} />
+              <JourneyAnswer text={JOURNEY_ANSWER.FIRST} cost={costLine(route.model.price, route.model.name)} />
               {!preparing && spending && (
                 <>
                   <JourneyUserTurn text={JOURNEY_QUESTION.SECOND} />
@@ -1997,6 +2000,7 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
                   />
                 </>
               )}
+              {preparing && <JourneyUserTurn text={JOURNEY_QUESTION.THIRD} note="Waiting for payment" />}
               {step === JOURNEY_STEP.SENT && (
                 <>
                   <JourneyUserTurn text={JOURNEY_QUESTION.THIRD} />

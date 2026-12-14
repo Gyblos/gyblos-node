@@ -184,10 +184,16 @@ void test('the continue-limit fixture records its stop point, and the settings f
 void test('a question held while the channel opens is sent when the channel is ready', async () => {
   const kit = await source('views/PreviewKit.tsx.preview');
   assert.match(kit, /const ready = journeyReadyRoute\(route\);/);
+  assert.match(kit, /function journeyReplace\(route: JourneyRoute\)/);
   assert.match(
     kit,
-    /window\.setTimeout\(\(\) => window\.location\.replace\('\?' \+ journeyQuery\(ready, new URLSearchParams\(location\.search\)\)\.toString\(\)\), JOURNEY_READY_DELAY_MS\)/,
+    /window\.setTimeout\(\(\) => journeyReplace\(ready\), JOURNEY_READY_DELAY_MS\)/,
   );
+  assert.match(
+    kit,
+    /\{preparing && <JourneyUserTurn text=\{JOURNEY_QUESTION\.THIRD\} note="Waiting for payment" \/>\}/,
+  );
+  assert.doesNotMatch(kit, /text=\{JOURNEY_QUESTION\.FIRST\} note=/);
 });
 
 void test('a blocked session storage cannot blank the preview, and catalog removals persist too', async () => {
