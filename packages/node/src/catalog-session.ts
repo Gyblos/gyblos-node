@@ -94,6 +94,13 @@ function createCatalogView(
   }
   if (!closed) signal.addEventListener('abort', close, { once: true });
   let nextRefresh = 0;
+  function keepsListings(model: string, next: NetworkCatalog | null) {
+    return (
+      model === '' &&
+      (next === null || next.state !== CATALOG_STATE.READY) &&
+      expireListings(snapshot, now()).models.length > 0
+    );
+  }
   async function load(model: string) {
     if (closed) return emptyCatalog(CATALOG_STATE.ERROR);
     if (pending?.query === model) return pending.result;
@@ -115,13 +122,13 @@ function createCatalogView(
           network,
           sink,
         );
-        if (!closed && sequence === current) {
+        if (!closed && sequence === current && !keepsListings(model, loaded)) {
           choices = offers;
           sellers = listed;
           snapshot = loaded;
         }
       } catch {
-        if (!closed && sequence === current)
+        if (!closed && sequence === current && !keepsListings(model, null))
           snapshot = emptyCatalog(CATALOG_STATE.ERROR, model);
       } finally {
         if (pending?.controller === controller) pending = null;
