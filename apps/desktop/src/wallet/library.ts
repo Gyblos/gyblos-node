@@ -26,6 +26,7 @@ import {
   selectedAddress,
   selectionText,
 } from './library-selection';
+import type { WalletLibraryReport } from './diagnostics';
 import { walletKeyPair } from './paying-key';
 import type { WalletProtection } from './protection';
 import { createWalletRestorer } from './restore';
@@ -240,6 +241,7 @@ async function selectedKeyPair(
 export function createWalletLibrary(
   root: string,
   protection: WalletProtection | null,
+  report?: WalletLibraryReport,
 ) {
   const run = libraryRunner(root, protection);
   return {
