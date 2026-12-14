@@ -140,3 +140,29 @@ void test('a shard fails on skipped CLI E2E cases but allows unrelated skips', (
     assert.equal(result.status, file === 'optional' ? 0 : 1);
   }
 });
+
+void test('lists a shard selection without running any of its files', (context) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-shard-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ['a', 'b'].map((name) => join(dir, `${name}.test.cjs`));
+  for (const file of files)
+    writeFileSync(file, "throw new Error('a listed shard must not run');\n");
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      'tooling/ci-shards-cli.ts',
+      '--files',
+      '1/1',
+      join(dir, '**/*.test.cjs'),
+    ],
+    { env, encoding: 'utf8' },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.stderr, '');
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, `files=${files.join(' ')}\n`);
+});
