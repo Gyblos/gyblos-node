@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   lstat,
   mkdir,
@@ -18,15 +18,28 @@ import {
   DESKTOP_WALLET_LIBRARY,
   desktopWalletLibraryPaths,
 } from '@gyblos/config/home-desktop';
-import { createWalletService } from '@gyblos/desktop/wallet';
+import {
+  createWalletService,
+  WALLET_STATUS,
+  type BackupDialogs,
+} from '@gyblos/desktop/wallet';
+import {
+  WALLET_DIAGNOSTIC_CODES,
+  WALLET_DIAGNOSTIC_PHASES,
+} from '@gyblos/desktop/wallet-constants';
+import { walletFailure } from '@gyblos/desktop/wallet-diagnostics';
 import {
   createWalletLibrary,
   WALLET_LIBRARY_ERROR,
 } from '@gyblos/desktop/wallet-library';
+import { createDesktopWalletSession } from '@gyblos/desktop/wallet-session';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { disposableProtection } from './support/portable-backup-fixture';
 
 const HOUR_MS = 60 * 60 * 1000;
+const TEMPORARY_ID = '0f8c1e2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b';
+const CANARY = 'canary-7f3a';
 
 async function fixture(context: { after(fn: () => Promise<void>): void }) {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
@@ -49,6 +62,17 @@ function exitedPid() {
   return child.pid;
 }
 
+function livePid(context: { after(fn: () => void): void }) {
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+    stdio: 'ignore',
+  });
+  context.after(() => {
+    child.kill();
+  });
+  assert.ok(child.pid);
+  return child.pid;
+}
+
 async function leaveLock(directory: string, owner: string, record: string) {
   await mkdir(directory, { mode: 0o700 });
   await writeFile(owner, record, { mode: 0o600 });
@@ -62,13 +86,22 @@ void test('a lock left by a dead owner does not make the next open busy', async 
   await assert.rejects(lstat(f.paths.lock), { code: 'ENOENT' });
 });
 
-void test('a lock whose owner record names a live process stays busy and is not stolen', async (context) => {
+void test('a lock whose owner record names another live process stays busy and is not stolen', async (context) => {
   const f = await fixture(context);
-  await leaveLock(f.paths.lock, f.paths.lockOwner, String(process.pid));
+  const other = String(livePid(context));
+  await leaveLock(f.paths.lock, f.paths.lockOwner, other);
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
-  assert.equal(await readFile(f.paths.lockOwner, 'utf8'), String(process.pid));
+  assert.equal(await readFile(f.paths.lockOwner, 'utf8'), other);
+});
+
+void test('a lock this process left with no open operation is reclaimed on the next open', async (context) => {
+  const f = await fixture(context);
+  await leaveLock(f.paths.lock, f.paths.lockOwner, String(process.pid));
+  const summary = await f.library.summary();
+  assert.equal(summary.activeAddress, f.initial.address);
+  await assert.rejects(lstat(f.paths.lock), { code: 'ENOENT' });
 });
 
 void test('a fresh lock without an owner record stays busy within the grace period', async (context) => {
@@ -121,7 +154,11 @@ void test('a symlinked lock path stays busy and never removes the target owner r
 void test('an open that finds a reclaim in progress stays busy and leaves a dead lock alone', async (context) => {
   const f = await fixture(context);
   await leaveLock(f.paths.lock, f.paths.lockOwner, String(exitedPid()));
-  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(process.pid));
+  await leaveLock(
+    f.paths.reclaim,
+    f.paths.reclaimOwner,
+    String(livePid(context)),
+  );
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
@@ -140,7 +177,11 @@ void test('a reclaim left by a dead owner is recovered and removed with the lock
 
 void test('a free lock is not published while a live reclaim holds the mutex', async (context) => {
   const f = await fixture(context);
-  await leaveLock(f.paths.reclaim, f.paths.reclaimOwner, String(process.pid));
+  await leaveLock(
+    f.paths.reclaim,
+    f.paths.reclaimOwner,
+    String(livePid(context)),
+  );
   await assert.rejects(f.library.summary(), {
     code: WALLET_LIBRARY_ERROR.BUSY,
   });
@@ -162,4 +203,49 @@ void test('two opens that meet a dead lock and a dead reclaim both fail busy, ne
         (result.reason as { code?: unknown }).code,
         WALLET_LIBRARY_ERROR.BUSY,
       );
+});
+
+void test('a root holding only the library lock and its own temporary names creates a fresh wallet', async (context) => {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-stale-lock-'));
+  context.after(() => rm(home, { recursive: true, force: true }));
+  const root = join(home, 'wallet');
+  await mkdir(root, { mode: 0o700 });
+  const paths = desktopWalletLibraryPaths(root);
+  await leaveLock(paths.lock, paths.lockOwner, String(exitedPid()));
+  await mkdir(`${paths.lock}.staging-${TEMPORARY_ID}`, { mode: 0o700 });
+  await mkdir(`${paths.lock}.retired-${TEMPORARY_ID}`, { mode: 0o700 });
+  const dialogs: BackupDialogs = {
+    approve: async () => true,
+    save: async () => join(home, 'saved.json'),
+    select: async () => join(home, 'restore.json'),
+  };
+  const session = createDesktopWalletSession(
+    root,
+    disposableProtection(),
+    dialogs,
+    new AbortController().signal,
+    async () => true,
+  );
+  const collection = await session.activate();
+  assert.equal(collection.wallet.status, WALLET_STATUS.READY);
+});
+
+void test('an invalid owner record is reported content-free and keeps the lock busy', async (context) => {
+  const f = await fixture(context);
+  await leaveLock(f.paths.lock, f.paths.lockOwner, CANARY);
+  const records: DiagnosticRecord[] = [];
+  const library = createWalletLibrary(
+    f.root,
+    disposableProtection(),
+    walletFailure((record) => records.push(record)),
+  );
+  await assert.rejects(library.summary(), {
+    code: WALLET_LIBRARY_ERROR.BUSY,
+  });
+  assert.equal(records.length, 1);
+  const record = records[0]!;
+  assert.equal(record.phase, WALLET_DIAGNOSTIC_PHASES.LOCK);
+  assert.equal(record.code, WALLET_DIAGNOSTIC_CODES.LOCK_OWNER_INVALID);
+  assert.equal(JSON.stringify(records).includes(CANARY), false);
+  assert.equal(JSON.stringify(records).includes(f.root), false);
 });
