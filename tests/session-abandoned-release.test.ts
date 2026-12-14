@@ -36,14 +36,14 @@ for (const blocks of [true, false])
     else await rig.buyer.begin(request);
     assert.equal(await charge(), undefined);
     assert.equal(rig.buyer.snapshot().reservedAtomic, request.maxAtomic);
-    assert.equal(await rig.buyer.releaseAbandoned!(), true);
+    assert.equal(await rig.buyer.releaseAbandoned!(async () => true), true);
     assert.equal(rig.buyer.snapshot().reservedAtomic, '0');
     assert.equal(await charge(), '0');
     assert.equal(
       await charge({ ...ref, sellerNodeId: '56'.repeat(32) }),
       undefined,
     );
-    assert.equal(await rig.buyer.releaseAbandoned!(), false);
+    assert.equal(await rig.buyer.releaseAbandoned!(async () => true), false);
     await rig.serve(2, '40');
     assert.equal(rig.buyer.snapshot().cumulativeAtomic, '40');
   });
@@ -55,7 +55,25 @@ void test('a request with a durable bill is never released as abandoned', async 
   await rig.seller().reserve(request, rig.terms.buyerNodeId);
   const bill = await rig.seller().finish(request.requestId, '40');
   await rig.buyer.approve(bill, '40');
-  assert.equal(await rig.buyer.releaseAbandoned!(), false);
+  assert.equal(await rig.buyer.releaseAbandoned!(async () => true), false);
   assert.equal(await charge(), undefined);
   assert.equal(rig.buyer.snapshot().cumulativeAtomic, '40');
+});
+
+void test('an abandoned request is released only when the seller confirms it has not accepted it', async (t) => {
+  const { rig, request } = await abandonedRig();
+  t.after(rig.dispose);
+  await rig.buyer.begin(request);
+  const proofs: Array<{ channelId: string; cumulativeAtomic: string }> = [];
+  assert.equal(
+    await rig.buyer.releaseAbandoned!(async (proof) => {
+      proofs.push(proof);
+      return false;
+    }),
+    false,
+  );
+  assert.deepEqual(proofs, [
+    { channelId: rig.buyer.snapshot().channelId, cumulativeAtomic: '0' },
+  ]);
+  assert.equal(rig.buyer.snapshot().reservedAtomic, request.maxAtomic);
 });
