@@ -268,3 +268,6 @@ export function legacyRetired(record: BatchRecord) {
     batchRecordSettled(record)
   );
 }
+export function legacyWithdrawable(record: BatchRecord) {
+  return legacyRetired(record) && storedBatchSession(record).settled === true;
+}

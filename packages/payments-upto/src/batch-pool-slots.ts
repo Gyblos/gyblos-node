@@ -25,7 +25,7 @@ import { emptyPreparation } from './batch-session-opening-release';
 import {
   batchRecordSettled,
   inspectBatchSession,
-  legacyRetired,
+  legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
 } from './batch-session-state';
@@ -95,7 +95,7 @@ export async function retireLegacy(
     !row.ready ||
     row.requestId !== null ||
     row.uncertain ||
-    !legacyRetired(record) ||
+    !legacyWithdrawable(record) ||
     row.refundedAtomic !== record.settlement!.refundedAtomic
   )
     return false;

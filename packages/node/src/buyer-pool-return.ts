@@ -67,15 +67,12 @@ export async function admitReturningSeller(
   return true;
 }
 export async function admitRetiredLegacy(
-  options: Pick<BuyerSessionOptions<never>, 'policy' | 'replacementAllowed'>,
   quote: SignedOfferV2,
-  managers: Map<string, { close(): Promise<void> }>,
   pool: Pick<BatchBuyerPool, 'retiredLegacy'>,
 ) {
   if ((await pool.retiredLegacy(quote.offer.nodeId)) === undefined) return;
-  if (!(await admitReturningSeller(options, quote, managers)))
-    throw new UnsentChannelRequestError(
-      quote.offer.nodeId,
-      new PaymentSessionError(SESSION_CODES.CLOSED),
-    );
+  throw new UnsentChannelRequestError(
+    quote.offer.nodeId,
+    new PaymentSessionError(SESSION_CODES.CLOSED),
+  );
 }

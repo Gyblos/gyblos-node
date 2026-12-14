@@ -36,9 +36,9 @@ import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
   legacyRetired,
+  legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
-  storedBatchSession,
   watermarkBatchSpent,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
@@ -226,7 +226,7 @@ export async function retiredLegacy(
     !record ||
     record.terms.sellerNodeId !== controlHex(nodeId) ||
     !record.settlement ||
-    !storedBatchSession(record).settled
+    !legacyWithdrawable(record)
   )
     return undefined;
   return {

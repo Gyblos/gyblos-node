@@ -203,6 +203,12 @@ async function allocate(context: PoolContext, terms: PaymentSessionTerms) {
   return { ...rowFor(checked.sellerNodeId), stored };
 }
 
+async function withdrawLegacy(context: PoolContext, id: string) {
+  const { options, store, rowFor } = context;
+  if (!listedIn(store.read().entries, id)) return false;
+  const row = rowFor(id);
+  return retireLegacy(context, row, await poolChild(options.paths, row));
+}
 async function resolve(
   context: PoolContext,
   id: string,
@@ -256,7 +262,6 @@ async function resolve(
     !pristine
   )
     return false;
-  if (await retireLegacy(context, row, record)) return true;
   noteLive(context.live, record);
   if (
     row.requestId === null &&
@@ -358,6 +363,7 @@ export async function openBatchBuyerPool(
       }),
     resolve: (id, unsentRequestId) =>
       exclusive(() => resolve(context, id, unsentRequestId)),
+    withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
     retiredLegacy: (id) =>
       exclusive(() => retiredLegacy(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),

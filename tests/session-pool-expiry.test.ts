@@ -300,13 +300,20 @@ void test('an adopted single-slot channel the seller closed leaves the pool once
   );
 });
 
-void test('the admission check before a paid request leaves an adopted single-slot channel the seller closed out of the pool', async (t) => {
+void test('the admission check before a paid request keeps an adopted single-slot channel the seller closed until a summary counts it', async (t) => {
   const { f, buyer, signal } = await adoptedPool(t, []);
   await buyer.returnExpired(signal);
   f.a.time(f.a.terms.expiresAt + 1);
   await f.a.seller().close();
   await buyer.returnExpired(signal);
   assert.equal(await buyer.unresolved(), false);
+  assert.equal(
+    (await inspectBatchPool(f.paths, { includeLegacy: true })).filter(
+      (row) => row.legacy,
+    ).length,
+    1,
+  );
+  await buyer.reconcile(signal);
   const entries = await inspectBatchPool(f.paths, { includeLegacy: true });
   assert.deepEqual(
     entries.filter((row) => row.legacy),

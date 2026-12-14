@@ -186,7 +186,7 @@ function closedChannel(
 ) {
   const policy = selection.renewalPolicy;
   if (!stored.archivedProof) return unavailable(SESSION_CODES.STATUS_UNKNOWN);
-  const returnable = matching ? returnableSeller(matching) : stored.settled;
+  const returnable = returnableSeller(matching);
   if (!policy || opensNoChannel(policy) || !returnable)
     return unavailable(SESSION_CODES.CLOSED);
   return unavailable(

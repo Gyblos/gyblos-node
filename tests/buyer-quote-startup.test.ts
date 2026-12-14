@@ -235,6 +235,7 @@ function quoteStartup(desktop: boolean) {
             begin: unexpected,
             resolve: unexpected,
             retiredLegacy: async () => undefined,
+            withdrawLegacy: unexpected,
             backend: unexpected,
             budget: unexpected,
             dispose: async () => undefined,
