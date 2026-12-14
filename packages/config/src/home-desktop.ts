@@ -11,6 +11,8 @@ export const DESKTOP_WALLET_LIBRARY = {
   LOCK_OWNER: 'owner.pid',
   ACTIVE: 'active.enc',
   PENDING: 'active.pending',
+  STAGING: 'staging',
+  RETIRED: 'retired',
 } as const;
 export class ConfigPathError extends Error {
   readonly code = CONFIG_PATH_ERROR.INVALID_WALLET_LIBRARY_ADDRESS;
@@ -41,6 +43,15 @@ export function desktopWalletLibraryPaths(root: string, address?: string) {
     pending: join(directory, DESKTOP_WALLET_LIBRARY.PENDING),
     identityRoot: address === undefined ? root : join(directory, address),
   };
+}
+export function desktopWalletLibraryTemporary(
+  path: string,
+  kind:
+    | typeof DESKTOP_WALLET_LIBRARY.STAGING
+    | typeof DESKTOP_WALLET_LIBRARY.RETIRED,
+  id: string,
+) {
+  return `${path}.${kind}-${id}`;
 }
 
 export const DESKTOP_CHAT_FILES = {

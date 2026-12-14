@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import {
   DESKTOP_WALLET_LIBRARY,
   desktopWalletLibraryPaths,
+  desktopWalletLibraryTemporary,
 } from '@gyblos/config/home-desktop';
 
 import { readBackupFile, writeBackupFile } from './backup-files';
@@ -128,18 +129,27 @@ async function takeStale(path: string, record: string): Promise<Takeover> {
   }
   if (!observed.isDirectory() || !(await isStale(observed, record)))
     return 'busy';
-  return (await retire(path, observed)) ? 'removed' : 'busy';
+  return retire(path, observed);
 }
-async function retire(path: string, observed: Stats) {
-  const quarantine = `${path}.retired-${randomUUID()}`;
-  await rename(path, quarantine);
+async function retire(path: string, observed: Stats): Promise<Takeover> {
+  const quarantine = desktopWalletLibraryTemporary(
+    path,
+    DESKTOP_WALLET_LIBRARY.RETIRED,
+    randomUUID(),
+  );
+  try {
+    await rename(path, quarantine);
+  } catch (error) {
+    if (isMissing(error)) return 'absent';
+    throw error;
+  }
   const moved = await lstat(quarantine);
   if (moved.dev !== observed.dev || moved.ino !== observed.ino) {
     await rename(quarantine, path);
-    return false;
+    return 'busy';
   }
-  await rm(quarantine, { recursive: true, force: true });
-  return true;
+  await rm(quarantine, { recursive: true, force: true }).catch(() => undefined);
+  return 'removed';
 }
 async function occupied(path: string) {
   try {
@@ -159,7 +169,11 @@ function contested(error: unknown) {
 }
 async function publish(path: string) {
   if (await occupied(path)) return false;
-  const staging = `${path}.staging-${randomUUID()}`;
+  const staging = desktopWalletLibraryTemporary(
+    path,
+    DESKTOP_WALLET_LIBRARY.STAGING,
+    randomUUID(),
+  );
   await mkdir(staging, { mode: WALLET.PRIVATE_DIRECTORY });
   try {
     await writeFile(
@@ -175,31 +189,38 @@ async function publish(path: string) {
     throw error;
   }
 }
-async function claimReclaim(paths: LockPaths) {
+async function claimReclaim(paths: LockPaths): Promise<Stats | undefined> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (await publish(paths.reclaim)) return true;
+    if (await publish(paths.reclaim)) return lstat(paths.reclaim);
     if ((await takeStale(paths.reclaim, paths.reclaimOwner)) === 'busy')
-      return false;
+      return undefined;
   }
-  return false;
+  return undefined;
 }
-async function releaseReclaim(paths: LockPaths) {
-  const quarantine = `${paths.reclaim}.released-${randomUUID()}`;
-  await rename(paths.reclaim, quarantine);
-  await rm(quarantine, { recursive: true, force: true });
+async function releaseReclaim(paths: LockPaths, claim: Stats) {
+  if ((await retire(paths.reclaim, claim)) !== 'removed')
+    throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
 }
-async function reclaimStaleLock(paths: LockPaths) {
-  if (!(await claimReclaim(paths))) return false;
+async function withReclaim(paths: LockPaths, body: () => Promise<void>) {
+  const claim = await claimReclaim(paths);
+  if (!claim) throw new WalletLibraryError(WALLET_LIBRARY_ERROR.BUSY);
   try {
-    return (await takeStale(paths.lock, paths.lockOwner)) !== 'busy';
-  } finally {
-    await releaseReclaim(paths);
+    await body();
+  } catch (error) {
+    await releaseReclaim(paths, claim).catch(() => undefined);
+    throw error;
   }
+  await releaseReclaim(paths, claim);
 }
 async function acquireLock(paths: LockPaths) {
-  if (await publish(paths.lock)) return;
-  if (!(await reclaimStaleLock(paths)) || !(await publish(paths.lock)))
-    throw new WalletLibraryError(WALLET_LIBRARY_ERROR.BUSY);
+  await withReclaim(paths, async () => {
+    if (await publish(paths.lock)) return;
+    if (
+      (await takeStale(paths.lock, paths.lockOwner)) === 'busy' ||
+      !(await publish(paths.lock))
+    )
+      throw new WalletLibraryError(WALLET_LIBRARY_ERROR.BUSY);
+  });
 }
 async function releaseLock(paths: LockPaths, reserved: Stats) {
   await checkWalletRoot(paths.lock);
@@ -207,7 +228,7 @@ async function releaseLock(paths: LockPaths, reserved: Stats) {
   if (
     typeof owner === 'string' ||
     owner.pid !== process.pid ||
-    !(await retire(paths.lock, reserved))
+    (await retire(paths.lock, reserved)) !== 'removed'
   )
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
 }
@@ -219,9 +240,13 @@ export async function withLibraryLock<T>(
   const paths = desktopWalletLibraryPaths(root);
   await acquireLock(paths);
   const reserved = await lstat(paths.lock);
+  let result: T;
   try {
-    return await operation();
-  } finally {
-    await releaseLock(paths, reserved);
+    result = await operation();
+  } catch (error) {
+    await releaseLock(paths, reserved).catch(() => undefined);
+    throw error;
   }
+  await releaseLock(paths, reserved);
+  return result;
 }
