@@ -143,7 +143,9 @@ that turned long requests off refuse them before any payment. Your buyer then tr
 accepts, the answer explains why.
 
 When the seller's model is one of the catalog's Qwen3 models, recounted with its public tokenizer, the answer arrives in
-parts and your buyer pays each part before it gets the next. It pays the last part before receiving it, at the
+parts and your buyer pays each part before it gets the next. It pays the last part before receiving it only when
+the claimed increase over already certified output is within the protocol bound; a larger uncertified ending,
+including tool-call output no checkpoint can certify, fails before payment. Within that bound, it pays at the
 count the seller states, and then checks that count and the content. If they don't match, the request fails and
 that part stays paid, within the request's spending limit. For these models, your app and the seller need the same
 release to pay in parts.

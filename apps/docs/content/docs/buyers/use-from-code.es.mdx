@@ -150,9 +150,12 @@ pago. Tu comprador prueba entonces con otro vendedor; si ninguno la acepta, la r
 
 Cuando el modelo del vendedor es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, la
 respuesta llega por partes y tu comprador paga cada parte antes de recibir la siguiente. Paga la última parte
-antes de recibirla, según el conteo que declara el vendedor, y después revisa ese conteo y el contenido. Si no
-calzan, la solicitud falla y esa parte queda pagada, dentro del límite de gasto de la solicitud. Para estos
-modelos, tu app y el vendedor necesitan la misma versión para pagar por partes.
+antes de recibirla solo cuando el aumento declarado sobre la salida ya certificada está dentro del límite del
+protocolo; un final no certificado mayor, incluida una salida de herramienta que ningún checkpoint puede
+certificar, falla antes del pago. Dentro de ese límite, paga según el conteo que declara el vendedor y después
+revisa ese conteo y el contenido. Si no calzan, la solicitud falla y esa parte queda pagada, dentro del límite
+de gasto de la solicitud. Para estos modelos, tu app y el vendedor necesitan la misma versión para pagar por
+partes.
 
 ## Usa la key en tu propio código [#usar-la-key]
 
