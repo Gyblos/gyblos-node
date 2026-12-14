@@ -6,7 +6,11 @@ import { recountedMeter } from '@gyblos/node/free-meter';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { EngineResult } from '@gyblos/protocol/engine';
 import type { InferenceBuildInput } from '@gyblos/protocol/inference';
-import { TOOL_CALLS_DONE, TOOL_CHOICES } from '@gyblos/protocol/tools';
+import {
+  TOOL_CALLS_DONE,
+  TOOL_CHOICES,
+  TOOL_ROLE,
+} from '@gyblos/protocol/tools';
 
 import {
   BLOCK_TEXT,
@@ -84,6 +88,71 @@ void test('tool requests use whole response before and after checkpointed text r
   assert.equal(none.text, BLOCK_TEXT);
   assert.equal(blocks.mock.callCount(), 2);
   assert.equal(f.f.buyer.snapshot().channelId, channelId);
+});
+
+void test('tool choice variants and input-byte length choose the execution protocol', async (t) => {
+  const toolMeter = {
+    ...blockTestMeter,
+    output: (text: string) => text.length + 15,
+  };
+  const f = await blockProduct({
+    meter: toolMeter,
+    blockTargetTokens: 64,
+    perConnection: true,
+    depositAtomic: '5000',
+  });
+  t.after(f.close);
+  f.offers.live.meter = recountedMeter(toolMeter);
+  f.offers.live.engine.supportsTools = () => true;
+  const toolResult = async (): Promise<EngineResult> => ({
+    text: '',
+    toolCalls: [CALL],
+    finishReason: TOOL_CALLS_DONE,
+    usage: usage(15),
+  });
+  const blocks = t.mock.method(f.f.buyer, 'beginBlocks');
+  const cases: readonly { input: InferenceBuildInput; text: boolean }[] = [
+    {
+      input: { ...INPUT, maxTokens: 120, toolChoice: TOOL_CHOICES.REQUIRED },
+      text: false,
+    },
+    {
+      input: { ...INPUT, maxTokens: 120, toolChoice: { name: 'get_time' } },
+      text: false,
+    },
+    {
+      input: {
+        messages: [
+          ...INPUT.messages,
+          { role: FREE_CHAT_ROLES.ASSISTANT, content: '', toolCalls: [CALL] },
+          { role: TOOL_ROLE, content: '12:00', toolCallId: CALL.id },
+        ],
+        maxTokens: 120,
+      },
+      text: true,
+    },
+    {
+      input: {
+        ...INPUT,
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: 'x'.repeat(65537) }],
+        maxTokens: 120,
+      },
+      text: false,
+    },
+  ];
+  for (const [index, current] of cases.entries()) {
+    if (current.text) configureBlockEngine(f.offers);
+    else f.offers.generate(toolResult);
+    f.offers.live.meter = recountedMeter(toolMeter);
+    const before = blocks.mock.callCount();
+    const value = await f.buyer.execute(
+      await f.offers.quote(index + 1, { maxTokens: 120, maxAtomic: '1000' }),
+      current.input,
+    );
+    if (current.text) assert.equal(value.text, BLOCK_TEXT);
+    else assert.deepEqual(value.toolCalls, [CALL]);
+    assert.equal(blocks.mock.callCount() - before, current.text ? 1 : 0);
+  }
 });
 
 void test('a channel opened by a tool request keeps checkpoints after the buyer host is restored', async (t) => {
