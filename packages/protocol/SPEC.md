@@ -1576,11 +1576,15 @@ verifies the authenticated buyer and SDK signature and persists acceptance
 before ACK. A terminal ACK alone marks the original inference complete.
 
 The existing private session file has an explicit block-aware version 2; native
-memo/voucher version 1 remains unchanged. Version 1 files stay readable under
-existing semantics. Enabling a fresh block request upgrades the private record
-atomically only after legacy pending requests resolve. Unknown versions or
-contradictory state fail closed. Older software cannot read the new private
-record and must not be used to downgrade an active block session.
+memo/voucher version 1 remains unchanged. When a buyer opens a channel in a
+checkpoint-capable composition, the private record carries an empty block map
+from opening even if the first request uses whole-response execution. A version
+1 record becomes version 2 at that point, while a renewed version 3 record
+keeps version 3. Version 1 files stay readable under existing semantics.
+Enabling a fresh block request on a channel not already marked upgrades the
+private record atomically only after legacy pending requests resolve. Unknown
+versions or contradictory state fail closed. Older software cannot read the new
+private record and must not be used to downgrade an active block session.
 
 Each original request has a fixed channel base, its latest accepted intent and
 at most one pending intent/voucher. With request ceiling M and effective signed

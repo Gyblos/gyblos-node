@@ -863,9 +863,12 @@ downgrade.
   know about retirement but predate retired-generation recovery also refuse the
   journal once withdrawal has recorded progress in a retired entry: don't
   downgrade after running withdrawal.
-- Block checkpoints use a private record version 2. Resolve any pending version
-  1 record before upgrading, and don't downgrade while a version 2 session is
-  active. The record stores hashes, usage and financial metadata only.
+- Block checkpoints use a private record version 2. A checkpoint-capable
+  channel records its empty block state from opening even when its first
+  request is whole-response, preserving that capability across restart. Resolve
+  any pending version 1 record before upgrading, and don't downgrade while a
+  version 2 session is active. The record stores hashes, usage and financial
+  metadata only.
 - Block checkpoints moved from `gyblos/session/5` to `gyblos/session/6`, which
   seals the final block. The two versions don't interoperate: update sellers
   first, then buyers. Until both sides of an open block channel run version 6,
