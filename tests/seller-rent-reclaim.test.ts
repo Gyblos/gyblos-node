@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import test from 'node:test';
 
 import {
@@ -300,17 +301,96 @@ void test('refused channels spread through the scan do not hold back the healthy
   assert.equal(reclaimed, 240);
 });
 
-void test('a reclaim that lands after its confirmation timed out is counted by the next sweep', async () => {
+function distributedRows(feePayer: KeyPairSigner, count: number) {
+  return Promise.all(
+    Array.from({ length: count }, () =>
+      channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n }),
+    ),
+  );
+}
+
+async function sentUnconfirmed(count: number) {
+  const feePayer = await generateKeyPairSigner();
+  const double = chainDouble(
+    feePayer.address,
+    await distributedRows(feePayer, count),
+  );
+  double.chain.unconfirmed = true;
+  const rig = reclaimer(feePayer, double);
+  assert.equal((await rig.sweeper.sweep()).reclaimed, 0);
+  double.chain.rows.clear();
+  double.chain.unconfirmed = false;
+  return { double, ...rig };
+}
+
+void test('a reclaim that lands after the recent status cache has expired is still counted', async () => {
+  const { double, sweeper, recoveries } = await sentUnconfirmed(2);
+  double.chain.statusCacheExpired = true;
+  assert.deepEqual(await sweeper.sweep(), {
+    reclaimed: 2,
+    lamports: 2n * RENT,
+  });
+  assert.deepEqual(recoveries, [{ lamports: 2n * RENT, channels: 2 }]);
+});
+
+void test('a status lookup that fails once is tried again on the next sweep', async () => {
+  const { double, sweeper, recoveries, failures } = await sentUnconfirmed(2);
+  double.chain.statusFailures = 1;
+  assert.equal((await sweeper.sweep()).reclaimed, 0);
+  assert.deepEqual(await sweeper.sweep(), {
+    reclaimed: 2,
+    lamports: 2n * RENT,
+  });
+  assert.deepEqual(recoveries, [{ lamports: 2n * RENT, channels: 2 }]);
+  assert.equal(failures.length, 1);
+});
+
+void test('a status lookup that keeps failing stops being retried', async () => {
+  const { double, sweeper } = await sentUnconfirmed(1);
+  double.chain.statusFailures = 10;
+  for (let sweep = 0; sweep < 5; sweep += 1)
+    assert.equal((await sweeper.sweep()).reclaimed, 0);
+  assert.ok(
+    double.chain.statusFailures > 0,
+    'lookups stopped before 10 failures',
+  );
+  double.chain.statusFailures = 0;
+  assert.equal((await sweeper.sweep()).reclaimed, 0);
+});
+
+void test('a channel whose send fails without a preflight answer does not hold back its batch-mates', async () => {
+  const feePayer = await generateKeyPairSigner();
+  const rows = await distributedRows(feePayer, 32);
+  const double = chainDouble(feePayer.address, rows);
+  double.chain.sendFails.add(String(rows[0]!.pubkey));
+  const { sweeper } = reclaimer(feePayer, double);
+  let reclaimed = 0;
+  for (let sweep = 0; sweep < 4; sweep += 1)
+    reclaimed += (await sweeper.sweep()).reclaimed;
+  assert.equal(reclaimed, 31);
+});
+
+void test('a sweep leaves no abort listener on the signal it was given', async () => {
   const feePayer = await generateKeyPairSigner();
   const double = chainDouble(feePayer.address, [
     await channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n }),
-    await channelRow(feePayer.address, { status: DISTRIBUTED, openSlot: 0n }),
   ]);
-  double.chain.unconfirmed = true;
-  const { sweeper, recoveries } = reclaimer(feePayer, double);
-  assert.equal((await sweeper.sweep()).reclaimed, 0);
-  double.chain.rows.clear();
-  double.chain.unconfirmed = false;
+  double.chain.lagPolls = 1;
+  const sweeper = createSellerRentReclaimer({
+    rpc: double.rpc,
+    facilitator: double.facilitator,
+    feePayer,
+    network: SOLANA_DEVNET_CAIP2,
+    record: async () => {},
+    report: () => {},
+  });
+  const controller = new AbortController();
+  assert.equal((await sweeper.sweep(controller.signal)).reclaimed, 1);
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+});
+
+void test('a reclaim that lands after its confirmation timed out is counted by the next sweep', async () => {
+  const { sweeper, recoveries } = await sentUnconfirmed(2);
   assert.deepEqual(await sweeper.sweep(), {
     reclaimed: 2,
     lamports: 2n * RENT,

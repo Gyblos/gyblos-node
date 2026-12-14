@@ -124,6 +124,10 @@ export interface Chain {
   rows: Map<string, Row>;
   refused: Set<string>;
   unconfirmed: boolean;
+  statusCacheExpired: boolean;
+  statusFailures: number;
+  lagPolls: number;
+  sendFails: Set<string>;
   blockhashFails: boolean;
   receiptFails: boolean;
   scanFails: boolean;
@@ -142,6 +146,10 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
     rows: new Map(rows.map((row) => [String(row.pubkey), row])),
     refused: new Set(),
     unconfirmed: false,
+    statusCacheExpired: false,
+    statusFailures: 0,
+    lagPolls: 0,
+    sendFails: new Set(),
     blockhashFails: false,
     receiptFails: false,
     scanFails: false,
@@ -160,29 +168,45 @@ export function chainDouble(feePayer: Address, rows: Row[] = []) {
     }),
     sendTransaction: (wire) => ({
       send: async () => {
+        const reclaims = reclaimsIn(wire);
+        if (reclaims.channels.some((channel) => chain.sendFails.has(channel)))
+          throw new Error('send failed without a preflight answer');
         const signature = getSignatureFromTransaction(decode(wire));
-        chain.sent.push({ signature, ...reclaimsIn(wire) });
+        chain.sent.push({ signature, ...reclaims });
         return signature;
       },
     }),
-    getSignatureStatuses: (signatures) => ({
-      send: async () => ({
-        value: signatures.map((signature) => {
-          if (chain.unconfirmed) return null;
-          const entry = chain.sent.find((sent) => sent.signature === signature);
-          const refused = entry?.channels.some((channel) =>
-            chain.refused.has(channel),
-          );
-          if (!refused)
-            for (const channel of entry?.channels ?? [])
-              chain.rows.delete(channel);
-          return {
-            err: refused ? { InstructionError: [0, 'Custom'] } : null,
-            confirmationStatus: 'confirmed' as const,
-            slot: chain.slot,
-          };
-        }),
-      }),
+    getSignatureStatuses: (signatures, config) => ({
+      send: async () => {
+        if (chain.statusFailures > 0) {
+          chain.statusFailures -= 1;
+          throw new Error('status unavailable');
+        }
+        const lagging = chain.lagPolls > 0;
+        if (lagging) chain.lagPolls -= 1;
+        const expired =
+          chain.statusCacheExpired && !config?.searchTransactionHistory;
+        return {
+          value: signatures.map((signature) => {
+            if (chain.unconfirmed || lagging || expired) return null;
+            const entry = chain.sent.find(
+              (sent) => sent.signature === signature,
+            );
+            if (entry === undefined) return null;
+            const refused = entry?.channels.some((channel) =>
+              chain.refused.has(channel),
+            );
+            if (!refused)
+              for (const channel of entry?.channels ?? [])
+                chain.rows.delete(channel);
+            return {
+              err: refused ? { InstructionError: [0, 'Custom'] } : null,
+              confirmationStatus: 'confirmed' as const,
+              slot: chain.slot,
+            };
+          }),
+        };
+      },
     }),
     getTransaction: (signature) => ({
       send: async () => {

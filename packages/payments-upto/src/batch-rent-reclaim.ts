@@ -80,7 +80,8 @@ interface SellerRentSweep {
 
 interface PendingReclaim {
   transaction: string;
-  channels: number;
+  channelIds: string[];
+  lookupFailures: number;
 }
 
 interface SellerRentOptions {
@@ -113,15 +114,15 @@ function computeUnitLimit(channels: number): Instruction {
 const waitFor = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('aborted'));
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        reject(new Error('aborted'));
-      },
-      { once: true },
-    );
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('aborted'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 
 async function dueChannels(options: SellerRentOptions) {
@@ -167,7 +168,9 @@ async function reclaimedLamports(rpc: SellerRentRpc, transaction: string) {
 
 async function settled(rpc: SellerRentRpc, transaction: string) {
   const { value } = await uptoRead(
-    rpc.getSignatureStatuses([transaction as Signature]),
+    rpc.getSignatureStatuses([transaction as Signature], {
+      searchTransactionHistory: true,
+    }),
   );
   const status = value[0];
   return (
@@ -180,9 +183,37 @@ async function settled(rpc: SellerRentRpc, transaction: string) {
   );
 }
 
+function sendQueue(
+  due: readonly string[],
+  refusalsOf: (channelId: string) => number,
+): string[][] {
+  return [
+    ...reclaimBatches(
+      due.filter((channelId) => refusalsOf(channelId) === 0),
+      MAX_SAFE_RECLAIMS_PER_TX,
+    ),
+    ...due
+      .filter((channelId) => refusalsOf(channelId) > 0)
+      .map((channelId) => [channelId]),
+  ];
+}
+
+function reclaimInstructions(
+  options: SellerRentOptions,
+  batch: readonly string[],
+): Instruction[] {
+  return [
+    computeUnitLimit(batch.length),
+    ...batch.map((channelId) =>
+      reclaimInstruction(channelId, options.feePayer.address),
+    ),
+  ];
+}
+
 async function countLanded(
   options: SellerRentOptions,
   unsettled: PendingReclaim[],
+  refusals: Map<string, number>,
   result: SellerRentSweep,
 ) {
   for (const item of unsettled.splice(0)) {
@@ -191,13 +222,20 @@ async function countLanded(
       landed = await settled(options.rpc, item.transaction);
     } catch (error) {
       options.report({ phase: SELLER_RENT_PHASES.RECLAIM, error });
+      if (item.lookupFailures + 1 < BATCH_RENT_RECLAIM.maxStatusFailures)
+        unsettled.push({ ...item, lookupFailures: item.lookupFailures + 1 });
       continue;
     }
-    if (!landed) continue;
-    result.reclaimed += item.channels;
+    if (!landed) {
+      for (const channelId of item.channelIds)
+        refusals.set(channelId, (refusals.get(channelId) ?? 0) + 1);
+      options.report({ phase: SELLER_RENT_PHASES.RECLAIM });
+      continue;
+    }
+    result.reclaimed += item.channelIds.length;
     result.lamports += await recordReclaimed(
       options,
-      item.channels,
+      item.channelIds.length,
       item.transaction,
     );
   }
@@ -219,7 +257,7 @@ export function createSellerRentReclaimer(
         lamports: 0n,
       };
       if (signal?.aborted) return result;
-      await countLanded(options, unsettled, result);
+      await countLanded(options, unsettled, refusals, result);
       let due: string[];
       try {
         due = await dueChannels(options);
@@ -227,10 +265,7 @@ export function createSellerRentReclaimer(
         options.report({ phase: SELLER_RENT_PHASES.SCAN, error });
         return result;
       }
-      let queue = reclaimBatches(
-        [...due].sort((left, right) => refusalsOf(left) - refusalsOf(right)),
-        MAX_SAFE_RECLAIMS_PER_TX,
-      );
+      let queue = sendQueue(due, refusalsOf);
       let sent = 0;
       while (queue.length > 0 && sent < budget && !signal?.aborted) {
         const [batch = [], ...rest] = queue;
@@ -241,12 +276,7 @@ export function createSellerRentReclaimer(
           outcome = await uptoSend(
             options.rpc,
             payer,
-            [
-              computeUnitLimit(batch.length),
-              ...batch.map((channelId) =>
-                reclaimInstruction(channelId, options.feePayer.address),
-              ),
-            ],
+            reclaimInstructions(options, batch),
             (ms) => wait(ms, signal),
           );
         } catch (error) {
@@ -267,7 +297,8 @@ export function createSellerRentReclaimer(
         if (!outcome.confirmed) {
           unsettled.push({
             transaction: outcome.transaction,
-            channels: batch.length,
+            channelIds: batch,
+            lookupFailures: 0,
           });
           continue;
         }
