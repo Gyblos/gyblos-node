@@ -3,8 +3,12 @@ import { test, type TestContext } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { BUYER_SELLER_PROOF_DIAGNOSTICS } from '@gyblos/node/constants';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 import type {
   DiagnosticRecord,
   DiagnosticSink,
@@ -142,10 +146,10 @@ void test('an unreachable seller is reported as a seller-proof diagnostic withou
   await hung.release();
   assert.equal(await bounded(rig.buyer.unresolved()), true);
   const reported = records.filter(
-    (record) => record.operation === 'seller-proof',
+    (record) => record.operation === BUYER_SELLER_PROOF_DIAGNOSTICS.operation,
   );
   assert.equal(reported.length > 0, true, 'the failed proof must be reported');
-  assert.equal(reported[0]!.code, 'SELLER_PROOF_UNREACHABLE');
+  assert.equal(reported[0]!.code, BUYER_SELLER_PROOF_DIAGNOSTICS.code);
   assert.doesNotMatch(JSON.stringify(reported[0]), /seller unreachable/);
 });
 
@@ -236,6 +240,47 @@ void test('a finalized refund on the chain clears the unanswered request even wh
     'a finalized refund must clear the unanswered request',
   );
   assert.equal((await entryFor()).requestId, null);
+});
+
+void test('a seller that reports the channel closed does not release the unanswered request', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  const snapshot = hung.seller.snapshot.bind(hung.seller);
+  t.mock.method(hung.seller, 'snapshot', () => ({
+    ...snapshot(),
+    state: SESSION_STATES.CLOSED,
+  }));
+  await hung.release();
+  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  const other = rig.fixture.offers[1]!;
+  await assert.rejects(
+    rig.buyer.execute(
+      await other.quote(4),
+      other.input,
+      AbortSignal.timeout(WAIT_MS),
+    ),
+    { code: SESSION_CODES.UNVERIFIED },
+  );
+});
+
+void test('a seller that answers for another channel does not release the unanswered request', async (t) => {
+  const rig = await setup(t);
+  const hung = await hangThirdRequest(t, rig);
+  const snapshot = hung.seller.snapshot.bind(hung.seller);
+  t.mock.method(hung.seller, 'snapshot', () => ({
+    ...snapshot(),
+    channelId: rig.fixture.a.terms.mint,
+  }));
+  await hung.release();
+  assert.equal(await bounded(rig.buyer.unresolved()), true);
+  const other = rig.fixture.offers[1]!;
+  await assert.rejects(
+    rig.buyer.execute(
+      await other.quote(4),
+      other.input,
+      AbortSignal.timeout(WAIT_MS),
+    ),
+  );
 });
 
 void test('a diagnostics sink that throws does not change the unreachable-seller outcome', async (t) => {
