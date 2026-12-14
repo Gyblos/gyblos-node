@@ -6,6 +6,8 @@ import { fixture } from './fixture';
 import {
   assertingSources,
   declaredEntrypoints,
+  gateViolations,
+  isNextConvention,
   isProductSource,
   missingEntrypoints,
   rootOf,
@@ -258,4 +260,83 @@ void test('asserting sources name the tests that reach a module', () => {
     assertingSources(modules, 'packages/p/src/other.ts', 'lab'),
     [],
   );
+});
+void test('the gate reports every module no product entrypoint reaches', () => {
+  assert.deepEqual(
+    gateViolations(
+      [
+        { source: 'packages/p/src/only-tests.ts', roots: ['tests'] },
+        { source: 'packages/p/src/nothing.ts', roots: [] },
+      ],
+      [],
+    ),
+    [
+      'unreachable from product entrypoints: packages/p/src/nothing.ts',
+      'unreachable from product entrypoints: packages/p/src/only-tests.ts (tests)',
+    ],
+  );
+});
+
+void test('a documented exemption clears its module', () => {
+  const exemptions = [
+    {
+      source: 'packages/p/src/kept.ts',
+      reason: 'waits on a founder decision',
+      date: '2026-12-14',
+    },
+  ];
+  assert.deepEqual(
+    gateViolations(
+      [{ source: 'packages/p/src/kept.ts', roots: ['tests'] }],
+      exemptions,
+    ),
+    [],
+  );
+});
+
+void test('stale or undocumented exemptions fail the gate', () => {
+  const exemptions = [
+    { source: 'packages/p/src/live.ts', reason: 'moved', date: '2026-12-14' },
+    { source: 'packages/p/src/blank.ts', reason: '', date: '2026-12-14' },
+    { source: 'packages/p/src/dated.ts', reason: 'kept', date: 'later' },
+  ];
+  assert.deepEqual(
+    gateViolations(
+      [
+        { source: 'packages/p/src/blank.ts', roots: [] },
+        { source: 'packages/p/src/dated.ts', roots: [] },
+      ],
+      exemptions,
+    ),
+    [
+      'exemption needs a reason and a YYYY-MM-DD date: packages/p/src/blank.ts',
+      'exemption needs a reason and a YYYY-MM-DD date: packages/p/src/dated.ts',
+      'stale exemption: packages/p/src/live.ts',
+    ],
+  );
+});
+
+void test('Next convention files are product entrypoints', () => {
+  const modules = [
+    {
+      source: 'apps/x/middleware.ts',
+      dependencies: ['apps/x/lib/cookie.ts'],
+    },
+    {
+      source: 'apps/x/next.config.ts',
+      dependencies: ['apps/x/lib/build.ts'],
+    },
+    { source: 'apps/x/lib/cookie.ts', dependencies: [] },
+    { source: 'apps/x/lib/build.ts', dependencies: [] },
+    { source: 'apps/x/lib/orphan.ts', dependencies: [] },
+  ];
+  assert.deepEqual(unreachableModules(modules), [
+    { source: 'apps/x/lib/orphan.ts', roots: [] },
+  ]);
+  assert.equal(isNextConvention('apps/x/middleware.ts'), true);
+  assert.equal(isNextConvention('apps/x/next.config.ts'), true);
+  assert.equal(isNextConvention('apps/x/src/middleware.ts'), true);
+  assert.equal(isNextConvention('apps/x/lib/middleware.ts'), false);
+  assert.equal(isNextConvention('packages/p/src/middleware.ts'), false);
+  assert.equal(isNextConvention('apps/x/middleware.test.ts'), false);
 });
