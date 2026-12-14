@@ -900,6 +900,12 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
   }[channel.state];
   return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED} busy={PREVIEW_BUSY_CHANNEL_STATES.has(channel.state)}>{tag.text}</Tag>;
 }
+function leaveJourney() {
+  const query = new URLSearchParams(location.search);
+  ['journey', 'step', 'balance', 'model'].forEach((key) => query.delete(key));
+  query.set('screen', 'payments');
+  window.location.search = query.toString();
+}
 function PreviewStatusBalance() {
   const held = Number(previewHeldAtomic(usePreviewChannels()));
   const stored = Math.max(0, usePreviewBalance() - held);
@@ -917,7 +923,7 @@ function PreviewStatusBalance() {
   return (
     <>
       <Button className="preview-status-trigger" aria-label={previewUsdc(atomic) + ' available. Open Billing'} title="Available in your wallet"
-        onClick={() => window.previewNavigate?.(UI_VIEW.PAYMENTS)}>
+        onClick={() => (journey ? leaveJourney() : window.previewNavigate?.(UI_VIEW.PAYMENTS))}>
         <Wallet size={13} aria-hidden="true" />
         <span className="preview-tabular">{previewUsdc(atomic)}</span>
       </Button>

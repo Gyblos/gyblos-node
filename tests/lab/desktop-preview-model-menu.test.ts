@@ -122,6 +122,15 @@ void test('preview favorites are kept for the preview session, so a journey relo
   assert.doesNotMatch(dropdown, /savedFavorites\.add\(id\)/);
 });
 
+void test('the footer balance leaves a journey page for Billing instead of keeping the journey amount', async () => {
+  const kit = await source('views/PreviewKit.tsx.preview');
+  assert.match(
+    kit,
+    /journey \? leaveJourney\(\) : window\.previewNavigate\?\.\(UI_VIEW\.PAYMENTS\)/,
+  );
+  assert.match(kit, /query\.set\('screen', 'payments'\)/);
+});
+
 void test('raising the continue limit unblocks a channel that stopped at its limit', async () => {
   const settings = await source('views/Settings.tsx.preview');
   assert.match(settings, /state: PREVIEW_EXHAUSTED_STATE\.CONTINUED/);
