@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { CHAT_COMMANDS } from '@gyblos/buyer/constants';
+import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
@@ -271,4 +273,34 @@ void test('a withdrawal that fails for a counted seller that is not legacy does 
   const totals = await buyer.settle(signal);
   assert.ok(totals);
   assert.ok(BigInt(totals.chargedAtomic) >= 40n);
+});
+
+void test('the chat settle command reports a settled legacy channel after its row is withdrawn', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  );
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  assert.ok(await buyer.reconcile(signal));
+  assert.equal((await f.options.inspect()).length, 0);
+  const output: string[] = [];
+  let reads = 0;
+  await chatSession({
+    model: 'synthetic',
+    maxTokens: 8,
+    maxAtomic: '100',
+    request: async () => {
+      throw new Error('no question is expected');
+    },
+    read: async () => (reads++ === 0 ? CHAT_COMMANDS.SETTLE : undefined),
+    write: (value) => output.push(value),
+    session: { ...f.options.policy, settle: () => buyer.settle(signal) },
+  });
+  const text = output.join('');
+  assert.equal(text.includes('Settlement is pending'), false);
+  assert.ok(text.includes('finalized charge 40;'));
 });
