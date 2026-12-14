@@ -59,19 +59,28 @@ export function previewCatalog(
 }
 
 const FINGERPRINT_EDGE = 4;
-export function previewSellerLabel(modelId: string, now: number): string {
-  const paid = previewCatalog(modelId, now, '')
+type SellerOffer = { fingerprint: string; atomicPerAnswer: bigint };
+function previewSellerOffer(modelId: string, now: number): SellerOffer | null {
+  const offers = previewCatalog(modelId, now, '')
     .models.filter(
       (item) =>
         item.modelId === modelId && !item.free && item.sellerFingerprint,
     )
+    .map((item) => ({
+      fingerprint: item.sellerFingerprint ?? '',
+      atomicPerAnswer:
+        (PREVIEW_ANSWER.INPUT_TOKENS * BigInt(item.inputAtomicPerMtok) +
+          PREVIEW_ANSWER.OUTPUT_TOKENS * BigInt(item.outputAtomicPerMtok)) /
+        PREVIEW_ANSWER.MTOK,
+    }))
     .sort((first, second) =>
-      BigInt(first.inputAtomicPerMtok) + BigInt(first.outputAtomicPerMtok) <
-      BigInt(second.inputAtomicPerMtok) + BigInt(second.outputAtomicPerMtok)
-        ? -1
-        : 1,
+      first.atomicPerAnswer < second.atomicPerAnswer ? -1 : 1,
     );
-  const fingerprint = paid[0]?.sellerFingerprint ?? '';
+  return offers[0] ?? null;
+}
+
+export function previewSellerLabel(modelId: string, now: number): string {
+  const fingerprint = previewSellerOffer(modelId, now)?.fingerprint ?? '';
   return (
     fingerprint.slice(0, FINGERPRINT_EDGE) +
     '…' +
@@ -79,21 +88,20 @@ export function previewSellerLabel(modelId: string, now: number): string {
   );
 }
 
-function previewAnswerAtomic(modelId: string, now: number): bigint | null {
-  const prices = previewCatalog(modelId, now, '')
-    .models.filter(
-      (item) =>
-        item.modelId === modelId && !item.free && item.sellerFingerprint,
-    )
-    .map(
-      (item) =>
-        (PREVIEW_ANSWER.INPUT_TOKENS * BigInt(item.inputAtomicPerMtok) +
-          PREVIEW_ANSWER.OUTPUT_TOKENS * BigInt(item.outputAtomicPerMtok)) /
-        PREVIEW_ANSWER.MTOK,
-    );
-  return prices.length
-    ? prices.reduce((low, price) => (price < low ? price : low))
-    : null;
+export function previewAnswerCount(
+  depositAtomic: bigint,
+  modelId: string,
+  now: number,
+): string | null {
+  const offer = previewSellerOffer(modelId, now);
+  if (!offer || offer.atomicPerAnswer <= 0n) return null;
+  const answers = Number(depositAtomic / offer.atomicPerAnswer);
+  const shown =
+    answers >= PREVIEW_ANSWER.ANSWER_STEP
+      ? Math.floor(answers / PREVIEW_ANSWER.ANSWER_STEP) *
+        PREVIEW_ANSWER.ANSWER_STEP
+      : answers;
+  return 'about ' + shown.toLocaleString('en-US') + ' answers';
 }
 
 export function previewAnswers(
@@ -101,15 +109,8 @@ export function previewAnswers(
   modelId: string,
   now: number,
 ): string | null {
-  const perAnswer = previewAnswerAtomic(modelId, now);
-  if (!perAnswer || perAnswer <= 0n) return null;
-  const answers = Number(depositAtomic / perAnswer);
-  const shown =
-    answers >= PREVIEW_ANSWER.ANSWER_STEP
-      ? Math.floor(answers / PREVIEW_ANSWER.ANSWER_STEP) *
-        PREVIEW_ANSWER.ANSWER_STEP
-      : answers;
-  return 'about ' + shown.toLocaleString('en-US') + ' answers on ' + modelId;
+  const count = previewAnswerCount(depositAtomic, modelId, now);
+  return count === null ? null : count + ' on ' + modelId;
 }
 
 // Desktop catalog bridge: an exact-model lookup returns only that model.

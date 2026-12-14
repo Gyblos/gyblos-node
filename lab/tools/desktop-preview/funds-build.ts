@@ -17,7 +17,7 @@ export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   ['        <FailedTurn\n', '        <PreviewFailedTurn\n'],
   [
     '          onEdit={() => user && editFailedQuestion(user.text)}\n          onSendAgain={() => void submit()}\n        />',
-    '          onEdit={() => user && editFailedQuestion(user.text)}\n          onSendAgain={() => void submit()}\n          onResendDraft={() => void submit()}\n          onRefreshBalance={() => void refresh()}\n        />',
+    '          onEdit={() => user && editFailedQuestion(user.text)}\n          onSendAgain={() => void submit()}\n          onResendDraft={() => void submit()}\n          onRefreshBalance={() => void refresh()}\n          modelId={model.catalogId ?? model.id}\n        />',
   ],
   [
     '  const canSend =\n    !limitNotice &&',
@@ -25,7 +25,7 @@ export const CHAT_FUNDS_REWRITES: readonly [string, string][] = [
   ],
   [
     '          <ChatComposer\n            disabled={loadingHistory}',
-    '          <PreviewComposerTab funds={previewFunds} funding={funding} models={models} onSelectModel={onSelectModel} checking={active && usingX402 && !!payer && loading} refreshFunding={refresh} />\n          <ChatComposer\n            disabled={loadingHistory}',
+    '          <PreviewComposerTab funds={previewFunds} modelId={model.catalogId ?? model.id} funding={funding} models={models} onSelectModel={onSelectModel} checking={active && usingX402 && !!payer && loading} refreshFunding={refresh} />\n          <ChatComposer\n            disabled={loadingHistory}',
   ],
   [
     '            {limitNotice ||',

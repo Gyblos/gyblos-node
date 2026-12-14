@@ -9,7 +9,9 @@ import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from './build';
 import {
+  PREVIEW_CHANNELS,
   PREVIEW_CHAT_MODEL,
+  PREVIEW_FAILURE,
   PREVIEW_MODEL_LIST,
   PREVIEW_PAID_REVIEW,
   PREVIEW_PAID_STATE,
@@ -199,18 +201,27 @@ void test('a paid model shows its channel pre-opening in the composer, then the 
     ready,
     new RegExp('data-preopen="' + PREVIEW_PREOPEN.READY + '"'),
   );
+  assert.match(ready, /Channel open · 1\.00 USDC · about 6,400 answers</);
+  assert.doesNotMatch(ready, /about 6,400 answers on/);
+});
+
+void test('the channel dialog names the model and the seller price its answer count uses', async () => {
+  const html = await page({
+    review: PREVIEW_FAILURE.SHORT_WALLET,
+    network: 'mainnet',
+    [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
+    'channel-dialog': 'open',
+  });
   assert.match(
-    ready,
-    /Channel open · 1\.00 USDC · about 6,400 answers on qwen3-0\.6b/,
+    html,
+    /This deposit buys about 6,400 answers on qwen3-30b-a3b at this seller's price\./,
   );
 });
 
-void test('the channel deposit setting says how many answers the deposit buys at the cheapest seller price', async () => {
+void test('the channel deposit setting names no answer count, because Settings has no selected model', async () => {
   const html = await rawPage({ screen: 'settings' });
-  assert.match(
-    html,
-    /about 6,400 answers on qwen3-0\.6b at the cheapest seller price/,
-  );
+  assert.match(html, /Each new channel opens with this deposit\./);
+  assert.doesNotMatch(html, /about [\d,]+ answers/);
 });
 
 void test('the mockup design rules list the paid state turn and the answers helper', async () => {
