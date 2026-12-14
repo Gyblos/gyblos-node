@@ -1,3 +1,5 @@
+import type { KeyPairSigner } from '@solana/kit';
+
 import { PROTOCOL_FEE, UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { solanaChain, type SolanaChain } from '@gyblos/config/chain';
@@ -6,9 +8,18 @@ import {
   createUptoRecipientAccounts,
   type UptoRecipientAccountsRpc,
 } from '@gyblos/payments-upto';
+import {
+  openSellerRentReclaimer,
+  SELLER_RENT_PHASES,
+  type SellerRentReclaimer,
+} from '@gyblos/payments-upto/batch-rent-reclaim';
 import { rateLimitedSolanaRpc } from '@gyblos/payments-upto/rpc-rate-limit';
+import { sellerRentDiagnostics } from '@gyblos/payments-upto/seller-rent-diagnostics';
+import { startSellerRentReclaim } from '@gyblos/payments-upto/seller-rent-reclaim';
+import { addSellerRentRecovery } from '@gyblos/payments-upto/seller-rent-state';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { PaymentDescription } from '@gyblos/protocol/payment';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { GENESIS_READ_MS, NODE_ERROR_CODES } from './constants';
 import { NodeError } from './errors';
@@ -46,12 +57,43 @@ export interface SellerPayments {
   close(): Promise<void>;
 }
 
+interface SellerRentWiring {
+  reclaimer?: SellerRentReclaimer;
+  firstSweepMs?: number;
+  sweepMs?: number;
+}
+
+function startSellerRent(
+  target: { rpcUrl: string; feePayer: KeyPairSigner; network: string },
+  diagnostics: DiagnosticSink | undefined,
+  rent: SellerRentWiring,
+) {
+  const report = sellerRentDiagnostics(diagnostics);
+  return startSellerRentReclaim({
+    reclaimer:
+      rent.reclaimer ??
+      openSellerRentReclaimer({
+        ...target,
+        record: (recovery) => addSellerRentRecovery(process.env, recovery),
+        report,
+      }),
+    failed: (error) => report({ phase: SELLER_RENT_PHASES.SWEEP, error }),
+    firstSweepMs: rent.firstSweepMs,
+    sweepMs: rent.sweepMs,
+  });
+}
+
 export function sellerChainPayments(
   genesis: GenesisReader = readGenesis,
   rpc?: UptoRecipientAccountsRpc,
+  rent: SellerRentWiring = {},
 ): (
   role: RoleConfig,
-  context: { network: SolanaNetwork; maxSessions?: number },
+  context: {
+    network: SolanaNetwork;
+    maxSessions?: number;
+    diagnostics?: DiagnosticSink;
+  },
 ) => Promise<SellerPayments> {
   return async (inputRole, context) => {
     const role = { ...inputRole };
@@ -96,6 +138,11 @@ export function sellerChainPayments(
       authorizer,
       maxSessions: context.maxSessions ?? BATCH_SESSION_DEFAULTS.maxSessions,
     });
+    const rentReclaim = startSellerRent(
+      { rpcUrl: role.rpcUrl, feePayer, network: chain.caip2 },
+      context.diagnostics,
+      rent,
+    );
     return {
       sessions,
       description: {
@@ -107,7 +154,10 @@ export function sellerChainPayments(
         protocolFeeBps: PROTOCOL_FEE.bps,
         treasury: chain.feeTreasury,
       },
-      close: () => sessions.registry.dispose(),
+      close: async () => {
+        await rentReclaim.close();
+        await sessions.registry.dispose();
+      },
     };
   };
 }

@@ -26,7 +26,8 @@ From a checkout, use `pnpm gyblos` instead of `gyblos`. Replace `CORRELATION_ID`
 with the `correlationId` of a record you already found.
 
 - `--role` is `buyer`, `seller` or `lab`; the default is `seller`. The seller
-  records only failed payment-channel operations (see [Coverage](#coverage)).
+  records only failed payment-channel operations and failed rent sweeps (see
+  [Coverage](#coverage)).
 - `--level` is `debug`, `info`, `warn` or `error`.
 - `--limit` accepts 1 to 1000 records (default 100). With `--follow`, it bounds
   the initial tail; new matching records then print until you cancel.
@@ -98,6 +99,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
   started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still
   prints and no error text is kept.
+- **Unanswered buyer requests.** Component `buyer-channel`, operation
+  `seller-proof`, phase `verify`: when the seller gives no usable snapshot
+  through the bounded retries (silent, unreachable, or answering with an error,
+  including a different channel), the buyer records `SELLER_PROOF_UNREACHABLE`,
+  and the pool stays blocked until the channel settles on chain. The record
+  holds no reply, channel id or error text.
 - **Buyer channel usage.** Component `buyer-channel`, operation `record-usage`,
   phase `write`: when the buyer cannot write the models used on a pool channel,
   it records `CHANNEL_USAGE_WRITE_FAILED`. The record holds no model id, channel
@@ -200,6 +207,18 @@ unreadable file falls back to the defaults and never stops a withdraw.
   not establish the outcome of earlier attempts. Check confirmed chain state and
   local recovery status before considering a retry.
 
+- **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
+  record per failed step of the sweep that returns the rent of finished channel
+  accounts to the fee payer. Phase `scan` records `SELLER_RENT_SCAN_FAILED`;
+  `reclaim` records `SELLER_RENT_RECLAIM_FAILED` for each refused or failed
+  reclaim, each failed status lookup and each sent reclaim that did not land;
+  the channel is tried again on every later sweep; `record` records
+  `SELLER_RENT_RECORD_FAILED` when a landed reclaim's receipt could not be read
+  or its total could not be added (the channels still count, with zero lamports
+  for an unreadable receipt); `sweep` records `SELLER_RENT_SWEEP_FAILED` for an
+  unexpected failure. Records hold no address, signature or error text, and a
+  failed sweep never changes payment, settlement or admission.
+
 - **Desktop buyer API key files.** Component `desktop-usdc-api`, operation
   `agent-key-file`. A failed save of a new key's file records one
   `USDC_API_KEY_FILE_STORE_FAILED` (`warn`) in phase `store`, when a create,
@@ -209,24 +228,53 @@ unreadable file falls back to the defaults and never stops a withdraw.
   tool replaces records the same code in phase `remove` when a connect command
   runs. Records carry no key, path or error text.
 
+- **Desktop channel inspection.** Component `desktop-funding`, operation
+  `channel-inspect`. A failed inspection of the buyer's channel records one code
+  in the phase where it failed: `connection` (`CHANNEL_INSPECT_NO_CONNECTION`,
+  `CHANNEL_INSPECT_STALE_CONNECTION`); `request` (`CHANNEL_INSPECT_TIMEOUT` and
+  `CHANNEL_INSPECT_REQUEST_FAILED`, including a body that breaks or times out
+  while it is read); and `response` (`CHANNEL_INSPECT_POLICY_CHANGED` for 412,
+  `CHANNEL_INSPECT_REJECTED` for 400, `CHANNEL_INSPECT_UNAUTHORIZED` for 401,
+  `CHANNEL_INSPECT_FORBIDDEN` for 403, `CHANNEL_INSPECT_UNAVAILABLE` for 503,
+  `CHANNEL_INSPECT_UNEXPECTED_STATUS` for any other refusal, and
+  `CHANNEL_INSPECT_INVALID_RESPONSE` for an answer that is not JSON, is too
+  large or does not match the schema). Every code is `warn` except
+  `CHANNEL_INSPECT_INVALID_RESPONSE`, which is `error`. Records hold no request,
+  response or error text, and a diagnostics failure never changes the
+  inspection: the channel status stays unverified.
+
 - **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
   the phase it reached: `protect` (encryption or its verification), `publish`
   (claiming `wallet-v1` and writing the record) or `verify` (reading the
-  published record back, so this phase follows the write). An attempt that only
-  reads an existing wallet records nothing, including one whose record cannot be
-  decrypted. When the attempt's own directory cannot be discarded — it holds a
-  record or another file, the path no longer names the directory the attempt
-  created, or the removal itself fails — a second `WALLET_CREATE_CLEANUP_FAILED`
-  with phase `cleanup` follows and the directory is kept. Records hold no key,
-  path, address or error text, and a diagnostics failure never changes the
-  reported wallet status.
+  published record back, so this phase follows the write). An explicit attempt
+  that only reads an existing wallet records nothing, including one whose record
+  cannot be decrypted. When the attempt's own directory cannot be discarded — it
+  holds a record or another file, the path no longer names the directory the
+  attempt created, or the removal itself fails — a second
+  `WALLET_CREATE_CLEANUP_FAILED` with phase `cleanup` follows and the directory
+  is kept. Records hold no key, path, address or error text, and a diagnostics
+  failure never changes the reported wallet status.
+
+- **Desktop startup unlock.** Component `desktop-wallet`, operation `unlock`.
+  When the app opens a stored wallet and cannot unlock it (the OS denies access,
+  secure storage is unavailable, or the read fails), one
+  `WALLET_AUTO_UNLOCK_FAILED` is recorded in phase `read` at warning level.
+  Nothing is recorded when no wallet record exists, when a readable legacy key
+  file holds the wallet locked, when the wallet has no onboarding marker, or
+  when the app is closing. The record holds no key, path, address or error text.
 
 - **Desktop catalog lookup.** If a signed search result has more pages and the
   next page fails, the main process writes one local warning to stderr. The code
   is `CATALOG_PAGE_FAILED`, operation `lookup`, phase `continuation`. The record
   omits model and seller identifiers, URLs, cursors and error text. The picker
   can still use verified listings from pages it received.
+
+- **Desktop catalog refresh.** If a background refresh of the network catalog
+  fails while the desktop still shows its last listings, the main process writes
+  one local warning to stderr. The code is `CATALOG_REFRESH_FAILED`, component
+  `desktop-catalog`, operation `browse`, phase `refresh`. The record omits model
+  and seller identifiers, URLs and error text.
 
 - **Model verifier output publication.** Component `model-verifier`, operation
   `publish-output`, phase `cleanup`: failure to remove the temporary staging

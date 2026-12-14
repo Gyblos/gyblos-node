@@ -282,8 +282,6 @@ export type SellerRoleErrorCode =
 
 export const REGISTER = {
   timeoutMs: 15_000,
-  lamportsPerSol: 1_000_000_000n,
-  solDecimals: 9,
   // What to wait for when the registration cannot be estimated without SOL: 0.02, which covers the
   // one-time 8004 registration (about 0.01 SOL) with margin.
   simulationFundingLamports: 20_000_000n,
@@ -385,4 +383,9 @@ export const SELLER_NAME = {
   msPerSecond: 1000,
   garbled: /[?\ufffd]/,
   quoteMarks: /[\u2018\u201b\u2032`\u00b4]/,
+} as const;
+
+export const SOL_UNITS = {
+  lamportsPerSol: 1_000_000_000n,
+  decimals: 9,
 } as const;
