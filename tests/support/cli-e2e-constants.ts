@@ -5,6 +5,7 @@ export const CLI_E2E_ENV = {
   clock: 'CLI_E2E_CLOCK_FILE',
   expiredCheckMs: 'CLI_E2E_EXPIRED_CHECK_MS',
   legacyRoot: 'CLI_E2E_LEGACY_ROOT',
+  desktopChosenPrices: 'CLI_E2E_DESKTOP_CHOSEN_PRICES',
 } as const;
 
 export const CLI_E2E = {

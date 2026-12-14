@@ -323,7 +323,7 @@ export function registerDesktopX402(
   sink: import('@gyblos/runtime/diagnostics').DiagnosticSink | undefined,
 ) {
   const { budget, release } = ownedBudget(profile);
-  const client = new X402Client(budget, fetch, network);
+  const client = new X402Client(budget, fetch, network, sink);
   let connected = () => {};
   const { environment, managed, fork, post, listen } = managedBuyer(
     profile,

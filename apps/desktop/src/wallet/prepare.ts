@@ -1,12 +1,19 @@
 // Explicitly approved access initializes only an absent or empty dedicated root.
 // Any retained state is read without creating a replacement identity.
-import { readdir, rmdir } from 'node:fs/promises';
+import { lstat, readdir, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
+import { buyerKeyFileReadable } from '@gyblos/node/buyer-payer';
 
 import { adoptBuyerKey } from './buyer-key';
-import { WALLET, WALLET_LIBRARY_ERROR, WALLET_STATUS } from './constants';
+import {
+  WALLET,
+  WALLET_DIAGNOSTIC_CODES,
+  WALLET_DIAGNOSTIC_PHASES,
+  WALLET_LIBRARY_ERROR,
+  WALLET_STATUS,
+} from './constants';
 import type { WalletReport } from './diagnostics';
 import { checkWalletRoot, isMissing, syncWalletDirectory } from './files';
 import { createWalletLibrary, WalletLibraryError } from './library';
@@ -73,6 +80,42 @@ async function createWallet(
   )
     return unavailableCollection();
   return { wallet: created, wallets: [] };
+}
+async function storedWallet(root: string) {
+  try {
+    await lstat(join(root, WALLET.DIRECTORY, WALLET.RECORD));
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
+}
+function autoUnlockFailed(signal: AbortSignal, report?: WalletReport) {
+  if (!signal.aborted)
+    report?.(
+      WALLET_DIAGNOSTIC_PHASES.READ,
+      WALLET_DIAGNOSTIC_CODES.AUTO_UNLOCK_FAILED,
+    );
+  return null;
+}
+export async function unlockExistingWallet(
+  root: string,
+  protection: WalletProtection | null,
+  signal: AbortSignal,
+  buyer?: HomeEnvironment,
+  report?: WalletReport,
+): Promise<WalletCollection | null> {
+  if (signal.aborted || !protection) return null;
+  try {
+    if (!(await storedWallet(root))) return null;
+    if (buyer && (await buyerKeyFileReadable(buyer))) return null;
+    if (!(await protection.available()))
+      return autoUnlockFailed(signal, report);
+    if (signal.aborted) return null;
+    return await readWalletCollection(root, protection);
+  } catch {
+    return autoUnlockFailed(signal, report);
+  }
 }
 export async function prepareDesktopWallet(
   root: string,

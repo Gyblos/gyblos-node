@@ -159,11 +159,11 @@ desde la [billetera protegida](#billetera-protegida) activa. Su llave se guarda 
 comprador local solo en memoria, después de que desbloqueas la billetera. La identidad de red del
 comprador local es aparte y no guarda fondos.
 
-Desbloquea la billetera cada vez que abras la app, antes de pagar. Mientras está bloqueada, ni el chat ni
+La app desbloquea la billetera al abrirla, una vez que terminas los pasos de configuración de la billetera en esta app. Si sigue bloqueada, desbloquéala antes de pagar. Mientras está bloqueada, ni el chat ni
 tus herramientas conectadas pueden pagar, y tu mensaje no se envía. En Linux, pagar necesita GNOME
 Keyring o KWallet, igual que la billetera.
 
-Para chatear con un vendedor pagado, configura un máximo por respuesta mayor que cero. Abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red. Elige el vendedor y confirma sus tarifas, el máximo por respuesta, el depósito configurado y la duración del canal. También puedes fijar un presupuesto total del chat en **Billing → Limits → Manage chat budget**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
+Para chatear con un vendedor pagado, configura un máximo por respuesta mayor que cero. Abre el menú de modelos del chat para ver las ofertas gratis y pagadas de la red. Elige el vendedor y confirma sus tarifas, el máximo por respuesta, el depósito configurado y la duración del canal. Las tarifas confirmadas aplican a ese vendedor aunque superen tus límites de precio; el máximo por respuesta sigue aplicando. Si el vendedor cambia sus tarifas después de confirmarlas, la solicitud se rechaza antes de enviar nada. También puedes fijar un presupuesto total del chat en **Billing → Limits → Manage chat budget**. Cada clave API conserva su límite de gasto obligatorio. Si el resultado de una solicitud pagada es incierto, la app bloquea los mensajes nuevos hasta que lo
 revises en **Billing → Limits → Manage chat budget**. Detener una respuesta no prueba que no hubo cobro.
 Para la configuración de los canales detrás de las respuestas de pago (apertura automática, depósito por canal y
 qué ocurre cuando un canal se agota), consulta [Configuración de canales de pago](/es/buyers/payment-channel-settings).
@@ -251,7 +251,13 @@ guardado llega al comprador la próxima vez que arranca.
 ## Billetera protegida [#billetera-protegida]
 
 Configuras la billetera la primera vez que abres la app ([Configura tu billetera y guarda tu archivo de recuperación](#primer-inicio)).
-Después empieza bloqueada cada vez, y el chat gratis no necesita desbloquearla. Para desbloquearla:
+Después, la app la desbloquea sola cada vez que se abre, sin la explicación de abajo, una vez que terminas los pasos de configuración de la billetera en esta app, salvo que siga pudiendo leerse en la carpeta de la app una llave en texto plano de una versión anterior (ver la nota de abajo). Tu sistema puede
+pedir acceso; en macOS, elige **Always Allow** en el diálogo del llavero para que el aviso no vuelva a
+aparecer. En macOS, escribe la contraseña solo en el diálogo del sistema, nunca en un formulario de Gyblos.
+El chat gratis nunca necesita la billetera.
+
+Si la billetera queda bloqueada, por ejemplo porque cancelaste el aviso del sistema o el almacenamiento
+seguro no está disponible, el chat gratis sigue funcionando. Para desbloquearla tú:
 
 1. En **Billing → Overview**, elige **Details** en la fila **USDC wallet** y luego **Set up or unlock wallet**. La fila muestra el saldo de la billetera que paga.
 2. Gyblos te explica qué va a pasar antes de tocar el almacenamiento seguro de tu sistema. Elige
@@ -282,11 +288,11 @@ pagar, mantenla activa. Si el comprador local se reinicia mientras otra billeter
 pagar.
 
 Si usaste una versión anterior, su comprador guardaba una llave en un archivo sin protección dentro de
-`gyblos-desktop`. El primer desbloqueo agrega esa llave, y los fondos de su dirección, a tus billeteras
-protegidas como otra billetera, y luego borra el archivo. Esa llave pasa a ser tu billetera activa, así
+`gyblos-desktop`. El primer desbloqueo que apruebes agrega esa llave, y los fondos de su dirección, a tus billeteras
+protegidas como otra billetera, y luego borra el archivo. Mientras el archivo pueda leerse, la billetera queda bloqueada al abrir la app. Esa llave pasa a ser tu billetera activa, así
 que el comprador local sigue pagando desde la misma dirección. Guarda un archivo de recuperación de ella
 antes de agregar fondos. Si la app no puede leer o trasladar el archivo, lo deja donde está y lo vuelve a intentar en
-el siguiente desbloqueo. Después de este traslado, una versión anterior de la app ya no puede pagar con
+el siguiente desbloqueo aprobado. Después de este traslado, una versión anterior de la app ya no puede pagar con
 esa llave.
 
 ### Muestra tu llave privada [#llave-privada]

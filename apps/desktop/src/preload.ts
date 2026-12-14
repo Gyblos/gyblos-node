@@ -257,6 +257,12 @@ contextBridge.exposeInMainWorld('desktopWallet', {
     (await ipcRenderer.invoke(WALLET.GUIDE_CHANNEL)) === true,
   summary: async () =>
     parseWalletSummary(await ipcRenderer.invoke(WALLET.CHANNEL)),
+  onChanged: (listener: () => void) => {
+    const receive = () => listener();
+    ipcRenderer.on(WALLET_SETTINGS.CHANGED_CHANNEL, receive);
+    return () =>
+      ipcRenderer.removeListener(WALLET_SETTINGS.CHANGED_CHANNEL, receive);
+  },
 });
 
 contextBridge.exposeInMainWorld('desktopUpdate', {
