@@ -47,5 +47,5 @@ export async function adoptedPool(
     },
   });
   t.after(buyer.close);
-  return { f, buyer, signal: new AbortController().signal };
+  return { f, buyer, request, signal: new AbortController().signal };
 }
