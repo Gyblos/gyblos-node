@@ -87,7 +87,7 @@ void test('a paid row offers Top up at an empty balance with or without a route 
   const dropdown = await source('views/ModelDropdown.tsx.preview');
   assert.match(
     dropdown,
-    /const topUpRow = broke && !list\.some\(\(item\) => item\.free\);/,
+    /const topUpRow = broke && !fallback && !list\.some\(\(item\) => item\.free\);/,
   );
   assert.doesNotMatch(dropdown, /!!onTopUp/);
   assert.match(

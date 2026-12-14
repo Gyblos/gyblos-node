@@ -13,6 +13,11 @@ void test('the account spending limit rejects zero like the key form', async () 
   );
 });
 
+void test('the billing limit row rejects zero like the key form', async () => {
+  const payments = await source('views/Payments.tsx.preview');
+  assert.match(payments, /atomic === 0n\s*\? 'Enter an amount above 0 USDC\.'/);
+});
+
 void test('agent verification has its own step after configuration', async () => {
   const keys = await source('views/UsdcApiKeys.tsx.preview');
   const verify = keys.indexOf('<li data-done={verified}>');

@@ -144,15 +144,15 @@ void test('configured agents can retry a check without writing their configurati
   );
 });
 
-void test('a single demo offer can open the insufficient funds review without unlocking signed offers', async () => {
+void test('a single paid offer at an empty balance offers Top up instead of a review', async () => {
   const picker = await source('views/ModelDropdown.tsx.preview');
   assert.ok(
     picker.includes(
-      'needsFunds(list) && !selected && !several && !first.offerId',
+      'const topUpRow = broke && !fallback && !list.some((item) => item.free);',
     ),
   );
-  assert.ok(picker.includes('&& !reviewFunds'));
-  assert.ok(picker.includes('Needs funds · Review options'));
+  assert.doesNotMatch(picker, /\breviewFunds\b/);
+  assert.ok(!picker.includes('Review options'));
 });
 
 void test('a funded preview still enforces account and rate limits before fallback', async () => {

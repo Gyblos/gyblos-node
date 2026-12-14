@@ -225,7 +225,9 @@ function LimitRow({ buyer, policy, spent, current, limited }: {
     ? dirty ? 'Enter a spending limit.' : ''
     : atomic === null
     ? 'Enter an amount with up to 6 decimals.'
-    : atomic !== null && atomic < spent
+    : atomic === 0n
+      ? 'Enter an amount above 0 USDC.'
+      : atomic !== null && atomic < spent
       ? 'Must cover the ' + accountAmount(String(spent)) + ' already spent.'
       : '';
   const save = () => {

@@ -117,17 +117,13 @@ void test('preview keeps a pinned seller first and announces its replacement whe
   assert.match(row, /sellers\.filter\(\(s\) => s\.online\)/);
 });
 
-void test('preview disables paid-only models without funds unless the free fallback is on', async () => {
+void test('preview offers Top up on paid-only models without funds unless the free fallback is on', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
   assert.match(
     dropdown,
-    /broke && !fallback && !list\.some\(\(item\) => item\.free\)/,
+    /const topUpRow = broke && !fallback && !list\.some\(\(item\) => item\.free\)/,
   );
-  assert.match(dropdown, /disabled=\{locked\}/);
-  assert.match(
-    dropdown,
-    /title=\{locked \? PREVIEW_COPY\.needsFunds : undefined\}/,
-  );
+  assert.doesNotMatch(dropdown, /disabled=\{locked\}/);
 });
 
 void test('preview hides Testnet behind a developer setting', async () => {
@@ -288,10 +284,13 @@ void test('model picker lets Paid speak for itself and sizes the seller flyout t
   assert.doesNotMatch(css, /\.pk-balance-line\[data-empty\] > svg/);
 });
 
-void test('model picker announces Needs funds only on rows that are actually disabled', async () => {
+void test('model picker announces Needs funds only on paid rows that offer Top up', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
   assert.doesNotMatch(dropdown, /ModelMenuBadges/);
-  assert.match(dropdown, /: locked \? PREVIEW_COPY\.needsFunds : undefined\}/);
+  assert.match(
+    dropdown,
+    /aria-description=\{topUpRow \? 'Needs funds · Top up' : undefined\}/,
+  );
   assert.match(
     dropdown,
     /title=\{\s*soon\s*\? PREVIEW_COPY\.sellerModeSoon\s*: locked\s*\? PREVIEW_COPY\.needsFunds\s*: detail\s*\}/,

@@ -212,7 +212,6 @@ export function ModelDropdown({
   const broke = balance === 0;
   // Without funds and with the account-wide free fallback off, paid-only models cannot be chosen.
   const fallback = usePreviewSetting('freeFallback');
-  const needsFunds = (list: readonly ModelOption[]) => broke && !fallback && !list.some((item) => item.free);
   const [, refresh] = useState(0);
   const toggleFavorite = (id: string) => {
     if (!savedFavorites.delete(id)) savedFavorites.add(id);
@@ -465,10 +464,8 @@ export function ModelDropdown({
                 const previous = visible[index - 1]?.[1][0];
                 const selected = name === model.name || list.some((item) => item.id === model.id);
                 const several = list.length > 1;
-                const topUpRow = broke && !list.some((item) => item.free);
+                const topUpRow = broke && !fallback && !list.some((item) => item.free);
                 const lowest = best(list) ?? first;
-                const reviewFunds = !topUpRow && needsFunds(list) && !selected && !several && !first.offerId;
-                const locked = !topUpRow && needsFunds(list) && !selected && !reviewFunds;
                 return (
                   <Fragment key={name}>
                   {(!previous || lab(previous) !== lab(first)) && <div className="gy-publisher">{lab(first)}</div>}
@@ -481,12 +478,10 @@ export function ModelDropdown({
                     data-active={active === name || focused?.[0] === name || undefined}
                     role="menuitemradio"
                     checked={selected}
-                    aria-haspopup={several ? 'menu' : reviewFunds ? 'dialog' : undefined}
-                    aria-expanded={several && !locked ? active === name : undefined}
-                    disabled={locked}
-                    title={locked ? PREVIEW_COPY.needsFunds : undefined}
+                    aria-haspopup={several ? 'menu' : undefined}
+                    aria-expanded={several ? active === name : undefined}
                     label={shownName(first)}
-                    aria-description={topUpRow ? 'Needs funds · Top up' : reviewFunds ? 'Needs funds · Review options' : locked ? PREVIEW_COPY.needsFunds : undefined}
+                    aria-description={topUpRow ? 'Needs funds · Top up' : undefined}
                     badge={several && !list.some((item) => item.free) ? <><span className="gy-rate" title={'Input per 1M ' + usdPerMtok(lowest.input) + ' · Output per 1M ' + usdPerMtok(lowest.output)}>{'from ' + offerPrice(lowest)}</span>{topUpRow && <Tag tone={TONE.INFO}>Top up</Tag>}</> : several || first.free ? <Tag tone={TONE.SUCCESS}>Free</Tag> : <>
                       <span className="gy-rate" title={'Input per 1M ' + usdPerMtok(first.input) + ' · Output per 1M ' + usdPerMtok(first.output)}>{offerPrice(first)}</span>
                       {topUpRow && <Tag tone={TONE.INFO}>Top up</Tag>}
@@ -495,7 +490,7 @@ export function ModelDropdown({
                     trailing={
                       <span className="preview-menu-trail">
                         {selected ? <Selected /> : <span className="preview-check-slot" aria-hidden="true" />}
-                        {several && !locked ? (
+                        {several ? (
                           <CaretRight size={13} className="preview-menu-caret" />
                         ) : <span className="preview-caret-slot" aria-hidden="true" />}
                       </span>
