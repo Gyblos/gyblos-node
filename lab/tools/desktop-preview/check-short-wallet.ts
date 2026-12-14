@@ -2,7 +2,6 @@ export async function checkShortWallet(
   scenario: string,
   chatView: string,
   sendAction: string,
-  replacementCode: string,
 ) {
   const maxAttempts = 220;
   const pollMs = 50;
@@ -17,8 +16,6 @@ export async function checkShortWallet(
     Array.from(document.querySelectorAll<HTMLButtonElement>(selector)).filter(
       (el) => el.getBoundingClientRect().width > 0,
     );
-  const button = (selector: string, label: string) =>
-    buttons(selector).find((el) => el.textContent?.trim() === label);
   const answers = () =>
     Array.from(document.querySelectorAll<HTMLElement>('.chat-answer'));
   const replyMarker = 'desktop interface with example data';
@@ -79,55 +76,6 @@ export async function checkShortWallet(
     await wait(() => answers().length > 0, 'Missing seeded failed turn');
     if (!answers().at(-1)?.textContent?.includes('need 0.25'))
       throw new Error('Chat does not read the deposit kept in Settings');
-  } else if (scenario === 'channels-off-paid') {
-    await wait(() => answers().length > 0, 'Missing seeded failed turn');
-    const result = await buyer.run({
-      action: sendAction,
-      id: 'probe-paid',
-      prompt: 'paid probe question',
-      offerId: 'probe-offer',
-    });
-    if (
-      !('failureReason' in result) ||
-      result.failureReason !== replacementCode
-    )
-      throw new Error(
-        'A paid send with channels off was not stopped for consent',
-      );
-    const turn = answers().at(-1);
-    if (
-      !turn?.textContent?.includes('Automatic channels are off') ||
-      !button('.chat-answer button', 'Open a channel')
-    )
-      throw new Error('The channels-off turn lost its ask');
-  } else if (scenario === 'dialog-confirm') {
-    await wait(() => answers().length > 0, 'Missing seeded failed turn');
-    const open = button('.chat-answer button', 'Open a channel');
-    if (!open) throw new Error('Missing Open a channel action');
-    open.click();
-    await wait(
-      () => Boolean(document.querySelector('dialog[open].modal')),
-      'The confirm dialog did not open',
-    );
-    const dialog = document.querySelector('dialog[open].modal');
-    if (
-      !dialog?.textContent?.includes('Open a channel with') ||
-      !dialog.textContent.includes('for 1 USDC?')
-    )
-      throw new Error('The dialog does not name the seller and deposit');
-    const confirm = button('dialog.modal button', 'Open channel');
-    if (!confirm) throw new Error('Missing Open channel confirm');
-    confirm.click();
-    await wait(
-      () => window.previewFunds?.channelOpen === true,
-      'Confirm did not open the channel',
-    );
-    await wait(
-      () =>
-        !document.querySelector('dialog[open].modal') &&
-        answers().some((turn) => turn.textContent?.includes(replyMarker)),
-      'Confirm did not send the kept draft',
-    );
   } else {
     throw new Error('Unknown scenario: ' + scenario);
   }

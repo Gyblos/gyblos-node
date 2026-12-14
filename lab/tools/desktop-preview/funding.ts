@@ -116,14 +116,6 @@ export function previewShortWalletSendGate(
       error: 'Not enough USDC to open a channel.',
       failureReason: PAID_EXECUTION_CODES.PEER,
     };
-  const automatic =
-    window.previewSettings?.automaticChannels ??
-    query.get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.OFF;
-  if (!automatic)
-    return {
-      error: 'A payment channel is needed before this request can be sent.',
-      failureReason: SESSION_CODES.REPLACEMENT_REQUIRED,
-    };
   return null;
 }
 

@@ -12,11 +12,7 @@ import { WALLET_PRIVATE_KEY } from '@gyblos/desktop/wallet-constants';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from './build';
-import {
-  PREVIEW_ONBOARDING,
-  PREVIEW_PRIVATE_KEY,
-  PREVIEW_WALLET_STATE,
-} from './constants';
+import { PREVIEW_ONBOARDING, PREVIEW_PRIVATE_KEY } from './constants';
 import { render } from './preview-render';
 import { probePreview } from './probe-preview';
 
@@ -86,20 +82,19 @@ void test('the dialog shows the warning beside a red hold button and no separate
   assert.doesNotMatch(html, new RegExp(PREVIEW_PRIVATE_KEY.SYNTHETIC));
 });
 
-void test('a locked wallet offers Unlock wallet and never shows the key', async () => {
-  const html = await page({
-    [PREVIEW_WALLET_STATE.QUERY]: PREVIEW_WALLET_STATE.LOCKED,
-  });
-  assert.match(html, /Unlock the wallet to show its key\./);
-  assert.match(html, />Unlock wallet</);
-  assert.doesNotMatch(html, />Show private key</);
+void test('wallet-state=locked is ignored: no Unlock wallet and the key row still opens the hold dialog', async () => {
+  const html = await page({ 'wallet-state': 'locked' });
+  assert.doesNotMatch(html, /Unlock wallet/);
+  assert.doesNotMatch(html, /Unlock the wallet to show its key\./);
+  assert.match(html, />Show private key</);
   const forced = await page({
-    [PREVIEW_WALLET_STATE.QUERY]: PREVIEW_WALLET_STATE.LOCKED,
+    'wallet-state': 'locked',
     [PREVIEW_PRIVATE_KEY.QUERY]: PREVIEW_PRIVATE_KEY.OPEN,
   });
-  assert.doesNotMatch(forced, /<dialog[^>]*open/);
+  assert.doesNotMatch(forced, /Unlock wallet/);
+  assert.match(forced, /<dialog[^>]*open/);
+  assert.match(forced, />Hold to show key</);
   assert.doesNotMatch(forced, new RegExp(PREVIEW_PRIVATE_KEY.SYNTHETIC));
-  assert.doesNotMatch(forced, />Hold to show key</);
 });
 
 void test('the design system lists the danger button and the hold button', async () => {

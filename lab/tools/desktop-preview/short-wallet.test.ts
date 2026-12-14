@@ -7,7 +7,6 @@ import { pathToFileURL } from 'node:url';
 
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { buildPreview } from './build';
 import {
@@ -61,7 +60,7 @@ async function probe(params: Record<string, string>, invoke: string) {
     width: DESKTOP.MIN_WIDTH,
   });
 }
-const SEND_ARGS = `${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(SESSION_CODES.REPLACEMENT_REQUIRED)}`;
+const SEND_ACTION = JSON.stringify(X402_ACTION.SEND);
 
 const SHORT = {
   review: PREVIEW_FAILURE.SHORT_WALLET,
@@ -91,18 +90,17 @@ void test('a short wallet shows the inline shortfall turn with the copy button a
   );
 });
 
-void test('a locked wallet shows unlock advice and the Unlock wallet action instead of the copy button, never a backup prompt', async () => {
+void test('wallet-state=locked is ignored and the short-wallet turn never offers Unlock wallet', async () => {
   const html = await page({ ...SHORT, 'wallet-state': 'locked' });
   const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];
   assert.ok(turn);
   assert.match(
     turn,
-    /Your wallet is locked\. Unlock it to copy the address and open a channel\./,
+    /Not enough USDC to open a channel: need 1\.00, you have 0\.20 \(mainnet\)\./,
   );
-  assert.match(turn, /Unlock wallet/);
-  assert.doesNotMatch(turn, /Set up or unlock wallet/);
-  assert.doesNotMatch(turn, /Copy wallet address/);
-  assert.doesNotMatch(turn, /backup|verify/i);
+  assert.match(turn, /Copy wallet address/);
+  assert.doesNotMatch(html, /Unlock wallet/);
+  assert.doesNotMatch(html, /Your wallet is locked/);
 });
 
 void test('the checking state shows the balance spinner on the failed turn', async () => {
@@ -131,33 +129,31 @@ void test('the refreshed-enough state offers Send again for the kept draft', asy
   assert.match(html, /How should I handle an empty file\?/);
 });
 
-void test('the switch-off state reports automatic channels are off with channel and settings actions', async () => {
-  const html = await page({
-    ...SHORT,
-    [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
-  });
+void test('channels=off is ignored: the short-wallet turn keeps its shortfall, copy button and refresh action', async () => {
+  const html = await page({ ...SHORT, channels: 'off' });
   const turn = /<article class="chat-answer".*?<\/article>/s.exec(html)?.[0];
   assert.ok(turn);
-  assert.match(turn, /Automatic channels are off/);
-  assert.match(turn, /Open a channel/);
-  assert.match(turn, /Go to Settings/);
-  assert.doesNotMatch(turn, /Not enough USDC to open a channel/);
+  assert.match(
+    turn,
+    /Not enough USDC to open a channel: need 1\.00, you have 0\.20 \(mainnet\)\./,
+  );
+  assert.match(turn, /Copy wallet address/);
+  assert.match(turn, /Refresh balance/);
+  assert.doesNotMatch(turn, /Automatic channels are off/);
+  assert.doesNotMatch(turn, /Open a channel/);
+  assert.doesNotMatch(html, /<dialog[^>]*open/);
 });
 
-void test('settings shows the automatic-channels switch and an editable deposit, on by default and disabled when off', async () => {
+void test('settings has no automatic-channels switch and the deposit stays editable with channels=off', async () => {
   const on = await rawPage({ screen: 'settings' });
   assert.match(on, /Payment channels/);
-  assert.match(on, /Open payment channels automatically/);
-  assert.match(on, /role="switch"[^>]*aria-checked="true"/);
+  assert.doesNotMatch(on, /Open payment channels automatically/);
   assert.match(on, /Deposit per channel/);
   assert.match(on, /id="channel-deposit"[^>]*value="1"/);
   assert.doesNotMatch(on, /id="channel-deposit"[^>]*disabled/);
-  const off = await rawPage({
-    screen: 'settings',
-    [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
-  });
-  assert.match(off, /role="switch"[^>]*aria-checked="false"/);
-  assert.match(off, /id="channel-deposit"[^>]*disabled=""/);
+  const off = await rawPage({ screen: 'settings', channels: 'off' });
+  assert.doesNotMatch(off, /Open payment channels automatically/);
+  assert.doesNotMatch(off, /id="channel-deposit"[^>]*disabled/);
   assert.match(off, /id="channel-deposit"[^>]*value="1"/);
 });
 
@@ -190,6 +186,8 @@ void test('the design-system screen shows the short-wallet turn component', asyn
   );
   assert.match(html, /Copy wallet address/);
   assert.match(html, /Refresh balance/);
+  assert.doesNotMatch(html, /Seller confirmation channel terms/);
+  assert.doesNotMatch(html, /Use paid models/);
 });
 
 void test('the configured deposit drives the shortfall message', async () => {
@@ -206,7 +204,7 @@ void test('the configured deposit drives the shortfall message', async () => {
 void test('a free-model send answers normally despite the short wallet', async () => {
   const result = await probe(
     { screen: 'chat', 'connection-state': 'ready', ...SHORT },
-    `checkShortWallet('free-send', 'Chat', ${SEND_ARGS})`,
+    `checkShortWallet('free-send', 'Chat', ${SEND_ACTION})`,
   );
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'yes');
@@ -220,7 +218,7 @@ void test('a paid send within the configured deposit is not refused for funds', 
       ...SHORT,
       [PREVIEW_CHANNELS.DEPOSIT]: '0.10',
     },
-    `checkShortWallet('paid-deposit', 'Chat', ${SEND_ARGS})`,
+    `checkShortWallet('paid-deposit', 'Chat', ${SEND_ACTION})`,
   );
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'yes');
@@ -229,51 +227,39 @@ void test('a paid send within the configured deposit is not refused for funds', 
 void test('a valid deposit edit in Settings is kept in preview state and read by chat', async () => {
   const result = await probe(
     { screen: 'settings', 'connection-state': 'ready', ...SHORT },
-    `checkShortWallet('settings-persist', 'Chat', ${SEND_ARGS})`,
+    `checkShortWallet('settings-persist', 'Chat', ${SEND_ACTION})`,
   );
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'yes');
 });
 
-void test('with channels off and enough funds, a paid send stops for channel consent', async () => {
+void test('channels=off does not stop a paid send within the deposit', async () => {
   const result = await probe(
     {
       screen: 'chat',
       'connection-state': 'ready',
       ...SHORT,
-      [PREVIEW_REFRESH.QUERY]: PREVIEW_REFRESH.ENOUGH,
-      [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
+      channels: 'off',
+      [PREVIEW_CHANNELS.DEPOSIT]: '0.10',
     },
-    `checkShortWallet('channels-off-paid', 'Chat', ${SEND_ARGS})`,
+    `checkShortWallet('paid-deposit', 'Chat', ${SEND_ACTION})`,
   );
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'yes');
 });
 
-void test('the channels-off turn opens an in-chat confirm dialog and confirm sends the kept draft', async () => {
-  const result = await probe(
-    {
-      screen: 'chat',
-      'connection-state': 'ready',
-      ...SHORT,
-      [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
-    },
-    `checkShortWallet('dialog-confirm', 'Chat', ${SEND_ARGS})`,
-  );
-  assert.equal(result.error, undefined);
-  assert.equal(result.passed, 'yes');
-});
-
-void test('the channels-off confirm dialog can be pinned open and names the seller and deposit', async () => {
-  const html = await page({
+void test('channel-dialog=open opens no channel dialog, even with channels=off', async () => {
+  const html = await page({ ...SHORT, 'channel-dialog': 'open' });
+  assert.doesNotMatch(html, /<dialog[^>]*open/);
+  assert.doesNotMatch(html, /Open a channel with 4b91…1f32 for 1 USDC\?/);
+  const off = await page({
     ...SHORT,
-    [PREVIEW_CHANNELS.QUERY]: PREVIEW_CHANNELS.OFF,
+    channels: 'off',
     'channel-dialog': 'open',
   });
-  assert.match(html, /Open a channel with 4b91…1f32 for 1 USDC\?/);
-  assert.match(html, />Open channel</);
-  assert.match(html, />Cancel</);
-  assert.match(html, /Automatic channels are off/);
+  assert.doesNotMatch(off, /<dialog[^>]*open/);
+  assert.doesNotMatch(off, /Open a channel with 4b91…1f32 for 1 USDC\?/);
+  assert.doesNotMatch(off, /Automatic channels are off/);
 });
 
 void test('a refused turn outside the short-wallet review keeps its Response details action', async () => {

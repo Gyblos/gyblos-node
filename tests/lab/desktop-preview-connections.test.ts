@@ -99,41 +99,33 @@ void test('creating a key selects it and waits for an explicit connection', asyn
   assert.ok(keys.includes("setCheck('checking')"));
 });
 
-void test('agent onboarding keeps the USDC limit and leaves channel routing automatic', async () => {
+void test('agent onboarding starts with a positive USDC limit and leaves channel routing automatic', async () => {
   const keys = await source('views/UsdcApiKeys.tsx.preview');
+  assert.doesNotMatch(keys, /const \[limit, setLimit\] = useState\('0'\)/);
   assert.doesNotMatch(keys, /KeyChannelPicker|channelByKey|channelId/);
   assert.ok(keys.includes('Lifetime spending limit'));
-  assert.ok(keys.includes('create(name.trim(), atomic, access)'));
+  assert.ok(keys.includes('create(name.trim(), atomic)'));
   assert.ok(keys.includes('Create API key'));
   assert.equal(keys.split('action: USDC_API_ACTION.CREATE').length, 2);
   assert.ok(keys.includes('if (!snapshot || newDisabled) return'));
 });
 
-void test('positive key limits offer paid access and apply it only after creation succeeds', async () => {
+void test('key limits have no paid toggle and no free-only choice', async () => {
   const keys = await source('views/UsdcApiKeys.tsx.preview');
   assert.doesNotMatch(
     keys,
     /The connection test is free|test a free model|Enable paid models in Billing/,
   );
-  assert.ok(keys.includes('useState(previewRates.enabled)'));
-  assert.ok(
-    keys.includes(
-      '<PaidAccessRow checked={paidEnabled} onChange={setPaidEnabled}',
-    ),
+  assert.doesNotMatch(
+    keys,
+    /PaidAccessRow|paidEnabled|setPaidAccess|usePaidAccess/,
+  );
+  assert.doesNotMatch(
+    keys,
+    /Free only|Free models only|allows free models only/,
   );
   const kit = await source('views/PreviewKit.tsx.preview');
-  assert.ok(kit.includes('<Switch label="Use paid models"'));
-  assert.ok(kit.includes('external || session'));
-  assert.ok(
-    kit.includes(
-      'useSyncExternalStore(subscribeSettings, () => previewRates.enabled)',
-    ),
-  );
-  assert.ok(keys.includes('paid ? paidEnabled : undefined'));
-  assert.match(
-    keys,
-    /if \(created && !result\?\.error\) \{\s*if \(paidEnabled !== undefined\) setPaidAccess\(paidEnabled\);/,
-  );
+  assert.doesNotMatch(kit, /PaidAccessRow|usePaidAccess|Use paid models/);
 });
 
 void test('agent status shows the next action without the simulated prompt or reply', async () => {
@@ -143,14 +135,11 @@ void test('agent status shows the next action without the simulated prompt or re
   assert.ok(keys.includes('Test again'));
 });
 
-void test('agent guide offers shared paid access and reconnect after verification', async () => {
+void test('agent guide has no paid-access row and offers reconnect after verification', async () => {
   const keys = await source('views/UsdcApiKeys.tsx.preview');
   const guide = keys.slice(keys.indexOf('<ol className="preview-steps"'));
   assert.doesNotMatch(guide, /Paid models are off|Open Billing/);
-  assert.match(
-    guide,
-    /<PaidAccessRow checked=\{enabled\} onChange=\{setPaidAccess\}/,
-  );
+  assert.doesNotMatch(guide, /PaidAccessRow|setPaidAccess/);
   assert.match(
     guide,
     /Connection verified[\s\S]*connect\(guideKey.id\)[\s\S]*Reconnect/,

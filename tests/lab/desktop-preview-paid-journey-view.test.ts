@@ -30,11 +30,25 @@ async function journeyHtml(search: string) {
   url.search = search;
   return render(join(root, 'browser-' + serial++), url, WIDE);
 }
-function checkedRow(html: string) {
-  const picker = html.slice(html.indexOf('preview-journey-picker'));
-  const start = picker.indexOf('aria-checked="true"');
-  assert.ok(start > 0, 'a picker row is checked');
-  return picker.slice(start, picker.indexOf('</button>', start));
+function journeyMain(html: string) {
+  const start = html.indexOf('data-journey=');
+  assert.ok(start > 0, 'the journey page renders');
+  return html.slice(start, html.indexOf('</main>', start));
+}
+function row(html: string, name: string) {
+  const main = journeyMain(html);
+  const start = main.indexOf('data-model-row="' + name + '"');
+  assert.ok(start > 0, name + ' is listed in the model dropdown');
+  return main.slice(start, main.indexOf('</button>', start));
+}
+function dropdownTag(html: string) {
+  const main = journeyMain(html);
+  const at = main.indexOf('preview-model-menu');
+  assert.ok(at > 0, 'the shared model dropdown is on the journey');
+  return main.slice(main.lastIndexOf('<div', at), main.indexOf('>', at));
+}
+function topUps(html: string) {
+  return (journeyMain(html).match(/>Top up</g) ?? []).length;
 }
 
 void test('the top-up route opens over the chat page with its QR placeholder, caption and address', async () => {
@@ -58,21 +72,29 @@ void test('the footer balance follows the journey on chat screens and stays on t
   assert.match(payments, /0\.00 USDC available/);
 });
 
-void test('the picker marks the route model with its catalog price and offers a top-up on each paid row only when empty', async () => {
+void test('the pick route opens the shared model dropdown with the balance chip, the route model checked and a top-up on paid rows only when empty', async () => {
   const ready = await journeyHtml('?screen=chat&journey=pick');
-  const deepseek = checkedRow(ready);
-  assert.match(deepseek, /DeepSeek V4\.1 Flash/);
+  assert.doesNotMatch(dropdownTag(ready), /inert/, 'the dropdown is open');
+  const main = journeyMain(ready);
+  const chip = main.slice(
+    main.indexOf('class="gy-balance"'),
+    main.indexOf('</div>', main.indexOf('class="gy-balance"')),
+  );
+  assert.match(chip, /2\.00 USDC/);
+  const deepseek = row(ready, 'DeepSeek V4.1 Flash');
+  assert.match(deepseek, /aria-checked="true"/);
   assert.match(deepseek, /0\.14/);
   assert.match(deepseek, /0\.28/);
-  const picker = ready.slice(ready.indexOf('preview-journey-picker'));
-  assert.doesNotMatch(picker, /preview-journey-topup/);
+  assert.equal(topUps(ready), 0);
   const other = await journeyHtml(
     '?screen=chat&journey=pick&model=' + LLAMA.id,
   );
-  assert.match(checkedRow(other), /Llama 3\.2 1B/);
+  assert.match(row(other, 'Llama 3.2 1B'), /aria-checked="true"/);
   const empty = await journeyHtml('?screen=chat&journey=pick&balance=empty');
-  const emptyPicker = empty.slice(empty.indexOf('preview-journey-picker'));
-  assert.equal((emptyPicker.match(/preview-journey-topup/g) ?? []).length, 3);
+  assert.equal(topUps(empty), 3, 'each paid row offers Top up');
+  const free = row(empty, 'Llama 3.2 1B');
+  assert.doesNotMatch(free, />Top up</);
+  assert.doesNotMatch(free, /disabled/, 'free rows stay selectable');
 });
 
 void test('the chat states show one visible progress or price message each', async () => {
@@ -176,8 +198,15 @@ void test('journey screens show the required copy and none of the retired paid c
     'Enable paid',
     'PreviewChannelDialog',
     'PaidAccessRow',
+    'PreviewJourneyPicker',
+    'PickerRow',
+    'preview-journey-picker',
   ])
     assert.ok(!block.includes(retired), retired);
+  assert.ok(
+    block.includes('<ModelDropdown'),
+    'the composer uses the shared dropdown',
+  );
   assert.equal(
     block.split('<Modal').length - 1,
     2,
@@ -185,11 +214,17 @@ void test('journey screens show the required copy and none of the retired paid c
   );
 });
 
-void test('the journey styles keep the selected row, the QR colours and the failure note', async () => {
+void test('the shared model dropdown takes the balance chip and the top-up action as optional props', async () => {
+  const dropdown = await source('views/ModelDropdown.tsx.preview');
+  assert.match(dropdown, /balanceLabel\?: string;/);
+  assert.match(dropdown, /onTopUp\?\(id: string\): void;/);
+});
+
+void test('the journey styles keep the QR colours and the failure note, and drop the retired picker styles', async () => {
   const css = await source('preview.css');
-  assert.match(
+  assert.doesNotMatch(
     css,
-    /\.preview-journey-row > \.dropdown-row\[aria-checked='true'\]/,
+    /preview-journey-(picker|head|group|row|price|model)\b/,
   );
   assert.match(
     css,

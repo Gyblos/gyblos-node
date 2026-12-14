@@ -14,8 +14,7 @@ Open `http://127.0.0.1:5196/?screen=connections&connection-state=ready`. The
 `screen` parameter accepts `chat`, `connections`, `models`, `applications`,
 `activity`, `payments` and `settings`. Use `connection-state=unconfigured` for
 an unconfigured example. Subsequent navigation uses the normal desktop controls.
-The spending limit starts unset; use `limit=set` for a 1 USDC limit, or
-`limit=0&keys=empty` for the free-models-only limit without earlier spending.
+The spending limit starts unset; use `limit=set` for a 1 USDC limit.
 Use `funding=ready` for a settled 2 USDC balance, or `funding=checking` to
 review the balance while its synthetic check is still in progress. On Mainnet,
 `funding=under` (0.40 USDC) and `funding=cap` (1 USDC, the pilot maximum per
@@ -48,7 +47,7 @@ two synthetic folders, and **Learn more** opens the docs in a new tab.
 With `?onboarding=new&keys=empty`, choose Chat, Models or Connect agents.
 After setup or restore, the preview opens that destination. To try Codex
 from scratch, choose Connect an agent, select Codex and click **Create API key**.
-Keep zero for free models or set a positive lifetime USDC limit. Channel
+New keys start at a 0.01 USDC lifetime limit. Channel
 selection stays automatic. **Create API key** selects the new key. Click
 **Connect Codex** to configure the tool and check the connection. **Create for manual
 setup** opens the key and Base URL copy steps instead. Add `&check=fail` to
@@ -188,30 +187,23 @@ button (the address is only copied, never shown), Refresh balance and, once the
 balance suffices, Send again; the draft stays in the composer and the app never
 navigates to Billing. Add `refresh=checking` for the spinner while the balance
 is being re-read, or `refresh=enough` for the refreshed-enough state (2 USDC,
-Send again). Add `channels=off` for the automatic-channels switch off state,
-where a paid send stops for consent: the turn reports "Automatic channels are
-off" and its "Open a channel" action opens an in-chat confirm dialog ("Open a
-channel with <seller> for <deposit> USDC?") whose confirm opens the channel and
-sends the kept draft; add `channel-dialog=open` to render the dialog already
-open. Add `wallet-state=locked` for a locked paying wallet: the turn gives
-unlock advice with an "Unlock wallet" action instead of the copy button, and
-never asks for a backup. The Settings screen has the matching "Open payment
-channels automatically" switch and an editable "Deposit per channel" (1 USDC by
-default, 0.01 to 1 USDC) in its own Payment channels section; use `deposit=0.25`
-for an edited value or `deposit=2` for the out-of-range error. A valid deposit
-edit is kept in the preview state and read by the chat shortfall message and the
-send gate, so the same value drives the Settings field, the dialog and the turn.
-With `channels=off` the deposit stays visible but disabled.
+Send again). There is no channel confirmation: a paid send opens its channel as
+soon as the balance covers the deposit. The Settings screen has an editable
+"Deposit per channel" (1 USDC by default, 0.01 to 1 USDC) in its own Payment
+channels section; use `deposit=0.25` for an edited value or `deposit=2` for the
+out-of-range error. A valid deposit edit is kept in the preview state and read
+by the chat shortfall message and the send gate, so the same value drives the
+Settings field and the turn.
 
-Settings -> Payment channels also holds one three-way choice, "When a channel
-runs out": Continue with the same seller (default), Ask me, or Stop: only use my
-open channels. Continue shows an editable "Continue limit" (5 USDC held in all
-open channels by default, at least the deposit per channel), and its value is
-saved to the same preview state as the deposit. Use `exhausted=ask` or
-`exhausted=stop` for the other two choices and `continue=12` for an edited limit
-(`continue=0.5` shows the inline error when the deposit is 1 USDC). The Billing
--> Limits screen no longer edits a renewal budget; it shows the choice read-only
-with a link to Settings. "Most channels open at once" (1 to 16, default 5;
+Settings -> Payment channels also holds one choice, "When a channel runs out":
+Continue with the same seller (default) or Stop: only use my open channels.
+Continue shows an editable "Continue limit" (5 USDC held in all open channels by
+default, at least the deposit per channel), and its value is saved to the same
+preview state as the deposit. Use `exhausted=stop` for the other choice and
+`continue=12` for an edited limit (`continue=0.5` shows the inline error when the
+deposit is 1 USDC). `exhausted=ask` reads as Continue. The Billing -> Limits
+screen no longer edits a renewal budget; it shows the choice read-only with a
+link to Settings. "Most channels open at once" (1 to 16, default 5;
 `max-channels=8`) follows the choice.
 
 Billing -> Channels (`tab=channels`) lists every channel of the buyer's pool,
@@ -235,8 +227,7 @@ channel.
 
 In chat, `review=continued` shows the answer with the small note "Continued with
 a new 1.00 USDC channel with <seller>" (the deposit comes from settings).
-`review=continue-limit` stops and offers Raise limit (Settings) or Ask me;
-combine it with `exhausted=ask` to see the in-chat confirmation instead, or with
+`review=continue-limit` stops and offers Raise limit (Settings); combine it with
 `exhausted=stop` for the short stop message. `review=stop-current-channel` seeds
 the stop fixture on its own. Each setting drives the state, so switching the
 choice in Settings changes the message the turn shows.
@@ -245,9 +236,7 @@ Settings -> Wallet renders the shipped "Show private key" section. Its dialog
 shows the warning beside a red "Hold to show key" button: press and hold it for
 1.5 s (pointer, Space or Enter) to reveal a synthetic base58 key (never a real
 wallet key) with Copy and Hide; releasing early reveals nothing, and Hide or
-closing drops the key. Use `private-key=open` to open the dialog; with
-`wallet-state=locked` the row offers "Unlock wallet" and no key is shown. With
-`onboarding=new`, finishing the setup reaches the ready screen, which offers the
+closing drops the key. Use `private-key=open` to open the dialog. With `onboarding=new`, finishing the setup reaches the ready screen, which offers the
 same reveal as an optional "Show private key".
 
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)

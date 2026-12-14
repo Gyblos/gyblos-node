@@ -48,22 +48,15 @@ void test('preview suggests the closest free model by family, then size', async 
   assert.equal(similarFreeModel(unsized, 'Mystery')?.id, 'alpha');
 });
 
-void test('preview spending limit starts unset and zero allows free models only', async () => {
+void test('preview spending limit starts unset and zero is not a limit', async () => {
   const { accountBudgetSnapshot } =
     await import('../../lab/tools/desktop-preview/account-budget');
   assert.equal(accountBudgetSnapshot('0', [], false).limited, false);
   const host = await readFile(new URL('host.ts', preview), 'utf8');
-  assert.match(
-    host,
-    /let limited = limitQuery === 'set' \|\| limitQuery === '0';/,
-  );
-  assert.match(
-    host,
-    /let limitAtomic = limitQuery === '0' \? '0' : '1000000';/,
-  );
+  assert.doesNotMatch(host, /limitQuery === '0'/);
   const kit = await view('PreviewKit.tsx.preview');
   assert.match(kit, /const limited = account\.limited;/);
-  assert.match(kit, /Free models only/);
+  assert.doesNotMatch(kit, /Free models only/);
 });
 
 void test('preview model views compare listed prices with the market median, not synthetic list prices', async () => {
@@ -272,7 +265,8 @@ void test('preview menus, number fields and model rows follow the shared compone
     2,
   );
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.match(dropdown, /<ModelMenuBadges offers=\{list\}/);
+  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
+  assert.match(dropdown, /from ' \+ offerPrice\(lowest\)/);
   const desktop = await readFile(
     'apps/desktop/src/ui/ModelDropdown.tsx',
     'utf8',
@@ -295,7 +289,8 @@ void test('model picker lets Paid speak for itself and sizes the seller flyout t
 
 void test('model picker announces Needs funds only on rows that are actually disabled', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.match(dropdown, /<ModelMenuBadges [^>]+locked=\{locked\} \/>/);
+  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
+  assert.match(dropdown, /: locked \? PREVIEW_COPY\.needsFunds : undefined\}/);
   assert.match(
     dropdown,
     /title=\{\s*soon\s*\? PREVIEW_COPY\.sellerModeSoon\s*: locked\s*\? PREVIEW_COPY\.needsFunds\s*: detail\s*\}/,
