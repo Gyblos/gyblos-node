@@ -57,6 +57,28 @@ void test('preview code highlighting tokenizes shell, json, toml and ts without 
   assert.ok(ts.has('comment:// ok'));
 });
 
+void test('preview code highlighting tokenizes python and labels its fences', async () => {
+  const { CODE_LANGUAGE, codeLanguageLabel, fenceLanguage, highlightCode } =
+    await import('../../lab/tools/desktop-preview/code-highlight');
+  const code =
+    'def read(path: str) -> str:  # open\n    return f"{path}" if path else None';
+  const tokens = highlightCode(code, CODE_LANGUAGE.PYTHON);
+  assert.equal(tokens.map((token) => token.text).join(''), code);
+  const kinds = new Set(
+    tokens
+      .filter((token) => token.kind)
+      .map((token) => token.kind + ':' + token.text.trim()),
+  );
+  assert.ok(kinds.has('keyword:def'));
+  assert.ok(kinds.has('keyword:return'));
+  assert.ok(kinds.has('comment:# open'));
+  assert.ok(kinds.has('literal:None'));
+  assert.equal(codeLanguageLabel(CODE_LANGUAGE.PYTHON), 'Python');
+  assert.equal(fenceLanguage('```python\n'), CODE_LANGUAGE.PYTHON);
+  assert.equal(fenceLanguage('```py\n'), CODE_LANGUAGE.PYTHON);
+  assert.equal(fenceLanguage('```ts\n'), CODE_LANGUAGE.TS);
+});
+
 void test('one preview code block shows the language, colors tokens and copies', async () => {
   const kit = await readFile(new URL('PreviewKit.tsx.preview', views), 'utf8');
   assert.match(kit, /export function CodeBlock\(/);

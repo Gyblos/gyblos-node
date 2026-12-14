@@ -17,7 +17,7 @@ export const PREVIEW_MARKDOWN = {
     '',
     '1. Install the CLI with `npm install -g gyblos`.',
     '2. Open a channel with a **1 USDC** deposit:',
-    '   - Keep the wallet unlocked.',
+    '   - Confirm the channel is open.',
     '   - Check the balance first:',
     '',
     `     ${FENCE}python`,
