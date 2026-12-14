@@ -376,7 +376,7 @@ void test('a running expiry withdrawal makes a request to that seller wait as bu
   );
 });
 
-void test('settlement waiting for a running expiry ends at its own deadline and refuses other sellers as busy', async (t) => {
+void test('settlement waiting for a running expiry ends at its own deadline and does not refuse other sellers', async (t) => {
   const { f, buyer, signal, release, expiring } = await heldExpiry(t);
   const held = setTimeout(() => release.resolve(), 1500);
   t.after(() => clearTimeout(held));
@@ -389,11 +389,11 @@ void test('settlement waiting for a running expiry ends at its own deadline and 
   assert.equal(settled?.status, 'rejected');
   assert.ok(Date.now() - started < 1000);
   assert.ok(
-    other[0]?.status === 'rejected' &&
-      other[0].reason instanceof UnsentSellerBusyError &&
-      other[0].reason.waitable,
+    !(
+      other[0]?.status === 'rejected' &&
+      other[0].reason instanceof UnsentSellerBusyError
+    ),
   );
-  assert.deepEqual(f.b.calls, []);
   release.resolve();
   await expiring;
   await buyer.settle(signal);
