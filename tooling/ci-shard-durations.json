@@ -591,6 +591,7 @@
   "tests/lab/seller-session-registry-native.test.ts": 10833248500,
   "tests/lab/seller-start-mainnet-catalog.test.ts": 1302417500,
   "tests/lab/seller-startup-session-limit.test.ts": 2152524000,
+  "tests/lab/session-backend-gate-native.test.ts": 7113834250,
   "tests/lab/session-backend-native.test.ts": 1448464500,
   "tests/lab/session-block-iroh-native.test.ts": 3165102500,
   "tests/lab/session-block-native.test.ts": 1672274000,
