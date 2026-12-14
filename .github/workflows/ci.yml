@@ -39,10 +39,10 @@ jobs:
           TARGET: ${{ github.base_ref }}
         run: bash .github/scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
 
-  # Formatting, the docs site and the tests that read its pages; every run.
-  docs:
+  static:
+    needs: changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,53 +56,25 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm comments:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm typecheck
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm workers:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm lint
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
-      - run: pnpm typescript:check
-      - run: pnpm exec prettier --check .
+      - if: needs.changes.outputs.code != 'true'
+        run: |
+          pnpm comments:check
+          pnpm typescript:check
+          pnpm exec prettier --check .
+          pnpm cli-e2e:check
+        env:
+          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
       - run: pnpm docs:build
       - run: pnpm docs:test
       - run: node --import tsx --test "tests/docs-*.test.ts"
-
-  cli-coverage:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24.22.1
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm cli-e2e:check
-
-  static:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      # Version comes from the packageManager field in package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          # The packaged seller's runtime (tooling/native-build.ts); its build test reuses this Node.
-          node-version: 24.22.1
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm workers:check
-      - run: pnpm lint
-        env:
-          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
 
   # `pnpm test` split by file; the patterns match its script in package.json.
   test:
@@ -261,7 +233,7 @@ jobs:
         run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
       - name: Windows package and installer, desktop seller selection, channel chat and paying wallet
         if: needs.changes.outputs.windows_full == 'true'
-        run: node --import tsx --test tests/windows-install.test.ts tests/windows-install-mainnet.test.ts tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/windows-task.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
+        run: node --import tsx --test tests/windows-install.test.ts tests/windows-install-mainnet-network.test.ts tests/windows-install-mainnet-home.test.ts tests/windows-install-mainnet-service.test.ts tests/windows-install-mainnet-update.test.ts tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/windows-task.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
         env:
           GYBLOS_WINDOWS_PACKAGE: ${{ runner.temp }}/windows-package
           GYBLOS_WINDOWS_VERSION: 0.0.0-ci.1
@@ -274,18 +246,7 @@ jobs:
   # docs-only change count as passed.
   check:
     if: always()
-    needs:
-      [
-        changes,
-        docs,
-        cli-coverage,
-        static,
-        test,
-        lab,
-        build,
-        windows-package,
-        windows,
-      ]
+    needs: [changes, static, test, lab, build, windows-package, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
