@@ -8,6 +8,7 @@ import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import {
   recordChosenListing,
   recordConfirmedListing,
+  settleListingLock,
   withConfirmedListing,
 } from '@gyblos/buyer/listing-record';
 import {
@@ -214,4 +215,63 @@ void test('a failed write reports its static code to the local diagnostics log a
   } finally {
     await held.release();
   }
+});
+
+void test('a failed lock release never replaces the primary write failure, and is reported as cleanup', async () => {
+  const primary = new Error('write failed');
+  const reported: string[] = [];
+  await assert.rejects(
+    settleListingLock(
+      {
+        release: async () => {
+          throw new Error('release failed');
+        },
+      },
+      async () => {
+        throw primary;
+      },
+      async () => {
+        reported.push('cleanup');
+      },
+    ),
+    (error: unknown) => error === primary,
+  );
+  assert.deepEqual(reported, ['cleanup']);
+});
+
+void test('a failed lock release after a written listing keeps the recorded result, and reports the cleanup', async () => {
+  const reported: string[] = [];
+  const result = await settleListingLock(
+    {
+      release: async () => {
+        throw new Error('release failed');
+      },
+    },
+    async () => 'added',
+    async () => {
+      reported.push('cleanup');
+    },
+  );
+  assert.equal(result, 'added');
+  assert.deepEqual(reported, ['cleanup']);
+});
+
+void test('a cleanup report that itself fails never replaces the primary write failure', async () => {
+  const primary = new Error('write failed');
+  await assert.rejects(
+    settleListingLock(
+      {
+        release: async () => {
+          throw new Error('release failed');
+        },
+      },
+      async () => {
+        throw primary;
+      },
+      async () => {
+        throw new Error('log full');
+      },
+    ),
+    (error: unknown) => error === primary,
+  );
 });

@@ -4,7 +4,7 @@ import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
-import { acquireProcessLock } from '@gyblos/runtime/private-file';
+import { acquireProcessLock, type ProcessLock } from '@gyblos/runtime/private-file';
 
 import {
   readBuyerConfigDocument,
@@ -84,6 +84,18 @@ export function recordChosenListing(
 
 let queue: Promise<unknown> = Promise.resolve();
 
+export async function settleListingLock<T>(
+  lock: Pick<ProcessLock, 'release'>,
+  work: () => Promise<T>,
+  reportCleanupFailure: () => Promise<void>,
+): Promise<T> {
+  try {
+    return await work();
+  } finally {
+    await lock.release();
+  }
+}
+
 async function writeConfirmedListing(
   environment: HomeEnvironment,
   listing: ConfirmedListing,
@@ -93,21 +105,23 @@ async function writeConfirmedListing(
   const lock = await acquireProcessLock(
     rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
-  try {
-    const document = await readBuyerConfigDocument(environment);
-    if (!document) return LISTING_RECORD.MISSING;
-    const next = withConfirmedListing(document.value, listing);
-    if (
-      next.status === LISTING_RECORD.UNCHANGED ||
-      next.status === LISTING_RECORD.FULL
-    )
+  return settleListingLock(
+    lock,
+    async () => {
+      const document = await readBuyerConfigDocument(environment);
+      if (!document) return LISTING_RECORD.MISSING;
+      const next = withConfirmedListing(document.value, listing);
+      if (
+        next.status === LISTING_RECORD.UNCHANGED ||
+        next.status === LISTING_RECORD.FULL
+      )
+        return next.status;
+      await lock.verify();
+      await writeBuyerConfigDocument(document.path, next.value);
       return next.status;
-    await lock.verify();
-    await writeBuyerConfigDocument(document.path, next.value);
-    return next.status;
-  } finally {
-    await lock.release();
-  }
+    },
+    async () => undefined,
+  );
 }
 
 async function reportRecordFailure(
