@@ -48,20 +48,34 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
 function openingProgress(onProgress?: (progress: OpeningProgress) => void) {
   const started = performance.now();
   let reported: number | undefined;
-  return () => {
-    if (!onProgress) return;
-    const elapsedMs = Math.floor(performance.now() - started);
-    if (
-      reported !== undefined &&
-      elapsedMs - reported < BATCH_SESSION_DEFAULTS.openingProgressMs
-    )
-      return;
+  const elapsed = () => Math.floor(performance.now() - started);
+  const report = (elapsedMs: number) => {
     reported = elapsedMs;
     try {
-      onProgress({ phase: OPENING_PROGRESS_PHASES.OPENING, elapsedMs });
+      onProgress?.({ phase: OPENING_PROGRESS_PHASES.OPENING, elapsedMs });
     } catch {
       return;
     }
+  };
+  return {
+    tick() {
+      if (!onProgress) return;
+      const elapsedMs = elapsed();
+      if (
+        reported === undefined ||
+        elapsedMs - reported >= BATCH_SESSION_DEFAULTS.openingProgressMs
+      )
+        report(elapsedMs);
+    },
+    during<T>(send: () => Promise<T>): Promise<T> {
+      if (!onProgress) return send();
+      report(elapsed());
+      const timer = setInterval(
+        () => report(elapsed()),
+        BATCH_SESSION_DEFAULTS.openingProgressMs,
+      );
+      return send().finally(() => clearInterval(timer));
+    },
   };
 }
 export async function recoverBuyerOpening<T>(
@@ -73,13 +87,15 @@ export async function recoverBuyerOpening<T>(
   onProgress?: (progress: OpeningProgress) => void,
 ): Promise<T> {
   const evidence = buyer.openingRecovery;
+  const progress = openingProgress(onProgress);
   const first = await permit(async () => {
     const awaitingFirstCharge = buyer.snapshot().cumulativeAtomic === '0';
     const open = refusedForFunds(await prepare());
-    if (!evidence) return { value: await open() };
+    const send = awaitingFirstCharge ? () => progress.during(open) : open;
+    if (!evidence) return { value: await send() };
     if (await evidence.claim()) {
       try {
-        return { value: await open(), confirm: awaitingFirstCharge };
+        return { value: await send(), confirm: awaitingFirstCharge };
       } catch (error) {
         if (
           error instanceof UnsentOpeningError &&
@@ -97,7 +113,6 @@ export async function recoverBuyerOpening<T>(
         signal,
         AbortSignal.timeout(BATCH_SESSION_DEFAULTS.maxOpeningConfirmMs),
       ]);
-      const progress = openingProgress(onProgress);
       while (!confirmation.aborted) {
         const status = await bounded(
           evidence.status(confirmation),
@@ -106,7 +121,7 @@ export async function recoverBuyerOpening<T>(
         if (status === OPENING_STATUS.PRESENT) return first.value;
         if (status === OPENING_STATUS.ABSENT)
           throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
-        progress();
+        progress.tick();
         await delay(BATCH_SESSION_DEFAULTS.openingConfirmPollMs, undefined, {
           signal: confirmation,
         }).catch(() => undefined);
@@ -119,7 +134,6 @@ export async function recoverBuyerOpening<T>(
     signal,
     AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs),
   ]);
-  const progress = openingProgress(onProgress);
   try {
     // Observe only the original transaction. A missing RPC response proves neither outcome.
     for (const wait of BATCH_SESSION_DEFAULTS.openingRecheckMs) {
@@ -135,7 +149,7 @@ export async function recoverBuyerOpening<T>(
         await bounded(verify(recovery), recovery);
         return await permit(first.replay);
       }
-      progress();
+      progress.tick();
     }
   } catch (error) {
     if (error instanceof UnsentOpeningError) throw error;
