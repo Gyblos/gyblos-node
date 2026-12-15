@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  chatAnswerCount,
+  chatApprovals,
+  chatQuestions,
+} from '../support/cli-e2e-chat';
+import { CLI_E2E } from '../support/cli-e2e-constants';
+import { cliE2eHost } from '../support/cli-e2e-host';
+import { NATIVE_CAPABILITY } from '../support/native-runtime';
+
+const HALF_USDC = 500_000n;
+const WALLET_SHORTFALL_EXIT = 3;
+
+void test(
+  'a wallet below the deposit is refused before any send, with the shortfall, the deposit address and exit code 3, and no other seller is tried',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const first = await host.seller();
+      const second = await host.seller();
+      const buyer = await host.buyer([first, second], undefined, {
+        usdcAtomic: HALF_USDC,
+      });
+      const funded = await buyer.balance();
+      assert.equal(funded, HALF_USDC);
+      const sentBefore = host.chain.sent().length;
+      const generationsBefore = [first.generations(), second.generations()];
+
+      const chat = await buyer.run(
+        ['buyer', 'chat'],
+        chatQuestions('synthetic question with a shortfall'),
+      );
+      assert.equal(chat.code, WALLET_SHORTFALL_EXIT, chat.stdout + chat.stderr);
+      assert.ok(chat.stdout.includes(`Deposit USDC to: ${buyer.role.buyer}`));
+      assert.equal(chatAnswerCount(chat.stdout), 0, chat.stdout);
+      assert.deepEqual(chatApprovals(chat.stdout), []);
+      assert.equal(host.chain.sent().length, sentBefore);
+      assert.deepEqual(
+        [first.generations(), second.generations()],
+        generationsBefore,
+      );
+      assert.equal(await buyer.balance(), funded);
+      assert.deepEqual(await buyer.pool(), []);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+      assert.match(
+        chat.stdout,
+        /Not enough USDC to open a channel: need 1\.00 USDC, you have 0\.50 USDC \(mainnet\)\./,
+      );
+    } finally {
+      await host.close();
+    }
+  },
+);
