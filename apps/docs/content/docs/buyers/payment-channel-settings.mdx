@@ -65,7 +65,7 @@ your maximum per response is refused, and so is a deposit below that of a channe
 
 ## When a channel runs out [#runs-out]
 
-A new profile continues with the same seller by default, with no continue limit: your wallet balance is the limit. When you set one, it counts what is open, not what you spent: the full deposit of every channel that isn't closed and returned yet, across sellers, plus the full deposit of the next channel. A channel that was closed and whose refund is back stops counting. A `config.toml` whose `when_exhausted` key is absent, such as one written before this change, now continues with no continue limit when the buyer reads it; the file is not rewritten just to add the default. A `when_exhausted` key you wrote yourself is kept as it is.
+A new profile continues with the same seller by default, with no continue limit: your wallet balance is the limit. When you set one, it counts what is open, not what you spent: the full deposit of every channel that isn't closed and returned yet, across sellers, plus the full deposit of the next channel. A channel that was closed and whose refund is back stops counting. A `config.toml` whose `when_exhausted` key is absent, for example one you wrote by hand, now continues with no continue limit when the buyer reads it; the file is not rewritten just to add the default. Migrating a legacy JSON config writes the default into the new `config.toml`. A `when_exhausted` key you wrote yourself is kept as it is.
 
 In the desktop app, open **Settings → Payment channels** and pick one option under **When a channel runs out**:
 **Continue with the same seller**, **Ask me** or **Stop: only use my open channels**. With **Continue with the

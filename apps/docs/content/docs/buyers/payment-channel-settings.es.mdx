@@ -69,7 +69,7 @@ interruptor, el cambio reinicia el comprador local.
 
 ## Cuando un canal se agota [#runs-out]
 
-Un perfil nuevo sigue con el mismo vendedor de forma predeterminada, sin límite de continuación: el saldo de tu billetera es el límite. Cuando fijas uno, cuenta lo que está abierto, no lo que gastaste: el depósito completo de cada canal que todavía no se cerró y devolvió, entre vendedores, más el depósito completo del canal siguiente. Un canal cerrado cuyo reembolso ya volvió deja de contar. Un `config.toml` sin la clave `when_exhausted`, como uno escrito antes de este cambio, ahora continúa sin límite de continuación cuando el comprador lo lee; el archivo no se reescribe solo para agregarlo. Una clave `when_exhausted` que escribiste tú se conserva tal cual.
+Un perfil nuevo sigue con el mismo vendedor de forma predeterminada, sin límite de continuación: el saldo de tu billetera es el límite. Cuando fijas uno, cuenta lo que está abierto, no lo que gastaste: el depósito completo de cada canal que todavía no se cerró y devolvió, entre vendedores, más el depósito completo del canal siguiente. Un canal cerrado cuyo reembolso ya volvió deja de contar. Un `config.toml` sin la clave `when_exhausted`, por ejemplo uno que escribiste a mano, ahora continúa sin límite de continuación cuando el comprador lo lee; el archivo no se reescribe solo para agregarlo. Al migrar una configuración JSON antigua, el valor predeterminado se escribe en el nuevo `config.toml`. Una clave `when_exhausted` que escribiste tú se conserva tal cual.
 
 En la app de escritorio, abre **Settings → Payment channels** y elige una opción en **When a channel runs out**:
 **Continue with the same seller**, **Ask me** o **Stop: only use my open channels**. Con **Continue with the
