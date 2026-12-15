@@ -1,6 +1,9 @@
 // Restrict a single owner-authenticated chat to the verified seller and terms that were selected.
+import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
+import { priceGuard } from '@gyblos/core/price-guard';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
@@ -58,8 +61,8 @@ export function choiceCeilings(
 ): TokenPricesV2 | undefined {
   if (!desktopChosenPrices || !choice) return undefined;
   return {
-    inputAtomicPerMtok: choice.inputAtomicPerMtok,
-    outputAtomicPerMtok: choice.outputAtomicPerMtok,
+    inputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
+    outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
   };
 }
 export function verifyChosenOffer(
@@ -75,11 +78,25 @@ export function verifyChosenOffer(
     offer.selection.modelId !== choice.modelId ||
     offer.selection.variant !== choice.variant ||
     offer.selection.quantization !== choice.quantization ||
-    offer.model.contextTokens !== choice.contextTokens ||
-    offer.prices.inputAtomicPerMtok !== choice.inputAtomicPerMtok ||
-    offer.prices.outputAtomicPerMtok !== choice.outputAtomicPerMtok
+    offer.model.contextTokens !== choice.contextTokens
   )
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
+  const guard = priceGuard(
+    {
+      inputAtomicPerMtok: choice.inputAtomicPerMtok,
+      outputAtomicPerMtok: choice.outputAtomicPerMtok,
+    },
+    {
+      inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
+      outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+    },
+  );
+  if (guard.verdict === PRICE_GUARD_VERDICTS.RISE)
+    throw new UnsentSellerChoiceError(
+      SESSION_CODES.PRICE_CHANGED,
+      choice.nodeId,
+      guard,
+    );
 }
 
 type PreviousSeller = () => Promise<

@@ -305,7 +305,7 @@ export class X402Budget {
             sessionId: current.sessionId,
             at: Date.now(),
             policy: current.policy,
-            ...(selectedModel && { selectedModel }),
+            ...(selectedModel && !result.free && { selectedModel }),
             ...result,
           },
         ],

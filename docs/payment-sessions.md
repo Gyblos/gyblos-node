@@ -583,6 +583,16 @@ Selection errors:
   admits only free listings. The free buyer (`pnpm buyer:free`) always uses a
   zero budget, so it reports this case as `NO_SELLER_CANDIDATES` (no free seller
   is available now), with `Retry-After` when a free seller is cooling down.
+- `PAYMENT_SESSION_PRICE_CHANGED`: a request that names a listing
+  (`gyblos_seller_choice`, the desktop's confirmed listing) finds the seller
+  quoting a higher input or output price than that listing. Nothing is sent or
+  charged. The 400 body carries `gyblos_never_sent: true` and `price_change`,
+  with the listed and live prices in atomic units per million tokens for input
+  and output, and each `change_basis_points` (`100` is 1 %; `null` when the
+  listed price is zero). Send the new listing to accept the new price. A live
+  price is refused only when its input or output rate is above the listing;
+  otherwise it is paid at the live rate. A live quote of zero for both input and
+  output is answered on the free route, and nothing is paid.
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
   The buyer confirms the pinned seller's channel first: when its journal
   records, or this buyer process observed, that channel closed or retired, the

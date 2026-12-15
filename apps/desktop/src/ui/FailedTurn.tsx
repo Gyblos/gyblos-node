@@ -2,11 +2,10 @@ import { useState } from 'react';
 
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
 import { X402_ACTION } from '../x402-model';
-import type { ChatMessage } from './chat-state';
+import { sellerReviewBlocker, type ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
 import { ExhaustedTurn } from './ExhaustedTurn';
 import { Notice } from './Notice';
@@ -145,9 +144,7 @@ function RecoverableTurn({
     isChannelBlocker(reason) && reason !== CHAT_FAILURE.KEY_REVIEW
       ? reason
       : undefined;
-  const seller =
-    channel === SESSION_CODES.BINDING ||
-    channel === SESSION_CODES.REPLACEMENT_REQUIRED;
+  const seller = sellerReviewBlocker(channel);
   const stopped = channel
     ? channelBlockerMessage(channel)
     : beforeSending(reason);

@@ -14,6 +14,7 @@ const blockers = [
   SESSION_CODES.STATUS_UNKNOWN,
   SESSION_CODES.REPLACEMENT_REQUIRED,
   SESSION_CODES.BINDING,
+  SESSION_CODES.PRICE_CHANGED,
 ] as const;
 export type ChannelBlocker = (typeof blockers)[number];
 export function isChannelBlocker(value: unknown): value is ChannelBlocker {
