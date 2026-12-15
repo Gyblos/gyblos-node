@@ -8,6 +8,7 @@ import test from 'node:test';
 import { prepareDesktopBuyer } from '@gyblos/buyer/desktop-startup';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { DEVNET, DEVNET_USDC, FILE_MODES } from '@gyblos/config';
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
@@ -31,7 +32,7 @@ function policy(): import('@gyblos/protocol/buyer-api').BuyerApiPolicy {
   };
 }
 
-void test('desktop creates private zero-price open settings once, preserving the existing home on restart', async () => {
+void test('desktop creates private open settings with no spending cap and unrated prices once, preserving the existing home on restart', async () => {
   const f = await home();
   let roles = 0;
   const options = {
@@ -48,10 +49,10 @@ void test('desktop creates private zero-price open settings once, preserving the
     assert.deepEqual(config.sellers, []);
     assert.equal(config.discovery?.open, true);
     assert.ok(config.identity);
-    assert.equal(config.request.maxAtomic, '0');
+    assert.equal(config.request.maxAtomic, NO_SPENDING_CAP_ATOMIC);
     assert.deepEqual(config.session, {
       depositAtomic: '1000000',
-      renewalBudgetAtomic: '5000000',
+      renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
       lifetimeMs: 3600000,
       withdrawDelaySeconds: 900,

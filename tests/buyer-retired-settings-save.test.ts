@@ -47,7 +47,7 @@ const RETIRED = [
     line: 'total_deposit_usdc = "2"',
     code: BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED,
     notice:
-      /^Removed the retired total_deposit_usdc setting\. The continue limit \(continue_budget_usdc, default 5 USDC\) now bounds open deposits\.$/m,
+      /^Removed the retired total_deposit_usdc setting\. The continue limit \(continue_budget_usdc\) now bounds open deposits\.$/m,
   },
 ] as const;
 

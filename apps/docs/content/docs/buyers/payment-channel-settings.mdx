@@ -8,12 +8,12 @@ API (see the [glossary](/en/getting-started/glossary)). This page explains the c
 their defaults, and where you can see or change them: in the [desktop app](/en/buyers/desktop-app) or with the
 [`gyblos` command](/en/buyers/command-line).
 
-| Setting                                        | Default                    | Desktop app                                                                      | Command line                                                          |
-| ---------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Open channels automatically (`automatic`)      | On                         | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
-| Deposit per channel (`deposit_usdc`)           | 1 USDC                     | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC)           | Fixed at 1 USDC for new profiles                                      |
-| When a channel runs out: continue / ask / stop | Continue up to 5 USDC open | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
-| Most channels open at once (`max_channels`)    | 5                          | Not in the app yet                                                               | `gyblos buyer max-channels <1-16>`                                    |
+| Setting                                        | Default                     | Desktop app                                                                      | Command line                                                          |
+| ---------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Open channels automatically (`automatic`)      | On                          | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
+| Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC)           | Fixed at 1 USDC for new profiles                                      |
+| When a channel runs out: continue / ask / stop | Continue, no continue limit | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
+| Most channels open at once (`max_channels`)    | 5                           | Not in the app yet                                                               | `gyblos buyer max-channels <1-16>`                                    |
 
 ## Where these settings live [#config-file]
 
@@ -65,7 +65,7 @@ your maximum per response is refused, and so is a deposit below that of a channe
 
 ## When a channel runs out [#runs-out]
 
-A new profile continues with the same seller by default, up to 5 USDC. The limit counts what is open, not what you spent: the full deposit of every channel that isn't closed and returned yet, across sellers, plus the full deposit of the next channel. A channel that was closed and whose refund is back stops counting. An older `config.toml` whose `when_exhausted` key is absent uses the same default when the buyer reads it; the file is not rewritten just to add the default.
+A new profile continues with the same seller by default, with no continue limit: your wallet balance is the limit. When you set one, it counts what is open, not what you spent: the full deposit of every channel that isn't closed and returned yet, across sellers, plus the full deposit of the next channel. A channel that was closed and whose refund is back stops counting. An older `config.toml` whose `when_exhausted` key is absent uses the same default when the buyer reads it; the file is not rewritten just to add the default.
 
 In the desktop app, open **Settings → Payment channels** and pick one option under **When a channel runs out**:
 **Continue with the same seller**, **Ask me** or **Stop: only use my open channels**. With **Continue with the
