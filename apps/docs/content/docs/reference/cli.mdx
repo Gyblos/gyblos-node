@@ -247,9 +247,9 @@ prove that your API key works. Its default Ollama port, `11435`, differs from th
 ## Background service [#native-background-services]
 
 `gyblos seller service install` runs a native seller in the background as the account that installs it:
-a user systemd unit on Linux, a launch agent on macOS, or a scheduled task at logon on Windows (packaged
-release only). Run it as the seller's account, never as root, and never inside the Docker container. The
-installer runs it for you.
+a user systemd unit on Linux or a launch agent on macOS. Windows has no background service, so these commands
+are for Linux and macOS only; on Windows they report `SERVICE_PLATFORM_UNSUPPORTED`. Run it as the seller's
+account, never as root, and never inside the Docker container. The installer runs it for you.
 
 - Before it installs, it runs `doctor` with the service's own environment and refuses a seller that
   could not start.
@@ -258,8 +258,7 @@ installer runs it for you.
 - `--memory` defaults to `2048M`, which is also the minimum. `--cpu` defaults to `100%`. Only Linux
   enforces these limits.
 - `--dry-run` shows what it would do without installing.
-- `uninstall` stops the seller and removes the service. It keeps keys and configuration. On Windows it
-  refuses to remove the task while the seller may still be running.
+- `uninstall` stops the seller and removes the service. It keeps keys and configuration.
 
 ## logs [#local-operational-logs]
 
@@ -305,12 +304,11 @@ Run the installer again from where you saved it:
 On a native seller, `gyblos seller update` downloads, checks and runs the latest installer for you; a Docker
 seller still updates with `sh install.sh update` on the host.
 
-On Windows, run the same subcommands with
-`powershell -ExecutionPolicy Bypass -File install.ps1 SUBCOMMAND`.
+Windows has no installer script, so these subcommands do not apply there; see the
+[seller guide](/en/sellers/beta-guide#windows) for installing and updating with npm.
 
-Both installers take the network as an option (default devnet): `sh install.sh --network mainnet` on macOS
-and Linux, `install.ps1 -Network mainnet` on Windows; see the
-[mainnet](/en/sellers/get-paid#mainnet-pilot).
+The installer takes the network as an option (default devnet): `sh install.sh --network mainnet` on macOS
+and Linux; see the [mainnet](/en/sellers/get-paid#mainnet-pilot).
 
 The installer reads these optional variables:
 
@@ -323,8 +321,6 @@ The installer reads these optional variables:
 | `GYBLOS_RELAY_TOKEN`       | Only for a relay that requires a token                                                                                            |
 | `GYBLOS_REQUIRE_SIGNATURE` | `1` also stops unless cosign verifies the seller image; `0` updates without the installer signature, which is required by default |
 | `GYBLOS_GUIDED=0`          | Print the steps to register and publish instead of asking                                                                         |
-| `GYBLOS_MODIFY_PATH=0`     | `install.ps1` only: don't add `gyblos` to your user `PATH`                                                                        |
-| `GYBLOS_RELEASE_URL`       | `install.ps1` only: where to download releases from; the checksum still applies                                                   |
 
 Both signature checks need cosign 3 or later to verify. Install it with `brew install cosign` on macOS,
 `scoop install cosign` on Windows (or the release binary saved as `cosign.exe` on your `PATH`),

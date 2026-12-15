@@ -252,9 +252,10 @@ instaladores, que usan `11434`.
 ## Servicio en segundo plano [#servicios-nativos-en-segundo-plano]
 
 `gyblos seller service install` ejecuta un vendedor nativo en segundo plano con la cuenta que lo instala:
-una unidad de usuario de systemd en Linux, un launch agent en macOS o una tarea programada al iniciar
-sesión en Windows (solo la versión empaquetada). Ejecútalo con la cuenta del vendedor, nunca como root y
-nunca dentro del contenedor Docker. El instalador lo ejecuta por ti.
+una unidad de usuario de systemd en Linux o un launch agent en macOS. Windows no tiene servicio en segundo
+plano, así que estos comandos son solo para Linux y macOS; en Windows informan `SERVICE_PLATFORM_UNSUPPORTED`.
+Ejecútalo con la cuenta del vendedor, nunca como root y nunca dentro del contenedor Docker. El instalador lo
+ejecuta por ti.
 
 - Antes de instalar, ejecuta `doctor` con el entorno propio del servicio y rechaza un vendedor que no
   podría arrancar.
@@ -264,8 +265,7 @@ nunca dentro del contenedor Docker. El instalador lo ejecuta por ti.
 - `--memory` vale `2048M` por defecto, que también es el mínimo. `--cpu` vale `100%` por defecto. Solo
   Linux aplica estos límites.
 - `--dry-run` muestra lo que haría sin instalar.
-- `uninstall` detiene el vendedor y quita el servicio. Conserva las llaves y la configuración. En Windows,
-  se niega a quitar la tarea mientras el vendedor pueda seguir en ejecución.
+- `uninstall` detiene el vendedor y quita el servicio. Conserva las llaves y la configuración.
 
 ## logs [#logs-operativos-locales]
 
@@ -312,12 +312,11 @@ Vuelve a ejecutar el instalador desde donde lo guardaste:
 En un vendedor nativo, `gyblos seller update` descarga, comprueba y ejecuta por ti el último instalador; un
 vendedor Docker se sigue actualizando con `sh install.sh update` en el host.
 
-En Windows, ejecuta los mismos subcomandos con
-`powershell -ExecutionPolicy Bypass -File install.ps1 SUBCOMMAND`.
+En Windows no hay script de instalación, así que estos subcomandos no se aplican allí; mira la
+[guía del vendedor](/es/sellers/beta-guide#windows) para instalar y actualizar con npm.
 
-Ambos instaladores aceptan la red como opción (por defecto devnet): `sh install.sh --network mainnet` en macOS
-y Linux, `install.ps1 -Network mainnet` en Windows; mira el
-[mainnet](/es/sellers/get-paid#piloto-de-mainnet).
+El instalador acepta la red como opción (por defecto devnet): `sh install.sh --network mainnet` en macOS
+y Linux; mira el [mainnet](/es/sellers/get-paid#piloto-de-mainnet).
 
 El instalador lee estas variables opcionales:
 
@@ -330,8 +329,6 @@ El instalador lee estas variables opcionales:
 | `GYBLOS_RELAY_TOKEN`       | Solo para un relay que exige token                                                                                                           |
 | `GYBLOS_REQUIRE_SIGNATURE` | `1` también se detiene salvo que cosign verifique la imagen del vendedor; `0` actualiza sin la firma del instalador, obligatoria por defecto |
 | `GYBLOS_GUIDED=0`          | Imprime los pasos para registrar y publicar en lugar de preguntar                                                                            |
-| `GYBLOS_MODIFY_PATH=0`     | Solo `install.ps1`: no añade `gyblos` a tu `PATH` de usuario                                                                                 |
-| `GYBLOS_RELEASE_URL`       | Solo `install.ps1`: desde dónde descargar las versiones; el checksum se sigue aplicando                                                      |
 
 Ambas comprobaciones de firma necesitan cosign 3 o posterior para verificar. Instálalo con
 `brew install cosign` en macOS, `scoop install cosign` en Windows (o el binario del release guardado
