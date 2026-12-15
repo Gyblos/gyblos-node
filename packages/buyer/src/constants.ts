@@ -2,7 +2,10 @@
 // proof bounds, error diagnostic codes and synthetic inference case names.
 import { TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
+import {
+  BUYER_CONFIG_LIMITS,
+  BUYER_SELECTION_FILE,
+} from '@gyblos/node/buyer-init-constants';
 import { NETWORK_CATALOG } from '@gyblos/node/catalog-constants';
 import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
 import { WITHDRAW_PHASES } from '@gyblos/payments-upto/batch-session';
@@ -96,7 +99,7 @@ export const BUYER_SELECTION = {
   statsFile: 'selection-stats.json',
   maxConfigBytes: BUYER_SELECTION_FILE.maxBytes,
   maxSellers: 16,
-  maxConfirmedListings: 256,
+  maxConfirmedListings: BUYER_CONFIG_LIMITS.confirmedListings,
   maxDecisions: 1024,
   snapshotMs: 10000,
   windowMs: 3000,

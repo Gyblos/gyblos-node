@@ -40,6 +40,7 @@ import {
 } from './constants';
 import { refuse } from './free-startup';
 import { paidToken } from './paid-token';
+import type { ConfirmedListing } from './selection-config';
 import type { SellerFailureReporter } from './seller-failures';
 import { unsentSessionPreflight } from './session-errors';
 
@@ -102,6 +103,7 @@ export interface BuyerStartupOptions {
   channelClock?: () => number;
   observeChannel?: import('./channel-observer').ObserveChannel;
   desktopChosenPrices?: boolean;
+  recordListing?: (listing: ConfirmedListing) => Promise<unknown>;
   preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (

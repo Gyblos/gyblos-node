@@ -59,6 +59,7 @@
     "./auto-settings": "./src/auto-settings.ts",
     "./desktop-api": "./src/desktop-api.ts",
     "./promo-settings": "./src/promo-settings.ts",
+    "./listing-record": "./src/listing-record.ts",
     "./buyer-startup": "./src/buyer-startup.ts",
     "./paid-chain": "./src/paid-chain.ts",
     "./seller-failures": "./src/seller-failures.ts",

@@ -6,6 +6,7 @@ import {
 } from '@gyblos/config/batch-session';
 
 import {
+  BUYER_CONFIG_LIMITS,
   BUYER_CONFIG_TOML_CODES,
   BUYER_CONFIG_VERSION,
   CHANNEL_WHEN_EXHAUSTED,
@@ -258,6 +259,16 @@ function sellerToInternal(value: unknown): Table {
     }),
   };
 }
+function confirmedListingRows(value: unknown) {
+  const rows = array(value);
+  if (rows.length > BUYER_CONFIG_LIMITS.confirmedListings) fail();
+  const listings = rows.map(confirmedListingToInternal);
+  const keys = new Set(
+    listings.map((row) => JSON.stringify([row.owner, row.nodeId, row.modelId])),
+  );
+  if (keys.size !== listings.length) fail();
+  return listings;
+}
 function confirmedListingToInternal(value: unknown): Table {
   const row = table(value, CONFIRMED_LISTING_KEYS);
   return {
@@ -325,9 +336,7 @@ function toInternal(document: unknown): Table {
     request: requestToInternal(root.request),
     sellers: array(root.sellers).map(sellerToInternal),
     ...(root.confirmed_listings !== undefined && {
-      confirmedListings: array(root.confirmed_listings).map(
-        confirmedListingToInternal,
-      ),
+      confirmedListings: confirmedListingRows(root.confirmed_listings),
     }),
     ...(root.channels !== undefined && {
       session: channelsToInternal(root.channels),
