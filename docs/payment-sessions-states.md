@@ -24,9 +24,9 @@ and `BUYER_CHANNEL_VIEW_TRANSITIONS`). `channelState()` in
 target of the first rule whose cause holds; the last rule is the live channel,
 so a row always has a state. Each rule's `from` names the listing states it can
 move out of, which is what the diagram draws, while the runtime matches the
-cause. An `any` origin means any row that has not reached a terminal state: a
-closed row never moves again, so the `session-closed` rule always wins before
-the opening and closing rules could apply.
+cause. An `any` origin means any row the earlier rules do not already claim: an
+uncertain row is `uncertain` first and a settled one is `closed`, so the opening
+and closing rules never pull a terminal row back.
 
 The diagram below is generated from that table, so a change to the table that is
 not regenerated here fails `pnpm statechart:check`, which runs inside
