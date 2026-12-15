@@ -49,7 +49,12 @@ void test(
       assert.equal(questionRequests(paid.engine.seen, RISE_QUESTION), 0);
       assert.equal(host.chain.sent().length, sentBefore);
       assert.equal(await buyer.balance(), afterFirst);
+      const pool = await buyer.pool();
+      assert.equal(pool.length, 1);
+      assert.equal(pool[0]!.stored?.snapshot?.cumulativeAtomic, LOW_CHARGE);
+      assert.equal(pool[0]!.uncertain, false);
       assert.deepEqual(host.chain.errors(), []);
+      assert.equal(second.stderr.includes(CLI_E2E.externalBlocked), false);
       assert.equal(host.externalBlocked(), false);
       assert.match(
         second.stdout + second.stderr,

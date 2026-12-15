@@ -14,7 +14,7 @@ const HALF_USDC = 500_000n;
 const WALLET_SHORTFALL_EXIT = 3;
 
 void test(
-  'a wallet below the deposit is refused before any send, with the shortfall, the deposit address and exit code 3, and no other seller is tried',
+  'a wallet below the deposit is refused before any send, with the shortfall, the deposit address and exit code 3, and no seller engine is called',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -45,6 +45,7 @@ void test(
       assert.equal(await buyer.balance(), funded);
       assert.deepEqual(await buyer.pool(), []);
       assert.deepEqual(host.chain.errors(), []);
+      assert.equal(chat.stderr.includes(CLI_E2E.externalBlocked), false);
       assert.equal(host.externalBlocked(), false);
       assert.match(
         chat.stdout,
