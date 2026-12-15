@@ -3,10 +3,7 @@ import {
   IROH_RELAYS,
   LOOPBACK_HOST_NAMES,
 } from '@gyblos/config';
-import {
-  BUYER_SESSION_DEFAULT_POLICY,
-  NO_SPENDING_CAP_ATOMIC,
-} from '@gyblos/config/batch-session';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { SELLER_BADGES, SELLER_SELECTION_CODES } from '@gyblos/core/constants';
@@ -39,7 +36,7 @@ import {
   type BuyerInitField,
   type BuyerInitMode,
 } from './buyer-init-constants';
-import { atomicToUsdc, usdcToAtomic } from './node-config-price';
+import { usdcToAtomic } from './node-config-price';
 
 export type BuyerInitAnswers = Record<BuyerInitField, string>;
 export interface BuyerInitPlan {
@@ -119,7 +116,7 @@ export function buyerInitDefaults(
     variant: '',
     quantization: MODEL.quantization,
     maxTokens: String(FREE_OUTPUT_TOKENS.default),
-    maxUsdc: atomicToUsdc(BigInt(NO_SPENDING_CAP_ATOMIC)),
+    maxUsdc: '0',
     inputUsdcPerMtok: '0',
     outputUsdcPerMtok: '0',
     sellerOwner: '',
