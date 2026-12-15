@@ -4,6 +4,7 @@ import { recountSessionInput } from '@gyblos/core/session-input';
 import { verifyInferenceUsage } from '@gyblos/inference/conversation';
 import {
   BATCH_METHODS,
+  BatchChannelError,
   batchError,
   batchExecutionDigest,
   batchFail,
@@ -20,6 +21,7 @@ import type {
   FreeExecutionBuildInput,
   FreeExecutionResult,
 } from '@gyblos/protocol/free-execution';
+import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
 import {
   parseOfferSignatureV2,
   parseOfferV2,
@@ -29,12 +31,14 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   type SessionBill,
+  type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { runBuyerBlocks } from './batch-block-buyer';
+import { isBlockBuyer } from './batch-block-ports';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
 import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
 import {
@@ -46,6 +50,7 @@ import {
   refusedLongRequest,
   remotePreparationBusy,
   UnsentChannelRequestError,
+  UnsentLongRequestError,
 } from './buyer-channel-prepare';
 import { verifyDecline } from './buyer-declined-request';
 import {
@@ -144,6 +149,14 @@ function verifyOpeningTime(
   validateOfferV2Time(quote.offer, now);
   if (now >= expiresAt) return batchFail(SESSION_CODES.LIMIT);
 }
+function openSessionBuyer(
+  buyer: SessionBuyer,
+  blocks: boolean,
+  check: () => void,
+) {
+  if (blocks && isBlockBuyer(buyer)) return buyer.open(check, true);
+  return buyer.open(check);
+}
 export async function verifyPreparation<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   quote: SignedOfferV2,
@@ -218,6 +231,31 @@ function rejectExpiredFunded(error: unknown): never {
   throw error;
 }
 
+function routedBuyerContext<Remote extends BatchDestination>(
+  channel: BuyerBatchContext<Remote>,
+  quote: SignedOfferV2,
+  input: ReturnType<typeof recountSessionInput>['input'],
+) {
+  const callable = inferenceAllowsToolCalls(input);
+  const whole =
+    quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED || callable;
+  const context = whole ? channel.wholeResponse() : channel;
+  const { options, terms, blockMode } = context;
+  if (blockMode && typeof options.meter.stablePrefix !== 'function')
+    return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+  if (
+    quote.offer.meteringMode !== CONTROL_METERING_MODES.DECLARED &&
+    requiresAgentLimits(input) &&
+    !blockMode &&
+    !callable &&
+    typeof options.meter.stablePrefix === 'function'
+  )
+    throw new UnsentLongRequestError(
+      terms.sellerNodeId,
+      new BatchChannelError(PAID_EXECUTION_CODES.UNSUPPORTED),
+    );
+  return context;
+}
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   value: SignedOfferV2,
@@ -229,14 +267,9 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     offer: parseOfferV2(value.offer),
     signature: parseOfferSignatureV2(value.signature),
   };
-  // Blocks certify prefixes with the model's tokenizer; a declared offer has none, so it runs whole, over
-  // the whole-response protocol even on a channel that checkpoints other requests.
-  const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
-  const context = declared ? channel.wholeResponse() : channel;
+  const { input } = recountSessionInput(quote, data, channel.options.meter);
+  const context = routedBuyerContext(channel, quote, input);
   const { options, terms, blockMode } = context;
-  if (blockMode && typeof options.meter.stablePrefix !== 'function')
-    return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
-  const { input } = recountSessionInput(quote, data, context.options.meter);
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
   const unsent = rejectExpiredUnsent.bind(undefined, terms.sellerNodeId);
@@ -250,10 +283,14 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     options.buyer,
     async () => {
       signal.throwIfAborted();
-      const payload = await options.buyer.open(() => {
-        signal.throwIfAborted();
-        verifyOpeningTime(quote, terms.expiresAt, options.now());
-      });
+      const payload = await openSessionBuyer(
+        options.buyer,
+        channel.blockMode,
+        () => {
+          signal.throwIfAborted();
+          verifyOpeningTime(quote, terms.expiresAt, options.now());
+        },
+      );
       const channelId = options.buyer.snapshot().channelId;
       const prepared = buildBatchExecutionRequest(channelId, quote, input);
       const started = performance.now();

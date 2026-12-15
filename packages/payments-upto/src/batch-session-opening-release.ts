@@ -159,6 +159,7 @@ export function emptyPreparation(record: BatchRecord) {
     record.voucher === null &&
     record.cumulativeAtomic === '0' &&
     Object.keys(record.requests).length === 0 &&
+    Object.keys(record.releasedRequests ?? {}).length === 0 &&
     Object.keys(record.pending).length === 0 &&
     record.closing === null &&
     record.settlement === null

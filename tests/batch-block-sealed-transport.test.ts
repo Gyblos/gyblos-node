@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { blockTransportFixture as fixture } from './support/batch-block-transport';
@@ -56,6 +57,37 @@ void test('a seller that overstates the sealed final usage is paid and then fail
 
 void test('a first sealed claim at the request output ceiling is refused before approval', async (t) => {
   const f = await fixture(t, 1);
+  let approvals = 0;
+  f.approve(async () => {
+    approvals++;
+  });
+  f.forge((value) => {
+    if (!value.terminal) return value;
+    const usage = { inputTokens: 2, outputTokens: 10 };
+    const amount = f.charge(10);
+    return {
+      ...value,
+      usage,
+      bill: { ...value.bill, chargedAtomic: amount, cumulativeAtomic: amount },
+      terminal: { ...value.terminal, usage },
+    };
+  });
+  const error = await f.execute().then(
+    () => undefined,
+    (failure: unknown) => failure,
+  );
+  assert.ok(error instanceof BatchChannelError);
+  assert.equal(approvals, 0);
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
+  assert.equal(error.code, SESSION_CODES.LIMIT);
+});
+
+void test('a tool-enabled first sealed claim at the request output ceiling is refused before approval', async (t) => {
+  const f = await fixture(t, 1, {
+    messages: [{ role: FREE_CHAT_ROLES.USER, content: 'synthetic input' }],
+    maxTokens: 10,
+    tools: [{ name: 'get_time', parameters: '{"type":"object"}' }],
+  });
   let approvals = 0;
   f.approve(async () => {
     approvals++;

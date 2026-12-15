@@ -148,11 +148,19 @@ nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu cód
 límite, permite ese tiempo. Los vendedores que apagaron las solicitudes largas las rechazan antes de cualquier
 pago. Tu comprador prueba entonces con otro vendedor; si ninguno la acepta, la respuesta explica por qué.
 
-Cuando el modelo del vendedor es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, la
-respuesta llega por partes y tu comprador paga cada parte antes de recibir la siguiente. Paga la última parte
-antes de recibirla, según el conteo que declara el vendedor, y después revisa ese conteo y el contenido. Si no
-calzan, la solicitud falla y esa parte queda pagada, dentro del límite de gasto de la solicitud. Para estos
+Cuando el modelo del vendedor es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador
+público, y la solicitud no puede llamar herramientas, la respuesta llega por partes y tu comprador paga cada parte
+antes de recibir la siguiente. Paga la última parte antes de recibirla solo cuando el aumento declarado sobre la
+salida ya certificada está dentro del límite del protocolo; un final no certificado mayor falla antes del pago.
+Dentro de ese límite, paga según el conteo que declara el vendedor y después revisa ese conteo y el contenido. Si
+no calzan, la solicitud falla y esa parte queda pagada, dentro del límite de gasto de la solicitud. Para estos
 modelos, tu app y el vendedor necesitan la misma versión para pagar por partes.
+
+Una solicitud de pago que ofrece herramientas ejecutables se ejecuta en cambio como una respuesta completa: el
+vendedor la genera, tu comprador verifica el resultado completo y solo después firma. En un modelo cuyo uso se
+recuenta, el comprador recuenta ese resultado; cuando el uso lo informa el proveedor, comprueba el conteo contra
+límites de bytes. Esto también se aplica cuando el modelo responde solo texto, porque la forma de la respuesta no
+puede saberse antes de generarla. Tool choice `none` todavía puede usar pago por partes.
 
 ## Usa la key en tu propio código [#usar-la-key]
 
@@ -220,17 +228,17 @@ console.log(message.content[0].text);
 
 ## Qué funciona [#que-funciona-hoy]
 
-| Función                                                                   | Estado                                                        |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Conversaciones completas: mensaje de sistema, historial y mensaje nuevo   | Sí, hasta 1024 mensajes                                       |
-| OpenAI `POST /v1/chat/completions` y Anthropic `POST /v1/messages`        | Sí, respuestas completas y streaming                          |
-| OpenAI `POST /v1/responses` (Codex CLI)                                   | Sí, respuestas completas y streaming                          |
-| `GET /v1/models`                                                          | Sí, todos los modelos que la app puede usar                   |
-| Ofertas gratis                                                            | Sí                                                            |
-| Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                      |
-| Herramientas (function calling), ambos formatos, completas y en streaming | Sí, en ofertas gratis; consulta [Herramientas](#herramientas) |
-| Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                             |
-| Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                              |
+| Función                                                                   | Estado                                                       |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Conversaciones completas: mensaje de sistema, historial y mensaje nuevo   | Sí, hasta 1024 mensajes                                      |
+| OpenAI `POST /v1/chat/completions` y Anthropic `POST /v1/messages`        | Sí, respuestas completas y streaming                         |
+| OpenAI `POST /v1/responses` (Codex CLI)                                   | Sí, respuestas completas y streaming                         |
+| `GET /v1/models`                                                          | Sí, todos los modelos que la app puede usar                  |
+| Ofertas gratis                                                            | Sí                                                           |
+| Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                     |
+| Herramientas (function calling), ambos formatos, completas y en streaming | Sí, gratis y de pago; consulta [Herramientas](#herramientas) |
+| Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                            |
+| Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                             |
 
 Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto** y una respuesta tiene
 como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768; una respuesta por canal de pago
@@ -242,6 +250,9 @@ restricciones. Las versiones de Codex que las exigen no funcionan. En todos los 
 reintentos HTTP y de stream.
 
 ## Herramientas [#herramientas]
+
+Las solicitudes de herramientas de pago se responden completas: el comprador verifica el resultado completo antes
+de pagar. Esto incluye las solicitudes largas de pago en un modelo Qwen3 cuyo uso se recuenta.
 
 Envía `tools` como define cada API. Cuando el modelo quiere usar una herramienta, la respuesta termina con
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) y trae la llamada. Tu programa
@@ -298,8 +309,7 @@ console.log(second.choices[0].message.content);
 
 Con el SDK de Anthropic, envía `tools` con `input_schema`, lee los bloques `tool_use` y responde con
 bloques `tool_result`, igual que con Anthropic. Gyblos solo pregunta a vendedores que sirven
-herramientas; si ninguno lo hace, responde 503 y lo dice. Las herramientas funcionan solo en ofertas
-gratis.
+herramientas; si ninguno lo hace, responde 503 y lo dice. Las herramientas funcionan en ofertas gratis y de pago.
 
 ## Cambia de modelo [#cambiar-de-modelo]
 

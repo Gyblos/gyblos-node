@@ -5,6 +5,10 @@ import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { Engine, EngineDescription } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import {
+  BatchReadResetError,
+  BatchWriteResetError,
+} from '@gyblos/transport-iroh/batch-server';
 import { ResponseWriteError } from '@gyblos/transport-iroh/control-io';
 
 const DEADLINES: ReadonlySet<unknown> = new Set([
@@ -14,6 +18,13 @@ const DEADLINES: ReadonlySet<unknown> = new Set([
 function isDeadline(reason: unknown) {
   return (
     reason instanceof Error && 'code' in reason && DEADLINES.has(reason.code)
+  );
+}
+function isTransportReset(error: unknown) {
+  return (
+    error instanceof ResponseWriteError ||
+    error instanceof BatchWriteResetError ||
+    error instanceof BatchReadResetError
   );
 }
 
@@ -70,7 +81,7 @@ class SellerReadiness {
           if (
             input.signal?.aborted
               ? isDeadline(input.signal.reason)
-              : !(error instanceof ResponseWriteError)
+              : !isTransportReset(error)
           )
             this.validUntil = 0;
           throw error;

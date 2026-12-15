@@ -34,7 +34,7 @@ export interface ChatSettings {
   sellerChoice?: boolean;
   parallel?: number;
   paidAuto?: true;
-  tools?: boolean; // true only where every request runs on the free channel
+  tools?: boolean;
   // The models served by name; absent, `selection` is the one model.
   models?: readonly ModelRoute[];
   // The context every eligible seller of a route accepts, from verified catalogs; undefined if unknown.
@@ -98,6 +98,51 @@ function replacementConfirmation(
     throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
   return { replacementConfirmed: true };
 }
+function sellerChoiceInput(
+  api: ChatApi,
+  body: unknown,
+  settings: ChatSettings,
+  streaming: boolean,
+  selectedSellerAllowed: boolean,
+  sellerWait?: (waiting: boolean) => void,
+) {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !(BUYER_API.SELLER_CHOICE_FIELD in body) ||
+    !selectedSellerAllowed
+  )
+    throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
+  const { [BUYER_API.SELLER_CHOICE_FIELD]: value, ...choiceBody } = body;
+  const fields: Record<string, unknown> = choiceBody;
+  const {
+    [BUYER_API.OPENING_INTENT_FIELD]: intent,
+    [BUYER_API.REPLACEMENT_CONFIRMED_FIELD]: confirmed,
+    ...rest
+  } = fields;
+  if (intent !== undefined && !isOpeningIntent(intent))
+    throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
+  const sellerChoice = parseBuyerSellerChoice(value, Date.now());
+  const { modelId, variant, quantization } = sellerChoice;
+  const selection = { modelId, variant, quantization };
+  const route = {
+    selection,
+    maxTokens: Math.min(settings.maxTokens, sellerChoice.contextTokens),
+    sellerChoice,
+    ...(sellerWait && { sellerWait }),
+    ...(intent && { openingIntent: intent }),
+    ...replacementConfirmation(confirmed, intent),
+  };
+  const input = api.parse(
+    rest,
+    selection,
+    route.maxTokens,
+    streaming,
+    settings.tools ?? false,
+  );
+  const { stream: _stream, ...payload } = input;
+  return { input, payload: withoutStop(payload), route, model: modelId };
+}
 // The model a request names (or the first of its OpenRouter fallbacks that this endpoint serves), and its
 // input parsed against that model's route. The answer echoes the name that matched. The fallback list and
 // the buyer's own stop sequences are not part of what a seller receives.
@@ -113,37 +158,15 @@ export function routedInput(
   const mode = parseDesktopMode(body, settings, selectedSellerAllowed);
   body = mode.body;
   const { auto, freeOnly, openingIntent, confirmation } = mode;
-  if (
-    body &&
-    typeof body === 'object' &&
-    BUYER_API.SELLER_CHOICE_FIELD in body
-  ) {
-    if (!selectedSellerAllowed)
-      throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
-    const { [BUYER_API.SELLER_CHOICE_FIELD]: value, ...choiceBody } = body;
-    const fields: Record<string, unknown> = choiceBody;
-    const {
-      [BUYER_API.OPENING_INTENT_FIELD]: intent,
-      [BUYER_API.REPLACEMENT_CONFIRMED_FIELD]: confirmed,
-      ...rest
-    } = fields;
-    if (intent !== undefined && !isOpeningIntent(intent))
-      throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
-    const sellerChoice = parseBuyerSellerChoice(value, Date.now());
-    const { modelId, variant, quantization } = sellerChoice;
-    const selection = { modelId, variant, quantization };
-    const route = {
-      selection,
-      maxTokens: Math.min(settings.maxTokens, sellerChoice.contextTokens),
-      sellerChoice,
-      ...(sellerWait && { sellerWait }),
-      ...(intent && { openingIntent: intent }),
-      ...replacementConfirmation(confirmed, intent),
-    };
-    const input = api.parse(rest, selection, route.maxTokens, streaming, false);
-    const { stream: _stream, ...payload } = input;
-    return { input, payload: withoutStop(payload), route, model: modelId };
-  }
+  if (body && typeof body === 'object' && BUYER_API.SELLER_CHOICE_FIELD in body)
+    return sellerChoiceInput(
+      api,
+      body,
+      settings,
+      streaming,
+      selectedSellerAllowed,
+      sellerWait,
+    );
   if (selectedSellerAllowed && !freeOnly && !auto)
     throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
   const { route, name } = requestedModel(

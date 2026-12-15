@@ -9,6 +9,7 @@ import {
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   SESSION_BLOCK_KINDS,
   SESSION_BLOCKS,
@@ -26,7 +27,11 @@ import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
 import { sessionRig } from './batch-session';
 
-export async function blockTransportFixture(t: TestContext, count = 2) {
+export async function blockTransportFixture(
+  t: TestContext,
+  count = 2,
+  input: FreeExecutionBuildInput | undefined = undefined,
+) {
   const f = await sessionRig();
   t.after(f.dispose);
   await f.open();
@@ -35,7 +40,7 @@ export async function blockTransportFixture(t: TestContext, count = 2) {
   const execution = buildBatchExecutionRequest(
     f.buyer.snapshot().channelId,
     quote,
-    offers.input,
+    input ?? offers.input,
   );
   const pending = {
     requestId: execution.requestId,
@@ -47,6 +52,7 @@ export async function blockTransportFixture(t: TestContext, count = 2) {
   let calls = 0;
   let mutate = (value: SessionCheckpoint) => value;
   let forge = (value: SessionCheckpoint) => value;
+  let accepted = async (_intent: SessionBlockIntent) => {};
   const wire = await batchLoopback(
     {
       async exchange(request, peer, _signal, _onDelta, blocks) {
@@ -97,9 +103,10 @@ export async function blockTransportFixture(t: TestContext, count = 2) {
             };
             await f.seller().checkpoint(intent);
             prepared.push(intent);
-            await blocks(mutate(checkpoint), (voucher) =>
-              f.seller().acceptBlock(intent, voucher, peer),
-            );
+            await blocks(mutate(checkpoint), async (voucher) => {
+              await f.seller().acceptBlock(intent, voucher, peer);
+              await accepted(intent);
+            });
             last = checkpoint;
           }
           assert.ok(last?.terminal);
@@ -179,6 +186,10 @@ export async function blockTransportFixture(t: TestContext, count = 2) {
     forge: (next: typeof forge) => {
       forge = next;
     },
+    accepted: (next: typeof accepted) => {
+      accepted = next;
+    },
+    reset: wire.reset,
     calls: () => calls,
     approve: (next: typeof approve) => {
       approve = next;

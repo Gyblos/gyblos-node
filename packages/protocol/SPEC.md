@@ -1398,9 +1398,15 @@ sent to the engine, excluding the definitions block. Recounted output includes
 canonical assistant text, tool names, arguments and template markup, excluding
 local call identifiers. A tool-only response can therefore have positive usage
 with empty text. This is the agreed public rendering, not a claim that every
-remote provider tokenizes internally in that form. A paid tool request requires
-a tokenizer able to render tool output before financial construction. Declared
-provider usage remains suitable for conservative free caps only.
+remote provider tokenizes internally in that form. A recounted paid request
+that offers callable tools requires a tokenizer able to render tool output
+before financial construction, and because that output is not a certifiable
+text prefix it uses complete-response execution: the buyer recounts the
+terminal before signing. A declared paid tool request uses the same
+complete-response shape; the buyer validates provider-reported usage against
+byte bounds instead of recounting it. Tool choice `none`, or
+tool-result history without currently offered definitions, may use block
+checkpoints.
 
 Telemetry is observational: failed sinks, clocks and generation callbacks do
 not change inference, caps or billing. Both peers record received, first usable
@@ -1414,10 +1420,13 @@ A request above 65536 input bytes or 128 output tokens is long. Before a
 deposit or replacement for one, the buyer sends PREPARE with
 `agentLimits: true`. A peer without this extension closes the stream without a
 reply. A seller with long requests turned off refuses with
-`PAID_EXECUTION_UNSUPPORTED`, and one pausing that buyer after unpaid cuts with
-`PAYMENT_SESSION_LIMIT`. When the offer's tokenizer certifies prefixes, a long
-PREPARE or EXECUTE over the whole-response protocol is refused with
-`PAID_EXECUTION_UNSUPPORTED`; it must use block checkpoints (v6).
+`PAID_EXECUTION_UNSUPPORTED`, and one pausing that buyer after unpaid long or
+callable-tool cuts with `PAYMENT_SESSION_LIMIT`. When the offer's tokenizer
+certifies prefixes, a long EXECUTE over the whole-response protocol is refused
+with `PAID_EXECUTION_UNSUPPORTED` unless the input offers callable tools; any
+other long input must use block checkpoints (v6). PREPARE does not carry the
+input, so a long PREPARE over the whole-response protocol is admitted and this
+distinction is enforced at EXECUTE.
 
 Every request has one absolute deadline: 180 seconds within the former bounds,
 otherwise 180 seconds plus 10 ms per estimated input token (4 bytes each) plus
@@ -1473,11 +1482,11 @@ its usage and bill, but no text or terminal result. The buyer checks the claim
 without the content: the input count equals its own count, output usage does not
 decrease and stays within the request's output and context bounds, the charge
 equals its own price for the claimed usage, and the request ceiling and deposit
-hold. When the request offers no callable tools, the increase over already
-certified output is at most the block target plus the 8-token unstable-tail
-allowance, and a sealed first block may claim at most that allowance; a request
-that offers tools keeps only the request bounds; a claim beyond the bound fails
-unpaid with `PAYMENT_SESSION_LIMIT`. It then signs and sends the approval
+hold. The increase over already certified output is at most the block target
+plus the 8-token unstable-tail allowance, and a sealed first block may claim at
+most that allowance, whether or not the request offers callable tools; a claim
+beyond the bound fails unpaid with `PAYMENT_SESSION_LIMIT`. It then signs and
+sends the approval
 containing that digest. After the durable ACK, the seller sends the terminal
 checkpoint itself. The buyer requires its digest to equal the sealed digest, its usage and bill to equal the claim,
 and its independent recount, grammar and tool allowlist to pass. Only then does
@@ -1549,6 +1558,15 @@ unclaimed signed totals. No adaptor signatures, conditional cryptographic
 payments, new service, protocol fee change or perfect fair-exchange claim is
 introduced by this extension.
 
+A paid request that offers callable tools stays outside that block exchange:
+because its output shape cannot be certified before generation, it uses
+whole-response execution. The seller therefore carries the unpaid generation of
+one unapproved response on that channel. Request admission is sequential, so
+another execution on the channel cannot start while that approval is pending.
+The per-buyer unpaid-time budget applies to every such callable-tool execution
+and to other long executions; it does not bound the execution already in
+flight.
+
 ### Durable block ports and certified metering
 
 `SessionBlockBuyer` and `SessionBlockSeller` extend the existing financial ports
@@ -1561,11 +1579,15 @@ verifies the authenticated buyer and SDK signature and persists acceptance
 before ACK. A terminal ACK alone marks the original inference complete.
 
 The existing private session file has an explicit block-aware version 2; native
-memo/voucher version 1 remains unchanged. Version 1 files stay readable under
-existing semantics. Enabling a fresh block request upgrades the private record
-atomically only after legacy pending requests resolve. Unknown versions or
-contradictory state fail closed. Older software cannot read the new private
-record and must not be used to downgrade an active block session.
+memo/voucher version 1 remains unchanged. When a buyer opens a channel in a
+checkpoint-capable composition, the private record carries an empty block map
+from opening even if the first request uses whole-response execution. A version
+1 record becomes version 2 at that point, while a renewed version 3 record
+keeps version 3. Version 1 files stay readable under existing semantics.
+Enabling a fresh block request on a channel not already marked upgrades the
+private record atomically only after legacy pending requests resolve. Unknown
+versions or contradictory state fail closed. Older software cannot read the new
+private record and must not be used to downgrade an active block session.
 
 Each original request has a fixed channel base, its latest accepted intent and
 at most one pending intent/voucher. With request ceiling M and effective signed
@@ -1651,28 +1673,32 @@ A block-capable paid session uses the same inference lifecycle, engine, input
 validation and terminal tool checks as complete-response sessions. The economic
 adapter replaces the final-only approval with cumulative checkpoints; it never
 starts another generation. Free execution retains its own transport. Reusable-session startup explicitly enables
-the block ALPN. Buyer composition selects it before PREPARE only when both its
-financial port and recount tokenizer support checkpoints. A v6 seller refuses
-unsupported prefix certification before funding; neither side falls back after
-a possible prompt write.
+the block ALPN. Buyer composition uses block checkpoints for an execution only
+when both its financial port and recount tokenizer support checkpoints and the
+input does not offer callable tools. A request that offers callable tools uses
+the complete-response protocol instead. A v6 seller refuses unsupported prefix certification before
+funding; neither side falls back after a possible prompt write.
 
 Already-created legacy channels stay on session-v4 until closed, including
 financial recovery against an older seller. The financial `usesBlocks()` port
 identifies an existing checkpoint journal without exposing private data. A new
 unfunded channel or an existing checkpoint channel can use v6; upgrading the
-buyer never strands an old v4 voucher by requiring a newer remote ALPN. A
-block channel uses the block ALPN for every method, so a channel opened under
-v5 can't execute, close or recover cooperatively until both peers run v6; the
-seller keeps its highest accepted voucher meanwhile. Sellers update first.
+buyer never strands an old v4 voucher by requiring a newer remote ALPN. In v6,
+checkpointed methods use the block ALPN while declared or callable-tool
+executions may use the whole-response ALPN on the same financial channel. A
+channel opened under v5 uses the block ALPN for every method and can't execute,
+close or recover cooperatively until both peers run v6; the seller keeps its
+highest accepted voucher meanwhile. Sellers update first.
 
-The default soft target is 64 newly billable output tokens. For a request
-without callable tools, a terminal sealed claim may increase certified output by
-at most that target plus the 8-token unstable-tail allowance, and a sealed first
-block may claim at most that allowance. Before sealing, when the remaining
-output exceeds that allowance, the seller checkpoints the final certified prefix
-when one exists, at any block index. Input usage belongs to the first
-nonzero charge too. The original per-request ceiling and capped deposit continue
-to bound the amount. No new price, fee or per-block minimum is introduced.
+The default soft target is 64 newly billable output tokens. A terminal sealed
+claim may increase certified output by at most that target plus the 8-token
+unstable-tail allowance, and a sealed first block may claim at most that
+allowance, whether or not the request offers callable tools. Before sealing,
+when the remaining output exceeds that allowance, the seller checkpoints the
+final certified prefix when one exists, at any block index. Input usage belongs
+to the first nonzero charge too. The original per-request ceiling and capped
+deposit continue to bound the amount. No new price, fee or per-block minimum is
+introduced.
 
 For the hash-pinned tokenizer, the stable frontier is immediately before an
 observed ASCII space following an ASCII letter or digit. The space is delivered

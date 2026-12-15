@@ -142,11 +142,19 @@ before the first words of the answer. If your tool or code sets its own time lim
 that turned long requests off refuse them before any payment. Your buyer then tries another seller; if none
 accepts, the answer explains why.
 
-When the seller's model is one of the catalog's Qwen3 models, recounted with its public tokenizer, the answer arrives in
-parts and your buyer pays each part before it gets the next. It pays the last part before receiving it, at the
-count the seller states, and then checks that count and the content. If they don't match, the request fails and
-that part stays paid, within the request's spending limit. For these models, your app and the seller need the same
-release to pay in parts.
+When the seller's model is one of the catalog's Qwen3 models, recounted with its public tokenizer, and the request
+cannot call tools, the answer arrives in parts and your buyer pays each part before it gets the next. It pays the
+last part before receiving it only when the claimed increase over already certified output is within the protocol
+bound; a larger uncertified ending fails before payment. Within that bound, it pays at the count the seller
+states, and then checks that count and the content. If they don't match, the request fails and that part stays
+paid, within the request's spending limit. For these models, your app and the seller need the same release to pay
+in parts.
+
+A priced request that offers callable tools instead runs as one whole answer: the seller generates it, your buyer
+verifies the complete result, and only then signs. For a recounted model, the buyer recounts that result; for
+provider-reported usage, it checks the count against byte bounds. This also applies when the model answers with
+text only, because the answer's shape is unknowable before generation. Tool choice `none` can still use payment
+in parts.
 
 ## Use the key in your own code [#use-the-key]
 
@@ -214,17 +222,17 @@ console.log(message.content[0].text);
 
 ## What works [#what-works-today]
 
-| Feature                                                              | Status                                   |
-| -------------------------------------------------------------------- | ---------------------------------------- |
-| Whole conversations: system message, history, new message            | Yes, up to 1024 messages                 |
-| OpenAI `POST /v1/chat/completions` and Anthropic `POST /v1/messages` | Yes, whole answers and streaming         |
-| OpenAI `POST /v1/responses` (Codex CLI)                              | Yes, whole answers and streaming         |
-| `GET /v1/models`                                                     | Yes, every model the app can use         |
-| Free offers                                                          | Yes                                      |
-| Priced offers (USDC on the selected network)                         | Yes, within the key's spend limit        |
-| Tools (function calling), both formats, whole answers and streaming  | Yes, on free offers; see [Tools](#tools) |
-| Cursor agent mode                                                    | No: it calls from Cursor's cloud         |
-| Images, structured output, several answers per request               | No: refused with a 400 error             |
+| Feature                                                              | Status                                    |
+| -------------------------------------------------------------------- | ----------------------------------------- |
+| Whole conversations: system message, history, new message            | Yes, up to 1024 messages                  |
+| OpenAI `POST /v1/chat/completions` and Anthropic `POST /v1/messages` | Yes, whole answers and streaming          |
+| OpenAI `POST /v1/responses` (Codex CLI)                              | Yes, whole answers and streaming          |
+| `GET /v1/models`                                                     | Yes, every model the app can use          |
+| Free offers                                                          | Yes                                       |
+| Priced offers (USDC on the selected network)                         | Yes, within the key's spend limit         |
+| Tools (function calling), both formats, whole answers and streaming  | Yes, free and priced; see [Tools](#tools) |
+| Cursor agent mode                                                    | No: it calls from Cursor's cloud          |
+| Images, structured output, several answers per request               | No: refused with a 400 error              |
 
 By default, a seller serves each buyer up to **30 answers per minute** and an answer is at most **4096
 tokens**. A free offer may allow up to 32,768; a payment channel answer never exceeds 4,096. A longer
@@ -235,6 +243,9 @@ before it contacts a seller, because the signed request can't carry those constr
 that require them don't work. In every client, turn off HTTP and stream retries.
 
 ## Tools [#tools]
+
+Priced tool requests are answered whole: the buyer verifies the complete result before paying. This includes
+long priced requests on a recounted Qwen3 model.
 
 Send `tools` as each API defines them. When the model wants a tool, the answer ends with
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) and carries the call. Your program
@@ -291,7 +302,7 @@ console.log(second.choices[0].message.content);
 
 With the Anthropic SDK, send `tools` with `input_schema`, read the `tool_use` blocks and answer with
 `tool_result` blocks, as with Anthropic. Gyblos asks only sellers that serve tools; if none does, it
-answers 503 and says so. Tools work on free offers only.
+answers 503 and says so. Tools work on free and priced offers.
 
 ## Switch models [#switch-models]
 

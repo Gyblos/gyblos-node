@@ -10,6 +10,7 @@ import type { RoutedModel } from '@gyblos/buyer/model-routes';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
 import { policy, token } from './support/desktop-paid-chat';
 
@@ -27,8 +28,10 @@ async function temporaryHome(t: TestContext) {
 async function ownerBuyer(t: TestContext, paidAuto: boolean) {
   await temporaryHome(t);
   const routes: (RoutedModel | undefined)[] = [];
+  const inputs: FreeExecutionBuildInput[] = [];
   const host = await startFreeBuyerHttp(
-    async (_input, _signal, _delta, model) => {
+    async (input, _signal, _delta, model) => {
+      inputs.push(input);
       routes.push(model);
       return {
         text: 'ok',
@@ -40,6 +43,7 @@ async function ownerBuyer(t: TestContext, paidAuto: boolean) {
       selection: { modelId: policy.model, variant: null, quantization: null },
       maxTokens: 32,
       sellerChoice: true,
+      tools: true,
       ...(paidAuto && { paidAuto: true }),
     },
     { port: 0, token, desktopPolicy: policy },
@@ -63,7 +67,7 @@ async function ownerBuyer(t: TestContext, paidAuto: boolean) {
     outputAtomicPerMtok: '90',
     expiresAt: Date.now() + 60_000,
   });
-  async function send(modelId: string) {
+  async function send(modelId: string, fields: Record<string, unknown> = {}) {
     const intent = randomUUID();
     await desktopOpening(process.env).arm(intent);
     return fetch(new URL(BUYER_API.CHANNEL_CHAT_PATH, host.url), {
@@ -74,10 +78,11 @@ async function ownerBuyer(t: TestContext, paidAuto: boolean) {
         [BUYER_API.OPENING_INTENT_FIELD]: intent,
         model: modelId,
         messages: [{ role: 'user', content: 'test' }],
+        ...fields,
       }),
     });
   }
-  return { routes, send };
+  return { inputs, routes, send };
 }
 
 void test('an owner seller choice pays any catalog model on its declared usage, with Paid Auto on', async (t) => {
@@ -98,4 +103,21 @@ void test('an owner seller choice pays any catalog model with Paid Auto off too'
   assert.equal(routes.length, 1);
   assert.equal((await send(MODEL_IDS.QWEN3_0_6B)).status, 200);
   assert.equal(routes.length, 2);
+});
+
+void test('an owner seller choice carries tools to paid execution', async (t) => {
+  const { inputs, send } = await ownerBuyer(t, false);
+  const response = await send(policy.model, {
+    tools: [
+      {
+        type: 'function',
+        function: {
+          name: 'get_time',
+          parameters: { type: 'object', properties: {} },
+        },
+      },
+    ],
+  });
+  assert.equal(response.status, 200);
+  assert.equal(inputs.at(-1)?.tools?.[0]?.name, 'get_time');
 });

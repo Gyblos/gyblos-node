@@ -431,14 +431,18 @@ sellers before buyers when rolling out these higher bounds
   whose operator set `[limits] long_requests = false`. The buyer then tries
   another seller; if none accepts, the answer explains that the seller must
   update or has long requests off. There is no fallback to 128 tokens.
-- When the model's tokenizer has certified boundaries, a long request must use
-  [block checkpoints](#block-checkpoints): the seller refuses it over the
-  whole-response protocol, at PREPARE and again at EXECUTE. A long request for a
-  model without them (declared usage) still runs whole, bounded by the per-buyer
-  count below. A channel opened without blocks, for example by a declared first
-  request, can't carry a long request for a model with them: that seller refuses
-  it and the buyer tries another. This lasts until a request within the former
-  bounds opens that seller's next channel.
+- When the model's tokenizer has certified boundaries, a long request that
+  cannot call tools must use [block checkpoints](#block-checkpoints): the seller
+  refuses it over the whole-response protocol at EXECUTE. PREPARE does not carry
+  the input, so a long whole-response PREPARE is admitted and the distinction is
+  enforced at EXECUTE. A long request that offers callable tools uses the
+  whole-response protocol, and unpaid use counts toward the per-buyer budget
+  below; tool choice `none` can still use blocks. A long request for a model
+  without certified boundaries (declared usage) also runs whole. A channel
+  opened without blocks, for example by a declared first request, can't carry a
+  long request that needs them: that seller refuses it and the buyer tries
+  another. This lasts until a request within the former bounds opens that
+  seller's next channel.
 - Financial signatures and channel recovery keep their original formats.
 - Every request has an absolute deadline that progress never extends: 180
   seconds within the former bounds; for a long request, 180 seconds plus 10 ms
@@ -453,13 +457,16 @@ sellers before buyers when rolling out these higher bounds
   frames.
 - The input is billed with the first answer block, so a long request cut while
   the seller still reads it pays nothing. A seller counts that unpaid time per
-  buyer: every long request that fails without a new payment counts its
-  duration, at least 75 seconds (so at most 8 per hour), unless the seller's own
-  engine or deadline failed. A long answer that completes without a new payment
+  buyer: every long request, and every request that offers callable tools, that
+  fails without a new payment counts its duration, at least 75 seconds (so at
+  most 8 per hour), unless the seller's own engine or internal state failed
+  before it published output. A request deadline counts even when nothing was
+  published. A long or callable-tool answer that completes without a new payment
   counts the same way until the buyer approves its bill. After 10 minutes in one
-  hour, it refuses that buyer's long requests until the hour passes. Short
-  requests stay open. The count is per NodeId and in memory, so a new identity,
-  which needs its own channel and deposit, or a seller restart starts again.
+  hour, the seller refuses that buyer's long and callable-tool requests until
+  the hour passes. Other short requests stay open. The count is per NodeId and
+  in memory, so a new identity, which needs its own channel and deposit, or a
+  seller restart starts again.
 - Nothing reaches the HTTP client before the first text, so a client must wait
   up to the absolute deadline for response headers. Node's `fetch` gives up on
   headers after 5 minutes by default; raise that limit for long agent requests.
@@ -500,26 +507,24 @@ response:
    charge and a hash of its content, salted with a random value that the buyer
    can't guess. The buyer checks the count of its own input, the price, the
    request ceiling, the deposit and the increase over already certified output,
-   then signs. For a request that offers no tools, a sealed first block may
-   claim at most the protocol's 8-token unstable-tail allowance and a later
-   sealed block at most the block target plus that allowance; before sealing,
-   the seller checkpoints the final certified prefix, when one exists, whenever
-   the remaining output exceeds that allowance. A tail without a certified
-   boundary beyond that bound fails unpaid. Requests that offer tools keep the
-   existing per-request maximum. Only after the seller durably accepts that
-   signature does it send the final text and tool calls. The buyer checks them
-   against the hash and recounts them before delivering them.
+   then signs. A sealed first block may claim at most the protocol's 8-token
+   unstable-tail allowance and a later sealed block at most the block target
+   plus that allowance; before sealing, the seller checkpoints the final
+   certified prefix, when one exists, whenever the remaining output exceeds that
+   allowance. A tail without a certified boundary beyond that bound fails
+   unpaid. Only after the seller durably accepts that signature does it send the
+   final text. The buyer checks it against the hash and recounts it before
+   delivering it.
 4. Settlement stays one final operation over the highest accepted voucher; the
    unused deposit returns to the buyer.
 
 The seller's unpaid exposure is one intermediate block, not a fixed amount. A
 block ends only at a certified boundary, so text without one (for example, text
-with no spaces between words) and tool calls arrive in the final block. Because
-that block is sealed, a buyer can't read it without paying for it first.
+with no spaces between words) arrives in the final block. Because that block is
+sealed, a buyer can't read it without paying for it first.
 
 The risk of the final block is the buyer's, bounded by the certified-output
-increase (for requests without tools), the signed quote's maximum for the
-request and the deposit:
+increase, the signed quote's maximum for the request and the deposit:
 
 - If the revealed content doesn't match the hash or the claim, the request fails
   with `PAYMENT_SESSION_BINDING`. If its recount differs from the claim, or it
@@ -541,12 +546,21 @@ receipts.
 
 With a payment session, the buyer endpoint supports tools on a priced offer, as
 it does on a free one. The shared inference package validates capabilities,
-keeps system, history and tool turns, and measures the result. The buyer
-verifies the whole result before signing; with block checkpoints it verifies the
-sealed final block's claim before signing and the result before delivering it.
-Tool definitions and results count toward the input bound, and tool-call output
-counts toward tokens even when the text is empty. The API client runs the tools,
-never the node, the chat or the desktop app.
+keeps system, history and tool turns, and measures the result. Tool-call output
+is not a certifiable text prefix, so a priced request that offers callable tools
+uses whole-response execution even when its model can checkpoint text: the
+seller generates the answer, the buyer verifies the complete result, and only
+then does the buyer sign. For a recounted offer that verification recounts the
+result; for a declared offer it validates provider-reported usage against byte
+bounds. The request uses this path even when the answer is text only, because
+its shape is unknowable before generation. Because requests are sequential, the
+seller does not start another request on that channel while that approval is
+pending. Tool choice `none`, and tool-result history without currently offered
+tools, still use block checkpoints. Long requests that offer callable tools use
+the same whole-response path, under the deadlines and per-buyer unpaid budget
+above. Tool definitions and results count toward the input bound, and tool-call
+output counts toward tokens even when the text is empty. The API client runs the
+tools, never the node, the chat or the desktop app.
 
 ## Buyer routing
 
@@ -573,7 +587,8 @@ otherwise). A declared offer (no pinned tokenizer) bills the provider's usage:
 the buyer approves it only within the request's byte bounds
 (`declared-usage.ts`) and runs it without blocks. On a channel that already
 checkpoints recounted requests with the same seller, it runs over the
-whole-response protocol on that same channel, so no new deposit is needed.
+whole-response protocol on that same channel, so no new deposit is needed. A
+recounted request that offers callable tools uses the same whole-response path.
 
 Selection errors:
 
@@ -891,14 +906,21 @@ downgrade.
   know about retirement but predate retired-generation recovery also refuse the
   journal once withdrawal has recorded progress in a retired entry: don't
   downgrade after running withdrawal.
-- Block checkpoints use a private record version 2. Resolve any pending version
-  1 record before upgrading, and don't downgrade while a version 2 session is
-  active. The record stores hashes, usage and financial metadata only.
+- Block checkpoints use a private record version 2. A checkpoint-capable channel
+  records its empty block state from opening even when its first request is
+  whole-response, preserving that capability across restart. Resolve any pending
+  version 1 record before upgrading, and don't downgrade while a version 2
+  session is active. The record stores hashes, usage and financial metadata
+  only.
 - Block checkpoints moved from `gyblos/session/5` to `gyblos/session/6`, which
   seals the final block. The two versions don't interoperate: update sellers
   first, then buyers. Until both sides of an open block channel run version 6,
   it can't execute, close or recover cooperatively; the seller keeps its highest
   accepted voucher meanwhile.
+- A seller journal that released an unbilled failed request keeps that request's
+  identifier and digest in `releasedRequests`, so the identifier stays
+  single-use. Binaries without that field refuse the journal: don't downgrade
+  after such a release.
 
 ## Wire and code
 
