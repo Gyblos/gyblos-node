@@ -120,3 +120,42 @@ void test('x402 rejects inconsistent saved totals, policies and duplicate record
     assert.equal(await files.read(), corrupted);
   }
 });
+const LEGACY_BUYER_API_VERSION = 1;
+const UNKNOWN_BUYER_API_VERSION = 3;
+async function savedWithPolicyVersion(version: number) {
+  const files = memory();
+  const budget = new X402Budget(files);
+  await budget.authorize(policy, '150');
+  await budget.reserve('request-1');
+  await budget.complete('request-1', {
+    chargeAtomic: '40',
+    transaction: '2'.repeat(88),
+    free: false,
+  });
+  const saved = JSON.parse((await files.read()) ?? '') as {
+    summary: {
+      policy: { version: number };
+      records: { policy: { version: number } }[];
+    };
+  };
+  saved.summary.policy.version = version;
+  for (const record of saved.summary.records) record.policy.version = version;
+  await files.write(JSON.stringify(saved));
+  return files;
+}
+void test('x402 loads a spending record saved under buyer API version 1', async () => {
+  const restored = new X402Budget(
+    await savedWithPolicyVersion(LEGACY_BUYER_API_VERSION),
+  );
+  const summary = await restored.summary();
+  assert.equal(summary.spentAtomic, '40');
+  assert.equal(summary.policy?.maxAtomic, '100');
+  assert.equal(summary.policy?.version, BUYER_API.VERSION);
+  assert.equal(summary.records.length, 1);
+});
+void test('x402 still refuses a spending record from an unknown buyer API version', async () => {
+  const restored = new X402Budget(
+    await savedWithPolicyVersion(UNKNOWN_BUYER_API_VERSION),
+  );
+  await assert.rejects(() => restored.summary());
+});
