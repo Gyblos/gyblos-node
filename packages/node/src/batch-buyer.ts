@@ -52,6 +52,7 @@ import { bounded } from './operation';
 
 export { DeclinedChannelRequest } from './buyer-declined-request';
 export {
+  ExpiredFundedQuoteError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';

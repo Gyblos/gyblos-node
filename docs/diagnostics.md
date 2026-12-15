@@ -128,6 +128,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `EXPIRED_CHANNEL_WITHDRAW_FAILED`; a withdrawal that returns an unverified or
   refused result records nothing. The records hold no channel id, seller id or
   error text, and a diagnostics failure never changes the withdrawal.
+- **Buyer paid re-quote.** Component `buyer-paid`, operation `requote`. When a
+  re-quote of a paid answer fails, it records one diagnostic: in phase `select`
+  when asking the same seller for a new quote fails, and in phase `attempt` when
+  the re-quoted attempt fails. The code is the session, paid-execution, protocol
+  or fixed diagnostic code of that error; the error text is never recorded. A
+  diagnostics failure never changes the outcome. A new quote refused after it is
+  received (another seller or kind, a higher maximum or price) is not recorded.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
   pool opening that was sent and is still pending, or whose absence is already
@@ -320,8 +327,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   cleanup is not instrumented, so a cleanup failure there can hide its original
   startup error.
 
-Other seller, transport, discovery and payment paths write no diagnostics. Other
-service output does not pass through this channel unless listed above.
+Other seller, transport, discovery and payment paths write no diagnostics,
+except the buyer paid re-quote above. Other service output does not pass through
+this channel unless listed above.
 
 ## Record contract
 

@@ -36,7 +36,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { runBuyerBlocks } from './batch-block-buyer';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
-import type { BuyerBatchContext } from './batch-buyer-types';
+import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
 import {
   publishBuyerSessionReceipt,
   sessionReceiptPayment,
@@ -49,6 +49,7 @@ import {
 } from './buyer-channel-prepare';
 import { verifyDecline } from './buyer-declined-request';
 import {
+  ExpiredFundedQuoteError,
   recoverBuyerOpening,
   UnsentOpeningError,
   UnsentSessionPreflightError,
@@ -196,6 +197,27 @@ function rejectExpiredUnsent(seller: string, error: unknown): never {
     throw new UnsentChannelRequestError(seller, failure);
   throw error;
 }
+
+function openingSink(
+  sink: ((progress: OpeningProgress) => void) | undefined,
+  requestId: string,
+) {
+  return (
+    sink &&
+    ((progress: Omit<OpeningProgress, 'requestId'>) =>
+      sink({ ...progress, requestId }))
+  );
+}
+
+function rejectExpiredFunded(error: unknown): never {
+  const { code } = batchError(error);
+  if (code === PAID_EXECUTION_CODES.EXPIRED)
+    throw new ExpiredFundedQuoteError(code);
+  if (code === SESSION_CODES.EXPIRED)
+    throw new UnsentSessionPreflightError(code);
+  throw error;
+}
+
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   value: SignedOfferV2,
@@ -244,7 +266,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     verify,
     signal,
     options.financialPermission,
-    options.onOpeningProgress,
+    openingSink(options.onOpeningProgress, quote.offer.requestId),
   ).catch(async (error: unknown) => {
     if (error instanceof UnsentOpeningError && error.canReleaseInference)
       await release?.().catch(() => undefined);
@@ -252,10 +274,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   });
   await verify(signal).catch(async (error: unknown) => {
     await release?.().catch(() => undefined);
-    const { code } = batchError(error);
-    if (code === PAID_EXECUTION_CODES.EXPIRED || code === SESSION_CODES.EXPIRED)
-      throw new UnsentSessionPreflightError(code);
-    throw error;
+    rejectExpiredFunded(error);
   });
   await options.beforeInference?.(
     request.requestId,

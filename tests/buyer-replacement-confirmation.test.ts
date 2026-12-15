@@ -232,6 +232,7 @@ void test('a paid request keeps the confirmation only when the channel check con
     const state: SessionState = { selections: new Map(), sending: new Map() };
     let kept: boolean | undefined;
     const manager: Parameters<typeof executePaidSession>[0] = {
+      unresolved: async () => false,
       preflight: async () => {},
       checkChannel: async () => checked,
       execute: async () => {

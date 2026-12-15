@@ -7,16 +7,12 @@ import {
   withChannelUsage,
 } from '@gyblos/node/buyer-channel-usage';
 import {
-  UnsentSellerChoiceError,
   type BuyerSessionOptions,
   type createBuyerSessionManager,
 } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
-import {
-  poolDepositLimit,
-  UnsentChannelLimitError,
-} from '@gyblos/node/session-policy';
+import { poolDepositLimit } from '@gyblos/node/session-policy';
 import {
   batchSessionTerminal,
   inspectBatchPool,
@@ -58,6 +54,7 @@ import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
+import { channelRefusal, requotedChannel } from './requoted-channel';
 import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
 import {
@@ -254,6 +251,7 @@ function checkSelectedChannel(
     intent = state.openingIntent?.getStore(),
     delegated = !!state.selections.get(quote.offer.requestId)?.permission,
     confirmed = selectionConfirmed(state, quote.offer.requestId),
+    requoted = false,
   ) => {
     const replacementConfirmed = await replacementConfirmedFor(
       confirmed,
@@ -287,12 +285,11 @@ function checkSelectedChannel(
       reconcile,
       credentialGateFor(state),
     );
-    if (result.blocker === BUYER_KEY_CODES.REVIEW)
-      return buyerKeyFail(result.blocker);
-    if (result.blocker)
-      throw result.blocker === SESSION_CODES.LIMIT
-        ? new UnsentChannelLimitError(quote.offer.nodeId)
-        : new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
+    const eligible = requoted ? requotedChannel(result) : result;
+    if (eligible.blocker === BUYER_KEY_CODES.REVIEW)
+      return buyerKeyFail(eligible.blocker);
+    if (eligible.blocker)
+      throw channelRefusal(eligible.blocker, quote.offer.nodeId);
     return replacementConfirmed;
   };
 }

@@ -1,7 +1,6 @@
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   UnsentSellerBusyError,
-  type BuyerRoutePorts,
   type BuyerRouteSelection,
 } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
@@ -173,26 +172,5 @@ export function pinnedSelection<T>(
       if (error instanceof UnsentSellerBusyError) throw error;
       return refuse(current)(error);
     }
-  };
-}
-
-export function pinnedPorts<T>(
-  ports: BuyerRoutePorts<T>,
-  confirm: PinnedConfirmation,
-  pinnedNodeId: string | undefined,
-  maxAtomic: string | undefined,
-  refuse: (signal: AbortSignal) => (error: unknown) => never,
-  retired?: PinnedConfirmation,
-): BuyerRoutePorts<T> {
-  return {
-    ...ports,
-    select: pinnedSelection(
-      confirm,
-      pinnedNodeId,
-      maxAtomic,
-      ports.select,
-      refuse,
-      retired,
-    ),
   };
 }

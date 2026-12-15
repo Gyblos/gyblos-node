@@ -1,3 +1,4 @@
+import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
@@ -13,10 +14,10 @@ export function usdcAmount(atomic: string): string {
 }
 
 export function networkLabel(network: string): string {
-  if (network.includes('mainnet')) return 'mainnet';
-  if (network.includes('devnet')) return 'devnet';
-  if (network.includes('testnet')) return 'testnet';
-  return network;
+  const name = Object.values(SOLANA_NETWORKS).find(
+    (entry) => SOLANA_NETWORK_CAIP2[entry] === network,
+  );
+  return name ?? network;
 }
 
 export function walletShortfallText(wallet: WalletBalanceShortfall): string {
