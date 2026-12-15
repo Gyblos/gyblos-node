@@ -60,7 +60,14 @@ Ejecuta `gyblos doctor` (vendedor Docker: `docker compose run --rm seller gyblos
 
 El pagador de comisiones necesita SOL de devnet para las transacciones del canal. Con menos de 0,01 SOL,
 `gyblos doctor --online` informa `FEE_PAYER_UNFUNDED`: un fallo si el saldo es cero y el arranque
-todavía debe crear cuentas de token de pago, y una advertencia en otro caso.
+todavía debe crear cuentas de token de pago, y una advertencia en otro caso, salvo que el saldo no cubra la renta
+de un canal nuevo (`FEE_PAYER_RENT`, abajo).
+
+Un canal de pago nuevo también cuesta renta: la cuenta del canal y su cuenta de token, más las comisiones de
+la transacción y el mínimo de renta de la propia cuenta del pagador de comisiones. Cuando el pagador de comisiones
+no puede pagarla, `gyblos doctor --online` falla con
+`FEE_PAYER_RENT`, y tu vendedor rechaza las nuevas aperturas de canal (los compradores ven el motivo y pueden
+elegir otro vendedor) hasta que el pagador de comisiones tenga SOL suficiente.
 
 Un canal que termina más de unos 10 minutos (1.500 slots) después de abrirse recupera su rent en la misma transacción. Uno que termina antes conserva unos 0,001 SOL de rent en su cuenta hasta que se recupera. El nodo vendedor envía esa recuperación por sí mismo, cada hora aproximadamente, una vez pasada la ventana. `gyblos doctor` y `gyblos seller status` muestran el total recuperado.
 

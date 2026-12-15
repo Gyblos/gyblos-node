@@ -28,6 +28,10 @@ export {
   type UnsentOpeningFlights,
 } from './batch-opening-absence';
 export {
+  openingFundsRequirement,
+  rpcOpeningFunds,
+} from './batch-opening-funds';
+export {
   recoverBatchBuyer,
   type BatchRecoveryOptions,
   type BatchRecoveryResult,

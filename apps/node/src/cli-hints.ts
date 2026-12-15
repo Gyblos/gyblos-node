@@ -81,6 +81,7 @@ function feePayerHints(network: SolanaNetwork | undefined) {
     [NODE_ERROR_CODES.SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE]: `fund the fee payer with ${sol} and check the RPC; startup creates the payout, fee and fee payer token accounts, and refuses a frozen one`,
     [DOCTOR_CODES.PAYMENT_ACCOUNTS_MISSING]: `startup creates the missing payout, fee or fee payer token account, about 0.002 ${sol} each from the fee payer`,
     [DOCTOR_CODES.FEE_PAYER_UNFUNDED]: `the fee payer has under ${FEE_PAYER_FUNDING.minimumSol} ${sol}: send it about ${FEE_PAYER_FUNDING.suggestedSol} ${sol}${faucet ? ` (${faucet})` : ''}; it pays the payment token accounts and channel transactions`,
+    [DOCTOR_CODES.FEE_PAYER_RENT]: `the fee payer cannot pay the rent and fees of a new payment channel, so buyers' channel openings are refused: send it about ${FEE_PAYER_FUNDING.suggestedSol} ${sol}${faucet ? ` (${faucet})` : ''}`,
   } satisfies Partial<Record<DoctorResultCode, string>>;
 }
 

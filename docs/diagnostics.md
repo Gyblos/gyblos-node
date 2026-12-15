@@ -256,6 +256,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `WALLET_CREATE_CLEANUP_FAILED` with phase `cleanup` follows and the directory
   is kept. Records hold no key, path, address or error text, and a diagnostics
   failure never changes the reported wallet status.
+- **Desktop wallet library lock.** Component `desktop-wallet`, with the
+  operation of the wallet diagnostics. `WALLET_LIBRARY_OWNER_INVALID` (level
+  `warn`, phase `lock`) records a lock whose owner record is malformed,
+  oversized or unreadable: the lock stays busy. `WALLET_LIBRARY_CLEANUP_FAILED`
+  (level `error`, phase `cleanup`) records a failed removal of a temporary lock
+  directory, or a failed release after the work finished. When the work itself
+  failed, its original error is kept and the release failure is only recorded.
+  Records hold no owner record content, path or error text.
 
 - **Desktop startup unlock.** Component `desktop-wallet`, operation `unlock`.
   When the app opens a stored wallet and cannot unlock it (the OS denies access,

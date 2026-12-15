@@ -338,6 +338,12 @@ export async function nativeVm(
       svm.setClock(current);
     },
     balance,
+    setLamports: (owner: string, value: bigint) => {
+      const found = svm.getAccount(address(owner));
+      assert.ok(found.exists);
+      svm.setAccount({ ...found, lamports: lamports(value) });
+    },
+    rentExemption: (bytes: bigint) => svm.minimumBalanceForRentExemption(bytes),
     requireAccount: async (owner: string) => {
       assert.ok(await tokenAccount(owner));
     },
