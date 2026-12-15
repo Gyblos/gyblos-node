@@ -80,7 +80,8 @@ export function requiresThreeReviews(paths: readonly string[]): boolean {
 
 export function reviewIssues(body: string, three: boolean): string[] {
   const verdicts = reviewVerdicts(body);
-  if (verdicts.length === 0) return [three ? PR_REVIEW_THREE_HINT : PR_REVIEW_HINT];
+  if (verdicts.length === 0)
+    return [three ? PR_REVIEW_THREE_HINT : PR_REVIEW_HINT];
   const issues = three
     ? THREE_REVIEW_FOCI.filter(
         (focus) => !verdicts.some((verdict) => verdict.focus === focus),

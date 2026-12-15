@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -90,7 +91,10 @@ void test('pr body: a payments PR with one reviewer fails and names the missing 
   const issues = reviewIssues('- Security: ready at 4f2a1c9\n', true);
   assert.equal(issues.length, 2);
   assert.match(issues[0] ?? '', /structure .*add "- Structure: ready/);
-  assert.match(issues[1] ?? '', /behavior equivalence .*add "- Behavior equivalence: ready/);
+  assert.match(
+    issues[1] ?? '',
+    /behavior equivalence .*add "- Behavior equivalence: ready/,
+  );
 });
 
 void test('pr body: a payments PR with all three reviewers passes', () => {
@@ -111,15 +115,47 @@ void test('pr body: changes requested and placeholder verdicts do not pass', () 
   assert.deepEqual(reviewIssues('- Review: ready at <head sha>\n', false), [
     PR_REVIEW_HINT,
   ]);
-  assert.deepEqual(reviewIssues('```\n- Review: ready at 4f2a1c9\n```\n', false), [
-    PR_REVIEW_HINT,
-  ]);
+  assert.deepEqual(
+    reviewIssues('```\n- Review: ready at 4f2a1c9\n```\n', false),
+    [PR_REVIEW_HINT],
+  );
 });
 
 void test('pr body: payment and protocol paths need three reviewers', () => {
-  assert.equal(requiresThreeReviews(['packages/payments-solana/src/x.ts']), true);
+  assert.equal(
+    requiresThreeReviews(['packages/payments-solana/src/x.ts']),
+    true,
+  );
   assert.equal(requiresThreeReviews(['packages/protocol/src/y.ts']), true);
-  assert.equal(requiresThreeReviews(['apps/node/src/x.ts', 'AGENTS.md']), false);
-  assert.equal(requiresThreeReviews(['packages/payments-solana-tooling/x.ts']), true);
+  assert.equal(
+    requiresThreeReviews(['apps/node/src/x.ts', 'AGENTS.md']),
+    false,
+  );
+  assert.equal(
+    requiresThreeReviews(['packages/payments-solana-tooling/x.ts']),
+    true,
+  );
   assert.equal(requiresThreeReviews([]), false);
+});
+
+void test('pr body check: a missing file list reports not run instead of passing', () => {
+  const run = (env: Record<string, string>) =>
+    spawnSync(
+      process.execPath,
+      ['--import', 'tsx', join(ROOT, 'tooling/pr-body-cli.ts')],
+      { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } },
+    );
+  const body = 'Work.\n\nCloses #1\n- Review: ready at 4f2a1c9\n';
+  const notRun = run({ PR_BODY: body, PR_FILES: '', PR_BASE: 'no-such-base' });
+  assert.equal(notRun.status, 1);
+  assert.match(notRun.stderr, /review depth: not run/);
+  const passed = run({ PR_BODY: body, PR_FILES: 'tooling/pr-body.ts' });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /the one independent review verdict/);
+  const payments = run({
+    PR_BODY: body,
+    PR_FILES: 'packages/protocol/src/envelope.ts',
+  });
+  assert.equal(payments.status, 1);
+  assert.match(payments.stderr, /lacks the security review verdict/);
 });

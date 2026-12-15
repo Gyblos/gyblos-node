@@ -62,11 +62,20 @@ Validation checks on <head SHA>:
 Not verified: <anything not run, and why>
 ```
 
-## 4. Three independent read-only reviews
+## 4. Independent read-only reviews
 
-Every substantive PR gets three reviewers, each in its own worktree at the PR
-head with a detached HEAD and no write access to the PR branch. Give each the
-PR number and head SHA, not your own conclusions.
+Every PR gets at least one independent read-only reviewer at its head; the
+paths set the depth (`AGENTS.md`, Workflow and merges):
+
+- A PR touching `packages/payments-*` or `packages/protocol` gets three
+  reviewers: structure, behavior equivalence and security.
+- Every other PR gets one reviewer.
+- A PR that changes payment, key handling, `.local/` safety, or signing or
+  canonical-encoding code includes the security reviewer whatever its path.
+
+Each reviewer works in its own worktree at the PR head with a detached HEAD and
+no write access to the PR branch. Give each the PR number and head SHA, not your
+own conclusions.
 
 Shared preamble for every reviewer prompt:
 
@@ -94,6 +103,24 @@ Focus lines, one per reviewer:
   safety (no retry after authorization, uncertain payments block), secrets and
   private data in the diff, loopback-only listeners, import-time side effects,
   and anything that would touch real keys, `.local/`, funds or devnet."
+
+A single reviewer covers all three focus lines and is recorded as `- Review:`.
+
+Record each verdict in the PR body, one line per reviewer, with the verdict and
+the head SHA it read:
+
+```text
+- Structure: ready at <head sha>
+- Behavior equivalence: ready at <head sha>
+- Security: ready at <head sha>
+```
+
+A single reviewer writes `- Review: ready at <head sha>`. A `READY AFTER P2` or
+`NOT READY` verdict is recorded as `changes requested` until that reviewer
+re-reads the fixed head and reports `READY`. `pnpm pr-body:check` requires one
+line for every PR and all three for `packages/payments-*` or
+`packages/protocol`; the placeholder `<head sha>` never matches, so paste the
+real commit abbreviation.
 
 ## 5. Single-writer fix loop
 
@@ -135,8 +162,8 @@ approval for that PR and the reviewed head:
   checks on its combined head before merge. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
 - A stacked child PR into another branch intentionally runs none of those
-  hosted workflows. Require exact-head local validation checks and three
-  independent reviews, then separate founder approval for that child. Do not claim that
+  hosted workflows. Require exact-head local validation checks and the reviews
+  its paths require, then separate founder approval for that child. Do not claim that
   absent or filtered hosted checks passed.
 - Merge a stack top-down into each base. Every head update can trigger another
   develop-facing run; the final push to `develop` can run workflows again. This filter

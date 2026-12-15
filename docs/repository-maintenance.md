@@ -14,16 +14,16 @@ here.
 
 Contributors provide a bounded change, a reproduction and exact validation.
 Maintainers triage issues, publish the decisions contributors need, arrange the
-three independent reviews that `AGENTS.md` requires, and obtain the founder's
-explicit approval before merging. Merge with merge commits. CI, an assistant or
-an open PR never implies approval.
+independent reviews that `AGENTS.md` scopes to the touched paths, and obtain the
+founder's explicit approval before merging. Merge with merge commits. CI, an
+assistant or an open PR never implies approval.
 
-`CODEOWNERS` routes review to the maintainer. It does not replace the three
-reviews. With one maintainer, branches require a PR and successful checks, not a
-second human approval; revisit required review counts when another maintainer
-joins. Grant the minimum permissions needed, review access before increasing it
-and require MFA for accounts with sensitive access. Never share an account or
-token for review.
+`CODEOWNERS` routes review to the maintainer. It does not replace those reviews.
+With one maintainer, branches require a PR and successful checks, not a second
+human approval; revisit required review counts when another maintainer joins.
+Grant the minimum permissions needed, review access before increasing it and
+require MFA for accounts with sensitive access. Never share an account or token
+for review.
 
 Issues provide general support and design discussion. Maintain labels for bugs,
 documentation, proposals, help wanted and good first issues. Label a task for
@@ -104,9 +104,9 @@ build and the Windows jobs) succeeded or was skipped.
 ### Stacked pull requests
 
 A stacked child PR (based on another branch) intentionally runs none of the
-required workflows. It still needs exact-head local checks, three independent
-reviews and separate founder approval. Merge a stack top-down into each base,
-then merge the bottom PR into `develop` only after its checks pass on the
+required workflows. It still needs exact-head local checks, the reviews its
+paths require and separate founder approval. Merge a stack top-down into each
+base, then merge the bottom PR into `develop` only after its checks pass on the
 current combined head. A missing or filtered check is not a passing check.
 
 The branch filter reduces runs; it does not promise a single run. Opening,

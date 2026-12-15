@@ -12,8 +12,17 @@ and checks not run. Report lint errors/warnings against the base revision.
 For a confirmed bug, include the failing regression before the fix and its
 passing result afterward. Documentation-only changes may mark this not applicable.
 
+## Independent reviews
+
+One line per reviewer, with its verdict and the head sha it read:
+`- Review: ready at <head sha>` for a single reviewer, or `- Structure:`,
+`- Behavior equivalence:` and `- Security:` for a PR touching
+`packages/payments-*` or `packages/protocol`. `pnpm pr-body:check` reads these
+lines.
+
 ## Review and remaining risks
 
+- [ ] Every reviewer is recorded under Independent reviews with its verdict and head sha.
 - [ ] This PR targets `develop` (only release PRs target `main`).
 - [ ] I searched the open issues. The description says `Closes #N` for the issue this PR completes, `Part of #N` for one part of a larger issue, or that no issue exists. Release PRs into `main`: not applicable.
 - [ ] I read the contribution guide and kept behavior changes separate from structural moves.

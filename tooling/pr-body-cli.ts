@@ -1,10 +1,6 @@
 import { execFileSync } from 'node:child_process';
 
-import {
-  prBodyIssues,
-  requiresThreeReviews,
-  reviewIssues,
-} from './pr-body';
+import { prBodyIssues, requiresThreeReviews, reviewIssues } from './pr-body';
 
 const DEFAULT_BASE = 'develop';
 
