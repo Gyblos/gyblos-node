@@ -120,6 +120,8 @@
   "tests/buyer-opening-retry.test.ts": 9374626000,
   "tests/buyer-paid-metering.test.ts": 1039482000,
   "tests/buyer-payer.test.ts": 7130960000,
+  "tests/buyer-pending-opening-absence.test.ts": 2000000000,
+  "tests/buyer-pending-opening-release.test.ts": 2000000000,
   "tests/buyer-pinned-retirement.test.ts": 1031953500,
   "tests/buyer-pinned-selection.test.ts": 731471500,
   "tests/buyer-price-routing.test.ts": 842010500,

@@ -7,11 +7,19 @@ import {
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
+import type { UnsentOpeningFlights } from '@gyblos/payments-upto/batch-session';
 import type { PaidChannelEligibility } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import { paidChannelEligibility } from './channel-eligibility';
+import {
+  credentialGateFor,
+  openingReconcilerFor,
+  reconciledEligibility,
+  type ReleaseHeld,
+  type ReleaseOpening,
+} from './channel-observer';
 import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import { pinnedFallback } from './pinned-policy';
@@ -22,9 +30,14 @@ import * as retiring from './session-retirement';
 interface PinnedContext {
   prepared: { config: BuyerSelectionConfig };
   role: RoleConfig;
+  diagnostics?: DiagnosticSink;
 }
 
 interface PinnedState extends retiring.RetirementState {
+  releaseOpening?: ReleaseOpening;
+  releaseHeldOpening?: ReleaseHeld;
+  unsentOpenings?: UnsentOpeningFlights;
+  keysBlocked?: () => Promise<boolean>;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
 export type PinnedConfirmation = (
@@ -40,13 +53,18 @@ function sellerReader(
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  return (
+  const reconcile = openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
+  return async (
     buyer: string,
     retired: ReadonlySet<string>,
     seller: { nodeId: string; owner: string },
     signal: AbortSignal,
   ): Promise<PaidChannelEligibility> =>
-    paidChannelEligibility(
+    reconciledEligibility(
       process.env,
       {
         payer: buyer,
@@ -63,6 +81,8 @@ function sellerReader(
       options.channelClock ?? Date.now,
       retiring.closedWhenRetired(state, observe, seller.nodeId),
       signal,
+      reconcile,
+      credentialGateFor(state),
     );
 }
 export function pinnedConfirmation(

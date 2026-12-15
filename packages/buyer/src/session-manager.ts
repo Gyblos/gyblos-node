@@ -21,6 +21,7 @@ import {
   batchSessionTerminal,
   inspectBatchPool,
   retiredLegacyTotal,
+  type UnsentOpeningFlights,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
@@ -34,11 +35,17 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
 import {
-  paidChannelEligibility,
   poolChannelSeller,
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
+import {
+  credentialGateFor,
+  openingReconcilerFor,
+  reconciledEligibility,
+  type ReleaseHeld,
+  type ReleaseOpening,
+} from './channel-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
   permitsWinner,
@@ -76,6 +83,10 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
 
 export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
+  releaseOpening?: ReleaseOpening;
+  releaseHeldOpening?: ReleaseHeld;
+  unsentOpenings?: UnsentOpeningFlights;
+  keysBlocked?: () => Promise<boolean>;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
@@ -186,7 +197,12 @@ function pickerChannel(
 ) {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  return (choice: BuyerSellerChoice, signal: AbortSignal) => {
+  const reconcile = openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
+  return async (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
     const known = config.sellers.find(
@@ -200,7 +216,7 @@ function pickerChannel(
         blocker: SESSION_CODES.BINDING,
         channelRemainingAtomic: null,
       });
-    return paidChannelEligibility(
+    return reconciledEligibility(
       process.env,
       {
         ...choice,
@@ -215,6 +231,8 @@ function pickerChannel(
       options.channelClock ?? Date.now,
       observe,
       signal,
+      reconcile,
+      credentialGateFor(state),
     );
   };
 }
@@ -225,6 +243,11 @@ function checkSelectedChannel(
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
+  const reconcile = openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
   return async (
     quote: SignedOfferV2,
     signal: AbortSignal,
@@ -239,7 +262,7 @@ function checkSelectedChannel(
       quote.offer.nodeId,
       () => poolChannelSeller(process.env, quote.offer.nodeId),
     );
-    const result = await paidChannelEligibility(
+    const result = await reconciledEligibility(
       process.env,
       {
         ...quote.offer,
@@ -261,6 +284,8 @@ function checkSelectedChannel(
         signal,
         AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
       ]),
+      reconcile,
+      credentialGateFor(state),
     );
     if (result.blocker === BUYER_KEY_CODES.REVIEW)
       return buyerKeyFail(result.blocker);

@@ -46,6 +46,7 @@ import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
+import { withOpeningPorts } from './opening-ports';
 import { bounded } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
 
@@ -364,7 +365,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     },
     state.lifetime.signal,
   );
-  return {
+  return withOpeningPorts(state.managers, () => catalog(state), {
     returnExpired: state.expiry.run,
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (
@@ -387,5 +388,5 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     closeChannel: (nodeId: string, signal: AbortSignal) =>
       maintained(state, signal, (ports) => closeSeller(ports, nodeId, signal)),
     close: () => (state.closing ??= closePool(state)),
-  };
+  });
 }

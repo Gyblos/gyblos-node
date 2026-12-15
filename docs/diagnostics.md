@@ -128,6 +128,19 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `EXPIRED_CHANNEL_WITHDRAW_FAILED`; a withdrawal that returns an unverified or
   refused result records nothing. The records hold no channel id, seller id or
   error text, and a diagnostics failure never changes the withdrawal.
+- **Unsent buyer payment channel openings.** Component `buyer-channel`,
+  operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
+  pool opening that was sent and is still pending, or whose absence is already
+  recorded but not yet released, it probes whether the opening provably never
+  landed. At level `debug`, a proven absence records one `success` with
+  `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is released through the
+  pool the buyer already holds, once per released opening however many checks
+  waited on it. A probe that cannot prove absence and throws records one
+  `failure` per probed opening: the typed session code when the error carries
+  one, otherwise the buyer error code (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when
+  no mapping applies). A refused release records nothing and keeps spending
+  blocked. A probe stopped by an abort or by the pass budget records nothing.
+  The records hold no channel id, seller id, signature, address or error text.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure

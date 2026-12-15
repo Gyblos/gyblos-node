@@ -7,11 +7,18 @@ import {
   BUYER_SELECTION_FILE,
 } from '@gyblos/node/buyer-init-constants';
 import { NETWORK_CATALOG } from '@gyblos/node/catalog-constants';
-import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import {
+  BUYER_EXPIRED_CHANNEL_DIAGNOSTICS,
+  BUYER_PAID_TIMEOUTS,
+} from '@gyblos/node/constants';
 import { WITHDRAW_PHASES } from '@gyblos/payments-upto/batch-session';
 import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
-import type { ProtocolErrorCode } from '@gyblos/protocol/constants';
+import {
+  PROTOCOL_ERROR_CODES,
+  type ProtocolErrorCode,
+} from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 export const BUYER_COMMANDS = {
   START: 'start',
@@ -152,6 +159,19 @@ export const ERROR_DIAGNOSTICS = {
   TIMEOUT: 'REQUEST_TIMEOUT',
   RESPONSE_INVALID: 'RESPONSE_INVALID',
 } as const;
+export const BUYER_OPENING_RECONCILE_DIAGNOSTICS = {
+  component: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.component,
+  operation: 'reconcile-opening',
+  phases: {
+    RECONCILE: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.phases.RECONCILE,
+  },
+  codes: [
+    ...Object.values(PROTOCOL_ERROR_CODES),
+    ...Object.values(ERROR_DIAGNOSTICS),
+    ...Object.values(SESSION_CODES),
+  ],
+} as const;
+export const BUYER_OPENING_RECONCILE = { budgetMs: 5_000 } as const;
 
 export type ErrorDiagnosticCode =
   | ProtocolErrorCode

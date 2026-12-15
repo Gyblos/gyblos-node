@@ -202,11 +202,14 @@ async function resolve(
   context: PoolContext,
   id: string,
   unsentRequestId?: string,
+  expectedChannelId?: string,
 ) {
   const { options, store, rowFor } = context;
   if (!listedIn(store.read().entries, id)) return true;
   const row = rowFor(id);
   const record = await poolChild(options.paths, row);
+  if (expectedChannelId !== undefined && record.channelId !== expectedChannelId)
+    return false;
   const notCreated = batchOpeningAbsent(record) !== undefined;
   const closed =
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
@@ -350,8 +353,8 @@ export async function openBatchBuyerPool(
           row.uncertain = true;
         });
       }),
-    resolve: (id, unsentRequestId) =>
-      exclusive(() => resolve(context, id, unsentRequestId)),
+    resolve: (id, unsentRequestId, expectedChannelId) =>
+      exclusive(() => resolve(context, id, unsentRequestId, expectedChannelId)),
     withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
     retiredLegacy: (id) => exclusive(() => retired(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),
