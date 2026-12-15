@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -195,6 +202,38 @@ void test('adr index: a stale or missing index names the file and the regenerati
       ]);
       assert.ok(
         (await readFile(join(root, ADR_INDEX), 'utf8')).includes('[0007]'),
+      );
+    },
+  );
+});
+
+void test('adr index: a table cell escapes backslashes before pipes', async () => {
+  const entries = adrEntries([
+    {
+      file: '0007-startup-refusal-exit.md',
+      document: RECORD.replace(
+        '# ADR 0007: Exit startup refusals as failures',
+        '# ADR 0007: A backslash \\| and a pipe | in the title',
+      ),
+    },
+  ]);
+  const rendered = await renderAdrIndex(entries);
+  const row =
+    rendered.split('\n').find((line) => line.startsWith('| [0007]')) ?? '';
+  assert.ok(
+    row.includes(String.raw`A backslash \\\| and a pipe \| in the title`),
+  );
+  assert.equal(row.split(/(?<!\\)\|/).length, 6);
+});
+
+void test('adr index: a linked record fails instead of being read through the link', async () => {
+  await withFixture(
+    { '0007-startup-refusal-exit.md': RECORD },
+    async (root) => {
+      await symlink('/etc/hostname', join(root, 'docs/adr/0008-linked.md'));
+      await assert.rejects(
+        adrSources(root),
+        /docs\/adr\/0008-linked\.md: must be a regular file, not a link or a directory\./,
       );
     },
   );

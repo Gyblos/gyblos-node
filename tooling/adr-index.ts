@@ -137,19 +137,24 @@ export function adrEntries(sources: readonly AdrSource[]): AdrEntry[] {
 
 export async function adrSources(root: string): Promise<AdrSource[]> {
   const directory = join(root, ADR_DIRECTORY);
-  const files = (await readdir(directory)).filter(
-    (file) => file.endsWith('.md') && file !== 'README.md',
+  const records = (await readdir(directory, { withFileTypes: true })).filter(
+    (entry) => entry.name.endsWith('.md') && entry.name !== 'README.md',
   );
+  for (const record of records)
+    if (!record.isFile())
+      throw new Error(
+        `${ADR_DIRECTORY}/${record.name}: must be a regular file, not a link or a directory.`,
+      );
   return Promise.all(
-    files.map(async (file) => ({
-      file,
-      document: await readFile(join(directory, file), 'utf8'),
+    records.map(async (record) => ({
+      file: record.name,
+      document: await readFile(join(directory, record.name), 'utf8'),
     })),
   );
 }
 
 function cell(text: string): string {
-  return text.replaceAll('|', '\\|');
+  return text.replace(/[\\|]/g, (character) => `\\${character}`);
 }
 
 function table(entries: readonly AdrEntry[]): string {
