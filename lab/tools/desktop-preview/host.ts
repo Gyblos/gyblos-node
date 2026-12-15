@@ -78,6 +78,7 @@ export function createPreviewHost(search: string) {
     model,
     maxTokens: 256,
     ...BUYER_SESSION_DEFAULT_POLICY,
+    renewalBudgetAtomic: '5000000',
     maxAtomic: query.get('seller-budget') === 'ready' ? '10000' : '0',
     ...scope,
   };
