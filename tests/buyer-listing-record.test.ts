@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync, unlinkSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +20,7 @@ import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { readBuyerConfig } from './support/buyer-config';
@@ -274,4 +276,46 @@ void test('a cleanup report that itself fails never replaces the primary write f
     ),
     (error: unknown) => error === primary,
   );
+});
+
+void test('a lock lost during the write rejects with the lock error, and records both the write and the release codes', async (t) => {
+  const directory = await mkdtemp(
+    join(await realpath(tmpdir()), 'buyer-listing-lost-'),
+  );
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: join(directory, 'home') };
+  await initializeBuyer(answers(), {
+    environment,
+    prepareRole: async () => role(),
+  });
+  const lockPath = rolePathIn(
+    environment,
+    P2P_ROLES.BUYER,
+    ROLE_FILES.buyerInitLock,
+  );
+  let lost = false;
+  const losing = new Proxy(environment, {
+    get(target, key, receiver) {
+      if (!lost && existsSync(lockPath)) {
+        lost = true;
+        unlinkSync(lockPath);
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  await assert.rejects(
+    recordConfirmedListing(losing, LISTING),
+    (error: unknown) =>
+      error instanceof Error &&
+      'code' in error &&
+      error.code === PRIVATE_FILE_CODES.UNAVAILABLE,
+  );
+  assert.equal(lost, true);
+  const logged = await readDiagnosticsText(
+    rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.diagnostics),
+  );
+  assert.match(logged, /BUYER_LISTING_RECORD_FAILED/);
+  assert.match(logged, /BUYER_LISTING_LOCK_RELEASE_FAILED/);
+  assert.doesNotMatch(logged, new RegExp(LISTING.owner));
+  assert.doesNotMatch(logged, new RegExp(LISTING.nodeId));
 });
