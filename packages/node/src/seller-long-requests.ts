@@ -13,7 +13,6 @@ import type { LiveSellerOffer } from './seller-offer-set';
 
 const SELLER_FAULTS: readonly string[] = [
   PAID_EXECUTION_CODES.ENGINE,
-  PAID_EXECUTION_CODES.TIMEOUT,
   PAID_EXECUTION_CODES.INTERNAL,
   SESSION_CODES.UNAVAILABLE,
   SESSION_CODES.BUSY,

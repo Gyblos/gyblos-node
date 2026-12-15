@@ -11,10 +11,7 @@ import {
   buildBatchExecutionRequest,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import {
-  ENGINE_DONE_REASONS,
-  FREE_CHAT_ROLES,
-} from '@gyblos/protocol/constants';
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -105,7 +102,7 @@ void test('a model without certified prefixes still prepares long requests whole
   assert.ok('terms' in (await seller.exchange(true)));
 });
 
-void test('a long answer published before its deadline counts toward the unpaid budget', async (t) => {
+void test('a long answer published before an engine failure counts toward the unpaid budget', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
@@ -136,19 +133,7 @@ void test('a long answer published before its deadline counts toward the unpaid 
   offers.generate(async (input) => {
     await input.onText?.('x');
     rig.time(rig.now() + 20 * 60 * 1000 + 1000);
-    await input.onText?.('y');
-    return {
-      text: 'xy',
-      finishReason: ENGINE_DONE_REASONS.STOP,
-      usage: {
-        inputTokens: 2,
-        outputTokens: 2,
-        totalDurationNs: 0,
-        loadDurationNs: 0,
-        inputDurationNs: 0,
-        outputDurationNs: 0,
-      },
-    };
+    throw new Error('synthetic engine failure');
   });
   const quote = await offers.quote(1);
   const execute = parseBatchChannelRequest({
@@ -168,7 +153,7 @@ void test('a long answer published before its deadline counts toward the unpaid 
       new AbortController().signal,
       async () => {},
     ),
-    { code: PAID_EXECUTION_CODES.TIMEOUT },
+    { code: PAID_EXECUTION_CODES.ENGINE },
   );
   const prepare = parseBatchChannelRequest({
     version: BATCH_CHANNEL.version,

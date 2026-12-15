@@ -155,14 +155,26 @@ void test('long requests that end without being cut never count against the buye
   assert.ok(budget.admit(long, BUYER));
 });
 
+void test('a long request deadline counts toward the unpaid budget', async () => {
+  const { long } = await requests();
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  const cut = budget.admit(long, BUYER);
+  assert.ok(cut);
+  now += SELLER_LONG_REQUESTS.unpaidBudgetMs;
+  cut.failed(PAID_EXECUTION_CODES.TIMEOUT);
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+});
+
 void test('many quick unpaid cuts reach the budget and seller faults never count', async () => {
   const { long } = await requests();
   let now = 0;
   const budget = createLongRequestBudget(true, () => now);
   for (const code of [
-    PAID_EXECUTION_CODES.TIMEOUT,
     PAID_EXECUTION_CODES.ENGINE,
+    PAID_EXECUTION_CODES.INTERNAL,
     SESSION_CODES.UNAVAILABLE,
+    SESSION_CODES.BUSY,
   ]) {
     const cut = budget.admit(long, BUYER);
     assert.ok(cut);
