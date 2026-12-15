@@ -23,6 +23,11 @@ interface Cut {
   at: number;
   ms: number;
 }
+interface PendingCut {
+  cut: Cut;
+  requestId: string;
+  channelId: string;
+}
 
 export function isLongRequest(request: BatchChannelRequest) {
   if (request.method === BATCH_METHODS.PREPARE)
@@ -50,7 +55,7 @@ export function requireBlocksForLongRequest(
 
 export function createLongRequestBudget(enabled: boolean, now: () => number) {
   const cuts = new Map<string, Cut[]>();
-  const unapproved = new Map<string, { cut: Cut; requestId: string }>();
+  const unapproved = new Map<string, PendingCut>();
   const forget = (peer: string) => {
     cuts.delete(peer);
     unapproved.delete(peer);
@@ -112,13 +117,15 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
           unapproved.set(peer, {
             cut: record(peer, started),
             requestId: request.params.requestId,
+            channelId: request.params.channelId,
           });
         },
       };
     },
-    approved(peer: string, requestId: string) {
+    approved(peer: string, requestId: string, channelId: string) {
       const cut = unapproved.get(peer);
-      if (!cut || cut.requestId !== requestId) return;
+      if (!cut || cut.requestId !== requestId || cut.channelId !== channelId)
+        return;
       unapproved.delete(peer);
       const kept = (cuts.get(peer) ?? []).filter((entry) => entry !== cut.cut);
       if (kept.length) cuts.set(peer, kept);

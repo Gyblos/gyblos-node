@@ -187,7 +187,7 @@ void test('a long answer that completes without approval counts until its approv
     assert.ok(cut);
     now += 1;
     cut.unpaid();
-    budget.approved(BUYER, long.params.requestId);
+    budget.approved(BUYER, long.params.requestId, long.params.channelId);
   }
   assert.ok(budget.admit(long, BUYER));
   for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
@@ -208,7 +208,7 @@ void test('an approval clears only the unpaid execution for its own request', as
   const first = budget.admit(long, BUYER);
   assert.ok(first);
   first.unpaid();
-  budget.approved(BUYER, otherId);
+  budget.approved(BUYER, otherId, long.params.channelId);
   for (let index = 1; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
     const cut = budget.admit(long, BUYER);
     assert.ok(cut);
@@ -223,7 +223,7 @@ void test('an approval clears only the unpaid execution for its own request', as
     assert.ok(cut);
     now += 1;
     cut.unpaid();
-    recovered.approved(BUYER, approvedId);
+    recovered.approved(BUYER, approvedId, long.params.channelId);
   }
   assert.ok(recovered.admit(long, BUYER));
 });

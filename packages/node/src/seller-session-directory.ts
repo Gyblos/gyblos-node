@@ -120,7 +120,11 @@ export async function startSellerSessionHost(
             );
             if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
             if (request.method === BATCH_METHODS.APPROVE)
-              state.long.approved(peer, request.params.bill.requestId);
+              state.long.approved(
+                peer,
+                request.params.bill.requestId,
+                request.params.voucher.channelId,
+              );
             return reply;
           } catch (error) {
             if (cut && current.chargedAtomic?.() === charged)
