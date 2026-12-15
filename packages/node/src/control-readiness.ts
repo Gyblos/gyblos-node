@@ -5,7 +5,10 @@ import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { Engine, EngineDescription } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { BatchWriteResetError } from '@gyblos/transport-iroh/batch-server';
+import {
+  BatchReadResetError,
+  BatchWriteResetError,
+} from '@gyblos/transport-iroh/batch-server';
 import { ResponseWriteError } from '@gyblos/transport-iroh/control-io';
 
 const DEADLINES: ReadonlySet<unknown> = new Set([
@@ -19,7 +22,9 @@ function isDeadline(reason: unknown) {
 }
 function isTransportReset(error: unknown) {
   return (
-    error instanceof ResponseWriteError || error instanceof BatchWriteResetError
+    error instanceof ResponseWriteError ||
+    error instanceof BatchWriteResetError ||
+    error instanceof BatchReadResetError
   );
 }
 

@@ -33,7 +33,7 @@ import { handleIrohConnection } from './iroh-connection';
 import { selectedRoute } from './paths';
 import type { RouteProbe } from './types';
 
-export { BatchWriteResetError } from './batch-io';
+export { BatchReadResetError, BatchWriteResetError } from './batch-io';
 
 export type { BatchBlockExchange } from './batch-block-types';
 

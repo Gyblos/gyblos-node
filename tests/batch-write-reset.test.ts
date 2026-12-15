@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { observeControlReadiness } from '@gyblos/node/control-readiness';
 import {
   BATCH_CHANNEL,
   BATCH_METHODS,
-  BatchChannelError,
   buildBatchExecutionRequest,
   matchBatchChannelResponse,
   type BatchChannelRequest,
@@ -13,7 +13,7 @@ import {
   BATCH_STREAM,
   decodeBatchStreamEvent,
 } from '@gyblos/protocol/batch-stream';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import { FREE_CHAT_ROLES, MODEL_IDENTITIES } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -22,7 +22,11 @@ import {
   sessionBlockRequestDigest,
   type SessionCheckpoint,
 } from '@gyblos/protocol/session-blocks';
-import { serveBatchChannelStream } from '@gyblos/transport-iroh/batch-server';
+import {
+  BatchReadResetError,
+  BatchWriteResetError,
+  serveBatchChannelStream,
+} from '@gyblos/transport-iroh/batch-server';
 import type { ControlStream } from '@gyblos/transport-iroh/control-io';
 
 import { batchQuote } from './support/batch-quote';
@@ -98,7 +102,7 @@ void test('a whole-response write reset reaches generation as buyer cancellation
     new AbortController().signal,
     () => () => {},
   );
-  assert.ok(observed instanceof BatchChannelError);
+  assert.ok(observed instanceof BatchWriteResetError);
   assert.equal(observed.code, PAID_EXECUTION_CODES.CANCELLED);
   const event = decodeBatchStreamEvent(Uint8Array.from(wire.written));
   assert.equal(event.type, BATCH_STREAM.events.TERMINAL);
@@ -158,6 +162,99 @@ void test('a checkpoint write reset reaches generation as buyer cancellation', a
     () => true,
     { blocks: true },
   );
-  assert.ok(observed instanceof BatchChannelError);
+  assert.ok(observed instanceof BatchWriteResetError);
   assert.equal(observed.code, PAID_EXECUTION_CODES.CANCELLED);
+});
+
+void test('a checkpoint approval read reset reaches generation as buyer cancellation', async () => {
+  const { source, execution, call } = await executionCall('9a'.repeat(16));
+  const requestDigest = await sessionBlockRequestDigest(execution);
+  const checkpoint: SessionCheckpoint = {
+    version: SESSION_BLOCKS.version,
+    kind: SESSION_BLOCK_KINDS.CHECKPOINT,
+    channelId: execution.channelId,
+    requestId: execution.requestId,
+    requestDigest,
+    index: 0,
+    text: 'ok',
+    usage: { inputTokens: 1, outputTokens: 1 },
+    bill: {
+      requestId: execution.requestId,
+      requestDigest,
+      maxAtomic: source.quote.offer.maxAtomic,
+      chargedAtomic: '1',
+      cumulativeAtomic: '1',
+    },
+    terminal: null,
+    salt: null,
+  };
+  const wire = memory(encodeControlFrame(call, BATCH_CHANNEL.requestBytes));
+  let checkpointWritten = false;
+  wire.stream.send.writeAll = async (bytes) => {
+    checkpointWritten = true;
+    wire.written.push(...bytes);
+  };
+  wire.stream.recv.read = async () => {
+    if (checkpointWritten) throw new Error('Synthetic stream reset');
+    return [];
+  };
+  let observed: unknown;
+  await serveBatchChannelStream(
+    wire.stream,
+    {
+      async exchange(_request, _peer, _signal, _onDelta, blocks) {
+        assert.ok(blocks);
+        try {
+          await blocks(checkpoint, async () => {});
+        } catch (error) {
+          observed = error;
+          throw error;
+        }
+        assert.fail('reset read must not continue generation');
+      },
+    },
+    '34'.repeat(32),
+    () => {},
+    new AbortController().signal,
+    () => () => {},
+    () => true,
+    { blocks: true },
+  );
+  assert.ok(observed instanceof BatchReadResetError);
+  assert.equal(observed.code, PAID_EXECUTION_CODES.CANCELLED);
+});
+
+void test('batch transport reset errors preserve seller readiness', async () => {
+  for (const failure of [
+    new BatchWriteResetError(),
+    new BatchReadResetError(),
+  ]) {
+    const observed = observeControlReadiness(
+      {
+        describe: async () => ({
+          name: 'synthetic',
+          digest: 'synthetic',
+          contextTokens: 2048,
+        }),
+        capabilities: () => ({
+          reportsUsage: true,
+          logprobs: false,
+          cancellable: true,
+          recountable: true,
+          modelIdentity: MODEL_IDENTITIES.DIGEST,
+        }),
+        generate: async () => {
+          throw failure;
+        },
+      },
+      100,
+      () => 1,
+    );
+    await assert.rejects(
+      observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 }),
+      (error) => error === failure,
+    );
+    assert.equal(observed.readiness().validUntil, 100);
+    await observed.stop();
+  }
 });

@@ -18,6 +18,20 @@ export class BatchWriteResetError extends BatchChannelError {
     this.name = 'BatchWriteResetError';
   }
 }
+export class BatchReadResetError extends BatchChannelError {
+  constructor() {
+    super(PAID_EXECUTION_CODES.CANCELLED);
+    this.name = 'BatchReadResetError';
+  }
+}
+export async function readBatchReset<T>(operation: Promise<T>): Promise<T> {
+  try {
+    return await operation;
+  } catch (error) {
+    if (error instanceof BatchChannelError) throw error;
+    throw new BatchReadResetError();
+  }
+}
 
 export async function readBatchFrame(
   stream: ControlStream,
