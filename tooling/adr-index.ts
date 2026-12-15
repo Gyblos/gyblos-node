@@ -190,7 +190,7 @@ export async function adrIndexIssues(root: string): Promise<string[]> {
   }
   if (current !== expected)
     return [
-      `${ADR_INDEX}: the index is stale against ${entries.length} ADR files; run pnpm adr:write to regenerate it.`,
+      `${ADR_INDEX}: the index is stale against ${entries.length} ADR ${entries.length === 1 ? 'file' : 'files'}; run pnpm adr:write to regenerate it.`,
     ];
   return [];
 }

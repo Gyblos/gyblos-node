@@ -162,7 +162,7 @@ void test('adr index: a stale or missing index names the file and the regenerati
   ]);
   await writeFile(join(root, ADR_INDEX), '# Architecture decision records\n');
   assert.deepEqual(await adrIndexIssues(root), [
-    `${ADR_INDEX}: the index is stale against 1 ADR files; run pnpm adr:write to regenerate it.`,
+    `${ADR_INDEX}: the index is stale against 1 ADR file; run pnpm adr:write to regenerate it.`,
   ]);
   const generated = await renderAdrIndex(adrEntries(await adrSources(root)));
   await writeFile(join(root, ADR_INDEX), generated);
