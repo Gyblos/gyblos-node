@@ -129,8 +129,9 @@ Update your seller before buyers update their apps.
 Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first
 part of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing.
 Your seller counts that unpaid time per buyer, at least 75 seconds for each long or callable-tool request that
-ends without payment. After 10 minutes of it in one hour, it refuses those requests from that buyer until the
-hour passes.
+ends without payment, except a seller-side failure before any output reaches the buyer. A request that reaches
+its time limit counts even when no output reached the buyer. After 10 minutes of it in one hour, it refuses
+those requests from that buyer until the hour passes.
 
 To refuse long requests altogether:
 

@@ -136,8 +136,10 @@ entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus app
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
 la lee no paga nada. Tu vendedor cuenta ese tiempo sin pago por comprador, al menos 75 segundos por cada
-solicitud larga o con herramientas ejecutables que termina sin pago. Después de 10 minutos así en una hora,
-rechaza esas solicitudes de ese comprador hasta que pase la hora.
+solicitud larga o con herramientas ejecutables que termina sin pago, salvo un fallo del lado del vendedor antes
+de que cualquier salida llegue al comprador. Una solicitud que llega a su límite de tiempo cuenta aunque no haya
+llegado ninguna salida al comprador. Después de 10 minutos así en una hora, rechaza esas solicitudes de ese
+comprador hasta que pase la hora.
 
 Para rechazar todas las solicitudes largas:
 
