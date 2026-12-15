@@ -16,6 +16,8 @@ import {
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
+import { PROTOCOL_ERROR_CODES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -53,18 +55,18 @@ type RouteSelect<Winner> = (
 ) => Promise<Winner>;
 
 export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
-  run: (winner: Winner) => Promise<T>,
+  run: (winner: Winner, requoted: boolean) => Promise<T>,
   winner: Winner,
   requote: (winner: Winner) => Promise<Winner>,
   diagnostics?: DiagnosticSink,
 ): Promise<T> {
   try {
-    return await run(winner);
+    return await run(winner, false);
   } catch (error) {
     if (!(error instanceof ExpiredFundedQuoteError)) throw error;
     const attempt = await requote(winner);
     try {
-      return await run(attempt);
+      return await run(attempt, true);
     } catch (failure) {
       reportRequoteFailure(
         diagnostics,
@@ -116,6 +118,7 @@ function reportRequoteFailure(
   const codes: readonly RequoteCode[] = [
     ...Object.values(SESSION_CODES),
     ...Object.values(PAID_EXECUTION_CODES),
+    ...Object.values(PROTOCOL_ERROR_CODES),
     ...Object.values(ERROR_DIAGNOSTICS),
   ];
   createDiagnostics({
@@ -147,6 +150,13 @@ function sameTerms<Winner extends BuyerQuoteWinner>(
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING, previous.nodeId);
 }
 
+function refuseMaxRise(previous: BuyerQuoteWinner, next: BuyerQuoteWinner) {
+  if (
+    BigInt(next.quote.offer.maxAtomic) > BigInt(previous.quote.offer.maxAtomic)
+  )
+    throw new UnsentSellerChoiceError(SESSION_CODES.PRICE_CHANGED, next.nodeId);
+}
+
 export function requotedPrice<Winner extends PricedWinner>(
   confirmed: TokenPricesV2,
   next: Winner,
@@ -160,11 +170,11 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
   signal: AbortSignal,
   priceCeilings: TokenPricesV2,
   sellerChoice: boolean,
+  unresolved: () => Promise<boolean>,
   diagnostics?: DiagnosticSink,
-  unresolved?: () => Promise<boolean>,
 ): (previous: Winner) => Promise<Winner> {
   return async (previous) => {
-    if (unresolved && (await unresolved()))
+    if (await bounded(unresolved(), signal))
       throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
     const next = await select(new Set(), signal, {
       pinnedNodeId: previous.nodeId,
@@ -180,6 +190,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
       throw requoteFailure(error);
     });
     sameTerms(previous, next);
+    refuseMaxRise(previous, next);
     return sellerChoice
       ? next
       : requotedPrice(previous.quote.offer.prices, next);

@@ -1,4 +1,4 @@
-export interface Priced {
+interface Priced {
   label: string;
   nodeId: string;
   quote: {
@@ -26,3 +26,5 @@ export const ceilings = {
   inputAtomicPerMtok: '1000000',
   outputAtomicPerMtok: '1000000',
 };
+
+export const noUnresolved = async () => false;

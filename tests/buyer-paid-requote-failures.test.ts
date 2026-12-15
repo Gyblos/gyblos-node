@@ -15,12 +15,14 @@ import {
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { PROTOCOL_ERROR_CODES } from '@gyblos/protocol/constants';
+import { ProtocolError } from '@gyblos/protocol/errors';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchConversation } from './support/batch-conversation';
-import { ceilings, priced } from './support/requote-fixtures';
+import { ceilings, noUnresolved, priced } from './support/requote-fixtures';
 
 void test('a failed re-quote records one diagnostic and never the error text', async (t) => {
   const f = await batchConversation();
@@ -36,6 +38,7 @@ void test('a failed re-quote records one diagnostic and never the error text', a
     new AbortController().signal,
     ceilings,
     false,
+    noUnresolved,
     (record) => records.push(record),
   );
   await assert.rejects(
@@ -58,6 +61,7 @@ void test('a diagnostic sink that throws leaves the re-quote failure unchanged',
     new AbortController().signal,
     ceilings,
     false,
+    noUnresolved,
     () => {
       throw new Error('sink failure');
     },
@@ -70,10 +74,7 @@ void test('a diagnostic sink that throws leaves the re-quote failure unchanged',
   );
 });
 
-void test('a re-quoted attempt that fails records one diagnostic and never the error text', async (t) => {
-  const f = await batchConversation();
-  t.after(f.close);
-  const first = await f.quote(1);
+void test('a re-quoted attempt that fails records one diagnostic and never the error text', async () => {
   const canary = 'attempt-canary-9d1c';
   const records: DiagnosticRecord[] = [];
   let runs = 0;
@@ -93,7 +94,6 @@ void test('a re-quoted attempt that fails records one diagnostic and never the e
   );
   assert.equal(records.length, 1);
   assert.ok(!JSON.stringify(records).includes(canary));
-  assert.ok(first);
 });
 
 void test('a re-quote is not requested while a payment is unresolved', async (t) => {
@@ -110,7 +110,6 @@ void test('a re-quote is not requested while a payment is unresolved', async (t)
     new AbortController().signal,
     ceilings,
     false,
-    undefined,
     async () => true,
   );
   await assert.rejects(
@@ -122,7 +121,7 @@ void test('a re-quote is not requested while a payment is unresolved', async (t)
   assert.equal(selects, 0);
 });
 
-void test('a long request refused on the re-quoted attempt ends as UNAVAILABLE, so the long-request reroute cannot move it after the deposit', () => {
+void test('terminalRequoteError maps a long request refused on the re-quoted attempt to UNAVAILABLE', () => {
   const mapped = terminalRequoteError(
     new UnsentLongRequestError('seller-a', new Error('refused')),
     'seller-a',
@@ -130,3 +129,51 @@ void test('a long request refused on the re-quoted attempt ends as UNAVAILABLE, 
   assert.ok(mapped instanceof UnsentSellerChoiceError);
   assert.equal(mapped.code, SESSION_CODES.UNAVAILABLE);
 });
+
+void test('a protocol error on the re-quoted attempt is recorded with its own code', async () => {
+  let runs = 0;
+  const records: DiagnosticRecord[] = [];
+  await assert.rejects(
+    requotedPaidAttempt(
+      async () => {
+        runs++;
+        if (runs === 1)
+          throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+        throw new ProtocolError(PROTOCOL_ERROR_CODES.BAD_USAGE, 'synthetic');
+      },
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+      (record) => records.push(record),
+    ),
+    (error: unknown) => error instanceof ProtocolError,
+  );
+  assert.equal(records.length, 1);
+  assert.equal(records[0]?.code, PROTOCOL_ERROR_CODES.BAD_USAGE);
+});
+
+void test(
+  'a re-quote waiting on the unresolved check stops when the request aborts',
+  { timeout: 2000 },
+  async (t) => {
+    const f = await batchConversation();
+    t.after(f.close);
+    const first = await f.quote(1);
+    const controller = new AbortController();
+    const requote = paidRequote(
+      async (): Promise<BuyerQuoteWinner> => {
+        throw new Error('select must not run');
+      },
+      controller.signal,
+      ceilings,
+      false,
+      () => new Promise<boolean>(() => {}),
+    );
+    const pending = requote({ nodeId: first.offer.nodeId, quote: first });
+    controller.abort(new Error('request aborted'));
+    await assert.rejects(
+      pending,
+      (error: unknown) =>
+        error instanceof Error && error.message === 'request aborted',
+    );
+  },
+);

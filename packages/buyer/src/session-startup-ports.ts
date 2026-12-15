@@ -352,7 +352,7 @@ function paidRoute(
       if (retries.failure()) throw retries.failure();
       if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
       return requotedPaidAttempt(
-        (attempt) =>
+        (attempt, requoted) =>
           observeBuyerExecution(
             context.dependencies,
             attempt,
@@ -376,7 +376,7 @@ function paidRoute(
                   model?.progress?.();
                 },
                 model?.dispatch,
-                model?.replacementConfirmed === true,
+                model?.replacementConfirmed === true && !requoted,
               );
             },
           ),
@@ -386,8 +386,8 @@ function paidRoute(
           current,
           config.request.priceCeilings,
           Boolean(model?.sellerChoice),
-          context.diagnostics,
           manager.unresolved,
+          context.diagnostics,
         ),
         context.diagnostics,
       );

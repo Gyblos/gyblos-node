@@ -13,26 +13,16 @@ import {
   ExpiredFundedQuoteError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
-import {
-  InsufficientWalletBalanceError,
-  PaidBuyerError,
-} from '@gyblos/node/buyer-paid-error';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
-import {
-  UnsentLongRequestError,
-  UnsentSellerChoiceError,
-} from '@gyblos/node/buyer-session';
-import {
-  OPENING_PROGRESS_PHASES,
-  PAID_BUYER_CODES,
-} from '@gyblos/node/constants';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
-import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchConversation } from './support/batch-conversation';
-import { ceilings, priced } from './support/requote-fixtures';
+import { ceilings, noUnresolved, priced } from './support/requote-fixtures';
 
 const shortfall = {
   required_atomic: '2',
@@ -42,7 +32,7 @@ const shortfall = {
   deposit_address: 'test-deposit-address',
 };
 
-void test('an expired quote after the deposit is re-quoted once from the same seller and the question is sent', async () => {
+void test('an expired quote after the deposit is re-quoted once and the question is sent on the new quote', async () => {
   const first = priced('first', '10', '20');
   const second = priced('second', '10', '20');
   const calls: string[] = [];
@@ -171,6 +161,7 @@ void test('the same-seller re-quote is routed pinned and waiting for that seller
     new AbortController().signal,
     ceilings,
     false,
+    noUnresolved,
   );
   await requote({ nodeId, quote: first });
   assert.equal(routes.length, 1);
@@ -223,7 +214,52 @@ void test('terminalRequoteError maps a retired or busy seller to UNAVAILABLE and
   assert.equal(terminalRequoteError(expired, 'seller-a'), expired);
 });
 
-void test('a busy seller on the re-quote ends the request as expired, so routing cannot move it to another seller', async (t) => {
+void test('a re-quote whose maximum amount rises is refused as a price change, even when the rates are equal', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const nodeId = first.offer.nodeId;
+  const raised = await f.quote(2, {
+    maxAtomic: String(BigInt(first.offer.maxAtomic) + 1n),
+  });
+  const requote = paidRequote(
+    async (): Promise<BuyerQuoteWinner> => ({ nodeId, quote: raised }),
+    new AbortController().signal,
+    ceilings,
+    false,
+    noUnresolved,
+  );
+  await assert.rejects(
+    requote({ nodeId, quote: first }),
+    (error: unknown) =>
+      error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.PRICE_CHANGED,
+  );
+});
+
+void test('a re-quote with an equal or lower maximum amount is accepted', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const nodeId = first.offer.nodeId;
+  const lower = await f.quote(2, {
+    maxAtomic: String(BigInt(first.offer.maxAtomic) - 1n),
+  });
+  const equal = await f.quote(3, { maxAtomic: first.offer.maxAtomic });
+  for (const quote of [lower, equal]) {
+    const requote = paidRequote(
+      async (): Promise<BuyerQuoteWinner> => ({ nodeId, quote }),
+      new AbortController().signal,
+      ceilings,
+      false,
+      noUnresolved,
+    );
+    const winner = await requote({ nodeId, quote: first });
+    assert.equal(winner.quote, quote);
+  }
+});
+
+void test('a busy seller on the re-quote ends the request as expired', async (t) => {
   const f = await batchConversation();
   t.after(f.close);
   const first = await f.quote(1);
@@ -235,6 +271,7 @@ void test('a busy seller on the re-quote ends the request as expired, so routing
     new AbortController().signal,
     ceilings,
     false,
+    noUnresolved,
   );
   await assert.rejects(
     requote({ nodeId, quote: first }),
@@ -255,6 +292,7 @@ void test('a re-quote that yields no quote ends the request as expired', async (
     new AbortController().signal,
     ceilings,
     false,
+    noUnresolved,
   );
   await assert.rejects(requote({ nodeId: first.offer.nodeId, quote: first }), {
     code: PAID_EXECUTION_CODES.EXPIRED,
@@ -273,6 +311,7 @@ void test('a re-quote the wallet cannot cover ends with the shortfall', async (t
     new AbortController().signal,
     ceilings,
     false,
+    noUnresolved,
   );
   await assert.rejects(
     requote({ nodeId, quote: first }),
@@ -306,6 +345,7 @@ void test('a re-quote of another kind or from another seller is refused as a bin
         new AbortController().signal,
         ceilings,
         sellerChoice,
+        noUnresolved,
       )({ nodeId, quote: first }),
       binding,
     );
@@ -315,6 +355,7 @@ void test('a re-quote of another kind or from another seller is refused as a bin
         new AbortController().signal,
         ceilings,
         sellerChoice,
+        noUnresolved,
       )({ nodeId, quote: first }),
       binding,
     );

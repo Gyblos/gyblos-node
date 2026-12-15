@@ -1,7 +1,6 @@
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   UnsentSellerBusyError,
-  type BuyerRoutePorts,
   type BuyerRouteSelection,
 } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
