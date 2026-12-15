@@ -363,8 +363,6 @@ export function makeManager(
     context.diagnostics,
   );
   state.activeRequest = manager.ownsRequest;
-  state.releaseOpening = manager.resolveOpening;
-  state.releaseHeldOpening = manager.releaseHeldOpening;
   const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
   const check = createSessionPreflight(
     loadMeter,

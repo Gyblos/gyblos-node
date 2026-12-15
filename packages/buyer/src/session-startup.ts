@@ -91,6 +91,8 @@ export async function startSessionQuoteRuntime(
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const manager = makeManager(context, options, policy, state);
+  state.releaseOpening = manager.resolveOpening;
+  state.releaseHeldOpening = manager.releaseHeldOpening;
   const router = sessionRouter(context, manager.unresolved);
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
     if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
