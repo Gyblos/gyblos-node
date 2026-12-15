@@ -105,7 +105,6 @@ export async function poolReal(): Promise<{
     snapshots: [],
     maxima: new Map(),
     flights: new Map(),
-    proven: new Map(),
     charge: undefined,
   };
   return {
@@ -157,7 +156,6 @@ function rewindCommand(bound: number): fc.AsyncCommand<PoolModel, PoolReal> {
       );
       real.maxima.clear();
       real.flights.clear();
-      real.proven.clear();
       real.snapshots.length = bound;
       model.prefixes = bound;
       track(real, after);
@@ -234,7 +232,10 @@ export function poolCommands(): fc.Arbitrary<
                 row.terms.expiresAt < earliest ? row.terms.expiresAt : earliest,
               Number.POSITIVE_INFINITY,
             );
-            real.clock = Math.min(real.clock + step, limit);
+            real.clock = Math.max(
+              real.clock,
+              Math.min(real.clock + step, limit - 1),
+            );
             for (const rig of real.fixture.rigs) rig.time(real.clock);
             return `clock ${real.clock}`;
           },

@@ -57,7 +57,6 @@ export interface PoolReal {
   snapshots: string[];
   maxima: Map<string, bigint>;
   flights: Map<string, { requestId: string; terms: string; channelId: string }>;
-  proven: Map<string, bigint>;
   charge?: bigint;
 }
 
@@ -131,9 +130,6 @@ export function track(real: PoolReal, after: Observation) {
         row.cumulative > known ? row.cumulative : known,
       );
     }
-    const proven = real.proven.get(row.seller) ?? 0n;
-    const seen = row.prior + row.cumulative;
-    real.proven.set(row.seller, seen > proven ? seen : proven);
     if (row.requestId === null) real.flights.delete(row.seller);
     else
       real.flights.set(row.seller, {

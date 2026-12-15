@@ -92,16 +92,12 @@ quote in the fixture is priced the same. A fixture that prices requests
 differently has to teach `hold` the per-request amount instead of reusing the
 first one.
 
-A tick stops at the earliest channel expiry, so the buyer's background expiry
-sweep never finds an expired channel behind a command's back; `expired` and
-`returning` reach the view through `settle()` and `close-channel()`, and a
-channel closed by `close-channel()` can still be swept, which the checks treat
-as a legitimate concurrent withdrawal.
-
-`crash(prefix n)` drops every piece of evidence the checks learned from the live
-sequence and rebuilds it from the reopened rows, so a rewind cannot make A6 look
-satisfied by a stale watermark: the prior spending it compares is the value the
-reopened record itself proves.
+A tick stops one millisecond before the earliest channel expiry and never moves
+the clock backwards, so the buyer's background expiry sweep never finds an
+expired channel behind a command's back; `expired` and `returning` reach the
+view through `settle()` and `close-channel()`, and a channel closed by
+`close-channel()` can still be swept, which the checks treat as a legitimate
+concurrent withdrawal.
 
 For a longer sweep outside the merge gate, run the explicit deep script, which
 raises the sequence count instead of skipping anything:
