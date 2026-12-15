@@ -8,6 +8,7 @@ import {
 } from '@solana-program/token';
 import { address } from '@solana/kit';
 
+import { SELLER_FAILURES } from '@gyblos/buyer/constants';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { roleSigner } from '@gyblos/node/roles';
@@ -24,6 +25,16 @@ const UNPINNED_REQUESTS = 12;
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
+
+function paidReply(buyer: Buyer, reply: unknown) {
+  const failures = buyer
+    .current()
+    .stderr()
+    .split('\n')
+    .filter((line) => line.startsWith(SELLER_FAILURES.LINE))
+    .join(' | ');
+  return `${JSON.stringify(reply)}${failures ? ` ${failures}` : ''}`;
+}
 
 async function burnDownTo(host: CliE2eHost, buyer: Buyer, keep: bigint) {
   const owner = await roleSigner(
@@ -53,7 +64,7 @@ async function openPinned(host: CliE2eHost, buyer: Buyer, seller: Seller) {
   const sent = host.chain.sent().length;
   const before = seller.generations();
   const reply = await buyer.ask('synthetic question that opens a channel');
-  assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+  assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
   assert.equal(reply.payment?.depositAtomic, String(DEPOSIT));
   assert.equal(reply.payment?.cumulativeAtomic, '8');
   assert.equal(seller.generations(), before + 1);
@@ -120,7 +131,7 @@ void test(
         await buyer.start(['--seller', seller.role.nodeId]);
         const before = seller.generations();
         const reply = await buyer.ask('synthetic question on an open channel');
-        assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+        assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
         assert.equal(reply.payment?.cumulativeAtomic, '16');
         assert.equal(reply.payment?.continuation, undefined);
         assert.equal(seller.generations(), before + 1);
@@ -244,7 +255,7 @@ for (const cap of CAPS) {
           assert.equal(
             reply.execution,
             'paid',
-            `request ${index}: ${JSON.stringify(reply)}`,
+            `request ${index}: ${paidReply(buyer, reply)}`,
           );
           assert.equal(reply.payment?.continuation, undefined);
         }

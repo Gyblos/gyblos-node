@@ -1467,7 +1467,7 @@
   "tests/lab/free-stream-acceptance.test.ts": 1,
   "tests/lab/http-multiseller-acceptance.test.ts": 1,
   "tests/lab/http-multiseller-watchdog.test.ts": 1,
-  "tests/lab/identity-acceptance.test.ts": 1,
+  "tests/lab/identity-acceptance.test.ts": 2,
   "tests/lab/identity-integration.test.ts": 7,
   "tests/lab/identity-lab-logging.test.ts": 1,
   "tests/lab/identity-validator.ts": 12,

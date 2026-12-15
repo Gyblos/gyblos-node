@@ -142,12 +142,17 @@ void test('identity acceptance CLI reports unavailable native transport without 
     ],
     {
       encoding: 'utf8',
-      timeout: 10000,
+      // Booting Node, tsx and the harness took ~5s per child on a shared CI runner; this bound was hit.
+      timeout: 60000,
       maxBuffer: 65536,
       env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR },
     },
   );
-  assert.equal(result.status, 1, result.stderr);
+  assert.equal(
+    result.status,
+    1,
+    result.error?.message ?? `signal ${String(result.signal)}`,
+  );
   assert.equal(result.stderr, '');
   assert.deepEqual(JSON.parse(result.stdout), {
     ok: false,
