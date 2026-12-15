@@ -25,6 +25,7 @@
   "tests/batch-legacy-vectors.test.ts": 293535000,
   "tests/batch-loopback-close.test.ts": 646033000,
   "tests/batch-opening-recovery.test.ts": 879031000,
+  "tests/batch-pool-invariants.test.ts": 25000000000,
   "tests/batch-pool-invariants.test.ts": 17000000000,
   "tests/batch-pool-migration.test.ts": 1119574500,
   "tests/batch-pool-snapshot.test.ts": 815967000,

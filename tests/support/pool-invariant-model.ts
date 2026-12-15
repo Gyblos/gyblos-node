@@ -114,7 +114,8 @@ export async function poolReal(): Promise<{
       await real.buyer.close().catch(() => undefined);
       await real.pool.dispose().catch(() => undefined);
       await fixture.close();
-      await rm(fixture.rigs[0]!.root, { recursive: true, force: true });
+      for (const rig of fixture.rigs)
+        await rm(rig.root, { recursive: true, force: true });
     },
   };
 }

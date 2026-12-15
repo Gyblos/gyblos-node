@@ -123,15 +123,14 @@ void test('a retiring renewal after a settlement below its cumulative keeps the 
     const seller = sellerOf(real, 0);
     const offer = real.fixture.offers[0]!;
     setAcceptance(real, 0, true);
-    try {
-      await real.buyer.execute(
+    await assert.rejects(
+      real.buyer.execute(
         await offer.quote(10),
         offer.input,
         AbortSignal.timeout(30_000),
-      );
-    } catch {
-      assert.ok(true);
-    }
+      ),
+      'the interrupted request leaves the row uncertain',
+    );
     setAcceptance(real, 0, false);
     await real.buyer.settle(AbortSignal.timeout(30_000));
     real.clock += 1;
