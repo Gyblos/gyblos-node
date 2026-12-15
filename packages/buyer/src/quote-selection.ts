@@ -136,6 +136,34 @@ export async function selectAffordableAutoQuote<
   }
 }
 
+export function affordableRouteSelect<
+  Route,
+  Input,
+  Winner extends BuyerQuoteWinner,
+>(
+  select: (
+    excluded: ReadonlySet<string>,
+    signal: AbortSignal,
+    route: Route,
+  ) => Promise<Winner>,
+  manager: {
+    preflight(
+      quote: Winner['quote'],
+      input: Input,
+      signal: AbortSignal,
+    ): Promise<void>;
+  },
+  input: Input,
+) {
+  return (excluded: ReadonlySet<string>, signal: AbortSignal, route: Route) =>
+    selectAffordableAutoQuote(
+      excluded,
+      signal,
+      (skip) => select(skip, signal, route),
+      (quote) => manager.preflight(quote, input, signal),
+    );
+}
+
 export function delegatedFreeResends(enabled: boolean) {
   let retries = 0;
   let pending = false;

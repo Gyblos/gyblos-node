@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { existsSync, unlinkSync } from 'node:fs';
-import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import {
+  readConfirmedListings,
   recordChosenListing,
   recordConfirmedListing,
   settleListingLock,
@@ -217,6 +225,28 @@ void test('a failed write reports its static code to the local diagnostics log a
   } finally {
     await held.release();
   }
+});
+
+void test('an unreadable confirmed-listing store reports a static read code and no content', async (t) => {
+  const directory = await mkdtemp(
+    join(await realpath(tmpdir()), 'buyer-listing-read-'),
+  );
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const environment = { GYBLOS_HOME: join(directory, 'home') };
+  await initializeBuyer(answers(), {
+    environment,
+    prepareRole: async () => role(),
+  });
+  await writeFile(
+    rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig),
+    'confirmed_listings = [ not-a-value',
+  );
+  await assert.rejects(readConfirmedListings(environment));
+  const logged = await readDiagnosticsText(
+    rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.diagnostics),
+  );
+  assert.match(logged, /BUYER_LISTING_READ_FAILED/);
+  assert.doesNotMatch(logged, /not-a-value/);
 });
 
 void test('a failed lock release never replaces the primary write failure, and is reported as cleanup', async () => {

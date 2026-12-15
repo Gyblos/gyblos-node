@@ -3,6 +3,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { ownedChat, paidChatMode } from './chat-owned';
+import { listingGuardFor } from './confirmed-listing';
 import { PAID_BUYER_HTTP_MS } from './constants';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
@@ -42,6 +43,12 @@ function sessionExecutor(
     const retries = delegatedFreeResends(
       Boolean(permission && context.dependencies.resendAfterSend),
     );
+    const listingGuard = listingGuardFor(
+      options,
+      config.pinnedNodeId,
+      request.maxAtomic,
+      model?.sellerChoice,
+    );
     const select = sessionSelection(
       context,
       options,
@@ -69,6 +76,7 @@ function sessionExecutor(
       retries,
       long,
       select,
+      listingGuard,
     });
     const routed = await router
       .execute(

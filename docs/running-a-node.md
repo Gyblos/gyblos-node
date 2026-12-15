@@ -1011,11 +1011,13 @@ with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
 `auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
 its own. `sellers` lists the configured and discovered sellers (`--model`,
 `--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
-`--no-auto-channel` (`chat` also `--json`, one result document per turn). The
-packaged release runs the same commands as `gyblos buyer <command>`, with its
-home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
-does not, because that script already passes `start`. Client setup, formats,
-tools, coding agents and errors are in
+`--no-auto-channel` (`chat` also `--json`, one result document per turn; with
+`chat` and `start` also take `--accept-price-change` to accept a seller's price
+rise, see [payment sessions](payment-sessions.md)). The packaged release runs
+the same commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
+`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
+that script already passes `start`. Client setup, formats, tools, coding agents
+and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
@@ -1164,10 +1166,18 @@ The desktop app also records the prices of each listing you choose. When it
 prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`
 entry per owner, seller and model, with `owner`, `node_id`, `model_id`,
 `input_usdc_per_mtok` and `output_usdc_per_mtok`. Choosing the same listing
-again replaces its prices. The file keeps at most 256 entries: a new listing is
-not recorded once the file is full. The buyer refuses a file that lists the same
-owner, seller and model twice. The command-line buyer does not write these
-entries.
+again replaces its prices. The file keeps at most 256 entries: the desktop app
+does not record a new listing once the file is full. The buyer refuses a file
+that lists the same owner, seller and model twice. The command-line buyer
+(`chat` and `start`) and the desktop app's Auto route write these entries too.
+Without `--accept-price-change`, the first price of a seller and model is
+written before its question is sent; with it, the first price and any accepted
+rise are written after the question is sent. A write names the row it replaces,
+and the file refuses it when that row has changed since the question read it, so
+two questions that start together cannot both record a price: the refused one is
+not sent, or, after it was sent, is not recorded. A full file refuses a
+question. An index read that stopped before its last page refuses a first
+question unless `--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in

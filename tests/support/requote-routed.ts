@@ -1,5 +1,6 @@
 import type { TestContext } from 'node:test';
 
+import type { ListingGuard } from '@gyblos/buyer/confirmed-listing';
 import type { FreeBuyerDependencies } from '@gyblos/buyer/free-execution';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
@@ -91,9 +92,26 @@ export function portsFor(
   model: NonNullable<RoutedPorts['model']>,
   state: SessionState,
   routes: { pinnedNodeId?: string; waitingFor?: string }[],
-  options: { sellerPolicy?: boolean } = {},
+  options: {
+    sellerPolicy?: boolean;
+    listingGuard?: ListingGuard;
+    sellers?: { nodeId: string; quote: Setup['second'] }[];
+  } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
+  const rawSelect: RoutedPorts['select'] = async (excluded, _signal, route) => {
+    routes.push(route);
+    if (options.sellers !== undefined) {
+      const next = options.sellers.find(
+        (seller) => !excluded.has(seller.nodeId),
+      );
+      if (next === undefined) throw new Error('no seller is left to offer');
+      return next;
+    }
+    if (options.sellerPolicy !== false)
+      refuseAboveQuery(second, request, route);
+    return { nodeId, quote: second };
+  };
   return routePorts({
     context: {
       prepared: {
@@ -116,11 +134,7 @@ export function portsFor(
     onUnfit: () => {},
     retries: delegatedFreeResends(false),
     long: refusals(state, {}),
-    select: async (_excluded, _signal, route) => {
-      routes.push(route);
-      if (options.sellerPolicy !== false)
-        refuseAboveQuery(second, request, route);
-      return { nodeId, quote: second };
-    },
+    listingGuard: options.listingGuard,
+    select: rawSelect,
   });
 }

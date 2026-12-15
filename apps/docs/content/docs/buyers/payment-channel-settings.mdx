@@ -34,7 +34,7 @@ withdraw_delay_seconds = 900
 Every command and every desktop change rewrites the whole
 file, so edit it only while the buyer is stopped, and expect comments you add by hand to be dropped.
 
-The desktop app also keeps the prices of each listing you choose as `[[confirmed_listings]]` entries in the same file, one per seller and model. Choosing a listing again replaces its prices, and the file keeps at most 256 of them.
+The desktop app keeps the prices of each listing you choose as `[[confirmed_listings]]` entries in the same file, one per seller and model. Choosing a listing again replaces its prices. The command line (`gyblos buyer chat` and `start`) and the desktop app's Auto route record in the same entries the first price they check for each seller and model. The command line replaces a stored price only with `--accept-price-change`, and the Auto route never replaces one: a higher price is refused. A write that finds its entry changed since the question read it is refused. The file keeps at most 256 of them.
 
 ## Open channels automatically [#automatic]
 

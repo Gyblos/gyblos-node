@@ -35,6 +35,11 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import {
+  settleConfirmedListing,
+  type GuardedWinner,
+  type ListingGuard,
+} from './confirmed-listing';
+import {
   ERROR_DIAGNOSTICS,
   PAID_REQUOTE_DIAGNOSTICS,
   type ErrorDiagnosticCode,
@@ -213,5 +218,15 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     return sellerChoice
       ? next
       : requotedPrice(previous.quote.offer.prices, next);
+  };
+}
+
+export function settleAnswer(
+  guard: ListingGuard | undefined,
+  winner: GuardedWinner,
+) {
+  return async <Answer>(answer: Answer): Promise<Answer> => {
+    if (guard) await settleConfirmedListing(guard, winner);
+    return answer;
   };
 }

@@ -41,6 +41,7 @@ import { freeErrorView } from './chat-errors';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
 import type { ChatErrorView } from './free-http';
+import { UnpricedSellerError } from './listing-record';
 import type { ChatRequestDispatch } from './model-routes';
 
 const unavailable = (
@@ -96,6 +97,14 @@ export async function unsentSessionPreflight<T>(
   }
 }
 
+function unpricedView(error: UnpricedSellerError): ChatErrorView {
+  return {
+    ...unavailable(error.code, true),
+    status: HTTP_STATUS.badRequest,
+    detail:
+      'This seller has no confirmed price for this buyer, and no complete discovery index read by this buyer lists it (none is configured, or the read stopped before the last page), so its price cannot be checked. Choose another seller. In the command line, pass --accept-price-change to pay its current price; `gyblos buyer sellers` lists the sellers.',
+  };
+}
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(
   error: unknown,
@@ -117,6 +126,7 @@ export function classifyPaidError(
           : view.status,
     };
   }
+  if (error instanceof UnpricedSellerError) return unpricedView(error);
   if (error instanceof UnsentSellerChoiceError && isChannelBlocker(error.code))
     return {
       ...unavailable(error.code, true),
