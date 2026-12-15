@@ -297,3 +297,14 @@ void test('adr index: a Decision that opens with a heading, a table or a quote i
     'Pin `v1.2.3` and exit nonzero on refusal.',
   );
 });
+
+void test('adr index: a multi-line HTML comment before the decision is skipped', () => {
+  const document = RECORD.replace(
+    'Pin `v1.2.3` and exit nonzero on refusal. The daemon must not stay alive,\nsee `docs/decisions.md` for the rest.',
+    '<!--\nTemplate placeholder: describe the decision.\n-->\n\nPin `v1.2.3` and exit nonzero on refusal.',
+  );
+  assert.equal(
+    adrEntry('0007-startup-refusal-exit.md', document).decision,
+    'Pin `v1.2.3` and exit nonzero on refusal.',
+  );
+});

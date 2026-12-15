@@ -18,7 +18,7 @@ const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const LIST_MARKER = /^\s*(?:[-*]|\d+[.)])\s+/;
 const EMPHASIS = /(?:\*\*|__)(.+?)(?:\*\*|__)/g;
 const DECISION_LIMIT = 200;
-const SKIP_LINE = /^(?:#{1,6}\s|>|\||<!--)/;
+const SKIP_LINE = /^(?:#{1,6}\s|>|\|)/;
 
 export interface AdrEntry {
   number: string;
@@ -80,8 +80,17 @@ function decisionText(document: string): string {
   const start = lines.findIndex((line) => DECISION_HEADING.test(line));
   if (start < 0) return '';
   const paragraph: string[] = [];
+  let inComment = false;
   for (const line of lines.slice(start + 1)) {
     const text = line.trim();
+    if (inComment) {
+      if (text.includes('-->')) inComment = false;
+      continue;
+    }
+    if (text.startsWith('<!--')) {
+      if (!text.includes('-->')) inComment = true;
+      continue;
+    }
     if (text.length === 0 || SKIP_LINE.test(text)) {
       if (paragraph.length > 0) break;
       continue;
