@@ -6,6 +6,14 @@ import {
 } from '@gyblos/config/batch-session';
 
 import {
+  BUYER_CONFIG_TOML_CODES,
+  BUYER_CONFIG_VERSION,
+  CHANNEL_WHEN_EXHAUSTED,
+  RETIRED_CHANNEL_KEYS,
+  type ChannelWhenExhausted,
+  type RetiredChannelKey,
+} from './buyer-init-constants';
+import {
   array,
   BuyerConfigTomlError,
   fail,
@@ -15,15 +23,7 @@ import {
   usdc,
   usdcOut,
   type Table,
-} from './buyer-config-values';
-import {
-  BUYER_CONFIG_TOML_CODES,
-  BUYER_CONFIG_VERSION,
-  CHANNEL_WHEN_EXHAUSTED,
-  RETIRED_CHANNEL_KEYS,
-  type ChannelWhenExhausted,
-  type RetiredChannelKey,
-} from './buyer-init-constants';
+} from './config-toml-values';
 
 export { array, BuyerConfigTomlError, record, text, usdcOut, type Table };
 
