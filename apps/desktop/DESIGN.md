@@ -69,7 +69,7 @@ not replay messages or start payment operations. A new destination clears the
 forward history; repeated selection of the current screen is inert.
 
 The titlebar replaces the separate native title and app header. Keep native
-macOS traffic lights or Windows/Linux caption controls; reserve their space and
+macOS traffic lights or Linux caption controls; reserve their space and
 make interactive controls non-draggable. Center one route or conversation title.
 API keys uses an Info action for its context panel, distinct from the left
 sidebar toggle. Startup windows retain their existing native chrome. The title
@@ -99,10 +99,9 @@ that shows progress and a status line for screen readers. A click or an early
 release reveals nothing. `PrivateKeyReveal` keeps the warning beside it, asks
 the host, which shows the native confirmation, and drops the key on Hide or
 close. The warning text is `WALLET_PRIVATE_KEY.WARNING`, shared with that
-dialog. Secret copies, the private key and API key secrets alike, carry the
-Windows clipboard formats that keep them out of Clipboard History and Cloud
-Clipboard, and the host clears them after 30 s or when the reveal closes, only
-while the clipboard still holds that secret.
+dialog. Secret copies, the private key and API key secrets alike, are cleared by
+the host after 30 s or when the reveal closes, only while the clipboard still
+holds that secret.
 
 The update download shows the native `progress` element with the `pk-progress` class, a percentage line and no buttons until it is ready. "Restart app" is the only action once the update is verified.
 

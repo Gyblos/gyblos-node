@@ -12,47 +12,43 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 
-import { WINDOWS } from '@gyblos/runtime/private-mode';
-
 import {
   fakeMacTools,
   syntheticDesktopPackaging,
 } from './support/desktop-packaging';
 
-void test(
-  'packaging writes each release archive under its versioned and version-less names with a checksum naming each',
-  { skip: WINDOWS },
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-release-'));
-    try {
-      const fixture = await syntheticDesktopPackaging(root);
-      await fixture.build();
-      const release = join(root, 'dist/release');
-      assert.deepEqual((await readdir(release)).sort(), [
-        'gyblos-desktop-0.1.0-win32-x64.zip',
-        'gyblos-desktop-0.1.0-win32-x64.zip.sha256',
-        'gyblos-desktop-win32-x64.zip',
-        'gyblos-desktop-win32-x64.zip.sha256',
-      ]);
-      const archive = await readFile(fixture.archive);
-      assert.deepEqual(
-        await readFile(join(release, 'gyblos-desktop-win32-x64.zip')),
-        archive,
-      );
+void test('packaging writes each release archive under its versioned and version-less names with a checksum naming each', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-release-'));
+  try {
+    const fixture = await syntheticDesktopPackaging(root);
+    await fixture.build('linux-x64');
+    const release = join(root, 'dist/release');
+    assert.deepEqual((await readdir(release)).sort(), [
+      'gyblos-desktop-0.1.0-linux-x64.deb',
+      'gyblos-desktop-0.1.0-linux-x64.deb.sha256',
+      'gyblos-desktop-0.1.0-linux-x64.tar.gz',
+      'gyblos-desktop-0.1.0-linux-x64.tar.gz.sha256',
+      'gyblos-desktop-linux-x64.deb',
+      'gyblos-desktop-linux-x64.deb.sha256',
+      'gyblos-desktop-linux-x64.tar.gz',
+      'gyblos-desktop-linux-x64.tar.gz.sha256',
+    ]);
+    for (const extension of ['tar.gz', 'deb']) {
+      const versioned = `gyblos-desktop-0.1.0-linux-x64.${extension}`;
+      const copy = `gyblos-desktop-linux-x64.${extension}`;
+      const archive = await readFile(join(release, versioned));
+      assert.deepEqual(await readFile(join(release, copy)), archive);
       const digest = createHash('sha256').update(archive).digest('hex');
-      for (const name of [
-        'gyblos-desktop-0.1.0-win32-x64.zip',
-        'gyblos-desktop-win32-x64.zip',
-      ])
+      for (const name of [versioned, copy])
         assert.equal(
           await readFile(join(release, `${name}.sha256`), 'utf8'),
           `${digest}  ${name}\n`,
         );
-    } finally {
-      await rm(root, { recursive: true, force: true });
     }
-  },
-);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 void test(
   'macOS packaging writes the app as a .zip and as a disk image with an Applications shortcut, and the archive step reuses a signed disk image',
@@ -68,7 +64,7 @@ void test(
       const signed = join(root, 'dist/packages/Gyblos-darwin-arm64.dmg');
       await mkdir(join(root, 'dist/packages'), { recursive: true });
       await writeFile(signed, 'stale-signed-image');
-      await fixture.buildMac(env);
+      await fixture.build('darwin-arm64', env);
       await assert.rejects(readFile(signed), { code: 'ENOENT' });
       const names = [
         'gyblos-desktop-0.1.0-darwin-arm64.dmg',
@@ -94,7 +90,7 @@ void test(
         '/Applications',
         '',
       ]);
-      await fixture.archiveOnlyMac(env);
+      await fixture.archiveOnly('darwin-arm64', env);
       assert.equal(
         await readFile(
           join(release, 'gyblos-desktop-darwin-arm64.dmg'),
@@ -103,7 +99,7 @@ void test(
         image,
       );
       await writeFile(signed, 'synthetic-signed-image');
-      await fixture.archiveOnlyMac(env);
+      await fixture.archiveOnly('darwin-arm64', env);
       for (const name of [
         'gyblos-desktop-0.1.0-darwin-arm64.dmg',
         'gyblos-desktop-darwin-arm64.dmg',

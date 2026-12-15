@@ -17,7 +17,6 @@ export function focusExistingWindow(window: ExistingWindow) {
 }
 
 function ownerOnly(metadata: Stats) {
-  if (process.platform === 'win32') return true;
   return (
     (metadata.mode & WALLET.PERMISSION_MASK) === WALLET.PRIVATE_DIRECTORY &&
     metadata.uid === process.getuid?.()

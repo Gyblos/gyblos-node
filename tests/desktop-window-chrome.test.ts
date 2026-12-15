@@ -15,7 +15,7 @@ void test('window chrome retains native controls and leaves startup windows unch
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 15 },
   });
-  for (const platform of ['win32', 'linux']) {
+  for (const platform of ['linux']) {
     assert.deepEqual(windowChrome(platform), {
       titleBarStyle: 'hidden',
       titleBarOverlay: {
@@ -25,7 +25,7 @@ void test('window chrome retains native controls and leaves startup windows unch
       },
     });
   }
-  for (const platform of ['darwin', 'win32', 'linux', 'unknown', null]) {
+  for (const platform of ['darwin', 'linux', 'unknown', null]) {
     assert.deepEqual(windowChrome(platform, true), {});
   }
 });
@@ -45,13 +45,14 @@ void test('macOS uses the bundle Dock icon when packaged and overrides it only i
   assert.equal(dockIconFile('darwin', false), DESKTOP.ICON_FILE);
 });
 void test('non-macOS platforms never receive a runtime Dock icon', () => {
-  for (const platform of ['win32', 'linux', 'web', null])
+  for (const platform of ['linux', 'web', null])
     for (const packaged of [true, false])
       assert.equal(dockIconFile(platform, packaged), null);
 });
 void test('renderer platform metadata is allowlisted and unknown hosts use the browser layout', () => {
-  for (const platform of ['darwin', 'win32', 'linux', 'web'])
+  for (const platform of ['darwin', 'linux', 'web'])
     assert.equal(windowPlatform(platform), platform);
+  assert.equal(windowPlatform('win32'), 'web');
   for (const platform of [undefined, null, {}, 'process', '/private/path']) {
     assert.equal(windowPlatform(platform), 'web');
     assert.deepEqual(windowChrome(platform), {});

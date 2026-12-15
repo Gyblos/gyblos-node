@@ -55,15 +55,12 @@ export function walletProtection(
       STORAGE_CBC.LINUX_PREFIX,
     );
   }
-  if (platform !== 'darwin' && platform !== 'win32') return null;
+  if (platform !== 'darwin') return null;
   const native: WalletProtection = {
-    provider:
-      platform === 'darwin' ? WALLET_PROVIDER.MAC : WALLET_PROVIDER.WINDOWS,
+    provider: WALLET_PROVIDER.MAC,
     available: () => storage.isAsyncEncryptionAvailable(),
     encrypt: (value) => storage.encryptStringAsync(value),
     decrypt: async (value) => (await storage.decryptStringAsync(value)).result,
   };
-  return platform === 'darwin'
-    ? restrictCbcProtection(native, STORAGE_CBC.MAC_PREFIX)
-    : native;
+  return restrictCbcProtection(native, STORAGE_CBC.MAC_PREFIX);
 }

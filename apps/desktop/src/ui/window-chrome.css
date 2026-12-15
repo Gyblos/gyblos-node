@@ -45,7 +45,7 @@
   grid-row: 2 / 3;
   padding-top: var(--space-3);
 }
-.ui-window-chrome:is([data-platform='win32'], [data-platform='linux']) {
+.ui-window-chrome[data-platform='linux'] {
   --window-controls-right: max(
     0px,
     calc(

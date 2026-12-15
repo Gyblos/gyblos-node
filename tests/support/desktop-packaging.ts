@@ -2,10 +2,12 @@
 // Real archive commands exercise replacement; no app, network, wallet or operator home is opened.
 import { execFile } from 'node:child_process';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
+
+export type PackageTarget = 'darwin-arm64' | 'linux-x64';
 
 export async function syntheticDesktopPackaging(root: string) {
   const sdk = join(root, 'sdk');
@@ -38,6 +40,15 @@ export async function syntheticDesktopPackaging(root: string) {
     'buyer-service.cjs',
   ])
     await writeFile(join(root, 'dist', name), 'module.exports = {};');
+  await mkdir(join(root, 'resources'));
+  await writeFile(join(root, 'resources/gyblos.png'), 'synthetic-icon');
+  const tools = join(root, 'tools');
+  await mkdir(tools);
+  await writeFile(
+    join(tools, 'dpkg-deb'),
+    '#!/bin/sh\n[ "$1" = --version ] && exit 0\nprintf synthetic-deb > "$4"\n',
+  );
+  await chmod(join(tools, 'dpkg-deb'), 0o755);
   const fake = join(root, 'packager.mjs');
   const packagerLoaded = join(root, 'packager-loaded');
   const packagerOptions = join(root, 'packager-options.json');
@@ -54,11 +65,10 @@ export async function syntheticDesktopPackaging(root: string) {
       await rm(out,{recursive:true,force:true});
       await mkdir(join(out,'resources'),{recursive:true});
       await cp(options.dir,join(out,'resources/app'),{recursive:true});
-      await writeFile(join(out,options.executableName+'.exe'),'synthetic-executable');
       if(options.platform==='darwin'){
         await mkdir(join(out,options.name+'.app/Contents/MacOS'),{recursive:true});
         await writeFile(join(out,options.name+'.app/Contents/MacOS',options.executableName),'synthetic-mac-executable');
-      }
+      } else await writeFile(join(out,options.executableName),'synthetic-executable');
       return [out];
     }`,
   );
@@ -101,10 +111,7 @@ export async function syntheticDesktopPackaging(root: string) {
       '@electron/osx-sign': osxSign,
       '@electron/notarize': notarize,
       '@number0/iroh': join(sdk, 'index.cjs'),
-      '@number0/iroh-win32-x64-msvc/package.json': join(
-        binding,
-        'package.json',
-      ),
+      '@number0/iroh-linux-x64-gnu/package.json': join(binding, 'package.json'),
       '@number0/iroh-darwin-arm64/package.json': join(binding, 'package.json'),
     })};
     registerHooks({resolve(name,context,next){
@@ -116,7 +123,7 @@ export async function syntheticDesktopPackaging(root: string) {
     name: string,
     args: string[],
     env: Record<string, string>,
-    target = 'win32-x64',
+    target: PackageTarget,
   ) => {
     await run(
       process.execPath,
@@ -135,7 +142,7 @@ export async function syntheticDesktopPackaging(root: string) {
         cwd: root,
         timeout: 30_000,
         env: {
-          PATH: process.env.PATH,
+          PATH: `${tools}${delimiter}${process.env.PATH ?? ''}`,
           HOME: root,
           TMPDIR: root,
           GYBLOS_HOME: join(root, 'home'),
@@ -146,20 +153,20 @@ export async function syntheticDesktopPackaging(root: string) {
   };
   return {
     renderer,
-    archive: join(root, 'dist/release/gyblos-desktop-0.1.0-win32-x64.zip'),
+    linuxArchive: join(
+      root,
+      'dist/release/gyblos-desktop-0.1.0-linux-x64.tar.gz',
+    ),
     packagerLoaded,
     packagerOptions,
     signingLog,
     fusesLog,
-    build: (env: Record<string, string> = {}) => script('package', [], env),
-    sign: (env: Record<string, string>) => script('sign', [], env),
-    signMac: (env: Record<string, string>) =>
+    build: (target: PackageTarget, env: Record<string, string> = {}) =>
+      script('package', [], env, target),
+    archiveOnly: (target: PackageTarget, env: Record<string, string> = {}) =>
+      script('package', ['--archive-only'], env, target),
+    sign: (env: Record<string, string>) =>
       script('sign', [], env, 'darwin-arm64'),
-    archiveOnly: () => script('package', ['--archive-only'], {}),
-    buildMac: (env: Record<string, string>) =>
-      script('package', [], env, 'darwin-arm64'),
-    archiveOnlyMac: (env: Record<string, string>) =>
-      script('package', ['--archive-only'], env, 'darwin-arm64'),
   };
 }
 
@@ -183,5 +190,5 @@ export async function fakeMacTools(bin: string, log: string) {
   }
 }
 
-export const listZip = async (path: string) =>
-  (await run('unzip', ['-Z1', path])).stdout;
+export const listTarball = async (path: string) =>
+  (await run('tar', ['-tzf', path])).stdout;

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 import { DESKTOP_MAC_ENTITLEMENTS, DESKTOP_SIGNING_ENV } from './constants';
@@ -37,34 +36,4 @@ export function macSigning(settings: Environment, root: string) {
     },
     osxNotarize: { appleApiKey, appleApiKeyId, appleApiIssuer },
   };
-}
-
-export function windowsSigning(settings: Environment) {
-  const values = configured(settings, 'Windows', [
-    DESKTOP_SIGNING_ENV.windowsStoreType,
-    DESKTOP_SIGNING_ENV.windowsKeystore,
-    DESKTOP_SIGNING_ENV.windowsAlias,
-  ]);
-  if (!values) return undefined;
-  const [storetype, keystore, alias] = values;
-  const secret = (option: string, name: string) =>
-    settings[name] ? [option, `env:${name}`] : [];
-  return (file: string) =>
-    execFileSync(
-      'jsign',
-      [
-        '--storetype',
-        storetype,
-        '--keystore',
-        keystore,
-        '--alias',
-        alias,
-        ...secret('--storepass', DESKTOP_SIGNING_ENV.windowsStorePass),
-        ...secret('--keypass', DESKTOP_SIGNING_ENV.windowsKeyPass),
-        '--tsmode',
-        'RFC3161',
-        file,
-      ],
-      { env: settings, stdio: ['ignore', 'inherit', 'inherit'] },
-    );
 }

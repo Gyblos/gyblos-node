@@ -1,7 +1,3 @@
-# Cross-platform desktop wallet contracts, build and portable backup exchange on
-# Linux, Windows and macOS. Manual only (Actions > Desktop platforms > Run workflow):
-# macOS and Windows runners bill 10x and 2x the minutes. Run it before any desktop
-# distribution and after changes to the wallet, backup or restore code.
 # No secrets, funded wallets, engines, devnet RPC or deployment.
 name: Desktop platforms
 
@@ -21,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -55,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

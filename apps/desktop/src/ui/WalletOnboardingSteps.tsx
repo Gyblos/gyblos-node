@@ -32,7 +32,7 @@ function Marker({ done, icon }: { done: boolean; icon: ReactNode }) {
 }
 
 const SETUP_TIP =
-  'The wallet holds the USDC you pay sellers with. macOS Keychain, your Windows account, or GNOME Keyring or KWallet on Linux encrypts its key, so Gyblos can pay without asking for a password each time. Your computer may ask you to confirm.';
+  'The wallet holds the USDC you pay sellers with. macOS Keychain, or GNOME Keyring or KWallet on Linux encrypts its key, so Gyblos can pay without asking for a password each time. Your computer may ask you to confirm.';
 const SAVE_TIP =
   'Gyblos opens the file once after saving to check it. If this computer is lost or breaks, open it in Gyblos to get your wallet back. The recovery password only opens this file. Gyblos cannot reset it.';
 

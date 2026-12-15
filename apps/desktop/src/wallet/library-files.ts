@@ -63,9 +63,8 @@ export async function readSelection(root: string) {
   if (
     metadata.size > WALLET_LIBRARY.MAX_ACTIVE_BYTES ||
     metadata.nlink !== 1 ||
-    (process.platform !== 'win32' &&
-      ((metadata.mode & WALLET.PERMISSION_MASK) !== WALLET.PRIVATE_FILE ||
-        metadata.uid !== process.getuid?.()))
+    (metadata.mode & WALLET.PERMISSION_MASK) !== WALLET.PRIVATE_FILE ||
+    metadata.uid !== process.getuid?.()
   )
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
   return readBackupFile(paths.active);

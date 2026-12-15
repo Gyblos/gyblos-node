@@ -99,12 +99,7 @@ const githubRelease = (version: string) => {
     'install.sh',
     'install.ps1',
   ].flatMap((name) => [name, `${name}.sha256`, `${name}.sigstore.json`]);
-  const desktop = [
-    'darwin-arm64.zip',
-    'linux-x64.deb',
-    'linux-x64.tar.gz',
-    'win32-x64.zip',
-  ]
+  const desktop = ['darwin-arm64.zip', 'linux-x64.deb', 'linux-x64.tar.gz']
     .flatMap((file) => [
       `gyblos-desktop-${version}-${file}`,
       `gyblos-desktop-${file}`,
