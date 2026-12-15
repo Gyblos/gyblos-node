@@ -127,3 +127,51 @@ void test('paid Auto still refuses a price rise it can afford and asks no other 
   assert.equal(routes.length, 1);
   assert.deepEqual(recorded, []);
 });
+
+void test('paid Auto refuses a price rise it cannot afford as a price change when no other seller is left', async (t) => {
+  const setup = await routeSetup(t, { nodeId: 'b'.repeat(64) });
+  const { first } = setup;
+  assert.ok(BigInt(first.offer.prices.inputAtomicPerMtok) > 1n);
+  const stored: ConfirmedListing = {
+    owner: first.offer.owner,
+    nodeId: first.offer.nodeId,
+    modelId: first.offer.selection.modelId,
+    inputAtomicPerMtok: '1',
+    outputAtomicPerMtok: '1',
+  };
+  const recorded: ConfirmedListing[] = [];
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const ports = portsFor(
+    setup,
+    {
+      unresolved: async () => false,
+      preflight: async (quote) => {
+        if (quote === first)
+          throw new UnsentSessionPreflightError(
+            PAID_EXECUTION_CODES.BUDGET_EXHAUSTED,
+          );
+      },
+      checkChannel: async () => {},
+      execute: async () => {
+        throw new Error('the paid path is not used');
+      },
+      pinned: async () => IDLE,
+      retired: async () => IDLE,
+    },
+    { selection: setup.request.selection, maxTokens: 10, dispatch },
+    state,
+    [],
+    {
+      listingGuard: unlistedGuard([stored], recorded),
+      sellers: [{ nodeId: first.offer.nodeId, quote: first }],
+    },
+  );
+  await assert.rejects(
+    ports.select(new Set(), new AbortController().signal, {
+      priceCeilings: setup.request.priceCeilings,
+    }),
+    { code: SESSION_CODES.PRICE_CHANGED },
+  );
+  assert.deepEqual(recorded, []);
+});

@@ -1,3 +1,4 @@
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
 import {
   InsufficientWalletBalanceError,
@@ -45,6 +46,7 @@ import {
   type ErrorDiagnosticCode,
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
+import { FreeSelectionFailure } from './free-execution';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
 import {
@@ -189,6 +191,35 @@ const UNBOUNDED_PRICE_CEILINGS = {
   outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
 };
 
+async function repricedRefusal<Winner extends BuyerQuoteWinner>(
+  select: RouteSelect<Winner>,
+  signal: AbortSignal,
+  previous: Winner,
+  error: unknown,
+): Promise<void> {
+  if (!(
+    error instanceof FreeSelectionFailure &&
+    error.decision.code === SELLER_SELECTION_CODES.PINNED_REJECTED
+  ))
+    return;
+  const next = await select(new Set(), signal, {
+    pinnedNodeId: previous.nodeId,
+    waitingFor: previous.nodeId,
+    priceCeilings: UNBOUNDED_PRICE_CEILINGS,
+    maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
+  }).catch((failure: unknown) => {
+    if (
+      failure instanceof UnsentSellerChoiceError &&
+      failure.code === SESSION_CODES.PRICE_CHANGED
+    )
+      throw failure;
+    return undefined;
+  });
+  signal.throwIfAborted();
+  if (next?.nodeId === previous.nodeId)
+    requotedPrice(previous.quote.offer.prices, next);
+}
+
 export function paidRequote<Winner extends BuyerQuoteWinner>(
   select: RouteSelect<Winner>,
   signal: AbortSignal,
@@ -204,13 +235,14 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
       waitingFor: previous.nodeId,
       priceCeilings: UNBOUNDED_PRICE_CEILINGS,
       maxAtomic: previous.quote.offer.maxAtomic,
-    }).catch((error: unknown) => {
+    }).catch(async (error: unknown) => {
       signal.throwIfAborted();
       reportRequoteFailure(
         diagnostics,
         PAID_REQUOTE_DIAGNOSTICS.phases.SELECT,
         error,
       );
+      if (!sellerChoice) await repricedRefusal(select, signal, previous, error);
       throw requoteFailure(error);
     });
     sameTerms(previous, next);

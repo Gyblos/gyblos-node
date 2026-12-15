@@ -14,7 +14,7 @@ import {
   recordApiKeyPayment,
   type reserveApiKey,
 } from './api-key-execution';
-import { guardedSelect } from './confirmed-listing';
+import { guardedAffordableSelect, guardedSelect } from './confirmed-listing';
 import { observeBuyerExecution } from './execution-observation';
 import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
@@ -29,7 +29,6 @@ import {
 import { paidRequote, requotedPaidAttempt, settleAnswer } from './paid-attempt';
 import { pinnedSelection } from './pinned-selection';
 import {
-  affordableRouteSelect,
   automaticPoolRoute,
   delegatedFreeResends,
   openDiscoveryRequest,
@@ -314,8 +313,10 @@ export function routePorts(
   const guarded = guardedSelect(select, dependencies.listingGuard);
   const routeSelect = fittingSelect(
     config.discovery?.paidAuto && !model?.sellerChoice
-      ? guardedSelect(
-          affordableRouteSelect(select, manager, paidInput),
+      ? guardedAffordableSelect(
+          select,
+          manager,
+          paidInput,
           dependencies.listingGuard,
         )
       : guarded,
