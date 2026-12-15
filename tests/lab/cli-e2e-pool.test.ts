@@ -141,7 +141,7 @@ void test(
       const served = sellers.map((seller) => seller.generations());
       for (let index = 0; index < 3; index++) {
         const reply = await buyer.ask('synthetic unpinned question');
-        assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+        assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
         assert.equal(reply.payment?.approvedAtomic, '8');
         assert.equal(reply.payment?.continuation, undefined);
       }
