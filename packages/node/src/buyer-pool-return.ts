@@ -24,9 +24,7 @@ export async function ownJournal(
   signal: AbortSignal,
 ) {
   const stored = await bounded(inspectBatchSession(paths), signal);
-  return stored?.settled === true && stored.terms.sellerNodeId !== nodeId
-    ? undefined
-    : stored;
+  return stored?.terms.sellerNodeId === nodeId ? stored : undefined;
 }
 export function returnableSeller(entry: BatchPoolEntry | undefined) {
   const stored = entry?.stored;

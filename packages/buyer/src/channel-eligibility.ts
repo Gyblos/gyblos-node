@@ -317,8 +317,8 @@ export async function paidChannelEligibility(
       matching && !matching.legacy
         ? batchPoolChannelPaths(pool, selection.nodeId)
         : pool.legacy;
-    const stored = entries.length
-      ? matching?.stored
+    const stored = matching
+      ? matching.stored
       : await ownJournal(paths, selection.nodeId, signal);
     if (entries.some((row) => blocksPoolRequest(row, selection)))
       return unavailable(

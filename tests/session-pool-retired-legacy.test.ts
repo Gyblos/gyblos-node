@@ -117,6 +117,37 @@ void test('a retired adopted channel still blocks its own seller as closed in el
   );
 });
 
+void test('a retired adopted channel stays closed in eligibility after its row is withdrawn while another seller has a channel', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(
+    t,
+    [],
+    CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+  );
+  await buyer.execute(await f.offers[1]!.quote(1), f.offers[1]!.input, signal);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  assert.equal(await buyer.unresolved(), false);
+  await buyer.settle(signal);
+  assert.deepEqual(
+    (await f.options.inspect()).map((row) => row.terms.sellerNodeId),
+    [f.b.terms.sellerNodeId],
+  );
+  const refused = await buyer
+    .execute(await f.offers[0]!.quote(2), f.offers[0]!.input, signal)
+    .then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  assert.ok(refused instanceof Error && 'code' in refused);
+  assert.equal(refused.code, SESSION_CODES.CLOSED);
+  assert.equal(
+    (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.ASK)).blocker,
+    SESSION_CODES.CLOSED,
+  );
+});
+
 void test('a closed adopted channel whose refund is recorded still counts in the summary totals', async (t) => {
   const { f, buyer, signal } = await adoptedPool(
     t,
