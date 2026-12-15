@@ -244,6 +244,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     verify,
     signal,
     options.financialPermission,
+    options.onOpeningProgress,
   ).catch(async (error: unknown) => {
     if (error instanceof UnsentOpeningError && error.canReleaseInference)
       await release?.().catch(() => undefined);

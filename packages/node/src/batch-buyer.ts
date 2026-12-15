@@ -56,7 +56,10 @@ export {
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 export { UnsentChannelPeerError } from './buyer-channel-prepare';
-export type { BuyerBatchSessionOptions } from './batch-buyer-types';
+export type {
+  BuyerBatchSessionOptions,
+  OpeningProgress,
+} from './batch-buyer-types';
 type ChannelTransport<Remote extends BatchDestination> = Pick<
   BuyerBatchContext<Remote>,
   'client' | 'rpc' | 'approve'
