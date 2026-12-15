@@ -38,12 +38,23 @@ Behavior changes and moves go in separate PRs.
 
 ## 3. Validation checks and exact-count report
 
-Run the authoritative local validation loop on the final head before asking for
-merge approval, not on every push: `pnpm check`. Its exact composition is the
-`check` script in `package.json`; do not copy that composition here. It includes
-the docs build and export tests that CI runs on every PR. Before pushing, run
-`pnpm typecheck` and the suite the change lives in. For the exact count report,
-run `pnpm test`, `pnpm test:lab` and `pnpm tooling:test` separately.
+Checks run in three tiers. While you iterate, `pnpm test:changed` resolves and
+runs only the tests covering the working tree (`--base <ref>` for a branch); a
+file with no covering test prints `no covering test found for <file> — falling
+back to <suite>` and that suite runs. Before pushing, run `pnpm typecheck` and
+the suite the change lives in. Before asking for merge approval, the gate is
+hosted CI green on the exact head the founder approves; `pnpm check` runs typecheck, the
+Worker dry-run bundles, lint (with the tooling tests, skill check, import
+boundaries and the migration check), every product, standalone package and lab
+test, and the docs build and export tests, and CI runs those same suites plus
+the desktop build and the Windows tests (job coverage:
+[docs/ci-tiers.md](../../../docs/ci-tiers.md#what-each-job-runs)). A full local
+`pnpm check` is optional for a normal pull request; a stacked child pull request
+has no hosted run and needs it on its exact head, and any check CI does not run
+stays local. Its exact composition is the `check` script in `package.json`; do
+not copy that composition here. For the exact count report, run `pnpm test`,
+`pnpm test:lab` and `pnpm tooling:test` separately, or read them from the CI
+jobs.
 
 Compare lint warnings with `develop` (`pnpm exec eslint .` on both). Report in the
 PR body and to the caller using this template:
@@ -51,7 +62,9 @@ PR body and to the caller using this template:
 ```text
 Validation checks on <head SHA>:
 - install --frozen-lockfile: pass
-- validation (`pnpm check`): pass
+- covering tests (`pnpm test:changed`): <n> test file(s), pass
+- hosted CI on <head SHA>: every required check green | not run: <reason>
+- local full gate (`pnpm check`): not run (normal PR: CI is the gate) | pass (stacked child PR or a check CI does not run)
 - lint: 0 errors / <N> warnings (develop: <N>) / <M> modules, 0 boundary violations
 - product (pnpm test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - lab (pnpm test:lab): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (<reason for skips>)
@@ -134,10 +147,13 @@ approval for that PR and the reviewed head:
 - A PR into `develop` or `main` needs successful current CI, Security and Static analysis
   checks on its combined head before merge. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
+- The founder approves one head: CI must be green on that head and the merge
+  names it with `--match-head-commit`, so a later push cannot land on an
+  earlier approval. A missing or filtered check is never a pass.
 - A stacked child PR into another branch intentionally runs none of those
-  hosted workflows. Require exact-head local validation checks and three
-  independent reviews, then separate founder approval for that child. Do not claim that
-  absent or filtered hosted checks passed.
+  hosted workflows. Require the full local `pnpm check` on its exact head and
+  three independent reviews, then separate founder approval for that child. Do
+  not claim that absent or filtered hosted checks passed.
 - Merge a stack top-down into each base. Every head update can trigger another
   develop-facing run; the final push to `develop` can run workflows again. This filter
   reduces duplicate stacked runs, not all repeated runs.

@@ -33,9 +33,10 @@ Node 24.22.1, the version the checks and the packaged seller require, and the pn
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check          # the gate before merge approval
+pnpm check          # the full local gate; required only for a stacked child PR
 pnpm typecheck      # includes tests and the desktop renderer
 pnpm lint           # static checks; composition in package.json
+pnpm test:changed   # the tests covering the working tree, or --base <ref>
 pnpm test           # product suites
 pnpm test:lab       # lab suites
 pnpm tooling:test   # boundary checker and lint rule tests
@@ -45,7 +46,13 @@ pnpm workers:check  # wrangler dry-run bundles
 pnpm desktop:build  # also desktop:start, desktop:smoke, desktop:package
 ```
 
-Checks run in three tiers: while you iterate, run the files that cover the change (`node --import tsx --test tests/<file>.test.ts`); before pushing, `pnpm typecheck` and the suite your change lives in (`pnpm test`, `pnpm test:lab`, both when it crosses them); before asking for merge approval, `pnpm check` on the final head, the same suite CI runs. None needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet and deployment are operational actions: never run them to validate a change. A 402 or local test is not proof of an on-chain paid run.
+Checks run in three tiers:
+
+- **While iterating**, run only the tests that cover the change: `pnpm test:changed` resolves the test files for the working tree (`pnpm test:changed --base origin/develop` for a branch) and prints `no covering test found for <file> — falling back to <suite>` instead of running nothing for a file it cannot map. Add `pnpm typecheck` when a type moved.
+- **Before pushing**, run `pnpm typecheck` and the suite the change lives in: `pnpm test`, `pnpm test:lab`, both when it crosses them.
+- **Before asking for merge approval**, the gate is hosted CI green on the exact head the founder approves, merged with `--match-head-commit`; CI runs every suite in [docs/ci-tiers.md](docs/ci-tiers.md#what-each-job-runs). A full local `pnpm check` is no longer required for a normal pull request and is optional; a stacked child PR has no hosted run and still needs `pnpm check` on its exact head, and any check CI does not run stays local. A missing or filtered check is never a pass.
+
+None of these needs a funded wallet, engine or Docker. `gate:*`, funding, identity devnet and deployment are operational actions: never run them to validate a change. A 402 or local test is not proof of an on-chain paid run.
 
 ## Shared contributor workflow
 
