@@ -12,12 +12,14 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import {
   checkDocsDrift,
   docTokenIssues,
-  INSTRUCTION_SOURCES,
-  instructionPathIssues,
   pinMatches,
   STACK_PIN_OWNERS,
   stackPinIssues,
 } from '../tooling/docs-drift';
+import {
+  INSTRUCTION_SOURCES,
+  instructionPathIssues,
+} from '../tooling/docs-paths';
 import { DOC_SOURCES } from '../tooling/docs-repository';
 
 const ROOT = join(import.meta.dirname, '..');

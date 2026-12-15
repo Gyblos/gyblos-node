@@ -15,9 +15,9 @@ a complete inventory.
 
 Write repository paths from the repository root
 (`packages/core/src/seller-selection.ts`), never relative to a package or a
-skill: the drift check in `tests/docs-content.test.ts` rejects a path quoted in
-`AGENTS.md`, `tests/README.md` or these skills that does not resolve from the
-root.
+skill: the drift check in `tests/docs-content.test.ts` rejects a quoted
+repository path in `AGENTS.md`, `tests/README.md` or these skills that does not
+resolve from the root.
 
 ## 1. Pick the layer (first match wins)
 
