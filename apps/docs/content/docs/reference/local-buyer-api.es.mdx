@@ -11,25 +11,25 @@ La API es la versión `2` (`BUYER_API.VERSION` en `@gyblos/protocol`); la instan
 
 ## Rutas del operador [#rutas-del-operador]
 
-Un token de propietario alcanza todas las rutas. Una clave de API delegada solo alcanza la inferencia.
+Un token de propietario alcanza todas las rutas. Una clave de API delegada alcanza `POST /v1/chat/completions` bajo su propio límite y `POST /v1/gyblos/chat` solo con el `If-Match` vigente; las rutas solo del propietario la rechazan.
 
-| Método y ruta                         | Propósito                                                                                                 | Éxito                                               |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `GET /v1/gyblos/status`               | La política que usa la app de escritorio: modelo, límites, red, mint y pagador                            | `200` documento de política                         |
-| `POST /v1/gyblos/chat`                | Una petición de chat completions de OpenAI por la ruta gratuita o de pago; no se comprueba `If-Match`     | `200` completion                                    |
-| `POST /v1/gyblos/channel-chat`        | El mismo cuerpo, siempre por un canal de pago; no se comprueba `If-Match`                                 | `200` completion                                    |
-| `POST /v1/gyblos/channel-eligibility` | Un vínculo de vendedor con sus precios cotizados, requiere `If-Match`; responde si un canal puede pagarla | `200` documento de elegibilidad                     |
-| `POST /v1/gyblos/prepare-paid-chat`   | Prepara al comprador de pago antes de una compra, requiere `If-Match`                                     | `204` sin cuerpo                                    |
-| `POST /v1/gyblos/reconcile-pool`      | Reconcilia el fondo de pagos del comprador, requiere `If-Match`                                           | `204` sin cuerpo                                    |
-| `POST /v1/gyblos/cancel-queued`       | Cancela una petición en cola nombrada por la cabecera `gyblos-queue-id`, requiere `If-Match`              | `204` cancelada, `403` nada cancelado               |
-| `GET /v1/gyblos/api-keys`             | La instantánea de claves                                                                                  | `200` instantánea de claves                         |
-| `POST /v1/gyblos/api-keys`            | Crea o revoca una clave, requiere `If-Match` y un cuerpo JSON                                             | `200` instantánea de claves, más `created` al crear |
+| Método y ruta                         | Propósito                                                                                                                       | Éxito                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `GET /v1/gyblos/status`               | La política que usa la app de escritorio: modelo, límites, red, mint y pagador                                                  | `200` documento de política                         |
+| `POST /v1/gyblos/chat`                | Una petición de chat completions de OpenAI por la ruta gratuita o de pago; `If-Match` solo se comprueba para una clave delegada | `200` completion                                    |
+| `POST /v1/gyblos/channel-chat`        | El mismo cuerpo, siempre por un canal de pago; solo token de propietario; no se comprueba `If-Match`                            | `200` completion                                    |
+| `POST /v1/gyblos/channel-eligibility` | Un vínculo de vendedor con sus precios cotizados, requiere `If-Match`; responde si un canal puede pagarla                       | `200` documento de elegibilidad                     |
+| `POST /v1/gyblos/prepare-paid-chat`   | Prepara al comprador de pago antes de una compra, requiere `If-Match`                                                           | `204` sin cuerpo                                    |
+| `POST /v1/gyblos/reconcile-pool`      | Reconcilia el fondo de pagos del comprador, requiere `If-Match`                                                                 | `204` sin cuerpo                                    |
+| `POST /v1/gyblos/cancel-queued`       | Cancela una petición en cola nombrada por la cabecera `gyblos-queue-id`, requiere `If-Match`                                    | `204` cancelada, `403` nada cancelado               |
+| `GET /v1/gyblos/api-keys`             | La instantánea de claves                                                                                                        | `200` instantánea de claves                         |
+| `POST /v1/gyblos/api-keys`            | Crea o revoca una clave, requiere `If-Match` y un cuerpo JSON                                                                   | `200` instantánea de claves, más `created` al crear |
 
 El documento de estado también anuncia en las cabeceras `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` y `gyblos-paid-preparation` las rutas que sirve este comprador.
 
 ## Documento de política [#documento-de-política]
 
-`GET /v1/gyblos/status` responde la política que aplica el comprador: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` y `payer`, más `depositAtomic` y `lifetimeMs` cuando hay términos de pago, y `renewalBudgetAtomic` cuando hay uno. `policyId` cambia cuando el comprador se reinicia o cambia su configuración. Las rutas de chat no comparan `If-Match` con él: una petición de chat se ejecuta con la política vigente cuando llega. Las demás rutas que llevan `If-Match` mantienen su comprobación y rechazan un `"<policyId>"` viejo sin actuar.
+`GET /v1/gyblos/status` responde la política que aplica el comprador: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` y `payer`, más `depositAtomic` y `lifetimeMs` cuando hay términos de pago, y `renewalBudgetAtomic` cuando hay uno. `policyId` cambia cuando el comprador se reinicia o cambia su configuración. Las rutas de chat del propietario (`POST /v1/gyblos/chat`, `POST /v1/gyblos/channel-chat`, `POST /v1/messages` y `POST /v1/chat/completions`) no comparan `If-Match` con él: una petición se ejecuta con la política vigente cuando llega. Una clave delegada debe enviar el `If-Match` vigente en `POST /v1/gyblos/chat`: un valor ausente o viejo recibe `412 BUYER_POLICY_CHANGED` antes de que nada se ejecute. En `POST /v1/messages` y `POST /v1/chat/completions`, una clave delegada que envíe un `If-Match` viejo recibe la misma respuesta; una petición sin él no se comprueba, como antes. Las demás rutas que llevan `If-Match` mantienen su comprobación y rechazan un `"<policyId>"` viejo sin actuar.
 
 ## Errores [#errores]
 
