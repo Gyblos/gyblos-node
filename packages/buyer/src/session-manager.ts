@@ -39,7 +39,7 @@ import {
   sellerReplacementAuthorized,
 } from './channel-eligibility';
 import {
-  credentialBlockedFor,
+  credentialGateFor,
   openingReconcilerFor,
   reconciledEligibility,
   type ReleaseHeld,
@@ -226,12 +226,12 @@ function pickerChannel(
         renewalPolicy: config.session,
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,
-        credentialBlocked: await credentialBlockedFor(state),
       },
       options.channelClock ?? Date.now,
       observe,
       signal,
       reconcile,
+      credentialGateFor(state),
     );
   };
 }
@@ -276,7 +276,6 @@ function checkSelectedChannel(
         ),
         replacementConfirmed,
         activeRequest: state.activeRequest,
-        credentialBlocked: await credentialBlockedFor(state),
       },
       options.channelClock ?? Date.now,
       observe,
@@ -285,6 +284,7 @@ function checkSelectedChannel(
         AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
       ]),
       reconcile,
+      credentialGateFor(state),
     );
     if (result.blocker === BUYER_KEY_CODES.REVIEW)
       return buyerKeyFail(result.blocker);

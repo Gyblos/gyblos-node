@@ -14,7 +14,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import {
-  credentialBlockedFor,
+  credentialGateFor,
   openingReconcilerFor,
   reconciledEligibility,
   type ReleaseHeld,
@@ -77,12 +77,12 @@ function sellerReader(
         retiredSellerIds: retired,
         nodeId: seller.nodeId,
         owner: seller.owner,
-        credentialBlocked: await credentialBlockedFor(state),
       },
       options.channelClock ?? Date.now,
       retiring.closedWhenRetired(state, observe, seller.nodeId),
       signal,
       reconcile,
+      credentialGateFor(state),
     );
 }
 export function pinnedConfirmation(

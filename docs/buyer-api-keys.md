@@ -194,6 +194,11 @@ afterwards.
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
 
+The review covers the whole key ledger, not one key. While the ledger requires
+review, every paid channel selection is refused with `BUYER_KEY_NEEDS_REVIEW`,
+even for a request that does not use a key, and no pending channel opening is
+probed.
+
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop
 automatic retries while the ledger requires review. For a key review in a

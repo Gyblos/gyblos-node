@@ -9,6 +9,13 @@ import { quoteBuyerExecution } from '@gyblos/buyer/quote-startup';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+type Runtime = Awaited<ReturnType<BuyerExecutionFactory>>;
+type Choice = Parameters<NonNullable<Runtime['inspectChannel']>>[0];
+
+function cast<T>(value: unknown): T {
+  return value as T;
+}
+
 const SELLER = '34'.repeat(32);
 const OWNER = '56'.repeat(32);
 const BUYER = '2'.repeat(32);
@@ -50,7 +57,7 @@ void test('an unblocked key ledger leaves the picked seller to the channel rules
   close = () => runtime.close();
 
   const result = await runtime.inspectChannel!(
-    { nodeId: SELLER, owner: OWNER },
+    cast<Choice>({ nodeId: SELLER, owner: OWNER }),
     new AbortController().signal,
   );
 

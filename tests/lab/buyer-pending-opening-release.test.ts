@@ -186,6 +186,7 @@ void test('a pending opening is not probed for a selection pinned to another sel
       probes += 1;
       return false;
     },
+    async () => false,
   );
   assert.equal(probes, 0);
   assert.equal(result.blocker, SESSION_CODES.BINDING);
@@ -223,7 +224,6 @@ void test('a credential-blocked selection is not probed through the eligibility 
       mint: rig.terms.mint,
       nodeId: rig.terms.sellerNodeId,
       owner: rig.terms.owner,
-      credentialBlocked: true,
     },
     () => Date.now(),
     async () => assert.fail('no channel status is expected for a blocked key'),
@@ -232,6 +232,7 @@ void test('a credential-blocked selection is not probed through the eligibility 
       probes += 1;
       return false;
     },
+    async () => true,
   );
   assert.equal(probes, 0);
   assert.equal(result.blocker, BUYER_KEY_CODES.REVIEW);

@@ -20,7 +20,10 @@ import {
   type PaymentSessionTerms,
   type SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
-import { DIAGNOSTIC_OUTCOMES } from '@gyblos/runtime/constants';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
 import {
   createDiagnostics,
   diagnosticCause,
@@ -34,9 +37,12 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 
+export type CredentialGate = () => Promise<boolean>;
+
 interface OpeningProbeSelection {
   activeRequest?: (id: string, seller: string) => boolean;
   retiredSellerIds?: ReadonlySet<string>;
+  keysBlocked?: CredentialGate;
 }
 
 export type ReconcileOpening = (
@@ -135,6 +141,7 @@ async function probeRow(
               phase: BUYER_OPENING_RECONCILE_DIAGNOSTICS.phases.RECONCILE,
               code: SESSION_CODES.OPENING_ABSENT,
               outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
+              level: DIAGNOSTIC_LEVELS.DEBUG,
             });
           return released;
         },
@@ -162,6 +169,7 @@ export function reconcileOpeningAt(
     operation,
     phases: Object.values(phases),
     codes,
+    level: DIAGNOSTIC_LEVELS.DEBUG,
     sink: options.diagnostics,
   });
   const reconcileDiagnosed = (
@@ -191,7 +199,7 @@ export function reconcileOpeningAt(
     ]);
     let released = false;
     for (const row of entries) {
-      if (pass.aborted) break;
+      if (pass.aborted || (await selection.keysBlocked?.()) === true) break;
       if (openingProbeable(row, selection, options.retired))
         released =
           (await bounded(reconcileDiagnosed(pool, row, pass), pass).catch(
@@ -245,10 +253,11 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
   };
 }
 
-export async function credentialBlockedFor(state: {
+export function credentialGateFor(state: {
   keysBlocked?: () => Promise<boolean>;
-}): Promise<boolean> {
-  return (await state.keysBlocked?.()) === true;
+}): CredentialGate {
+  return async () =>
+    (state.keysBlocked ? await state.keysBlocked() : true) === true;
 }
 export async function reconciledEligibility(
   environment: Parameters<typeof paidChannelEligibility>[0],
@@ -256,11 +265,12 @@ export async function reconciledEligibility(
   now: Parameters<typeof paidChannelEligibility>[2],
   observe: ObserveChannel,
   signal: AbortSignal,
-  reconcile?: ReconcileOpening,
+  reconcile: ReconcileOpening | undefined,
+  keysBlocked: CredentialGate,
 ): ReturnType<typeof paidChannelEligibility> {
   if (
     reconcile &&
-    !selection.credentialBlocked &&
+    !(await keysBlocked()) &&
     (!selection.pinnedNodeId || selection.pinnedNodeId === selection.nodeId)
   ) {
     const pool = batchPoolPathsIn(environment);
@@ -268,7 +278,14 @@ export async function reconciledEligibility(
       inspectBatchPool(pool, { includeLegacy: true }),
       signal,
     ).catch(() => undefined);
-    if (entries) await reconcile(pool, entries, selection, signal);
+    if (entries)
+      await reconcile(pool, entries, { ...selection, keysBlocked }, signal);
   }
-  return paidChannelEligibility(environment, selection, now, observe, signal);
+  return paidChannelEligibility(
+    environment,
+    { ...selection, credentialBlocked: await keysBlocked() },
+    now,
+    observe,
+    signal,
+  );
 }
