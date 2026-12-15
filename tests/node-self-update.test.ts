@@ -19,10 +19,8 @@ import {
   fake,
   KEY,
   LATEST,
-  localAppData,
   released,
   switchCurrent,
-  windowsProgram,
   withHome,
 } from './support/self-update-fixture';
 
@@ -44,7 +42,6 @@ void test('the update notice names the one update command for every install it c
       : updateAdvice(
           LATEST,
           CURRENT,
-          { GYBLOS_VERSION: CURRENT, ...environment },
           RUN_MODES.PACKAGED,
           platform,
           undefined,
@@ -127,26 +124,19 @@ void test('seller update runs the checked latest installer for the same home and
   ));
 
 void test('seller update on Windows runs no installer and names the npm update, packaged or npm', () =>
-  withHome(
-    async (home, output) => {
-      const update = fake({ platform: 'win32' });
-      const code = await updateCommand(
-        'seller',
-        [],
-        {
-          env: released(home, { LOCALAPPDATA: localAppData(home) }),
-          cwd: home,
-          ...output,
-        },
-        update.system,
-      );
-      assert.equal(code, 1);
-      assert.match(output.err.join(''), /npm install -g gyblos@latest/);
-      assert.doesNotMatch(output.err.join(''), /service/);
-      assert.deepEqual(update.runs, []);
-    },
-    { windows: true },
-  ));
+  withHome(async (home, output) => {
+    const update = fake({ platform: 'win32' });
+    const code = await updateCommand(
+      'seller',
+      [],
+      { env: released(home, {}), cwd: home, ...output },
+      update.system,
+    );
+    assert.equal(code, 1);
+    assert.match(output.err.join(''), /npm install -g gyblos@latest/);
+    assert.doesNotMatch(output.err.join(''), /service/);
+    assert.deepEqual(update.runs, []);
+  }));
 
 void test('seller update changes nothing when the installer fails its checksum, its signature is required but unchecked, or no packaged seller is installed', async () => {
   for (const [options, env, reason] of [

@@ -97,7 +97,6 @@ const githubRelease = (version: string) => {
       (target) => `gyblos-${version}-${target}.tar.gz`,
     ),
     'install.sh',
-    'install.ps1',
   ].flatMap((name) => [name, `${name}.sha256`, `${name}.sigstore.json`]);
   const desktop = [
     'darwin-arm64.zip',

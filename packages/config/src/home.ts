@@ -89,26 +89,13 @@ export const ROLE_KEY_FILES = {
 export type RoleKey = keyof typeof ROLE_KEY_FILES;
 
 export const PACKAGED_DIRECTORIES = {
-  windowsProgram: 'Gyblos',
   app: 'app',
   current: 'current',
 } as const;
 
-export function packagedReleaseLink(
-  environment: HomeEnvironment,
-  platform: NodeJS.Platform,
-) {
-  if (platform !== 'win32')
-    return join(
-      homeLayout(environment).root,
-      PACKAGED_DIRECTORIES.app,
-      PACKAGED_DIRECTORIES.current,
-    );
-  const local = environment.LOCALAPPDATA;
-  if (!local) return undefined;
+export function packagedReleaseLink(environment: HomeEnvironment) {
   return join(
-    local,
-    PACKAGED_DIRECTORIES.windowsProgram,
+    homeLayout(environment).root,
     PACKAGED_DIRECTORIES.app,
     PACKAGED_DIRECTORIES.current,
   );
