@@ -52,6 +52,7 @@ export async function blockTransportFixture(
   let calls = 0;
   let mutate = (value: SessionCheckpoint) => value;
   let forge = (value: SessionCheckpoint) => value;
+  let accepted = async (_intent: SessionBlockIntent) => {};
   const wire = await batchLoopback(
     {
       async exchange(request, peer, _signal, _onDelta, blocks) {
@@ -102,9 +103,10 @@ export async function blockTransportFixture(
             };
             await f.seller().checkpoint(intent);
             prepared.push(intent);
-            await blocks(mutate(checkpoint), (voucher) =>
-              f.seller().acceptBlock(intent, voucher, peer),
-            );
+            await blocks(mutate(checkpoint), async (voucher) => {
+              await f.seller().acceptBlock(intent, voucher, peer);
+              await accepted(intent);
+            });
             last = checkpoint;
           }
           assert.ok(last?.terminal);
@@ -184,6 +186,10 @@ export async function blockTransportFixture(
     forge: (next: typeof forge) => {
       forge = next;
     },
+    accepted: (next: typeof accepted) => {
+      accepted = next;
+    },
+    reset: wire.reset,
     calls: () => calls,
     approve: (next: typeof approve) => {
       approve = next;

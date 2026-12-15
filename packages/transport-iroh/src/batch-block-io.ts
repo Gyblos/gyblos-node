@@ -8,7 +8,6 @@ import {
   type SessionBlockBinding,
 } from '@gyblos/protocol/session-blocks';
 
-import { readBatchReset } from './batch-io';
 import { IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
 
@@ -45,9 +44,11 @@ export async function readSessionBlock(
   check: () => void,
   stage: BlockStage,
   firstByteMs: number,
+  readReset: <T>(operation: Promise<T>) => Promise<T> = (operation) =>
+    operation,
 ) {
   if (maximum < 1) return batchFail(SESSION_CODES.LIMIT);
-  const first = await stage(readBatchReset(stream.recv.read(1)), firstByteMs);
+  const first = await stage(readReset(stream.recv.read(1)), firstByteMs);
   check();
   if (first.length !== 1) return batchFail();
   return stage(
@@ -55,16 +56,14 @@ export async function readSessionBlock(
       const prefix = new Uint8Array(CONTROL_LIMITS.prefixBytes);
       prefix.set(first);
       prefix.set(
-        await readBatchReset(
-          stream.recv.readExact(CONTROL_LIMITS.prefixBytes - 1),
-        ),
+        await readReset(stream.recv.readExact(CONTROL_LIMITS.prefixBytes - 1)),
         1,
       );
       check();
       const reader = new ControlFrameReader(maximum);
       reader.push(prefix); // Reject declared length before allocating or asking the socket for its body.
       const length = new DataView(prefix.buffer).getUint32(0);
-      const body = await readBatchReset(stream.recv.readExact(length));
+      const body = await readReset(stream.recv.readExact(length));
       check();
       reader.push(Uint8Array.from(body));
       return parseSessionBlock(reader.finish());

@@ -30,7 +30,7 @@ import {
   type BlockStage,
 } from './batch-block-io';
 import type { BatchBlockExchange } from './batch-block-types';
-import { writeBatchFrame } from './batch-io';
+import { readBatchReset, writeBatchFrame } from './batch-io';
 import { engineProgress } from './batch-progress';
 import type { BatchChannelService } from './batch-server';
 import { IROH_DEADLINES } from './constants';
@@ -107,6 +107,7 @@ async function exchangeCheckpoint(
       state.check,
       state.stage,
       BATCH_SESSION_DEFAULTS.operationMs,
+      readBatchReset,
     );
     state.received(encodeSessionBlock(approval).length);
     matchBlockBinding(approval, state.binding, state.index);

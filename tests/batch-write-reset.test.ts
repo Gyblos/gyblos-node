@@ -29,6 +29,7 @@ import {
 } from '@gyblos/transport-iroh/batch-server';
 import type { ControlStream } from '@gyblos/transport-iroh/control-io';
 
+import { blockTransportFixture } from './support/batch-block-transport';
 import { batchQuote } from './support/batch-quote';
 
 function memory(frame: Uint8Array) {
@@ -222,6 +223,15 @@ void test('a checkpoint approval read reset reaches generation as buyer cancella
   );
   assert.ok(observed instanceof BatchReadResetError);
   assert.equal(observed.code, PAID_EXECUTION_CODES.CANCELLED);
+});
+
+void test('a remote block read reset is not buyer cancellation for the client', async (t) => {
+  const f = await blockTransportFixture(t);
+  f.accepted(async (intent) => {
+    if (intent.index === 0) f.reset();
+  });
+  await assert.rejects(f.execute(), { code: PAID_EXECUTION_CODES.INTERNAL });
+  assert.equal(f.prepared.length, 1);
 });
 
 void test('batch transport reset errors preserve seller readiness', async () => {
