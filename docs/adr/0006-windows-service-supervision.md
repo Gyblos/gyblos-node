@@ -1,6 +1,7 @@
 # ADR 0006: Supervise the Windows seller service in a per-home child process
 
-- Status: Superseded: the Windows seller service was removed on 2026-12-15 (issue #1318); Windows runs the seller in the foreground from `gyblos`
+- Status: Superseded: the Windows seller service was removed on 2026-12-15
+  (issue #1318); Windows runs the seller in the foreground from `gyblos`
 - Date: 2026-12-09
 - Owners: Gyblos maintainers
 
