@@ -35,18 +35,21 @@ the child processes can reach only loopback.
 
 It creates fresh temporary seller and buyer homes with new devnet-only wallets,
 prints the seller facilitator and buyer addresses with the devnet SOL and devnet
-USDC each needs, and waits up to an hour until someone funds them from the
-faucets named under [Devnet test wallet](#devnet-test-wallet). It then opens a
-channel and charges two requests, renews it on exhaustion, closes the
-replacement cooperatively with `gyblos buyer channels close`, opens a third and,
-with the seller stopped, withdraws it with `gyblos buyer withdraw --yes`. The
-withdrawal waits for the 15-minute grace on chain. The JSON report gives each
-step's channel states, and every transaction's redacted signature, version and
-compute-unit price. On a failure it adds the warn-level diagnostics of both
-roles. The temporary homes and their wallets are removed at the end, so any
-devnet funds left in them are abandoned; an interrupted run (Ctrl+C) leaves its
-temporary homes in the system temporary directory. The command lives in
-`tests/support/cli-e2e-devnet.ts` because it reuses the CLI end-to-end support.
+USDC each needs, and tops them up from the lab funder: the channel check's
+persistent `funder` key in the lab home (`pnpm gate:channel --devnet`), which
+needs devnet SOL and devnet USDC of its own. Whatever the funder cannot cover
+waits up to an hour for a manual top-up from the faucets named under
+[Devnet test wallet](#devnet-test-wallet). It then opens a channel and charges
+two requests, renews it on exhaustion, closes the replacement cooperatively with
+`gyblos buyer channels close`, opens a third and, with the seller stopped,
+withdraws it with `gyblos buyer withdraw --yes`. The withdrawal waits for the
+15-minute grace on chain. The JSON report gives each step's channel states, and
+every transaction's redacted signature, version and compute-unit price. On a
+failure it adds the warn-level diagnostics of both roles. The temporary homes
+and their wallets are removed at the end, so any devnet funds left in them are
+abandoned; an interrupted run (Ctrl+C) leaves its temporary homes in the system
+temporary directory. The command lives in `tests/support/cli-e2e-devnet.ts`
+because it reuses the CLI end-to-end support.
 
 ## Real-network OpenCode end-to-end
 
