@@ -71,6 +71,8 @@ this run to one seller, and an unknown NodeId is refused before anything is sent
 buyer from opening a paid channel automatically. `--json` adds one [result document](#json-output) for each
 turn. The `start` and `free` commands accept `--seller` and `--no-auto-channel` too.
 
+While a payment channel opens on chain, the chat prints a `Preparing payment` line on stderr every few seconds, with the phase and the elapsed time. Your question is sent when the channel is ready.
+
 When a paid answer needs a deposit the wallet can't cover, nothing is sent and nothing is charged. The chat
 prints the shortfall and your wallet's deposit address, and exits with code 3:
 
