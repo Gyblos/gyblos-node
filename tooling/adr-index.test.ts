@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -43,6 +43,18 @@ async function fixture(sources: Record<string, string>): Promise<string> {
   for (const [file, document] of Object.entries(sources))
     await writeFile(join(root, 'docs/adr', file), document);
   return root;
+}
+
+async function withFixture(
+  sources: Record<string, string>,
+  body: (root: string) => Promise<void>,
+): Promise<void> {
+  const root = await fixture(sources);
+  try {
+    await body(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 void test('adr index: the repository index matches the ADR files', async () => {
@@ -156,23 +168,49 @@ void test('adr index: a malformed record fails loudly with its file name', () =>
 });
 
 void test('adr index: a stale or missing index names the file and the regeneration command', async () => {
-  const root = await fixture({ '0007-startup-refusal-exit.md': RECORD });
-  assert.deepEqual(await adrIndexIssues(root), [
-    `${ADR_INDEX}: missing; run pnpm adr:write to generate it.`,
-  ]);
-  await writeFile(join(root, ADR_INDEX), '# Architecture decision records\n');
-  assert.deepEqual(await adrIndexIssues(root), [
-    `${ADR_INDEX}: the index is stale against 1 ADR file; run pnpm adr:write to regenerate it.`,
-  ]);
-  const generated = await renderAdrIndex(adrEntries(await adrSources(root)));
-  await writeFile(join(root, ADR_INDEX), generated);
-  assert.deepEqual(await adrIndexIssues(root), []);
-  await writeFile(
-    join(root, 'docs/adr/0008-desktop-in-app-updates.md'),
-    RECORD.replaceAll('0007', '0008'),
+  await withFixture(
+    { '0007-startup-refusal-exit.md': RECORD },
+    async (root) => {
+      assert.deepEqual(await adrIndexIssues(root), [
+        `${ADR_INDEX}: missing; run pnpm adr:write to generate it.`,
+      ]);
+      await writeFile(
+        join(root, ADR_INDEX),
+        '# Architecture decision records\n',
+      );
+      assert.deepEqual(await adrIndexIssues(root), [
+        `${ADR_INDEX}: the index is stale against 1 ADR file; run pnpm adr:write to regenerate it.`,
+      ]);
+      const generated = await renderAdrIndex(
+        adrEntries(await adrSources(root)),
+      );
+      await writeFile(join(root, ADR_INDEX), generated);
+      assert.deepEqual(await adrIndexIssues(root), []);
+      await writeFile(
+        join(root, 'docs/adr/0008-desktop-in-app-updates.md'),
+        RECORD.replaceAll('0007', '0008'),
+      );
+      assert.deepEqual(await adrIndexIssues(root), [
+        `${ADR_INDEX}: the index is stale against 2 ADR files; run pnpm adr:write to regenerate it.`,
+      ]);
+      assert.ok(
+        (await readFile(join(root, ADR_INDEX), 'utf8')).includes('[0007]'),
+      );
+    },
   );
-  assert.deepEqual(await adrIndexIssues(root), [
-    `${ADR_INDEX}: the index is stale against 2 ADR files; run pnpm adr:write to regenerate it.`,
-  ]);
-  assert.ok((await readFile(join(root, ADR_INDEX), 'utf8')).includes('[0007]'));
+});
+
+void test('adr index: a Markdown file that is not an ADR fails instead of vanishing from the index', async () => {
+  await withFixture(
+    {
+      '0007-startup-refusal-exit.md': RECORD,
+      '0008-Wrong-Case.md': RECORD.replaceAll('0007', '0008'),
+    },
+    async (root) => {
+      await assert.rejects(
+        adrSources(root).then((sources) => adrEntries(sources)),
+        /docs\/adr\/0008-Wrong-Case\.md: not an ADR file name; use NNNN-lowercase-title\.md\./,
+      );
+    },
+  );
 });

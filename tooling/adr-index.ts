@@ -6,7 +6,7 @@ import { format, resolveConfig } from 'prettier';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-export const ADR_DIRECTORY = 'docs/adr';
+const ADR_DIRECTORY = 'docs/adr';
 export const ADR_INDEX = 'docs/adr/README.md';
 
 const ADR_FILE = /^(\d{4})-[a-z0-9-]+\.md$/;
@@ -85,13 +85,16 @@ function decisionText(document: string): string {
 function statusLabel(field: string): string {
   const superseded = SUPERSEDED.exec(field);
   if (superseded !== null) return `Superseded by ${superseded[1]}`;
-  return field.split(';')[0]?.trim() ?? field;
+  const boundary = field.indexOf(';');
+  return (boundary < 0 ? field : field.slice(0, boundary)).trim();
 }
 
 export function adrEntry(file: string, document: string): AdrEntry {
   const named = ADR_FILE.exec(file);
   if (named === null)
-    throw new Error(`${ADR_DIRECTORY}/${file}: not an ADR file name.`);
+    throw new Error(
+      `${ADR_DIRECTORY}/${file}: not an ADR file name; use NNNN-lowercase-title.md.`,
+    );
   const lines = document.split('\n');
   const heading = ADR_HEADING.exec(lines[0] ?? '');
   if (heading === null)
@@ -134,8 +137,8 @@ export function adrEntries(sources: readonly AdrSource[]): AdrEntry[] {
 
 export async function adrSources(root: string): Promise<AdrSource[]> {
   const directory = join(root, ADR_DIRECTORY);
-  const files = (await readdir(directory)).filter((file) =>
-    ADR_FILE.test(file),
+  const files = (await readdir(directory)).filter(
+    (file) => file.endsWith('.md') && file !== 'README.md',
   );
   return Promise.all(
     files.map(async (file) => ({
@@ -181,11 +184,20 @@ export async function renderAdrIndex(
 
 export async function adrIndexIssues(root: string): Promise<string[]> {
   const entries = adrEntries(await adrSources(root));
+  return adrIssuesFor(root, entries);
+}
+
+async function adrIssuesFor(
+  root: string,
+  entries: readonly AdrEntry[],
+): Promise<string[]> {
   const expected = await renderAdrIndex(entries);
   let current: string;
   try {
     current = await readFile(join(root, ADR_INDEX), 'utf8');
-  } catch {
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+      throw error;
     return [`${ADR_INDEX}: missing; run pnpm adr:write to generate it.`];
   }
   if (current !== expected)
