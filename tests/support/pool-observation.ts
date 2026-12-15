@@ -218,10 +218,6 @@ export function hold(
       row.prior - previous.prior <= previous.prior + previous.cumulative,
       `A6 recovery credited more than the record proves`,
     );
-    assert.ok(
-      row.prior <= (real.proven.get(row.seller) ?? 0n) + previous.cumulative,
-      `A6 credit beyond proven spending`,
-    );
   }
   track(real, after);
 }

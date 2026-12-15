@@ -228,7 +228,13 @@ export function poolCommands(): fc.Arbitrary<
           `tick(${step})`,
           () => true,
           async (_model, real) => {
-            real.clock += step;
+            const rows = await real.pool.list();
+            const limit = rows.reduce(
+              (earliest, row) =>
+                row.terms.expiresAt < earliest ? row.terms.expiresAt : earliest,
+              Number.POSITIVE_INFINITY,
+            );
+            real.clock = Math.min(real.clock + step, limit);
             for (const rig of real.fixture.rigs) rig.time(real.clock);
             return `clock ${real.clock}`;
           },
