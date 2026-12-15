@@ -19,10 +19,18 @@ The seven states, in the order the table below evaluates them:
 
 The states and the transitions between them are owned by
 `packages/node/src/constants.ts` (`BUYER_CHANNEL_STATES`, `BUYER_CHANNEL_CAUSES`
-and `BUYER_CHANNEL_VIEW_TRANSITIONS`) and applied by `channelState()` in
-`packages/node/src/buyer-channels.ts`. The diagram below is generated from that
-table, so a change to the table that is not regenerated here fails
-`pnpm statechart:check`, which runs inside `pnpm lint`.
+and `BUYER_CHANNEL_VIEW_TRANSITIONS`). `channelState()` in
+`packages/node/src/buyer-channels.ts` applies the table in order and returns the
+target of the first rule whose cause holds; the last rule is the live channel,
+so a row always has a state. Each rule's `from` names the listing states it can
+move out of, which is what the diagram draws, while the runtime matches the
+cause. An `any` origin means any row that has not reached a terminal state: a
+closed row never moves again, so the `session-closed` rule always wins before
+the opening and closing rules could apply.
+
+The diagram below is generated from that table, so a change to the table that is
+not regenerated here fails `pnpm statechart:check`, which runs inside
+`pnpm lint`.
 
 <!-- statechart:begin -->
 
