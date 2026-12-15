@@ -35,8 +35,6 @@ const MARKER_CHAIN = /(?:>[ \t]*|(?:[-*+]|\d{1,9}[.)])[ \t]+){128,}/;
 const MARKER_RUN = /([*_`~])\1{127,}/;
 const HOST_IN_TEXT =
   /(?:^|[^\p{L}\p{N}.-])((?:[\p{L}\p{N}-]+\.)+\p{L}{2,})(?![\p{L}\p{N}-])/giu;
-const FILE_EXTENSION =
-  /^(?:md|txt|js|ts|tsx|jsx|py|rs|go|json|ya?ml|toml|lock|sh|css|html?|pdf|png|jpe?g|gif|svg|zip|tar|gz|env|log|csv|xml|ini|rb|java|kt|swift|cpp|sol)$/;
 const ANSWER_TABLE_LABEL = 'Answer table';
 const REMARK_PLUGINS = [remarkGfm, limitNesting];
 const TableHeadings = createContext<readonly string[]>([]);
@@ -67,18 +65,14 @@ function codeLanguage(pre: HastElement | undefined): CodeLanguage {
   );
 }
 
-function namedHosts(text: string, file: string) {
+function namedHosts(text: string) {
   const plain = text
     .normalize('NFKC')
     .replace(/\u3002/g, '.')
     .replace(/[\p{Cf}\p{M}]/gu, '');
-  return [...plain.matchAll(HOST_IN_TEXT)]
-    .map((match) => (match[1] ?? '').toLowerCase().replace(/\.+$/, ''))
-    .filter(
-      (host) =>
-        host !== file ||
-        !FILE_EXTENSION.test(host.slice(host.lastIndexOf('.') + 1)),
-    );
+  return [...plain.matchAll(HOST_IN_TEXT)].map((match) =>
+    (match[1] ?? '').toLowerCase().replace(/\.+$/, ''),
+  );
 }
 
 function AnswerLink({
@@ -88,11 +82,9 @@ function AnswerLink({
 }: ComponentProps<'a'> & ExtraProps) {
   const url = desktopLinkUrl(DESKTOP_LINK.EXTERNAL, href, null);
   if (url === null) return <span>{children}</span>;
-  const address = new URL(url);
-  const target = address.hostname.replace(/\.+$/, '');
+  const target = new URL(url).hostname.replace(/\.+$/, '');
   if (isLocalWebHost(target)) return <span>{children}</span>;
-  const file = (address.pathname.split('/').pop() ?? '').toLowerCase();
-  const named = namedHosts(textOf(node), file);
+  const named = namedHosts(textOf(node));
   return (
     <>
       <a

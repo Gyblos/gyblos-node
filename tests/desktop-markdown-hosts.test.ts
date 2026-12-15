@@ -8,10 +8,10 @@ import { renderMarkup } from './support/desktop-markup';
 const render = (text: string) => renderMarkup(MessageText({ text }));
 const NOTE = /<span class="link-target"> \(evil\.example\)<\/span>/;
 
-void test('a file name in a link label is not treated as a host when the link names that file', () => {
-  for (const label of ['README.md', 'server.ts']) {
-    const url = `https://github.com/gyblos/x/blob/main/${label}`;
-    assert.doesNotMatch(render(`[${label}](${url})`), /link-target/, label);
+void test('a label that repeats the link path still names its host', () => {
+  for (const label of ['paypal.zip', 'readme.md', 'docs.gyblos.com']) {
+    const url = `https://evil.example/${label}`;
+    assert.match(render(`[${label}](${url})`), NOTE, label);
   }
 });
 
