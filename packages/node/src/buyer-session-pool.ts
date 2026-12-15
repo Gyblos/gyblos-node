@@ -58,7 +58,7 @@ type Options<Remote extends BatchDestination> = Omit<
   withdrawExpired?: ExpiryOptions['withdrawExpired'];
   operationMs?: number;
 };
-export interface State<Remote extends BatchDestination> {
+export interface PoolState<Remote extends BatchDestination> {
   options: Options<Remote>;
   lifetime: AbortController;
   pool?: Promise<BatchBuyerPool>;
@@ -68,7 +68,7 @@ export interface State<Remote extends BatchDestination> {
   operationMs: number;
   expiry?: ReturnType<typeof startExpiryCheck>;
 }
-function catalog<Remote extends BatchDestination>(state: State<Remote>) {
+function catalog<Remote extends BatchDestination>(state: PoolState<Remote>) {
   if (!state.pool) {
     const current = state.options.pool();
     state.pool = current;
@@ -79,7 +79,7 @@ function catalog<Remote extends BatchDestination>(state: State<Remote>) {
   return bounded(state.pool, state.lifetime.signal);
 }
 function manager<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   entry: BatchPoolEntry,
   preparation?: PreparedChannel,
 ) {
@@ -108,7 +108,7 @@ function manager<Remote extends BatchDestination>(
   return found;
 }
 async function unresolved<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
 ) {
   const revision = state.admission.revision();
   if (await state.options.unresolved()) {
@@ -157,7 +157,7 @@ async function unresolved<Remote extends BatchDestination>(
   return state.admission.block(pending, revision);
 }
 function poolTerms<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
 ) {
@@ -215,7 +215,7 @@ function poolTerms<Remote extends BatchDestination>(
   }, signal);
 }
 async function execute<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
@@ -275,7 +275,7 @@ async function execute<Remote extends BatchDestination>(
   return result;
 }
 function maintained<Remote extends BatchDestination, T>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   signal: AbortSignal,
   run: (ports: Parameters<typeof summarizePool>[0]) => Promise<T>,
 ) {
@@ -290,7 +290,7 @@ function maintained<Remote extends BatchDestination, T>(
   return state.admission.maintain(() => run(ports), signal);
 }
 async function run<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
@@ -342,7 +342,7 @@ async function run<Remote extends BatchDestination>(
 export function createBuyerSessionPool<Remote extends BatchDestination>(
   options: Options<Remote>,
 ) {
-  const state: State<Remote> = {
+  const state: PoolState<Remote> = {
     options,
     lifetime: new AbortController(),
     managers: new Map(),

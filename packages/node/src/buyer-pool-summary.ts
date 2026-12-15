@@ -7,7 +7,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerChannelClose } from './buyer-channels';
-import type { State } from './buyer-session-pool';
+import type { PoolState } from './buyer-session-pool';
 import { bounded, disposeWhenReady } from './operation';
 
 export interface SummaryResult {
@@ -147,8 +147,9 @@ export function closeSeller(
     };
   });
 }
+
 export async function closePool<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
 ) {
   state.expiry?.stop();
   state.lifetime.abort();
