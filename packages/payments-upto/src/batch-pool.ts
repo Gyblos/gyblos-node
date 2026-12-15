@@ -20,6 +20,7 @@ import {
   replacePoolEntry,
   type PoolContext,
 } from './batch-pool-authority';
+import { poolFundingPending } from './batch-pool-funding';
 import {
   budget,
   covers,
@@ -44,7 +45,6 @@ import {
 } from './batch-pool-store';
 import type {
   BatchBuyerPool,
-  BatchPoolEntry,
   BatchPoolOptions,
   PoolRow,
 } from './batch-pool-types';
@@ -66,17 +66,6 @@ export async function inspectBatchPool(
       const stored = storedBatchSession(await poolChild(paths, row));
       return { ...row, stored };
     }),
-  );
-}
-export function poolFundingPending(row: BatchPoolEntry) {
-  if (row.legacy && row.stored?.settled) return false;
-  return (
-    !row.stored ||
-    row.uncertain ||
-    row.requestId !== null ||
-    row.stored.pending ||
-    (row.stored.recoverable &&
-      row.stored.snapshot.state !== SESSION_STATES.CLOSED)
   );
 }
 export async function poolAllowsSellerDeposit(
