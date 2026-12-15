@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
+import { BUYER_OPENING_RECONCILE_DIAGNOSTICS } from '@gyblos/buyer/constants';
 import { makeManager } from '@gyblos/buyer/session-manager';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { DIAGNOSTIC_OUTCOMES } from '@gyblos/runtime/constants';
 
 import { unsentRig, type Records } from './support/unsent-opening';
 
@@ -143,5 +145,18 @@ void test('an unblocked buyer key probes the pending opening before the channel 
     new AbortController().signal,
   );
   assert.notEqual(result.blocker, BUYER_KEY_CODES.REVIEW);
-  assert.ok(home.records.length > 0);
+  assert.deepEqual(
+    home.records.map((record) => [
+      record.operation,
+      record.phase,
+      record.outcome,
+    ]),
+    [
+      [
+        BUYER_OPENING_RECONCILE_DIAGNOSTICS.operation,
+        BUYER_OPENING_RECONCILE_DIAGNOSTICS.phases.RECONCILE,
+        DIAGNOSTIC_OUTCOMES.FAILURE,
+      ],
+    ],
+  );
 });
