@@ -1,5 +1,6 @@
 import type { TestContext } from 'node:test';
 
+import type { ListingGuard } from '@gyblos/buyer/confirmed-listing';
 import type { FreeBuyerDependencies } from '@gyblos/buyer/free-execution';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
@@ -91,7 +92,7 @@ export function portsFor(
   model: NonNullable<RoutedPorts['model']>,
   state: SessionState,
   routes: { pinnedNodeId?: string; waitingFor?: string }[],
-  options: { sellerPolicy?: boolean } = {},
+  options: { sellerPolicy?: boolean; listingGuard?: ListingGuard } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
   return routePorts({
@@ -116,6 +117,7 @@ export function portsFor(
     onUnfit: () => {},
     retries: delegatedFreeResends(false),
     long: refusals(state, {}),
+    listingGuard: options.listingGuard,
     select: async (_excluded, _signal, route) => {
       routes.push(route);
       if (options.sellerPolicy !== false)

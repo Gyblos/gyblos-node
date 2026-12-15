@@ -25,7 +25,7 @@ import {
   type ChatRequestDispatch,
   type RoutedModel,
 } from './model-routes';
-import { paidRequote, requotedPaidAttempt } from './paid-attempt';
+import { paidRequote, requotedPaidAttempt, settleAnswer } from './paid-attempt';
 import { pinnedSelection } from './pinned-selection';
 import {
   automaticPoolRoute,
@@ -68,6 +68,7 @@ interface SessionPortDependencies {
   retries: ReturnType<typeof delegatedFreeResends>;
   long: ReturnType<typeof retiring.refusals>;
   select: BuyerRoutePorts<ChatResult>['select'];
+  listingGuard?: Parameters<typeof settleAnswer>[0];
 }
 
 type RouteContext = {
@@ -382,7 +383,7 @@ function paidRoute(
                 model?.dispatch,
                 model?.replacementConfirmed === true && !requoted,
                 requoted,
-              );
+              ).then(settleAnswer(dependencies.listingGuard, attempt));
             },
           ),
         winner,

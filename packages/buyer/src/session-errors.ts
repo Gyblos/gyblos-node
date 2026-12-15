@@ -38,6 +38,7 @@ import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
 import { freeErrorView } from './chat-errors';
+import { UnpricedSellerError } from './confirmed-listing';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
 import type { ChatErrorView } from './free-http';
@@ -96,6 +97,14 @@ export async function unsentSessionPreflight<T>(
   }
 }
 
+function unpricedView(error: UnpricedSellerError): ChatErrorView {
+  return {
+    ...unavailable(error.code, true),
+    status: HTTP_STATUS.badRequest,
+    detail:
+      'This seller is not in the discovery index and has no confirmed price for this buyer, so its price cannot be checked. Pass --accept-price-change to pay its current price, or choose a seller listed by `gyblos buyer sellers`.',
+  };
+}
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(
   error: unknown,
@@ -117,6 +126,7 @@ export function classifyPaidError(
           : view.status,
     };
   }
+  if (error instanceof UnpricedSellerError) return unpricedView(error);
   if (error instanceof UnsentSellerChoiceError && isChannelBlocker(error.code))
     return {
       ...unavailable(error.code, true),

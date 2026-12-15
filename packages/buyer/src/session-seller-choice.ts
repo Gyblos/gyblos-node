@@ -1,6 +1,6 @@
 // Restrict a single owner-authenticated chat to the verified seller and terms that were selected.
 import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
-import { priceGuard } from '@gyblos/core/price-guard';
+import { priceGuard, type PriceGuardResult } from '@gyblos/core/price-guard';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
@@ -116,7 +116,7 @@ export function refusePriceRise(
   nodeId: string,
   listed: TokenPricesV2,
   live: TokenPricesV2,
-) {
+): PriceGuardResult {
   const guard = priceGuard(
     {
       inputAtomicPerMtok: listed.inputAtomicPerMtok,
@@ -133,6 +133,7 @@ export function refusePriceRise(
       nodeId,
       guard,
     );
+  return guard;
 }
 
 type PreviousSeller = () => Promise<

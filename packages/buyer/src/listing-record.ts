@@ -33,7 +33,10 @@ function record(value: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value as object));
 }
 
-function sameSeller(row: ConfirmedListing, listing: ConfirmedListing): boolean {
+export function sameSeller(
+  row: Pick<ConfirmedListing, 'owner' | 'nodeId' | 'modelId'>,
+  listing: Pick<ConfirmedListing, 'owner' | 'nodeId' | 'modelId'>,
+): boolean {
   return (
     row.owner === listing.owner &&
     row.nodeId === listing.nodeId &&
@@ -74,6 +77,16 @@ export function withConfirmedListing(
     status: index < 0 ? LISTING_RECORD.ADDED : LISTING_RECORD.REPLACED,
     value: { ...record(value), confirmedListings: rows },
   };
+}
+
+export function listingFits(
+  listings: readonly ConfirmedListing[],
+  listing: ConfirmedListing,
+): boolean {
+  return (
+    listings.some((row) => sameSeller(row, listing)) ||
+    listings.length < BUYER_SELECTION.maxConfirmedListings
+  );
 }
 
 export function recordChosenListing(
@@ -184,6 +197,14 @@ async function writeReportingFailure(
     );
     throw error;
   }
+}
+
+export async function readConfirmedListings(
+  environment: HomeEnvironment,
+): Promise<readonly ConfirmedListing[]> {
+  const document = await readBuyerConfigDocument(environment);
+  if (!document) return [];
+  return parseBuyerSelectionConfig(document.value).confirmedListings ?? [];
 }
 
 export function recordConfirmedListing(

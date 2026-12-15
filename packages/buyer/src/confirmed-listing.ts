@@ -1,0 +1,294 @@
+import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
+import { priceGuard } from '@gyblos/core/price-guard';
+import type { KnownSeller } from '@gyblos/core/seller-selection';
+import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import type { FreeWinner } from './free-execution';
+import {
+  LISTING_RECORD,
+  listingFits,
+  sameSeller,
+  type ListingRecord,
+} from './listing-record';
+import type { ConfirmedListing } from './selection-config';
+import type { BuyerStartupOptions } from './session-requirements';
+import { refusePriceRise } from './session-seller-choice';
+
+export class UnpricedSellerError extends UnsentSellerChoiceError {
+  constructor(nodeId: string) {
+    super(SESSION_CODES.UNVERIFIED, nodeId);
+  }
+}
+
+export interface IndexListing {
+  owner: string;
+  nodeId: string;
+  modelId: string;
+  variant: string | null;
+  quantization: string | null;
+  contextTokens: number;
+  inputAtomicPerMtok: string;
+  outputAtomicPerMtok: string;
+}
+
+export interface GuardedWinner {
+  nodeId: string;
+  listed?: readonly IndexListing[];
+  quote: {
+    offer: {
+      owner: string;
+      selection: {
+        modelId: string;
+        variant: string | null;
+        quantization: string | null;
+      };
+      model: { contextTokens: number };
+      prices: TokenPricesV2;
+    };
+  };
+}
+
+export interface PriceDrop {
+  nodeId: string;
+  modelId: string;
+  listed: TokenPricesV2;
+  live: TokenPricesV2;
+}
+
+export interface HeldListing {
+  write?: ConfirmedListing;
+  drop?: PriceDrop;
+}
+
+export interface ListingGuard {
+  accept: boolean;
+  pinned: boolean;
+  read(): Promise<readonly ConfirmedListing[]>;
+  record(listing: ConfirmedListing): Promise<void>;
+  onDrop?: (drop: PriceDrop) => void;
+  held: Map<string, HeldListing>;
+}
+
+function listingKey(
+  listing: Pick<ConfirmedListing, 'owner' | 'nodeId' | 'modelId'>,
+): string {
+  return JSON.stringify([listing.owner, listing.nodeId, listing.modelId]);
+}
+
+const KEPT_LISTINGS: readonly ListingRecord[] = [
+  LISTING_RECORD.ADDED,
+  LISTING_RECORD.REPLACED,
+  LISTING_RECORD.UNCHANGED,
+];
+
+export function indexListings(
+  sellers: readonly Pick<KnownSeller, 'catalog'>[],
+  nodeId: string,
+  modelId: string,
+): IndexListing[] {
+  return sellers.flatMap(({ catalog }) =>
+    catalog.nodeId !== nodeId
+      ? []
+      : catalog.models
+          .filter((model) => model.modelId === modelId)
+          .map((model) => ({
+            owner: catalog.owner,
+            nodeId: catalog.nodeId,
+            modelId: model.modelId,
+            variant: model.variant,
+            quantization: model.quantization,
+            contextTokens: model.contextTokens,
+            inputAtomicPerMtok: model.pricing.inputAtomicPerMtok,
+            outputAtomicPerMtok: model.pricing.outputAtomicPerMtok,
+          })),
+  );
+}
+
+function referenceFor<Winner extends GuardedWinner>(
+  guard: ListingGuard,
+  winner: Winner,
+  live: ConfirmedListing,
+): ConfirmedListing {
+  const { offer } = winner.quote;
+  const rows = (winner.listed ?? []).filter((row) => sameSeller(row, live));
+  const [row] = rows;
+  if (rows.length === 0 && (!guard.pinned || guard.accept)) return live;
+  if (rows.length === 0) throw new UnpricedSellerError(winner.nodeId);
+  const terms = new Set(
+    rows.map((entry) =>
+      JSON.stringify([
+        entry.variant,
+        entry.quantization,
+        entry.contextTokens,
+        entry.inputAtomicPerMtok,
+        entry.outputAtomicPerMtok,
+      ]),
+    ),
+  );
+  if (
+    terms.size !== 1 ||
+    row === undefined ||
+    row.variant !== offer.selection.variant ||
+    row.quantization !== offer.selection.quantization ||
+    row.contextTokens !== offer.model.contextTokens
+  )
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, winner.nodeId);
+  return {
+    ...live,
+    inputAtomicPerMtok: row.inputAtomicPerMtok,
+    outputAtomicPerMtok: row.outputAtomicPerMtok,
+  };
+}
+
+export async function guardConfirmedListing<Winner extends GuardedWinner>(
+  guard: ListingGuard,
+  winner: Winner,
+): Promise<Winner> {
+  const { offer } = winner.quote;
+  if (isFreePrices(offer.prices)) return winner;
+  const live: ConfirmedListing = {
+    owner: offer.owner,
+    nodeId: winner.nodeId,
+    modelId: offer.selection.modelId,
+    inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
+    outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+  };
+  const listings = await guard.read();
+  const stored = listings.find((listing) => sameSeller(listing, live));
+  const reference = stored ?? referenceFor(guard, winner, live);
+  const verdict = guard.accept
+    ? priceGuard(reference, offer.prices)
+    : refusePriceRise(winner.nodeId, reference, offer.prices);
+  const rose = verdict.verdict === PRICE_GUARD_VERDICTS.RISE;
+  const write = guard.accept
+    ? stored === undefined || rose
+      ? live
+      : undefined
+    : stored === undefined
+      ? reference
+      : undefined;
+  if (write !== undefined && !listingFits(listings, write))
+    throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, winner.nodeId);
+  const drop: PriceDrop | undefined =
+    verdict.verdict === PRICE_GUARD_VERDICTS.DROP
+      ? {
+          nodeId: winner.nodeId,
+          modelId: offer.selection.modelId,
+          listed: {
+            inputAtomicPerMtok: reference.inputAtomicPerMtok,
+            outputAtomicPerMtok: reference.outputAtomicPerMtok,
+          },
+          live: {
+            inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
+            outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+          },
+        }
+      : undefined;
+  guard.held.set(listingKey(live), {
+    ...(guard.accept && write !== undefined ? { write } : {}),
+    ...(drop ? { drop } : {}),
+  });
+  if (write !== undefined && !guard.accept) await guard.record(write);
+  return winner;
+}
+
+export async function settleConfirmedListing(
+  guard: ListingGuard,
+  winner: GuardedWinner,
+): Promise<void> {
+  const key = listingKey({
+    owner: winner.quote.offer.owner,
+    nodeId: winner.nodeId,
+    modelId: winner.quote.offer.selection.modelId,
+  });
+  const held = guard.held.get(key);
+  if (held === undefined) return;
+  guard.held.delete(key);
+  if (held.drop) guard.onDrop?.(held.drop);
+  if (held.write) await guard.record(held.write).catch(() => undefined);
+}
+
+export function indexCapture() {
+  const sellers: KnownSeller[] = [];
+  return {
+    verified: (seller: KnownSeller) => {
+      sellers.push(seller);
+    },
+    winner: (
+      won: { candidate: { nodeId: string }; quote: FreeWinner['quote'] },
+      seller: FreeWinner['seller'],
+    ): FreeWinner => ({
+      nodeId: won.candidate.nodeId,
+      quote: won.quote,
+      ...(seller ? { seller } : {}),
+      listed: indexListings(
+        sellers,
+        won.candidate.nodeId,
+        won.quote.offer.selection.modelId,
+      ),
+    }),
+  };
+}
+
+export function guardedSelect<
+  Args extends unknown[],
+  Winner extends GuardedWinner,
+>(
+  select: (...args: Args) => Promise<Winner>,
+  guard: ListingGuard | undefined,
+): (...args: Args) => Promise<Winner> {
+  if (guard === undefined) return select;
+  return async (...args: Args) =>
+    guardConfirmedListing(guard, await select(...args));
+}
+
+export function listingGuardFor(
+  options: Pick<
+    BuyerStartupOptions,
+    'readListings' | 'recordListing' | 'acceptPriceChange' | 'onPriceDrop'
+  >,
+  pinnedNodeId: string | undefined,
+  maxAtomic: string,
+  choice: BuyerSellerChoice | undefined,
+): ListingGuard | undefined {
+  if (
+    options.readListings === undefined ||
+    choice !== undefined ||
+    maxAtomic === '0'
+  )
+    return undefined;
+  const { onPriceDrop, recordListing, readListings } = options;
+  return {
+    accept: options.acceptPriceChange === true,
+    pinned: pinnedNodeId !== undefined,
+    read: async () => {
+      try {
+        return await readListings();
+      } catch {
+        throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED);
+      }
+    },
+    record: async (listing) => {
+      let status: unknown;
+      try {
+        status = recordListing ? await recordListing(listing) : undefined;
+      } catch {
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.UNVERIFIED,
+          listing.nodeId,
+        );
+      }
+      if (!KEPT_LISTINGS.some((kept) => kept === status))
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.UNVERIFIED,
+          listing.nodeId,
+        );
+    },
+    ...(onPriceDrop ? { onDrop: onPriceDrop } : {}),
+    held: new Map(),
+  };
+}

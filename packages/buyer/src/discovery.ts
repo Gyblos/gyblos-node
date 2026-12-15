@@ -59,10 +59,16 @@ async function rememberVerified(
   remembered: KnownSeller[],
   entry: DiscoveredSeller,
   trusted: StaticControlSeller,
-  now: number,
+  options: DiscoverOptions,
 ) {
   try {
-    remembered.push(await rememberedEntry(entry, trusted, now));
+    const known = await rememberedEntry(
+      entry,
+      trusted,
+      (options.now ?? Date.now)(),
+    );
+    remembered.push(known);
+    options.verified?.(known);
   } catch (error) {
     if (!(error instanceof ControlError)) throw error;
   }
@@ -148,6 +154,7 @@ export interface DiscoverOptions extends OpenOptions {
   timeoutMs?: number;
   // A value in [0, 1): the order sellers found only in the index are looked up in. Defaults to crypto.
   random?: () => number;
+  verified?: (seller: KnownSeller) => void;
 }
 
 // Every page of the index's sellers of this request's model, up to the configured page bound.
@@ -312,7 +319,7 @@ export async function discoverBuyerSellers(
       if (!trusted) {
         if (!configured.has(entry.catalog.nodeId)) open.push(entry);
       } else if (trusted.owner === entry.catalog.owner)
-        await rememberVerified(remembered, entry, trusted, now());
+        await rememberVerified(remembered, entry, trusted, options);
     }
     signal.throwIfAborted();
   };
@@ -336,7 +343,7 @@ export async function discoverBuyerSellers(
       }
       for (const entry of listed) {
         if (trusted.owner !== entry.catalog.owner) continue;
-        await rememberVerified(remembered, entry, trusted, now());
+        await rememberVerified(remembered, entry, trusted, options);
       }
       signal.throwIfAborted();
     }

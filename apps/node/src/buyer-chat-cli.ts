@@ -28,6 +28,7 @@ import { openingProgressLine } from './buyer-chat-progress';
 import { reportTurn } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { startupMessage } from './buyer-free-main';
+import { listingOptions } from './buyer-listing-options';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHAT_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested } from './cli-json';
@@ -266,6 +267,7 @@ function parseChatArgs(argv: readonly string[] | undefined) {
       options: {
         seller: { type: 'string' },
         'no-auto-channel': { type: 'boolean', default: false },
+        'accept-price-change': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
       },
       allowPositionals: false,
@@ -324,6 +326,7 @@ export async function main(
       ? { pinnedNodeId: parsed.values.seller }
       : {}),
     ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
+    ...listingOptions(parsed.values, progressOutput),
   };
   const controller = new AbortController();
   const cancel = () => controller.abort();

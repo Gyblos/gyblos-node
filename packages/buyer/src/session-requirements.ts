@@ -34,6 +34,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
+import type { PriceDrop } from './confirmed-listing';
 import {
   FREE_BUYER_STARTUP,
   PAID_BUYER,
@@ -105,6 +106,9 @@ export interface BuyerStartupOptions {
   observeChannel?: import('./channel-observer').ObserveChannel;
   desktopChosenPrices?: boolean;
   recordListing?: (listing: ConfirmedListing) => Promise<unknown>;
+  readListings?: () => Promise<readonly ConfirmedListing[]>;
+  acceptPriceChange?: boolean;
+  onPriceDrop?: (drop: PriceDrop) => void;
   onOpeningProgress?: (progress: OpeningProgress) => void;
   preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
