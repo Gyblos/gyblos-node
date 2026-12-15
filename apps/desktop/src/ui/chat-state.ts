@@ -210,6 +210,7 @@ export function toggleToolSelection(
 export function sellerReviewBlocker(reason: ChatFailureReason | undefined) {
   return (
     reason === SESSION_CODES.BINDING ||
+    reason === SESSION_CODES.PRICE_CHANGED ||
     reason === SESSION_CODES.REPLACEMENT_REQUIRED
   );
 }
