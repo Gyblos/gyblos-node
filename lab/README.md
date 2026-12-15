@@ -23,6 +23,27 @@ checks, not gates.
 [tests/README.md](../tests/README.md) lists every acceptance run and how the
 offline suites report counts.
 
+## Devnet seller and buyer end-to-end
+
+`pnpm lab:devnet-cli` is an authorized-only check on the public devnet, never a
+CI suite. It runs the real `gyblos` seller and buyer CLIs against devnet through
+a loopback RPC proxy, with the CLI end-to-end pieces kept local: a fake engine,
+an in-memory discovery index, a synthetic identity registry and the loopback
+transport. Nothing is published to `discovery.gyblos.com` or the collector, and
+the child processes can reach only loopback.
+
+It creates fresh temporary seller and buyer homes with new devnet-only wallets,
+prints the seller facilitator and buyer addresses with the devnet SOL and devnet
+USDC each needs, and waits up to an hour until someone funds them from the
+faucets above. It then opens a channel and charges two requests, renews it on
+exhaustion, closes the replacement cooperatively with
+`gyblos buyer channels close`, opens a third and, with the seller stopped,
+withdraws it with `gyblos buyer withdraw --yes`. The withdrawal waits for the
+15-minute grace on chain. The JSON report gives each step's channel states, and
+every transaction's redacted signature, version and compute-unit price. On a
+failure it adds the warn-level diagnostics of both roles. The temporary homes
+and their wallets are removed at the end.
+
 ## Real-network OpenCode end-to-end
 
 `pnpm lab:real-opencode` is an authorized-only check against the real network,
