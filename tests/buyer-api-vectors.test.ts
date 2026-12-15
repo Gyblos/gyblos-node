@@ -24,7 +24,7 @@ const readVector = async () =>
   JSON.parse(
     await readFile(
       new URL(
-        import.meta.resolve('@gyblos/protocol/vectors/buyer-api-v1.json'),
+        import.meta.resolve('@gyblos/protocol/vectors/buyer-api-v2.json'),
       ),
       'utf8',
     ),
