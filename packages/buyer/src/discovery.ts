@@ -155,6 +155,7 @@ export interface DiscoverOptions extends OpenOptions {
   // A value in [0, 1): the order sellers found only in the index are looked up in. Defaults to crypto.
   random?: () => number;
   verified?: (seller: KnownSeller) => void;
+  indexRead?: (complete: boolean) => void;
 }
 
 // Every page of the index's sellers of this request's model, up to the configured page bound.
@@ -182,12 +183,13 @@ async function readAllPages(
       cursor,
     });
   };
-  await readIndexPages(
+  const coverage = await readIndexPages(
     read,
     config.discovery.maxPages,
     options.random ?? cryptoRandom,
     visit,
   );
+  options.indexRead?.(coverage.complete);
 }
 
 // A NodeId the index lists: its newest entry, and every entry in index order. Once its identity is

@@ -1,8 +1,10 @@
 import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import {
   acquireProcessLock,
@@ -18,6 +20,12 @@ import {
   parseBuyerSelectionConfig,
   type ConfirmedListing,
 } from './selection-config';
+
+export class UnpricedSellerError extends UnsentSellerChoiceError {
+  constructor(nodeId: string) {
+    super(SESSION_CODES.UNVERIFIED, nodeId);
+  }
+}
 
 export const LISTING_RECORD = {
   ADDED: 'added',

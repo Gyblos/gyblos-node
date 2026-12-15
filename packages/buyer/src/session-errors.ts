@@ -38,10 +38,10 @@ import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
 import { freeErrorView } from './chat-errors';
-import { UnpricedSellerError } from './confirmed-listing';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
 import type { ChatErrorView } from './free-http';
+import { UnpricedSellerError } from './listing-record';
 import type { ChatRequestDispatch } from './model-routes';
 
 const unavailable = (
@@ -102,7 +102,7 @@ function unpricedView(error: UnpricedSellerError): ChatErrorView {
     ...unavailable(error.code, true),
     status: HTTP_STATUS.badRequest,
     detail:
-      'This seller is not in the discovery index and has no confirmed price for this buyer, so its price cannot be checked. Pass --accept-price-change to pay its current price, or choose a seller listed by `gyblos buyer sellers`.',
+      'This seller is not listed in the discovery index the buyer read and has no confirmed price for this buyer, so its price cannot be checked. Pass --accept-price-change to pay its current price, or choose a seller listed by `gyblos buyer sellers`.',
   };
 }
 // Paid errors only; anything else is left to the free answer.

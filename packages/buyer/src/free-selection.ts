@@ -275,6 +275,7 @@ export async function selectWinner(
       verifyIdentity: verification.verifyIdentity,
       verifyIdentities: verification.verifyIdentities,
       verified: indexed.verified,
+      indexRead: indexed.indexRead,
     },
     route?.open ? excluded : undefined,
   );

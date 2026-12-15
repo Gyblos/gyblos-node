@@ -60,6 +60,22 @@ void test('an index within the page ceiling is covered once, without duplicates,
   assert.ok(index.cursors.length <= 7);
 });
 
+void test('a read that stops before the end of the index reports it incomplete', async () => {
+  const index = pagedIndex(TWELVE, 2);
+  assert.deepEqual(
+    await readIndexPages(index.read, 3, HALF, async () => undefined),
+    { complete: false },
+  );
+});
+
+void test('a read that reaches the end of the index reports it complete', async () => {
+  const index = pagedIndex(TWELVE, 2);
+  assert.deepEqual(
+    await readIndexPages(index.read, 8, HALF, async () => undefined),
+    { complete: true },
+  );
+});
+
 void test('past the page ceiling the window starts at a random NodeId and wraps', async () => {
   const index = pagedIndex(TWELVE, 2);
   const seen = ids(await readAll(index.read, 3, HALF));

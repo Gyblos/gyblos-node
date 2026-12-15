@@ -12,17 +12,12 @@ import {
   LISTING_RECORD,
   listingFits,
   sameSeller,
+  UnpricedSellerError,
   type ListingRecord,
 } from './listing-record';
 import type { ConfirmedListing } from './selection-config';
 import type { BuyerStartupOptions } from './session-requirements';
 import { refusePriceRise } from './session-seller-choice';
-
-export class UnpricedSellerError extends UnsentSellerChoiceError {
-  constructor(nodeId: string) {
-    super(SESSION_CODES.UNVERIFIED, nodeId);
-  }
-}
 
 export interface IndexListing {
   owner: string;
@@ -38,6 +33,7 @@ export interface IndexListing {
 export interface GuardedWinner {
   nodeId: string;
   listed?: readonly IndexListing[];
+  indexPartial?: boolean;
   quote: {
     offer: {
       owner: string;
@@ -59,7 +55,7 @@ export interface PriceDrop {
   live: TokenPricesV2;
 }
 
-export interface HeldListing {
+interface HeldListing {
   write?: ConfirmedListing;
   drop?: PriceDrop;
 }
@@ -85,7 +81,7 @@ const KEPT_LISTINGS: readonly ListingRecord[] = [
   LISTING_RECORD.UNCHANGED,
 ];
 
-export function indexListings(
+function indexListings(
   sellers: readonly Pick<KnownSeller, 'catalog'>[],
   nodeId: string,
   modelId: string,
@@ -116,7 +112,11 @@ function referenceFor<Winner extends GuardedWinner>(
   const { offer } = winner.quote;
   const rows = (winner.listed ?? []).filter((row) => sameSeller(row, live));
   const [row] = rows;
-  if (rows.length === 0 && (!guard.pinned || guard.accept)) return live;
+  if (
+    rows.length === 0 &&
+    (guard.accept || (!guard.pinned && !winner.indexPartial))
+  )
+    return live;
   if (rows.length === 0) throw new UnpricedSellerError(winner.nodeId);
   const terms = new Set(
     rows.map((entry) =>
@@ -208,15 +208,27 @@ export async function settleConfirmedListing(
   const held = guard.held.get(key);
   if (held === undefined) return;
   guard.held.delete(key);
-  if (held.drop) guard.onDrop?.(held.drop);
+  if (held.drop) notifyDrop(guard.onDrop, held.drop);
   if (held.write) await guard.record(held.write).catch(() => undefined);
+}
+
+function notifyDrop(onDrop: ListingGuard['onDrop'], drop: PriceDrop): void {
+  try {
+    onDrop?.(drop);
+  } catch {
+    return;
+  }
 }
 
 export function indexCapture() {
   const sellers: KnownSeller[] = [];
+  let partial = false;
   return {
     verified: (seller: KnownSeller) => {
       sellers.push(seller);
+    },
+    indexRead: (complete: boolean) => {
+      partial = !complete;
     },
     winner: (
       won: { candidate: { nodeId: string }; quote: FreeWinner['quote'] },
@@ -230,6 +242,7 @@ export function indexCapture() {
         won.candidate.nodeId,
         won.quote.offer.selection.modelId,
       ),
+      indexPartial: partial,
     }),
   };
 }

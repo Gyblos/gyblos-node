@@ -149,3 +149,28 @@ void test('a store that fails after a sent question does not change its answer',
   await settleConfirmedListing(guard, won);
   assert.deepEqual(recorded, []);
 });
+
+void test('a drop notice that throws after the send does not change the answer', async () => {
+  const recorded: ConfirmedListing[] = [];
+  const guard = listingGuardFor(
+    {
+      readListings: async () => [confirmed('100', '200')],
+      recordListing: async (listing: ConfirmedListing) => {
+        recorded.push(listing);
+        return LISTING_RECORD.REPLACED;
+      },
+      acceptPriceChange: false,
+      onPriceDrop: () => {
+        throw new Error('stderr closed');
+      },
+    },
+    NODE,
+    '1000',
+    undefined,
+  );
+  assert.ok(guard);
+  const won = winner('80', '150');
+  await guardConfirmedListing(guard, won);
+  await assert.doesNotReject(settleConfirmedListing(guard, won));
+  assert.deepEqual(recorded, []);
+});

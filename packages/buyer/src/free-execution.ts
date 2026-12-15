@@ -65,6 +65,7 @@ export interface FreeWinner {
   // How to reach a seller found only in the index (open discovery); configured sellers are looked up.
   seller?: StaticControlSeller;
   listed?: readonly IndexListing[];
+  indexPartial?: boolean;
 }
 
 export interface FreeBuyerDependencies {

@@ -5,6 +5,7 @@ import {
   guardConfirmedListing,
   guardedSelect,
   listingGuardFor,
+  settleConfirmedListing,
   type IndexListing,
   type PriceDrop,
 } from '@gyblos/buyer/confirmed-listing';
@@ -324,7 +325,9 @@ void test('a price drop is paid at the live price and records nothing, its notic
 
 void test('a free quote is not checked against the confirmed price', async () => {
   const { guard, recorded, drops } = store([confirmed('100', '200')]);
-  await guardConfirmedListing(guard, winner('0', '0', [listed('0', '0')]));
+  const free = winner('0', '0', [listed('0', '0')]);
+  await guardConfirmedListing(guard, free);
+  await settleConfirmedListing(guard, free);
   assert.deepEqual(recorded, []);
   assert.deepEqual(drops, []);
 });
