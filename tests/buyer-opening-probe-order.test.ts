@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { reconcileOpeningAt } from '@gyblos/buyer/channel-observer';
-import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import {
+  batchPoolChannelPaths,
+  batchPoolPathsIn,
+} from '@gyblos/config/home-payments';
+import {
+  createBatchBuyer,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
+import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import {
   channelPaths,
@@ -11,6 +18,99 @@ import {
   REQUEST_ID,
   unsentRig,
 } from './support/unsent-opening';
+
+type Rig = Awaited<ReturnType<typeof unsentRig>>['rig'];
+
+class StartedFlights extends Map<
+  string,
+  { proof: Promise<boolean>; owner: AbortSignal }
+> {
+  starts = 0;
+  override set(
+    key: string,
+    value: { proof: Promise<boolean>; owner: AbortSignal },
+  ): this {
+    this.starts += 1;
+    return super.set(key, value);
+  }
+}
+
+async function holdOwnerJournal(t: TestContext, rig: Rig): Promise<void> {
+  const owner = await createBatchBuyer({
+    terms: rig.terms,
+    paths: batchPoolChannelPaths(
+      batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+      rig.terms.sellerNodeId,
+    ),
+    payer: rig.vm.payer,
+    now: () => 1_800_000_000_000,
+    hints: async () => ({
+      blockhash: rig.vm.hints().recentBlockhash,
+      lastValidBlockHeight: rig.vm.hints().lastValidBlockHeight,
+      slot: rig.vm.hints().recentSlot,
+    }),
+    openingStatus: async () => OPENING_STATUS.ABSENT,
+  });
+  t.after(() => owner.dispose().catch(() => undefined));
+}
+
+void test('a key that turns blocked before a held release starts no release and no second probe', async (t) => {
+  const { rig, local, records, release, pool, entries } = await unsentRig(t);
+  await holdOwnerJournal(t, rig);
+  const flights = new StartedFlights();
+  let releases = 0;
+  const reconcile = reconcileOpeningAt({
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc: local.rpc,
+    diagnostics: (record) => records.push(record),
+    release,
+    releaseHeld: async () => {
+      releases += 1;
+      return true;
+    },
+    flights,
+  });
+
+  const result = await reconcile(
+    pool,
+    entries,
+    { keysBlocked: async () => flights.starts > 0 },
+    new AbortController().signal,
+  );
+
+  assert.equal(result, false);
+  assert.equal(releases, 0);
+  assert.equal(flights.starts, 1);
+});
+
+void test('a key that turns blocked after a held release starts no second probe', async (t) => {
+  const { rig, local, records, release, pool, entries } = await unsentRig(t);
+  await holdOwnerJournal(t, rig);
+  const flights = new StartedFlights();
+  let releases = 0;
+  const reconcile = reconcileOpeningAt({
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc: local.rpc,
+    diagnostics: (record) => records.push(record),
+    release,
+    releaseHeld: async () => {
+      releases += 1;
+      return true;
+    },
+    flights,
+  });
+
+  const result = await reconcile(
+    pool,
+    entries,
+    { keysBlocked: async () => releases > 0 },
+    new AbortController().signal,
+  );
+
+  assert.equal(result, false);
+  assert.equal(releases, 1);
+  assert.equal(flights.starts, 1);
+});
 
 void test('the selected seller opening is probed before a stalled row of another seller uses the budget', async (t) => {
   const { rig, local, records, released, release, pool, entries } =
