@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -141,6 +142,46 @@ for (const presigned of [false, true])
     assert.equal(f.offers.generations(), 1);
     assert.deepEqual(f.rig.calls, ['deposit']);
   });
+
+void test('an acknowledged opening reports progress while the deposit is not yet visible', async (t) => {
+  let reads = 0;
+  const events: { phase: string; elapsedMs: number }[] = [];
+  const f = await batchPrepareFixture(
+    async () => (++reads > 1 ? OPENING_STATUS.PRESENT : OPENING_STATUS.UNKNOWN),
+    undefined,
+    undefined,
+    (progress) => events.push(progress),
+  );
+  t.after(f.close);
+  const result = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(result.text, 'ok!');
+  assert.equal(f.offers.generations(), 1);
+  const [event] = events;
+  assert.equal(events.length, 1);
+  assert.equal(event?.phase, OPENING_PROGRESS_PHASES.OPENING);
+  assert.ok((event?.elapsedMs ?? -1) >= 0);
+});
+
+void test(
+  'an acknowledged opening keeps waiting for the deposit past the old 30 second window',
+  { timeout: 60_000 },
+  async (t) => {
+    let started = 0;
+    const f = await batchPrepareFixture(async () =>
+      Date.now() - started > 31_000
+        ? OPENING_STATUS.PRESENT
+        : OPENING_STATUS.UNKNOWN,
+    );
+    t.after(f.close);
+    started = Date.now();
+    const result = await f.buyer.execute(
+      await f.offers.quote(1),
+      f.offers.input,
+    );
+    assert.equal(result.text, 'ok!');
+    assert.equal(f.offers.generations(), 1);
+  },
+);
 
 void test('a seller acknowledgement alone cannot authorize inference for an absent deposit', async (t) => {
   const f = await batchPrepareFixture(async () => OPENING_STATUS.ABSENT);

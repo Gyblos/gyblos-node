@@ -14,6 +14,7 @@ export async function batchPrepareFixture(
   ) => Promise<'present' | 'absent' | 'unknown'>,
   financialPermission?: <T>(run: () => Promise<T>) => Promise<T>,
   unsentRelease?: (requestId: string) => (() => Promise<void>) | undefined,
+  onOpeningProgress?: (progress: { phase: string; elapsedMs: number }) => void,
 ) {
   const rig = await sessionRig();
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
@@ -44,6 +45,7 @@ export async function batchPrepareFixture(
     ...wire,
     financialPermission,
     unsentRelease,
+    onOpeningProgress,
     terms: rig.terms,
     buyer: {
       ...rig.buyer,
