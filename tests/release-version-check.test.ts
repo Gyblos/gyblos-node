@@ -80,21 +80,9 @@ void test('a release script refuses to continue when the version check cannot ru
   writeFileSync(join(directory, 'node'), '#!/bin/sh\nexit 1\n', {
     mode: 0o755,
   });
-  const target = join(directory, 'install.ps1');
-  const before = [
-    "$NativeVersion = '0.0.0'",
-    "$NativeSha256 = '" + '0'.repeat(64) + "'",
-    '',
-  ].join('\n');
-  writeFileSync(target, before);
   const result = spawnSync(
     'sh',
-    [
-      join(REPOSITORY_ROOT, 'scripts/pin-installer-windows.sh'),
-      '1.2.3',
-      'a'.repeat(64),
-      target,
-    ],
+    [join(REPOSITORY_ROOT, 'scripts/release-image.sh'), '1.2.3'],
     {
       cwd: directory,
       env: { PATH: `${directory}:/usr/bin:/bin` },
@@ -102,8 +90,10 @@ void test('a release script refuses to continue when the version check cannot ru
     },
   );
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /not a semantic version/);
-  assert.equal(readFileSync(target, 'utf8'), before);
+  assert.match(result.stderr, /invalid version: '1\.2\.3'/);
+});
+
+void test('no release script swallows the status of its version check', () => {
   for (const name of readdirSync(join(REPOSITORY_ROOT, 'scripts')).filter(
     (file) => file.endsWith('.sh'),
   ))
