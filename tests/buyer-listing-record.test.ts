@@ -203,12 +203,15 @@ void test('a failed write reports its static code to the local diagnostics log a
   const held = await acquireProcessLock(
     rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
-  t.after(() => held.release());
-  await assert.rejects(recordConfirmedListing(fixture.environment, LISTING));
-  const logged = await readDiagnosticsText(
-    rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.diagnostics),
-  );
-  assert.match(logged, /BUYER_LISTING_RECORD_FAILED/);
-  assert.doesNotMatch(logged, new RegExp(LISTING.owner));
-  assert.doesNotMatch(logged, new RegExp(LISTING.nodeId));
+  try {
+    await assert.rejects(recordConfirmedListing(fixture.environment, LISTING));
+    const logged = await readDiagnosticsText(
+      rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.diagnostics),
+    );
+    assert.match(logged, /BUYER_LISTING_RECORD_FAILED/);
+    assert.doesNotMatch(logged, new RegExp(LISTING.owner));
+    assert.doesNotMatch(logged, new RegExp(LISTING.nodeId));
+  } finally {
+    await held.release();
+  }
 });
