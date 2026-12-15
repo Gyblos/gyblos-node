@@ -68,6 +68,12 @@ export const BATCH_OPENING_LIMITS = {
   transactionBytes: TRANSACTION_SIZE_LIMIT,
   transactionBase64Chars: Math.ceil(TRANSACTION_SIZE_LIMIT / 3) * 4,
 } as const;
+export const BATCH_OPENING_FUNDS = {
+  tokenAccountBytes: 165,
+  feePayerBytes: 0,
+  lamportsPerSignature: 5_000n,
+  microLamportsPerLamport: 1_000_000n,
+} as const;
 
 // Private catalog format, independent of wire/session record versions.
 export const BATCH_POOL_VERSION = 1;
@@ -138,3 +144,38 @@ export const BATCH_POOL_DIAGNOSTICS = {
 export const OPENING_RELEASE_FAILED = Symbol.for(
   'gyblos.batch.openingReleaseFailed',
 );
+
+export const BATCH_RENT_RECLAIM = {
+  maxTxsPerSweep: 24,
+  maxStatusFailures: 3,
+  computeUnits: { base: 25_000, perChannel: 5_000 },
+} as const;
+
+export const SELLER_RENT_PHASES = {
+  SCAN: 'scan',
+  RECLAIM: 'reclaim',
+  RECORD: 'record',
+  SWEEP: 'sweep',
+} as const;
+export type SellerRentPhase =
+  (typeof SELLER_RENT_PHASES)[keyof typeof SELLER_RENT_PHASES];
+
+export const SELLER_RENT_SCHEDULE = {
+  firstSweepMs: 60_000,
+  sweepMs: 3_600_000,
+  closeMs: 5_000,
+} as const;
+export const SELLER_RENT_STATE = {
+  version: 1,
+  maxBytes: 4_096,
+} as const;
+export const SELLER_RENT_DIAGNOSTICS = {
+  component: 'seller-rent',
+  operation: 'reclaim',
+  codes: {
+    scanFailed: 'SELLER_RENT_SCAN_FAILED',
+    reclaimFailed: 'SELLER_RENT_RECLAIM_FAILED',
+    recordFailed: 'SELLER_RENT_RECORD_FAILED',
+    sweepFailed: 'SELLER_RENT_SWEEP_FAILED',
+  },
+} as const;

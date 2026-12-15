@@ -163,7 +163,7 @@
   "apps/desktop/src/wallet/index.ts": 1,
   "apps/desktop/src/wallet/key.ts": 1,
   "apps/desktop/src/wallet/library-error.ts": 1,
-  "apps/desktop/src/wallet/library-files.ts": 2,
+  "apps/desktop/src/wallet/library-files.ts": 1,
   "apps/desktop/src/wallet/library-selection.ts": 1,
   "apps/desktop/src/wallet/library.ts": 4,
   "apps/desktop/src/wallet/lifecycle.ts": 1,

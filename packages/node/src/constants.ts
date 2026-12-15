@@ -110,6 +110,7 @@ export const DOCTOR_CODES = {
   PAYMENT_ACCOUNTS_UNUSABLE: 'PAYMENT_ACCOUNTS_UNUSABLE',
   // The fee payer holds less than the recommended balance for startup and channel transactions.
   FEE_PAYER_UNFUNDED: 'FEE_PAYER_UNFUNDED',
+  FEE_PAYER_RENT: 'FEE_PAYER_RENT',
   // Every offer's usage is declared by its provider, so no tokenizer is loaded.
   NOT_NEEDED: 'NOT_NEEDED',
   // A remote engine is called only with --online.
@@ -468,6 +469,13 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   operation: 'settle-interrupted',
   phase: 'cleanup',
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
+} as const;
+
+export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'seller-proof',
+  phase: 'verify',
+  code: 'SELLER_PROOF_UNREACHABLE',
 } as const;
 
 export const BUYER_OVERBILLED_DIAGNOSTICS = {

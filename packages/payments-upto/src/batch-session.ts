@@ -24,6 +24,10 @@ export {
 } from './batch-seller-registry';
 export { renewBatchSession } from './batch-session-renewal';
 export {
+  openingFundsRequirement,
+  rpcOpeningFunds,
+} from './batch-opening-funds';
+export {
   recoverBatchBuyer,
   type BatchRecoveryOptions,
   type BatchRecoveryResult,

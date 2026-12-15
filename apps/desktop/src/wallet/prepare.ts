@@ -1,9 +1,10 @@
 // Explicitly approved access initializes only an absent or empty dedicated root.
 // Any retained state is read without creating a replacement identity.
-import { lstat, readdir, rmdir } from 'node:fs/promises';
+import { lstat, readdir, realpath, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
+import { desktopWalletLibraryOwnEntry } from '@gyblos/config/home-desktop';
 import { buyerKeyFileReadable } from '@gyblos/node/buyer-payer';
 
 import { adoptBuyerKey } from './buyer-key';
@@ -17,6 +18,7 @@ import {
 import type { WalletReport } from './diagnostics';
 import { checkWalletRoot, isMissing, syncWalletDirectory } from './files';
 import { createWalletLibrary, WalletLibraryError } from './library';
+import { isAbandonedLibraryEntry } from './library-files';
 import type { WalletProtection } from './protection';
 import { createWalletService } from './service';
 import { unavailableCollection, type WalletCollection } from './settings-model';
@@ -24,8 +26,9 @@ import { unavailableCollection, type WalletCollection } from './settings-model';
 export async function readWalletCollection(
   root: string,
   protection: WalletProtection | null,
+  report?: WalletReport,
 ): Promise<WalletCollection> {
-  const result = await createWalletLibrary(root, protection).summary();
+  const result = await createWalletLibrary(root, protection, report).summary();
   const wallet = result.wallets.find(
     (item) => item.address === result.activeAddress,
   );
@@ -58,7 +61,14 @@ async function emptyRoot(root: string) {
     if (isMissing(error)) return true;
     throw error;
   }
-  const names = await readdir(root);
+  const canonical = await realpath(root);
+  const names: string[] = [];
+  for (const name of await readdir(root))
+    if (
+      !desktopWalletLibraryOwnEntry(name) ||
+      !(await isAbandonedLibraryEntry(join(canonical, name)))
+    )
+      names.push(name);
   if (names.length === 1 && names[0] === WALLET.DIRECTORY)
     return clearEmptyMarker(root);
   return names.length === 0;
@@ -112,7 +122,7 @@ export async function unlockExistingWallet(
     if (!(await protection.available()))
       return autoUnlockFailed(signal, report);
     if (signal.aborted) return null;
-    return await readWalletCollection(root, protection);
+    return await readWalletCollection(root, protection, report);
   } catch {
     return autoUnlockFailed(signal, report);
   }
@@ -134,9 +144,9 @@ export async function prepareDesktopWallet(
       const created = await createWallet(root, protection, report);
       if (created.wallet.status !== WALLET_STATUS.READY) return created;
     }
-    if (buyer) await adoptBuyerKey(root, protection, buyer, signal);
+    if (buyer) await adoptBuyerKey(root, protection, buyer, signal, report);
     if (signal.aborted) return unavailableCollection();
-    return await readWalletCollection(root, protection);
+    return await readWalletCollection(root, protection, report);
   } catch (error) {
     return signal.aborted
       ? unavailableCollection()

@@ -313,6 +313,17 @@ to keep the old cap.
 - All channels share the buyer wallet, buyer NodeId, network and asset. A seller
   whose owner, payment keys, network, asset or terms change can't replace its
   old channel.
+- A seller whose fee payer can't pay the rent of a new channel (the channel
+  account and its token account), the opening transaction's fees and the fee
+  payer's own rent minimum refuses the opening with
+  `PAYMENT_SESSION_FEE_PAYER_RENT` before it sends the deposit, including a
+  stored opening retried later. Nothing reaches the chain, and the buyer reports
+  the refusal as never sent with a reason to choose another seller. If an
+  earlier deposit of the channel may still land, the seller answers
+  `PAYMENT_SESSION_UNAVAILABLE` instead, and the buyer checks the chain before
+  it retries. The check is read-only and runs before the deposit of each
+  channel, so a renewal is checked when its opening is sent; `doctor --online`
+  fails with `FEE_PAYER_RENT` until the fee payer holds the amount.
 - `max_channels` (5 when omitted, at most 16; set it with
   `pnpm gyblos buyer max-channels <1-16>` while the buyer is stopped) caps the
   channels open at once: every row that isn't closed or returned counts, an
@@ -367,6 +378,22 @@ existed is adopted in place and counted first; it is never moved or overwritten.
 A renewed single-seller journal joins with its closed generations' verified
 charges recorded as evidence, not as committed amount; every read cross-checks
 the catalog against the journal and fails closed on any mismatch.
+
+A request sent without an answer is settled with its seller, not by the buyer
+alone. The buyer asks that seller for its snapshot, retrying a few times over up
+to about 15 seconds, and releases the request only when the seller still has
+that channel open and its total matches the buyer's, so the seller has charged
+nothing the buyer does not know about. Until that proof arrives, or the channel
+settles on chain, the pool stays blocked. For a request the buyer never signed,
+`/settle` does not close the channel while the seller refuses the proof, stays
+silent, or answers for another channel. A seller that answers with a different
+total or state keeps the request and the pool blocked as
+`PAYMENT_SESSION_UNVERIFIED`, and nothing is released. If the seller stays
+silent, or answers for another channel, the retries end as
+`PAYMENT_SESSION_STATUS_UNKNOWN` instead of `PAYMENT_SESSION_UNVERIFIED`, and
+requests to other sellers also fail with that code. A seller keeps an unaccepted
+request until it finishes or closes idle, so its next request can fail busy
+until then.
 
 ## Conversations and streaming
 
@@ -732,7 +759,10 @@ in `BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The
 threshold is not a measured break-even point or a minimum charge. Explicit
 closure, an exhausted deposit, the request-record bound, expiry, a buyer-forced
 close and an abandoned unsigned response all bypass it. The seller pays normal
-finalization fees and fronts rent from its fee payer.
+finalization fees and fronts rent from its fee payer. A channel that finishes
+more than its open-slot window after it opened returns that rent in the same
+transaction. One that finishes inside the window keeps it until a later reclaim
+sweep returns it to the fee payer.
 
 For a deposit D and a verified gross charge C, the buyer receives D − C. The
 payout address and the Gyblos treasury share C with the fee split frozen at

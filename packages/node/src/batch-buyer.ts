@@ -44,6 +44,7 @@ import type {
   BuyerBatchContext,
   BuyerBatchSessionOptions,
 } from './batch-buyer-types';
+import { reconcileUnanswered } from './batch-seller-proof';
 import { UnsentChannelRequestError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
@@ -368,12 +369,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
     reconcile: (signal?: AbortSignal) =>
       exclusive(
         context,
-        async (current) => {
-          await options.buyer.releaseAbandoned?.();
-          return options.buyer.reconcile((id) =>
-            bounded(options.observe(id), current),
-          );
-        },
+        (current) => reconcileUnanswered(context, options, current),
         signal,
         false,
       ),
