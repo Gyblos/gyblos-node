@@ -40,7 +40,7 @@ import {
   poolChild,
   poolPaths,
   readPool,
-  retiredLegacy,
+  retiredLegacy as retired,
 } from './batch-pool-store';
 import type {
   BatchBuyerPool,
@@ -364,8 +364,7 @@ export async function openBatchBuyerPool(
     resolve: (id, unsentRequestId) =>
       exclusive(() => resolve(context, id, unsentRequestId)),
     withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
-    retiredLegacy: (id) =>
-      exclusive(() => retiredLegacy(options.paths, store, id)),
+    retiredLegacy: (id) => exclusive(() => retired(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),
