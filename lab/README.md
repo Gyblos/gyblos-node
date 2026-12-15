@@ -5,13 +5,15 @@ checks (gates), synthetic acceptance runs and operational tools. Product code
 never imports `lab/`. "Gate" is a lab word only; pull requests have required
 checks, not gates.
 
-| Path                     | Contents                                                                                                                                   |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                                                  |
-| `lab/tools`              | `pnpm identity:fixtures`; the authorized-only `pnpm identity:devnet-run` and `pnpm lab:real-opencode` real-network end-to-end (see below). |
-| `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                               |
-| `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).                                        |
-| `lab/docs`               | The pages listed below.                                                                                                                    |
+| Path                        | Contents                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lab/harness`               | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                                                  |
+| `lab/tools`                 | `pnpm identity:fixtures`; the authorized-only `pnpm identity:devnet-run` and `pnpm lab:real-opencode` real-network end-to-end (see below). |
+| `lab/tools/agent-replay`    | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                               |
+| `lab/tools/scenario`        | `pnpm lab:scenario`: deterministic payment-session transcripts over the offline CLI rig ([docs](../docs/lab-scenario.md)).                 |
+| `lab/tools/desktop-preview` | `pnpm lab:screenshots`: headless screenshots of every preview screen at two viewports and both themes ([docs](../docs/lab-scenario.md)).   |
+| `lab/evidence`              | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).                                        |
+| `lab/docs`                  | The pages listed below.                                                                                                                    |
 
 ## Lab pages
 
