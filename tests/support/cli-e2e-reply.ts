@@ -20,6 +20,7 @@ export function cliE2eReply(reply: { status: number; text: string }) {
       status: reply.status,
       error: text(field(error, 'code')),
       neverSent: field(error, 'gyblos_never_sent') === true,
+      priceChange: field(error, 'price_change'),
     };
   const choices = field(body, 'choices');
   assert.ok(Array.isArray(choices) && choices.length === 1);

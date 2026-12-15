@@ -36,6 +36,11 @@ const LISTED_LOW = {
   outputAtomicPerMtok: listed(CLI_E2E_PRICES.LOW.output),
 };
 
+const basisPoints = (listedAtomic: string, liveAtomic: string) => {
+  const base = BigInt(listedAtomic);
+  return Number(((BigInt(liveAtomic) - base) * 20_000n + base) / (2n * base));
+};
+
 function confirmedChoice(
   paid: { role: { owner: string; nodeId: string } },
   prices: { inputAtomicPerMtok: string; outputAtomicPerMtok: string } = LISTED,
@@ -136,12 +141,44 @@ void test(
 );
 
 void test(
-  'a seller that reprices below its confirmed choice is refused by the exact-price check before any send',
+  'a seller that reprices below its confirmed choice is answered and paid at the lower price',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
     try {
       const paid = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+      const buyer = await host.buyer(
+        [paid],
+        (config: BuyerSelectionConfig) => {
+          config.request.priceCeilings = AUTO_CEILINGS;
+        },
+        { desktopChosenPrices: true },
+      );
+      await buyer.start();
+      const generationsBefore = paid.generations();
+      const reply = await buyer.ask(
+        'synthetic confirmed question',
+        confirmedChoice(paid),
+      );
+      assert.equal(reply.status, 200, JSON.stringify(reply));
+      assert.equal(reply.execution, 'paid');
+      assert.equal(reply.content, ANSWER);
+      assert.equal(paid.generations(), generationsBefore + 1);
+      assert.equal((await buyer.pool()).length, 1);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a seller that reprices above its confirmed choice is refused as a price change before any send, with the old and new prices',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.HIGH);
       const buyer = await host.buyer(
         [paid],
         (config: BuyerSelectionConfig) => {
@@ -155,11 +192,30 @@ void test(
       const generationsBefore = paid.generations();
       const reply = await buyer.ask(
         'synthetic confirmed question',
-        confirmedChoice(paid),
+        confirmedChoice(paid, LISTED_LOW),
       );
       assert.equal(reply.status, 400, JSON.stringify(reply));
-      assert.equal(reply.error, 'PAYMENT_SESSION_BINDING');
+      assert.equal(reply.error, 'PAYMENT_SESSION_PRICE_CHANGED');
       assert.equal(reply.neverSent, true);
+      assert.deepEqual(reply.priceChange, {
+        verdict: 'rise',
+        input: {
+          listed_atomic_per_mtok: LISTED_LOW.inputAtomicPerMtok,
+          live_atomic_per_mtok: LISTED.inputAtomicPerMtok,
+          change_basis_points: basisPoints(
+            LISTED_LOW.inputAtomicPerMtok,
+            LISTED.inputAtomicPerMtok,
+          ),
+        },
+        output: {
+          listed_atomic_per_mtok: LISTED_LOW.outputAtomicPerMtok,
+          live_atomic_per_mtok: LISTED.outputAtomicPerMtok,
+          change_basis_points: basisPoints(
+            LISTED_LOW.outputAtomicPerMtok,
+            LISTED.outputAtomicPerMtok,
+          ),
+        },
+      });
       assert.equal(paid.generations(), generationsBefore);
       assert.equal(host.chain.sent().length, sentBefore);
       assert.equal(await buyer.balance(), funded);
