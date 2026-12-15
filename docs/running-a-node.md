@@ -157,13 +157,13 @@ keys with private permissions. The devnet USDC mint is:
 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
 ```
 
-This is `DEVNET_USDC` in `packages/config/src/network.ts`; the installers use
-the same value (`install.sh` and `install.ps1`), and `pnpm buyer:init` uses it
-unless `--network mainnet`. Setup never overwrites existing keys. An existing
-role with a different role or mint stops with an error; a different mint needs
-its own `GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` as the role's `rpcUrl`
-when one is set; otherwise the default RPC follows the mint: mainnet USDC uses
-the mainnet RPC and other mints use the devnet RPC.
+This is `DEVNET_USDC` in `packages/config/src/network.ts`; the installer uses
+the same value (`install.sh`), and `pnpm buyer:init` uses it unless
+`--network mainnet`. Setup never overwrites existing keys. An existing role with
+a different role or mint stops with an error; a different mint needs its own
+`GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` as the role's `rpcUrl` when one is
+set; otherwise the default RPC follows the mint: mainnet USDC uses the mainnet
+RPC and other mints use the devnet RPC.
 
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
@@ -319,11 +319,11 @@ pnpm gyblos seller service uninstall
   this checkout with the Node that ran `install`, so reinstall after moving
   either.
 
-| Platform | Service                                                                                              | Logs                                 | Limits                                                                                      |
-| -------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Linux    | systemd user unit `~/.config/systemd/user/gyblos-seller.service`                                     | `journalctl --user -u gyblos-seller` | `MemoryMax` (`--memory`, default and minimum `2048M`), `CPUQuota` (`--cpu`, default `100%`) |
-| macOS    | launch agent `~/Library/LaunchAgents/com.gyblos.seller.plist`, while you are logged in               | `<home>/service.log`                 | none; the startup headroom check still applies                                              |
-| Windows  | scheduled task `Gyblos\Seller-<id>` at your logon (packaged release only, from `install.ps1` or npm) | `<home>/service.log`                 | none; the startup headroom check still applies                                              |
+| Platform | Service                                                                                | Logs                                 | Limits                                                                                      |
+| -------- | -------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Linux    | systemd user unit `~/.config/systemd/user/gyblos-seller.service`                       | `journalctl --user -u gyblos-seller` | `MemoryMax` (`--memory`, default and minimum `2048M`), `CPUQuota` (`--cpu`, default `100%`) |
+| macOS    | launch agent `~/Library/LaunchAgents/com.gyblos.seller.plist`, while you are logged in | `<home>/service.log`                 | none; the startup headroom check still applies                                              |
+| Windows  | none: no background service. Run `gyblos seller start` in a terminal you keep open     | the terminal running the seller      | not applicable                                                                              |
 
 On Linux the unit stops the seller with SIGINT and waits 120 s for withdrawal.
 It restarts the seller on failure but gives up after 5 failed starts in 10
@@ -334,23 +334,10 @@ the seller has its own account, enable lingering, then run the commands in a
 login shell of that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that
 account's name.
 
-On Windows the task runs `gyblos service-run` with least privilege and no window
-(`conhost --headless`); its XML and script live in `%LOCALAPPDATA%\Gyblos`. That
-supervisor loads `seller.env` (Notepad's CRLF lines are accepted; reserved names
-are matched in any case and also include `SystemRoot`, `ComSpec`, `PATHEXT`,
-`USERPROFILE` and `PSModulePath`), appends the seller's output to
-`<home>/service.log` and restarts it on failure with the same 5-in-10-minutes
-limit. On uninstall it stops the seller like a first Ctrl-C, through its named
-pipe, before removing the task. The supervisor writes a fresh random pipe secret
-in the private home on every start and, on a successful orderly stop, withdraws
-that publication and its lock; after a crash or cleanup failure, a later start
-replaces them. A private lock file keeps one supervisor per home, and status,
-restart and uninstall trust the pipe only when its published secret is the one
-carried by the live supervisor's lock. When a service installed before that lock
-is still running and no lock file or takeover marker exists, restart or
-uninstall makes one migration stop attempt through its old pipe, and status
-probes it read-only; a stopped service's unmarked pipe is not trusted. The task
-stops when you log out.
+On Windows there is no background service: `gyblos seller service` (install,
+uninstall and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run the seller in
+the foreground with `gyblos seller start` in a terminal you keep open; it runs
+only while that terminal stays open.
 
 <a id="seller-registration-beta-registration"></a>
 
@@ -654,29 +641,28 @@ Subcommands: `sh install.sh` installs or updates, then on a terminal finishes
 onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
-`sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`)
-installs the mainnet seller instead (open seller registration and no independent
-security audit; see [Network](configuration.md#network)). Mainnet mode never
-reuses or converts a home that is not already mainnet: it refuses a devnet,
-foreign or partial home, and continues only in a home whose `config.toml`
-already says `network = "mainnet"`, so a failed install or an `update` resumes
-there; the reverse is refused too — a plain devnet run (including `update`) on a
-mainnet home stops and tells you to pass `--network mainnet` (on Windows,
-`-Network mainnet`). A new mainnet seller needs an empty folder (`GYBLOS_DIR`
-with Docker, `GYBLOS_HOME` with the packaged seller); with Docker the keys live
-in the `<folder>_gyblos` compose volume, so a reused folder name reuses its
-keys. The installer writes `network = "mainnet"` into `config.toml` and creates
-fresh seller keys with the mainnet USDC mint (`MAINNET_USDC` in
-`packages/config/src/network.ts`) before any key exists, and states that a
-dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the run's
-environment (with Docker the installer writes it into the private `seller.env`,
-updating the saved value on a rerun; the packaged seller's setup reads it from
-the environment directly), and a rerun on a home that already has seller keys
-saves it as the seller's RPC through `gyblos seller rpc set`, which reads the
-variable in scripts — or run `gyblos seller rpc set` on the installed seller.
-Registration, funding and every signing step stay interactive and explicit, with
-real SOL instead of the devnet faucet. `update` keeps the network of the install
-it updates. Without the flag, the install is devnet, unchanged.
+`sh install.sh --network mainnet` installs the mainnet seller instead (open
+seller registration and no independent security audit; see
+[Network](configuration.md#network)). Mainnet mode never reuses or converts a
+home that is not already mainnet: it refuses a devnet, foreign or partial home,
+and continues only in a home whose `config.toml` already says
+`network = "mainnet"`, so a failed install or an `update` resumes there; the
+reverse is refused too — a plain devnet run (including `update`) on a mainnet
+home stops and tells you to pass `--network mainnet`. A new mainnet seller needs
+an empty folder (`GYBLOS_DIR` with Docker, `GYBLOS_HOME` with the packaged
+seller); with Docker the keys live in the `<folder>_gyblos` compose volume, so a
+reused folder name reuses its keys. The installer writes `network = "mainnet"`
+into `config.toml` and creates fresh seller keys with the mainnet USDC mint
+(`MAINNET_USDC` in `packages/config/src/network.ts`) before any key exists, and
+states that a dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the
+run's environment (with Docker the installer writes it into the private
+`seller.env`, updating the saved value on a rerun; the packaged seller's setup
+reads it from the environment directly), and a rerun on a home that already has
+seller keys saves it as the seller's RPC through `gyblos seller rpc set`, which
+reads the variable in scripts — or run `gyblos seller rpc set` on the installed
+seller. Registration, funding and every signing step stay interactive and
+explicit, with real SOL instead of the devnet faucet. `update` keeps the network
+of the install it updates. Without the flag, the install is devnet, unchanged.
 
 With Docker, it:
 
@@ -745,16 +731,17 @@ Behavior worth knowing when you change the script:
   `GYBLOS_VERSION` checks nothing, and `gyblos --version` prints the version.
 - **One-command update.** `gyblos seller update` (`gyblos buyer update` for the
   buyer) updates a native install in place. For a home installed by `install.sh`
-  or `install.ps1` it downloads the latest release's installer with its checksum
-  and signature bundle, checks the checksum, requires cosign 3 or later to
-  verify the signature (install it as the Update bullet above explains), and
-  runs it for the same `GYBLOS_HOME` and network, unguided. It refuses an
-  installer it cannot verify unless `GYBLOS_REQUIRE_SIGNATURE=0`. It then
-  confirms that `app/current` is the new release. For an npm install on macOS or
-  Linux it runs `npm install -g gyblos@VERSION`, confirms the installed version
-  with `npm ls` and restarts an installed service. Windows locks a running npm
-  install, so there and inside the seller container it only prints the steps
-  (for Docker, `sh install.sh update` on the host).
+  it downloads the latest release's installer with its checksum and signature
+  bundle, checks the checksum, requires cosign 3 or later to verify the
+  signature (install it as the Update bullet above explains), and runs it for
+  the same `GYBLOS_HOME` and network, unguided. It refuses an installer it
+  cannot verify unless `GYBLOS_REQUIRE_SIGNATURE=0`. It then confirms that
+  `app/current` is the new release. For an npm install on macOS or Linux it runs
+  `npm install -g gyblos@VERSION`, confirms the installed version with `npm ls`
+  and restarts an installed service. Windows locks a running npm install, so
+  there and inside the seller container it only prints the steps (on Windows:
+  stop `gyblos`, run `npm install -g gyblos@latest`, start it again; for Docker,
+  `sh install.sh update` on the host).
 
 #### Image signature
 
@@ -811,9 +798,9 @@ A release's `install.sh` installs the packaged seller of the same release on
 macOS Apple Silicon or Linux (x64, arm64, glibc) when Docker does not run for
 this account, or with `GYBLOS_MODE=native`. It says so when Docker is installed
 but not usable. Intel Macs and musl Linux are told to use Docker, and Windows to
-use [`install.ps1`](#windows). With Docker running, a new install uses Docker;
-on Apple Silicon it notes that Docker cannot use the Mac's GPU. An existing
-install keeps its mode.
+use [npm](#windows). With Docker running, a new install uses Docker; on Apple
+Silicon it notes that Docker cannot use the Mac's GPU. An existing install keeps
+its mode.
 
 - It downloads `gyblos-<version>-<target>.tar.gz` and its `.sigstore.json` from
   the release, checks the SHA-256 the installer pins (`NATIVE_SHA256_<TARGET>`)
@@ -836,35 +823,20 @@ install keeps its mode.
 
 #### Windows
 
-A release's `install.ps1` installs the same release's packaged seller on Windows
-10 (1803) or later, x64. The operator steps are in the
-[seller handbook](https://docs.gyblos.com/en/sellers/beta-guide#windows). The
-script:
+Windows has no install script. The seller is installed with
+`npm install -g gyblos`, as in the [npm package](#npm-package) section, on
+Windows x64. The home is `%USERPROFILE%\.gyblos` (`GYBLOS_HOME` changes it).
 
-- downloads `gyblos-<version>-win32-x64.tar.gz`, checks the SHA-256 it pins
-  (`$NativeSha256`, set by `scripts/pin-installer-windows.sh` in the release)
-  and, with cosign, the release signature, and unpacks it with Windows' own
-  `tar` into `%LOCALAPPDATA%\Gyblos\app\` the same way as `install.sh`;
-- once doctor passes, points the `app\current` junction at it, writes
-  `%LOCALAPPDATA%\Gyblos\bin\gyblos.cmd` and adds that folder to your user
-  `PATH` (not with `GYBLOS_MODIFY_PATH=0`);
-- uses the home `%USERPROFILE%\.gyblos` (`GYBLOS_HOME`), created readable only
-  by your account, SYSTEM and Administrators, which `gyblos setup` and doctor
-  check, and writes `config.toml` and `seller.env` there once, as UTF-8 without
-  a byte order mark.
+The seller runs in the foreground: run `gyblos seller start` in a terminal you
+keep open, and it runs only while that terminal stays open. There is no
+background service on Windows: `gyblos seller service` (install, uninstall and
+restart) is supported on Linux and macOS only, and reports
+`SERVICE_PLATFORM_UNSUPPORTED` on Windows.
 
-`install.ps1 -Network mainnet` installs the mainnet launch seller with the same
-home checks, mainnet mint, RPC handling and resume rules as
-`install.sh --network mainnet` above (set `$env:GYBLOS_RPC_URL` before the run;
-a rerun on a home that already has seller keys saves it as the seller's RPC with
-`gyblos seller rpc set`).
-
-Ollama, the keys, the tokenizer, doctor, the
-[service](#running-the-seller-as-a-service), registering and `publish` work as
-in [Without Docker](#without-docker). `update` downloads the latest
-`install.ps1`, checks its checksum (and signature, with cosign) and runs it.
-`GYBLOS_RELEASE_URL` changes where releases are downloaded from (a mirror); the
-pinned checksum still applies.
+Ollama, the keys, the tokenizer, doctor, registering and `publish` work as in
+[Without Docker](#without-docker). The `--network mainnet` option is part of
+`install.sh` only; the Windows npm install does not take it. Updates are
+described in the npm package section.
 
 #### npm package
 
@@ -877,21 +849,23 @@ dependency.
 
 Then run `gyblos seller init`,
 `gyblos setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`,
-`gyblos tokenizer`, `gyblos doctor` and `gyblos seller service install`, with
-the machine's own Ollama as in [Without Docker](#without-docker).
-`gyblos seller status` says to update with `gyblos seller update`, which runs
-`npm install -g gyblos@VERSION` and restarts the service on the new code (a
-service from an nvm-managed Node follows that Node version). On Windows it says
-to uninstall the service, run `npm install -g gyblos@latest` and install the
-service again, because Windows locks the running seller. On Linux and macOS, a
-service that still starts the seller through the removed `gyblos start` command
-or the retired pre-`bin.ts` checkout entry is flagged by `gyblos seller status`,
-and `gyblos seller service restart` refuses it, or a definition it cannot read,
-with `SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
-`--memory` and `--cpu`). An npm update names the same reinstall path instead of
-restarting such a service. A checkout service left on the retired entry cannot
-start from the missing file when the service manager next starts it: launchd
-keeps retrying it and systemd stops restarting it after its start limit.
+`gyblos tokenizer`, `gyblos doctor` and `gyblos seller service install` (Linux
+and macOS; on Windows run the seller in the foreground, see
+[Windows](#windows)), with the machine's own Ollama as in
+[Without Docker](#without-docker). `gyblos seller status` says to update with
+`gyblos seller update`, which runs `npm install -g gyblos@VERSION` and restarts
+the service on the new code (a service from an nvm-managed Node follows that
+Node version). On Windows it says to stop `gyblos`, run
+`npm install -g gyblos@latest` and start it again, because Windows locks the
+running seller. On Linux and macOS, a service that still starts the seller
+through the removed `gyblos start` command or the retired pre-`bin.ts` checkout
+entry is flagged by `gyblos seller status`, and `gyblos seller service restart`
+refuses it, or a definition it cannot read, with `SERVICE_OUTDATED`; reinstall
+it (uninstall, then install with the same `--memory` and `--cpu`). An npm update
+names the same reinstall path instead of restarting such a service. A checkout
+service left on the retired entry cannot start from the missing file when the
+service manager next starts it: launchd keeps retrying it and systemd stops
+restarting it after its start limit.
 
 `npx gyblos` runs commands, but the service refuses to run from a temporary
 cache (npx, pnpm dlx, bunx).
@@ -913,10 +887,9 @@ nothing is committed to the repository:
 2. `scripts/release-native.sh` builds and signs the
    [packaged sellers](#building-the-packaged-seller).
 3. `scripts/publish-installer.sh` pins a copy of `install.sh` to that image and
-   to the packaged sellers (`scripts/pin-installer.sh`), pins `install.ps1` to
-   the Windows seller, signs both keyless with the same identity, and creates
-   the GitHub release with the installers, their SHA-256 files and Sigstore
-   bundles, and the packaged sellers. Only a version newer than the latest
+   to the packaged sellers (`scripts/pin-installer.sh`), signs it keyless, and
+   creates the GitHub release with the installer, its SHA-256 file and Sigstore
+   bundle, and the packaged sellers. Only a version newer than the latest
    release by semantic-version precedence (`scripts/semver-newer.ts`) becomes
    latest, which is what `https://gyblos.com/install.sh` serves, and moves the
    `:beta` tag. An older line's patch never replaces either. Releases are never
