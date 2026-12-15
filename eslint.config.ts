@@ -132,4 +132,21 @@ export default [
     files: ['packages/config/src/versions.ts'],
     rules: { 'gyblos/version-pins': 'error' },
   },
+  {
+    files: ['apps/desktop/src/wallet/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'VariableDeclaration[declarations.length>1]',
+          message: 'Use one declaration per const or let.',
+        },
+        {
+          selector: "NewExpression[callee.name='Error']",
+          message:
+            'Fail with a WALLET_STORE_ERROR code (store-error.ts) or a sibling wallet catalog instead of a plain Error.',
+        },
+      ],
+    },
+  },
 ];
