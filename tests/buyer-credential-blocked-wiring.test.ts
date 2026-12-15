@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { makeManager } from '@gyblos/buyer/session-manager';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 
 type Manager = ReturnType<typeof makeManager>;
@@ -114,7 +114,10 @@ void test('a blocked buyer key refuses the pinned seller before any pending open
 void test('a blocked buyer key refuses the selected quote before any pending opening is probed', async (t) => {
   await isolatedHome(t);
   await assert.rejects(
-    manager(async () => true).checkChannel(quote(), new AbortController().signal),
+    manager(async () => true).checkChannel(
+      quote(),
+      new AbortController().signal,
+    ),
     { code: BUYER_KEY_CODES.REVIEW },
   );
 });

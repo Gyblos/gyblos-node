@@ -129,9 +129,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is released through the
   pool the buyer already holds, once per released opening however many checks
   waited on it. A probe that cannot prove absence and throws records one
-  `failure` per check: the typed session code when the error carries one,
-  otherwise the buyer error code (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when no
-  mapping applies). A refused release records nothing and keeps spending
+  `failure` per probed opening: the typed session code when the error carries
+  one, otherwise the buyer error code (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when
+  no mapping applies). A refused release records nothing and keeps spending
   blocked. A probe stopped by an abort or by the pass budget records nothing.
   The records hold no channel id, seller id, signature, address or error text.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase

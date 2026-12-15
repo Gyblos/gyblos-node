@@ -119,14 +119,14 @@ yet released. The proof needs the finalized blockhash expiry, so the reservation
 stays blocked until then. A proven absence releases only that reservation,
 through the pool the buyer process already holds. A refused release is retried
 on the next check. Requests owned by a live local request, and sellers that are
-retired in this process or on disk, are not probed, so this check leaves a
-pending opening of such a seller unchanged. If this process still holds the
-opening's journal open, its own session runs the same status check on that
-journal and closes it only after a proven absence, then the probe runs again.
-All probes of one check share one budget of five seconds, so a slow RPC cannot
-hold a spend decision longer. Any uncertain result keeps spending blocked. The
-check never signs or broadcasts a transaction; it writes the absence checkpoint
-to the buyer's journal before it releases.
+retired in this process, are not probed, so this check leaves a pending opening
+of such a seller unchanged. If this process still holds the opening's journal
+open, its own session runs the same status check on that journal and closes it
+only after a proven absence, then the probe runs again. All probes of one check
+share one budget of five seconds, so a slow RPC cannot hold a spend decision
+longer. Any uncertain result keeps spending blocked. The check never signs or
+broadcasts a transaction; it writes the absence checkpoint to the buyer's
+journal before it releases.
 
 No prompt is replayed and no replacement channel is opened. Automatic
 same-seller channel rotation, protection against an older home backup and

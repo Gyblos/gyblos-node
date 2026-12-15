@@ -165,6 +165,52 @@ void test('a stalled probe cannot hold the spend decision past its budget', asyn
   assert.equal(stored!.openingPending, true);
 });
 
+void test('a pending opening is not probed for a selection pinned to another seller', async (t) => {
+  const { rig } = await unsentRig(t);
+  let probes = 0;
+  const result = await reconciledEligibility(
+    { GYBLOS_HOME: rig.root },
+    {
+      payer: rig.terms.buyer,
+      network: rig.terms.network,
+      mint: rig.terms.mint,
+      nodeId: rig.terms.sellerNodeId,
+      owner: rig.terms.owner,
+      pinnedNodeId: '99'.repeat(32),
+    },
+    () => Date.now(),
+    async () => assert.fail('no channel status is expected for another seller'),
+    new AbortController().signal,
+    async () => {
+      probes += 1;
+      return false;
+    },
+  );
+  assert.equal(probes, 0);
+  assert.equal(result.blocker, SESSION_CODES.BINDING);
+});
+
+void test('a release for a channel other than the proven one is refused', async (t) => {
+  const { rig, held } = await unsentRig(t);
+  const stored = await inspectBatchSession(channelPaths(rig));
+  assert.equal(
+    await held.resolve(rig.terms.sellerNodeId, undefined, '00'.repeat(32)),
+    false,
+  );
+  assert.equal(
+    (await inspectBatchSession(channelPaths(rig)))!.openingPending,
+    true,
+  );
+  assert.equal(
+    await held.resolve(
+      rig.terms.sellerNodeId,
+      undefined,
+      stored!.snapshot.channelId,
+    ),
+    true,
+  );
+});
+
 void test('a credential-blocked selection is not probed through the eligibility wrapper', async (t) => {
   const { rig } = await unsentRig(t);
   let probes = 0;

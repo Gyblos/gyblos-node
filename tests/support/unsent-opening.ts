@@ -170,6 +170,7 @@ export async function unsentRig(t: TestContext) {
   const pool = batchPoolPathsIn({ GYBLOS_HOME: rig.root });
   return {
     rig,
+    held,
     local: sessionNativeRpc(rig.vm),
     records,
     released,

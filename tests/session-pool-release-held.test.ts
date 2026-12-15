@@ -13,17 +13,16 @@ void test('a held-opening release refuses an unknown seller and a landed channel
     await buyer.close();
     await fixture.close();
   });
-  t.mock.method(fixture.a.seller(), 'accept', async () => {
-    throw new Error('Synthetic lost approval');
-  });
-  await assert.rejects(
-    buyer.execute(
-      await fixture.offers[0]!.quote(1),
-      fixture.offers[0]!.input,
-      new AbortController().signal,
-    ),
+  await buyer.execute(
+    await fixture.offers[0]!.quote(1),
+    fixture.offers[0]!.input,
+    new AbortController().signal,
   );
   const before = await inspectBatchPool(fixture.paths);
+  assert.equal(
+    before.some((row) => row.stored?.openingPending === true),
+    false,
+  );
   const signal = new AbortController().signal;
 
   assert.equal(await buyer.releaseHeldOpening('ff'.repeat(32), signal), false);
