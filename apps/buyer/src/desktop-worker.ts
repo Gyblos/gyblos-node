@@ -8,6 +8,7 @@ import {
   desktopBuyerNetwork,
   startDesktopBuyer,
 } from '@gyblos/buyer/desktop-startup';
+import { recordConfirmedListing } from '@gyblos/buyer/listing-record';
 import { promoTerms, setPromoCode } from '@gyblos/buyer/promo-settings';
 import { endpointToken } from '@gyblos/buyer/session-requirements';
 import {
@@ -156,6 +157,8 @@ export async function startBuyerWorker() {
             desktopChosenPrices: true,
             preparePaidTokenizer: true,
             payer: payer.payer,
+            recordListing: (listing) =>
+              recordConfirmedListing(process.env, listing),
           }),
         process.argv[2],
         process.argv[3] === undefined

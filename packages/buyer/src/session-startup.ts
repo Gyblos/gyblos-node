@@ -6,6 +6,7 @@ import { ownedChat, paidChatMode } from './chat-owned';
 import { PAID_BUYER_HTTP_MS } from './constants';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
+import { recordChosenListing } from './listing-record';
 import { routedRequest } from './model-routes';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
@@ -33,8 +34,10 @@ function sessionExecutor(
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
     const request = routedRequest(config.request, model);
-    if (model?.sellerChoice && !permission && request.maxAtomic !== '0')
+    if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
       await manager.prepareChoice(model.sellerChoice.expiresAt, signal);
+      recordChosenListing(options.recordListing, model.sellerChoice);
+    }
     const retries = delegatedFreeResends(
       Boolean(permission && context.dependencies.resendAfterSend),
     );

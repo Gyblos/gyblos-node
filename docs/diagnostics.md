@@ -73,6 +73,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.
+- **Buyer listing record.** Component `buyer-listing`, operation `record`. When
+  a chosen listing cannot be written to the buyer config, it records
+  `BUYER_LISTING_RECORD_FAILED` in phase `write`. When the config lock cannot be
+  released after a recording, it records `BUYER_LISTING_LOCK_RELEASE_FAILED` in
+  phase `release`. A release failure never replaces the write failure, and a
+  listing written before a release failure still counts as recorded. The records
+  omit owner, seller, model, price and error text.
 - **Buyer catalog routes.** A failed refresh of the network catalog that serves
   `catalog_models` emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
   component `buyer-catalog`, operation `routes` and phase `refresh`. The record
