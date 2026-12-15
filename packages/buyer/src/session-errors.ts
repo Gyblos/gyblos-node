@@ -122,6 +122,7 @@ export function classifyPaidError(
       ...unavailable(error.code, true),
       status: HTTP_STATUS.badRequest,
       detail: channelBlockerMessage(error.code),
+      ...(error.priceChange && { priceChange: error.priceChange }),
     };
   if (error instanceof UnsentChannelCountError)
     return {
