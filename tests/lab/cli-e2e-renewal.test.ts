@@ -108,7 +108,13 @@ void test(
         ['synthetic chat question', '/settle', '/exit'],
       );
       assert.equal(chat.code, 0);
-      assert.equal(chat.stderr, '');
+      const progressLines = chat.stderr.split('\n').filter(Boolean);
+      assert.ok(progressLines.length >= 1, 'a new channel prints its progress');
+      for (const line of progressLines)
+        assert.match(
+          line,
+          /^Preparing payment, phase opening, \d+ s elapsed\./,
+        );
       assert.match(
         chat.stdout,
         /Approved this question: 8; cumulative: 8 of 1000000 atomic units; settlement pending\./,
