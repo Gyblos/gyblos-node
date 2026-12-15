@@ -6,7 +6,7 @@ const NO_ISSUE =
 const LIST_MARKER = /^\s*(?:[-*]|\d+[.)])\s*(?:\[[ xX]\]\s*)?/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const FORMATTING = /[*`]/g;
-const SHORT_SHA = 7;
+const ESCAPE = /[.*+?^${}()|[\]\\]/g;
 const PAYMENT_PATH = /^packages\/(?:payments-[^/]+|protocol)\//;
 
 export const REVIEW_FOCUS = {
@@ -24,8 +24,14 @@ export const THREE_REVIEW_FOCI: readonly ReviewFocus[] = [
   REVIEW_FOCUS.SECURITY,
 ];
 
+export const REVIEW_VERDICT_SHA = 7;
+
+const REVIEW_LABEL = [...THREE_REVIEW_FOCI, REVIEW_FOCUS.SINGLE]
+  .map((focus) => focus.replace(ESCAPE, '\\$&'))
+  .join('|');
+
 const REVIEW_LINE = new RegExp(
-  `^(${[...THREE_REVIEW_FOCI, REVIEW_FOCUS.SINGLE].join('|')})\\s*(?:review|reviewer)?\\s*:\\s*(ready|changes requested)\\s+at\\s+([0-9a-f]{7,40})\\b`,
+  `^(${REVIEW_LABEL})\\s*(?:review|reviewer)?\\s*:\\s*(ready|changes requested)\\s+at\\s+([0-9a-f]{7,40})\\b`,
   'i',
 );
 
@@ -110,17 +116,17 @@ export function reviewIssues(
         (focus) => !verdicts.some((verdict) => verdict.focus === focus),
       ).map(
         (focus) =>
-          `PR body lacks the ${focus} review verdict these paths require: add "- ${labelOf(focus)}: ready at <head sha>".`,
+          `PR body lacks the ${labelOf(focus)} review verdict these paths require: add "- ${labelOf(focus)}: ready at <head sha>".`,
       )
     : [];
   for (const verdict of verdicts) {
     if (verdict.verdict === 'changes requested')
       issues.push(
-        `the ${verdict.focus} review verdict is "changes requested" at ${verdict.sha}: replace it with "ready" once that reviewer read the fixed head.`,
+        `the ${labelOf(verdict.focus)} review verdict is "changes requested" at ${verdict.sha}: replace it with "ready" once that reviewer read the fixed head.`,
       );
     else if (head !== undefined && !head.toLowerCase().startsWith(verdict.sha))
       issues.push(
-        `the ${verdict.focus} review verdict reads ${verdict.sha}, not the current head ${head.slice(0, SHORT_SHA)}: replace it with "- ${labelOf(verdict.focus)}: ready at ${head.slice(0, SHORT_SHA)}" once that reviewer read this head.`,
+        `the ${labelOf(verdict.focus)} review verdict reads ${verdict.sha}, not the current head ${head.slice(0, REVIEW_VERDICT_SHA)}: replace it with "- ${labelOf(verdict.focus)}: ready at ${head.slice(0, REVIEW_VERDICT_SHA)}" once that reviewer read this head.`,
       );
   }
   return issues;

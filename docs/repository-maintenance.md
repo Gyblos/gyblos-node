@@ -86,8 +86,8 @@ build and the Windows jobs) succeeded or was skipped.
   (`Closes #N` or `Part of #N`) or states that no issue exists, and that it
   records one independent review verdict per reviewer on the current head, three
   for a PR touching `packages/payments-*` or `packages/protocol`; a release PR
-  into `main` diffs the whole release, so it carries the three verdicts. It
-  reports the review depth as not run rather than passing when it cannot read
+  into `main` normally diffs those packages and so carries the three verdicts.
+  It reports the review depth as not run rather than passing when it cannot read
   the changed files or the head. It is advisory until the founder promotes it to
   a required check context.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed

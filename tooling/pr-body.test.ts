@@ -92,10 +92,10 @@ void test('pr body: a PR recording no reviewer line fails with the line to add',
 void test('pr body: a payments PR with one reviewer fails and names the missing two', () => {
   const issues = reviewIssues('- Security: ready at 4f2a1c9\n', true);
   assert.equal(issues.length, 2);
-  assert.match(issues[0] ?? '', /structure .*add "- Structure: ready/);
+  assert.match(issues[0] ?? '', /structure .*add "- Structure: ready/i);
   assert.match(
     issues[1] ?? '',
-    /behavior equivalence .*add "- Behavior equivalence: ready/,
+    /behavior equivalence .*add "- Behavior equivalence: ready/i,
   );
 });
 
@@ -171,7 +171,7 @@ void test('pr body check: a missing file list reports not run instead of passing
     PR_HEAD: '4f2a1c9bc0ffee',
   });
   assert.equal(payments.status, 1);
-  assert.match(payments.stderr, /lacks the security review verdict/);
+  assert.match(payments.stderr, /lacks the security review verdict/i);
 });
 
 void test('pr body check: a verdict read at another head fails', () => {
@@ -190,7 +190,7 @@ void test('pr body check: a verdict read at another head fails', () => {
     },
   );
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /reads deadbee, not the current head/);
+  assert.match(result.stderr, /reads deadbee, not the current head/i);
 });
 
 function git(cwd: string, args: readonly string[]): string {
@@ -240,7 +240,7 @@ void test('pr body check: a rename out of the payment paths still needs three ve
       },
     );
     assert.equal(result.status, 1, result.stdout);
-    assert.match(result.stderr, /lacks the security review verdict/);
+    assert.match(result.stderr, /lacks the security review verdict/i);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

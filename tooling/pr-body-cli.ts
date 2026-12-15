@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process';
 
-import { prBodyIssues, requiresThreeReviews, reviewIssues } from './pr-body';
+import {
+  prBodyIssues,
+  requiresThreeReviews,
+  REVIEW_VERDICT_SHA,
+  reviewIssues,
+} from './pr-body';
 
 const DEFAULT_BASE = 'develop';
 const HEAD_SHA = /^[0-9a-f]{7,40}$/i;
-const SHORT_SHA = 7;
 
 function listed(text: string, separator: string): string[] {
   return text
@@ -15,8 +19,7 @@ function listed(text: string, separator: string): string[] {
 
 function changedFiles(base: string): string[] | undefined {
   const fromEnvironment = process.env.PR_FILES;
-  if (fromEnvironment !== undefined)
-    return listed(fromEnvironment.replace(/\n/g, ' '), ' ');
+  if (fromEnvironment !== undefined) return listed(fromEnvironment, '\n');
   try {
     return listed(
       execFileSync(
@@ -72,7 +75,7 @@ if (body === undefined) {
     if (problems.length > 0) report(problems);
     else
       console.log(
-        `PR body carries issue linkage and the ${three ? 'three' : 'one'} independent review verdict(s) these paths require on head ${head.slice(0, SHORT_SHA)}.`,
+        `PR body carries issue linkage and the ${three ? 'three' : 'one'} independent review verdict(s) these paths require on head ${head.slice(0, REVIEW_VERDICT_SHA)}.`,
       );
   }
 }

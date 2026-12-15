@@ -127,8 +127,10 @@ never matches: paste the real commit abbreviation. A release PR into `main`
 diffs the whole release and carries the three verdicts. Locally the check reads
 the PR body and head from `PR_BODY` and `PR_HEAD`, and diffs
 `origin/<base>...HEAD` (renames count as a removal plus an addition), so fetch
-`origin/develop` first; when it cannot read the changed files or the head it
-reports the review depth as not run and fails instead of passing.
+`origin/develop` first; `PR_FILES` overrides that list with one path per line.
+When it cannot read the changed files or the head it reports the review depth as
+not run and fails instead of passing. It confirms that the lines exist and name
+the current head, not that the reviewers wrote them.
 
 ## 5. Single-writer fix loop
 
