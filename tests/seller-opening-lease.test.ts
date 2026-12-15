@@ -117,6 +117,35 @@ void test('a release refused while its settlement may still run is final', async
   assert.notEqual(kept.opening, null);
 });
 
+void test('a settlement an earlier attempt left running keeps a later lease from releasing', async (t) => {
+  const rig = await sessionRig();
+  const { opening, store } = await captured(rig);
+  t.after(store.dispose);
+  const failure = new Error('synthetic send failure');
+  let first: OpeningLease | undefined;
+  await assert.rejects(
+    withOpeningLease(store, opening, async (held) => {
+      first = held;
+      void held.settle(new Promise<never>(() => {}));
+      throw failure;
+    }),
+    (error: unknown) => error === failure,
+  );
+  let second: OpeningLease | undefined;
+  await assert.rejects(
+    withOpeningLease(store, opening, async (held) => {
+      second = held;
+      throw failure;
+    }),
+    (error: unknown) => error === failure,
+  );
+  await second!.release(failure);
+  const kept = store.read();
+  assert.equal(kept.released, undefined);
+  assert.notEqual(kept.opening, null);
+  await first!.release(failure);
+});
+
 void test('a release the store cannot write keeps the send failure and marks it', async (t) => {
   const rig = await sessionRig();
   const { opening, store } = await captured(rig);
