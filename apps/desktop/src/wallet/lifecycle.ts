@@ -1,7 +1,8 @@
 // Coordinates desktop profile setup and orderly quit, without starting Electron.
 import { chmodSync, lstatSync, mkdirSync, type Stats } from 'node:fs';
 
-import { WALLET } from './constants';
+import { WALLET, WALLET_STORE_ERROR } from './constants';
+import { WalletStoreError } from './store-error';
 
 export interface ExistingWindow {
   isDestroyed(): boolean;
@@ -33,14 +34,15 @@ export function prepareWalletProfile(path: string) {
   }
   const metadata = lstatSync(path);
   if (!metadata.isDirectory() || metadata.isSymbolicLink())
-    throw new Error('Invalid desktop profile.');
+    throw new WalletStoreError(WALLET_STORE_ERROR.PROFILE_INVALID);
   if (ownerOnly(metadata)) return;
   try {
     chmodSync(path, WALLET.PRIVATE_DIRECTORY);
   } catch {
-    throw new Error('Invalid desktop profile.');
+    throw new WalletStoreError(WALLET_STORE_ERROR.PROFILE_INVALID);
   }
-  if (!ownerOnly(lstatSync(path))) throw new Error('Invalid desktop profile.');
+  if (!ownerOnly(lstatSync(path)))
+    throw new WalletStoreError(WALLET_STORE_ERROR.PROFILE_INVALID);
 }
 
 export function waitForWalletBeforeQuit(

@@ -11,6 +11,7 @@ import {
   WALLET_DIAGNOSTIC_CODES,
   WALLET_DIAGNOSTIC_PHASES,
   WALLET_STATUS,
+  WALLET_STORE_ERROR,
   type WalletDiagnosticPhase,
 } from './constants';
 import type { WalletReport } from './diagnostics';
@@ -26,6 +27,7 @@ import {
 import { createWalletSecret, walletAddress } from './key';
 import { walletSummary, type WalletSummary } from './model';
 import type { WalletProtection } from './protection';
+import { WalletStoreError } from './store-error';
 import { createBackupVerification } from './verification';
 
 function encryptedBytes(record: unknown, protection: WalletProtection) {
@@ -43,10 +45,10 @@ function encryptedBytes(record: unknown, protection: WalletProtection) {
     record.ciphertext.length === 0 ||
     record.ciphertext.length > WALLET.MAX_RECORD_BYTES
   )
-    throw new Error('Invalid protected wallet record.');
+    throw new WalletStoreError(WALLET_STORE_ERROR.RECORD_INVALID);
   const bytes = Buffer.from(record.ciphertext, 'base64');
   if (bytes.toString('base64') !== record.ciphertext)
-    throw new Error('Invalid wallet encoding.');
+    throw new WalletStoreError(WALLET_STORE_ERROR.RECORD_ENCODING);
   return bytes;
 }
 
@@ -92,7 +94,7 @@ async function initialize(
     const address = walletAddress(secret);
     const ciphertext = await protection.encrypt(secret);
     if ((await protection.decrypt(ciphertext)) !== secret)
-      throw new Error('Wallet encryption verification failed.');
+      throw new WalletStoreError(WALLET_STORE_ERROR.PROTECTION_VERIFICATION);
     const record = JSON.stringify({
       format: WALLET.FORMAT,
       provider: protection.provider,
@@ -116,7 +118,7 @@ async function initialize(
     phase = WALLET_DIAGNOSTIC_PHASES.VERIFY;
     const persisted = await load(directory, protection);
     if (persisted.address !== address)
-      throw new Error('Wallet identity mismatch.');
+      throw new WalletStoreError(WALLET_STORE_ERROR.IDENTITY_MISMATCH);
     return persisted;
   } catch {
     if (creating) report?.(phase, WALLET_DIAGNOSTIC_CODES.CREATE_FAILED);
