@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
@@ -12,8 +14,11 @@ import {
   parseBuyerSelectionConfig,
   type ConfirmedListing,
 } from '@gyblos/buyer/selection-config';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, owner, role, sellerNodeId } from './support/buyer-init';
@@ -25,6 +30,16 @@ const LISTING = {
   inputAtomicPerMtok: '500000',
   outputAtomicPerMtok: '1500000',
 };
+
+async function readDiagnosticsText(directory: string): Promise<string> {
+  const names = await readdir(directory, { recursive: true }).catch(() => []);
+  const texts = await Promise.all(
+    names.map((name) =>
+      readFile(join(directory, name), 'utf8').catch(() => ''),
+    ),
+  );
+  return texts.join('\n');
+}
 
 function nodeIdOf(index: number): string {
   return index.toString(16).padStart(64, '0');
@@ -138,4 +153,62 @@ void test('a chosen paid listing is handed to the recorder as its confirmed pric
   recordChosenListing(undefined, choice);
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(seen, [LISTING]);
+});
+
+void test('recordings started together both land, one after the other', async (t) => {
+  const fixture = await home();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+  await initializeBuyer(answers(), {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  });
+  const other = { ...LISTING, nodeId: nodeIdOf(7) };
+  const statuses = await Promise.all([
+    recordConfirmedListing(fixture.environment, LISTING),
+    recordConfirmedListing(fixture.environment, other),
+  ]);
+  assert.deepEqual(statuses, ['added', 'added']);
+  assert.deepEqual((await readBuyerConfig(fixture.path)).confirmedListings, [
+    LISTING,
+    other,
+  ]);
+});
+
+void test('a synchronous recorder failure never throws to the chat', () => {
+  assert.doesNotThrow(() =>
+    recordChosenListing(
+      () => {
+        throw new Error('disk full');
+      },
+      {
+        ...LISTING,
+        expiresAt: Date.now() + 60_000,
+      } as unknown as BuyerSellerChoice,
+    ),
+  );
+});
+
+void test('a failed write reports its static code to the local diagnostics log and no content', async (t) => {
+  const directory = await mkdtemp(
+    join(await realpath(tmpdir()), 'buyer-listing-'),
+  );
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const fixture = {
+    environment: { GYBLOS_HOME: join(directory, 'home') },
+  };
+  await initializeBuyer(answers(), {
+    environment: fixture.environment,
+    prepareRole: async () => role(),
+  });
+  const held = await acquireProcessLock(
+    rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
+  );
+  t.after(() => held.release());
+  await assert.rejects(recordConfirmedListing(fixture.environment, LISTING));
+  const logged = await readDiagnosticsText(
+    rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.diagnostics),
+  );
+  assert.match(logged, /BUYER_LISTING_RECORD_FAILED/);
+  assert.doesNotMatch(logged, new RegExp(LISTING.owner));
+  assert.doesNotMatch(logged, new RegExp(LISTING.nodeId));
 });
