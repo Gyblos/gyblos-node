@@ -64,14 +64,6 @@ The required check contexts are `CI / check`, `Security / Secrets`,
 passes only when every CI part (static checks and the docs site, tests, lab,
 build and the Windows jobs) succeeded or was skipped.
 
-`pr-body.yml` also runs the fix gate. A pull request whose title starts with
-`fix(` or `fix:` — or whose body carries a `Fix` heading — and that changes a
-file under `packages/payments-*/src/` or `packages/x402-upto-metered/src/` must
-also add or change a `.ts` file under `tests/` or a package's `test/` directory;
-a deletion does not count. `pnpm pr-fix-gate:check` runs the same gate by hand
-with `PR_TITLE`, `PR_BODY`, `PR_BASE` and `PR_FILES` (from
-`git diff --name-status`) set, and reports not run when they are absent.
-
 - **CI** is split into tiers: a pull request runs the merge gate, a push to
   `develop` runs typecheck, lint and the CLI end-to-end suite, and a nightly
   scheduled run repeats the full matrix. [CI tiers](ci-tiers.md) lists every
@@ -93,6 +85,14 @@ with `PR_TITLE`, `PR_BODY`, `PR_BASE` and `PR_FILES` (from
 - **PR body** checks that a pull request description links the issue it resolves
   (`Closes #N` or `Part of #N`) or states that no issue exists. It is advisory
   until the founder promotes it to a required check context.
+- **Fix gate** checks that a pull request marked as a fix — a title starting
+  with `fix(` or `fix:`, or a `Fix` heading in the body — and changing a file
+  under `packages/payments-*/src/` or `packages/x402-upto-metered/src/` also
+  adds or changes a `.ts` or `.tsx` file under `tests/` or a package's `test/`
+  directory; a deletion does not count. It is advisory like the body check.
+  `pnpm pr-fix-gate:check` runs it by hand with `PR_TITLE`, `PR_BODY`, `PR_BASE`
+  and `PR_FILES` (the output of `git diff --name-status`) set, and reports not
+  run when they are absent.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.

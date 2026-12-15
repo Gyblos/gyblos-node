@@ -1,32 +1,32 @@
 import { RELEASE_BASE, withoutExamples } from './pr-body';
 
-export const FIX_GATE_VARIABLES = {
+const FIX_GATE_VARIABLES = {
   TITLE: 'PR_TITLE',
   BODY: 'PR_BODY',
   FILES: 'PR_FILES',
   BASE: 'PR_BASE',
 } as const;
 
-export const FIX_GATE_ACTIONS_VARIABLE = 'GITHUB_ACTIONS';
+const ACTIONS_VARIABLE = 'GITHUB_ACTIONS';
 
 export const FIX_GATE_RULE =
-  "fix PR that changes payment code must add or change a test file under `tests/` or the package's `test/` directory";
+  "fix PR that changes payment code must add or change a test file under `tests/` or a package's `test/` directory";
 
 export const FIX_GATE_HINT =
   'Add the regression test that fails without this fix to the same PR, or drop the fix marker when this is not a bug fix.';
 
 const FIX_TITLE = /^fix(?:\(|:)/i;
-const FIX_HEADING = /^\s{0,3}#{1,6}\s+fix\b/i;
+const FIX_HEADING = /^ {0,3}#{1,6}\s+fix\b/i;
 const PAYMENT_SOURCE = /^packages\/(?:payments-[^/]+|x402-upto-metered)\/src\//;
 const PAYMENT_TEST = /^(?:tests\/.+\.tsx?|packages\/[^/]+\/test\/.+\.tsx?)$/;
-const TEST_STATUSES = new Set(['A', 'M', 'C', 'T']);
+const TEST_STATUSES = new Set(['A', 'M', 'C', 'R', 'T']);
 
-export interface ChangeFile {
+interface ChangeFile {
   status: string;
   path: string;
 }
 
-export interface FixGateRun {
+interface FixGateRun {
   exitCode: number;
   lines: string[];
 }
@@ -42,9 +42,10 @@ function changes(files: string): ChangeFile[] {
     .filter((line) => line.length > 0)
     .map((line) => {
       const [status, ...path] = line.split('\t');
-      return path.length === 0
+      const changed = path.at(-1);
+      return changed === undefined
         ? { status: '', path: status ?? '' }
-        : { status: status ?? '', path: path.join('\t') };
+        : { status: status?.charAt(0) ?? '', path: changed };
     });
 }
 
@@ -60,7 +61,7 @@ function notRun(
   missing: string[],
   environment: Record<string, string | undefined>,
 ): FixGateRun {
-  if (environment[FIX_GATE_ACTIONS_VARIABLE] === 'true')
+  if (environment[ACTIONS_VARIABLE] === 'true')
     return {
       exitCode: 1,
       lines: [
@@ -107,6 +108,17 @@ export function fixGateRun(
       exitCode: 0,
       lines: [
         `fix-gate: pass — not a fix: ${plural(files.length, 'changed file')}.`,
+      ],
+    };
+  if (
+    payment.length > 0 &&
+    tests.length === 0 &&
+    files.some((file) => file.status.length === 0)
+  )
+    return {
+      exitCode: 1,
+      lines: [
+        'fix-gate: cannot evaluate — PR_FILES carries paths without a git status; pass the output of `git diff --name-status` (status, tab, path).',
       ],
     };
   if (payment.length === 0 || tests.length > 0)

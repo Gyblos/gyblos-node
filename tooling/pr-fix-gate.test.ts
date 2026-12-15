@@ -39,9 +39,7 @@ void test('fix gate: a fix PR that changes payment code without a test fails nam
   assert.equal(result.lines.length, 3);
   assert.ok((result.lines[0] ?? '').includes(FIX_GATE_RULE));
   assert.ok((result.lines[0] ?? '').includes('tests/'));
-  assert.ok(
-    (result.lines[0] ?? '').includes("the package's `test/` directory"),
-  );
+  assert.ok((result.lines[0] ?? '').includes("a package's `test/` directory"));
   assert.ok(
     (result.lines[1] ?? '').includes('packages/payments-upto/src/client.ts'),
   );
@@ -95,6 +93,16 @@ void test('fix gate: the body marks a fix only with an unfenced Fix heading', ()
     1,
   );
   assert.equal(
+    fixGateRun({ ...context, PR_BODY: '\t## Fix\n\nSettles the residual.' })
+      .exitCode,
+    0,
+  );
+  assert.equal(
+    fixGateRun({ ...context, PR_BODY: '    ## Fix\n\nSettles the residual.' })
+      .exitCode,
+    0,
+  );
+  assert.equal(
     fixGateRun({ ...context, PR_BODY: '### Fixes\n\nSettles the residual.' })
       .exitCode,
     0,
@@ -119,14 +127,23 @@ void test('fix gate: only a test file that this PR adds or changes counts', () =
   assert.equal(prose.exitCode, 1);
   const noStatus = fixGateRun({
     ...FIX_CONTEXT,
-    PR_FILES: `${PAYMENT}\ntests/batch-pool-invariants.test.ts`,
+    PR_FILES: `${PAYMENT.split('\t')[1] ?? ''}\ntests/batch-pool-invariants.test.ts`,
   });
   assert.equal(noStatus.exitCode, 1);
+  assert.match(
+    noStatus.lines[0] ?? '',
+    /pass the output of `git diff --name-status`/,
+  );
   const renamed = fixGateRun({
     ...FIX_CONTEXT,
     PR_FILES: `${PAYMENT}\nD\ttests/old-name.test.ts\nA\ttests/batch-pool-invariants.test.ts`,
   });
   assert.equal(renamed.exitCode, 0);
+  const detected = fixGateRun({
+    ...FIX_CONTEXT,
+    PR_FILES: `${PAYMENT}\nR100\ttests/old-name.test.ts\ttests/batch-pool-invariants.test.ts`,
+  });
+  assert.equal(detected.exitCode, 0);
   const fixture = fixGateRun({
     ...FIX_CONTEXT,
     PR_FILES: `${PAYMENT}\nA\ttests/fixtures/chain/session.json`,
