@@ -245,3 +245,29 @@ export function batchSessionTerminal(stored: BatchStoredSession | undefined) {
       stored.snapshot.state === SESSION_STATES.CLOSED)
   );
 }
+function withdrawalAndRetirementClear(record: BatchRecord) {
+  return (
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
+    !(record.history ?? []).some((entry) => entry.retired)
+  );
+}
+export function batchRecordSettled(record: BatchRecord) {
+  const stored = storedBatchSession(record);
+  return (
+    !stored.pending &&
+    !stored.recoverable &&
+    withdrawalAndRetirementClear(record)
+  );
+}
+export function legacyWithdrawable(record: BatchRecord) {
+  const stored = storedBatchSession(record);
+  return (
+    stored.archivedProof === true &&
+    batchRecordSettled(record) &&
+    stored.interruptedQuestions === undefined &&
+    [record, ...(record.history ?? [])].every((generation) =>
+      Object.values(generation.requests).every((request) => request.accepted),
+    )
+  );
+}

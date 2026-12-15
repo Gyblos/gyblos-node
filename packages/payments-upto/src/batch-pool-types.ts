@@ -38,6 +38,14 @@ export interface BatchBuyerPool {
   ): Promise<void>;
   begin(nodeId: string, requestId: string): Promise<void>;
   resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;
+  withdrawLegacy(nodeId: string): Promise<boolean>;
+  retiredLegacy(nodeId: string): Promise<
+    | {
+        channelId: string;
+        settlement: { chargedAtomic: string; refundedAtomic: string };
+      }
+    | undefined
+  >;
   backend(nodeId: string): Promise<ReturnType<typeof openBatchBuyerBackend>>;
   budget(): Promise<{
     committedAtomic: string;

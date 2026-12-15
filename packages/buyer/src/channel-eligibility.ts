@@ -5,7 +5,7 @@ import {
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { returnableSeller } from '@gyblos/node/buyer-pool-return';
+import { ownJournal, returnableSeller } from '@gyblos/node/buyer-pool-return';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { bounded } from '@gyblos/node/operation';
 import {
@@ -317,9 +317,9 @@ export async function paidChannelEligibility(
       matching && !matching.legacy
         ? batchPoolChannelPaths(pool, selection.nodeId)
         : pool.legacy;
-    const stored = entries.length
-      ? matching?.stored
-      : await bounded(inspectBatchSession(paths), signal);
+    const stored = matching
+      ? matching.stored
+      : await ownJournal(paths, selection.nodeId, signal);
     if (entries.some((row) => blocksPoolRequest(row, selection)))
       return unavailable(
         retiredClosure(selection, stored)
