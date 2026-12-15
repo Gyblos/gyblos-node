@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { chatTurn, type ChatTurnOptions } from '@gyblos/buyer/chat-cli-turn';
+import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 
 const noRequest: typeof fetch = async () => assert.fail('no request expected');
@@ -48,7 +49,7 @@ void test('the chat prints the shortfall with the deposit address and never says
   const wallet = {
     required_atomic: '1000000',
     balance_atomic: '200000',
-    network: 'solana:devnet',
+    network: SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.DEVNET],
     mint: 'mint',
     deposit_address: 'BuyerAddress111111111111111111111111111',
   };
