@@ -114,6 +114,7 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       'tests/lab/cli-e2e-chat-journey.test.ts',
       'tests/lab/cli-e2e-chat-funding.test.ts',
       'tests/lab/cli-e2e-chat-prices.test.ts',
+      'tests/lab/cli-e2e-chat-shortfall.test.ts',
     ],
     'buyer when-exhausted': ['tests/lab/cli-e2e-pool-exhausted.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
