@@ -47,6 +47,9 @@ void test('a held-opening release refuses an unknown seller and a landed channel
     await buyer.close();
     await fixture.close();
   });
+  Object.assign(fixture.a.buyerOptions, {
+    openingStatus: async () => OPENING_STATUS.PRESENT,
+  });
   await buyer.execute(
     await fixture.offers[0]!.quote(1),
     fixture.offers[0]!.input,
@@ -67,7 +70,7 @@ void test('a held-opening release refuses an unknown seller and a landed channel
   assert.deepEqual(await inspectBatchPool(fixture.paths), before);
 });
 
-void test('a held-opening release refuses a lost approval whose opening is not proven absent', async (t) => {
+void test('a held-opening release refuses an unconfirmed opening that is not proven absent', async (t) => {
   const fixture = await multisellerLoopback();
   const buyer = createBuyerSessionPool(fixture.options);
   t.after(async () => {
@@ -76,9 +79,6 @@ void test('a held-opening release refuses a lost approval whose opening is not p
   });
   Object.assign(fixture.a.buyerOptions, {
     openingStatus: async () => OPENING_STATUS.UNKNOWN,
-  });
-  t.mock.method(fixture.a.seller(), 'accept', async () => {
-    throw new Error('Synthetic lost approval');
   });
   await holdSellerOpening(fixture, buyer);
   const before = await inspectBatchPool(fixture.paths);
@@ -103,9 +103,6 @@ void test('a held opening whose absence is proven later is released through the 
   Object.assign(fixture.a.buyerOptions, {
     openingStatus: async () =>
       proven ? OPENING_STATUS.ABSENT : OPENING_STATUS.UNKNOWN,
-  });
-  t.mock.method(fixture.a.seller(), 'accept', async () => {
-    throw new Error('Synthetic lost approval');
   });
   await holdSellerOpening(fixture, buyer);
   proven = true;
