@@ -154,14 +154,30 @@
         }
       },
       "response": {
-        "status": 412,
+        "status": 200,
         "headers": {
           "content-type": "application/json"
         },
         "body": {
-          "error": {
-            "code": "BUYER_POLICY_CHANGED",
-            "gyblos_never_sent": true
+          "id": "<completion-id>",
+          "object": "chat.completion",
+          "created": "<created>",
+          "model": "qwen3-0.6b",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Synthetic vector answer"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 3,
+            "completion_tokens": 2,
+            "total_tokens": 5
           }
         }
       }
@@ -224,13 +240,17 @@
         }
       },
       "response": {
-        "status": 412,
+        "status": 400,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/json",
+          "x-should-retry": "false"
         },
         "body": {
           "error": {
-            "code": "BUYER_POLICY_CHANGED",
+            "message": "The request was invalid.",
+            "type": "gyblos_error",
+            "param": null,
+            "code": "FREE_BUYER_INVALID_REQUEST",
             "gyblos_never_sent": true
           }
         }
