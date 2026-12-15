@@ -74,6 +74,8 @@ fija esta ejecución a un vendedor, y un NodeId desconocido se rechaza antes de 
 [documento de resultado](#json-output) por cada turno. Los comandos `start` y `free` también aceptan
 `--seller` y `--no-auto-channel`.
 
+Mientras un canal de pago se abre en la cadena, el chat imprime una línea `Preparing payment` en stderr al empezar la apertura y luego cada cinco segundos aproximadamente, con la fase y el tiempo transcurrido. Tu pregunta se envía solo si el canal está listo mientras la cotización de precio sigue vigente. Si la cotización vence antes, la pregunta no se envía: el chat devuelve un error `EXPIRED_PAID_EXECUTION_QUOTE` o un error `PAYMENT_SESSION_OPENING_PENDING`. Cuando el depósito queda confirmado en la cadena, se queda en el canal sin usarse para esa pregunta; si no se vio y no se prueba que no llegó, el chat no puede saber si llegó. Si la cadena muestra que el depósito no llegó, el chat devuelve un error `PAYMENT_SESSION_OPENING_ABSENT` y la pregunta no se envía. Si el depósito sigue sin verse a tiempo y no se prueba que no llegará, la pregunta tampoco se envía y el chat devuelve un error `PAYMENT_SESSION_OPENING_PENDING`. La línea también se imprime con `--json`; la salida estándar y los documentos de resultado no cambian.
+
 Cuando una respuesta de pago necesita un depósito que la billetera no puede cubrir, no se envía nada y no se
 cobra nada. El chat muestra el faltante y la dirección de depósito de tu billetera, y termina con el código 3:
 

@@ -81,6 +81,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   unsentRelease?: BuyerBatchSessionOptions<Remote>['unsentRelease'];
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
   onOverbilled?: BuyerBatchSessionOptions<Remote>['onOverbilled'];
+  onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   retired?(channelId: string): boolean;

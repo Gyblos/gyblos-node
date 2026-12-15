@@ -332,6 +332,7 @@ export function makeManager(
     policy,
     diagnostics: context.diagnostics,
     unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
+    onOpeningProgress: options.onOpeningProgress,
     ...desktopPermissions(state, prepared.config.discovery?.paidAuto === true),
     openingSupportsBlocks: options.pool === undefined ? true : undefined,
     endpoint,
