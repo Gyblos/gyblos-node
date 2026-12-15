@@ -55,7 +55,6 @@ export async function captureScreens(options: ScreenshotOptions) {
             url,
             viewport.width,
             file,
-            { theme },
           );
           files.push(file);
         }

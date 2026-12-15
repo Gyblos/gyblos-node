@@ -22,6 +22,15 @@ const UNRESOLVED = {
 
 type Adjust = Parameters<CliE2eHost['buyer']>[1];
 
+function tuneExhaustedRequest(config: BuyerSelectionConfig) {
+  config.request.maxAtomic = '9000';
+  config.request.priceCeilings = {
+    inputAtomicPerMtok: '200000000',
+    outputAtomicPerMtok: '400000000',
+  };
+  tuneSmallSession(config);
+}
+
 function tuneSmallSession(config: BuyerSelectionConfig) {
   const session = config.session;
   if (!session) throw new Error('buyer session policy missing');
@@ -32,12 +41,7 @@ function tuneSmallSession(config: BuyerSelectionConfig) {
 async function exhaustible(rig: ScenarioRig) {
   const seller = await rig.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.HIGH);
   const adjust: Adjust = (config) => {
-    config.request.maxAtomic = '9000';
-    config.request.priceCeilings = {
-      inputAtomicPerMtok: '200000000',
-      outputAtomicPerMtok: '400000000',
-    };
-    tuneSmallSession(config);
+    tuneExhaustedRequest(config);
   };
   const buyer = await rig.buyer([seller], adjust);
   await rig.transcript.step('buyer start');
@@ -138,12 +142,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     async run(rig) {
       const seller = await rig.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.HIGH);
       const adjust: Adjust = (config) => {
-        config.request.maxAtomic = '9000';
-        config.request.priceCeilings = {
-          inputAtomicPerMtok: '200000000',
-          outputAtomicPerMtok: '400000000',
-        };
-        tuneSmallSession(config);
+        tuneExhaustedRequest(config);
       };
       const buyer = await rig.buyer([seller], adjust);
       assert.match(buyer.configText, /when_exhausted = "continue"/);
@@ -215,7 +214,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
       'the buyer is killed while a seller settle lands; after restart the withdraw reconciles the journal and refunds the remainder',
     entry: 'SIGKILL during settle + gyblos buyer withdraw --yes',
     files: [
-      'packages/node/src/buyer-pool-recovery.ts',
+      'packages/node/src/buyer-recovery-channels.ts',
       'packages/payments-upto/src/batch-pool-recovery.ts',
       'packages/buyer/src/session-manager.ts',
     ],
@@ -295,5 +294,3 @@ export function findScenarios(text: string) {
 export function scenarioNamed(name: string) {
   return SCENARIOS.find((scenario) => scenario.name === name);
 }
-
-export type { ScenarioBuyer, ScenarioSeller };

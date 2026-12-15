@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import { SCENARIO_TOOL } from './constants';
+import { SCENARIO_ALIASES, SCENARIO_TOOL } from './constants';
 import type {
   DiagnosticEvent,
   JournalEvent,
@@ -34,10 +34,11 @@ function stable(value: unknown, alias: (source: string) => string): unknown {
         ? alias(value)
         : value
             .replace(BASE58_INLINE, (token) => alias(token))
-            .replace(UUID, '#uuid');
+            .replace(UUID, SCENARIO_ALIASES.uuid);
     if (typeof value === 'number') {
-      if (value >= EPOCH_MS) return '#ms';
-      if (value >= EPOCH_SECONDS && Number.isInteger(value)) return '#s';
+      if (value >= EPOCH_MS) return SCENARIO_ALIASES.epochMs;
+      if (value >= EPOCH_SECONDS && Number.isInteger(value))
+        return SCENARIO_ALIASES.epochSeconds;
     }
     return value;
   }
@@ -62,7 +63,7 @@ export class Transcript {
   alias(source: string) {
     const known = this.aliases.get(source);
     if (known) return known;
-    const created = `${SCENARIO_TOOL.aliases.id}-${this.aliases.size + 1}`;
+    const created = `${SCENARIO_ALIASES.id}-${this.aliases.size + 1}`;
     this.aliases.set(source, created);
     return created;
   }
@@ -88,10 +89,6 @@ export class Transcript {
       tool: SCENARIO_TOOL.version,
       startedAt: new Date().toISOString(),
     });
-  }
-
-  advance(milliseconds: number) {
-    this.clock += milliseconds;
   }
 
   async step(name: string) {
@@ -168,7 +165,6 @@ export function journalState(entry: {
   uncertain: boolean;
   refundedAtomic: string;
   terms: { depositAtomic: string };
-  legacy: boolean;
 }): JournalState {
   return {
     state:

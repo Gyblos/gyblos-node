@@ -63,11 +63,10 @@ One JSON object per line. Every record carries `seq` (monotonic) and `t`
   and outcome from the role diagnostics log.
 
 The transcript is deterministic. The clock is virtual and only moves on named
-steps and explicit clock advances, identifiers are replaced by stable aliases in
-first-seen order, and digests are taken over canonical JSON with identifiers and
-clock-like numbers aliased. Two consecutive runs of the same scenario produce
-identical lines apart from the `run` line. Wall time, ports, keys and chain
-signatures never appear.
+steps, identifiers are replaced by stable aliases in first-seen order, and
+digests are taken over canonical JSON with identifiers and clock-like numbers
+aliased. Two consecutive runs of the same scenario produce identical lines apart
+from the `run` line. Wall time, ports, keys and chain signatures never appear.
 
 ### Limits
 

@@ -20,7 +20,6 @@ import type { JournalState } from './types';
 
 export type ScenarioSeller = Awaited<ReturnType<CliE2eHost['seller']>>;
 export type ScenarioBuyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
-export type ScenarioReply = ReturnType<typeof cliE2eReply>;
 
 interface DiagnosticHome {
   environment: Readonly<Record<string, string>>;
@@ -132,11 +131,6 @@ export class ScenarioRig {
 
   sent() {
     return this.host.chain.sent().length;
-  }
-
-  async advance(milliseconds: number) {
-    this.transcript.advance(milliseconds);
-    await this.host.advance(milliseconds);
   }
 
   async flushDiagnostics() {

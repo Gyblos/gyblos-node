@@ -268,7 +268,6 @@ export async function render(
     url,
     width,
     reduceMotion,
-    undefined,
     (devtools, sessionId) => readPage(devtools, sessionId),
   );
 }
@@ -278,17 +277,13 @@ export async function captureScreenshot(
   url: URL,
   width: number,
   file: string,
-  options: {
-    theme?: 'light' | 'dark';
-    reduceMotion?: boolean;
-  } = {},
+  options: { reduceMotion?: boolean } = {},
 ): Promise<void> {
   await withPreviewPage(
     root,
     url,
     width,
     options.reduceMotion ?? false,
-    options.theme,
     async (devtools, sessionId) => {
       await readPage(devtools, sessionId);
       const shot = await commandRecord(
@@ -310,7 +305,6 @@ async function withPreviewPage<T>(
   url: URL,
   width: number,
   reduceMotion: boolean,
-  theme: 'light' | 'dark' | undefined,
   run: (devtools: DevToolsSocket, sessionId: string) => Promise<T>,
 ): Promise<T> {
   const browser = join(root, 'browser');
@@ -363,15 +357,6 @@ async function withPreviewPage<T>(
       },
       sessionId,
     );
-    if (theme)
-      await commandRecord(
-        devtools,
-        'Emulation.setEmulatedMedia',
-        {
-          features: [{ name: 'prefers-color-scheme', value: theme }],
-        },
-        sessionId,
-      );
     await commandRecord(
       devtools,
       'Page.navigate',
