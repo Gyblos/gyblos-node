@@ -5,8 +5,8 @@ import type { ReleaseOpening } from '@gyblos/buyer/channel-observer';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { batchNativeFinancial } from '../support/batch-native';
-import { sessionNativeRpc } from '../support/session-native-rpc';
+import { batchNativeFinancial } from './support/batch-native';
+import { sessionNativeRpc } from './support/session-native-rpc';
 import {
   channelPaths,
   eligibility,
@@ -20,7 +20,7 @@ import {
   withRpc,
   type Records,
   type Rpc,
-} from '../support/unsent-opening';
+} from './support/unsent-opening';
 
 void test('a sent opening that provably never landed resolves on eligibility while the buyer holds its pool', async (t) => {
   const now = 1_800_000_000_000;

@@ -21,8 +21,8 @@ import {
 } from '@gyblos/protocol/payment-session';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 
-import { batchNativeFinancial } from '../support/batch-native';
-import { sessionNativeRpc } from '../support/session-native-rpc';
+import { batchNativeFinancial } from './support/batch-native';
+import { sessionNativeRpc } from './support/session-native-rpc';
 import {
   channelPaths,
   eligibility,
@@ -32,7 +32,7 @@ import {
   reconciler,
   unsentRig,
   type Records,
-} from '../support/unsent-opening';
+} from './support/unsent-opening';
 
 function stalledRpc<T extends object>(rpc: T): T {
   return new Proxy(rpc, {
