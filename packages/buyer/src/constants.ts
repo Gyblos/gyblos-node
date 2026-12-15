@@ -365,3 +365,10 @@ export const BUYER_HTTP_DIAGNOSTICS = {
     REFUSED: 'HTTP_REFUSED',
   },
 } as const;
+
+export const BUYER_LISTING_DIAGNOSTICS = {
+  component: 'buyer-listing',
+  operation: 'record',
+  phase: 'write',
+  code: 'BUYER_LISTING_RECORD_FAILED',
+} as const;

@@ -1,14 +1,16 @@
 import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
 import { checkBuyerInit } from '@gyblos/node/buyer-init';
+import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import {
   readBuyerConfigDocument,
   writeBuyerConfigDocument,
 } from './buyer-config-file';
-import { BUYER_SELECTION } from './constants';
+import { BUYER_LISTING_DIAGNOSTICS, BUYER_SELECTION } from './constants';
 import {
   parseBuyerSelectionConfig,
   type ConfirmedListing,
@@ -75,10 +77,14 @@ export function recordChosenListing(
   recorder: ((listing: ConfirmedListing) => Promise<unknown>) | undefined,
   choice: BuyerSellerChoice,
 ): void {
-  recorder?.(listingFromChoice(choice))?.catch(() => undefined);
+  Promise.resolve()
+    .then(() => recorder?.(listingFromChoice(choice)))
+    .catch(() => undefined);
 }
 
-export async function recordConfirmedListing(
+let queue: Promise<unknown> = Promise.resolve();
+
+async function writeConfirmedListing(
   environment: HomeEnvironment,
   listing: ConfirmedListing,
 ): Promise<ListingRecord> {
@@ -102,4 +108,48 @@ export async function recordConfirmedListing(
   } finally {
     await lock.release();
   }
+}
+
+async function reportRecordFailure(
+  environment: HomeEnvironment,
+): Promise<void> {
+  const log = await openLocalDiagnostics(environment, P2P_ROLES.BUYER).catch(
+    () => undefined,
+  );
+  if (!log) return;
+  const catalog = BUYER_LISTING_DIAGNOSTICS;
+  try {
+    createDiagnostics({
+      component: catalog.component,
+      operation: catalog.operation,
+      phases: [catalog.phase],
+      codes: [catalog.code],
+      sink: log.write,
+    })
+      .start()
+      .report({ phase: catalog.phase, code: catalog.code });
+  } finally {
+    await log.close();
+  }
+}
+
+async function writeReportingFailure(
+  environment: HomeEnvironment,
+  listing: ConfirmedListing,
+): Promise<ListingRecord> {
+  try {
+    return await writeConfirmedListing(environment, listing);
+  } catch (error) {
+    await reportRecordFailure(environment).catch(() => undefined);
+    throw error;
+  }
+}
+
+export function recordConfirmedListing(
+  environment: HomeEnvironment,
+  listing: ConfirmedListing,
+): Promise<ListingRecord> {
+  const result = queue.then(() => writeReportingFailure(environment, listing));
+  queue = result.catch(() => undefined);
+  return result;
 }
