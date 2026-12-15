@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { Readable, Writable } from 'node:stream';
+import test from 'node:test';
+
+import { main as chatMain } from '@gyblos/node-app/buyer-chat-cli';
+import type { OpeningProgress } from '@gyblos/node/batch-buyer';
+import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
+
+void test('buyer chat passes its opening progress to the buyer and prints it on the progress stream', async () => {
+  const progress: string[] = [];
+  let received: ((event: OpeningProgress) => void) | undefined;
+  await chatMain(
+    {
+      input: Readable.from([]),
+      output: new Writable({
+        write(_chunk, _encoding, done) {
+          done();
+        },
+      }),
+      progress: (text) => progress.push(text),
+      start: async (options) => {
+        received = options.onOpeningProgress;
+        throw new Error('stop after capture');
+      },
+    },
+    [],
+  ).catch(() => undefined);
+  received?.({ phase: OPENING_PROGRESS_PHASES.OPENING, elapsedMs: 5200 });
+  assert.equal(
+    progress.join(''),
+    'Preparing payment, phase opening, 5 s elapsed. Your question is sent when the channel is ready.\n',
+  );
+});
