@@ -1,4 +1,3 @@
-// A confirmed listing's prices persist in config.toml per seller and model, so the price guard can compare after a restart.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
