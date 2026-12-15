@@ -79,7 +79,7 @@ class DesktopWalletSession {
     private readonly paying: PayingOptions = {},
     private readonly report?: WalletReport,
   ) {
-    this.library = createWalletLibrary(root, protection);
+    this.library = createWalletLibrary(root, protection, report);
   }
   private async notify<T>(operation: Promise<T>) {
     try {
@@ -91,7 +91,11 @@ class DesktopWalletSession {
   private async reload() {
     if (this.signal.aborted) return unavailableCollection();
     try {
-      const value = await readWalletCollection(this.root, this.protection);
+      const value = await readWalletCollection(
+        this.root,
+        this.protection,
+        this.report,
+      );
       this.current = this.signal.aborted ? unavailableCollection() : value;
     } catch (error) {
       this.current = this.signal.aborted

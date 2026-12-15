@@ -3,6 +3,7 @@ import { readBuyerKeyFile, removeBuyerKeyFile } from '@gyblos/node/buyer-payer';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import type { WalletReport } from './diagnostics';
 import { createWalletLibrary } from './library';
 import { walletSecret } from './paying-key';
 import type { WalletProtection } from './protection';
@@ -17,10 +18,11 @@ export async function adoptBuyerKey(
   protection: WalletProtection,
   buyer: HomeEnvironment,
   signal: AbortSignal,
+  report?: WalletReport,
 ) {
   const legacy = await readBuyerKeyFile(buyer).catch(() => null);
   if (!legacy) return;
-  const library = createWalletLibrary(root, protection);
+  const library = createWalletLibrary(root, protection, report);
   try {
     await library.adopt(walletSecret(legacy.bytes, legacy.address), signal);
   } catch {
