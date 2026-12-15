@@ -36,6 +36,6 @@ void test('buyer chat passes its opening progress to the buyer and prints it on 
   received?.({ phase: OPENING_PROGRESS_PHASES.OPENING, elapsedMs: 5200 });
   assert.equal(
     progress.join(''),
-    'Preparing payment, phase opening, 5 s elapsed. Your question waits for the channel; it is sent only if the price quote is still valid when the channel is ready.\n',
+    'Preparing payment, phase opening, 5 s elapsed. Your question is sent only if the channel is ready while the price quote is still valid.\n',
   );
 });
