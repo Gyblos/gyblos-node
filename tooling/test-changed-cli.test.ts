@@ -12,14 +12,15 @@ function fixture(context: { after: (callback: () => void) => void }) {
   const dir = mkdtempSync(join(tmpdir(), 'test-changed-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync('git', ['init', '-q'], { cwd: dir });
-  for (const [path, text] of [
+  const fixtures: [string, string][] = [
     ['packages/core/src/offers.ts', 'export const offers = 1;\n'],
     [
       'tests/offers.test.ts',
       "import { test } from 'node:test';\nvoid test('fixture', () => {});\n",
     ],
     ['README.md', 'fixture\n'],
-  ]) {
+  ];
+  for (const [path, text] of fixtures) {
     mkdirSync(join(dir, path, '..'), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
