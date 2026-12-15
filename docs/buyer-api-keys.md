@@ -195,12 +195,13 @@ afterwards.
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
 
 The review covers the whole key ledger, not one key. While the ledger requires
-review, no pending channel opening is probed for absence. Every chat request
-that reaches execution is refused with `BUYER_KEY_NEEDS_REVIEW` before seller
-selection, including a request pinned to one seller and a request that does not
-use a key. A request that fails validation or admission first gets its own error
-instead. The model list and token count routes are not chat requests and are not
-refused.
+review, the buyer API does not probe pending channel openings for absence.
+Explicit recovery (the withdraw command and channel close) still runs that proof
+on them. Every chat request that reaches execution is refused with
+`BUYER_KEY_NEEDS_REVIEW` before seller selection, including a request pinned to
+one seller and a request that does not use a key. A request that fails
+validation or admission first gets its own error instead. The model list and
+token count routes are not chat requests and are not refused.
 
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop
