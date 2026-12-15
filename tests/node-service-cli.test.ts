@@ -331,6 +331,20 @@ void test('root and unsupported platforms are refused; uninstall needs no option
     assert.equal(root.commands.length + windows.commands.length, 0);
   }));
 
+void test('a packaged Windows seller has no service: every service command is unsupported and writes no task', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const packaged = fakeSystem(run, 'win32');
+    packaged.system.launcher = '/opt/gyblos/app/current/bin/gyblos';
+    for (const command of ['install', 'uninstall', 'restart']) {
+      const result = await service(run, [command], packaged.system);
+      assert.equal(result.code, 1, command);
+      assert.match(result.output, /SERVICE_PLATFORM_UNSUPPORTED/);
+      assert.doesNotMatch(result.output, /Windows/);
+    }
+    assert.deepEqual(packaged.commands, []);
+  }));
+
 void test('service flags are refused outside `seller service`', async () => {
   let output = '';
   const code = await runCli(['doctor', '--memory', '3G'], {

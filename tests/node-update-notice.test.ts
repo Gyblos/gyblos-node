@@ -161,7 +161,7 @@ void test('updateNotice reads a latest release the size of a real one, for image
     [RUN_MODES.CONTAINER, 'linux', /`sh install\.sh update`/],
     [RUN_MODES.PACKAGED, 'linux', /`gyblos seller update`/],
     [RUN_MODES.PACKAGED, 'darwin', /`gyblos seller update`/],
-    [RUN_MODES.PACKAGED, 'win32', /`gyblos seller update`/],
+    [RUN_MODES.PACKAGED, 'win32', /npm install -g gyblos@latest/],
   ] as const) {
     const notice =
       (await updateNotice(
@@ -307,16 +307,24 @@ void test('updateNotice names a newer release only for a released image that che
     ),
     'v0.1.0-beta.6 is available (this seller runs v0.1.0-beta.5); run `sh install.sh update` where you installed the seller, with the same `GYBLOS_DIR` if you installed with one.',
   );
-  for (const platform of ['linux', 'win32'] as const)
-    assert.match(
-      (await updateNotice(
-        { GYBLOS_VERSION: '0.1.0-beta.5' },
-        latest({ tag_name: 'v0.1.0-beta.6' }).fetch,
-        RUN_MODES.PACKAGED,
-        platform,
-      )) ?? '',
-      /; run `gyblos seller update`\.$/,
-    );
+  assert.match(
+    (await updateNotice(
+      { GYBLOS_VERSION: '0.1.0-beta.5' },
+      latest({ tag_name: 'v0.1.0-beta.6' }).fetch,
+      RUN_MODES.PACKAGED,
+      'linux',
+    )) ?? '',
+    /; run `gyblos seller update`\.$/,
+  );
+  assert.match(
+    (await updateNotice(
+      { GYBLOS_VERSION: '0.1.0-beta.5' },
+      latest({ tag_name: 'v0.1.0-beta.6' }).fetch,
+      RUN_MODES.PACKAGED,
+      'win32',
+    )) ?? '',
+    /; stop any running gyblos, run `npm install -g gyblos@latest`, then start it again\.$/,
+  );
   assert.deepEqual(
     newer.requests.map((request) => request.url),
     [UPDATE.latestUrl],

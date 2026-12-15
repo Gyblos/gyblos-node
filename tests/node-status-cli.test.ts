@@ -192,6 +192,20 @@ void test('seller status: without a service, or on root or another platform, the
     }
   }));
 
+void test('seller status: Windows has no service to read, so it never looks for a scheduled task', () =>
+  withHome(async (home) => {
+    await daemonReady(home);
+    const fake = system(home, {
+      platform: 'win32',
+      accountHome: 'C:\\Users\\gyblos',
+    });
+    const result = await status(home, fake);
+    assert.equal(result.code, 1);
+    assert.deepEqual(fake.probes, []);
+    assert.match(result.stdout, /service\s+unknown/);
+    assert.match(result.stdout, /^Result: NOT_CONFIRMED$/m);
+  }));
+
 void test('seller status: a seller that never ran or stored a receipt reports so and nothing is created', () =>
   withHome(async (home) => {
     const before = await snapshot(home.root);
