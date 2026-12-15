@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import test from 'node:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
 
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 
 const captured: unknown[] = [];
 Reflect.set(globalThis, 'capturedPoolOptions', captured);
+const originalHome = process.env.GYBLOS_HOME;
+const homeDirectory = mkdtempSync(join(tmpdir(), 'gyblos-opening-wiring-'));
+process.env.GYBLOS_HOME = join(homeDirectory, 'home');
+after(() => {
+  if (originalHome === undefined) delete process.env.GYBLOS_HOME;
+  else process.env.GYBLOS_HOME = originalHome;
+  rmSync(homeDirectory, { recursive: true, force: true });
+});
 
 const realPool = import.meta.resolve('@gyblos/node/buyer-session-pool');
 const manager = import.meta.resolve('@gyblos/buyer/session-manager');
@@ -60,7 +71,10 @@ void test('the buyer manager passes its opening progress sink to the pool, so a 
   const [poolOptions] = captured;
   if (typeof poolOptions !== 'object' || poolOptions === null)
     assert.fail('the pool was not created with options');
-  const onOpeningProgress = Reflect.get(poolOptions, 'onOpeningProgress');
+  const onOpeningProgress: unknown = Reflect.get(
+    poolOptions,
+    'onOpeningProgress',
+  );
   if (typeof onOpeningProgress !== 'function')
     assert.fail('the pool options carry no onOpeningProgress');
   onOpeningProgress({
