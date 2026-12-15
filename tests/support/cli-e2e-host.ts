@@ -17,7 +17,7 @@ import {
   rolePathIn,
 } from '@gyblos/config';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { MAINNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { IDENTITY_ACCEPTANCE } from '@gyblos/lab-harness/acceptance/identity-constants';
 import { createAcceptanceRegistry } from '@gyblos/lab-harness/acceptance/identity-registry';
@@ -30,7 +30,7 @@ import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { nodeKeySigner, parseRoleConfig } from '@gyblos/node/roles';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { MODEL_IDS, P2P_ROLES } from '@gyblos/protocol/constants';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { cliE2eChain } from './cli-e2e-chain';
 import { cliE2eClock } from './cli-e2e-clock';
@@ -53,11 +53,7 @@ import {
   type CliE2ePrice,
 } from './cli-e2e-setup';
 import { cliE2eUntil as until } from './cli-e2e-wait';
-import {
-  contractCompletion,
-  FAKE_OPENAI_MODEL,
-  startFakeOpenAi,
-} from './fake-openai';
+import { contractCompletion, startFakeOpenAi } from './fake-openai';
 import { httpMultiIndex } from './http-multiseller-index';
 
 export {
