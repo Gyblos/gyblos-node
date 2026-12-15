@@ -14,6 +14,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import {
+  credentialBlockedFor,
   openingReconcilerFor,
   reconciledEligibility,
   type ReleaseHeld,
@@ -36,6 +37,7 @@ interface PinnedState extends retiring.RetirementState {
   releaseOpening?: ReleaseOpening;
   releaseHeldOpening?: ReleaseHeld;
   unsentOpenings?: UnsentOpeningFlights;
+  keysBlocked?: () => Promise<boolean>;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
 export type PinnedConfirmation = (
@@ -56,7 +58,7 @@ function sellerReader(
     diagnostics: context.diagnostics,
     retired: () => retiring.retiredSellers(state),
   });
-  return (
+  return async (
     buyer: string,
     retired: ReadonlySet<string>,
     seller: { nodeId: string; owner: string },
@@ -75,6 +77,7 @@ function sellerReader(
         retiredSellerIds: retired,
         nodeId: seller.nodeId,
         owner: seller.owner,
+        credentialBlocked: await credentialBlockedFor(state),
       },
       options.channelClock ?? Date.now,
       retiring.closedWhenRetired(state, observe, seller.nodeId),

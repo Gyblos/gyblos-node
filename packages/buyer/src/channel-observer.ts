@@ -94,8 +94,7 @@ function openingProbeable(
       selection.activeRequest?.(row.requestId, seller) === true
     ) &&
     !selection.retiredSellerIds?.has(seller) &&
-    !retired?.().has(seller) &&
-    row.stored.retiredSellerNodeIds?.includes(seller) !== true
+    !retired?.().has(seller)
   );
 }
 
@@ -246,6 +245,11 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
   };
 }
 
+export async function credentialBlockedFor(state: {
+  keysBlocked?: () => Promise<boolean>;
+}): Promise<boolean> {
+  return (await state.keysBlocked?.()) === true;
+}
 export async function reconciledEligibility(
   environment: Parameters<typeof paidChannelEligibility>[0],
   selection: Parameters<typeof paidChannelEligibility>[1],

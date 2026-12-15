@@ -107,6 +107,9 @@ export async function startSessionQuoteRuntime(
   );
   return {
     confirmKeyCharge: manager.confirmKeyCharge,
+    bindKeysBlocked: (blocked: () => Promise<boolean>) => {
+      state.keysBlocked = blocked;
+    },
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
     closeChannel: (nodeId, signal) =>

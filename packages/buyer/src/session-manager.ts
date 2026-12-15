@@ -39,6 +39,7 @@ import {
   sellerReplacementAuthorized,
 } from './channel-eligibility';
 import {
+  credentialBlockedFor,
   openingReconcilerFor,
   reconciledEligibility,
   type ReleaseHeld,
@@ -84,6 +85,7 @@ export interface SessionState extends retiring.RetirementState {
   releaseOpening?: ReleaseOpening;
   releaseHeldOpening?: ReleaseHeld;
   unsentOpenings?: UnsentOpeningFlights;
+  keysBlocked?: () => Promise<boolean>;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
@@ -199,7 +201,7 @@ function pickerChannel(
     diagnostics: context.diagnostics,
     retired: () => retiring.retiredSellers(state),
   });
-  return (choice: BuyerSellerChoice, signal: AbortSignal) => {
+  return async (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
     const known = config.sellers.find(
@@ -224,6 +226,7 @@ function pickerChannel(
         renewalPolicy: config.session,
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,
+        credentialBlocked: await credentialBlockedFor(state),
       },
       options.channelClock ?? Date.now,
       observe,
@@ -273,6 +276,7 @@ function checkSelectedChannel(
         ),
         replacementConfirmed,
         activeRequest: state.activeRequest,
+        credentialBlocked: await credentialBlockedFor(state),
       },
       options.channelClock ?? Date.now,
       observe,

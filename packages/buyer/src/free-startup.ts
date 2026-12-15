@@ -77,6 +77,7 @@ export type BuyerExecutionFactory = (context: {
   ): Promise<BuyerChannelClose>;
   token?: string;
   apiKeys?: BuyerApiKeys;
+  bindKeysBlocked?(blocked: () => Promise<boolean>): void;
   confirmKeyCharge?: ConfirmKeyCharge;
   requestMs?: number;
   classify?: ChatErrorClassifier;
