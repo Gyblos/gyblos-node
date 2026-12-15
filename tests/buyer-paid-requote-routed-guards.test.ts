@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { ListingGuard } from '@gyblos/buyer/confirmed-listing';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
+import type { ConfirmedListing } from '@gyblos/buyer/selection-config';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { refusals } from '@gyblos/buyer/session-retirement';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
@@ -227,4 +229,51 @@ void test('routePorts: a pinned re-quote whose price rose past the approved budg
       failure.code === SESSION_CODES.PRICE_CHANGED,
   );
   assert.deepEqual(executed, [first.offer.requestId]);
+});
+
+void test('routePorts: a refused price re-read records nothing in the confirmed-listing store', async (t) => {
+  const setup = await routeSetup(t, {
+    maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
+    prices: {
+      inputAtomicPerMtok: '1000000000',
+      outputAtomicPerMtok: '1000000000',
+    },
+  });
+  const { first, nodeId } = setup;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const recorded: ConfirmedListing[] = [];
+  const listingGuard: ListingGuard = {
+    accept: false,
+    pinned: false,
+    read: async () => [],
+    record: async (listing) => {
+      recorded.push(listing);
+    },
+    held: new Map(),
+  };
+  const manager: RoutedPorts['manager'] = {
+    preflight: async () => {},
+    checkChannel: async () => {},
+    execute: async (): Promise<never> => {
+      throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+    },
+    unresolved: async () => false,
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
+  };
+  await assert.rejects(
+    portsFor(
+      setup,
+      manager,
+      { selection: setup.request.selection, maxTokens: 10, dispatch },
+      state,
+      [],
+      { listingGuard },
+    ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
+    (failure: unknown) =>
+      failure instanceof UnsentSellerChoiceError &&
+      failure.code === SESSION_CODES.PRICE_CHANGED,
+  );
+  assert.deepEqual(recorded, []);
 });

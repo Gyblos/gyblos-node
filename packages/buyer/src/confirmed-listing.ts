@@ -283,7 +283,6 @@ function riseRefusalFor<Winner extends GuardedWinner>(
   if (guard === undefined || guard.accept) return undefined;
   return async (winner) => {
     const { offer } = winner.quote;
-    if (isFreePrices(offer.prices)) return undefined;
     const live = liveListing(winner);
     const listings = await guard
       .read()

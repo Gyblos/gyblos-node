@@ -310,7 +310,6 @@ export function routePorts(
     retries,
     model?.explicitFree === true,
   );
-  const guarded = guardedSelect(select, dependencies.listingGuard);
   const routeSelect = fittingSelect(
     config.discovery?.paidAuto && !model?.sellerChoice
       ? guardedAffordableSelect(
@@ -319,7 +318,7 @@ export function routePorts(
           paidInput,
           dependencies.listingGuard,
         )
-      : guarded,
+      : guardedSelect(select, dependencies.listingGuard),
     input,
     onUnfit,
     parseBuyerRoutingPolicy(config.routing),
@@ -331,7 +330,7 @@ export function routePorts(
     select: routeSelect,
     free: (winner, current, sending) =>
       freeExecution(winner, current, freeAttemptSending(model, sending)),
-    paid: paidRoute(dependencies, paidInput, guarded),
+    paid: paidRoute(dependencies, paidInput, select),
   });
 }
 
@@ -351,6 +350,7 @@ function paidRoute(
     retries,
     long,
   } = dependencies;
+  const guarded = guardedSelect(select, dependencies.listingGuard);
   return (winner, current, sending, progress) =>
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
@@ -387,7 +387,7 @@ function paidRoute(
           ),
         winner,
         paidRequote(
-          pinnedRouteSelect(dependencies, select),
+          pinnedRouteSelect(dependencies, guarded),
           current,
           Boolean(model?.sellerChoice),
           manager.unresolved,

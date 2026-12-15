@@ -294,3 +294,64 @@ void test('a re-quote whose unresolved check fails ends with that failure and ru
   );
   assert.equal(selects, 0);
 });
+
+void test('a re-read aborted after a refused re-quote ends as an abort and records no re-read diagnostic', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const nodeId = first.offer.nodeId;
+  const controller = new AbortController();
+  const records: DiagnosticRecord[] = [];
+  const requote = paidRequote(
+    async (): Promise<BuyerQuoteWinner> => {
+      throw new FreeSelectionFailure({
+        ok: false,
+        code: SELLER_SELECTION_CODES.PINNED_REJECTED,
+      });
+    },
+    controller.signal,
+    false,
+    noUnresolved,
+    (record) => records.push(record),
+    async (): Promise<BuyerQuoteWinner> => {
+      controller.abort();
+      throw new Error('re-read failed after the abort');
+    },
+  );
+  await assert.rejects(
+    requote({ nodeId, quote: first }),
+    (error: unknown) => error instanceof Error && error.name === 'AbortError',
+  );
+  assert.deepEqual(
+    records.map((record) => record.phase),
+    [PAID_REQUOTE_DIAGNOSTICS.phases.SELECT],
+  );
+});
+
+void test('a re-read aborted after a price rise is an abort, not a price change', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const nodeId = first.offer.nodeId;
+  const controller = new AbortController();
+  const requote = paidRequote(
+    async (): Promise<BuyerQuoteWinner> => {
+      throw new FreeSelectionFailure({
+        ok: false,
+        code: SELLER_SELECTION_CODES.PINNED_REJECTED,
+      });
+    },
+    controller.signal,
+    false,
+    noUnresolved,
+    () => {},
+    async (): Promise<BuyerQuoteWinner> => {
+      controller.abort();
+      throw new UnsentSellerChoiceError(SESSION_CODES.PRICE_CHANGED, nodeId);
+    },
+  );
+  await assert.rejects(
+    requote({ nodeId, quote: first }),
+    (error: unknown) => error instanceof Error && error.name === 'AbortError',
+  );
+});

@@ -208,6 +208,7 @@ async function refuseRepricedRise<Winner extends BuyerQuoteWinner>(
       priceCeilings: UNBOUNDED_PRICE_CEILINGS,
       maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
     }).catch((failure: unknown) => {
+      signal.throwIfAborted();
       if (
         failure instanceof UnsentSellerChoiceError &&
         failure.code === SESSION_CODES.PRICE_CHANGED

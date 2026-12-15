@@ -131,12 +131,15 @@ unreadable file falls back to the defaults and never stops a withdraw.
   refused result records nothing. The records hold no channel id, seller id or
   error text, and a diagnostics failure never changes the withdrawal.
 - **Buyer paid re-quote.** Component `buyer-paid`, operation `requote`. When a
-  re-quote of a paid answer fails, it records one diagnostic: in phase `select`
-  when asking the same seller for a new quote fails, and in phase `attempt` when
-  the re-quoted attempt fails. The code is the session, paid-execution, protocol
-  or fixed diagnostic code of that error; the error text is never recorded. A
-  diagnostics failure never changes the outcome. A new quote refused after it is
-  received (another seller or kind, a higher maximum or price) is not recorded.
+  re-quote of a paid answer fails, it records one diagnostic per failed step: in
+  phase `select` when asking the same seller for a new quote fails, in phase
+  `reread` when the price re-read that follows a refused re-quote fails (the
+  `select` record is kept), and in phase `attempt` when the re-quoted attempt
+  fails. An abort is not recorded. The code is the session, paid-execution,
+  protocol or fixed diagnostic code of that error; the error text is never
+  recorded. A diagnostics failure never changes the outcome. A new quote refused
+  after it is received (another seller or kind, a higher maximum or price) is
+  not recorded.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
   pool opening that was sent and is still pending, or whose absence is already
