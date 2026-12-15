@@ -25,6 +25,7 @@ import {
   type ChatRequestDispatch,
   type RoutedModel,
 } from './model-routes';
+import { paidRequote, requotedPaidAttempt } from './paid-attempt';
 import { pinnedPorts as pinnedPortsOf } from './pinned-selection';
 import {
   automaticPoolRoute,
@@ -261,20 +262,21 @@ export function sessionPorts(
   );
 }
 
-export function routePorts({
-  context,
-  manager,
-  state,
-  request,
-  input,
-  permission,
-  onDelta,
-  model,
-  onUnfit,
-  retries,
-  long,
-  select,
-}: RoutePortDependencies): BuyerRoutePorts<ChatResult> {
+export function routePorts(
+  dependencies: RoutePortDependencies,
+): BuyerRoutePorts<ChatResult> {
+  const {
+    context,
+    manager,
+    input,
+    permission,
+    onDelta,
+    model,
+    onUnfit,
+    retries,
+    long,
+    select,
+  } = dependencies;
   const config = context.prepared.config;
   const paidInput = withBatchOutputLimit(input);
   const freeExecution = freeSessionExecution(
@@ -307,37 +309,67 @@ export function routePorts({
     ),
     free: (winner, current, sending) =>
       freeExecution(winner, current, freeAttemptSending(model, sending)),
-    paid: (winner, current, sending, progress) =>
-      long.paid(winner.nodeId, async () => {
-        if (retries.failure()) throw retries.failure();
-        if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
-        return observeBuyerExecution(
-          context.dependencies,
-          winner,
-          paidInput,
-          current,
-          onDelta,
-          (emit) => {
-            checkPaidSellerRequest(request, context.role, winner.quote);
-            return executePaidSession(
-              manager,
-              state,
-              winner,
-              paidInput,
-              current,
-              emit,
-              sending,
-              permission,
-              model?.openingIntent,
-              () => {
-                progress?.();
-                model?.progress?.();
-              },
-              model?.dispatch,
-              model?.replacementConfirmed === true,
-            );
-          },
-        );
-      }),
+    paid: paidRoute(dependencies, paidInput),
   });
+}
+
+function paidRoute(
+  dependencies: RoutePortDependencies,
+  paidInput: RoutePortDependencies['input'],
+): BuyerRoutePorts<ChatResult>['paid'] {
+  const {
+    context,
+    manager,
+    state,
+    request,
+    permission,
+    onDelta,
+    model,
+    retries,
+    long,
+    select,
+  } = dependencies;
+  const config = context.prepared.config;
+  return (winner, current, sending, progress) =>
+    long.paid(winner.nodeId, async () => {
+      if (retries.failure()) throw retries.failure();
+      if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
+      return observeBuyerExecution(
+        context.dependencies,
+        winner,
+        paidInput,
+        current,
+        onDelta,
+        (emit) =>
+          requotedPaidAttempt(
+            (attempt) => {
+              checkPaidSellerRequest(request, context.role, attempt.quote);
+              return executePaidSession(
+                manager,
+                state,
+                attempt,
+                paidInput,
+                current,
+                emit,
+                sending,
+                permission,
+                model?.openingIntent,
+                () => {
+                  progress?.();
+                  model?.progress?.();
+                },
+                model?.dispatch,
+                model?.replacementConfirmed === true,
+              );
+            },
+            winner,
+            paidRequote(
+              select,
+              current,
+              config.request.priceCeilings,
+              Boolean(model?.sellerChoice),
+            ),
+          ),
+      );
+    });
 }

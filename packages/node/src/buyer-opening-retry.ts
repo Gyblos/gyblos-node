@@ -14,6 +14,7 @@ import { OPENING_PROGRESS_PHASES } from './constants';
 import { bounded } from './operation';
 
 export class UnsentSessionPreflightError extends BatchChannelError {}
+export class ExpiredFundedQuoteError extends UnsentSessionPreflightError {}
 
 export class UnsentOpeningError extends BatchChannelError {
   constructor(

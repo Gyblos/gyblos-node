@@ -8,6 +8,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { recordChosenListing } from './listing-record';
 import { routedRequest } from './model-routes';
+import { withOpeningActivity } from './paid-attempt';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
@@ -93,7 +94,12 @@ export async function startSessionQuoteRuntime(
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
-  const manager = makeManager(context, options, policy, state);
+  const manager = makeManager(
+    context,
+    withOpeningActivity(state, options),
+    policy,
+    state,
+  );
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
   const router = sessionRouter(context, manager.unresolved);

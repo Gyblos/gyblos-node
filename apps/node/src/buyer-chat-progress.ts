@@ -3,5 +3,5 @@ import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 
 export function openingProgressLine(progress: OpeningProgress) {
   const seconds = Math.floor(progress.elapsedMs / UNITS.millisecondsPerSecond);
-  return `Preparing payment, phase ${progress.phase}, ${seconds} s elapsed. Your question is sent only if the channel is ready while the price quote is still valid.\n`;
+  return `Preparing payment, phase ${progress.phase}, ${seconds} s elapsed. Your question is sent when the channel is ready. If the price quote expires after the deposit, the same seller is asked for a new one; the question is not sent if its price rose.\n`;
 }

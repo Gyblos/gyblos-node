@@ -49,6 +49,7 @@ import {
 } from './buyer-channel-prepare';
 import { verifyDecline } from './buyer-declined-request';
 import {
+  ExpiredFundedQuoteError,
   recoverBuyerOpening,
   UnsentOpeningError,
   UnsentSessionPreflightError,
@@ -196,6 +197,15 @@ function rejectExpiredUnsent(seller: string, error: unknown): never {
     throw new UnsentChannelRequestError(seller, failure);
   throw error;
 }
+
+function rejectExpiredFunded(error: unknown): never {
+  const { code } = batchError(error);
+  if (code === PAID_EXECUTION_CODES.EXPIRED)
+    throw new ExpiredFundedQuoteError(code);
+  if (code === SESSION_CODES.EXPIRED)
+    throw new UnsentSessionPreflightError(code);
+  throw error;
+}
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   value: SignedOfferV2,
@@ -252,10 +262,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   });
   await verify(signal).catch(async (error: unknown) => {
     await release?.().catch(() => undefined);
-    const { code } = batchError(error);
-    if (code === PAID_EXECUTION_CODES.EXPIRED || code === SESSION_CODES.EXPIRED)
-      throw new UnsentSessionPreflightError(code);
-    throw error;
+    rejectExpiredFunded(error);
   });
   await options.beforeInference?.(
     request.requestId,
