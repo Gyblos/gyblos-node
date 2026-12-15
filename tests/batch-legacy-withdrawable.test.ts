@@ -3,10 +3,6 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import {
-  BATCH_BLOCK_STATE,
-  BATCH_RENEWAL_STATE,
-} from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { adoptedPool } from './support/adopted-pool';
@@ -15,6 +11,9 @@ type Json = Record<string, unknown>;
 
 const QUESTION_DIGEST = hex(0xaa, 64);
 const ANSWERED_REQUEST = hex(2, 32);
+const UNACCEPTED_REQUEST = hex(3, 32);
+const BLOCK_VERSION = 2;
+const RENEWAL_VERSION = 3;
 
 function hex(value: number, width: number) {
   return value.toString(16).padStart(width, '0');
@@ -26,7 +25,7 @@ function interruptedGeneration(record: Json): Json {
   const terms = current.terms as Json;
   return {
     ...current,
-    version: BATCH_BLOCK_STATE.version,
+    version: BLOCK_VERSION,
     terms: { ...terms, expiresAt: (terms.expiresAt as number) - 1000 },
     requests: {
       [ANSWERED_REQUEST]: {
@@ -88,7 +87,7 @@ void test('a closed, settled legacy journal whose history holds an interrupted a
     f.paths.legacy.state,
     JSON.stringify({
       ...record,
-      version: BATCH_RENEWAL_STATE.version,
+      version: RENEWAL_VERSION,
       history: [interruptedGeneration(record)],
     }),
     { mode: 0o600 },
@@ -98,6 +97,28 @@ void test('a closed, settled legacy journal whose history holds an interrupted a
   });
 });
 
+void test('a closed, settled legacy journal with an unaccepted request is not withdrawn by a reconcile', async (t) => {
+  const { f, buyer, signal, record } = await closedLegacy(t);
+  await writeFile(
+    f.paths.legacy.state,
+    JSON.stringify({
+      ...record,
+      requests: {
+        ...(record.requests as Json),
+        [UNACCEPTED_REQUEST]: {
+          requestId: UNACCEPTED_REQUEST,
+          requestDigest: hex(3, 64),
+          maxAtomic: '200',
+          bill: null,
+          accepted: false,
+        },
+      },
+    }),
+    { mode: 0o600 },
+  );
+  await buyer.reconcile(signal).catch(() => undefined);
+  assert.equal((await f.options.inspect()).length, 1);
+});
 void test('a legacy journal with an interrupted answer, withdrawn from the pool, is refused when the pool is read', async (t) => {
   const { f, buyer, signal } = await closedLegacy(t);
   await buyer.reconcile(signal);
@@ -109,7 +130,7 @@ void test('a legacy journal with an interrupted answer, withdrawn from the pool,
     f.paths.legacy.state,
     JSON.stringify({
       ...current,
-      version: BATCH_RENEWAL_STATE.version,
+      version: RENEWAL_VERSION,
       history: [interruptedGeneration(current)],
     }),
     { mode: 0o600 },

@@ -265,6 +265,7 @@ export function legacyWithdrawable(record: BatchRecord) {
   return (
     stored.archivedProof === true &&
     batchRecordSettled(record) &&
-    stored.interruptedQuestions === undefined
+    stored.interruptedQuestions === undefined &&
+    Object.values(record.requests).every((request) => request.accepted)
   );
 }
