@@ -30,7 +30,7 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` records what happens when a channel runs out: `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone. When the key is absent, the buyer treats it as `"continue"` with a 5 USDC limit without rewriting the file. Amounts are decimal USDC strings.
+`when_exhausted` records what happens when a channel runs out: `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone. When the key is absent, the buyer treats it as `"continue"` with no continue limit, so your wallet balance is the limit, without rewriting the file. Amounts are decimal USDC strings.
 Every command and every desktop change rewrites the whole
 file, so edit it only while the buyer is stopped, and expect comments you add by hand to be dropped.
 
@@ -89,7 +89,7 @@ gyblos buyer when-exhausted stop
 
 A seller whose channel was closed, by `/settle` or after it expired and its deposit came back, isn't lost: under `continue` the next request to that seller opens a new channel, `ask` waits for your confirmation, and `stop` refuses the request before any deposit.
 
-Changing behavior never silently pins an open channel. Each mode applies to every channel your buyer holds, one per seller. Your wallet balance, the continue limit and `max_channels` now bound deposits across sellers. If a `config.toml` from an older version still has `total_deposit_usdc`, the desktop app removes that line by itself when it starts, and you don't need to do anything. `gyblos buyer` refuses to start with a message to remove that line. Running any buyer settings command (`gyblos buyer when-exhausted`, `max-channels`, `auto` or `code`) rewrites the file without it. The command prints `Removed the retired total_deposit_usdc setting.` and that the continue limit (`continue_budget_usdc`, 5 USDC by default) now bounds open deposits. If your old total was lower than that limit, your buyer can now keep more in open channels; run `gyblos buyer when-exhausted continue <total USDC>` with your old total to keep the lower cap.
+Changing behavior never silently pins an open channel. Each mode applies to every channel your buyer holds, one per seller. Your wallet balance, the continue limit and `max_channels` now bound deposits across sellers. If a `config.toml` from an older version still has `total_deposit_usdc`, the desktop app removes that line by itself when it starts, and you don't need to do anything. `gyblos buyer` refuses to start with a message to remove that line. Running any buyer settings command (`gyblos buyer when-exhausted`, `max-channels`, `auto` or `code`) rewrites the file without it. The command prints `Removed the retired total_deposit_usdc setting.` and that the continue limit (`continue_budget_usdc`) now bounds open deposits. Without a continue limit, your buyer can keep up to your wallet balance in open channels; run `gyblos buyer when-exhausted continue <total USDC>` with your old total to keep the old cap.
 
 ## Most channels open at once [#max-channels]
 

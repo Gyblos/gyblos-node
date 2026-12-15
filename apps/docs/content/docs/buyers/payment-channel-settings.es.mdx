@@ -30,7 +30,7 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` solo. Cuando falta la clave, el comprador la trata como `"continue"` con un límite de 5 USDC sin reescribir el archivo. Los montos son cadenas
+`when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` solo. Cuando falta la clave, el comprador la trata como `"continue"` sin límite de continuación, así que el saldo de tu billetera es el límite, sin reescribir el archivo. Los montos son cadenas
 decimales en USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
@@ -94,7 +94,7 @@ gyblos buyer when-exhausted stop
 
 Un vendedor cuyo canal se cerró, con `/settle` o después de vencer y devolver su depósito, no se pierde: con `continue` la siguiente solicitud a ese vendedor abre un canal nuevo, `ask` espera tu confirmación y `stop` rechaza la solicitud antes de cualquier depósito.
 
-Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Cada modo se aplica a todos los canales de tu comprador, uno por vendedor. El saldo de tu billetera, el límite de continuación y `max_channels` ahora limitan los depósitos entre vendedores. Si un `config.toml` de una versión anterior todavía tiene `total_deposit_usdc`, la app de escritorio quita esa línea por sí sola al iniciar, y no necesitas hacer nada. `gyblos buyer` se niega a iniciar con un mensaje para quitar esa línea. Ejecutar cualquier comando de ajustes del comprador (`gyblos buyer when-exhausted`, `max-channels`, `auto` o `code`) reescribe el archivo sin ella. El comando imprime `Removed the retired total_deposit_usdc setting.` y que el límite de continuación (`continue_budget_usdc`, 5 USDC por defecto) ahora limita los depósitos abiertos. Si tu total anterior era menor que ese límite, tu comprador ahora puede mantener más en canales abiertos; ejecuta `gyblos buyer when-exhausted continue <total USDC>` con tu total anterior para conservar el tope más bajo.
+Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Cada modo se aplica a todos los canales de tu comprador, uno por vendedor. El saldo de tu billetera, el límite de continuación y `max_channels` ahora limitan los depósitos entre vendedores. Si un `config.toml` de una versión anterior todavía tiene `total_deposit_usdc`, la app de escritorio quita esa línea por sí sola al iniciar, y no necesitas hacer nada. `gyblos buyer` se niega a iniciar con un mensaje para quitar esa línea. Ejecutar cualquier comando de ajustes del comprador (`gyblos buyer when-exhausted`, `max-channels`, `auto` o `code`) reescribe el archivo sin ella. El comando imprime `Removed the retired total_deposit_usdc setting.` y que el límite de continuación (`continue_budget_usdc`) ahora limita los depósitos abiertos. Sin límite de continuación, tu comprador puede mantener hasta el saldo de tu billetera en canales abiertos; ejecuta `gyblos buyer when-exhausted continue <total USDC>` con tu total anterior para conservar el tope anterior.
 
 ## Máximo de canales abiertos a la vez [#max-channels]
 
