@@ -14,7 +14,7 @@ const ADR_HEADING = /^# ADR (\d{4}): (.+)$/;
 const STATUS_FIELD = /^- Status: (.+)$/;
 const DECISION_HEADING = /^## (?:proposed )?decision\b/i;
 const SUPERSEDED = /^Superseded by \[ADR (\d{4})\]/;
-const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const LIST_MARKER = /^\s*(?:[-*]|\d+[.)])\s+/;
 const EMPHASIS = /(?:\*\*|__)(.+?)(?:\*\*|__)/g;
 const DECISION_LIMIT = 200;
@@ -64,13 +64,24 @@ function collapsed(text: string): string {
 
 function unfenced(document: string): string[] {
   const lines: string[] = [];
-  let fenced = false;
+  let marker: string | undefined;
+  let length = 0;
   for (const line of document.split('\n')) {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
+    const fence = FENCE.exec(line);
+    if (marker === undefined) {
+      if (fence === null) lines.push(line);
+      else {
+        marker = fence[1]?.[0];
+        length = fence[1]?.length ?? 0;
+      }
       continue;
     }
-    if (!fenced) lines.push(line);
+    const closes =
+      fence !== null &&
+      fence[1]?.[0] === marker &&
+      (fence[1]?.length ?? 0) >= length &&
+      (fence[2] ?? '').trim().length === 0;
+    if (closes) marker = undefined;
   }
   return lines;
 }
@@ -175,7 +186,15 @@ export async function adrSources(root: string): Promise<AdrSource[]> {
 }
 
 function cell(text: string): string {
-  return text.replace(/[\\|]/g, (character) => `\\${character}`);
+  let inCode = false;
+  let out = '';
+  for (const character of text) {
+    if (character === '`') inCode = !inCode;
+    if (character === '|') out += '\\|';
+    else if (character === '\\' && !inCode) out += '\\\\';
+    else out += character;
+  }
+  return out;
 }
 
 function table(entries: readonly AdrEntry[]): string {

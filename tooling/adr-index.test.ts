@@ -308,3 +308,53 @@ void test('adr index: a multi-line HTML comment before the decision is skipped',
     'Pin `v1.2.3` and exit nonzero on refusal.',
   );
 });
+
+void test('adr index: a shorter fence inside a longer example does not hide the decision', () => {
+  const document = [
+    '# ADR 0011: Keep example fences out of the index',
+    '',
+    '- Status: Accepted',
+    '',
+    '## Context',
+    '',
+    '````markdown',
+    '```sh',
+    'pnpm adr:write',
+    '```',
+    '````',
+    '',
+    '## Decision',
+    '',
+    'An example fence never supplies the indexed decision.',
+    '',
+  ].join('\n');
+  assert.equal(
+    adrEntry('0011-example-fences.md', document).decision,
+    'An example fence never supplies the indexed decision.',
+  );
+});
+
+void test('adr index: a code span keeps a single backslash and escapes its pipe', async () => {
+  const entries = adrEntries([
+    {
+      file: '0007-startup-refusal-exit.md',
+      document: RECORD.replace(
+        'Pin `v1.2.3` and exit nonzero on refusal. The daemon must not stay alive,\nsee `docs/decisions.md` for the rest.',
+        'Keep `C:\\Temp` and `a|b` as written.',
+      ),
+    },
+  ]);
+  const rendered = await renderAdrIndex(entries);
+  const row =
+    rendered.split('\n').find((line) => line.startsWith('| [0007]')) ?? '';
+  assert.ok(
+    row.includes(
+      String.raw`Keep ` +
+        '`C:\\Temp`' +
+        String.raw` and ` +
+        '`a\\|b`' +
+        String.raw` as written.`,
+    ),
+  );
+  assert.equal(row.split(/(?<!\\)\|/).length, 6);
+});
