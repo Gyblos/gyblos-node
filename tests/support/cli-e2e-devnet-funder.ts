@@ -34,13 +34,31 @@ export async function fundFromLabFunder(rpcUrl: string, needs: FundingNeed[]) {
     mint,
     tokenProgram: TOKEN_PROGRAM_ADDRESS,
   });
+  async function usdcOf(owner: string) {
+    const { value } = await chain.rpc<{
+      value: {
+        account: {
+          data: { parsed: { info: { tokenAmount: { amount: string } } } };
+        };
+      }[];
+    }>('getTokenAccountsByOwner', [
+      owner,
+      { mint },
+      { encoding: 'jsonParsed', commitment: 'confirmed' },
+    ]);
+    return value.reduce(
+      (sum, entry) =>
+        sum + BigInt(entry.account.data.parsed.info.tokenAmount.amount),
+      0n,
+    );
+  }
   let sol = await chain.solBalance(funder.address);
-  let usdc = await chain.tokenBalance(funder.address, mint);
+  let usdc = await usdcOf(funder.address);
   const uncovered: string[] = [];
   for (const need of needs) {
     const owner = address(need.owner);
     const lamports = need.lamports - (await chain.solBalance(owner));
-    const tokens = need.tokens - (await chain.tokenBalance(owner, mint));
+    const tokens = need.tokens - (await usdcOf(owner));
     const sendLamports =
       lamports > 0n && lamports + FEE_RESERVE_LAMPORTS <= sol;
     const sendTokens = tokens > 0n && tokens <= usdc;

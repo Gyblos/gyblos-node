@@ -6,9 +6,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { DEVNET_GENESIS } from '@gyblos/config/network';
+
 import { fundFromLabFunder } from '../support/cli-e2e-devnet-funder';
 
-void test('the lab funder refuses an RPC that is not devnet before sending', async () => {
+const MAINNET_GENESIS = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+const BUYER = {
+  label: 'buyer wallet',
+  owner: '7UoRGTRM2dpE3JuAj4QhSy6ykaASYAkVBXfNgyVWMtpG',
+  lamports: 10_000_000n,
+  tokens: 50_000n,
+};
+
+async function withFakeRpc(
+  answer: (method: string) => unknown,
+  run: (url: string, methods: string[]) => Promise<void>,
+) {
   const methods: string[] = [];
   const server = createServer((request, response) => {
     let body = '';
@@ -20,16 +33,10 @@ void test('the lab funder refuses an RPC that is not devnet before sending', asy
           ? String(parsed.method)
           : '';
       methods.push(method);
-      const result =
-        method === 'getGenesisHash'
-          ? '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d'
-          : method === 'getBalance'
-            ? { value: 5_000_000_000 }
-            : method === 'getTokenAccountBalance'
-              ? { value: { amount: '5000000' } }
-              : 'signature';
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
+      response.end(
+        JSON.stringify({ jsonrpc: '2.0', id: 1, ...answer(method) }),
+      );
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -38,22 +45,41 @@ void test('the lab funder refuses an RPC that is not devnet before sending', asy
   process.env.GYBLOS_LAB_HOME = home;
   try {
     const { port } = server.address() as AddressInfo;
-    await assert.rejects(
-      fundFromLabFunder(`http://127.0.0.1:${port}`, [
-        {
-          label: 'buyer wallet',
-          owner: '7UoRGTRM2dpE3JuAj4QhSy6ykaASYAkVBXfNgyVWMtpG',
-          lamports: 10_000_000n,
-          tokens: 50_000n,
-        },
-      ]),
-      /not devnet/,
-    );
-    assert.ok(!methods.includes('sendTransaction'));
+    await run(`http://127.0.0.1:${port}`, methods);
   } finally {
     if (previous === undefined) delete process.env.GYBLOS_LAB_HOME;
     else process.env.GYBLOS_LAB_HOME = previous;
     server.close();
     await rm(home, { recursive: true, force: true });
   }
+}
+
+void test('the lab funder refuses an RPC that is not devnet before sending', async () => {
+  await withFakeRpc(
+    (method) =>
+      method === 'getGenesisHash'
+        ? { result: MAINNET_GENESIS }
+        : method === 'getBalance'
+          ? { result: { value: 5_000_000_000 } }
+          : { result: { value: { amount: '5000000' } } },
+    async (url, methods) => {
+      await assert.rejects(fundFromLabFunder(url, [BUYER]), /not devnet/);
+      assert.ok(!methods.includes('sendTransaction'));
+    },
+  );
+});
+
+void test('the lab funder stops when a token balance cannot be read', async () => {
+  await withFakeRpc(
+    (method) =>
+      method === 'getGenesisHash'
+        ? { result: DEVNET_GENESIS }
+        : method === 'getBalance'
+          ? { result: { value: 5_000_000_000 } }
+          : { error: { code: 429, message: 'Too many requests' } },
+    async (url, methods) => {
+      await assert.rejects(fundFromLabFunder(url, [BUYER]));
+      assert.ok(!methods.includes('sendTransaction'));
+    },
+  );
 });
