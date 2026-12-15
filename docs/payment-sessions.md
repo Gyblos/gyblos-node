@@ -591,7 +591,8 @@ Selection errors:
   with the listed and live prices in atomic units per million tokens for input
   and output, and each `change_basis_points` (`100` is 1 %; `null` when the
   listed price is zero). Send the new listing to accept the new price. A live
-  price at or below the listing is never refused and is paid at the live price.
+  price is refused only when its input or output rate is above the listing;
+  otherwise it is paid at the live rate.
 - `PINNED_SELLER_REJECTED`: the pinned seller failed a check, including price.
   The buyer confirms the pinned seller's channel first: when its journal
   records, or this buyer process observed, that channel closed or retired, the
