@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     "./commands/batch-channel-check": "./scripts/batch-channel-check.ts",
+    "./batch-channel/chain": "./src/batch-channel/chain.ts",
+    "./batch-channel/devnet": "./src/batch-channel/devnet.ts",
     "./constants": "./src/constants.ts",
     "./wallet": "./src/wallet.ts",
     "./acceptance": "./src/acceptance/run.ts",

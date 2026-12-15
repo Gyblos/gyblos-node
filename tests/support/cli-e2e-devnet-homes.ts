@@ -9,14 +9,21 @@ import { parseRoleConfig } from '@gyblos/node/roles';
 import type { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import type { P2PRole } from '@gyblos/protocol/constants';
 
-import { DEVNET_E2E, redact, type DevnetChain } from './cli-e2e-devnet-chain';
+import {
+  DEVNET_E2E,
+  redact,
+  redactText,
+  type DevnetChain,
+} from './cli-e2e-devnet-chain';
+import { fundFromLabFunder, type FundingNeed } from './cli-e2e-devnet-funder';
 import { cliE2eRun } from './cli-e2e-process';
 
 const DEVNET = SOLANA_CHAINS[SOLANA_NETWORKS.DEVNET];
 
 export async function waitFunded(
   chain: DevnetChain,
-  needs: { label: string; owner: string; lamports: bigint; tokens: bigint }[],
+  rpcUrl: string,
+  needs: FundingNeed[],
 ) {
   const deadline = Date.now() + DEVNET_E2E.fundingMs;
   console.log(
@@ -29,7 +36,19 @@ export async function waitFunded(
       })),
     }),
   );
+  let lastFunding = '';
   for (;;) {
+    const funding = await fundFromLabFunder(rpcUrl, needs).catch(
+      (error: unknown) => ({
+        funder: undefined,
+        error: redactText(
+          error instanceof Error ? error.message : String(error),
+        ),
+      }),
+    );
+    const line = JSON.stringify({ funding });
+    if (line !== lastFunding) console.log(line);
+    lastFunding = line;
     const missing = [];
     for (const need of needs) {
       const lamports = await chain.lamports(need.owner);

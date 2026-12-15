@@ -1,0 +1,81 @@
+import { getTransferSolInstruction } from '@solana-program/system';
+import {
+  findAssociatedTokenPda,
+  getCreateAssociatedTokenIdempotentInstructionAsync,
+  getTransferCheckedInstruction,
+} from '@solana-program/token';
+import { address, type Instruction } from '@solana/kit';
+
+import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config';
+import { SOLANA_CHAINS } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { chainClient } from '@gyblos/lab-harness/batch-channel/chain';
+import { devnetKeys } from '@gyblos/lab-harness/batch-channel/devnet';
+
+const DEVNET = SOLANA_CHAINS[SOLANA_NETWORKS.DEVNET];
+const USDC_DECIMALS = 6;
+
+export type FundingNeed = {
+  label: string;
+  owner: string;
+  lamports: bigint;
+  tokens: bigint;
+};
+
+export async function fundFromLabFunder(rpcUrl: string, needs: FundingNeed[]) {
+  const chain = chainClient(rpcUrl);
+  const { funder } = await devnetKeys(process.env);
+  const mint = address(DEVNET.usdc);
+  const [source] = await findAssociatedTokenPda({
+    owner: funder.address,
+    mint,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+  });
+  let sol = await chain.solBalance(funder.address);
+  let usdc = await chain.tokenBalance(funder.address, mint);
+  const uncovered: string[] = [];
+  for (const need of needs) {
+    const owner = address(need.owner);
+    const lamports = need.lamports - (await chain.solBalance(owner));
+    const tokens = need.tokens - (await chain.tokenBalance(owner, mint));
+    const sendLamports = lamports > 0n && lamports < sol;
+    const sendTokens = tokens > 0n && tokens <= usdc;
+    if ((lamports > 0n && !sendLamports) || (tokens > 0n && !sendTokens))
+      uncovered.push(need.label);
+    const instructions: Instruction[] = [];
+    if (sendLamports)
+      instructions.push(
+        getTransferSolInstruction({
+          source: funder,
+          destination: owner,
+          amount: lamports,
+        }),
+      );
+    if (sendTokens) {
+      const [destination] = await findAssociatedTokenPda({
+        owner,
+        mint,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      });
+      instructions.push(
+        await getCreateAssociatedTokenIdempotentInstructionAsync({
+          payer: funder,
+          owner,
+          mint,
+        }),
+        getTransferCheckedInstruction({
+          source,
+          mint,
+          destination,
+          authority: funder,
+          amount: tokens,
+          decimals: USDC_DECIMALS,
+        }),
+      );
+    }
+    if (instructions.length) await chain.send(funder, instructions);
+    if (sendLamports) sol -= lamports;
+    if (sendTokens) usdc -= tokens;
+  }
+  return { funder: funder.address, uncovered };
+}

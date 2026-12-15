@@ -157,7 +157,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
     assert.ok(buyer.role === P2P_ROLES.BUYER);
     assert.equal(buyer.mint, DEVNET.usdc);
 
-    await waitFunded(chain, [
+    await waitFunded(chain, rpcUrl, [
       {
         label: 'seller facilitator',
         owner: seller.facilitator,
