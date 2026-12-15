@@ -245,3 +245,13 @@ void test('pr body check: a rename out of the payment paths still needs three ve
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+void test('pr body: a British spelling and a reviewer suffix still pass', () => {
+  assert.deepEqual(
+    reviewIssues(
+      '- Structure review: ready at 4f2a1c9\n- Behaviour equivalence: ready at 4f2a1c9\n- Security reviewer: ready at 4f2a1c9\n',
+      true,
+    ),
+    [],
+  );
+});

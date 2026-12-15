@@ -27,7 +27,9 @@ export const THREE_REVIEW_FOCI: readonly ReviewFocus[] = [
 export const REVIEW_VERDICT_SHA = 7;
 
 const REVIEW_LABEL = [...THREE_REVIEW_FOCI, REVIEW_FOCUS.SINGLE]
-  .map((focus) => focus.replace(ESCAPE, '\\$&'))
+  .map((focus) =>
+    focus.replace(ESCAPE, '\\$&').replace('behavior', 'behaviou?r'),
+  )
   .join('|');
 
 const REVIEW_LINE = new RegExp(
@@ -72,7 +74,10 @@ function withoutExamples(body: string): string[] {
 }
 
 function focusOf(label: string): ReviewFocus {
-  const key = label.toLowerCase().replace(/\s+/g, ' ');
+  const key = label
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace('behaviour', 'behavior');
   return (
     THREE_REVIEW_FOCI.find((focus) => focus === key) ?? REVIEW_FOCUS.SINGLE
   );
