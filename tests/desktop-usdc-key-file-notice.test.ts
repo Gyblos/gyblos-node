@@ -9,7 +9,7 @@ import { createUsdcApiHandlers } from '@gyblos/desktop/usdc-api-handlers';
 import * as usdcApi from '@gyblos/desktop/usdc-api-model';
 import { AGENT_TOOLS } from '@gyblos/node/agent-setup';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_ACTION } from '@gyblos/protocol/buyer-api-keys';
 
 import { desktopAgentFixture } from './support/desktop-agent';
@@ -74,7 +74,7 @@ void test('the unsaved key file notice follows the buyer in use and saves only t
     files: memory(),
   });
   let policy: BuyerApiPolicy = {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: f.client.policy()?.policyId ?? '',
     model: 'synthetic-model',
     maxTokens: 128,
