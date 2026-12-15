@@ -9,10 +9,10 @@ import {
   CLI_E2E_PRICES,
   sellerConfig,
   type CliE2eHost,
+  type CliE2ePrice,
 } from './cli-e2e-host';
 import { CONTRACT_TEXT } from './engine-contract';
 
-type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];
 type CliE2eSeller = Awaited<ReturnType<CliE2eHost['seller']>>;
 
 export const CHAT_ROOMY_CEILINGS = {
@@ -42,13 +42,26 @@ export function chatApprovals(stdout: string): ChatApproval[] {
   }));
 }
 
+function lastUserContent(body: string): unknown {
+  const parsed: unknown = JSON.parse(body);
+  if (typeof parsed !== 'object' || parsed === null || !('messages' in parsed))
+    return undefined;
+  const messages: unknown = parsed.messages;
+  if (!Array.isArray(messages)) return undefined;
+  const last: unknown = messages.at(-1);
+  if (typeof last !== 'object' || last === null || !('content' in last))
+    return undefined;
+  return last.content;
+}
+
 export function questionRequests(
   seen: readonly { readonly url: string; readonly body: string }[],
   question: string,
 ): number {
   return seen.filter(
     (request) =>
-      request.url === '/v1/chat/completions' && request.body.includes(question),
+      request.url === '/v1/chat/completions' &&
+      lastUserContent(request.body) === question,
   ).length;
 }
 

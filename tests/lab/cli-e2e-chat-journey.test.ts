@@ -17,7 +17,7 @@ const DEPOSIT_TEXT = String(DEPOSIT);
 const CHARGE = '8';
 
 void test(
-  'top up, then gyblos buyer chat: a paid answer with its charge, a second question on the same channel',
+  'gyblos buyer chat: a paid answer with its charge, then a second question on the same channel',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -46,6 +46,10 @@ void test(
         },
       ]);
       assert.equal(
+        questionRequests(paid.engine.seen, 'synthetic first question'),
+        1,
+      );
+      assert.equal(
         questionRequests(paid.engine.seen, 'synthetic second question'),
         1,
       );
@@ -58,6 +62,7 @@ void test(
       assert.equal(pool[0]!.stored?.snapshot?.cumulativeAtomic, '16');
       assert.equal(pool[0]!.uncertain, false);
       assert.deepEqual(host.chain.errors(), []);
+      assert.equal(chat.stderr.includes(CLI_E2E.externalBlocked), false);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
@@ -106,10 +111,19 @@ void test(
       assert.equal(
         questionRequests(
           paid.engine.seen,
+          'synthetic question before the restart',
+        ),
+        1,
+      );
+      assert.equal(
+        questionRequests(
+          paid.engine.seen,
           'synthetic question after the restart',
         ),
         1,
       );
+      assert.equal(before.stderr.includes(CLI_E2E.externalBlocked), false);
+      assert.equal(after.stderr.includes(CLI_E2E.externalBlocked), false);
       assert.equal(host.chain.sent().length, sentAfterOpen);
       assert.equal(await buyer.balance(), funded - DEPOSIT);
       const pool = await buyer.pool();

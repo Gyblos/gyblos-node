@@ -20,7 +20,7 @@ const SLOW_DEPOSIT_MS = 6_000;
 const SLOW_QUESTION = 'synthetic question during a slow opening';
 
 void test(
-  'a slow channel opening prints progress while the deposit confirms, then the question is sent once the channel is ready',
+  'a slow channel opening prints progress while its transaction is held, then the question is sent once the channel is ready',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -30,9 +30,11 @@ void test(
       const funded = await buyer.balance();
       const sentBefore = host.chain.sent().length;
       let held = false;
+      let asksWhileHeld: number | undefined;
       host.chain.beforeSend(async () => {
         if (held) return;
         held = true;
+        asksWhileHeld = questionRequests(paid.engine.seen, SLOW_QUESTION);
         await delay(SLOW_DEPOSIT_MS);
       });
 
@@ -56,11 +58,16 @@ void test(
           depositAtomic: DEPOSIT_TEXT,
         },
       ]);
-      assert.doesNotMatch(chat.stdout, /OPENING_PENDING|Error:/);
+      assert.doesNotMatch(
+        chat.stdout,
+        /PAYMENT_SESSION_OPENING_PENDING|Error:/,
+      );
+      assert.equal(asksWhileHeld, 0);
       assert.equal(questionRequests(paid.engine.seen, SLOW_QUESTION), 1);
       assert.equal(host.chain.sent().length, sentBefore + 1);
       assert.equal(await buyer.balance(), funded - DEPOSIT);
       assert.deepEqual(host.chain.errors(), []);
+      assert.equal(chat.stderr.includes(CLI_E2E.externalBlocked), false);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
