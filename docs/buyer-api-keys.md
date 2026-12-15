@@ -195,9 +195,10 @@ afterwards.
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
 
 The review covers the whole key ledger, not one key. While the ledger requires
-review, no pending channel opening is probed. Every buyer API request is refused
-with `BUYER_KEY_NEEDS_REVIEW` before seller selection, including a request
-pinned to one seller and a request that does not use a key.
+review, no pending channel opening is probed for absence. Every admitted chat
+request is refused with `BUYER_KEY_NEEDS_REVIEW` before seller selection,
+including a request pinned to one seller and a request that does not use a key.
+The model list and token count routes are not chat requests and are not refused.
 
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop
