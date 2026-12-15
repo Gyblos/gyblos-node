@@ -527,7 +527,7 @@
   "tests/lab/cli-e2e-chat-funding.test.ts": 14284187250,
   "tests/lab/cli-e2e-chat-journey.test.ts": 23172877088,
   "tests/lab/cli-e2e-chat-prices.test.ts": 15938598452,
-  "tests/lab/cli-e2e-chat-shortfall.test.ts": 7141478830,
+  "tests/lab/cli-e2e-chat-shortfall.test.ts": 8064797608,
   "tests/lab/cli-e2e-desktop-choice.test.ts": 17000000000,
   "tests/lab/cli-e2e-lifecycle.test.ts": 12717914250,
   "tests/lab/cli-e2e-paid-journey.test.ts": 24627438500,
