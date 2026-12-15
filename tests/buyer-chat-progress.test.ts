@@ -8,23 +8,31 @@ import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 
 void test('buyer chat passes its opening progress to the buyer and prints it on the progress stream', async () => {
   const progress: string[] = [];
+  const exitCode = process.exitCode;
   let received: ((event: OpeningProgress) => void) | undefined;
-  await chatMain(
-    {
-      input: Readable.from([]),
-      output: new Writable({
-        write(_chunk, _encoding, done) {
-          done();
+  try {
+    await chatMain(
+      {
+        input: Readable.from([]),
+        output: new Writable({
+          write(_chunk, _encoding, done) {
+            done();
+          },
+        }),
+        progress: (text) => progress.push(text),
+        start: async (options: {
+          port: number;
+          onOpeningProgress?: (event: OpeningProgress) => void;
+        }) => {
+          received = options.onOpeningProgress;
+          throw new Error('stop after capture');
         },
-      }),
-      progress: (text) => progress.push(text),
-      start: async (options) => {
-        received = options.onOpeningProgress;
-        throw new Error('stop after capture');
       },
-    },
-    [],
-  ).catch(() => undefined);
+      [],
+    );
+  } finally {
+    process.exitCode = exitCode;
+  }
   received?.({ phase: OPENING_PROGRESS_PHASES.OPENING, elapsedMs: 5200 });
   assert.equal(
     progress.join(''),
