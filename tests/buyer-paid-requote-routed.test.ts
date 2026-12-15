@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 
-import type { FreeBuyerDependencies } from '@gyblos/buyer/free-execution';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
-import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
-import { refusals } from '@gyblos/buyer/session-retirement';
-import { routePorts } from '@gyblos/buyer/session-startup-ports';
-import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import {
   ExpiredFundedQuoteError,
   UnsentSessionPreflightError,
@@ -17,102 +12,14 @@ import {
   UnsentLongRequestError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
-import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
-import type { RoleConfig } from '@gyblos/node/roles';
-import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
-  batchConversation,
-  CONVERSATION_INPUT,
-} from './support/batch-conversation';
-import { selectionFixture } from './support/buyer-selection';
-
-type RoutedPorts = Parameters<typeof routePorts>[0];
-type Setup = Awaited<ReturnType<typeof routeSetup>>;
-
-type QuotePatch = Parameters<
-  Awaited<ReturnType<typeof batchConversation>>['quote']
->[1];
-
-async function routeSetup(t: TestContext, secondPatch: QuotePatch = {}) {
-  const run = await selectionFixture();
-  t.after(() => run.wire.close());
-  const f = await batchConversation();
-  t.after(f.close);
-  const first = await f.quote(1);
-  const second = await f.quote(2, secondPatch);
-  const request = {
-    ...run.config.request,
-    maxTokens: 10,
-    reasoning: REASONING_LEVELS.OFF,
-    lowestReasoning: null,
-    network: first.offer.network,
-    asset: first.offer.mint,
-  };
-  const role: RoleConfig = {
-    schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
-    rpcUrl: 'http://127.0.0.1:1',
-    mint: first.offer.mint,
-    assetLabel: CONFIG_ASSET_LABELS.TEST_TOKEN,
-    nodeId: '12'.repeat(32),
-    role: P2P_ROLES.BUYER,
-    buyer: first.offer.buyer,
-  };
-  const dependencies: FreeBuyerDependencies = {
-    select: async () => ({ nodeId: first.offer.nodeId, quote: second }),
-    execute: async () => {
-      throw new Error('the free path is not used');
-    },
-  };
-  return {
-    run,
-    first,
-    second,
-    nodeId: first.offer.nodeId,
-    request,
-    role,
-    dependencies,
-  };
-}
-
-function portsFor(
-  setup: Setup,
-  manager: RoutedPorts['manager'],
-  model: NonNullable<RoutedPorts['model']>,
-  state: SessionState,
-  routes: { pinnedNodeId?: string; waitingFor?: string }[],
-) {
-  const { run, second, nodeId, request, role, dependencies } = setup;
-  return routePorts({
-    context: {
-      prepared: {
-        config: {
-          ...run.config,
-          request,
-          discovery: { ...run.config.discovery!, paidAuto: true as const },
-        },
-      },
-      role,
-      dependencies,
-    },
-    manager,
-    state,
-    request,
-    input: CONVERSATION_INPUT,
-    permission: undefined,
-    onDelta: undefined,
-    model,
-    onUnfit: () => {},
-    retries: delegatedFreeResends(false),
-    long: refusals(state, {}),
-    select: async (_excluded, _signal, route) => {
-      routes.push(route);
-      return { nodeId, quote: second };
-    },
-  });
-}
+  portsFor,
+  routeSetup,
+  type RoutedPorts,
+} from './support/requote-routed';
 
 void test('routePorts: a re-quote the wallet cannot cover ends with the shortfall, with no second send and every route pinned to the same seller', async (t) => {
   const setup = await routeSetup(t);
@@ -210,7 +117,7 @@ void test('routePorts: a re-quoted attempt does not inherit the replacement cons
   assert.deepEqual(requotedFlags, [false, true]);
 });
 
-void test('routePorts: a long request refused on the re-quoted attempt ends as UNAVAILABLE and is not rerouted after the deposit', async (t) => {
+void test('routePorts: a long request refused on the re-quoted attempt ends as UNAVAILABLE', async (t) => {
   const setup = await routeSetup(t);
   const { first, nodeId } = setup;
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
@@ -244,7 +151,7 @@ void test('routePorts: a long request refused on the re-quoted attempt ends as U
   assert.ok(routes.every((route) => route.pinnedNodeId === nodeId));
 });
 
-void test('routePorts: a re-quote whose higher rates exceed the spending cap is refused as a price change, not as an expired quote', async (t) => {
+void test('routePorts: a re-quote above the buyer price ceilings is refused as a price change, not as an expired quote', async (t) => {
   const setup = await routeSetup(t, {
     prices: {
       inputAtomicPerMtok: '2000000',
@@ -285,7 +192,7 @@ void test('routePorts: a re-quote whose higher rates exceed the spending cap is 
   );
 });
 
-void test('routePorts: in ask mode a re-quote that needs a new deposit ends as UNAVAILABLE and is not sent', async (t) => {
+void test('routePorts: a re-quote whose channel check refuses a replacement ends as UNAVAILABLE and is not sent', async (t) => {
   const setup = await routeSetup(t);
   const { first, second, nodeId } = setup;
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };

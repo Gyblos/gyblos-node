@@ -26,7 +26,7 @@ import {
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchConversation } from './support/batch-conversation';
-import { ceilings, noUnresolved, priced } from './support/requote-fixtures';
+import { noUnresolved, priced } from './support/requote-fixtures';
 
 void test('a failed re-quote records one diagnostic and never the error text', async (t) => {
   const f = await batchConversation();
@@ -40,7 +40,6 @@ void test('a failed re-quote records one diagnostic and never the error text', a
       throw new Error(canary);
     },
     new AbortController().signal,
-    ceilings,
     false,
     noUnresolved,
     (record) => records.push(record),
@@ -63,7 +62,6 @@ void test('a diagnostic sink that throws leaves the re-quote failure unchanged',
       throw new UnsentSellerBusyError(nodeId);
     },
     new AbortController().signal,
-    ceilings,
     false,
     noUnresolved,
     () => {
@@ -112,7 +110,6 @@ void test('a re-quote is not requested while a payment is unresolved', async (t)
       throw new Error('select must not run');
     },
     new AbortController().signal,
-    ceilings,
     false,
     async () => true,
   );
@@ -168,7 +165,6 @@ void test(
         throw new Error('select must not run');
       },
       controller.signal,
-      ceilings,
       false,
       () => new Promise<boolean>(() => {}),
     );
@@ -244,7 +240,6 @@ void test('a re-quote whose unresolved check fails ends with that failure and ru
       throw new Error('select must not run');
     },
     new AbortController().signal,
-    ceilings,
     false,
     async () => {
       throw gate;

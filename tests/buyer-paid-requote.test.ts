@@ -15,14 +15,18 @@ import {
 } from '@gyblos/node/batch-buyer';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
-import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
+import {
+  UnsentSellerBusyError,
+  type BuyerRouteSelection,
+} from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
+import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchConversation } from './support/batch-conversation';
-import { ceilings, noUnresolved, priced } from './support/requote-fixtures';
+import { noUnresolved, priced } from './support/requote-fixtures';
 
 const shortfall = {
   required_atomic: '2',
@@ -159,7 +163,6 @@ void test('the same-seller re-quote is routed pinned and waiting for that seller
       return { nodeId, quote: second };
     },
     new AbortController().signal,
-    ceilings,
     false,
     noUnresolved,
   );
@@ -167,6 +170,35 @@ void test('the same-seller re-quote is routed pinned and waiting for that seller
   assert.equal(routes.length, 1);
   assert.equal(routes[0]?.pinnedNodeId, nodeId);
   assert.equal(routes[0]?.waitingFor, nodeId);
+});
+
+void test('the re-quote route is unbounded, so a higher quote reaches the price guard instead of expiring at the seller', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const second = await f.quote(2);
+  const nodeId = first.offer.nodeId;
+  const routes: BuyerRouteSelection[] = [];
+  const requote = paidRequote(
+    async (_excluded, _signal, route) => {
+      routes.push(route);
+      return { nodeId, quote: second };
+    },
+    new AbortController().signal,
+    false,
+    noUnresolved,
+  );
+  await requote({ nodeId, quote: first });
+  assert.equal(routes.length, 1);
+  assert.equal(
+    routes[0]?.priceCeilings.inputAtomicPerMtok,
+    PUBLIC_RECORD_LIMITS.maxAtomic,
+  );
+  assert.equal(
+    routes[0]?.priceCeilings.outputAtomicPerMtok,
+    PUBLIC_RECORD_LIMITS.maxAtomic,
+  );
+  assert.equal(routes[0]?.maxAtomic, PUBLIC_RECORD_LIMITS.maxAtomic);
 });
 
 void test('a retired seller on the re-quoted attempt ends the request as UNAVAILABLE', async () => {
@@ -225,7 +257,6 @@ void test('a re-quote whose maximum amount rises is refused as a price change, e
   const requote = paidRequote(
     async (): Promise<BuyerQuoteWinner> => ({ nodeId, quote: raised }),
     new AbortController().signal,
-    ceilings,
     false,
     noUnresolved,
   );
@@ -250,7 +281,6 @@ void test('a re-quote with an equal or lower maximum amount is accepted', async 
     const requote = paidRequote(
       async (): Promise<BuyerQuoteWinner> => ({ nodeId, quote }),
       new AbortController().signal,
-      ceilings,
       false,
       noUnresolved,
     );
@@ -269,7 +299,6 @@ void test('a busy seller on the re-quote ends the request as expired', async (t)
       throw new UnsentSellerBusyError(nodeId);
     },
     new AbortController().signal,
-    ceilings,
     false,
     noUnresolved,
   );
@@ -290,7 +319,6 @@ void test('a re-quote that yields no quote ends the request as expired', async (
       throw new Error('no quote');
     },
     new AbortController().signal,
-    ceilings,
     false,
     noUnresolved,
   );
@@ -309,7 +337,6 @@ void test('a re-quote the wallet cannot cover ends with the shortfall', async (t
       throw new InsufficientWalletBalanceError(shortfall);
     },
     new AbortController().signal,
-    ceilings,
     false,
     noUnresolved,
   );
@@ -343,7 +370,6 @@ void test('a re-quote of another kind or from another seller is refused as a bin
       paidRequote(
         async () => ({ nodeId, quote: free }),
         new AbortController().signal,
-        ceilings,
         sellerChoice,
         noUnresolved,
       )({ nodeId, quote: first }),
@@ -353,7 +379,6 @@ void test('a re-quote of another kind or from another seller is refused as a bin
       paidRequote(
         async () => ({ nodeId: 'seller-b', quote: second }),
         new AbortController().signal,
-        ceilings,
         sellerChoice,
         noUnresolved,
       )({ nodeId, quote: first }),

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { requotedChannel } from '@gyblos/buyer/requoted-channel';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-void test('a re-quoted attempt keeps an open channel that covers the quote and needs no deposit', () => {
+void test('a re-quoted attempt keeps an open channel with its remaining balance and needs no deposit', () => {
   const open = {
     channelId: 'channel-a',
     blocker: null,

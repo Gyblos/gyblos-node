@@ -18,7 +18,10 @@ import {
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
-import { PROTOCOL_ERROR_CODES } from '@gyblos/protocol/constants';
+import {
+  PROTOCOL_ERROR_CODES,
+  PUBLIC_RECORD_LIMITS,
+} from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -176,10 +179,17 @@ export function requotedPrice<Winner extends PricedWinner>(
   return next;
 }
 
+const UNBOUNDED_REQUOTE_QUERY = {
+  priceCeilings: {
+    inputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
+    outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
+  },
+  maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
+};
+
 export function paidRequote<Winner extends BuyerQuoteWinner>(
   select: RouteSelect<Winner>,
   signal: AbortSignal,
-  priceCeilings: TokenPricesV2,
   sellerChoice: boolean,
   unresolved: () => Promise<boolean>,
   diagnostics?: DiagnosticSink,
@@ -190,7 +200,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     const next = await select(new Set(), signal, {
       pinnedNodeId: previous.nodeId,
       waitingFor: previous.nodeId,
-      priceCeilings,
+      ...UNBOUNDED_REQUOTE_QUERY,
     }).catch((error: unknown) => {
       signal.throwIfAborted();
       reportRequoteFailure(

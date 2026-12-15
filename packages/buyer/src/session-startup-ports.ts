@@ -106,7 +106,10 @@ export function sessionSelection(
     const request = getRequest();
     const policy = {
       ...request,
-      maxAtomic: permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
+      maxAtomic:
+        route.maxAtomic ??
+        permission?.ceiling(request.maxAtomic) ??
+        request.maxAtomic,
       priceCeilings:
         request.maxAtomic === '0' ? request.priceCeilings : route.priceCeilings,
       ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
@@ -347,7 +350,6 @@ function paidRoute(
     retries,
     long,
   } = dependencies;
-  const config = context.prepared.config;
   const quoteSelect = pinnedRouteSelect(dependencies, select);
   return (winner, current, sending, progress) =>
     long.paid(winner.nodeId, async () => {
@@ -387,7 +389,6 @@ function paidRoute(
         paidRequote(
           quoteSelect,
           current,
-          config.request.priceCeilings,
           Boolean(model?.sellerChoice),
           manager.unresolved,
           context.diagnostics,
