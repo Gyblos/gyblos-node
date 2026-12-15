@@ -36,11 +36,6 @@ const LISTED_LOW = {
   outputAtomicPerMtok: listed(CLI_E2E_PRICES.LOW.output),
 };
 
-const basisPoints = (listedAtomic: string, liveAtomic: string) => {
-  const base = BigInt(listedAtomic);
-  return Number(((BigInt(liveAtomic) - base) * 20_000n + base) / (2n * base));
-};
-
 function confirmedChoice(
   paid: { role: { owner: string; nodeId: string } },
   prices: { inputAtomicPerMtok: string; outputAtomicPerMtok: string } = LISTED,
@@ -163,8 +158,11 @@ void test(
       assert.equal(reply.status, 200, JSON.stringify(reply));
       assert.equal(reply.execution, 'paid');
       assert.equal(reply.content, ANSWER);
+      assert.equal(reply.payment?.approvedAtomic, '8');
+      assert.equal(reply.payment?.expectedAtomic, '8');
       assert.equal(paid.generations(), generationsBefore + 1);
       assert.equal((await buyer.pool()).length, 1);
+      assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
@@ -202,18 +200,12 @@ void test(
         input: {
           listed_atomic_per_mtok: LISTED_LOW.inputAtomicPerMtok,
           live_atomic_per_mtok: LISTED.inputAtomicPerMtok,
-          change_basis_points: basisPoints(
-            LISTED_LOW.inputAtomicPerMtok,
-            LISTED.inputAtomicPerMtok,
-          ),
+          change_basis_points: 990_000,
         },
         output: {
           listed_atomic_per_mtok: LISTED_LOW.outputAtomicPerMtok,
           live_atomic_per_mtok: LISTED.outputAtomicPerMtok,
-          change_basis_points: basisPoints(
-            LISTED_LOW.outputAtomicPerMtok,
-            LISTED.outputAtomicPerMtok,
-          ),
+          change_basis_points: 990_000,
         },
       });
       assert.equal(paid.generations(), generationsBefore);

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { PRICE_GUARD_VERDICTS } from '@gyblos/core/constants';
 import { priceGuard } from '@gyblos/core/price-guard';
+import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
 const prices = (inputAtomicPerMtok: string, outputAtomicPerMtok: string) => ({
   inputAtomicPerMtok,
@@ -70,7 +71,17 @@ void test('percent changes round half away from zero to whole basis points', () 
 });
 
 void test('a price that is not a canonical atomic amount is refused, never compared', () => {
-  assert.throws(() => priceGuard(prices('-1', '2000'), prices('1', '2000')));
-  assert.throws(() => priceGuard(prices('1000', '1.5'), prices('1', '2000')));
-  assert.throws(() => priceGuard(prices('1000', '2000'), prices('', '2000')));
+  const refused = { name: 'ControlError', code: CONTROL_CODES.INVALID };
+  assert.throws(
+    () => priceGuard(prices('-1', '2000'), prices('1', '2000')),
+    refused,
+  );
+  assert.throws(
+    () => priceGuard(prices('1000', '1.5'), prices('1', '2000')),
+    refused,
+  );
+  assert.throws(
+    () => priceGuard(prices('1000', '2000'), prices('', '2000')),
+    refused,
+  );
 });
