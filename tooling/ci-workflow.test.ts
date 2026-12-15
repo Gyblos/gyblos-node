@@ -8,7 +8,17 @@ import { isRecord } from './boundaries/graph';
 const ROOT = join(import.meta.dirname, '..');
 const WORKFLOW = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
 const STATIC_JOBS = ['static', 'static-tools'];
+const CODE_PATH = "needs.changes.outputs.code == 'true'";
+const DOCS_ONLY = "needs.changes.outputs.code != 'true'";
 const OUTSIDE_LINT = ['typecheck', 'workers:check', 'docs:build', 'docs:test'];
+const DOCS_ONLY_COMMANDS = [
+  'comments:check',
+  'typescript:check',
+  'prettier',
+  'cli-e2e:check',
+];
+
+type Step = { condition: string | null; commands: string[] };
 
 const jobNames = [
   ...WORKFLOW.slice(WORKFLOW.indexOf('\njobs:\n')).matchAll(
@@ -24,82 +34,143 @@ function jobBlock(name: string): string {
   return end === -1 ? rest : rest.slice(0, end + 1);
 }
 
+function jobSteps(name: string): { header: string; steps: Step[] } {
+  const block = jobBlock(name);
+  const stepsAt = block.indexOf('\n    steps:\n');
+  assert.notEqual(stepsAt, -1, `${name} has no steps`);
+  const steps: Step[] = [];
+  let current: Step | null = null;
+  for (const line of block.slice(stepsAt).split('\n')) {
+    const start = /^ {6}- (?:if|run|uses): (.*)$/.exec(line);
+    if (start) {
+      current = { condition: null, commands: [] };
+      steps.push(current);
+      const inline = /^(if|run|uses): (.*)$/.exec(
+        line.trimStart().slice(2).trim(),
+      );
+      if (inline?.[1] === 'if') current.condition = (inline[2] ?? '').trim();
+      else if (inline?.[1] === 'run')
+        current.commands.push((inline[2] ?? '').trim());
+      continue;
+    }
+    if (!current) continue;
+    const key = /^ {8}(if|run): (.*)$/.exec(line);
+    if (key?.[1] === 'if') current.condition = (key[2] ?? '').trim();
+    else if (key?.[1] === 'run' && (key[2] ?? '') !== '|')
+      current.commands.push((key[2] ?? '').trim());
+    else if (/^ {10}\S/.test(line)) current.commands.push(line.trim());
+  }
+  return { header: block.slice(0, stepsAt), steps };
+}
+
+function commands(
+  name: string,
+  bucket: (condition: string | null) => boolean,
+): string[] {
+  return jobSteps(name)
+    .steps.filter((step) => bucket(step.condition))
+    .flatMap((step) => step.commands);
+}
+
+function codePath(condition: string | null): boolean {
+  return condition === null || condition === CODE_PATH;
+}
+
+function docsOnly(condition: string | null): boolean {
+  return condition === DOCS_ONLY;
+}
+
 function commandPattern(name: string): RegExp {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`pnpm (exec )?${escaped}(\\s|$)`);
 }
 
-function checkNeeds(): string[] {
-  const block = jobBlock('check');
-  const start = block.indexOf('\n    needs:');
-  assert.notEqual(start, -1, 'the check job lists no needs');
-  const section = block.slice(start);
-  const stop = section.indexOf('\n    runs-on:');
-  return section
-    .slice(0, stop === -1 ? undefined : stop)
-    .replace(/^\s*needs:/, '')
-    .replace(/[[\],]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
+function count(
+  matches: (command: string) => boolean,
+  commandsOf: (job: string) => string[],
+): number {
+  return STATIC_JOBS.filter((job) => commandsOf(job).some(matches)).length;
 }
 
-void test('ci workflow: check aggregates every job the workflow defines', () => {
-  assert.deepEqual(
-    checkNeeds().sort(),
-    jobNames.filter((name) => name !== 'check').sort(),
-  );
-});
-
-void test('ci workflow: the static jobs run every lint member and nothing twice', () => {
+function lintMembers(): string[] {
   const root: unknown = JSON.parse(
     readFileSync(join(ROOT, 'package.json'), 'utf8'),
   );
   assert.ok(isRecord(root) && isRecord(root.scripts));
   const { lint } = root.scripts;
   assert.ok(typeof lint === 'string', 'package.json has no lint script');
-  const members = lint
+  return lint
     .split(' && ')
     .map((command: string) =>
       command.startsWith('pnpm ') ? command.slice(5) : command,
     )
     .map((command: string) => command.split(' ')[0] ?? '');
-  assert.ok(members.length > 0);
-  const blocks = STATIC_JOBS.map(jobBlock);
-  for (const member of [...members, ...OUTSIDE_LINT]) {
+}
+
+void test('ci workflow: check aggregates every job the workflow defines', () => {
+  const block = jobBlock('check');
+  const start = block.indexOf('\n    needs:');
+  assert.notEqual(start, -1, 'the check job lists no needs');
+  const section = block.slice(start);
+  const stop = section.indexOf('\n    runs-on:');
+  const needs = section
+    .slice(0, stop === -1 ? undefined : stop)
+    .replace(/^\s*needs:/, '')
+    .replace(/[[\],]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  assert.deepEqual(
+    needs.sort(),
+    jobNames.filter((name) => name !== 'check').sort(),
+  );
+});
+
+void test('ci workflow: every lint member runs on the code path of exactly one static job', () => {
+  assert.ok(lintMembers().length > 5);
+  for (const member of [...lintMembers(), ...OUTSIDE_LINT]) {
     const pattern = commandPattern(member);
     assert.equal(
-      blocks.filter((block) => pattern.test(block)).length,
+      count(
+        (command) => pattern.test(command),
+        (job) => commands(job, codePath),
+      ),
       1,
-      `${member} must run in exactly one static job`,
+      `${member} must run on the code path of exactly one static job`,
     );
   }
   assert.equal(
-    blocks.filter((block) =>
-      block.includes('node --import tsx --test "tests/docs-*.test.ts"'),
-    ).length,
+    count(
+      (command) =>
+        command.includes('node --import tsx --test "tests/docs-*.test.ts"'),
+      (job) => commands(job, codePath),
+    ),
     1,
     'the docs tests must run in exactly one static job',
   );
-  for (const block of blocks)
+  for (const job of STATIC_JOBS)
     assert.doesNotMatch(
-      block,
+      commands(job, () => true).join('\n'),
       commandPattern('lint'),
-      'a static job runs all of pnpm lint',
+      `${job} must not run all of pnpm lint`,
     );
 });
 
-void test('ci workflow: the static jobs run in every tier and keep the docs-only subset', () => {
+void test('ci workflow: the docs-only subset still covers the same four checks', () => {
+  const commandsOf = (job: string) => commands(job, docsOnly);
+  for (const member of DOCS_ONLY_COMMANDS) {
+    const pattern = commandPattern(member);
+    assert.equal(
+      count((command) => pattern.test(command), commandsOf),
+      1,
+      `${member} must run for a docs-only change`,
+    );
+  }
+});
+
+void test('ci workflow: the static jobs carry no job-level condition, so every tier runs them', () => {
   for (const name of STATIC_JOBS) {
-    const block = jobBlock(name);
-    assert.doesNotMatch(
-      block,
-      /post-merge|tier !=/,
-      `${name} must run in every tier`,
-    );
-    assert.match(
-      block,
-      /needs\.changes\.outputs\.code != 'true'/,
-      `${name} must run its docs-only subset`,
-    );
+    const { header } = jobSteps(name);
+    assert.doesNotMatch(header, /^ {4}if:/m, `${name} must run in every tier`);
+    assert.doesNotMatch(header, /\btier\b/, `${name} must run in every tier`);
   }
 });

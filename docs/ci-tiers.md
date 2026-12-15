@@ -46,11 +46,13 @@ nightly runs on the merged tree once a day.
 | Desktop packaging and signing (`desktop-packages.yml`)                        | no                                                                          | no                        | no                         | no; it runs for a release tag or by hand |
 | Cross-platform wallet and backup exchange (`desktop-platforms.yml`)           | no                                                                          | no                        | no                         | manual before distribution               |
 
-The two static jobs are one `pnpm lint` split by cost so the merge gate is not
-serialized behind it: the whole-tree ESLint passes (`eslint .` and the
-`warnings:check` ratchet, which walks the tree a second time) run in different
-jobs, and `check` aggregates both. Each job still runs in every tier, and a
-check runs in exactly one of them.
+The two static jobs are the old `static` job split in two so the merge gate is
+not serialized behind one lint step: the `pnpm lint` members are divided at the
+two whole-tree ESLint passes (`eslint .` and the `warnings:check` ratchet, which
+walks the tree a second time), which run in different jobs, and the checks that
+were never inside `pnpm lint` (`typecheck`, `workers:check`, the docs site) sit
+with the half they fit. `check` aggregates both. Neither job has a job-level
+condition, and a check runs in exactly one of them.
 
 A pull request that only changes `apps/docs` runs the cheap static subset
 (`comments:check`, `typescript:check`, prettier, `cli-e2e:check`) and the CLI
