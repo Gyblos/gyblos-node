@@ -123,6 +123,26 @@ void test('an opening whose child journal this process still holds is released a
   assert.equal(records[0]!.outcome, 'success');
 });
 
+void test('a pending replacement opening of a seller whose earlier channel was retired on disk is probed', async (t) => {
+  const { rig, local, records, released, release, pool, entries } =
+    await unsentRig(t);
+  const replacement = entries.map((row) => ({
+    ...row,
+    stored: { ...row.stored!, retiredSellerNodeIds: [rig.terms.sellerNodeId] },
+  }));
+  const reconcile = reconciler(local.rpc, release, records);
+
+  const result = await reconcile(
+    pool,
+    replacement,
+    {},
+    new AbortController().signal,
+  );
+
+  assert.equal(result, true);
+  assert.equal(released.length, 1);
+});
+
 void test('a stalled probe cannot hold the spend decision past its budget', async (t) => {
   const { rig, local, records, released, release, pool, entries } =
     await unsentRig(t);
