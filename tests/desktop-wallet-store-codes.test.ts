@@ -198,12 +198,14 @@ void test('desktop wallet store classifies record faults before reading a secret
   const { root, protection, summary, record } = await fixture(context);
   const prepared = () =>
     createWalletService(root, protection, Promise.resolve(summary));
-  await chmod(record, 0o644);
-  await assert.rejects(
-    prepared().withSecret(async () => true),
-    coded(WALLET_STORE_ERROR.STORAGE_PERMISSIONS),
-  );
-  await chmod(record, 0o600);
+  if (process.platform !== 'win32') {
+    await chmod(record, 0o644);
+    await assert.rejects(
+      prepared().withSecret(async () => true),
+      coded(WALLET_STORE_ERROR.STORAGE_PERMISSIONS),
+    );
+    await chmod(record, 0o600);
+  }
   await writeFile(record, '');
   await assert.rejects(
     prepared().withSecret(async () => true),

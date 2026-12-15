@@ -12,7 +12,7 @@ export {
   WALLET_STATUS,
   WALLET_PROVIDER,
 } from './model';
-export { WALLET_STORE_ERROR, type WalletStoreErrorCode } from './constants';
+export { WALLET_STORE_ERROR } from './constants';
 export { WalletStoreError } from './store-error';
 export {
   walletProtection,
