@@ -135,7 +135,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   phase `select` when asking the same seller for a new quote fails, in phase
   `reread` when the price re-read that follows a refused re-quote fails (the
   `select` record is kept), and in phase `attempt` when the re-quoted attempt
-  fails. An abort is not recorded. The code is the session, paid-execution,
+  fails. An abort during the `select` or `reread` step is not recorded, while an
+  abort of the re-quoted attempt is. The code is the session, paid-execution,
   protocol or fixed diagnostic code of that error; the error text is never
   recorded. A diagnostics failure never changes the outcome. A new quote refused
   after it is received (another seller or kind, a higher maximum or price) is
