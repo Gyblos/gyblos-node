@@ -123,6 +123,11 @@ const RELEASE_FAILURE: ListingFailure = {
   code: BUYER_LISTING_DIAGNOSTICS.codes.RELEASE_FAILED,
 };
 
+const READ_FAILURE: ListingFailure = {
+  phase: BUYER_LISTING_DIAGNOSTICS.phases.READ,
+  code: BUYER_LISTING_DIAGNOSTICS.codes.READ_FAILED,
+};
+
 export async function settleListingLock<T>(
   lock: Pick<ProcessLock, 'release'>,
   work: () => Promise<T>,
@@ -210,9 +215,16 @@ async function writeReportingFailure(
 export async function readConfirmedListings(
   environment: HomeEnvironment,
 ): Promise<readonly ConfirmedListing[]> {
-  const document = await readBuyerConfigDocument(environment);
-  if (!document) return [];
-  return parseBuyerSelectionConfig(document.value).confirmedListings ?? [];
+  try {
+    const document = await readBuyerConfigDocument(environment);
+    if (!document) return [];
+    return parseBuyerSelectionConfig(document.value).confirmedListings ?? [];
+  } catch (error) {
+    await reportListingFailure(environment, READ_FAILURE).catch(
+      () => undefined,
+    );
+    throw error;
+  }
 }
 
 export function recordConfirmedListing(
