@@ -18,6 +18,7 @@ import {
   STACK_PIN_OWNERS,
   stackPinIssues,
 } from '../tooling/docs-drift';
+import { DOC_SOURCES } from '../tooling/docs-repository';
 
 const ROOT = join(import.meta.dirname, '..');
 const CONTENT = join(ROOT, 'apps/docs/content/docs');
@@ -672,6 +673,7 @@ void test('docs drift: instruction files carry the same corpus as docs/, plus ro
     INSTRUCTION_SOURCES.test('.agents/skills/gyblos-code-map/SKILL.md'),
   );
   assert.ok(!INSTRUCTION_SOURCES.test('docs/architecture.md'));
+  assert.ok(DOC_SOURCES.test('tests/README.md'));
   const tree = {
     files: new Set([
       'AGENTS.md',
@@ -697,12 +699,14 @@ void test('docs drift: instruction files carry the same corpus as docs/, plus ro
     'Catalog: `vectors/`.',
     'Missing: `docs/absent.md`.',
     'Gone: `vectors/missing-v9.json`.',
+    'Package: `packages/absent-package`.',
+    'Relative: `components/board`.',
     'Outside: `missing/entry.ts`.',
   ].join('\n');
   const issues = instructionPathIssues(planted, 'AGENTS.md', tree);
   assert.deepEqual(
     issues.map((issue) => issue.line),
-    [1, 2, 3, 4],
+    [1, 2, 3, 4, 5],
   );
   assert.match(
     issues[0]?.message ?? '',

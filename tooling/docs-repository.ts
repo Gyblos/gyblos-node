@@ -31,7 +31,7 @@ export interface RepositoryScope {
 
 export const BASELINE_PATH = 'tests/support/docs-baseline.json';
 export const DOC_SOURCES =
-  /^(?:AGENTS\.md|docs\/.+\.md|\.agents\/skills\/.+\.md)$/;
+  /^(?:AGENTS\.md|tests\/README\.md|docs\/.+\.md|\.agents\/skills\/.+\.md)$/;
 export const DOC_PATH_SOURCES =
   /^(?:AGENTS\.md|docs\/.+\.md|\.agents\/skills\/[^/]+\/SKILL\.md)$/;
 

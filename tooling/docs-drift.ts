@@ -248,7 +248,7 @@ export function docTokenIssues(
 }
 
 const PATH_TOKEN_EXTENSION =
-  /\.(?:css|json|md|mjs|rs|sh|toml|ts|tsx|yaml|yml)$/;
+  /\.(?:css|json|md|mdx|mjs|rs|sh|toml|ts|tsx|txt|yaml|yml)$/;
 const PATH_TOKEN_PLACEHOLDER = /[<>{}*$…]/;
 const PATH_TOKEN_SEPARATOR = /[\s,()]+/;
 const PATH_TOKEN_EXTERNAL = /^[a-z][a-z0-9+.-]*:/i;
@@ -292,15 +292,16 @@ export function instructionPathIssues(
       for (const raw of (match[1] ?? '').split(PATH_TOKEN_SEPARATOR)) {
         const token = pathToken(raw);
         if (!token.includes('/')) continue;
-        if (!PATH_TOKEN_EXTENSION.test(token) && !token.endsWith('/')) continue;
         if (
           PATH_TOKEN_PLACEHOLDER.test(token) ||
           PATH_TOKEN_EXTERNAL.test(token)
         )
           continue;
         if (/^[/~]|^\.\./.test(token)) continue;
-        if (resolves(token)) continue;
         const first = token.split('/')[0] ?? '';
+        const named = PATH_TOKEN_EXTENSION.test(token) || token.endsWith('/');
+        if (!named && !tops.has(first)) continue;
+        if (resolves(token)) continue;
         if (!tops.has(first) && !folders.has(first) && !nearMiss(token))
           continue;
         const key = `${row.number}:${token}`;
