@@ -108,8 +108,53 @@ void test('only the newest verified catalog of a seller supplies its listed pric
   );
 });
 
+void test('an index read in part refuses a first paid question even when a listed row matches the quote, and records nothing', async () => {
+  const recorded: unknown[] = [];
+  const guard = {
+    accept: false,
+    pinned: false,
+    read: async () => [],
+    record: async (listing: unknown) => {
+      recorded.push(listing);
+    },
+    held: new Map(),
+  };
+  const won = {
+    nodeId: NODE,
+    indexPartial: true,
+    listed: [
+      {
+        owner: OWNER,
+        nodeId: NODE,
+        modelId: MODEL,
+        variant: 'base',
+        quantization: 'q4',
+        contextTokens: 8192,
+        inputAtomicPerMtok: '100',
+        outputAtomicPerMtok: '200',
+      },
+    ],
+    quote: {
+      offer: {
+        owner: OWNER,
+        selection: { modelId: MODEL, variant: 'base', quantization: 'q4' },
+        model: { contextTokens: 8192 },
+        prices: { inputAtomicPerMtok: '100', outputAtomicPerMtok: '200' },
+      },
+    },
+  };
+  await assert.rejects(
+    guardConfirmedListing(guard, won),
+    (error: unknown) =>
+      error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.UNVERIFIED,
+  );
+  assert.deepEqual(recorded, []);
+});
+
 void test('an unpriced seller names an unconfigured index or a read that stopped early', () => {
   const detail = classifyPaidError(new UnpricedSellerError(NODE))?.detail ?? '';
   assert.match(detail, /none is configured/);
   assert.match(detail, /stopped before the last page/);
+  assert.match(detail, /no complete discovery index/);
 });

@@ -253,7 +253,7 @@ void test('a listing guard without a recorder fails closed instead of paying wit
   );
   assert.ok(guard);
   await assert.rejects(
-    guard.record(confirmed('100', '200')),
+    guard.record(confirmed('100', '200'), null),
     refusedWith(SESSION_CODES.UNVERIFIED),
   );
 });

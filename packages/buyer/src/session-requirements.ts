@@ -41,6 +41,7 @@ import {
   PAID_BUYER_HTTP_MS,
 } from './constants';
 import { refuse } from './free-startup';
+import type { ListingPrior } from './listing-record';
 import { paidToken } from './paid-token';
 import type { ConfirmedListing } from './selection-config';
 import type { SellerFailureReporter } from './seller-failures';
@@ -105,7 +106,10 @@ export interface BuyerStartupOptions {
   channelClock?: () => number;
   observeChannel?: import('./channel-observer').ObserveChannel;
   desktopChosenPrices?: boolean;
-  recordListing?: (listing: ConfirmedListing) => Promise<unknown>;
+  recordListing?: (
+    listing: ConfirmedListing,
+    prior?: ListingPrior,
+  ) => Promise<unknown>;
   readListings?: () => Promise<readonly ConfirmedListing[]>;
   acceptPriceChange?: boolean;
   onPriceDrop?: (drop: PriceDrop) => void;

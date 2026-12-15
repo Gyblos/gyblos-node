@@ -33,9 +33,12 @@ export const LISTING_RECORD = {
   UNCHANGED: 'unchanged',
   FULL: 'full',
   MISSING: 'missing',
+  CONFLICT: 'conflict',
 } as const;
 export type ListingRecord =
   (typeof LISTING_RECORD)[keyof typeof LISTING_RECORD];
+
+export type ListingPrior = ConfirmedListing | null;
 
 function record(value: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value as object));
@@ -62,19 +65,36 @@ export function listingFromChoice(choice: BuyerSellerChoice): ConfirmedListing {
   };
 }
 
+function samePrices(
+  row: Pick<ConfirmedListing, 'inputAtomicPerMtok' | 'outputAtomicPerMtok'>,
+  listing: Pick<ConfirmedListing, 'inputAtomicPerMtok' | 'outputAtomicPerMtok'>,
+): boolean {
+  return (
+    row.inputAtomicPerMtok === listing.inputAtomicPerMtok &&
+    row.outputAtomicPerMtok === listing.outputAtomicPerMtok
+  );
+}
+
+function matchesPrior(
+  known: ConfirmedListing | undefined,
+  prior: ListingPrior,
+): boolean {
+  if (prior === null) return known === undefined;
+  return known !== undefined && samePrices(known, prior);
+}
+
 export function withConfirmedListing(
   value: unknown,
   listing: ConfirmedListing,
+  prior?: ListingPrior,
 ): { status: ListingRecord; value: Record<string, unknown> } {
   const current = parseBuyerSelectionConfig(value).confirmedListings ?? [];
   const index = current.findIndex((row) => sameSeller(row, listing));
   const known = current[index];
-  if (
-    known &&
-    known.inputAtomicPerMtok === listing.inputAtomicPerMtok &&
-    known.outputAtomicPerMtok === listing.outputAtomicPerMtok
-  )
+  if (known && samePrices(known, listing))
     return { status: LISTING_RECORD.UNCHANGED, value: record(value) };
+  if (prior !== undefined && !matchesPrior(known, prior))
+    return { status: LISTING_RECORD.CONFLICT, value: record(value) };
   if (index < 0 && current.length >= BUYER_SELECTION.maxConfirmedListings)
     return { status: LISTING_RECORD.FULL, value: record(value) };
   const rows =
@@ -149,6 +169,7 @@ export async function settleListingLock<T>(
 async function writeConfirmedListing(
   environment: HomeEnvironment,
   listing: ConfirmedListing,
+  prior: ListingPrior | undefined,
 ): Promise<ListingRecord> {
   const { exists } = await checkBuyerInit(environment);
   if (!exists) return LISTING_RECORD.MISSING;
@@ -160,10 +181,11 @@ async function writeConfirmedListing(
     async () => {
       const document = await readBuyerConfigDocument(environment);
       if (!document) return LISTING_RECORD.MISSING;
-      const next = withConfirmedListing(document.value, listing);
+      const next = withConfirmedListing(document.value, listing, prior);
       if (
         next.status === LISTING_RECORD.UNCHANGED ||
-        next.status === LISTING_RECORD.FULL
+        next.status === LISTING_RECORD.FULL ||
+        next.status === LISTING_RECORD.CONFLICT
       )
         return next.status;
       await lock.verify();
@@ -201,9 +223,10 @@ async function reportListingFailure(
 async function writeReportingFailure(
   environment: HomeEnvironment,
   listing: ConfirmedListing,
+  prior: ListingPrior | undefined,
 ): Promise<ListingRecord> {
   try {
-    return await writeConfirmedListing(environment, listing);
+    return await writeConfirmedListing(environment, listing, prior);
   } catch (error) {
     await reportListingFailure(environment, RECORD_FAILURE).catch(
       () => undefined,
@@ -230,8 +253,11 @@ export async function readConfirmedListings(
 export function recordConfirmedListing(
   environment: HomeEnvironment,
   listing: ConfirmedListing,
+  prior?: ListingPrior,
 ): Promise<ListingRecord> {
-  const result = queue.then(() => writeReportingFailure(environment, listing));
+  const result = queue.then(() =>
+    writeReportingFailure(environment, listing, prior),
+  );
   queue = result.catch(() => undefined);
   return result;
 }

@@ -123,13 +123,14 @@ too. `chat` and `start` also accept `--accept-price-change`, which accepts a
 seller's higher price for a model and replaces the confirmed price, but only
 after the paid question is sent. Every paid question is checked against that
 confirmed price: the first one records the index price, or with
-`--accept-price-change` the price its quote gives; on the automatic route with
-no index entry it records the quote's price only when the whole index was read,
-and is refused as `PAYMENT_SESSION_UNVERIFIED` when the read stopped early or no
-discovery index is configured (unless accept is set); a higher live price is
-refused as `PAYMENT_SESSION_PRICE_CHANGED` before anything is sent; a lower one
-is paid and reported on stderr once the question is sent, and never lowers the
-confirmed price. A quote with both prices at zero is not checked. While no
+`--accept-price-change` the price its quote gives. On the automatic route a
+first question is refused as `PAYMENT_SESSION_UNVERIFIED` unless accept is set
+when the index read stopped before its last page, even if the seller's row is in
+the part that was read, or when no discovery index is configured. A seller with
+no index entry records its quote's price only when the whole index was read. A
+higher live price is refused as `PAYMENT_SESSION_PRICE_CHANGED` before anything
+is sent. A lower one is paid and reported on stderr once the question is sent,
+and writes nothing. A quote with both prices at zero is not checked. While no
 confirmed price exists, a seller whose index rows for the model disagree with
 each other (variant, quantization, context length or price), or with the
 variant, quantization or context length it quotes, is refused as
@@ -147,21 +148,28 @@ Limits of the confirmed-price store:
   `--accept-price-change` does not get past the limit.
 - The price is read before the question. A first price without
   `--accept-price-change` is written before the question is sent, and an
-  accepted rise is written only after it is sent. Two chats that write at the
-  same time can overwrite each other; the later write wins. The first price is
-  also written for a candidate the router then skips as unaffordable.
+  accepted rise is written only after it is sent. Each write names the row it
+  replaces (none for a first price), and the store refuses it when that row has
+  changed since the question read it. Before a question is sent, that refusal is
+  `PAYMENT_SESSION_UNVERIFIED` and nothing is sent; after a question is sent, an
+  accepted rise that loses the race is not recorded and the stored price stays.
+  The first price is also written for a candidate the router then skips as
+  unaffordable.
 - With `--accept-price-change`, an accepted rise prints no line on stderr, and
   it replaces both stored prices with the current quote, so one price can go
   down with it. A price drop is reported once per question for as long as the
   stored price stays above the live one. A first question whose index price is
   above the live quote reports the drop and records the live price.
-- The desktop app records the seller it confirmed in the same store without
-  waiting for its live check, and that path is not covered by the
-  automatic-route first-question rule. A confirmed rate above the seller's live
-  price becomes the ceiling the command line checks against, so a rise up to
-  that rate is not refused. A requote that finds a higher price under
-  `--accept-price-change` is refused by the existing requote rule, not by this
-  store.
+- The desktop app's Auto route follows the automatic-route rules, but it has no
+  accept option and no drop notice: a rise is refused as
+  `PAYMENT_SESSION_PRICE_CHANGED`, and a lower price is paid without a line.
+- The desktop app writes the seller you confirm to the same store without
+  waiting for its live check. That write replaces any stored price for the
+  seller and model without a comparison, and it is not covered by the
+  first-question rule. A confirmed rate above the seller's live price becomes
+  the ceiling the command line checks against, so a rise up to that rate is not
+  refused. A requote that finds a higher price under `--accept-price-change` is
+  refused by the existing requote rule, not by this store.
 - A complete read of the index proves only that the pages were read. An index
   that omits a seller's row is not detected, so a first price taken from a
   complete read is only as reliable as the index that served it.

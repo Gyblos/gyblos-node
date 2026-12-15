@@ -2,6 +2,7 @@ import type { PriceDrop } from '@gyblos/buyer/confirmed-listing';
 import {
   readConfirmedListings,
   recordConfirmedListing,
+  type ListingPrior,
 } from '@gyblos/buyer/listing-record';
 import type { ConfirmedListing } from '@gyblos/buyer/selection-config';
 
@@ -16,8 +17,8 @@ export function listingOptions(
 ) {
   return {
     readListings: () => readConfirmedListings(process.env),
-    recordListing: (listing: ConfirmedListing) =>
-      recordConfirmedListing(process.env, listing),
+    recordListing: (listing: ConfirmedListing, prior?: ListingPrior) =>
+      recordConfirmedListing(process.env, listing, prior),
     onPriceDrop: (drop: PriceDrop) => notify(priceDropLine(drop)),
     ...(values['accept-price-change'] === true
       ? { acceptPriceChange: true }

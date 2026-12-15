@@ -35,7 +35,7 @@ decimales en USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
 
-La app de escritorio guarda los precios de cada listing que eliges como entradas `[[confirmed_listings]]` del mismo archivo, una por vendedor y modelo. Si eliges el mismo listing otra vez, sus precios se reemplazan. La línea de comandos (`gyblos buyer chat` y `start`) registra en esas mismas entradas el primer precio que revisa para cada vendedor y modelo, y reemplaza uno solo con `--accept-price-change`. El archivo guarda como máximo 256.
+La app de escritorio guarda los precios de cada listing que eliges como entradas `[[confirmed_listings]]` del mismo archivo, una por vendedor y modelo. Si eliges el mismo listing otra vez, sus precios se reemplazan. La línea de comandos (`gyblos buyer chat` y `start`) y la ruta automática de la app de escritorio registran en esas mismas entradas el primer precio que revisan para cada vendedor y modelo. La línea de comandos reemplaza un precio guardado solo con `--accept-price-change`, y la ruta automática nunca lo reemplaza: un precio más alto se rechaza. Una escritura que encuentra su entrada cambiada desde que la pregunta la leyó se rechaza. El archivo guarda como máximo 256.
 
 ## Abrir canales automáticamente [#automatic]
 

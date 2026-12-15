@@ -13,6 +13,7 @@ import {
   listingFits,
   sameSeller,
   UnpricedSellerError,
+  type ListingPrior,
   type ListingRecord,
 } from './listing-record';
 import type { ConfirmedListing } from './selection-config';
@@ -56,7 +57,7 @@ export interface PriceDrop {
 }
 
 interface HeldListing {
-  write?: ConfirmedListing;
+  write?: { listing: ConfirmedListing; prior: ListingPrior };
   drop?: PriceDrop;
 }
 
@@ -64,7 +65,7 @@ export interface ListingGuard {
   accept: boolean;
   pinned: boolean;
   read(): Promise<readonly ConfirmedListing[]>;
-  record(listing: ConfirmedListing): Promise<void>;
+  record(listing: ConfirmedListing, prior: ListingPrior): Promise<void>;
   onDrop?: (drop: PriceDrop) => void;
   held: Map<string, HeldListing>;
 }
@@ -112,13 +113,11 @@ function referenceFor<Winner extends GuardedWinner>(
   live: ConfirmedListing,
 ): ConfirmedListing {
   const { offer } = winner.quote;
+  if (!guard.accept && winner.indexPartial)
+    throw new UnpricedSellerError(winner.nodeId);
   const rows = (winner.listed ?? []).filter((row) => sameSeller(row, live));
   const [row] = rows;
-  if (
-    rows.length === 0 &&
-    (guard.accept || (!guard.pinned && !winner.indexPartial))
-  )
-    return live;
+  if (rows.length === 0 && (guard.accept || !guard.pinned)) return live;
   if (rows.length === 0) throw new UnpricedSellerError(winner.nodeId);
   const terms = new Set(
     rows.map((entry) =>
@@ -173,6 +172,7 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
     : stored === undefined
       ? reference
       : undefined;
+  const prior: ListingPrior = stored ?? null;
   if (write !== undefined && !listingFits(listings, write))
     throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED, winner.nodeId);
   const drop: PriceDrop | undefined =
@@ -191,10 +191,12 @@ export async function guardConfirmedListing<Winner extends GuardedWinner>(
         }
       : undefined;
   guard.held.set(listingKey(live), {
-    ...(guard.accept && write !== undefined ? { write } : {}),
+    ...(guard.accept && write !== undefined
+      ? { write: { listing: write, prior } }
+      : {}),
     ...(drop ? { drop } : {}),
   });
-  if (write !== undefined && !guard.accept) await guard.record(write);
+  if (write !== undefined && !guard.accept) await guard.record(write, prior);
   return winner;
 }
 
@@ -211,7 +213,10 @@ export async function settleConfirmedListing(
   if (held === undefined) return;
   guard.held.delete(key);
   if (held.drop) notifyDrop(guard.onDrop, held.drop);
-  if (held.write) await guard.record(held.write).catch(() => undefined);
+  if (held.write)
+    await guard
+      .record(held.write.listing, held.write.prior)
+      .catch(() => undefined);
 }
 
 function notifyDrop(onDrop: ListingGuard['onDrop'], drop: PriceDrop): void {
@@ -287,10 +292,12 @@ export function listingGuardFor(
         throw new UnsentSellerChoiceError(SESSION_CODES.UNVERIFIED);
       }
     },
-    record: async (listing) => {
+    record: async (listing, prior) => {
       let status: unknown;
       try {
-        status = recordListing ? await recordListing(listing) : undefined;
+        status = recordListing
+          ? await recordListing(listing, prior)
+          : undefined;
       } catch {
         throw new UnsentSellerChoiceError(
           SESSION_CODES.UNVERIFIED,
