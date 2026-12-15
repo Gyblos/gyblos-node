@@ -16,12 +16,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Changed files
+        env:
+          PR_BASE: ${{ github.base_ref }}
+        run: |
+          {
+            echo 'PR_FILES<<PR_FILES_EOF'
+            git diff --name-only "origin/${PR_BASE}...${GITHUB_SHA}"
+            echo 'PR_FILES_EOF'
+          } >> "$GITHUB_ENV"
       - run: pnpm pr-body:check
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

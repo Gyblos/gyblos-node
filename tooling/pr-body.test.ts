@@ -3,7 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { PR_BODY_ISSUE_HINT, prBodyIssues } from './pr-body';
+import {
+  PR_BODY_ISSUE_HINT,
+  PR_REVIEW_HINT,
+  prBodyIssues,
+  requiresThreeReviews,
+  reviewIssues,
+} from './pr-body';
 
 const ROOT = join(import.meta.dirname, '..');
 const TEMPLATE = await readFile(
@@ -64,4 +70,56 @@ void test('pr body: a body without linkage fails with the correction', () => {
   const issues = prBodyIssues('## Problem\n\nSomething changed.\n');
   assert.deepEqual(issues, [PR_BODY_ISSUE_HINT]);
   assert.match(issues[0] ?? '', /Closes #N/);
+});
+
+void test('pr body: one reviewer line satisfies a PR outside the payment paths', () => {
+  assert.deepEqual(reviewIssues('- Review: ready at 4f2a1c9\n', false), []);
+  assert.deepEqual(
+    reviewIssues('Work.\n\n- Security reviewer: ready at 4f2a1c9bc\n', false),
+    [],
+  );
+});
+
+void test('pr body: a PR recording no reviewer line fails with the line to add', () => {
+  const issues = reviewIssues(`${TEMPLATE}\nNo issue exists.\n`, false);
+  assert.deepEqual(issues, [PR_REVIEW_HINT]);
+  assert.match(issues[0] ?? '', /- Review: ready at <head sha>/);
+});
+
+void test('pr body: a payments PR with one reviewer fails and names the missing two', () => {
+  const issues = reviewIssues('- Security: ready at 4f2a1c9\n', true);
+  assert.equal(issues.length, 2);
+  assert.match(issues[0] ?? '', /structure .*add "- Structure: ready/);
+  assert.match(issues[1] ?? '', /behavior equivalence .*add "- Behavior equivalence: ready/);
+});
+
+void test('pr body: a payments PR with all three reviewers passes', () => {
+  assert.deepEqual(
+    reviewIssues(
+      '- Structure: ready at 4f2a1c9\n- Behavior equivalence: ready at 4f2a1c9\n- Security: ready at 4f2a1c9\n',
+      true,
+    ),
+    [],
+  );
+});
+
+void test('pr body: changes requested and placeholder verdicts do not pass', () => {
+  assert.equal(
+    reviewIssues('- Review: changes requested at 4f2a1c9\n', false).length,
+    1,
+  );
+  assert.deepEqual(reviewIssues('- Review: ready at <head sha>\n', false), [
+    PR_REVIEW_HINT,
+  ]);
+  assert.deepEqual(reviewIssues('```\n- Review: ready at 4f2a1c9\n```\n', false), [
+    PR_REVIEW_HINT,
+  ]);
+});
+
+void test('pr body: payment and protocol paths need three reviewers', () => {
+  assert.equal(requiresThreeReviews(['packages/payments-solana/src/x.ts']), true);
+  assert.equal(requiresThreeReviews(['packages/protocol/src/y.ts']), true);
+  assert.equal(requiresThreeReviews(['apps/node/src/x.ts', 'AGENTS.md']), false);
+  assert.equal(requiresThreeReviews(['packages/payments-solana-tooling/x.ts']), true);
+  assert.equal(requiresThreeReviews([]), false);
 });
