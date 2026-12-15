@@ -1,6 +1,6 @@
 // Explicitly approved access initializes only an absent or empty dedicated root.
 // Any retained state is read without creating a replacement identity.
-import { lstat, readdir, rmdir } from 'node:fs/promises';
+import { lstat, readdir, realpath, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
@@ -18,7 +18,7 @@ import {
 import type { WalletReport } from './diagnostics';
 import { checkWalletRoot, isMissing, syncWalletDirectory } from './files';
 import { createWalletLibrary, WalletLibraryError } from './library';
-import { isLibraryDebris } from './library-files';
+import { isAbandonedLibraryEntry } from './library-files';
 import type { WalletProtection } from './protection';
 import { createWalletService } from './service';
 import { unavailableCollection, type WalletCollection } from './settings-model';
@@ -61,11 +61,12 @@ async function emptyRoot(root: string) {
     if (isMissing(error)) return true;
     throw error;
   }
+  const canonical = await realpath(root);
   const names: string[] = [];
   for (const name of await readdir(root))
     if (
       !desktopWalletLibraryOwnEntry(name) ||
-      !(await isLibraryDebris(join(root, name)))
+      !(await isAbandonedLibraryEntry(join(canonical, name)))
     )
       names.push(name);
   if (names.length === 1 && names[0] === WALLET.DIRECTORY)

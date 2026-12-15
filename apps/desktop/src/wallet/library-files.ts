@@ -199,6 +199,21 @@ export async function isLibraryDebris(path: string) {
     throw error;
   }
 }
+export async function isAbandonedLibraryEntry(path: string) {
+  try {
+    if (!(await isLibraryDebris(path))) return false;
+    const directory = await lstat(path);
+    if ((await readdir(path)).length === 0) return true;
+    return await isStale(
+      directory,
+      join(path, DESKTOP_WALLET_LIBRARY.LOCK_OWNER),
+      path,
+    );
+  } catch (error) {
+    if (isMissing(error)) return true;
+    throw error;
+  }
+}
 async function retire(
   path: string,
   observed: Stats,
