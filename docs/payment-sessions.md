@@ -119,7 +119,33 @@ pnpm buyer:chat
 configured seller; an unknown NodeId is refused before anything is sent),
 `--no-auto-channel` (same as `automatic = false`) and `--json` (one result
 document per turn). `start` and `free` accept `--seller` and `--no-auto-channel`
-too.
+too. `chat` and `start` also accept `--accept-price-change`, which accepts a
+seller's higher price for a model and replaces the confirmed price, but only
+after the paid question is sent. Every paid question is checked against that
+confirmed price: the first one records the index price (or, on the automatic
+route without an index entry, the price its channel opens at); a higher live
+price is refused as `PAYMENT_SESSION_PRICE_CHANGED` before anything is sent; a
+lower one is paid and reported on stderr once the question is sent, and never
+lowers the confirmed price. A quote with both prices at zero is not checked.
+While no confirmed price exists, a seller whose index rows for the model
+disagree with each other (variant, quantization, context length or price), or
+with the variant, quantization or context length it quotes, is refused as
+`PAYMENT_SESSION_UNVERIFIED`. With `--seller`, a seller the index does not list
+is refused the same way unless `--accept-price-change` is set; the refusal names
+both ways out.
+
+Limits of the confirmed-price store:
+
+- The price is kept per seller and model, not per variant or quantization: once
+  one exists, every variant of that model is checked against it.
+- A store that cannot be read, or that has no room for another seller, refuses
+  the paid question as `PAYMENT_SESSION_UNVERIFIED` before anything is sent. A
+  buyer keeps at most 256 confirmed prices.
+- A write that fails after the question is sent does not change that answer, so
+  the price is not recorded until a later question records it.
+- The first question's price is written before the question is sent when
+  `--accept-price-change` is not set, so a question that then fails can still
+  leave its price recorded.
 
 The header shows the session limits, similar to the following:
 
