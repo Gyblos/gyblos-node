@@ -197,4 +197,11 @@ void test('fix gate: inside actions missing context fails instead of skipping', 
   assert.equal(result.exitCode, 1);
   assert.match(result.lines[0] ?? '', /cannot evaluate/);
   assert.match(result.lines[0] ?? '', /PR_BODY, PR_BASE, PR_FILES/);
+  const empty = fixGateRun({
+    ...FIX_CONTEXT,
+    GITHUB_ACTIONS: 'true',
+    PR_FILES: '',
+  });
+  assert.equal(empty.exitCode, 1);
+  assert.match(empty.lines[0] ?? '', /PR_FILES is empty in Actions/);
 });

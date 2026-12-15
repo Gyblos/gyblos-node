@@ -97,6 +97,13 @@ export function fixGateRun(
     environment[FIX_GATE_VARIABLES.BODY] ?? '',
   );
   const files = changes(environment[FIX_GATE_VARIABLES.FILES] ?? '');
+  if (environment[ACTIONS_VARIABLE] === 'true' && files.length === 0)
+    return {
+      exitCode: 1,
+      lines: [
+        'fix-gate: cannot evaluate — PR_FILES is empty in Actions; the collect step produced no changed files.',
+      ],
+    };
   const payment = files
     .filter((file) => PAYMENT_SOURCE.test(file.path))
     .map((file) => file.path);
