@@ -15,10 +15,7 @@ export type BatchOpening = ReturnType<typeof openingFor>;
 // Deposit settlements still running for a session, including ones a timed-out wait left behind: waiting
 // stops, the SDK does not, and it may yet send the deposit.
 const settling = new WeakMap<BatchStore, number>();
-export function trackDepositSettlement<T>(
-  store: BatchStore,
-  settle: Promise<T>,
-) {
+function trackDepositSettlement<T>(store: BatchStore, settle: Promise<T>) {
   let finished = false;
   settling.set(store, (settling.get(store) ?? 0) + 1);
   const settlement = settle.finally(() => {
@@ -65,7 +62,7 @@ export const pendingNamesChannel = (
 // Call only when the chain never showed the channel and no settlement is still running. Any key naming
 // the channel (deliberately wide, as the SDK's key format is internal) keeps everything. A release that
 // cannot be written marks the opening failure, which stays the reported error.
-export async function releaseUnsentOpening(
+async function releaseUnsentOpening(
   store: BatchStore,
   opening: BatchOpening,
   failure: unknown,
@@ -100,6 +97,54 @@ export async function releaseUnsentOpening(
   }
 }
 
+export interface OpeningLease {
+  depositProven(value?: boolean): boolean;
+  settle<T>(attempt: Promise<T>): Promise<T>;
+  release(failure: unknown): Promise<void>;
+}
+
+function openingLease(store: BatchStore, opening: BatchOpening): OpeningLease {
+  let proven = false;
+  let finished = () => true;
+  let decided = false;
+  return {
+    depositProven(value) {
+      if (value) proven = true;
+      return proven;
+    },
+    settle(attempt) {
+      const tracked = trackDepositSettlement(store, attempt);
+      finished = tracked.finished;
+      return tracked.settlement;
+    },
+    async release(failure) {
+      if (decided) return;
+      decided = true;
+      if (proven || !finished() || depositSettlementsRunning(store)) return;
+      await releaseUnsentOpening(store, opening, failure);
+    },
+  };
+}
+export async function withOpeningLease<T>(
+  store: BatchStore,
+  opening: BatchOpening,
+  send: (lease: OpeningLease) => Promise<T>,
+) {
+  const lease = openingLease(store, opening);
+  await store.update((state) => {
+    state.opening = opening;
+    state.channelId = opening.voucher!.channelId;
+    state.voucher = opening.voucher!;
+    clearReleased(state);
+  });
+  try {
+    return await send(lease);
+  } catch (error) {
+    await lease.release(error);
+    throw error;
+  }
+}
+
 // Only an empty preparation can be released: no channel, opening, voucher, request, charge or pending
 // attempt.
 function releasedFor(value: unknown): true {
@@ -126,6 +171,9 @@ export const releasedKey = (value: unknown) =>
     : [];
 export const releasedField = (row: Record<string, unknown>) =>
   Object.hasOwn(row, 'released') ? { released: releasedFor(row.released) } : {};
+function clearReleased(state: BatchRecord) {
+  delete state.released;
+}
 // A released session created again for an opening takes its slot back before the opening is stored, so
 // capacity never admits another buyer in between. A failed write closes the store it was opened on.
 export async function reserveReleasedSlot(
@@ -134,9 +182,7 @@ export async function reserveReleasedSlot(
 ) {
   if (!reclaim || !store.read().released) return store;
   try {
-    await store.update((state) => {
-      delete state.released;
-    });
+    await store.update(clearReleased);
   } catch (error) {
     await store.dispose();
     throw error;
