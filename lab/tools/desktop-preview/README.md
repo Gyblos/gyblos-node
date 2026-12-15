@@ -14,8 +14,7 @@ Open `http://127.0.0.1:5196/?screen=connections&connection-state=ready`. The
 `screen` parameter accepts `chat`, `connections`, `models`, `applications`,
 `activity`, `payments` and `settings`. Use `connection-state=unconfigured` for
 an unconfigured example. Subsequent navigation uses the normal desktop controls.
-The spending limit starts unset; use `limit=set` for a 1 USDC limit, or
-`limit=0&keys=empty` for the free-models-only limit without earlier spending.
+The spending limit starts unset; use `limit=set` for a 1 USDC limit.
 Use `funding=ready` for a settled 2 USDC balance, or `funding=checking` to
 review the balance while its synthetic check is still in progress. On Mainnet,
 `funding=under` (0.40 USDC) and `funding=cap` (1 USDC, the pilot maximum per
@@ -25,9 +24,13 @@ failed and waits for Try again) or `recovery=done` adds a seller channel whose
 seller is gone to the Billing overview; `review=recovery` opens its Recover
 deposit dialog; add `sol=low` for a wallet without the SOL that recovery fees
 need. `fullscreen=1` hides the macOS window controls, as in full screen.
-In Chat, select a paid model with an empty balance to review the suggested
-free alternative before confirming. Use `alternative=none` to simulate an
-unavailable substitute and keep the previous selection and draft.
+In Chat, a paid model with an empty balance shows Top up on its row, with one
+seller or several; choosing it opens the funds dialog instead of selecting the
+model. With `fallback=on` and a free alternative, choosing it selects the model
+and the free fallback answers, so sending is not blocked. Otherwise a selected
+paid model with an empty balance blocks sending and suggests its free
+alternative before confirming. Use `alternative=none` to simulate an unavailable substitute and
+keep the previous selection and draft.
 
 Account-wide settings start off: use `fallback=on` for the free-model fallback
 and `testnet=hidden` for the post-launch network menu without Testnet. Use
@@ -48,7 +51,7 @@ two synthetic folders, and **Learn more** opens the docs in a new tab.
 With `?onboarding=new&keys=empty`, choose Chat, Models or Connect agents.
 After setup or restore, the preview opens that destination. To try Codex
 from scratch, choose Connect an agent, select Codex and click **Create API key**.
-Keep zero for free models or set a positive lifetime USDC limit. Channel
+New keys start at a 0.01 USDC lifetime limit. Channel
 selection stays automatic. **Create API key** selects the new key. Click
 **Connect Codex** to configure the tool and check the connection. **Create for manual
 setup** opens the key and Base URL copy steps instead. Add `&check=fail` to
@@ -68,6 +71,54 @@ unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
 `wallet=zero` to inspect wallet evidence independently. The
 `reservation=pending` fixture shows the reserved amount, usage approval and
 settlement separately.
+
+Paid use as one journey (top up, pick a model, chat), with synthetic data only.
+Every journey route needs `screen=chat`; the query names the state: `journey`
+(`topup`, `pick` or `chat`), `balance` (`ready`, `low` or `empty`), `model` (a
+model id from the picker) and, on chat, `step` (`preparing`, `answer`, `raised`,
+`lowered`, `kept` or `sent`):
+
+- `?screen=chat&journey=topup` opens Top up over the chat: the network as a tag
+  on the title row, a one-line subtitle, a compact balance row, three equal
+  amount segments (+2, +5, +10 USDC), an "about N answers · model" estimate
+  (its "at its listed price" wording sits in the "?" tip), then a QR and an
+  address column with a middle-truncated address, a full-width Copy action and
+  a "Waiting for deposit" tag. The QR is a placeholder and not scannable; the
+  dialog shows no caption for it.
+- Every model name in the journey, the top-up estimate, the answer cost, the
+  picker, the detail card and the funds dialogs is printed right after its lab
+  mark; the lowered note names the publisher with its mark. The star buttons'
+  labels and hover tooltips still name the model; the visible text does not.
+- `?screen=chat&journey=pick` opens the model picker above the composer: free
+  and paid models with price per Mtok, the balance chip and the selected model
+  marked. With `balance=empty`, each paid model shows a Top up action and free
+  models stay enabled.
+- `?screen=chat&journey=chat&step=preparing` shows a payment channel being
+  prepared. `step=answer` is a normal answer; `balance=low` adds a second turn
+  whose balance went down. `step=raised` shows a seller price increase (the only
+  confirmation dialog: the title "Price went up" with the model mark, the old
+  and new price per 1M tokens with the percent computed from them, the answers
+  the balance buys at the new price, and two equal actions), `step=kept` closes
+  it with the draft kept. `step=lowered` is a price drop: no dialog, only a
+  small note above the composer ("−20% DeepSeek price dropped", computed from
+  the listed prices) and the picker shows the lower price. Send on a
+  kept draft opens the dialog again, so nothing is sent before the new price is
+  accepted; `step=sent` is the kept question sent at the new price. Choosing
+  another model keeps the draft; a kept draft for a model without a raised
+  price is sent at once. `balance=empty` on a paid model keeps the draft and
+  asks for a top-up; a free model stays sendable. The journey send ignores
+  `fallback`; the picker's top-up click still follows it. A held question
+  (`step=preparing`) shows once: in the transcript with "Waiting for payment",
+  or as the composer draft when the balance is empty. It advances after 1.6 s to
+  `sent`, or to the price dialog when the listing has a raised price. With an
+  empty balance on a paid model it becomes a kept draft with the top-up notice.
+  Outside the chat journey it shows no wait and stays put. The advance replaces
+  the page in history, so Back does not return to the wait. The footer balance
+  follows the journey on chat routes only.
+
+The journey routes do not show the spending limit, free-only or channel-open
+controls; they are replaced by the journey composer. Add `&theme=light` to
+review the light theme; resize the window to 584 px to check the minimum width.
 
 ## Approved brand assets
 
@@ -160,30 +211,23 @@ button (the address is only copied, never shown), Refresh balance and, once the
 balance suffices, Send again; the draft stays in the composer and the app never
 navigates to Billing. Add `refresh=checking` for the spinner while the balance
 is being re-read, or `refresh=enough` for the refreshed-enough state (2 USDC,
-Send again). Add `channels=off` for the automatic-channels switch off state,
-where a paid send stops for consent: the turn reports "Automatic channels are
-off" and its "Open a channel" action opens an in-chat confirm dialog ("Open a
-channel with <seller> for <deposit> USDC?") whose confirm opens the channel and
-sends the kept draft; add `channel-dialog=open` to render the dialog already
-open. Add `wallet-state=locked` for a locked paying wallet: the turn gives
-unlock advice with an "Unlock wallet" action instead of the copy button, and
-never asks for a backup. The Settings screen has the matching "Open payment
-channels automatically" switch and an editable "Deposit per channel" (1 USDC by
-default, 0.01 to 1 USDC) in its own Payment channels section; use `deposit=0.25`
-for an edited value or `deposit=2` for the out-of-range error. A valid deposit
-edit is kept in the preview state and read by the chat shortfall message and the
-send gate, so the same value drives the Settings field, the dialog and the turn.
-With `channels=off` the deposit stays visible but disabled.
+Send again). There is no channel confirmation: a paid send opens its channel as
+soon as the balance covers the deposit. The Settings screen has an editable
+"Deposit per channel" (1 USDC by default, 0.01 to 1 USDC) in its own Payment
+channels section; use `deposit=0.25` for an edited value or `deposit=2` for the
+out-of-range error. A valid deposit edit is kept in the preview state and read
+by the chat shortfall message and the send gate, so the same value drives the
+Settings field and the turn.
 
-Settings -> Payment channels also holds one three-way choice, "When a channel
-runs out": Continue with the same seller (default), Ask me, or Stop: only use my
-open channels. Continue shows an editable "Continue limit" (5 USDC held in all
-open channels by default, at least the deposit per channel), and its value is
-saved to the same preview state as the deposit. Use `exhausted=ask` or
-`exhausted=stop` for the other two choices and `continue=12` for an edited limit
-(`continue=0.5` shows the inline error when the deposit is 1 USDC). The Billing
--> Limits screen no longer edits a renewal budget; it shows the choice read-only
-with a link to Settings. "Most channels open at once" (1 to 16, default 5;
+Settings -> Payment channels also holds one choice, "When a channel runs out":
+Continue with the same seller (default) or Stop: only use my open channels.
+Continue shows an editable "Continue limit" (5 USDC held in all open channels by
+default, at least the deposit per channel), and its value is saved to the same
+preview state as the deposit. Use `exhausted=stop` for the other choice and
+`continue=12` for an edited limit (`continue=0.5` shows the inline error when the
+deposit is 1 USDC). Any other `exhausted` value reads as Continue. The Billing -> Limits
+screen no longer edits a renewal budget; it shows the choice read-only with a
+link to Settings. "Most channels open at once" (1 to 16, default 5;
 `max-channels=8`) follows the choice.
 
 Billing -> Channels (`tab=channels`) lists every channel of the buyer's pool,
@@ -207,8 +251,7 @@ channel.
 
 In chat, `review=continued` shows the answer with the small note "Continued with
 a new 1.00 USDC channel with <seller>" (the deposit comes from settings).
-`review=continue-limit` stops and offers Raise limit (Settings) or Ask me;
-combine it with `exhausted=ask` to see the in-chat confirmation instead, or with
+`review=continue-limit` stops and offers Raise limit (Settings); combine it with
 `exhausted=stop` for the short stop message. `review=stop-current-channel` seeds
 the stop fixture on its own. Each setting drives the state, so switching the
 choice in Settings changes the message the turn shows.
@@ -217,9 +260,7 @@ Settings -> Wallet renders the shipped "Show private key" section. Its dialog
 shows the warning beside a red "Hold to show key" button: press and hold it for
 1.5 s (pointer, Space or Enter) to reveal a synthetic base58 key (never a real
 wallet key) with Copy and Hide; releasing early reveals nothing, and Hide or
-closing drops the key. Use `private-key=open` to open the dialog; with
-`wallet-state=locked` the row offers "Unlock wallet" and no key is shown. With
-`onboarding=new`, finishing the setup reaches the ready screen, which offers the
+closing drops the key. Use `private-key=open` to open the dialog. With `onboarding=new`, finishing the setup reaches the ready screen, which offers the
 same reveal as an optional "Show private key".
 
 The preview uses the compact density described in [DESIGN.md](DESIGN.md#density)

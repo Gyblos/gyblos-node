@@ -54,24 +54,28 @@ async function probe(params: Record<string, string>, invoke: string) {
   });
 }
 
-const PERSIST_ARGS = `${JSON.stringify('Ask me')}, ${JSON.stringify('Continue with the same seller')}, ${JSON.stringify(PREVIEW_EXHAUSTED.ASK)}, ${JSON.stringify(PREVIEW_EXHAUSTED.CONTINUE)}, ${JSON.stringify('Chat')}, ${JSON.stringify('Settings')}, '', '', ''`;
+const PERSIST_ARGS = `${JSON.stringify('Stop: only use my open channels')}, ${JSON.stringify('Continue with the same seller')}, ${JSON.stringify(PREVIEW_EXHAUSTED.STOP)}, ${JSON.stringify(PREVIEW_EXHAUSTED.CONTINUE)}, ${JSON.stringify('Chat')}, ${JSON.stringify('Settings')}, '', '', ''`;
 const SEND_ARGS = `${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(SESSION_CODES.REPLACEMENT_REQUIRED)}`;
 
-void test('settings offers one three-way choice, Continue by default with a 5 USDC limit', async () => {
+void test('settings offers two choices, Continue by default with a 5 USDC limit', async () => {
   const html = await rawPage({ screen: 'settings' });
   assert.match(html, /When a channel runs out/);
   assert.match(
     html,
     /<fieldset class="ui-choice-grid preview-choice-stack" role="radiogroup" aria-label="When a channel runs out">/,
   );
+  const group =
+    /<fieldset[^>]*aria-label="When a channel runs out">([\s\S]*?)<\/fieldset>/.exec(
+      html,
+    )?.[1] ?? '';
+  assert.equal(group.match(/<label class="ui-choice">/g)?.length, 2);
   assert.ok(choiceLabel(html, 'Continue with the same seller'));
-  assert.ok(choiceLabel(html, 'Ask me'));
   assert.ok(choiceLabel(html, 'Stop: only use my open channels'));
+  assert.equal(choiceLabel(html, 'Ask me'), undefined);
   assert.match(
     choiceLabel(html, 'Continue with the same seller') ?? '',
     /checked/,
   );
-  assert.doesNotMatch(choiceLabel(html, 'Ask me') ?? '', /checked/);
   assert.doesNotMatch(
     choiceLabel(html, 'Stop: only use my open channels') ?? '',
     /checked/,
@@ -85,17 +89,16 @@ void test('settings offers one three-way choice, Continue by default with a 5 US
   );
 });
 
-void test('the choice selects Ask me or Stop and hides the unused continue limit', async () => {
+void test('exhausted=ask reads as Continue and Stop hides the continue limit', async () => {
   const ask = await rawPage({
     screen: 'settings',
-    [PREVIEW_EXHAUSTED.QUERY_KEY]: PREVIEW_EXHAUSTED.ASK,
+    [PREVIEW_EXHAUSTED.QUERY_KEY]: 'ask',
   });
-  assert.match(choiceLabel(ask, 'Ask me') ?? '', /checked/);
-  assert.doesNotMatch(
+  assert.match(
     choiceLabel(ask, 'Continue with the same seller') ?? '',
     /checked/,
   );
-  assert.doesNotMatch(ask, /id="continue-limit"/);
+  assert.match(ask, /id="continue-limit"[^>]*value="5"/);
   const stop = await rawPage({
     screen: 'settings',
     [PREVIEW_EXHAUSTED.QUERY_KEY]: PREVIEW_EXHAUSTED.STOP,
@@ -148,7 +151,7 @@ void test('chat notes the continuation after the answer with the configured depo
   );
 });
 
-void test('chat shows the continue-limit message with raise-limit and Ask me actions', async () => {
+void test('chat shows the continue-limit message with only a Raise limit action', async () => {
   const html = await rawPage({
     screen: 'chat',
     review: PREVIEW_FAILURE.CONTINUE_LIMIT,
@@ -159,7 +162,7 @@ void test('chat shows the continue-limit message with raise-limit and Ask me act
     /Continue limit reached: your open channels already hold 5\.00 USDC, so no new channel opens with 4b91…1f32\./,
   );
   assert.match(html, /Raise limit/);
-  assert.match(html, /Ask me/);
+  assert.doesNotMatch(html, /Ask me/);
   assert.doesNotMatch(html, /Open a channel with 4b91…1f32/);
   assert.doesNotMatch(html, /Response details/);
   const declined = await rawPage({
@@ -177,22 +180,18 @@ void test('chat shows the continue-limit message with raise-limit and Ask me act
   assert.match(raised, /your open channels already hold 12\.00 USDC/);
 });
 
-void test('chat asks before a replacement channel when Ask me is selected', async () => {
+void test('exhausted=ask never offers a replacement channel in chat', async () => {
   const html = await rawPage({
     screen: 'chat',
     review: PREVIEW_FAILURE.CONTINUE_LIMIT,
     network: 'mainnet',
-    [PREVIEW_EXHAUSTED.QUERY_KEY]: PREVIEW_EXHAUSTED.ASK,
+    [PREVIEW_EXHAUSTED.QUERY_KEY]: 'ask',
     'channel-dialog': 'open',
   });
-  assert.match(
-    html,
-    /Ask me is on\. A new channel with 4b91…1f32 for 1 USDC is needed to continue\./,
-  );
-  assert.match(html, /Open a channel with 4b91…1f32 for 1 USDC\?/);
-  assert.match(html, />Open channel</);
-  assert.match(html, />Cancel</);
-  assert.doesNotMatch(html, /Continue limit reached/);
+  assert.match(html, /Continue limit reached/);
+  assert.doesNotMatch(html, /Ask me/);
+  assert.doesNotMatch(html, /Open a channel with 4b91…1f32 for 1 USDC\?/);
+  assert.doesNotMatch(html, />Open channel</);
 });
 
 void test('chat stops without offering a channel when Stop is selected', async () => {
@@ -231,6 +230,29 @@ void test('Limits has no renewal editor and points to Settings', async () => {
   assert.match(html, /Continue with the same seller · 5\.00 USDC limit/);
   assert.match(html, /Managed in Settings/);
   assert.match(html, />Open Settings</);
+  assert.doesNotMatch(html, /Paid models|Use paid models/);
+  assert.doesNotMatch(html, /Free models only/);
+  assert.doesNotMatch(
+    html,
+    /Most per answer|Highest input price|Highest output price/,
+  );
+  assert.doesNotMatch(html, /paid-per-answer|paid-input|paid-output/);
+});
+
+void test('the Payments overview has no paid-models section or paid price fields', async () => {
+  const html = await rawPage({
+    screen: 'payments',
+    'connection-state': 'ready',
+    network: 'mainnet',
+  });
+  assert.match(html, /aria-label="Balance"/);
+  assert.doesNotMatch(html, /Paid models|Use paid models/);
+  assert.doesNotMatch(html, /Free models only/);
+  assert.doesNotMatch(
+    html,
+    /Most per answer|Highest input price|Highest output price/,
+  );
+  assert.doesNotMatch(html, /paid-per-answer|paid-input|paid-output/);
 });
 
 void test('the choice and the limit persist across navigation and drive chat', async () => {
@@ -270,20 +292,6 @@ void test('a paid send stops when the channel cannot continue and answers after 
   );
   assert.equal(continued.error, undefined);
   assert.equal(continued.passed, 'yes');
-});
-
-void test('stop follows a changed setting instead of pinning the fixture', async () => {
-  const result = await probe(
-    {
-      screen: 'chat',
-      review: PREVIEW_FAILURE.STOP_CURRENT_CHANNEL,
-      'connection-state': 'ready',
-      network: 'mainnet',
-    },
-    `checkChannelExhausted('stop-then-ask', ${JSON.stringify('Ask me')}, '', ${JSON.stringify(PREVIEW_EXHAUSTED.ASK)}, '', ${JSON.stringify('Chat')}, ${JSON.stringify('Settings')}, '', '', '')`,
-  );
-  assert.equal(result.error, undefined);
-  assert.equal(result.passed, 'yes');
 });
 
 void test('the continuation note stays on the turn that opened the channel', async () => {

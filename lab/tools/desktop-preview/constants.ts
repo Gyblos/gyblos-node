@@ -102,8 +102,6 @@ export const INSTALL_ACTION = {
 } as const;
 
 export const PREVIEW_CHANNELS = {
-  QUERY: 'channels',
-  OFF: 'off',
   DEPOSIT: 'deposit',
 } as const;
 
@@ -151,15 +149,9 @@ export const PREVIEW_CHANNEL_STATE = {
 export type PreviewChannelState =
   (typeof PREVIEW_CHANNEL_STATE)[keyof typeof PREVIEW_CHANNEL_STATE];
 
-export const PREVIEW_CHANNEL_DIALOG = {
-  QUERY: 'channel-dialog',
-  OPEN: 'open',
-} as const;
-
 export const PREVIEW_EXHAUSTED = {
   QUERY_KEY: 'exhausted',
   CONTINUE: 'continue',
-  ASK: 'ask',
   STOP: 'stop',
 } as const;
 export type PreviewExhaustedChoice = Exclude<
@@ -183,17 +175,13 @@ export const PREVIEW_EXHAUSTED_STATE = {
 export interface PreviewExhausted {
   state: (typeof PREVIEW_EXHAUSTED_STATE)[keyof typeof PREVIEW_EXHAUSTED_STATE];
   seller: string;
+  limit?: string;
 }
 declare global {
   interface Window {
     previewExhausted?: PreviewExhausted;
   }
 }
-
-export const PREVIEW_WALLET_STATE = {
-  QUERY: 'wallet-state',
-  LOCKED: 'locked',
-} as const;
 
 export const PREVIEW_REFRESH = {
   QUERY: 'refresh',
@@ -217,14 +205,11 @@ declare global {
   }
 }
 
-export const PAID_STATE = { SESSION: 'session', EXTERNAL: 'external' } as const;
 export interface PreviewSettings {
-  paidSession: boolean;
   freeFallback: boolean;
   showTestnet: boolean;
   sellerMode: string;
   promoCode: string;
-  automaticChannels: boolean;
   channelDepositAtomic: string;
   whenExhausted: PreviewExhaustedChoice;
   continueAtomic: string;

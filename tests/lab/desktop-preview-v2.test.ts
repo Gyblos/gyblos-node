@@ -144,28 +144,24 @@ void test('configured agents can retry a check without writing their configurati
   );
 });
 
-void test('a single demo offer can open the insufficient funds review without unlocking signed offers', async () => {
+void test('a paid offer at an empty balance offers Top up instead of a review', async () => {
   const picker = await source('views/ModelDropdown.tsx.preview');
   assert.ok(
     picker.includes(
-      'needsFunds(list) && !selected && !several && !first.offerId',
+      'const topUpRow = broke && !list.some((item) => item.free);',
     ),
   );
-  assert.ok(picker.includes('&& !reviewFunds'));
-  assert.ok(picker.includes('Needs funds · Review options'));
+  assert.doesNotMatch(picker, /\breviewFunds\b/);
+  assert.ok(!picker.includes('Review options'));
 });
 
 void test('a funded preview still enforces account and rate limits before fallback', async () => {
   const { offerRestriction } =
     await import('../../lab/tools/desktop-preview/market');
   const model = { free: false, input: 0.5, output: 1 };
-  const rates = { enabled: true, input: '0.50', output: '1.00' };
+  const rates = { input: '0.50', output: '1.00' };
   const account = { limited: true, remaining: 1n };
   assert.equal(offerRestriction(model, rates, account), '');
-  assert.equal(
-    offerRestriction(model, { ...rates, enabled: false }, account),
-    'Paid models are off.',
-  );
   assert.equal(
     offerRestriction(model, rates, { ...account, remaining: 0n }),
     'Chat spending limit reached.',
@@ -174,14 +170,7 @@ void test('a funded preview still enforces account and rate limits before fallba
     offerRestriction({ ...model, output: 1.5 }, rates, account),
     'This offer exceeds your rate limits.',
   );
-  assert.equal(
-    offerRestriction(
-      { ...model, free: true },
-      { ...rates, enabled: false },
-      account,
-    ),
-    '',
-  );
+  assert.equal(offerRestriction({ ...model, free: true }, rates, account), '');
 });
 
 void test('a pinned preview seller carries its own price and quantization to confirmation', async () => {
@@ -270,7 +259,7 @@ void test('quick picks rank matching tasks and keep paid recommendations inside 
     categories: ['reasoning'],
   };
   const offers = [paid, free, { ...paid, id: 'c', output: 4 }];
-  const rates = { enabled: true, input: '2', output: '3' };
+  const rates = { input: '2', output: '3' };
   const account = { limited: true, remaining: 1n };
   const picks = quickPicks(offers, rates, account, 1);
   assert.equal(picks.coding, free);
@@ -282,10 +271,6 @@ void test('quick picks rank matching tasks and keep paid recommendations inside 
     quickPicks(offers, rates, { ...account, remaining: 0n }, 1).cheapest,
     undefined,
   );
-  assert.equal(
-    quickPicks([paid], { ...rates, enabled: false }, account, 1).fastest,
-    undefined,
-  );
   assert.equal(quickPicks([paid], rates, account, 1).free, undefined);
 });
 
@@ -295,7 +280,7 @@ void test('quick picks explain unavailable paid rates without marking multiple t
     picker.indexOf('picking ? shortcuts.map'),
     picker.indexOf(' : visible.map'),
   );
-  assert.ok(choices.includes('Paid models are off'));
+  assert.ok(choices.includes('No match within your limits'));
   assert.ok(!choices.includes('<Selected />'));
 });
 
@@ -328,7 +313,7 @@ void test('the compact model picker grows with results up to a scroll limit', as
   const css = await source('preview.css');
   assert.match(
     css,
-    /--seller-menu-width: calc\(21rem \+ var\(--publisher-rail\)\)/,
+    /--seller-menu-width: calc\(25rem \+ var\(--publisher-rail\)\)/,
   );
   assert.match(
     css,

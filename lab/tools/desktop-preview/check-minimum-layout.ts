@@ -160,11 +160,7 @@ export async function checkMinimumLayout() {
   const balanceCards = await visible('section[aria-label="Balance"]');
   for (const control of Array.from(balanceCards.querySelectorAll('button')))
     fits(control, balanceCards);
-  const paid = await visible('section[aria-label="Paid models"]');
   await document.fonts.ready;
-  fits(paid.querySelector('[role="switch"]'), paid);
-  for (const control of Array.from(paid.querySelectorAll('input,button')))
-    fits(control, paid);
   if (document.documentElement.scrollWidth > innerWidth)
     throw new Error('Document overflow');
   const rows = Array.from(document.querySelectorAll('.preview-method-copy'));

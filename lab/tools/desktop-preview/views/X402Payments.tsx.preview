@@ -119,6 +119,7 @@ function AccountBudgetForm({ buyer, policy, onSaved }: {
       try {
         setError('');
         const limitAtomic = amount.trim() && x402BudgetInput(amount, policy);
+        if (limitAtomic === '0') throw new Error('Enter an amount above 0 USDC.');
         const result = await buyer.run(limitAtomic ? { action: X402_ACTION.AUTHORIZE, limitAtomic } : { action: X402_ACTION.FINISH });
         if (result && !result.error) onSaved();
         else setError(result?.error ?? 'Could not save the limit.');

@@ -1,8 +1,8 @@
 export async function checkChannelExhausted(
   scenario: string,
-  askTitle: string,
+  stopTitle: string,
   continueTitle: string,
-  askValue: string,
+  stopValue: string,
   continueValue: string,
   chatView: string,
   settingsView: string,
@@ -80,14 +80,14 @@ export async function checkChannelExhausted(
       () => window.previewSettings?.continueAtomic === '12000000',
       'A valid continue limit edit was not kept in preview state',
     );
-    if (!choice(askTitle)) throw new Error('Missing Ask me choice');
-    pick(askTitle);
+    if (!choice(stopTitle)) throw new Error('Missing Stop choice');
+    pick(stopTitle);
     await wait(
-      () => window.previewSettings?.whenExhausted === askValue,
+      () => window.previewSettings?.whenExhausted === stopValue,
       'The choice was not kept in preview state',
     );
     await wait(
-      () => Boolean(choice(askTitle)),
+      () => Boolean(choice(stopTitle)),
       'The choice group did not settle',
     );
     await go(chatView);
@@ -95,10 +95,10 @@ export async function checkChannelExhausted(
       () => Boolean(document.querySelector('.chat-answer')),
       'Chat did not show the stopped turn',
     );
-    if (!turnText().includes('Ask me is on.'))
-      throw new Error('Chat did not read the Ask me choice');
-    if (!button('Open a channel'))
-      throw new Error('Ask me did not offer a replacement channel');
+    if (!turnText().includes('Stop is on:'))
+      throw new Error('Chat did not read the Stop choice');
+    if (button('Open a channel'))
+      throw new Error('Stop offered a replacement channel');
     await go(settingsView);
     await wait(() => Boolean(choice(continueTitle)), 'Settings did not reopen');
     if (!choice(continueTitle)) throw new Error('Missing Continue choice');
@@ -155,37 +155,6 @@ export async function checkChannelExhausted(
     });
     if (!('reply' in result) || !result.reply)
       throw new Error('A paid send after a continuation was refused');
-  } else if (scenario === 'stop-then-ask') {
-    await wait(
-      () => turnText().includes('Requests use only your open channels'),
-      'Chat did not show the stop message',
-    );
-    const change = button('Change setting');
-    if (!change)
-      throw new Error('The stop message does not offer Change setting');
-    change.click();
-    await wait(
-      () => current() === settingsView,
-      'Change setting did not open Settings',
-    );
-    await wait(
-      () => Boolean(choice(askTitle)),
-      'Settings did not show the choice',
-    );
-    pick(askTitle);
-    await wait(
-      () => window.previewSettings?.whenExhausted === askValue,
-      'The changed choice was not kept',
-    );
-    await go(chatView);
-    await wait(
-      () => turnText().includes('Ask me is on.'),
-      'Chat kept the stop message after the setting changed',
-    );
-    if (!button('Open a channel'))
-      throw new Error(
-        'The changed setting did not offer a replacement channel',
-      );
   } else if (scenario === 'note-scope') {
     await wait(
       () => document.querySelectorAll('.preview-continued-note').length === 1,

@@ -11,6 +11,7 @@ import {
   Plus,
   ShieldCheck,
   Sparkle,
+  Wallet,
   type Icon,
 } from '@phosphor-icons/react';
 import {
@@ -27,12 +28,12 @@ import { Facts, Pair } from './Management';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import type { ModelOption } from './model-types';
-import { ModelMenuBadges } from './ModelMenuBadges';
+import { FAMILY_NAMES, modelFamily } from '@gyblos/protocol/model-family';
 import { ModelMark } from './ModelMark';
 import { chatModelFamily } from './model-mark';
 import { priceRange, usdPerMtok } from './model-price';
 import { categoryLabel } from './catalog-state';
-import { savedFavorites, TONE, quickPicks, latencyOf, useSpending, previewRates, feeLabel, openPreviewFunds, PREVIEW_COPY, READY_SELLER_MODES, Tag, usePreviewBalance, usePreviewSetting, type SellerMode } from './PreviewKit';
+import { savedFavorites, toggleSavedFavorite, TONE, quickPicks, latencyOf, useSpending, previewRates, feeLabel, openPreviewFunds, PREVIEW_COPY, READY_SELLER_MODES, Tag, usePreviewBalance, usePreviewSetting, type SellerMode } from './PreviewKit';
 import { Badge, Button, IconButton, MenuItem } from './UI';
 
 export type { ModelOption } from './model-types';
@@ -87,6 +88,19 @@ function recommended(offers: readonly ModelOption[]) {
 }
 function sellerCount(offers: readonly ModelOption[]) {
   return offers.length + (offers.length === 1 ? ' seller' : ' sellers');
+}
+function accessLabel(offers: readonly ModelOption[]) {
+  const free = offers.some((offer) => offer.free);
+  const paid = offers.some((offer) => !offer.free);
+  return free && paid ? 'Free and paid' : free ? 'Free' : 'Paid';
+}
+function shownName(item: ModelOption) {
+  if (item.source !== MODEL_SOURCE.ANNOUNCED) return item.name;
+  const [head = '', ...rest] = item.name.split('-');
+  const family = modelFamily(item.name);
+  const brand = family ? FAMILY_NAMES[family] : head.charAt(0).toUpperCase() + head.slice(1);
+  const sizes = rest.map((part) => (/^\d+(\.\d+)?b$/i.test(part) ? part.toUpperCase() : part));
+  return [brand + head.replace(/^[a-z]+/i, ''), ...sizes].join(' ');
 }
 function group(models: readonly ModelOption[]) {
   const groups = new Map<string, ModelOption[]>();
@@ -169,6 +183,8 @@ export function ModelDropdown({
   showBrowse = true,
   networkOnly = false,
   refreshFunding,
+  balanceLabel,
+  onTopUp,
 }: {
   model: ModelOption;
   models: readonly ModelOption[];
@@ -179,6 +195,8 @@ export function ModelDropdown({
   showBrowse?: boolean;
   networkOnly?: boolean;
   refreshFunding?(): void;
+  balanceLabel?: string;
+  onTopUp?(id: string): void;
 }) {
   const network =
     networkOnly ||
@@ -194,10 +212,9 @@ export function ModelDropdown({
   const broke = balance === 0;
   // Without funds and with the account-wide free fallback off, paid-only models cannot be chosen.
   const fallback = usePreviewSetting('freeFallback');
-  const needsFunds = (list: readonly ModelOption[]) => broke && !fallback && !list.some((item) => item.free);
   const [, refresh] = useState(0);
   const toggleFavorite = (id: string) => {
-    if (!savedFavorites.delete(id)) savedFavorites.add(id);
+    toggleSavedFavorite(id);
     refresh(value => value + 1);
   };
   const flyout = useRef<HTMLDivElement>(null);
@@ -328,13 +345,13 @@ export function ModelDropdown({
     <Dropdown
       onOpen={refreshFunding}
       searchLabel="Search models"
-      label={(label ?? (toolbar ? 'Choose chat model' : 'Choose composer model')) + ': ' + model.name + (auto ? ', Auto' : chosenTag.has(model.name) ? ', ' + chosenTag.get(model.name) : model.free ? ', Free' : '')}
+      label={(label ?? (toolbar ? 'Choose chat model' : 'Choose composer model')) + ': ' + shownName(model) + (auto ? ', Auto' : chosenTag.has(model.name) ? ', ' + chosenTag.get(model.name) : model.free ? ', Free' : '')}
       className={toolbar ? 'model-picker' : 'ui-model-trigger'}
       panelClassName="preview-model-menu gy-picker"
       trigger={
         <>
           <ModelMark family={chatModelFamily(model)} name={model.name} />
-          {model.name}
+          {shownName(model)}
           {network && !listed ? null : auto ? (
             <Badge>Auto</Badge>
           ) : chosenTag.has(model.name) ? (
@@ -356,7 +373,7 @@ export function ModelDropdown({
         const labs = new Map(models.map(item => [lab(item), item]));
         const filtered = ordered.filter(item =>
           (!publisher || lab(item) === publisher) && (!stars || savedFavorites.has(item.id)) &&
-          (item.name + ' ' + lab(item)).toLowerCase().includes(needle),
+          (item.name + ' ' + shownName(item) + ' ' + lab(item)).toLowerCase().includes(needle),
         );
         const groups = group(filtered);
         const picking = quick && !needle;
@@ -392,6 +409,14 @@ export function ModelDropdown({
         const current = !!active && (active === model.name || offers.some((item) => item.id === model.id));
         return (
           <>
+            {balanceLabel && (
+              <div className="gy-balance">
+                <Tag tone={TONE.NEUTRAL}>
+                  <Wallet size={12} aria-hidden="true" />
+                  {balanceLabel}
+                </Tag>
+              </div>
+            )}
             <div className="gy-browser" data-quick={picking}>
               <div className="gy-labs" role="group" aria-label="Filter by publisher">
                 <IconButton label="All publishers" aria-pressed={!publisher && !stars && !picking} onClick={() => reset('', false)}><SquaresFour size={17} /></IconButton>
@@ -422,7 +447,6 @@ export function ModelDropdown({
                   disabled={!item}
                   detail={item
                     ? item.name + (Glyph === Lightning ? ' · ' + latencyOf(item) + ' ms (demo)' : '')
-                    : Glyph === CurrencyCircleDollar && !previewRates.enabled ? 'Paid models are off'
                     : Glyph === CurrencyCircleDollar && broke ? 'No balance available'
                     : 'No match within your limits'}
                   badge={item && Glyph !== Gift && <Tag>{item.free ? 'Free' : offerPrice(item) + ' / 1M'}</Tag>}
@@ -440,8 +464,9 @@ export function ModelDropdown({
                 const previous = visible[index - 1]?.[1][0];
                 const selected = name === model.name || list.some((item) => item.id === model.id);
                 const several = list.length > 1;
-                const reviewFunds = needsFunds(list) && !selected && !several && !first.offerId;
-                const locked = needsFunds(list) && !selected && !reviewFunds;
+                const topUpRow = broke && !list.some((item) => item.free);
+                const topUpClick = topUpRow && !fallback;
+                const lowest = best(list) ?? first;
                 return (
                   <Fragment key={name}>
                   {(!previous || lab(previous) !== lab(first)) && <div className="gy-publisher">{lab(first)}</div>}
@@ -450,27 +475,34 @@ export function ModelDropdown({
                     data-model-row={name}
                     onPointerEnter={() => setInspect(name)}
                     onFocus={() => setInspect(name)}
-                    data-model={several ? name : undefined}
+                    data-model={several && !topUpClick ? name : undefined}
                     data-active={active === name || focused?.[0] === name || undefined}
                     role="menuitemradio"
                     checked={selected}
-                    aria-haspopup={several ? 'menu' : reviewFunds ? 'dialog' : undefined}
-                    aria-expanded={several && !locked ? active === name : undefined}
-                    disabled={locked}
-                    title={locked ? PREVIEW_COPY.needsFunds : undefined}
-                    label={name}
-                    aria-description={reviewFunds ? 'Needs funds · Review options' : undefined}
-                    badge={several ? <ModelMenuBadges offers={list} countLabel={sellerCount(list)} locked={locked} /> : first.free ? <Tag tone={TONE.SUCCESS}>Free</Tag> : <span className="gy-rate" title={'Input per 1M ' + usdPerMtok(first.input) + ' · Output per 1M ' + usdPerMtok(first.output)}>{offerPrice(first)}</span>}
+                    aria-haspopup={several && !topUpClick ? 'menu' : undefined}
+                    aria-expanded={several && !topUpClick ? active === name : undefined}
+                    label={shownName(first)}
+                    aria-description={topUpRow ? 'Needs funds · Top up' : undefined}
+                    badge={several && !list.some((item) => item.free) ? <><span className="gy-rate" title={'Input per 1M ' + usdPerMtok(lowest.input) + ' · Output per 1M ' + usdPerMtok(lowest.output)}>{'from ' + offerPrice(lowest)}</span>{topUpRow && <Tag tone={TONE.INFO}>Top up</Tag>}</> : several || first.free ? <Tag tone={TONE.SUCCESS}>Free</Tag> : <>
+                      <span className="gy-rate" title={'Input per 1M ' + usdPerMtok(first.input) + ' · Output per 1M ' + usdPerMtok(first.output)}>{offerPrice(first)}</span>
+                      {topUpRow && <Tag tone={TONE.INFO}>Top up</Tag>}
+                    </>}
                     leading={<ModelMark family={chatModelFamily(first)} name={name} />}
                     trailing={
                       <span className="preview-menu-trail">
                         {selected ? <Selected /> : <span className="preview-check-slot" aria-hidden="true" />}
-                        {several && !locked ? (
+                        {several && !topUpClick ? (
                           <CaretRight size={13} className="preview-menu-caret" />
                         ) : <span className="preview-caret-slot" aria-hidden="true" />}
                       </span>
                     }
                     onClick={() => {
+                      if (topUpClick) {
+                        close();
+                        if (onTopUp) onTopUp(first.id);
+                        else openPreviewFunds();
+                        return;
+                      }
                       if (!several) {
                         close();
                         onSelect(first.id);
@@ -499,9 +531,9 @@ export function ModelDropdown({
               <div className="gy-inspector" aria-label="Model details">
                 <div className="gy-label">
                   <ModelMark family={chatModelFamily(detail)} name={detail.name} />
-                  <strong>{detail.name}</strong>
+                  <strong>{shownName(detail)}</strong>
                 </div>
-                <small>{[context + ' context', ...categories.map(categoryLabel)].join(' · ')}</small>
+                <small>{[context + ' context', ...(focused[1].length > 1 ? [sellerCount(focused[1]), accessLabel(focused[1])] : []), ...categories.map(categoryLabel)].join(' · ')}</small>
                 <div className="gy-extra">
                   <Facts compact>
                     <Pair label="Context" value={<><Stack size={13} aria-hidden="true" />{context}</>} />
@@ -566,7 +598,7 @@ export function ModelDropdown({
               {active && top && (
                 <>
                   <p className="preview-flyout-title">
-                    <strong>{active}</strong>
+                    <strong>{offers[0] ? shownName(offers[0]) : active}</strong>
                     <small>{offers.length} sellers · in / out per 1M {feeLabel}</small>
                   </p>
                   <StrategyRow

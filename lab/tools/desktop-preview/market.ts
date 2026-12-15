@@ -56,11 +56,10 @@ export function similarFreeModel<T extends { name: string; free: boolean }>(
 
 export function offerRestriction(
   model: { free: boolean; input: number; output: number },
-  rates: { enabled: boolean; input: string; output: string },
+  rates: { input: string; output: string },
   account: { limited: boolean; remaining: bigint },
 ) {
   if (model.free) return '';
-  if (!rates.enabled) return 'Paid models are off.';
   if (account.limited && account.remaining === 0n)
     return 'Chat spending limit reached.';
   if (model.input > Number(rates.input) || model.output > Number(rates.output))

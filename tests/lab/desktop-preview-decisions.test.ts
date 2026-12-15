@@ -48,22 +48,16 @@ void test('preview suggests the closest free model by family, then size', async 
   assert.equal(similarFreeModel(unsized, 'Mystery')?.id, 'alpha');
 });
 
-void test('preview spending limit starts unset and zero allows free models only', async () => {
+void test('preview spending limit starts unset and zero is not a limit', async () => {
   const { accountBudgetSnapshot } =
     await import('../../lab/tools/desktop-preview/account-budget');
   assert.equal(accountBudgetSnapshot('0', [], false).limited, false);
   const host = await readFile(new URL('host.ts', preview), 'utf8');
-  assert.match(
-    host,
-    /let limited = limitQuery === 'set' \|\| limitQuery === '0';/,
-  );
-  assert.match(
-    host,
-    /let limitAtomic = limitQuery === '0' \? '0' : '1000000';/,
-  );
+  assert.doesNotMatch(host, /limitQuery === '0'/);
+  assert.match(host, /let limited = query\.get\('limit'\) === 'set';/);
   const kit = await view('PreviewKit.tsx.preview');
   assert.match(kit, /const limited = account\.limited;/);
-  assert.match(kit, /Free models only/);
+  assert.doesNotMatch(kit, /Free models only/);
 });
 
 void test('preview model views compare listed prices with the market median, not synthetic list prices', async () => {
@@ -123,17 +117,14 @@ void test('preview keeps a pinned seller first and announces its replacement whe
   assert.match(row, /sellers\.filter\(\(s\) => s\.online\)/);
 });
 
-void test('preview disables paid-only models without funds unless the free fallback is on', async () => {
+void test('preview offers Top up on paid-only models without funds; the free fallback gates only the click', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
   assert.match(
     dropdown,
-    /broke && !fallback && !list\.some\(\(item\) => item\.free\)/,
+    /const topUpRow = broke && !list\.some\(\(item\) => item\.free\)/,
   );
-  assert.match(dropdown, /disabled=\{locked\}/);
-  assert.match(
-    dropdown,
-    /title=\{locked \? PREVIEW_COPY\.needsFunds : undefined\}/,
-  );
+  assert.match(dropdown, /const topUpClick = topUpRow && !fallback;/);
+  assert.doesNotMatch(dropdown, /disabled=\{locked\}/);
 });
 
 void test('preview hides Testnet behind a developer setting', async () => {
@@ -272,7 +263,8 @@ void test('preview menus, number fields and model rows follow the shared compone
     2,
   );
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.match(dropdown, /<ModelMenuBadges offers=\{list\}/);
+  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
+  assert.match(dropdown, /from ' \+ offerPrice\(lowest\)/);
   const desktop = await readFile(
     'apps/desktop/src/ui/ModelDropdown.tsx',
     'utf8',
@@ -293,9 +285,13 @@ void test('model picker lets Paid speak for itself and sizes the seller flyout t
   assert.doesNotMatch(css, /\.pk-balance-line\[data-empty\] > svg/);
 });
 
-void test('model picker announces Needs funds only on rows that are actually disabled', async () => {
+void test('model picker announces Needs funds only on paid rows that offer Top up', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.match(dropdown, /<ModelMenuBadges [^>]+locked=\{locked\} \/>/);
+  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
+  assert.match(
+    dropdown,
+    /aria-description=\{topUpRow \? 'Needs funds · Top up' : undefined\}/,
+  );
   assert.match(
     dropdown,
     /title=\{\s*soon\s*\? PREVIEW_COPY\.sellerModeSoon\s*: locked\s*\? PREVIEW_COPY\.needsFunds\s*: detail\s*\}/,

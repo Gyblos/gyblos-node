@@ -28,7 +28,7 @@ import { ScrollTable } from './ScrollTable';
 import { ServiceLogo } from './ServiceLogo';
 import { Dropdown } from './Dropdown';
 import { Badge, Button, IconButton, MenuItem } from './UI';
-import { activeSetup, previewRates, PaidAccessRow, setPaidAccess, usePaidAccess, AmountEditor, CODE_LANGUAGE, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
+import { activeSetup, AmountEditor, CODE_LANGUAGE, CodeBlock, DetailSummary, Tag, TONE } from './PreviewKit';
 import { KeyFallback, RevokeConfirmation } from './UsdcApiKeyDetails';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { WorkspaceLayout } from './WorkspaceLayout';
@@ -42,7 +42,6 @@ function keyLimit(value: string, scope: BuyerKeyScope) {
   }
 }
 const KEY_PRESETS = [
-  { value: '0', label: 'Free only' },
   { value: '0.01', label: '0.01' },
   { value: '0.05', label: '0.05' },
   { value: '0.1', label: '0.1' },
@@ -56,18 +55,14 @@ function NewKey({
 }: {
   scope: BuyerKeyScope;
   agent?: string;
-  create: (name: string, limit: string, paidEnabled?: boolean, manual?: boolean) => void;
+  create: (name: string, limit: string, manual?: boolean) => void;
   disabled: boolean;
 }) {
   const [name, setName] = useState(agent ?? '');
-  const [limit, setLimit] = useState('0');
-  const [paidEnabled, setPaidEnabled] = useState(previewRates.enabled);
-  const { session, external } = usePaidAccess();
+  const [limit, setLimit] = useState('0.01');
   const atomic = keyLimit(limit, scope);
-  const paid = atomic !== null && BigInt(atomic) > 0n;
-  const access = !session && !external && paid ? paidEnabled : undefined;
   const valid =
-    atomic !== null && !!name.trim() && name.length <= BUYER_API_KEYS.MAX_NAME;
+    atomic !== null && atomic !== '0' && !!name.trim() && name.length <= BUYER_API_KEYS.MAX_NAME;
   return (
     <section className="ui-section" aria-label="Create USDC API key">
       <div className="ui-form ui-form--limited">
@@ -94,22 +89,21 @@ function NewKey({
           }}
           format={(value) => amount(String(value), scope).split(' ')[0] ?? ''}
           step={BigInt(keyLimit('0.01', scope) ?? '1')}
-          error={atomic === null ? 'Enter an amount with up to 6 decimals.' : ''}
-          help={paid ? 'This limit cannot be raised or reset. No funds are deposited now.' : '0 USDC allows free models only. Choose a positive limit for paid models.'}
+          error={atomic === null ? 'Enter an amount with up to 6 decimals.' : atomic === '0' ? 'Enter an amount above 0 USDC.' : ''}
+          help="This limit cannot be raised or reset. No funds are deposited now."
         />
-        {paid && <PaidAccessRow checked={paidEnabled} onChange={setPaidEnabled} />}
         <FormActions align="start">
           <Button
             variant={BUTTON_VARIANT.PRIMARY}
             disabled={disabled || !valid}
             onClick={() => {
-              if (valid && atomic !== null) create(name.trim(), atomic, access);
+              if (valid && atomic !== null) create(name.trim(), atomic);
             }}
           >
             {agent ? <><Key size={16} /> Create API key</> : 'Create & show setup details'}
           </Button>
           {agent && <Button disabled={disabled || !valid} onClick={() => {
-            if (valid && atomic !== null) create(name.trim(), atomic, access, true);
+            if (valid && atomic !== null) create(name.trim(), atomic, true);
           }}>
             <Copy size={15} /> Create for manual setup
           </Button>}
@@ -195,7 +189,6 @@ export function UsdcApiKeys({
   const [view, setView] = useState<KeyView>('list');
   const [id, setId] = useState('');
   const { installed, guideId, setGuideId, tool, setTool, setups, setSetups } = guide;
-  const { enabled } = usePaidAccess();
   const [showFiles, setShowFiles] = useState(false);
   const FilesCaret = showFiles ? CaretUp : CaretDown;
   const [startFailed, setStartFailed] = useState(false);
@@ -314,14 +307,13 @@ export function UsdcApiKeys({
   );
   const newDisabled =
     locked || (snapshot?.keys.length ?? 0) >= BUYER_API_KEYS.MAX_KEYS;
-  const createKey = (name: string, limitAtomic: string, paidEnabled?: boolean, manual = false) => {
+  const createKey = (name: string, limitAtomic: string, manual = false) => {
     if (!snapshot || newDisabled) return;
     void run({ action: USDC_API_ACTION.CREATE, name, limitAtomic }).then((result) => {
       const created = result?.snapshot?.keys.find(
         (k) => !snapshot.keys.some((old) => old.id === k.id),
       );
       if (created && !result?.error) {
-        if (paidEnabled !== undefined) setPaidAccess(paidEnabled);
         choose(created.id);
         setShowFiles(false);
         if (manual) setTool('other');
@@ -411,8 +403,7 @@ export function UsdcApiKeys({
                 <li data-done={!!guideKey}>
                   {done(!!guideKey, <Key size={14} />)}
                   <div>
-                    {!guideKey && <small>Choose free access or set a USDC spending limit for {toolNames[tool]}.</small>}
-                    {guideKey?.limitAtomic === '0' && <Tag tone={TONE.NEUTRAL}>Free models only</Tag>}
+                    {!guideKey && <small>Set a USDC spending limit for {toolNames[tool]}.</small>}
                     {guideKey ? (
                       <div className="preview-guide-key">
                         <Dropdown
@@ -447,10 +438,10 @@ export function UsdcApiKeys({
                             ))
                           }
                         </Dropdown>
-                        {guideKey.limitAtomic !== '0' && <span className="ui-help-text">
+                        <span className="ui-help-text">
                           {amount(guideKey.spentAtomic, snapshot.scope).split(' ')[0]} /{' '}
                           {amount(guideKey.limitAtomic, snapshot.scope)} used
-                        </span>}
+                        </span>
                       </div>
                     ) : (
                       <FormActions align="start">
@@ -459,10 +450,8 @@ export function UsdcApiKeys({
                         </Button>
                       </FormActions>
                     )}
-                    {guideKey && guideKey.limitAtomic !== '0' && (
-                      BigInt(guideKey.spentAtomic) + BigInt(guideKey.reservedAtomic) >= BigInt(guideKey.limitAtomic)
-                        ? <small>Paid limit reached. Choose another key for paid models.</small>
-                        : <PaidAccessRow checked={enabled} onChange={setPaidAccess} />
+                    {guideKey && BigInt(guideKey.spentAtomic) + BigInt(guideKey.reservedAtomic) >= BigInt(guideKey.limitAtomic) && (
+                      <small>Paid limit reached. Choose another key for paid models.</small>
                     )}
                   </div>
                 </li>
