@@ -259,3 +259,17 @@ Equal readings show a neutral 0% pill, including two measured zeroes. A dash
 marks an unavailable percentage. Usage compares calendar periods; the USDC
 spending cards show no comparison. An unavailable measurement is distinct from a
 measured zero.
+
+## Headless screenshots
+
+```sh
+pnpm lab:screenshots
+pnpm lab:screenshots --screen payments --out /tmp/preview-shots
+```
+
+The command builds this preview and captures every screen at 1440 and 720 wide
+in the dark and light themes into `<screen>-<viewport>-<theme>.png` under the
+output directory (a new temporary directory by default). It drives the same
+headless Chrome DevTools session as the layout probes and adds
+`Page.captureScreenshot`; no server is needed. Set `CHROME_BIN` when Chrome or
+Chromium is not `google-chrome` on `PATH`.
