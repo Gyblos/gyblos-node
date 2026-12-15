@@ -221,7 +221,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
   async function buyer(
     sellers: readonly Seller[],
     adjust: (config: BuyerSelectionConfig) => void = () => {},
-    options: { desktopChosenPrices?: boolean } = {},
+    options: { desktopChosenPrices?: boolean; usdcAtomic?: bigint } = {},
   ) {
     const home = await workspace();
     const env = cliE2eEnvironment({
@@ -270,7 +270,8 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     assert.ok(role.role === P2P_ROLES.BUYER);
     assert.equal(role.mint, MAINNET_USDC);
-    await chain.fund(role.buyer, CLI_E2E.buyerLamports, CLI_E2E.buyerTokens);
+    const tokens = options.usdcAtomic ?? CLI_E2E.buyerTokens;
+    await chain.fund(role.buyer, CLI_E2E.buyerLamports, tokens);
     const configPath = rolePathIn(
       home.environment,
       P2P_ROLES.BUYER,

@@ -62,7 +62,7 @@ raw bytes of its `<name>.json`; record those hashes, or a closure digest made
 by hashing the sorted newline-separated `<name>:<sha256>` lines, in the
 provenance note. Reject absolute or traversing file or asset targets,
 provider-specific rule files, agent instructions, unexpected application
-routes and unexpected file types. Treat `references/components.md` as a historical snapshot, not proof of the current
+routes and unexpected file types. Treat `.agents/skills/boardui/references/components.md` as a historical snapshot, not proof of the current
 free or Pro tier. The temporary mirror must serve only the validated index,
 item JSON and reviewed assets. Reject or separately mirror and validate any
 item with assets; never let the CLI fetch assets from the live host. If the
@@ -226,7 +226,7 @@ empty, unavailable, reduced-motion and keyboard review required by
 
 ## Upstream reference material
 
-The files in `references/` are upstream BoardUI reference snapshots:
+The files in `.agents/skills/boardui/references/` are upstream BoardUI reference snapshots:
 `components.md` is the exact-name component catalog with license tiers; the
 other files cover theming, page patterns and motion recipes. They are
 background reading, not gyblos-node procedure. Their setup commands, project layout, import

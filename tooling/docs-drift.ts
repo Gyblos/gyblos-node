@@ -1,4 +1,9 @@
 import {
+  INSTRUCTION_SOURCES,
+  instructionPathIssues,
+  type RepositoryTree,
+} from './docs-paths';
+import {
   BASELINE_PATH,
   proseLines,
   readManifests,
@@ -29,6 +34,7 @@ export interface DocsDriftReport {
   docs: number;
   pins: number;
   tokens: number;
+  instructions: number;
 }
 
 export const STACK_PIN_OWNERS = [
@@ -286,6 +292,13 @@ export async function checkDocsDrift(root: string): Promise<DocsDriftReport> {
   const issues: DocsIssue[] = [];
   for (const source of scope.docs)
     issues.push(...docTokenIssues(source.text, source.path, corpus));
+  const instructions: DocsSource[] = [];
+  for (const path of tracked.filter((entry) => INSTRUCTION_SOURCES.test(entry)))
+    instructions.push({ path, text: await readOptional(root, path) });
+  for (const source of instructions) {
+    issues.push(...docTokenIssues(source.text, source.path, corpus));
+    issues.push(...instructionPathIssues(source.text, source.path, scope));
+  }
   for (const source of scope.docs)
     issues.push(
       ...stackPinIssues(
@@ -310,6 +323,7 @@ export async function checkDocsDrift(root: string): Promise<DocsDriftReport> {
       (total, source) => total + [...source.text.matchAll(/`[^`\n]+`/g)].length,
       0,
     ),
+    instructions: instructions.length,
   };
 }
 
