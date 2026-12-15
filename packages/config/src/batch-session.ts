@@ -63,9 +63,10 @@ export function channelDepositInRange(atomic: bigint) {
 }
 export const BUYER_DEPOSIT_MINIMUM_HINT = `Set channels.deposit_usdc to at least "${BATCH_SESSION_DEFAULTS.minDepositUsdc}" to open a payment channel.`;
 
+export const NO_SPENDING_CAP_ATOMIC = '18446744073709551615';
 // Written by guided buyer setup. The separate request ceiling still controls spending.
 export const BUYER_SESSION_DEFAULT_POLICY = {
   depositAtomic: BATCH_SESSION_DEFAULTS.maxDepositAtomic,
-  renewalBudgetAtomic: '5000000',
+  renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
   lifetimeMs: 3_600_000,
 } as const;
