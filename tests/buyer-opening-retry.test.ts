@@ -211,6 +211,29 @@ void test('a delayed OPEN reports progress before the deposit is seen', async (t
   assert.equal(events[0]?.phase, OPENING_PROGRESS_PHASES.OPENING);
 });
 
+void test('a throwing progress sink does not change the opening', async (t) => {
+  let calls = 0;
+  let opens = 0;
+  const f = await batchPrepareFixture(
+    async () => (opens > 0 ? OPENING_STATUS.PRESENT : OPENING_STATUS.ABSENT),
+    undefined,
+    undefined,
+    () => {
+      calls++;
+      throw new Error('sink failure');
+    },
+  );
+  t.after(f.close);
+  f.intercept(async (...args) => {
+    if (args[0].method === BATCH_METHODS.OPEN) opens++;
+    return f.service.exchange(...args);
+  });
+  const result = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(result.text, 'ok!');
+  assert.ok(calls >= 1, 'the sink was never called');
+  assert.equal(opens, 1, 'the sink failure changed the OPEN requests');
+});
+
 void test('a seller acknowledgement alone cannot authorize inference for an absent deposit', async (t) => {
   const f = await batchPrepareFixture(async () => OPENING_STATUS.ABSENT);
   t.after(f.close);
