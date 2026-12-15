@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -18,6 +18,7 @@ import {
 
 const TEMPORARY_ID = '0f8c1e2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b';
 const VERSION_ONE_ID = '0f8c1e2a-3b4d-1e5f-8a9b-0c1d2e3f4a5b';
+const HOUR_MS = 60 * 60 * 1000;
 
 void test('a root holding only the library lock and its own temporary names creates a fresh wallet', async (context) => {
   assert.equal(
@@ -119,5 +120,24 @@ void test('a temporary name of the library lock that holds other content still n
       await writeFile(join(staging, 'wallet.enc'), CANARY, { mode: 0o600 });
     }),
     WALLET_STATUS.RECOVERY_REQUIRED,
+  );
+});
+
+void test('an empty lock directory with no owner record on a fresh root is not an empty root', async (context) => {
+  const result = await activateRootEntries(context, async (lock) => {
+    await rm(join(lock, DESKTOP_WALLET_LIBRARY.LOCK_OWNER));
+  });
+  assert.equal(result.status, WALLET_STATUS.UNAVAILABLE);
+  assert.equal(result.names.includes(WALLET.DIRECTORY), false);
+});
+
+void test('an empty lock directory with no owner record older than the grace period is abandoned', async (context) => {
+  assert.equal(
+    await activateRoot(context, async (lock) => {
+      await rm(join(lock, DESKTOP_WALLET_LIBRARY.LOCK_OWNER));
+      const past = new Date(Date.now() - HOUR_MS);
+      await utimes(lock, past, past);
+    }),
+    WALLET_STATUS.READY,
   );
 });
