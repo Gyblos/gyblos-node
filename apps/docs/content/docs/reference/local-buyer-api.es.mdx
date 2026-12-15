@@ -13,17 +13,17 @@ La API es la versión `2` (`BUYER_API.VERSION` en `@gyblos/protocol`); la instan
 
 Un token de propietario alcanza todas las rutas. Una clave de API delegada alcanza `GET /v1/models` y `POST /v1/messages/count_tokens`; alcanza `POST /v1/chat/completions`, `POST /v1/messages` y `POST /v1/responses` bajo su propio límite, y `POST /v1/gyblos/chat` solo con el `If-Match` vigente. Las rutas solo del propietario la rechazan.
 
-| Método y ruta                         | Propósito                                                                                                                       | Éxito                                               |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `GET /v1/gyblos/status`               | La política que usa la app de escritorio: modelo, límites, red, mint y pagador                                                  | `200` documento de política                         |
-| `POST /v1/gyblos/chat`                | Una petición de chat completions de OpenAI por la ruta gratuita o de pago; `If-Match` solo se comprueba para una clave delegada | `200` completion                                    |
-| `POST /v1/gyblos/channel-chat`        | El mismo cuerpo, siempre por un canal de pago; solo token de propietario; `If-Match` solo se comprueba para una clave delegada  | `200` completion                                    |
-| `POST /v1/gyblos/channel-eligibility` | Un vínculo de vendedor con sus precios cotizados, requiere `If-Match`; responde si un canal puede pagarla                       | `200` documento de elegibilidad                     |
-| `POST /v1/gyblos/prepare-paid-chat`   | Prepara al comprador de pago antes de una compra, requiere `If-Match`                                                           | `204` sin cuerpo                                    |
-| `POST /v1/gyblos/reconcile-pool`      | Reconcilia el fondo de pagos del comprador, requiere `If-Match`                                                                 | `204` sin cuerpo                                    |
-| `POST /v1/gyblos/cancel-queued`       | Cancela una petición en cola nombrada por la cabecera `gyblos-queue-id`, requiere `If-Match`                                    | `204` cancelada, `403` nada cancelado               |
-| `GET /v1/gyblos/api-keys`             | La instantánea de claves                                                                                                        | `200` instantánea de claves                         |
-| `POST /v1/gyblos/api-keys`            | Crea o revoca una clave, requiere `If-Match` y un cuerpo JSON                                                                   | `200` instantánea de claves, más `created` al crear |
+| Método y ruta                         | Propósito                                                                                                                                                       | Éxito                                               |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `GET /v1/gyblos/status`               | La política que usa la app de escritorio: modelo, límites, red, mint y pagador                                                                                  | `200` documento de política                         |
+| `POST /v1/gyblos/chat`                | Una petición de chat completions de OpenAI por la ruta gratuita o de pago; con una política de escritorio, `If-Match` solo se comprueba para una clave delegada | `200` completion                                    |
+| `POST /v1/gyblos/channel-chat`        | El mismo cuerpo, siempre por un canal de pago; solo token de propietario; con una política de escritorio, `If-Match` solo se comprueba para una clave delegada  | `200` completion                                    |
+| `POST /v1/gyblos/channel-eligibility` | Un vínculo de vendedor con sus precios cotizados, requiere `If-Match`; responde si un canal puede pagarla                                                       | `200` documento de elegibilidad                     |
+| `POST /v1/gyblos/prepare-paid-chat`   | Prepara al comprador de pago antes de una compra, requiere `If-Match`                                                                                           | `204` sin cuerpo                                    |
+| `POST /v1/gyblos/reconcile-pool`      | Reconcilia el fondo de pagos del comprador, requiere `If-Match`                                                                                                 | `204` sin cuerpo                                    |
+| `POST /v1/gyblos/cancel-queued`       | Cancela una petición en cola nombrada por la cabecera `gyblos-queue-id`, requiere `If-Match`                                                                    | `204` cancelada, `403` nada cancelado               |
+| `GET /v1/gyblos/api-keys`             | La instantánea de claves                                                                                                                                        | `200` instantánea de claves                         |
+| `POST /v1/gyblos/api-keys`            | Crea o revoca una clave, requiere `If-Match` y un cuerpo JSON                                                                                                   | `200` instantánea de claves, más `created` al crear |
 
 El documento de estado también anuncia en las cabeceras `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` y `gyblos-paid-preparation` las rutas que sirve este comprador.
 
@@ -33,7 +33,7 @@ El documento de estado también anuncia en las cabeceras `gyblos-queued-cancella
 
 ## Errores [#errores]
 
-Los rechazos de inferencia conservan la forma de error de la ruta que responden, con el código que los posee, `param` y `gyblos_never_sent`; `x-should-retry: false` marca una respuesta que un cliente no debe reintentar. La administración del propietario responde `{"error":{"code":"BUYER_KEY_INVALID"}}` ante un comando mal formado, y una clave delegada que llama a las rutas de claves recibe `BUYER_KEY_UNAUTHORIZED`. Las demás rutas del propietario rechazan una clave delegada con un `403` sin cuerpo. Un token de portador ausente o desconocido recibe `401` con `www-authenticate: Bearer`.
+Los rechazos de inferencia conservan la forma de error de la ruta que responden, con el código que los posee, `param` y `gyblos_never_sent`; `x-should-retry: false` marca una respuesta que un cliente no debe reintentar. La administración del propietario responde `{"error":{"code":"BUYER_KEY_INVALID"}}` ante un comando mal formado, y una clave delegada que llama a las rutas de claves recibe `BUYER_KEY_UNAUTHORIZED`. Las demás rutas del propietario rechazan una clave delegada con un `403` sin cuerpo. En un host que tiene token de operador, un token de portador ausente o desconocido recibe `401` con `www-authenticate: Bearer`.
 
 ## Registro de clave de API [#registro-de-clave-de-api]
 
