@@ -90,6 +90,33 @@ void test('a send whose deposit is proven is never released, even when it then f
   assert.notEqual(kept.opening, null);
 });
 
+void test('a release refused while its settlement may still run is final', async (t) => {
+  const rig = await sessionRig();
+  const { opening, store } = await captured(rig);
+  t.after(store.dispose);
+  let lease: OpeningLease | undefined;
+  let settle = () => {};
+  let settlement: Promise<void> | undefined;
+  const attempt = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  const failure = new Error('synthetic settlement timeout');
+  await assert.rejects(
+    withOpeningLease(store, opening, async (held) => {
+      lease = held;
+      settlement = held.settle(attempt);
+      throw failure;
+    }),
+    (error: unknown) => error === failure,
+  );
+  settle();
+  await settlement;
+  await lease!.release(failure);
+  const kept = store.read();
+  assert.equal(kept.released, undefined);
+  assert.notEqual(kept.opening, null);
+});
+
 void test('a release the store cannot write keeps the send failure and marks it', async (t) => {
   const rig = await sessionRig();
   const { opening, store } = await captured(rig);

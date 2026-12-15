@@ -106,7 +106,7 @@ export interface OpeningLease {
 function openingLease(store: BatchStore, opening: BatchOpening): OpeningLease {
   let proven = false;
   let finished = () => true;
-  let released = false;
+  let decided = false;
   return {
     depositProven(value) {
       if (value) proven = true;
@@ -118,9 +118,9 @@ function openingLease(store: BatchStore, opening: BatchOpening): OpeningLease {
       return tracked.settlement;
     },
     async release(failure) {
-      if (released || proven || !finished() || depositSettlementsRunning(store))
-        return;
-      released = true;
+      if (decided) return;
+      decided = true;
+      if (proven || !finished() || depositSettlementsRunning(store)) return;
       await releaseUnsentOpening(store, opening, failure);
     },
   };
