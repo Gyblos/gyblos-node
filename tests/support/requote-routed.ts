@@ -16,7 +16,7 @@ import { selectionFixture } from './buyer-selection';
 import { ceilings } from './requote-fixtures';
 
 export type RoutedPorts = Parameters<typeof routePorts>[0];
-export type Setup = Awaited<ReturnType<typeof routeSetup>>;
+type Setup = Awaited<ReturnType<typeof routeSetup>>;
 
 type QuotePatch = Parameters<
   Awaited<ReturnType<typeof batchConversation>>['quote']
@@ -91,6 +91,7 @@ export function portsFor(
   model: NonNullable<RoutedPorts['model']>,
   state: SessionState,
   routes: { pinnedNodeId?: string; waitingFor?: string }[],
+  options: { sellerPolicy?: boolean } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
   return routePorts({
@@ -117,7 +118,8 @@ export function portsFor(
     long: refusals(state, {}),
     select: async (_excluded, _signal, route) => {
       routes.push(route);
-      refuseAboveQuery(second, request, route);
+      if (options.sellerPolicy !== false)
+        refuseAboveQuery(second, request, route);
       return { nodeId, quote: second };
     },
   });

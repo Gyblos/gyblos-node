@@ -92,7 +92,7 @@ function quote(): SignedOfferV2 {
   });
 }
 
-void test('a re-quote that finds no funded channel is refused as a replacement and opens no deposit', async (t) => {
+void test('a re-quote that finds no funded channel is refused as a replacement at the channel check', async (t) => {
   await emptyHome(t);
   const signal = new AbortController().signal;
   await assert.rejects(
@@ -103,7 +103,7 @@ void test('a re-quote that finds no funded channel is refused as a replacement a
   );
 });
 
-void test('the same missing channel is not refused on the first quote, which may open its own deposit', async (t) => {
+void test('the same missing channel is not refused on the first quote', async (t) => {
   await emptyHome(t);
   const signal = new AbortController().signal;
   await manager().checkChannel(quote(), signal, undefined, false, false, false);

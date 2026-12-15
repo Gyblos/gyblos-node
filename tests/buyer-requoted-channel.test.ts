@@ -28,7 +28,7 @@ void test('a re-quoted attempt that would need a renewal deposit is refused as a
   );
 });
 
-void test('a re-quoted attempt with no existing channel is refused, so no first deposit is opened for it', () => {
+void test('a re-quoted attempt with no existing channel is refused as a replacement', () => {
   assert.equal(
     requotedChannel({ blocker: null, channelRemainingAtomic: null }).blocker,
     SESSION_CODES.REPLACEMENT_REQUIRED,

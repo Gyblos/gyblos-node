@@ -18,7 +18,7 @@ import {
   type RoutedPorts,
 } from './support/requote-routed';
 
-void test('routePorts: a re-quote whose maxAtomic rises above the request maximum is refused as a price change, not as an expired quote', async (t) => {
+void test('routePorts: a re-quote whose maxAtomic rises above the first quote is refused as a price change when the seller answer passes its policy check', async (t) => {
   const setup = await routeSetup(t, {
     maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
   });
@@ -46,6 +46,7 @@ void test('routePorts: a re-quote whose maxAtomic rises above the request maximu
       { selection: setup.request.selection, maxTokens: 10, dispatch },
       state,
       [],
+      { sellerPolicy: false },
     ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
     (failure: unknown) =>
       failure instanceof UnsentSellerChoiceError &&

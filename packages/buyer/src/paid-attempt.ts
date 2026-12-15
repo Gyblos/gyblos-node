@@ -179,12 +179,9 @@ export function requotedPrice<Winner extends PricedWinner>(
   return next;
 }
 
-const UNBOUNDED_REQUOTE_QUERY = {
-  priceCeilings: {
-    inputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
-    outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
-  },
-  maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
+const UNBOUNDED_PRICE_CEILINGS = {
+  inputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
+  outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
 };
 
 export function paidRequote<Winner extends BuyerQuoteWinner>(
@@ -200,7 +197,8 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     const next = await select(new Set(), signal, {
       pinnedNodeId: previous.nodeId,
       waitingFor: previous.nodeId,
-      ...UNBOUNDED_REQUOTE_QUERY,
+      priceCeilings: UNBOUNDED_PRICE_CEILINGS,
+      maxAtomic: previous.quote.offer.maxAtomic,
     }).catch((error: unknown) => {
       signal.throwIfAborted();
       reportRequoteFailure(

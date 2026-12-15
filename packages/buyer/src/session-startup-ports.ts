@@ -137,7 +137,7 @@ export function sessionSelection(
         { endpoint, buyer, relayOnly, promoCode: prepared.config.promoCode },
         excluded,
         current,
-        ceilings ? { ...policy, priceCeilings: ceilings } : policy,
+        { ...policy, priceCeilings: ceilings ?? request.priceCeilings },
         { pinnedNodeId: choice.nodeId },
       ).then((winner) => {
         verifyChosenOffer(choice, winner);

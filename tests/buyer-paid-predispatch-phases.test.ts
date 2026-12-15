@@ -8,9 +8,11 @@ import { address, getAddressDecoder } from '@solana/kit';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { selectWinner } from '@gyblos/buyer/free-selection';
+import { paidRequote } from '@gyblos/buyer/paid-attempt';
 import { prepareBuyerSelection } from '@gyblos/buyer/selection-runtime';
 import { sessionSelection } from '@gyblos/buyer/session-startup-ports';
 import { homeLayout, ROLE_FILES } from '@gyblos/config/home';
+import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
 import { parseBuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { CONTROL_METHODS, FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
@@ -211,6 +213,27 @@ async function paidRig(t: test.TestContext) {
         priceCeilings: preparedTimed.config.request.priceCeilings,
       });
   };
+  const chosenRoute = (
+    choice: ReturnType<typeof parseBuyerSellerChoice>,
+    priceCeilings: { inputAtomicPerMtok: string; outputAtomicPerMtok: string },
+  ) => {
+    const context = {
+      prepared: preparedTimed,
+      endpoint,
+      relayOnly: false,
+    } as unknown as Parameters<typeof sessionSelection>[0];
+    const request = { ...preparedTimed.config.request, priceCeilings };
+    return sessionSelection(
+      context,
+      {},
+      buyer,
+      () => request,
+      input,
+      undefined,
+      async () => undefined,
+      choice,
+    );
+  };
   const channel = async () => {
     let observes = 0;
     const result = await paidChannelEligibility(
@@ -277,6 +300,7 @@ async function paidRig(t: test.TestContext) {
   return {
     measure,
     chosenSelect,
+    chosenRoute,
     select,
     nodeId: run.catalog.nodeId,
     now: run.context.now,
@@ -284,6 +308,28 @@ async function paidRig(t: test.TestContext) {
     queriesLength: () => queries.length,
     catalog: run.catalog,
   };
+}
+
+type RigWinner = Awaited<
+  ReturnType<Awaited<ReturnType<typeof paidRig>>['select']>
+>;
+
+function choiceOf(winner: RigWinner, now: number) {
+  const offer = winner.quote.offer;
+  return parseBuyerSellerChoice(
+    {
+      owner: offer.owner,
+      nodeId: offer.nodeId,
+      modelId: offer.selection.modelId,
+      variant: offer.selection.variant,
+      quantization: offer.selection.quantization,
+      contextTokens: offer.model.contextTokens,
+      inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
+      outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+      expiresAt: now + 60_000,
+    },
+    now,
+  );
 }
 
 void test('a warm paid request reuses its still-valid verified snapshot and only asks for a fresh quote', async (t) => {
@@ -316,22 +362,7 @@ void test('a warm paid request reuses its still-valid verified snapshot and only
 void test('a second chosen-seller paid request does not re-fetch catalog and presence', async (t) => {
   const rig = await paidRig(t);
   const winner = await rig.select();
-  const offer = winner.quote.offer;
-  const choice = parseBuyerSellerChoice(
-    {
-      owner: offer.owner,
-      nodeId: offer.nodeId,
-      modelId: offer.selection.modelId,
-      variant: offer.selection.variant,
-      quantization: offer.selection.quantization,
-      contextTokens: offer.model.contextTokens,
-      inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
-      outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
-      expiresAt: rig.now() + 60_000,
-    },
-    rig.now(),
-  );
-  const select = rig.chosenSelect(choice);
+  const select = rig.chosenSelect(choiceOf(winner, rig.now()));
   await select();
   const mid = rig.queriesLength();
   await select();
@@ -347,5 +378,18 @@ void test('a second chosen-seller paid request does not re-fetch catalog and pre
   assert.equal(
     sample.filter((item) => item.method === CONTROL_METHODS.OFFER).length,
     1,
+  );
+});
+
+void test('a chosen seller re-quote stays under the buyer price ceilings that bound the first quote', async (t) => {
+  const rig = await paidRig(t);
+  const winner = await rig.select();
+  const lowered = { inputAtomicPerMtok: '1', outputAtomicPerMtok: '1' };
+  const select = rig.chosenRoute(choiceOf(winner, rig.now()), lowered);
+  const signal = AbortSignal.timeout(10_000);
+  await assert.rejects(select(new Set(), signal, { priceCeilings: lowered }));
+  await assert.rejects(
+    paidRequote(select, signal, true, async () => false)(winner),
+    ExpiredFundedQuoteError,
   );
 });
