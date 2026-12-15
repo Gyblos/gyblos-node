@@ -39,6 +39,7 @@ import {
   disposeAbsent,
   releaseHeld,
 } from './buyer-opening-state';
+import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
@@ -83,6 +84,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   retired?(channelId: string): boolean;
+  retiredTotals?(): Promise<SummaryResult | undefined>;
   switchingAllowed?(requestId: string): Promise<boolean>;
   replacementAllowed?(requestId: string): Promise<boolean>;
   openingSupportsBlocks?: boolean;

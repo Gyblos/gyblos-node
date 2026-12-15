@@ -28,12 +28,19 @@ import {
   poolLive,
   returnedRow,
 } from './batch-pool-live';
-import { addRow, readoptRow, slotFor } from './batch-pool-slots';
 import {
+  addRow,
+  readoptRow,
+  slotFor,
+  withdrawLegacy,
+} from './batch-pool-slots';
+import {
+  listedIn,
   openPoolStore,
   poolChild,
   poolPaths,
   readPool,
+  retiredLegacy as retired,
 } from './batch-pool-store';
 import type {
   BatchBuyerPool,
@@ -209,6 +216,7 @@ async function resolve(
   expectedChannelId?: string,
 ) {
   const { options, store, rowFor } = context;
+  if (!listedIn(store.read().entries, id)) return true;
   const row = rowFor(id);
   const record = await poolChild(options.paths, row);
   if (expectedChannelId !== undefined && record.channelId !== expectedChannelId)
@@ -358,6 +366,8 @@ export async function openBatchBuyerPool(
       }),
     resolve: (id, unsentRequestId, expectedChannelId) =>
       exclusive(() => resolve(context, id, unsentRequestId, expectedChannelId)),
+    withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
+    retiredLegacy: (id) => exclusive(() => retired(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),

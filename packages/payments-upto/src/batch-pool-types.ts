@@ -42,6 +42,14 @@ export interface BatchBuyerPool {
     unsentRequestId?: string,
     expectedChannelId?: string,
   ): Promise<boolean>;
+  withdrawLegacy(nodeId: string): Promise<boolean>;
+  retiredLegacy(nodeId: string): Promise<
+    | {
+        channelId: string;
+        settlement: { chargedAtomic: string; refundedAtomic: string };
+      }
+    | undefined
+  >;
   backend(nodeId: string): Promise<ReturnType<typeof openBatchBuyerBackend>>;
   budget(): Promise<{
     committedAtomic: string;

@@ -264,11 +264,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   }
 }
 // Browser-only modules that the preview kit imports beside the desktop sources.
-const PREVIEW_KIT_HELPERS = [
-  'code-highlight',
-  'status-tone',
-  'market',
-] as const;
+const PREVIEW_KIT_HELPERS = ['status-tone', 'market'] as const;
 
 const PREVIEW_ONLY_VIEWS = ['PreviewKit', 'BillingChannels'] as const;
 
