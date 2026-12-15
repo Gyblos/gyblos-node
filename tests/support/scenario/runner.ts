@@ -65,10 +65,20 @@ export async function main(argv: readonly string[] = process.argv.slice(2)) {
   const path = values.jsonl ?? join(directory, `${definition.name}.jsonl`);
   await mkdir(dirname(path), { recursive: true });
   const rig = await ScenarioRig.create(path, definition.name);
+  let failure: unknown;
   try {
     await definition.run(rig);
-  } finally {
+  } catch (error) {
+    failure = error;
+  }
+  try {
     await rig.finish();
+  } catch (error) {
+    failure ??= error;
+  }
+  if (failure !== undefined) {
+    process.stderr.write(`transcript: ${path}\n`);
+    throw failure;
   }
   const records = await rig.transcript.read();
   process.stdout.write(

@@ -156,9 +156,12 @@ export class ScenarioRig {
         level: record.level,
         outcome: record.outcome,
       }))
-      .sort((first, second) =>
-        JSON.stringify(first).localeCompare(JSON.stringify(second)),
-      );
+      .sort((first, second) => {
+        const left = JSON.stringify(first);
+        const right = JSON.stringify(second);
+        if (left === right) return 0;
+        return left < right ? -1 : 1;
+      });
     for (const record of projected) {
       const key = JSON.stringify(record);
       if (this.emitted.has(key)) continue;

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -40,25 +40,29 @@ export async function captureScreens(options: ScreenshotOptions) {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-screenshots-'));
   const index = pathToFileURL(resolve(dist, 'index.html'));
   const files: string[] = [];
-  for (const screen of options.screens ?? SCREENSHOT_SCREENS)
-    for (const viewport of SCREENSHOT_VIEWPORTS)
-      for (const theme of SCREENSHOT_THEMES) {
-        const url = new URL(index.href);
-        url.search = new URLSearchParams({ screen, theme }).toString();
-        const file = join(
-          options.out,
-          `${screen}-${viewport.name}-${theme}.png`,
-        );
-        await captureScreenshot(
-          join(root, `${screen}-${viewport.name}-${theme}`),
-          url,
-          viewport.width,
-          file,
-          { theme },
-        );
-        files.push(file);
-      }
-  return files;
+  try {
+    for (const screen of options.screens ?? SCREENSHOT_SCREENS)
+      for (const viewport of SCREENSHOT_VIEWPORTS)
+        for (const theme of SCREENSHOT_THEMES) {
+          const url = new URL(index.href);
+          url.search = new URLSearchParams({ screen, theme }).toString();
+          const file = join(
+            options.out,
+            `${screen}-${viewport.name}-${theme}.png`,
+          );
+          await captureScreenshot(
+            join(root, `${screen}-${viewport.name}-${theme}`),
+            url,
+            viewport.width,
+            file,
+            { theme },
+          );
+          files.push(file);
+        }
+    return files;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 export async function main(argv: readonly string[] = process.argv.slice(2)) {

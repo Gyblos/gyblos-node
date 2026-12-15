@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { SCENARIO_TOOL } from './constants';
@@ -12,6 +12,7 @@ import type {
 } from './types';
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const BASE58_INLINE = /[1-9A-HJ-NP-Za-km-z]{32,88}/g;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const EPOCH_MS = 1_000_000_000_000;
 const EPOCH_SECONDS = 1_000_000_000;
@@ -29,7 +30,11 @@ function stable(value: unknown, alias: (source: string) => string): unknown {
   if (Array.isArray(value)) return value.map((item) => stable(item, alias));
   if (value === null || typeof value !== 'object') {
     if (typeof value === 'string')
-      return BASE58.test(value) ? alias(value) : value.replace(UUID, '#uuid');
+      return BASE58.test(value)
+        ? alias(value)
+        : value
+            .replace(BASE58_INLINE, (token) => alias(token))
+            .replace(UUID, '#uuid');
     if (typeof value === 'number') {
       if (value >= EPOCH_MS) return '#ms';
       if (value >= EPOCH_SECONDS && Number.isInteger(value)) return '#s';
@@ -76,6 +81,7 @@ export class Transcript {
 
   async start() {
     await mkdir(dirname(this.path), { recursive: true });
+    await writeFile(this.path, '');
     await this.emit({
       kind: 'run',
       scenario: this.scenario,
