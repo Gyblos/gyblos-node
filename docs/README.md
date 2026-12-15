@@ -32,6 +32,8 @@ is [apps/docs](../apps/docs/README.md).
 - [Payments](payments.md): the payment paths and the x402 integration.
 - [Payment sessions](payment-sessions.md): reusable buyer-authorized payment
   sessions, seller capacity and buyer routing.
+- [Buyer channel view states](payment-sessions-states.md): the seven derived
+  channel states, the transition table behind them and its checked diagram.
 - [Recovery and reconciliation](recovery.md): what to do when a paid call fails
   halfway.
 - [Buyer API keys](buyer-api-keys.md): delegated API keys with a spending limit,
@@ -67,6 +69,8 @@ is [apps/docs](../apps/docs/README.md).
 - [AGENTS](../AGENTS.md): the repository rules.
 - [Code standards](code-standards.md): detailed style behind the rules.
 - [Tests](../tests/README.md): test layout, native skips and acceptance runs.
+- [Buyer channel pool invariants](payment-pool-invariants.md): the `fast-check`
+  command suite, its invariants and the `invariants:deep` sweep.
 - [CI tiers](ci-tiers.md): what runs on a pull request, a push to `develop`, the
   nightly and a release.
 - [CLI end-to-end coverage](cli-e2e-coverage.md): every `gyblos` command ships

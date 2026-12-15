@@ -4,9 +4,11 @@ import type {
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerChannelClose } from './buyer-channels';
-import { bounded } from './operation';
+import type { PoolState } from './buyer-session-pool';
+import { bounded, disposeWhenReady } from './operation';
 
 export interface SummaryResult {
   chargedAtomic: string;
@@ -144,4 +146,16 @@ export function closeSeller(
       },
     };
   });
+}
+
+export async function closePool<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+) {
+  state.expiry?.stop();
+  state.lifetime.abort();
+  await state.admission.drain();
+  await Promise.allSettled(
+    [...state.managers.values()].map((host) => host.close()),
+  );
+  await disposeWhenReady(state.pool);
 }
