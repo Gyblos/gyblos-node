@@ -13,7 +13,10 @@ Reflect.set(globalThis, 'capturedPoolOptions', captured);
 const originalHome = process.env.GYBLOS_HOME;
 const homeDirectory = mkdtempSync(join(tmpdir(), 'gyblos-opening-wiring-'));
 process.env.GYBLOS_HOME = join(homeDirectory, 'home');
+let hooks: { deregister(): void } | undefined;
 after(() => {
+  hooks?.deregister();
+  Reflect.deleteProperty(globalThis, 'capturedPoolOptions');
   if (originalHome === undefined) delete process.env.GYBLOS_HOME;
   else process.env.GYBLOS_HOME = originalHome;
   rmSync(homeDirectory, { recursive: true, force: true });
@@ -27,7 +30,7 @@ export function createBuyerSessionPool(options) {
   globalThis.capturedPoolOptions.push(options);
   return real.createBuyerSessionPool(options);
 }`;
-registerHooks({
+hooks = registerHooks({
   resolve(name, context, next) {
     return name === '@gyblos/node/buyer-session-pool' &&
       context.parentURL === manager
