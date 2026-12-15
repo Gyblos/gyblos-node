@@ -40,13 +40,13 @@ import {
 } from './buyer-pool-admission';
 import { startExpiryCheck, type ExpiryOptions } from './buyer-pool-expiry';
 import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
-import { closeSeller, summarizePool } from './buyer-pool-summary';
+import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
-import { bounded, disposeWhenReady } from './operation';
+import { bounded } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<
@@ -58,7 +58,7 @@ type Options<Remote extends BatchDestination> = Omit<
   withdrawExpired?: ExpiryOptions['withdrawExpired'];
   operationMs?: number;
 };
-interface State<Remote extends BatchDestination> {
+export interface State<Remote extends BatchDestination> {
   options: Options<Remote>;
   lifetime: AbortController;
   pool?: Promise<BatchBuyerPool>;
@@ -339,15 +339,6 @@ async function run<Remote extends BatchDestination>(
     }),
   );
 }
-async function close<Remote extends BatchDestination>(state: State<Remote>) {
-  state.expiry?.stop();
-  state.lifetime.abort();
-  await state.admission.drain();
-  await Promise.allSettled(
-    [...state.managers.values()].map((host) => host.close()),
-  );
-  await disposeWhenReady(state.pool);
-}
 export function createBuyerSessionPool<Remote extends BatchDestination>(
   options: Options<Remote>,
 ) {
@@ -395,6 +386,6 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
       maintained(state, signal, (ports) => closeSeller(ports, nodeId, signal)),
-    close: () => (state.closing ??= close(state)),
+    close: () => (state.closing ??= closePool(state)),
   };
 }
