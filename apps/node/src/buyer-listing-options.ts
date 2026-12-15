@@ -5,7 +5,7 @@ import {
 } from '@gyblos/buyer/listing-record';
 import type { ConfirmedListing } from '@gyblos/buyer/selection-config';
 
-export function priceDropLine(drop: PriceDrop): string {
+function priceDropLine(drop: PriceDrop): string {
   const { listed, live } = drop;
   return `Seller ${drop.nodeId} lowered its price for ${drop.modelId}: input ${listed.inputAtomicPerMtok} -> ${live.inputAtomicPerMtok}, output ${listed.outputAtomicPerMtok} -> ${live.outputAtomicPerMtok} (atomic units per million tokens). This question is paid at the lower price.\n`;
 }

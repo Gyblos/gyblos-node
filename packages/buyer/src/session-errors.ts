@@ -102,7 +102,7 @@ function unpricedView(error: UnpricedSellerError): ChatErrorView {
     ...unavailable(error.code, true),
     status: HTTP_STATUS.badRequest,
     detail:
-      'This seller is not listed in the discovery index the buyer read and has no confirmed price for this buyer, so its price cannot be checked. Pass --accept-price-change to pay its current price, or choose a seller listed by `gyblos buyer sellers`.',
+      'This seller has no confirmed price for this buyer, and no discovery index this buyer read lists it (none is configured, or the read stopped before the last page), so its price cannot be checked. Pass --accept-price-change to pay its current price, or choose a seller listed by `gyblos buyer sellers`.',
   };
 }
 // Paid errors only; anything else is left to the free answer.

@@ -86,8 +86,10 @@ function indexListings(
   nodeId: string,
   modelId: string,
 ): IndexListing[] {
-  return sellers.flatMap(({ catalog }) =>
-    catalog.nodeId !== nodeId
+  const ofNode = sellers.filter(({ catalog }) => catalog.nodeId === nodeId);
+  const newest = Math.max(-1, ...ofNode.map(({ catalog }) => catalog.sequence));
+  return ofNode.flatMap(({ catalog }) =>
+    catalog.sequence !== newest
       ? []
       : catalog.models
           .filter((model) => model.modelId === modelId)
@@ -222,7 +224,7 @@ function notifyDrop(onDrop: ListingGuard['onDrop'], drop: PriceDrop): void {
 
 export function indexCapture() {
   const sellers: KnownSeller[] = [];
-  let partial = false;
+  let partial = true;
   return {
     verified: (seller: KnownSeller) => {
       sellers.push(seller);
