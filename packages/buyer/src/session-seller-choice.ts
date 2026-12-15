@@ -81,20 +81,28 @@ export function verifyChosenOffer(
     offer.model.contextTokens !== choice.contextTokens
   )
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
+  refusePriceRise(choice.nodeId, choice, offer.prices);
+}
+
+export function refusePriceRise(
+  nodeId: string,
+  listed: TokenPricesV2,
+  live: TokenPricesV2,
+) {
   const guard = priceGuard(
     {
-      inputAtomicPerMtok: choice.inputAtomicPerMtok,
-      outputAtomicPerMtok: choice.outputAtomicPerMtok,
+      inputAtomicPerMtok: listed.inputAtomicPerMtok,
+      outputAtomicPerMtok: listed.outputAtomicPerMtok,
     },
     {
-      inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
-      outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+      inputAtomicPerMtok: live.inputAtomicPerMtok,
+      outputAtomicPerMtok: live.outputAtomicPerMtok,
     },
   );
   if (guard.verdict === PRICE_GUARD_VERDICTS.RISE)
     throw new UnsentSellerChoiceError(
       SESSION_CODES.PRICE_CHANGED,
-      choice.nodeId,
+      nodeId,
       guard,
     );
 }

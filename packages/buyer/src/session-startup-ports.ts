@@ -26,7 +26,10 @@ import {
   type RoutedModel,
 } from './model-routes';
 import { paidRequote, requotedPaidAttempt } from './paid-attempt';
-import { pinnedPorts as pinnedPortsOf } from './pinned-selection';
+import {
+  pinnedPorts as pinnedPortsOf,
+  pinnedSelection,
+} from './pinned-selection';
 import {
   automaticPoolRoute,
   delegatedFreeResends,
@@ -75,7 +78,9 @@ type RouteContext = {
   role: Context['role'];
   dependencies: Context['dependencies'];
 };
-type RouteManager = PaidManager & FreeSessionManager;
+type RouteManager = PaidManager &
+  FreeSessionManager &
+  Pick<ReturnType<typeof makeManager>, 'pinned' | 'retired'>;
 export interface RoutePortDependencies extends Omit<
   SessionPortDependencies,
   'context' | 'manager'
@@ -330,19 +335,33 @@ function paidRoute(
     select,
   } = dependencies;
   const config = context.prepared.config;
+  const quoteSelect = pinnedSelection(
+    manager.pinned,
+    config.pinnedNodeId,
+    request.maxAtomic,
+    select,
+    (current) =>
+      onBuyerSelectionFailure(
+        current,
+        context.dependencies,
+        Boolean(onDelta),
+        model?.selection,
+      ),
+    manager.retired,
+  );
   return (winner, current, sending, progress) =>
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
       if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
-      return observeBuyerExecution(
-        context.dependencies,
-        winner,
-        paidInput,
-        current,
-        onDelta,
-        (emit) =>
-          requotedPaidAttempt(
-            (attempt) => {
+      return requotedPaidAttempt(
+        (attempt) =>
+          observeBuyerExecution(
+            context.dependencies,
+            attempt,
+            paidInput,
+            current,
+            onDelta,
+            (emit) => {
               checkPaidSellerRequest(request, context.role, attempt.quote);
               return executePaidSession(
                 manager,
@@ -362,14 +381,14 @@ function paidRoute(
                 model?.replacementConfirmed === true,
               );
             },
-            winner,
-            paidRequote(
-              select,
-              current,
-              config.request.priceCeilings,
-              Boolean(model?.sellerChoice),
-            ),
           ),
+        winner,
+        paidRequote(
+          quoteSelect,
+          current,
+          config.request.priceCeilings,
+          Boolean(model?.sellerChoice),
+        ),
       );
     });
 }

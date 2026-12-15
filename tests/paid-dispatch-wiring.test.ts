@@ -252,6 +252,8 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
     execute: async (): Promise<never> => {
       throw new UnsentSellerBusyError(nodeId);
     },
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
   };
   const ports = routePorts({
     context: {

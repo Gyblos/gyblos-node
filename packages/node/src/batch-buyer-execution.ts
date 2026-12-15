@@ -206,6 +206,7 @@ function rejectExpiredFunded(error: unknown): never {
     throw new UnsentSessionPreflightError(code);
   throw error;
 }
+
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   value: SignedOfferV2,

@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  paidRequote,
   requotedPaidAttempt,
   requotedPrice,
+  terminalRequoteError,
   withOpeningActivity,
 } from '@gyblos/buyer/paid-attempt';
+import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
 import {
   ExpiredFundedQuoteError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -137,4 +141,54 @@ void test('opening progress refreshes every in-flight request idle timer and sti
   });
   assert.equal(refreshed, 1);
   assert.deepEqual(seen, [OPENING_PROGRESS_PHASES.OPENING]);
+});
+
+void test('the same-seller re-quote is routed pinned and waiting for that seller, so the automatic pool can reach index sellers', async () => {
+  const routes: { pinnedNodeId?: string; waitingFor?: string }[] = [];
+  const requote = paidRequote(
+    async (_excluded, _signal, route) => {
+      routes.push(route);
+      return priced('second', '10', '20');
+    },
+    new AbortController().signal,
+    { inputAtomicPerMtok: '10', outputAtomicPerMtok: '20' },
+    false,
+  );
+  await requote(priced('first', '10', '20'));
+  assert.equal(routes.length, 1);
+  assert.equal(routes[0]?.pinnedNodeId, 'seller-a');
+  assert.equal(routes[0]?.waitingFor, 'seller-a');
+});
+
+void test('a seller retired during the re-quoted attempt ends the request instead of moving it to another seller', async () => {
+  let runs = 0;
+  await assert.rejects(
+    requotedPaidAttempt(
+      async () => {
+        runs++;
+        if (runs === 1)
+          throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+        throw new RetiredSellerChannel('seller-a');
+      },
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+    ),
+    (error: unknown) =>
+      error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.UNAVAILABLE,
+  );
+  assert.equal(runs, 2);
+});
+
+void test('terminalRequoteError makes only a retired seller terminal and leaves every other error unchanged', () => {
+  const retired = terminalRequoteError(
+    new RetiredSellerChannel('seller-a'),
+    'seller-a',
+  );
+  assert.ok(retired instanceof UnsentSellerChoiceError);
+  assert.equal(retired.code, SESSION_CODES.UNAVAILABLE);
+  const other = new Error('boom');
+  assert.equal(terminalRequoteError(other, 'seller-a'), other);
+  const expired = new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+  assert.equal(terminalRequoteError(expired, 'seller-a'), expired);
 });
