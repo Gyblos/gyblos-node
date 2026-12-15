@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
+
 import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
 import { X402_ACTION } from '../x402-model';
 import { sellerReviewBlocker, type ChatMessage } from './chat-state';
