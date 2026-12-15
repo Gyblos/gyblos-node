@@ -67,12 +67,17 @@ function codeLanguage(pre: HastElement | undefined): CodeLanguage {
   );
 }
 
-function namedHosts(text: string) {
-  const plain = text.normalize('NFKC').replace(/\u3002/g, '.');
+function namedHosts(text: string, file: string) {
+  const plain = text
+    .normalize('NFKC')
+    .replace(/\u3002/g, '.')
+    .replace(/[\p{Cf}\p{M}]/gu, '');
   return [...plain.matchAll(HOST_IN_TEXT)]
     .map((match) => (match[1] ?? '').toLowerCase().replace(/\.+$/, ''))
     .filter(
-      (host) => !FILE_EXTENSION.test(host.slice(host.lastIndexOf('.') + 1)),
+      (host) =>
+        host !== file ||
+        !FILE_EXTENSION.test(host.slice(host.lastIndexOf('.') + 1)),
     );
 }
 
@@ -83,9 +88,11 @@ function AnswerLink({
 }: ComponentProps<'a'> & ExtraProps) {
   const url = desktopLinkUrl(DESKTOP_LINK.EXTERNAL, href, null);
   if (url === null) return <span>{children}</span>;
-  const target = new URL(url).hostname.replace(/\.+$/, '');
+  const address = new URL(url);
+  const target = address.hostname.replace(/\.+$/, '');
   if (isLocalWebHost(target)) return <span>{children}</span>;
-  const named = namedHosts(textOf(node));
+  const file = (address.pathname.split('/').pop() ?? '').toLowerCase();
+  const named = namedHosts(textOf(node), file);
   return (
     <>
       <a

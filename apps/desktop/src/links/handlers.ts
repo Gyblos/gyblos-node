@@ -15,7 +15,8 @@ const LOCAL_IPV4 =
 const LOCAL_IPV6 = /^\[(?:::1?\]|::ffff:|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
 
 export function isLocalWebHost(hostname: string) {
-  const host = hostname.toLowerCase().replace(/\.+$/, '');
+  const bare = hostname.toLowerCase().replace(/\.+$/, '');
+  const host = bare === '' ? bare : new URL(`http://${bare}`).hostname;
   if (host === 'localhost' || host.endsWith('.localhost')) return true;
   return host.startsWith('[') ? LOCAL_IPV6.test(host) : LOCAL_IPV4.test(host);
 }

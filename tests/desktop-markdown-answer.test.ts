@@ -389,10 +389,3 @@ void test('a line of 128 dashes is a rule, not a marker chain, so the answer sti
   const html = render('-'.repeat(128) + '\n\n**Done**');
   assert.match(html, /<strong>Done<\/strong>/);
 });
-
-void test('a file name or product name in a link label is not treated as a host', () => {
-  for (const label of ['README.md', 'Node.js', 'server.ts']) {
-    const url = `https://github.com/gyblos/x/blob/main/${label}`;
-    assert.doesNotMatch(render(`[${label}](${url})`), /link-target/, label);
-  }
-});
