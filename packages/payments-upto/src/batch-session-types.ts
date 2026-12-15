@@ -93,6 +93,7 @@ interface BatchFinancialRecord {
     string,
     SessionRequest & { bill: SessionBill | null; accepted: boolean }
   >;
+  releasedRequests?: Record<string, string>;
   lastActivity: number;
   closing: BatchFacilitatorPayload | null;
   settlement: SessionSettlement | null;

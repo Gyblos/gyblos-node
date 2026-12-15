@@ -918,6 +918,10 @@ downgrade.
   first, then buyers. Until both sides of an open block channel run version 6,
   it can't execute, close or recover cooperatively; the seller keeps its highest
   accepted voucher meanwhile.
+- A seller journal that released an unbilled failed request keeps that request's
+  identifier and digest in `releasedRequests`, so the identifier stays
+  single-use. Binaries without that field refuse the journal: don't downgrade
+  after such a release.
 
 ## Wire and code
 

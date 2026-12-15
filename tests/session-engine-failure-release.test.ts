@@ -3,7 +3,20 @@ import { test } from 'node:test';
 
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { SELLER_UNBILLED_RELEASE_FAILED } from '@gyblos/node/constants';
-import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import { startSellerSessionHost } from '@gyblos/node/seller-session-directory';
+import type { BatchSellerRegistry } from '@gyblos/payments-upto/batch-session';
+import {
+  BATCH_CHANNEL,
+  BATCH_METHODS,
+  BatchChannelError,
+  batchSessionRequest,
+  buildBatchExecutionRequest,
+  parseBatchChannelRequest,
+} from '@gyblos/protocol/batch-channel';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -11,6 +24,8 @@ import {
   blockProduct,
   configureBlockEngine,
 } from './support/batch-block-product';
+import { batchOfferFixture } from './support/batch-iroh-offer';
+import { sessionRig } from './support/batch-session';
 
 for (const blocks of [true, false])
   void test(`an engine failure before any output releases the request on both sides (blocks: ${blocks})`, async (t) => {
@@ -90,6 +105,183 @@ void test('a seller that keeps the failed request leaves the buyer to release it
   assert.equal(f.f.buyer.snapshot().reservedAtomic, '0');
   assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
   assert.equal(f.f.seller().snapshot().cumulativeAtomic, '0');
+});
+
+void test('request reuse cannot approve away output published before an engine failure', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const registry: BatchSellerRegistry = {
+    list: async () => [],
+    permits: async () => true,
+    backend: () => ({
+      inspect: async () => ({
+        terms: rig.terms,
+        snapshot: rig.seller().snapshot(),
+        pending: false,
+        recoverable: false,
+      }),
+      create: async () => rig.seller(),
+    }),
+    async dispose() {},
+  };
+  const host = await startSellerSessionHost({
+    registry,
+    description: rig.terms,
+    owner: rig.terms.owner,
+    nodeId: rig.terms.sellerNodeId,
+    now: rig.now,
+    offers: () => [offers.live],
+  });
+  t.after(host.close);
+  await rig.open();
+  let failures = 0;
+  offers.generate(async (input) => {
+    if (failures < 8) {
+      failures++;
+      await input.onText?.('x');
+      throw new Error('Synthetic engine failure');
+    }
+    return {
+      text: 'ok',
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: {
+        inputTokens: 2,
+        outputTokens: 2,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+    };
+  });
+  const input = {
+    messages: [{ role: FREE_CHAT_ROLES.USER, content: 'x'.repeat(70 * 1024) }],
+    maxTokens: 10,
+  };
+  const executions = [];
+  for (let index = 1; index <= 8; index++) {
+    const quote = await offers.quote(index);
+    const execution = buildBatchExecutionRequest(
+      rig.seller().snapshot().channelId,
+      quote,
+      input,
+    );
+    executions.push(execution);
+    await rig.buyer.begin(await batchSessionRequest(execution));
+    await assert.rejects(
+      host.service.exchange(
+        parseBatchChannelRequest({
+          version: BATCH_CHANNEL.version,
+          requestId: execution.requestId,
+          method: BATCH_METHODS.EXECUTE,
+          params: execution,
+        }),
+        rig.terms.buyerNodeId,
+        new AbortController().signal,
+        async () => {},
+      ),
+      { code: PAID_EXECUTION_CODES.ENGINE },
+    );
+    assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
+  }
+  const prepare = async (index: number) =>
+    parseBatchChannelRequest({
+      version: BATCH_CHANNEL.version,
+      requestId: index.toString(16).padStart(32, '0'),
+      method: BATCH_METHODS.PREPARE,
+      params: {
+        terms: rig.terms,
+        quote: await offers.quote(index),
+        agentLimits: true,
+      },
+    });
+  await assert.rejects(
+    host.service.exchange(
+      await prepare(90),
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.LIMIT },
+  );
+  for (const [index, previous] of executions.entries()) {
+    const execution = buildBatchExecutionRequest(
+      previous.channelId,
+      previous.quote,
+      {
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: `cheap ${index}` }],
+        maxTokens: 10,
+      },
+    );
+    await rig.buyer.begin(await batchSessionRequest(execution));
+    const outcome = await host.service
+      .exchange(
+        parseBatchChannelRequest({
+          version: BATCH_CHANNEL.version,
+          requestId: execution.requestId,
+          method: BATCH_METHODS.EXECUTE,
+          params: execution,
+        }),
+        rig.terms.buyerNodeId,
+        new AbortController().signal,
+        async () => {},
+      )
+      .then(
+        (completed) => ({ completed }),
+        (error: unknown) => ({ error }),
+      );
+    if ('error' in outcome) {
+      assert.ok(outcome.error instanceof BatchChannelError);
+      assert.equal(outcome.error.code, SESSION_CODES.BINDING);
+      assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
+      continue;
+    }
+    const completed = outcome.completed;
+    if (!('bill' in completed)) assert.fail('missing execution bill');
+    const voucher = await rig.buyer.approve(
+      completed.bill,
+      completed.bill.chargedAtomic,
+    );
+    await host.service.exchange(
+      parseBatchChannelRequest({
+        version: BATCH_CHANNEL.version,
+        requestId: (100 + index).toString(16).padStart(32, '0'),
+        method: BATCH_METHODS.APPROVE,
+        params: { bill: completed.bill, voucher },
+      }),
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    );
+    await rig.buyer.acknowledge(completed.bill.requestId);
+  }
+  assert.equal(offers.generations(), 8);
+  await assert.rejects(
+    host.service.exchange(
+      await prepare(91),
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.LIMIT },
+  );
+});
+
+void test('a released unbilled request stays single-use after seller restart', async (t) => {
+  const rig = await sessionRig();
+  t.after(rig.dispose);
+  await rig.open();
+  const request = rig.request(1);
+  await rig.buyer.begin(request);
+  await rig.seller().reserve(request, rig.terms.buyerNodeId);
+  await rig.seller().finish(request.requestId, '0');
+  assert.equal(await rig.seller().releaseUnbilled?.(request.requestId), true);
+  await assert.rejects(rig.seller().reserve(request, rig.terms.buyerNodeId), {
+    code: SESSION_CODES.BINDING,
+  });
+  await rig.restart();
+  await assert.rejects(rig.seller().reserve(request, rig.terms.buyerNodeId), {
+    code: SESSION_CODES.BINDING,
+  });
+  await rig.seller().reserve(rig.request(2), rig.terms.buyerNodeId);
 });
 
 void test('an engine failure after a certified block is never released as unbilled', async (t) => {
