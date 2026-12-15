@@ -38,36 +38,58 @@ void test('the scenario map names each flow with its behaviour, entry, files and
   assert.doesNotMatch(found, /happy-path/);
 });
 
-for (const name of ['happy-path', 'renew-before-expiry'])
+const DETERMINISTIC = [
+  {
+    name: 'happy-path',
+    http: true,
+    final: { state: 'open', cumulativeAtomic: '8', refundedAtomic: '0' },
+  },
+  {
+    name: 'renew-before-expiry',
+    http: true,
+    final: { state: 'open', cumulativeAtomic: '728', refundedAtomic: '0' },
+  },
+  {
+    name: 'settle-partial',
+    http: false,
+    final: { state: 'closed', cumulativeAtomic: '8', refundedAtomic: '999992' },
+  },
+];
+
+for (const scenario of DETERMINISTIC)
   void test(
-    `two consecutive runs of ${name} produce the same transcript apart from the wall-clock start line`,
+    `two consecutive runs of ${scenario.name} produce the same transcript apart from the wall-clock start line`,
     { timeout: 180_000 },
     async () => {
       const directory = await mkdtemp(join(tmpdir(), 'gyblos-scenario-test-'));
       try {
         const first = join(directory, 'first.jsonl');
         const second = join(directory, 'second.jsonl');
-        await node([name, '--jsonl', first]);
-        await node([name, '--jsonl', second]);
+        await node([scenario.name, '--jsonl', first]);
+        await node([scenario.name, '--jsonl', second]);
         const firstLines = (await readFile(first, 'utf8')).trim().split('\n');
         const secondLines = (await readFile(second, 'utf8')).trim().split('\n');
         const header = JSON.parse(firstLines[0] ?? '') as TranscriptRecord;
         assert.equal(header.kind, 'run');
-        assert.equal(header.scenario, name);
+        assert.equal(header.scenario, scenario.name);
         assert.deepEqual(firstLines.slice(1), secondLines.slice(1));
         const records = firstLines.map(
           (line) => JSON.parse(line) as TranscriptRecord,
         );
-        assert.ok(records.some((record) => record.kind === 'http'));
+        assert.equal(
+          records.some((record) => record.kind === 'http'),
+          scenario.http,
+        );
         assert.ok(records.some((record) => record.kind === 'chain'));
         const journal = records.filter((record) => record.kind === 'journal');
         const last = journal.at(-1);
         assert.ok(last && last.kind === 'journal');
-        assert.equal(last.after?.state, 'open');
+        assert.equal(last.after?.state, scenario.final.state);
         assert.equal(
           last.after?.cumulativeAtomic,
-          name === 'happy-path' ? '8' : '728',
+          scenario.final.cumulativeAtomic,
         );
+        assert.equal(last.after?.refundedAtomic, scenario.final.refundedAtomic);
       } finally {
         await rm(directory, { recursive: true, force: true });
       }
