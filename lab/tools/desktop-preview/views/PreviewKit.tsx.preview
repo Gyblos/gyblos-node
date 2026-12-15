@@ -5,7 +5,7 @@ import { SignalMark } from './Signal';
 import { Notice } from './Notice';
 export { Notice };
 // Preview-only shared components: every mockup view composes these instead of route-local markup.
-import { PlugsConnected, Clock, Stack, CurrencyCircleDollar, ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, QrCode, Trash, Wallet, Warning, X, ArrowDown, ArrowRight, ArrowUp, type Icon, type IconWeight } from '@phosphor-icons/react';
+import { PlugsConnected, Clock, Stack, CurrencyCircleDollar, ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, DotsThree, FunnelSimple, GithubLogo, Info, MagnifyingGlass, Minus, PencilSimple, Plus, Prohibit, PushPin, QrCode, Trash, Wallet, Warning, X, ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, type Icon, type IconWeight } from '@phosphor-icons/react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -2012,7 +2012,7 @@ function PreviewPriceRow({ label, from, to }: { label: string; from: number; to:
       <ArrowRight {...previewIcon(12)} aria-hidden="true" />
       <span className="preview-price-new">{usdRate(to)}</span>
       <Tag tone={change > 0 ? TONE.WARNING : TONE.SUCCESS}>
-        {change > 0 ? <ArrowUp {...previewIcon(12)} aria-hidden="true" /> : <ArrowDown {...previewIcon(12)} aria-hidden="true" />}
+        {change > 0 ? <ArrowUpRight {...previewIcon(12)} aria-hidden="true" /> : <ArrowDownRight {...previewIcon(12)} aria-hidden="true" />}
         {(change > 0 ? '+' : '−') + Math.abs(change) + '%'}
       </Tag>
     </div>
@@ -2114,7 +2114,7 @@ function PreviewJourneyPage({ route }: { route: JourneyRoute }) {
               <span className="pk-tab-item">
                 {lowered ? (
                   <Tag tone={TONE.SUCCESS}>
-                    <ArrowDown {...previewIcon(12)} aria-hidden="true" />
+                    <ArrowDownRight {...previewIcon(12)} aria-hidden="true" />
                     <ModelMark family={chatModelFamily(journeyNamed(paid))} name={paid.name} />
                     {'−' + Math.abs(journeyChangePercent(paid.price.input, lowered.input)) + '% ' + paid.publisher + ' price dropped'}
                   </Tag>
