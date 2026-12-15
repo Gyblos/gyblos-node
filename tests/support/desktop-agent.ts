@@ -111,17 +111,6 @@ export async function desktopAgentFixture(
     home,
     environment,
     profile: join(home, 'gyblos profile'),
-    ...(process.platform === 'win32'
-      ? {
-          powershell: join(
-            process.env.SystemRoot ?? 'C:\\Windows',
-            'System32',
-            'WindowsPowerShell',
-            'v1.0',
-            'powershell.exe',
-          ),
-        }
-      : {}),
   };
   const owner = { contents, mainFrame: () => frame, destroyed: () => false };
   const restart = () =>
