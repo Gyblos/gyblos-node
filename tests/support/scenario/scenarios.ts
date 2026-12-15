@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 
 import { cliE2eSendGate } from '../cli-e2e-clock';
+import { CLI_E2E } from '../cli-e2e-constants';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -78,9 +79,10 @@ async function settleCrash(rig: ScenarioRig) {
   assert.equal(held[0]?.uncertain, true);
   await rig.journal(buyer);
   gate.release();
-  for (;;) {
-    if (rig.sent() > sent) break;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+  const deadline = Date.now() + CLI_E2E.readyMs;
+  while (rig.sent() <= sent) {
+    if (Date.now() > deadline) throw new Error('settle send did not land');
+    await new Promise((resolve) => setTimeout(resolve, CLI_E2E.pollMs));
   }
   await rig.chain('seller settle after crash', sent);
   await rig.transcript.step('buyer restart');
@@ -169,6 +171,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
         sellerNodeId: seller.role.nodeId,
       });
       await rig.chain('settle and replacement deposit', sent);
+      assert.equal(rig.sent() - sent, 2);
       const [after] = await buyer.pool();
       assert.notEqual(after?.stored?.snapshot.channelId, original);
       assert.equal(after?.stored?.snapshot.state, 'open');

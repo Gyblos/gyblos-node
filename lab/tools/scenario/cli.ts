@@ -10,6 +10,8 @@ const child = spawn(
   ['--import', import.meta.resolve('tsx'), runner, ...process.argv.slice(2)],
   { stdio: 'inherit' },
 );
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  process.once(signal, () => child.kill(signal));
 child.once('error', () => {
   process.exitCode = 1;
 });

@@ -13,6 +13,7 @@ import type {
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const BASE58_INLINE = /[1-9A-HJ-NP-Za-km-z]{32,88}/g;
+const HEX_INLINE = /[0-9a-f]{64}/g;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const EPOCH_MS = 1_000_000_000_000;
 const EPOCH_SECONDS = 1_000_000_000;
@@ -33,6 +34,7 @@ function stable(value: unknown, alias: (source: string) => string): unknown {
       return BASE58.test(value)
         ? alias(value)
         : value
+            .replace(HEX_INLINE, (token) => alias(token))
             .replace(BASE58_INLINE, (token) => alias(token))
             .replace(UUID, SCENARIO_ALIASES.uuid);
     if (typeof value === 'number') {
