@@ -94,10 +94,10 @@ first one.
 
 A tick stops one millisecond before the earliest channel expiry and never moves
 the clock backwards, so the buyer's background expiry sweep never finds an
-expired channel behind a command's back; `expired` and `returning` reach the
-view through `settle()` and `close-channel()`, and a channel closed by
-`close-channel()` can still be swept, which the checks treat as a legitimate
-concurrent withdrawal.
+expired channel behind a command's back. A tick can therefore land on `expiring`
+in the ten minutes before an expiry but never on `expired`; `returning` appears
+while a close is in flight, and a channel closed by `close-channel()` can still
+be swept, which the checks treat as a legitimate concurrent withdrawal.
 
 For a longer sweep outside the merge gate, run the explicit deep script, which
 raises the sequence count instead of skipping anything:
