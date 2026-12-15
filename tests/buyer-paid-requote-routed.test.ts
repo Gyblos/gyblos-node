@@ -22,7 +22,7 @@ import {
 } from './support/batch-conversation';
 import { selectionFixture } from './support/buyer-selection';
 
-void test('routePorts: a re-quote the wallet cannot cover ends with the shortfall, with no second send and no other seller', async (t) => {
+void test('routePorts: a re-quote the wallet cannot cover ends with the shortfall, with no second send and every route pinned to the same seller', async (t) => {
   const run = await selectionFixture();
   t.after(() => run.wire.close());
   const f = await batchConversation();
@@ -74,6 +74,7 @@ void test('routePorts: a re-quote the wallet cannot cover ends with the shortfal
       executed.push(quote.offer.requestId);
       throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
     },
+    unresolved: async () => false,
     pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
     retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
   };

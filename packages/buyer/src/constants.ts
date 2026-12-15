@@ -317,6 +317,7 @@ export const CHAT_TURN_TIMEOUT_MS =
 export { PAID_VERDICTS, type PaidVerdict } from '@gyblos/node/constants';
 // The OpenAI-compatible subset the free buyer accepts, and the fixed reasons it gives for refusing one.
 export * from './chat-constants';
+export * from './requote-constants';
 // Why `buyer:free` could not start; printed after FREE_BUYER_CODES.CONFIG with a next step.
 export const FREE_BUYER_STARTUP = {
   TELEMETRY_CONFIG: 'BUYER_TELEMETRY_CONFIG_INVALID',

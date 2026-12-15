@@ -13,40 +13,26 @@ import {
   ExpiredFundedQuoteError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  PaidBuyerError,
+} from '@gyblos/node/buyer-paid-error';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
-import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
-import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
+import {
+  UnsentLongRequestError,
+  UnsentSellerChoiceError,
+} from '@gyblos/node/buyer-session';
+import {
+  OPENING_PROGRESS_PHASES,
+  PAID_BUYER_CODES,
+} from '@gyblos/node/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchConversation } from './support/batch-conversation';
-
-interface Priced {
-  label: string;
-  nodeId: string;
-  quote: {
-    offer: {
-      prices: { inputAtomicPerMtok: string; outputAtomicPerMtok: string };
-    };
-  };
-}
-
-const priced = (label: string, input: string, output: string): Priced => ({
-  label,
-  nodeId: 'seller-a',
-  quote: {
-    offer: {
-      prices: { inputAtomicPerMtok: input, outputAtomicPerMtok: output },
-    },
-  },
-});
-
-const ceilings = {
-  inputAtomicPerMtok: '1000000',
-  outputAtomicPerMtok: '1000000',
-};
+import { ceilings, priced } from './support/requote-fixtures';
 
 const shortfall = {
   required_atomic: '2',

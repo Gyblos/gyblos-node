@@ -175,24 +175,3 @@ export function pinnedSelection<T>(
     }
   };
 }
-
-export function pinnedPorts<T>(
-  ports: BuyerRoutePorts<T>,
-  confirm: PinnedConfirmation,
-  pinnedNodeId: string | undefined,
-  maxAtomic: string | undefined,
-  refuse: (signal: AbortSignal) => (error: unknown) => never,
-  retired?: PinnedConfirmation,
-): BuyerRoutePorts<T> {
-  return {
-    ...ports,
-    select: pinnedSelection(
-      confirm,
-      pinnedNodeId,
-      maxAtomic,
-      ports.select,
-      refuse,
-      retired,
-    ),
-  };
-}

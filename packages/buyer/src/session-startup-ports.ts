@@ -74,6 +74,7 @@ type RouteContext = {
   prepared: { config: Context['prepared']['config'] };
   role: Context['role'];
   dependencies: Context['dependencies'];
+  diagnostics?: Context['diagnostics'];
 };
 type RouteManager = PaidManager &
   FreeSessionManager &
@@ -151,7 +152,7 @@ export function sessionSelection(
 
 type PaidManager = Pick<
   ReturnType<typeof makeManager>,
-  'preflight' | 'checkChannel' | 'execute'
+  'preflight' | 'checkChannel' | 'execute' | 'unresolved'
 >;
 
 export async function executePaidSession(
@@ -385,7 +386,10 @@ function paidRoute(
           current,
           config.request.priceCeilings,
           Boolean(model?.sellerChoice),
+          context.diagnostics,
+          manager.unresolved,
         ),
+        context.diagnostics,
       );
     });
 }

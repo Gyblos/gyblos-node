@@ -1,5 +1,8 @@
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  PaidBuyerError,
+} from '@gyblos/node/buyer-paid-error';
 import {
   buyerQuoteKind,
   type BuyerQuoteWinner,
@@ -8,11 +11,29 @@ import {
   UnsentSellerBusyError,
   type BuyerRouteSelection,
 } from '@gyblos/node/buyer-routing';
-import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import {
+  UnsentLongRequestError,
+  UnsentSellerChoiceError,
+} from '@gyblos/node/buyer-session';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
+import {
+  createDiagnostics,
+  diagnosticCause,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 
+import {
+  ERROR_DIAGNOSTICS,
+  PAID_REQUOTE_DIAGNOSTICS,
+  type ErrorDiagnosticCode,
+} from './constants';
+import { errorDiagnostic } from './diagnostics';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
 import {
@@ -35,6 +56,7 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   run: (winner: Winner) => Promise<T>,
   winner: Winner,
   requote: (winner: Winner) => Promise<Winner>,
+  diagnostics?: DiagnosticSink,
 ): Promise<T> {
   try {
     return await run(winner);
@@ -44,6 +66,11 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
     try {
       return await run(attempt);
     } catch (failure) {
+      reportRequoteFailure(
+        diagnostics,
+        PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
+        failure,
+      );
       throw terminalRequoteError(failure, attempt.nodeId);
     }
   }
@@ -55,6 +82,7 @@ export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   if (
     error instanceof UnsentSellerBusyError ||
     error instanceof RetiredSellerChannel ||
+    (error instanceof UnsentLongRequestError && error.nodeId === nodeId) ||
     sellerRefusal(error, nodeId)
   )
     return new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
@@ -73,16 +101,50 @@ function requoteFailure(error: unknown): unknown {
   return new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
 }
 
+type RequotePhase =
+  (typeof PAID_REQUOTE_DIAGNOSTICS.phases)[keyof typeof PAID_REQUOTE_DIAGNOSTICS.phases];
+type RequoteCode =
+  | (typeof SESSION_CODES)[keyof typeof SESSION_CODES]
+  | (typeof PAID_EXECUTION_CODES)[keyof typeof PAID_EXECUTION_CODES]
+  | ErrorDiagnosticCode;
+
+function reportRequoteFailure(
+  sink: DiagnosticSink | undefined,
+  phase: RequotePhase,
+  error: unknown,
+) {
+  const codes: readonly RequoteCode[] = [
+    ...Object.values(SESSION_CODES),
+    ...Object.values(PAID_EXECUTION_CODES),
+    ...Object.values(ERROR_DIAGNOSTICS),
+  ];
+  createDiagnostics({
+    component: PAID_REQUOTE_DIAGNOSTICS.component,
+    operation: PAID_REQUOTE_DIAGNOSTICS.operation,
+    phases: Object.values(PAID_REQUOTE_DIAGNOSTICS.phases),
+    codes,
+    sink,
+  })
+    .start()
+    .report({
+      phase,
+      code:
+        error instanceof PaymentSessionError
+          ? error.code
+          : errorDiagnostic(error),
+      cause: diagnosticCause(error),
+    });
+}
+
 function sameTerms<Winner extends BuyerQuoteWinner>(
   previous: Winner,
   next: Winner,
-): Winner {
+): void {
   if (
     next.nodeId !== previous.nodeId ||
     buyerQuoteKind(next.quote) !== buyerQuoteKind(previous.quote)
   )
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING, previous.nodeId);
-  return next;
 }
 
 export function requotedPrice<Winner extends PricedWinner>(
@@ -98,14 +160,23 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
   signal: AbortSignal,
   priceCeilings: TokenPricesV2,
   sellerChoice: boolean,
+  diagnostics?: DiagnosticSink,
+  unresolved?: () => Promise<boolean>,
 ): (previous: Winner) => Promise<Winner> {
   return async (previous) => {
+    if (unresolved && (await unresolved()))
+      throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
     const next = await select(new Set(), signal, {
       pinnedNodeId: previous.nodeId,
       waitingFor: previous.nodeId,
       priceCeilings,
     }).catch((error: unknown) => {
       signal.throwIfAborted();
+      reportRequoteFailure(
+        diagnostics,
+        PAID_REQUOTE_DIAGNOSTICS.phases.SELECT,
+        error,
+      );
       throw requoteFailure(error);
     });
     sameTerms(previous, next);
