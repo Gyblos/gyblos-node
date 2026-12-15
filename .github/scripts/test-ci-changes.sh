@@ -63,17 +63,39 @@ git mv LICENSE OLD-LICENSE
 git commit -qm license
 expect pull_request develop refs/pull/1/merge "$prior" pull-request false true true
 
-for path in .dockerignore compose.yaml NOTICE .gitattributes apps/desktop/resources/icon.png tests/support/desktop-packaging.ts tests/node-packaged.test.ts tools/windows/manifest.txt; do
+for path in .gitattributes tools/windows/manifest.txt; do
   prior=$(git rev-parse HEAD)
   mkdir -p "$(dirname "$path")"
   touch "$path"
   git add .
-  git commit -qm "sensitive file $path"
+  git commit -qm "windows file $path"
   expect pull_request develop refs/pull/1/merge "$prior" pull-request false true true
+done
+
+for path in .dockerignore compose.yaml NOTICE apps/desktop/resources/icon.png tests/support/desktop-packaging.ts tests/node-packaged.test.ts tests/npm-packages.test.ts scripts/release-native.sh install.sh; do
+  prior=$(git rev-parse HEAD)
+  mkdir -p "$(dirname "$path")"
+  touch "$path"
+  git add .
+  git commit -qm "outside the Windows package $path"
+  expect pull_request develop refs/pull/1/merge "$prior" pull-request false true false
 done
 
 prior=$(git rev-parse HEAD)
 printf '%s\n' "process.platform === 'win32'" "const operation = 'install';" > tests/new-platform.test.ts
 git add .
 git commit -qm 'extend existing Windows scenario'
+expect pull_request develop refs/pull/1/merge "$prior" pull-request false true true
+
+prior=$(git rev-parse HEAD)
+mkdir -p lab/harness
+printf '%s\n' "schtasks /create" > lab/harness/scheduled.ts
+git add .
+git commit -qm 'scheduled task outside the Windows package'
+expect pull_request develop refs/pull/1/merge "$prior" pull-request false true false
+
+prior=$(git rev-parse HEAD)
+printf '%s\n' "const home = process.env.LOCALAPPDATA;" > lab/harness/home.ts
+git add .
+git commit -qm 'local app data in a Windows path'
 expect pull_request develop refs/pull/1/merge "$prior" pull-request false true true
