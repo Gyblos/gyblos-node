@@ -20,6 +20,7 @@ import {
 import {
   batchSessionTerminal,
   inspectBatchPool,
+  retiredLegacyTotal,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
@@ -329,6 +330,7 @@ export function makeManager(
       ...common,
       inspect: inspectPool,
       pool: () => chains.pool(role, poolDepositLimit(policy)),
+      retiredTotals: () => retiredLegacyTotal(batchPoolPathsIn(process.env)),
       withdrawExpired: chains.withdraw(role),
     }),
     (nodeId, model) =>

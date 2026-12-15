@@ -26,7 +26,6 @@ export function keyProof(
     const slot = entries.find(
       (entry) => entry.terms.sellerNodeId === ref.sellerNodeId,
     );
-    if (entries.length && !slot) return undefined;
     const paths =
       slot && !slot.legacy
         ? batchPoolChannelPaths(pool, ref.sellerNodeId)

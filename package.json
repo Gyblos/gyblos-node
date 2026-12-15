@@ -75,7 +75,9 @@
     "explorer:dev": "pnpm --filter @gyblos/explorer dev",
     "explorer:build": "pnpm --filter @gyblos/explorer build",
     "desktop:preview:build": "node --import tsx lab/tools/desktop-preview/build.ts",
+    "lab:screenshots": "node --import tsx lab/tools/desktop-preview/screenshots.ts",
     "lab:agent-replay": "node --import tsx lab/tools/agent-replay/cli.ts",
+    "lab:scenario": "node --import tsx lab/tools/scenario/cli.ts",
     "lab:real-opencode": "node --import tsx lab/tools/real-opencode-e2e.ts"
   },
   "dependencies": {

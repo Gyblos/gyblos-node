@@ -137,6 +137,7 @@ async function unresolved<Remote extends BatchDestination>(
       continue;
     }
     if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
+      if (state.admission.touched(entry)) return state.admission.block(true);
       await state.admission.recover(async () => {
         await bounded(manager(state, entry).unresolved(), signal);
         if (entry.legacy && !entry.stored?.pending)
@@ -164,7 +165,7 @@ function poolTerms<Remote extends BatchDestination>(
     if (await unresolved(state)) return sessionFail(state.admission.reason());
     signal.throwIfAborted();
     const pool = await catalog(state);
-    const existing = await sellerRow(pool, quote.offer.nodeId, state.managers);
+    const existing = await sellerRow(pool, quote, state);
     const stored = existing?.stored;
     const retired =
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
@@ -279,12 +280,12 @@ function maintained<Remote extends BatchDestination, T>(
   run: (ports: Parameters<typeof summarizePool>[0]) => Promise<T>,
 ) {
   const ports: Parameters<typeof summarizePool>[0] = {
-    inspect: state.options.inspect,
+    ...state.options,
     pool: () => catalog(state),
     host: (entry) => manager(state, entry),
+    touch: state.admission.touch,
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
-    closeMs: BATCH_SESSION_DEFAULTS.closeMs,
   };
   return state.admission.maintain(() => run(ports), signal);
 }

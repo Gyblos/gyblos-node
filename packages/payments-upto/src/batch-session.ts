@@ -45,9 +45,10 @@ export {
   openBatchBuyerPool,
   inspectBatchPool,
   poolAllowsSellerDeposit,
-  poolFundingPending,
   poolRenewalFits,
 } from './batch-pool';
+export { poolFundingPending } from './batch-pool-funding';
+export { retiredLegacyTotal } from './batch-pool-slots';
 export type {
   BatchBuyerPool,
   BatchPoolEntry,

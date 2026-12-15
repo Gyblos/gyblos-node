@@ -10,6 +10,16 @@ import { DESKTOP_LINK } from './model';
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,32})?$/;
+const LOCAL_IPV4 =
+  /^(?:0|10|127)\.\d+\.\d+\.\d+$|^192\.168\.\d+\.\d+$|^172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+$|^169\.254\.\d+\.\d+$/;
+const LOCAL_IPV6 = /^\[(?:::1?\]|::ffff:|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
+
+export function isLocalWebHost(hostname: string) {
+  const bare = hostname.toLowerCase().replace(/\.+$/, '');
+  const host = bare === '' ? bare : new URL(`http://${bare}`).hostname;
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  return host.startsWith('[') ? LOCAL_IPV6.test(host) : LOCAL_IPV4.test(host);
+}
 
 export function bugReportUrl(version: string) {
   if (!VERSION.test(version)) return null;
@@ -18,6 +28,19 @@ export function bugReportUrl(version: string) {
     [LINK_URLS.BUG_VERSION_FIELD]: LINK_URLS.BUG_VERSION_PREFIX + version,
   });
   return LINK_URLS.BUG_REPORT + '?' + query.toString();
+}
+function webAddress(value: unknown) {
+  if (typeof value !== 'string' || value.includes('\\')) return null;
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') &&
+      url.username === '' &&
+      url.password === ''
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
 }
 function explorerUrl(path: string, network: SolanaNetwork | null) {
   const url = LINK_URLS.EXPLORER + path;
@@ -39,6 +62,7 @@ export function desktopLinkUrl(
     return typeof value === 'string' && ADDRESS.test(value)
       ? explorerUrl(LINK_URLS.ADDRESSES_PATH + value, network)
       : null;
+  if (kind === DESKTOP_LINK.EXTERNAL) return webAddress(value);
   if (value !== undefined) return null;
   if (kind === DESKTOP_LINK.CLOSE_DOCS) return LINK_URLS.CLOSE_DOCS;
   if (kind === DESKTOP_LINK.CHANNELS_DOCS) return LINK_URLS.CHANNELS_DOCS;
