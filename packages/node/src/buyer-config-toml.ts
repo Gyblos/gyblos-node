@@ -33,6 +33,7 @@ const ROOT_KEYS = [
   'request',
   'channels',
   'sellers',
+  'confirmed_listings',
   'pinned_node_id',
   'discovery',
   'identity',
@@ -73,6 +74,13 @@ const SELLER_KEYS = [
   'direct_addresses',
   'manual_trust',
   'withdrawal',
+] as const;
+const CONFIRMED_LISTING_KEYS = [
+  'owner',
+  'node_id',
+  'model_id',
+  'input_usdc_per_mtok',
+  'output_usdc_per_mtok',
 ] as const;
 const DISCOVERY_KEYS = ['base_url', 'max_pages', 'open', 'paid_auto'] as const;
 const IDENTITY_KEYS = ['rpc_url', 'reuse_ms'] as const;
@@ -250,6 +258,16 @@ function sellerToInternal(value: unknown): Table {
     }),
   };
 }
+function confirmedListingToInternal(value: unknown): Table {
+  const row = table(value, CONFIRMED_LISTING_KEYS);
+  return {
+    owner: text(row.owner),
+    nodeId: text(row.node_id),
+    modelId: text(row.model_id),
+    inputAtomicPerMtok: usdc(row.input_usdc_per_mtok),
+    outputAtomicPerMtok: usdc(row.output_usdc_per_mtok),
+  };
+}
 function discoveryToInternal(value: unknown): Table {
   const row = table(value, DISCOVERY_KEYS);
   const out: Table = {};
@@ -306,6 +324,11 @@ function toInternal(document: unknown): Table {
   return {
     request: requestToInternal(root.request),
     sellers: array(root.sellers).map(sellerToInternal),
+    ...(root.confirmed_listings !== undefined && {
+      confirmedListings: array(root.confirmed_listings).map(
+        confirmedListingToInternal,
+      ),
+    }),
     ...(root.channels !== undefined && {
       session: channelsToInternal(root.channels),
     }),
