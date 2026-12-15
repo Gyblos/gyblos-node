@@ -13,7 +13,7 @@ import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { ManagedBuyer } from '@gyblos/desktop/x402-managed';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 
 import { readBuyerConfig } from './support/buyer-config';
 import { home, role } from './support/buyer-init';
@@ -21,7 +21,7 @@ import { devnetClient, devnetEnvironment } from './support/desktop-network';
 
 function policy(): import('@gyblos/protocol/buyer-api').BuyerApiPolicy {
   return {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'qwen3-0.6b',
     maxTokens: 128,

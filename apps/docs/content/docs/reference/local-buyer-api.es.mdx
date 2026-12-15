@@ -7,7 +7,7 @@ Un comprador en marcha sirve una API HTTP en `127.0.0.1`. La [app de escritorio]
 
 ## El contrato [#el-contrato]
 
-La API es la versión `1` (`BUYER_API.VERSION` y `BUYER_API_KEYS.VERSION` en `@gyblos/protocol`). Las formas de sus peticiones y respuestas quedan registradas como vectores dorados en `packages/protocol/vectors/buyer-api-v1.json`, y `tests/buyer-api-vectors.test.ts` reproduce cada intercambio grabado contra el manejador real de loopback. Esos vectores son el único contrato local entre el comprador, la app de escritorio y tus herramientas de código: un campo renombrado, un estado distinto o un código de error diferente hacen fallar la prueba, y un cambio deliberado registra una nueva versión de vectores en vez de editar los bytes existentes.
+La API es la versión `2` (`BUYER_API.VERSION` en `@gyblos/protocol`); la instantánea de claves conserva su propia versión `1` (`BUYER_API_KEYS.VERSION`). Las formas de sus peticiones y respuestas quedan registradas como vectores dorados en `packages/protocol/vectors/buyer-api-v2.json`, y `tests/buyer-api-vectors.test.ts` reproduce cada intercambio grabado contra el manejador real de loopback. Esos vectores son el único contrato local entre el comprador, la app de escritorio y tus herramientas de código: un campo renombrado, un estado distinto o un código de error diferente hacen fallar la prueba, y un cambio deliberado registra una nueva versión de vectores en vez de editar los bytes existentes. La versión 2 cambia `status.version` de `1` a `2`; el registro de la versión 1 queda sin cambios en `buyer-api-v1.json`, y un cliente que lea `status.version` debe aceptar `2`.
 
 ## Rutas del operador [#rutas-del-operador]
 

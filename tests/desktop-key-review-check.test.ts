@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createUsdcApiHandlers } from '@gyblos/desktop/usdc-api-handlers';
 import { USDC_API_ACTION } from '@gyblos/desktop/usdc-api-model';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 void test('checking key payments runs the buyer payment review before refreshing status', async () => {
   const scope = {
@@ -17,7 +17,7 @@ void test('checking key payments runs the buyer payment review before refreshing
     scope,
   });
   const policy: BuyerApiPolicy = {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'synthetic-model',
     maxTokens: 128,

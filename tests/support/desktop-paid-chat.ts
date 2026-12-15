@@ -4,7 +4,7 @@ import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 export const policy: BuyerApiPolicy = {
-  version: 1,
+  version: BUYER_API.VERSION,
   policyId: '00000000-0000-4000-8000-000000000001',
   model: 'qwen3-0.6b',
   maxTokens: 128,
