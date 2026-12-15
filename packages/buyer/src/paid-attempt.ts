@@ -17,6 +17,7 @@ import {
 } from '@gyblos/node/buyer-session';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { PROTOCOL_ERROR_CODES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -131,12 +132,22 @@ function reportRequoteFailure(
     .start()
     .report({
       phase,
-      code:
-        error instanceof PaymentSessionError
-          ? error.code
-          : errorDiagnostic(error),
+      code: requoteCode(error),
       cause: diagnosticCause(error),
     });
+}
+
+function requoteCode(error: unknown): RequoteCode {
+  try {
+    if (
+      error instanceof PaymentSessionError ||
+      error instanceof BatchChannelError
+    )
+      return error.code;
+    return errorDiagnostic(error);
+  } catch {
+    return ERROR_DIAGNOSTICS.UNKNOWN;
+  }
 }
 
 function sameTerms<Winner extends BuyerQuoteWinner>(

@@ -133,7 +133,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   when asking the same seller for a new quote fails, and in phase `attempt` when
   the re-quoted attempt fails. The code is the session, paid-execution, protocol
   or fixed diagnostic code of that error; the error text is never recorded. A
-  diagnostics failure never changes the outcome.
+  diagnostics failure never changes the outcome. A new quote refused after it is
+  received (another seller or kind, a higher maximum or price) is not recorded.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
   pool opening that was sent and is still pending, or whose absence is already

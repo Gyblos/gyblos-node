@@ -8,7 +8,10 @@ import type { SessionState } from '@gyblos/buyer/session-manager';
 import { refusals } from '@gyblos/buyer/session-retirement';
 import { routePorts } from '@gyblos/buyer/session-startup-ports';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
-import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import {
+  ExpiredFundedQuoteError,
+  UnsentSessionPreflightError,
+} from '@gyblos/node/batch-buyer';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import {
   UnsentLongRequestError,
@@ -29,13 +32,17 @@ import { selectionFixture } from './support/buyer-selection';
 type RoutedPorts = Parameters<typeof routePorts>[0];
 type Setup = Awaited<ReturnType<typeof routeSetup>>;
 
-async function routeSetup(t: TestContext) {
+type QuotePatch = Parameters<
+  Awaited<ReturnType<typeof batchConversation>>['quote']
+>[1];
+
+async function routeSetup(t: TestContext, secondPatch: QuotePatch = {}) {
   const run = await selectionFixture();
   t.after(() => run.wire.close());
   const f = await batchConversation();
   t.after(f.close);
   const first = await f.quote(1);
-  const second = await f.quote(2);
+  const second = await f.quote(2, secondPatch);
   const request = {
     ...run.config.request,
     maxTokens: 10,
@@ -149,7 +156,7 @@ void test('routePorts: a re-quote the wallet cannot cover ends with the shortfal
       !(failure instanceof UnsentSellerChoiceError),
   );
   assert.equal(executed.length, 1);
-  assert.ok(routes.length >= 1);
+  assert.equal(routes.length, 1);
   assert.ok(routes.every((route) => route.pinnedNodeId === nodeId));
 });
 
@@ -159,10 +166,19 @@ void test('routePorts: a re-quoted attempt does not inherit the replacement cons
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const consent: boolean[] = [];
+  const requotedFlags: boolean[] = [];
   const manager: RoutedPorts['manager'] = {
     preflight: async () => {},
-    checkChannel: async (_quote, _signal, _intent, _delegated, confirmed) => {
+    checkChannel: async (
+      _quote,
+      _signal,
+      _intent,
+      _delegated,
+      confirmed,
+      requoted,
+    ) => {
       consent.push(confirmed === true);
+      requotedFlags.push(requoted === true);
     },
     execute: async (quote): Promise<never> => {
       if (quote.offer.requestId === first.offer.requestId)
@@ -191,6 +207,7 @@ void test('routePorts: a re-quoted attempt does not inherit the replacement cons
       failure.message === 'stop after the re-quoted attempt',
   );
   assert.deepEqual(consent, [true, false]);
+  assert.deepEqual(requotedFlags, [false, true]);
 });
 
 void test('routePorts: a long request refused on the re-quoted attempt ends as UNAVAILABLE and is not rerouted after the deposit', async (t) => {
@@ -205,6 +222,87 @@ void test('routePorts: a long request refused on the re-quoted attempt ends as U
       if (quote.offer.requestId === first.offer.requestId)
         throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
       throw new UnsentLongRequestError(nodeId, new Error('refused'));
+    },
+    unresolved: async () => false,
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
+  };
+  const routes: { pinnedNodeId?: string; waitingFor?: string }[] = [];
+  await assert.rejects(
+    portsFor(
+      setup,
+      manager,
+      { selection: setup.request.selection, maxTokens: 10, dispatch },
+      state,
+      routes,
+    ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
+    (failure: unknown) =>
+      failure instanceof UnsentSellerChoiceError &&
+      failure.code === SESSION_CODES.UNAVAILABLE,
+  );
+  assert.equal(routes.length, 1);
+  assert.ok(routes.every((route) => route.pinnedNodeId === nodeId));
+});
+
+void test('routePorts: a re-quote whose higher rates exceed the spending cap is refused as a price change, not as an expired quote', async (t) => {
+  const setup = await routeSetup(t, {
+    prices: {
+      inputAtomicPerMtok: '2000000',
+      outputAtomicPerMtok: '2000000',
+    },
+  });
+  const { first, second, nodeId } = setup;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const manager: RoutedPorts['manager'] = {
+    preflight: async (quote) => {
+      if (quote.offer.requestId === second.offer.requestId)
+        throw new UnsentSessionPreflightError(
+          PAID_EXECUTION_CODES.BUDGET_EXHAUSTED,
+        );
+    },
+    checkChannel: async () => {},
+    execute: async (quote): Promise<never> => {
+      if (quote.offer.requestId === first.offer.requestId)
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      throw new Error('the re-quoted attempt must not run');
+    },
+    unresolved: async () => false,
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
+  };
+  await assert.rejects(
+    portsFor(
+      setup,
+      manager,
+      { selection: setup.request.selection, maxTokens: 10, dispatch },
+      state,
+      [],
+    ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
+    (failure: unknown) =>
+      failure instanceof UnsentSellerChoiceError &&
+      failure.code === SESSION_CODES.PRICE_CHANGED,
+  );
+});
+
+void test('routePorts: in ask mode a re-quote that needs a new deposit ends as UNAVAILABLE and is not sent', async (t) => {
+  const setup = await routeSetup(t);
+  const { first, second, nodeId } = setup;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const manager: RoutedPorts['manager'] = {
+    preflight: async () => {},
+    checkChannel: async (quote) => {
+      if (quote.offer.requestId === second.offer.requestId)
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.REPLACEMENT_REQUIRED,
+          nodeId,
+        );
+    },
+    execute: async (quote): Promise<never> => {
+      if (quote.offer.requestId === first.offer.requestId)
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      throw new Error('the re-quoted attempt must not be sent');
     },
     unresolved: async () => false,
     pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),

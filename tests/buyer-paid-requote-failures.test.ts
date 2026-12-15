@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { ERROR_DIAGNOSTICS } from '@gyblos/buyer/constants';
 import {
   paidRequote,
   requotedPaidAttempt,
@@ -18,7 +19,10 @@ import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { PROTOCOL_ERROR_CODES } from '@gyblos/protocol/constants';
 import { ProtocolError } from '@gyblos/protocol/errors';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchConversation } from './support/batch-conversation';
@@ -177,3 +181,78 @@ void test(
     );
   },
 );
+
+void test('a diagnostic that cannot read the thrown code never replaces the failure that surfaces', async () => {
+  const hostile: unknown = Object.defineProperty(
+    Object.create(PaymentSessionError.prototype),
+    'code',
+    {
+      get() {
+        throw new Error('code getter');
+      },
+    },
+  );
+  const records: DiagnosticRecord[] = [];
+  let runs = 0;
+  let caught: unknown;
+  try {
+    await requotedPaidAttempt(
+      async () => {
+        runs++;
+        if (runs === 1)
+          throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+        throw hostile;
+      },
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+      (record) => records.push(record),
+    );
+  } catch (error) {
+    caught = error;
+  }
+  assert.ok(caught === hostile);
+  assert.equal(records.length, 1);
+  assert.equal(records[0]?.code, ERROR_DIAGNOSTICS.UNKNOWN);
+});
+
+void test('a second expired quote on the re-quoted attempt records its own code', async () => {
+  const records: DiagnosticRecord[] = [];
+  await assert.rejects(
+    requotedPaidAttempt(
+      async () => {
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      },
+      priced('first', '10', '20'),
+      async () => priced('second', '10', '20'),
+      (record) => records.push(record),
+    ),
+    (error: unknown) => error instanceof ExpiredFundedQuoteError,
+  );
+  assert.equal(records.length, 1);
+  assert.equal(records[0]?.code, PAID_EXECUTION_CODES.EXPIRED);
+});
+
+void test('a re-quote whose unresolved check fails ends with that failure and runs no select', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const gate = new Error('gate failed');
+  let selects = 0;
+  const requote = paidRequote(
+    async (): Promise<BuyerQuoteWinner> => {
+      selects++;
+      throw new Error('select must not run');
+    },
+    new AbortController().signal,
+    ceilings,
+    false,
+    async () => {
+      throw gate;
+    },
+  );
+  await assert.rejects(
+    requote({ nodeId: first.offer.nodeId, quote: first }),
+    (error: unknown) => error === gate,
+  );
+  assert.equal(selects, 0);
+});

@@ -168,6 +168,7 @@ export async function executePaidSession(
   progress?: () => void,
   dispatch?: ChatRequestDispatch,
   replacementConfirmed = false,
+  requoted = false,
 ): Promise<ChatResult> {
   const { quote } = winner;
   current.throwIfAborted();
@@ -179,6 +180,7 @@ export async function executePaidSession(
     openingIntent,
     !!permission,
     replacementConfirmed,
+    requoted,
   );
   current.throwIfAborted();
   if (retiring.stoppedSellers(state).includes(winner.nodeId))
@@ -325,7 +327,7 @@ export function routePorts(
     select: routeSelect,
     free: (winner, current, sending) =>
       freeExecution(winner, current, freeAttemptSending(model, sending)),
-    paid: paidRoute(dependencies, paidInput, routeSelect),
+    paid: paidRoute(dependencies, paidInput, select),
   });
 }
 
@@ -377,6 +379,7 @@ function paidRoute(
                 },
                 model?.dispatch,
                 model?.replacementConfirmed === true && !requoted,
+                requoted,
               );
             },
           ),
