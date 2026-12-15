@@ -16,6 +16,7 @@ import type { BuyerRouteSelection } from '@gyblos/node/buyer-routing';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 
 import { batchConversation, CONVERSATION_INPUT } from './batch-conversation';
 import { selectionFixture } from './buyer-selection';
@@ -106,11 +107,18 @@ export function portsFor(
     sellerPolicy?: boolean;
     listingGuard?: ListingGuard;
     sellers?: { nodeId: string; quote: Setup['second'] }[];
+    telemetry?: TelemetrySink;
+    rereadFails?: boolean;
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
   const rawSelect: RoutedPorts['select'] = async (excluded, _signal, route) => {
     routes.push(route);
+    if (options.rereadFails && routes.length > 1)
+      throw new FreeSelectionFailure({
+        ok: false,
+        code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+      });
     if (options.sellers !== undefined) {
       const next = options.sellers.find(
         (seller) => !excluded.has(seller.nodeId),
@@ -136,7 +144,17 @@ export function portsFor(
         },
       },
       role,
-      dependencies,
+      dependencies:
+        options.telemetry === undefined
+          ? dependencies
+          : {
+              ...dependencies,
+              telemetry: {
+                sink: options.telemetry,
+                buyerNodeId: role.buyer,
+                selection: request.selection,
+              },
+            },
     },
     manager,
     state,

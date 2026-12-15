@@ -351,7 +351,6 @@ function paidRoute(
     retries,
     long,
   } = dependencies;
-  const quoteSelect = pinnedRouteSelect(dependencies, select);
   return (winner, current, sending, progress) =>
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
@@ -388,11 +387,12 @@ function paidRoute(
           ),
         winner,
         paidRequote(
-          quoteSelect,
+          pinnedRouteSelect(dependencies, select),
           current,
           Boolean(model?.sellerChoice),
           manager.unresolved,
           context.diagnostics,
+          select,
         ),
         context.diagnostics,
       );

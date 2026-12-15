@@ -191,33 +191,39 @@ const UNBOUNDED_PRICE_CEILINGS = {
   outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
 };
 
-async function repricedRefusal<Winner extends BuyerQuoteWinner>(
-  select: RouteSelect<Winner>,
+async function refuseRepricedRise<Winner extends BuyerQuoteWinner>(
+  reread: RouteSelect<Winner>,
   signal: AbortSignal,
   previous: Winner,
   error: unknown,
+  diagnostics: DiagnosticSink | undefined,
 ): Promise<void> {
-  if (!(
+  if (
     error instanceof FreeSelectionFailure &&
     error.decision.code === SELLER_SELECTION_CODES.PINNED_REJECTED
-  ))
-    return;
-  const next = await select(new Set(), signal, {
-    pinnedNodeId: previous.nodeId,
-    waitingFor: previous.nodeId,
-    priceCeilings: UNBOUNDED_PRICE_CEILINGS,
-    maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
-  }).catch((failure: unknown) => {
-    if (
-      failure instanceof UnsentSellerChoiceError &&
-      failure.code === SESSION_CODES.PRICE_CHANGED
-    )
-      throw failure;
-    return undefined;
-  });
-  signal.throwIfAborted();
-  if (next?.nodeId === previous.nodeId)
-    requotedPrice(previous.quote.offer.prices, next);
+  ) {
+    const next = await reread(new Set(), signal, {
+      pinnedNodeId: previous.nodeId,
+      waitingFor: previous.nodeId,
+      priceCeilings: UNBOUNDED_PRICE_CEILINGS,
+      maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
+    }).catch((failure: unknown) => {
+      if (
+        failure instanceof UnsentSellerChoiceError &&
+        failure.code === SESSION_CODES.PRICE_CHANGED
+      )
+        throw failure;
+      reportRequoteFailure(
+        diagnostics,
+        PAID_REQUOTE_DIAGNOSTICS.phases.REREAD,
+        failure,
+      );
+      return undefined;
+    });
+    signal.throwIfAborted();
+    if (next?.nodeId === previous.nodeId)
+      requotedPrice(previous.quote.offer.prices, next);
+  }
 }
 
 export function paidRequote<Winner extends BuyerQuoteWinner>(
@@ -226,6 +232,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
   sellerChoice: boolean,
   unresolved: () => Promise<boolean>,
   diagnostics?: DiagnosticSink,
+  reread: RouteSelect<Winner> = select,
 ): (previous: Winner) => Promise<Winner> {
   return async (previous) => {
     if (await bounded(unresolved(), signal))
@@ -242,7 +249,8 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
         PAID_REQUOTE_DIAGNOSTICS.phases.SELECT,
         error,
       );
-      if (!sellerChoice) await repricedRefusal(select, signal, previous, error);
+      if (!sellerChoice)
+        await refuseRepricedRise(reread, signal, previous, error, diagnostics);
       throw requoteFailure(error);
     });
     sameTerms(previous, next);

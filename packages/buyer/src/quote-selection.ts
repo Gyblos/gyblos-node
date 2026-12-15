@@ -104,6 +104,8 @@ export async function selectAffordableAutoQuote<
   const skipped = new Set(excluded);
   let preflightFailure: Error | undefined;
   let riseFailure: Error | undefined;
+  const reported = (failure: Error) =>
+    riseFailure && unaffordableSessionQuote(failure) ? riseFailure : failure;
   for (;;) {
     signal.throwIfAborted();
     let winner: Winner;
@@ -112,12 +114,12 @@ export async function selectAffordableAutoQuote<
     } catch (error) {
       signal.throwIfAborted();
       if (preflightFailure && error instanceof FreeSelectionFailure)
-        throw riseFailure ?? preflightFailure;
+        throw reported(preflightFailure);
       throw error;
     }
     signal.throwIfAborted();
     if (preflightFailure && skipped.has(winner.nodeId))
-      throw riseFailure ?? preflightFailure;
+      throw reported(preflightFailure);
     if (buyerQuoteKind(winner.quote) === OFFER_PRICING_KINDS.FREE)
       return winner;
     try {
@@ -132,9 +134,10 @@ export async function selectAffordableAutoQuote<
       )
         throw error;
       skipped.add(winner.nodeId);
-      riseFailure = riseFailure ?? (await riseRefusal?.(winner));
+      if (unaffordableSessionQuote(error))
+        riseFailure = riseFailure ?? (await riseRefusal?.(winner));
       if (skipped.size - excluded.size >= BUYER_SELECTION.maxSellers)
-        throw riseFailure ?? error;
+        throw reported(error);
       preflightFailure = error;
     }
   }

@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ERROR_DIAGNOSTICS } from '@gyblos/buyer/constants';
+import {
+  ERROR_DIAGNOSTICS,
+  PAID_REQUOTE_DIAGNOSTICS,
+} from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import {
   paidRequote,
   requotedPaidAttempt,
   terminalRequoteError,
 } from '@gyblos/buyer/paid-attempt';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
@@ -49,6 +54,44 @@ void test('a failed re-quote records one diagnostic and never the error text', a
     (error: unknown) => error instanceof ExpiredFundedQuoteError,
   );
   assert.equal(records.length, 1);
+  assert.ok(!JSON.stringify(records).includes(canary));
+});
+
+void test('a re-read that fails after a refused re-quote records its own phase, not the error text', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const nodeId = first.offer.nodeId;
+  const canary = 'reread-canary-2b8e';
+  const records: DiagnosticRecord[] = [];
+  const requote = paidRequote(
+    async (): Promise<BuyerQuoteWinner> => {
+      throw new FreeSelectionFailure({
+        ok: false,
+        code: SELLER_SELECTION_CODES.PINNED_REJECTED,
+      });
+    },
+    new AbortController().signal,
+    false,
+    noUnresolved,
+    (record) => records.push(record),
+    async (): Promise<BuyerQuoteWinner> => {
+      throw new Error(canary);
+    },
+  );
+  await assert.rejects(
+    requote({ nodeId, quote: first }),
+    (error: unknown) =>
+      error instanceof ExpiredFundedQuoteError &&
+      error.code === PAID_EXECUTION_CODES.EXPIRED,
+  );
+  assert.deepEqual(
+    records.map((record) => record.phase),
+    [
+      PAID_REQUOTE_DIAGNOSTICS.phases.SELECT,
+      PAID_REQUOTE_DIAGNOSTICS.phases.REREAD,
+    ],
+  );
   assert.ok(!JSON.stringify(records).includes(canary));
 });
 

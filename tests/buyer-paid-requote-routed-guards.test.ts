@@ -11,7 +11,9 @@ import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { TELEMETRY_EVENTS } from '@gyblos/protocol/telemetry';
 
+import { localTelemetry } from './support/local-telemetry';
 import {
   portsFor,
   routeSetup,
@@ -147,6 +149,46 @@ void test('routePorts: a wallet shortfall on the re-quote is not rerouted to ano
   );
   assert.deepEqual(sent, [first.offer.requestId]);
   assert.ok(routes.every((route) => route.pinnedNodeId !== other));
+});
+
+void test('routePorts: a price re-read that fails after a refused re-quote records one unserved request, not two', async (t) => {
+  const setup = await routeSetup(t, {
+    maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
+    prices: {
+      inputAtomicPerMtok: '1000000000',
+      outputAtomicPerMtok: '1000000000',
+    },
+  });
+  const { first, nodeId } = setup;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const telemetry = localTelemetry();
+  const manager: RoutedPorts['manager'] = {
+    preflight: async () => {},
+    checkChannel: async () => {},
+    execute: async (): Promise<never> => {
+      throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+    },
+    unresolved: async () => false,
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
+  };
+  await assert.rejects(
+    portsFor(
+      setup,
+      manager,
+      { selection: setup.request.selection, maxTokens: 10, dispatch },
+      state,
+      [],
+      { telemetry: telemetry.sink, rereadFails: true },
+    ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
+    ExpiredFundedQuoteError,
+  );
+  assert.equal(
+    telemetry.events.filter((event) => event.type === TELEMETRY_EVENTS.UNSERVED)
+      .length,
+    1,
+  );
 });
 
 void test('routePorts: a pinned re-quote whose price rose past the approved budget is refused as a price change, and nothing is sent', async (t) => {
