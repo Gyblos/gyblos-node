@@ -378,9 +378,7 @@ export class X402Client {
         : await this.budget.complete(
             id,
             reply,
-            typeof choice === 'object' && !reply.free
-              ? choice.modelId
-              : undefined,
+            typeof choice === 'object' ? choice.modelId : undefined,
           );
     signal.throwIfAborted();
     const metrics = buyerReplyMetrics(reply, policy, responseMs);
