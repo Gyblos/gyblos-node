@@ -8,12 +8,13 @@ import { address, type Instruction } from '@solana/kit';
 
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config';
 import { SOLANA_CHAINS } from '@gyblos/config/chain';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { DEVNET_GENESIS, SOLANA_NETWORKS } from '@gyblos/config/network';
 import { chainClient } from '@gyblos/lab-harness/batch-channel/chain';
 import { devnetKeys } from '@gyblos/lab-harness/batch-channel/devnet';
 
 const DEVNET = SOLANA_CHAINS[SOLANA_NETWORKS.DEVNET];
 const USDC_DECIMALS = 6;
+const FEE_RESERVE_LAMPORTS = 10_000_000n;
 
 export type FundingNeed = {
   label: string;
@@ -24,6 +25,8 @@ export type FundingNeed = {
 
 export async function fundFromLabFunder(rpcUrl: string, needs: FundingNeed[]) {
   const chain = chainClient(rpcUrl);
+  if ((await chain.rpc<string>('getGenesisHash', [])) !== DEVNET_GENESIS)
+    throw new Error('the RPC is not devnet');
   const { funder } = await devnetKeys(process.env);
   const mint = address(DEVNET.usdc);
   const [source] = await findAssociatedTokenPda({
@@ -38,7 +41,8 @@ export async function fundFromLabFunder(rpcUrl: string, needs: FundingNeed[]) {
     const owner = address(need.owner);
     const lamports = need.lamports - (await chain.solBalance(owner));
     const tokens = need.tokens - (await chain.tokenBalance(owner, mint));
-    const sendLamports = lamports > 0n && lamports < sol;
+    const sendLamports =
+      lamports > 0n && lamports + FEE_RESERVE_LAMPORTS <= sol;
     const sendTokens = tokens > 0n && tokens <= usdc;
     if ((lamports > 0n && !sendLamports) || (tokens > 0n && !sendTokens))
       uncovered.push(need.label);
