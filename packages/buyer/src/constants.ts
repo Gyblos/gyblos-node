@@ -315,6 +315,7 @@ export const CHAT_TURN_TIMEOUT_MS =
   UNITS.millisecondsPerSecond;
 // Preserve the existing buyer entry for shared payment outcomes.
 export { PAID_VERDICTS, type PaidVerdict } from '@gyblos/node/constants';
+export * from './requote-constants';
 // The OpenAI-compatible subset the free buyer accepts, and the fixed reasons it gives for refusing one.
 export * from './chat-constants';
 // Why `buyer:free` could not start; printed after FREE_BUYER_CODES.CONFIG with a next step.

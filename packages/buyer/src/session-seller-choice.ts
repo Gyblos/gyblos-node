@@ -65,6 +65,34 @@ export function choiceCeilings(
     outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
   };
 }
+export function choiceLimits(
+  options: { desktopChosenPrices?: boolean },
+  choice: BuyerSellerChoice,
+  route: { priceCeilings: TokenPricesV2 },
+  request: { priceCeilings: TokenPricesV2 },
+): TokenPricesV2 {
+  return (
+    choiceCeilings(options.desktopChosenPrices, choice) ??
+    lowerCeilings(route.priceCeilings, request.priceCeilings)
+  );
+}
+function lowerCeilings(
+  routeCeilings: TokenPricesV2,
+  requestCeilings: TokenPricesV2,
+): TokenPricesV2 {
+  const lower = (route: string, request: string) =>
+    BigInt(route) < BigInt(request) ? route : request;
+  return {
+    inputAtomicPerMtok: lower(
+      routeCeilings.inputAtomicPerMtok,
+      requestCeilings.inputAtomicPerMtok,
+    ),
+    outputAtomicPerMtok: lower(
+      routeCeilings.outputAtomicPerMtok,
+      requestCeilings.outputAtomicPerMtok,
+    ),
+  };
+}
 export function verifyChosenOffer(
   choice: BuyerSellerChoice,
   winner: FreeWinner,
@@ -81,20 +109,28 @@ export function verifyChosenOffer(
     offer.model.contextTokens !== choice.contextTokens
   )
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
+  refusePriceRise(choice.nodeId, choice, offer.prices);
+}
+
+export function refusePriceRise(
+  nodeId: string,
+  listed: TokenPricesV2,
+  live: TokenPricesV2,
+) {
   const guard = priceGuard(
     {
-      inputAtomicPerMtok: choice.inputAtomicPerMtok,
-      outputAtomicPerMtok: choice.outputAtomicPerMtok,
+      inputAtomicPerMtok: listed.inputAtomicPerMtok,
+      outputAtomicPerMtok: listed.outputAtomicPerMtok,
     },
     {
-      inputAtomicPerMtok: offer.prices.inputAtomicPerMtok,
-      outputAtomicPerMtok: offer.prices.outputAtomicPerMtok,
+      inputAtomicPerMtok: live.inputAtomicPerMtok,
+      outputAtomicPerMtok: live.outputAtomicPerMtok,
     },
   );
   if (guard.verdict === PRICE_GUARD_VERDICTS.RISE)
     throw new UnsentSellerChoiceError(
       SESSION_CODES.PRICE_CHANGED,
-      choice.nodeId,
+      nodeId,
       guard,
     );
 }

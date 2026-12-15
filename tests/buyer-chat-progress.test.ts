@@ -33,9 +33,13 @@ void test('buyer chat passes its opening progress to the buyer and prints it on 
   } finally {
     process.exitCode = exitCode;
   }
-  received?.({ phase: OPENING_PROGRESS_PHASES.OPENING, elapsedMs: 5200 });
+  received?.({
+    requestId: 'req-1',
+    phase: OPENING_PROGRESS_PHASES.OPENING,
+    elapsedMs: 5200,
+  });
   assert.equal(
     progress.join(''),
-    'Preparing payment, phase opening, 5 s elapsed. Your question is sent only if the channel is ready while the price quote is still valid.\n',
+    'Preparing payment, phase opening, 5 s elapsed. Your question is sent when the channel is ready, while the price quote is still valid. If the price quote expires after the deposit, the same seller is asked for a new one; the question is not sent if its price rose.\n',
   );
 });

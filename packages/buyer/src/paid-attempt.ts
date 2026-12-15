@@ -1,0 +1,217 @@
+import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import {
+  InsufficientWalletBalanceError,
+  PaidBuyerError,
+} from '@gyblos/node/buyer-paid-error';
+import {
+  buyerQuoteKind,
+  type BuyerQuoteWinner,
+} from '@gyblos/node/buyer-quote-execution';
+import {
+  UnsentSellerBusyError,
+  type BuyerRouteSelection,
+} from '@gyblos/node/buyer-routing';
+import {
+  UnsentLongRequestError,
+  UnsentSellerChoiceError,
+} from '@gyblos/node/buyer-session';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import {
+  PROTOCOL_ERROR_CODES,
+  PUBLIC_RECORD_LIMITS,
+} from '@gyblos/protocol/constants';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
+import {
+  createDiagnostics,
+  diagnosticCause,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
+
+import {
+  ERROR_DIAGNOSTICS,
+  PAID_REQUOTE_DIAGNOSTICS,
+  type ErrorDiagnosticCode,
+} from './constants';
+import { errorDiagnostic } from './diagnostics';
+import { RetiredSellerChannel } from './session-retirement';
+import { refusePriceRise } from './session-seller-choice';
+import {
+  FundedChannelShortfallError,
+  sellerRefusal,
+} from './usable-channel-choice';
+
+interface PricedWinner {
+  nodeId: string;
+  quote: { offer: { prices: TokenPricesV2 } };
+}
+
+type RouteSelect<Winner> = (
+  excluded: ReadonlySet<string>,
+  signal: AbortSignal,
+  route: BuyerRouteSelection,
+) => Promise<Winner>;
+
+export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
+  run: (winner: Winner, requoted: boolean) => Promise<T>,
+  winner: Winner,
+  requote: (winner: Winner) => Promise<Winner>,
+  diagnostics?: DiagnosticSink,
+): Promise<T> {
+  try {
+    return await run(winner, false);
+  } catch (error) {
+    if (!(error instanceof ExpiredFundedQuoteError)) throw error;
+    const attempt = await requote(winner);
+    try {
+      return await run(attempt, true);
+    } catch (failure) {
+      reportRequoteFailure(
+        diagnostics,
+        PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
+        failure,
+      );
+      throw terminalRequoteError(failure, attempt.nodeId);
+    }
+  }
+}
+
+export function terminalRequoteError(error: unknown, nodeId: string): unknown {
+  if (error instanceof InsufficientWalletBalanceError)
+    return new FundedChannelShortfallError(error.shortfall);
+  if (
+    error instanceof UnsentSellerBusyError ||
+    error instanceof RetiredSellerChannel ||
+    (error instanceof UnsentLongRequestError && error.nodeId === nodeId) ||
+    sellerRefusal(error, nodeId)
+  )
+    return new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
+  return error;
+}
+
+function requoteFailure(error: unknown): unknown {
+  if (error instanceof InsufficientWalletBalanceError)
+    return new FundedChannelShortfallError(error.shortfall);
+  if (
+    error instanceof UnsentSellerChoiceError &&
+    (error.code === SESSION_CODES.PRICE_CHANGED ||
+      error.code === SESSION_CODES.BINDING)
+  )
+    return error;
+  return new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+}
+
+type RequotePhase =
+  (typeof PAID_REQUOTE_DIAGNOSTICS.phases)[keyof typeof PAID_REQUOTE_DIAGNOSTICS.phases];
+type RequoteCode =
+  | (typeof SESSION_CODES)[keyof typeof SESSION_CODES]
+  | (typeof PAID_EXECUTION_CODES)[keyof typeof PAID_EXECUTION_CODES]
+  | ErrorDiagnosticCode;
+
+function reportRequoteFailure(
+  sink: DiagnosticSink | undefined,
+  phase: RequotePhase,
+  error: unknown,
+) {
+  const codes: readonly RequoteCode[] = [
+    ...Object.values(SESSION_CODES),
+    ...Object.values(PAID_EXECUTION_CODES),
+    ...Object.values(PROTOCOL_ERROR_CODES),
+    ...Object.values(ERROR_DIAGNOSTICS),
+  ];
+  createDiagnostics({
+    component: PAID_REQUOTE_DIAGNOSTICS.component,
+    operation: PAID_REQUOTE_DIAGNOSTICS.operation,
+    phases: Object.values(PAID_REQUOTE_DIAGNOSTICS.phases),
+    codes,
+    sink,
+  })
+    .start()
+    .report({
+      phase,
+      code: requoteCode(error),
+      cause: diagnosticCause(error),
+    });
+}
+
+function requoteCode(error: unknown): RequoteCode {
+  try {
+    if (
+      error instanceof PaymentSessionError ||
+      error instanceof BatchChannelError
+    )
+      return error.code;
+    return errorDiagnostic(error);
+  } catch {
+    return ERROR_DIAGNOSTICS.UNKNOWN;
+  }
+}
+
+function sameTerms<Winner extends BuyerQuoteWinner>(
+  previous: Winner,
+  next: Winner,
+): void {
+  if (
+    next.nodeId !== previous.nodeId ||
+    buyerQuoteKind(next.quote) !== buyerQuoteKind(previous.quote)
+  )
+    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING, previous.nodeId);
+}
+
+function refuseMaxRise(previous: BuyerQuoteWinner, next: BuyerQuoteWinner) {
+  if (
+    BigInt(next.quote.offer.maxAtomic) > BigInt(previous.quote.offer.maxAtomic)
+  )
+    throw new UnsentSellerChoiceError(SESSION_CODES.PRICE_CHANGED, next.nodeId);
+}
+
+export function requotedPrice<Winner extends PricedWinner>(
+  confirmed: TokenPricesV2,
+  next: Winner,
+): Winner {
+  refusePriceRise(next.nodeId, confirmed, next.quote.offer.prices);
+  return next;
+}
+
+const UNBOUNDED_PRICE_CEILINGS = {
+  inputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
+  outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
+};
+
+export function paidRequote<Winner extends BuyerQuoteWinner>(
+  select: RouteSelect<Winner>,
+  signal: AbortSignal,
+  sellerChoice: boolean,
+  unresolved: () => Promise<boolean>,
+  diagnostics?: DiagnosticSink,
+): (previous: Winner) => Promise<Winner> {
+  return async (previous) => {
+    if (await bounded(unresolved(), signal))
+      throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+    const next = await select(new Set(), signal, {
+      pinnedNodeId: previous.nodeId,
+      waitingFor: previous.nodeId,
+      priceCeilings: UNBOUNDED_PRICE_CEILINGS,
+      maxAtomic: previous.quote.offer.maxAtomic,
+    }).catch((error: unknown) => {
+      signal.throwIfAborted();
+      reportRequoteFailure(
+        diagnostics,
+        PAID_REQUOTE_DIAGNOSTICS.phases.SELECT,
+        error,
+      );
+      throw requoteFailure(error);
+    });
+    sameTerms(previous, next);
+    refuseMaxRise(previous, next);
+    return sellerChoice
+      ? next
+      : requotedPrice(previous.quote.offer.prices, next);
+  };
+}

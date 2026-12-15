@@ -62,6 +62,7 @@ void test('executePaidSession marks the request dispatched when the transport pr
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const controller = new AbortController();
   const manager: Parameters<typeof executePaidSession>[0] = {
+    unresolved: async () => false,
     preflight: async () => {},
     checkChannel: async () => {},
     execute: async (_quote, _input, signal) => {
@@ -103,6 +104,7 @@ void test('executePaidSession with no seller write leaves never_sent provably tr
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const controller = new AbortController();
   const manager: Parameters<typeof executePaidSession>[0] = {
+    unresolved: async () => false,
     preflight: async () => {},
     checkChannel: async () => {},
     execute: async (_quote, _input, signal) => {
@@ -252,6 +254,9 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
     execute: async (): Promise<never> => {
       throw new UnsentSellerBusyError(nodeId);
     },
+    unresolved: async () => false,
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
   };
   const ports = routePorts({
     context: {
@@ -308,6 +313,7 @@ void test('executePaidSession does not send to a seller stopped while its channe
   const state: SessionState = { selections: new Map(), sending: new Map() };
   let sent = 0;
   const manager: Parameters<typeof executePaidSession>[0] = {
+    unresolved: async () => false,
     preflight: async () => {},
     checkChannel: async () => {
       overbilledPort(state).onOverbilled(quote.offer.nodeId);
