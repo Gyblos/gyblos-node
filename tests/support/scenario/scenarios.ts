@@ -9,6 +9,7 @@ import {
   CLI_E2E_PRICES,
   type CliE2eHost,
 } from '../cli-e2e-host';
+import { SCENARIO_CHAT_PROGRESS } from './constants';
 import type { ScenarioBuyer, ScenarioRig, ScenarioSeller } from './rig';
 
 const DEPOSIT = 1_000_000n;
@@ -202,7 +203,12 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
         ['synthetic chat question', '/settle', '/exit'],
       );
       assert.equal(chat.code, 0, chat.stdout + chat.stderr);
-      assert.equal(chat.stderr, '');
+      const progressLines = chat.stderr.split('\n').filter(Boolean);
+      assert.ok(progressLines.length > 0);
+      assert.deepEqual(
+        progressLines.filter((line) => !SCENARIO_CHAT_PROGRESS.test(line)),
+        [],
+      );
       await rig.chain('settle and refund', sent);
       await rig.journal(buyer);
       const [row] = await buyer.pool();
