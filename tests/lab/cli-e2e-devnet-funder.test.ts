@@ -6,11 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { DEVNET_GENESIS } from '@gyblos/config/network';
+import { DEVNET_GENESIS, MAINNET_GENESIS } from '@gyblos/config/network';
 
 import { fundFromLabFunder } from '../support/cli-e2e-devnet-funder';
 
-const MAINNET_GENESIS = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
 const BUYER = {
   label: 'buyer wallet',
   owner: '7UoRGTRM2dpE3JuAj4QhSy6ykaASYAkVBXfNgyVWMtpG',
@@ -64,7 +63,7 @@ void test('the lab funder refuses an RPC that is not devnet before sending', asy
           : { result: { value: { amount: '5000000' } } },
     async (url, methods) => {
       await assert.rejects(fundFromLabFunder(url, [BUYER]), /not devnet/);
-      assert.ok(!methods.includes('sendTransaction'));
+      assert.deepEqual(methods, ['getGenesisHash']);
     },
   );
 });
@@ -78,7 +77,10 @@ void test('the lab funder stops when a token balance cannot be read', async () =
           ? { result: { value: 5_000_000_000 } }
           : { error: { code: 429, message: 'Too many requests' } },
     async (url, methods) => {
-      await assert.rejects(fundFromLabFunder(url, [BUYER]));
+      await assert.rejects(
+        fundFromLabFunder(url, [BUYER]),
+        /getTokenAccountsByOwner/,
+      );
       assert.ok(!methods.includes('sendTransaction'));
     },
   );

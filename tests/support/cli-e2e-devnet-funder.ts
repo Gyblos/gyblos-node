@@ -8,7 +8,11 @@ import { address, type Instruction } from '@solana/kit';
 
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config';
 import { SOLANA_CHAINS } from '@gyblos/config/chain';
-import { DEVNET_GENESIS, SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  COMMITMENT,
+  DEVNET_GENESIS,
+  SOLANA_NETWORKS,
+} from '@gyblos/config/network';
 import { chainClient } from '@gyblos/lab-harness/batch-channel/chain';
 import { devnetKeys } from '@gyblos/lab-harness/batch-channel/devnet';
 
@@ -44,7 +48,7 @@ export async function fundFromLabFunder(rpcUrl: string, needs: FundingNeed[]) {
     }>('getTokenAccountsByOwner', [
       owner,
       { mint },
-      { encoding: 'jsonParsed', commitment: 'confirmed' },
+      { encoding: 'jsonParsed', commitment: COMMITMENT },
     ]);
     return value.reduce(
       (sum, entry) =>
