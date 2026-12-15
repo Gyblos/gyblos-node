@@ -1,6 +1,7 @@
 // Pure conversation transitions for the desktop preview, independent of React/timers.
 // Never makes inference, tool, payment or persistence calls.
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { ChannelContinued } from '../channel-settings';
 import {
@@ -204,6 +205,14 @@ export function toggleToolSelection(
   return enabled.includes(id)
     ? enabled.filter((item) => item !== id)
     : [...enabled, id];
+}
+
+export function sellerReviewBlocker(reason: ChatFailureReason | undefined) {
+  return (
+    reason === SESSION_CODES.BINDING ||
+    reason === SESSION_CODES.PRICE_CHANGED ||
+    reason === SESSION_CODES.REPLACEMENT_REQUIRED
+  );
 }
 
 export function responseDetailsAvailable({

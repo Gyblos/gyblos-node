@@ -9,7 +9,7 @@
     "node": ">=24.22.1"
   },
   "scripts": {
-    "lint": "eslint . && pnpm comments:check && pnpm warnings:check && pnpm typescript:check && prettier . --check && pnpm tooling:test && pnpm skills:check && pnpm boundaries && pnpm reachability:check && pnpm node-kit:check && pnpm cli-e2e:check && pnpm db:check",
+    "lint": "eslint . && pnpm comments:check && pnpm warnings:check && pnpm typescript:check && prettier . --check && pnpm tooling:test && pnpm skills:check && pnpm statechart:check && pnpm boundaries && pnpm reachability:check && pnpm node-kit:check && pnpm cli-e2e:check && pnpm db:check",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json && tsc -p apps/desktop/tsconfig.renderer.json && tsc -p apps/docs/tsconfig.json && tsc -p apps/explorer/tsconfig.json",
@@ -27,6 +27,8 @@
     "build:native": "node --import tsx tooling/native-build-cli.ts",
     "build:npm": "node --import tsx tooling/npm-packages-cli.ts",
     "skills:check": "node --import tsx tooling/skills-cli.ts check",
+    "statechart:check": "node --import tsx tooling/statechart.ts check",
+    "statechart:write": "node --import tsx tooling/statechart.ts write",
     "pr-body:check": "node --import tsx tooling/pr-body-cli.ts",
     "comments:check": "node --import tsx tooling/comments-cli.ts check",
     "typescript:check": "node --import tsx tooling/typescript-only-cli.ts",
@@ -78,6 +80,7 @@
     "lab:screenshots": "node --import tsx lab/tools/desktop-preview/screenshots.ts",
     "lab:agent-replay": "node --import tsx lab/tools/agent-replay/cli.ts",
     "lab:scenario": "node --import tsx lab/tools/scenario/cli.ts",
+    "invariants:deep": "node --import tsx tooling/invariants-deep-cli.ts",
     "lab:real-opencode": "node --import tsx lab/tools/real-opencode-e2e.ts"
   },
   "dependencies": {
@@ -130,6 +133,7 @@
     "drizzle-orm": "0.45.4",
     "esbuild": "0.28.2",
     "eslint": "10.16.0",
+    "fast-check": "4.11.0",
     "jiti": "2.7.0",
     "litesvm": "1.6.3",
     "prettier": "3.10.2",

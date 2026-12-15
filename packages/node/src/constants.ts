@@ -508,6 +508,68 @@ export const BUYER_CHANNEL_STATES = {
 } as const;
 export type BuyerChannelState =
   (typeof BUYER_CHANNEL_STATES)[keyof typeof BUYER_CHANNEL_STATES];
+export const BUYER_CHANNEL_CAUSES = {
+  UNCERTAIN_REQUEST: 'uncertain-request',
+  SESSION_CLOSED: 'session-closed',
+  CHANNEL_OPENING: 'channel-opening',
+  CHANNEL_CLOSING: 'channel-closing',
+  WITHDRAW_WINDOW: 'withdraw-window-elapsed',
+  CHANNEL_EXPIRED: 'channel-expired',
+  EXPIRING_WINDOW: 'expiring-window',
+  CHANNEL_LIVE: 'channel-live',
+} as const;
+export type BuyerChannelCause =
+  (typeof BUYER_CHANNEL_CAUSES)[keyof typeof BUYER_CHANNEL_CAUSES];
+export const BUYER_CHANNEL_VIEW_TRANSITIONS: readonly {
+  from: readonly BuyerChannelState[] | 'any';
+  cause: BuyerChannelCause;
+  to: BuyerChannelState;
+}[] = [
+  {
+    from: 'any',
+    cause: BUYER_CHANNEL_CAUSES.UNCERTAIN_REQUEST,
+    to: BUYER_CHANNEL_STATES.UNCERTAIN,
+  },
+  {
+    from: 'any',
+    cause: BUYER_CHANNEL_CAUSES.SESSION_CLOSED,
+    to: BUYER_CHANNEL_STATES.CLOSED,
+  },
+  {
+    from: 'any',
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_OPENING,
+    to: BUYER_CHANNEL_STATES.OPENING,
+  },
+  {
+    from: 'any',
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_CLOSING,
+    to: BUYER_CHANNEL_STATES.RETURNING,
+  },
+  {
+    from: [
+      BUYER_CHANNEL_STATES.OPEN,
+      BUYER_CHANNEL_STATES.EXPIRING,
+      BUYER_CHANNEL_STATES.EXPIRED,
+    ],
+    cause: BUYER_CHANNEL_CAUSES.WITHDRAW_WINDOW,
+    to: BUYER_CHANNEL_STATES.RETURNING,
+  },
+  {
+    from: [BUYER_CHANNEL_STATES.OPEN, BUYER_CHANNEL_STATES.EXPIRING],
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_EXPIRED,
+    to: BUYER_CHANNEL_STATES.EXPIRED,
+  },
+  {
+    from: [BUYER_CHANNEL_STATES.OPEN],
+    cause: BUYER_CHANNEL_CAUSES.EXPIRING_WINDOW,
+    to: BUYER_CHANNEL_STATES.EXPIRING,
+  },
+  {
+    from: [BUYER_CHANNEL_STATES.OPENING, BUYER_CHANNEL_STATES.OPEN],
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_LIVE,
+    to: BUYER_CHANNEL_STATES.OPEN,
+  },
+];
 export const BUYER_CHANNEL_LISTING = { expiringMs: 10 * 60 * 1000 } as const;
 
 export const BUYER_CHANNEL_USAGE = {
