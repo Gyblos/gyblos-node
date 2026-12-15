@@ -14,8 +14,6 @@ export const ENTRY_COMMANDS = {
   SETUP: 'setup',
   TOKENIZER: 'tokenizer',
   VERSION: '--version',
-  // The Windows service's supervisor; the scheduled task runs it, not the seller.
-  SERVICE_RUN: 'service-run',
   BUYER: 'buyer',
 } as const;
 
@@ -77,9 +75,6 @@ export async function run(
       if (typeof code === 'number') process.exitCode = code;
       return;
     }
-    case ENTRY_COMMANDS.SERVICE_RUN:
-      process.exitCode = await (await import('./service-run')).serviceRun(rest);
-      return;
     case ENTRY_COMMANDS.BUYER: {
       const code = await (await import('./buyer-entry')).run(rest);
       if (code !== undefined) process.exitCode = code;

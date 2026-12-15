@@ -12,7 +12,6 @@ import {
   type ServiceErrorCode,
   type ServiceKind,
 } from './constants';
-import { taskLocation, taskPlan } from './service-windows';
 
 export class ServiceError extends Error {
   constructor(readonly code: ServiceErrorCode) {
@@ -43,16 +42,12 @@ export interface ServiceInput {
   accountHome: string;
   // The account's uid: launchd's GUI domain is per uid.
   uid: number;
-  // Windows: the account's SID, which the scheduled task runs as.
-  windowsUser?: string;
   memoryMax: string;
   cpuQuota: string;
 }
 
 export interface ServiceLocation {
   path: string;
-  // Other files the service owns, removed with it.
-  files?: string[];
   disable: string[][];
   reload: string[][];
   // Restarts the installed service in place, keeping its definition, config path and limits.
@@ -61,10 +56,6 @@ export interface ServiceLocation {
 
 export interface ServicePlan extends ServiceLocation {
   contents: string;
-  // How the file is written; Task Scheduler reads its XML as UTF-16.
-  encoding?: 'utf16le';
-  // Files written with it (the Windows task's script), replaced on every install.
-  extra?: { path: string; contents: string }[];
   enable: string[][];
   notes: string[];
 }
@@ -230,7 +221,6 @@ export function serviceLocation(
   accountHome: string,
   uid: number,
 ): ServiceLocation {
-  if (kind === SERVICE_KINDS.SCHEDULED_TASK) return taskLocation(accountHome);
   if (kind === SERVICE_KINDS.LAUNCHD) {
     const path = join(
       checkPath(accountHome),
@@ -261,7 +251,6 @@ export function serviceLocation(
 }
 
 export function servicePlan(input: ServiceInput): ServicePlan {
-  if (input.kind === SERVICE_KINDS.SCHEDULED_TASK) return taskPlan(input);
   checkInput(input);
   const location = serviceLocation(input.kind, input.accountHome, input.uid);
   if (input.kind === SERVICE_KINDS.LAUNCHD)

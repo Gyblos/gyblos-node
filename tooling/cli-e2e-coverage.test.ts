@@ -294,7 +294,6 @@ void test('the command list is derived from the command tables', () => {
     'setup',
     'tokenizer',
     '--version',
-    'service-run',
     'logs',
     'doctor',
     'config validate',

@@ -125,11 +125,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     ],
   },
   exceptions: {
-    'service-run': {
-      kind: OUT_OF_HARNESS,
-      reason:
-        'Internal supervisor that the Windows scheduled task runs, not a command a person types; tests/windows-service.test.ts and tests/windows-task.test.ts cover it on Windows CI.',
-    },
     'seller service install': { kind: OUT_OF_HARNESS, reason: SERVICE_MANAGER },
     'seller service uninstall': {
       kind: OUT_OF_HARNESS,

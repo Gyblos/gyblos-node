@@ -45,13 +45,7 @@ import {
   type ServiceInput,
 } from './service';
 import { readEnvironmentFile } from './service-environment';
-import {
-  stopWindowsForRemoval,
-  stopWindowsSupervisor,
-  waitForAgentUnload,
-  waitForTaskStop,
-} from './service-restart';
-import { installedTaskHome, taskName } from './service-windows';
+import { waitForAgentUnload } from './service-restart';
 import { LEGACY_SERVICE_ENTRY, requireCurrentService } from './status-system';
 
 export type { ServiceSystem } from './cli-service-system';
@@ -64,7 +58,7 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.MEMORY_TOO_LOW]: `--memory must be at least ${DEFAULT_MEMORY_MAX}: startup needs its memory headroom above the seller itself`,
   [SERVICE_ERRORS.CPU_INVALID]: '--cpu takes a percentage such as 100%',
   [SERVICE_ERRORS.PLATFORM_UNSUPPORTED]:
-    'services are supported on Linux (systemd), macOS (launchd) and, for the packaged release, Windows (a scheduled task)',
+    'services are supported on Linux (systemd) and macOS (launchd)',
   [SERVICE_ERRORS.ROOT_REFUSED]:
     'install as the account that owns the seller home and keys (for example `sudo -iu <account>`), never as root',
   [SERVICE_ERRORS.ENVIRONMENT_UNREADABLE]:
@@ -105,14 +99,9 @@ interface ServiceOutput {
   json?: boolean;
 }
 
-// Windows has no uid: the task runs as the account's SID.
-const NO_UID = -1;
-
 // The installing account, never root: doctor checks that the keys belong to the account running it.
 function account(system: ServiceSystem): { kind: ServiceKind; uid: number } {
   let kind: ServiceKind;
-  if (system.platform === 'win32')
-    return { kind: SERVICE_KINDS.SCHEDULED_TASK, uid: NO_UID };
   if (system.platform === 'darwin') kind = SERVICE_KINDS.LAUNCHD;
   else if (system.platform === 'linux') kind = SERVICE_KINDS.SYSTEMD_USER;
   else throw new ServiceError(SERVICE_ERRORS.PLATFORM_UNSUPPORTED);
@@ -124,10 +113,6 @@ function account(system: ServiceSystem): { kind: ServiceKind; uid: number } {
 // The seller home the service uses, absolute from where the command runs.
 const sellerHome = (output: ServiceOutput) =>
   resolve(output.cwd, homeLayout(output.env).root);
-// The home the installed Windows task runs, else this shell's.
-const taskHome = async (system: ServiceSystem, output: ServiceOutput) =>
-  (await installedTaskHome(system.accountHome)) ?? sellerHome(output);
-
 async function serviceInput(
   system: ServiceSystem,
   options: ServiceOptions,
@@ -137,15 +122,9 @@ async function serviceInput(
   if (system.launcher && ephemeralLauncher(system.launcher))
     throw new ServiceError(SERVICE_ERRORS.EPHEMERAL_INSTALL);
   const owner = account(system);
-  // From a checkout Windows has no launcher for the task to run.
-  if (owner.kind === SERVICE_KINDS.SCHEDULED_TASK && !system.launcher)
-    throw new ServiceError(SERVICE_ERRORS.PLATFORM_UNSUPPORTED);
   const layout = homeLayout({ GYBLOS_HOME: sellerHome(output) });
   return {
     ...owner,
-    ...(owner.kind === SERVICE_KINDS.SCHEDULED_TASK
-      ? { windowsUser: await system.windowsUser() }
-      : {}),
     nodePath: system.nodePath,
     repository: system.repository,
     ...(system.launcher === undefined ? {} : { launcher: system.launcher }),
@@ -168,8 +147,6 @@ async function exists(path: string) {
     throw error;
   }
 }
-
-const UTF16_BOM = Buffer.from('\ufeff', 'utf16le');
 
 const quietOf = (output: ServiceOutput) => ({
   quiet: output.json === true,
@@ -223,8 +200,6 @@ async function install(
   if (!ready) throw new ServiceError(SERVICE_ERRORS.DOCTOR_NOT_READY);
   if (options.dryRun) {
     output.stdout(`Unit file: ${plan.path}\n${plan.contents}`);
-    for (const file of plan.extra ?? [])
-      output.stdout(`File: ${file.path}\n${file.contents}`);
     output.stdout('Commands:\n');
     for (const command of plan.enable)
       output.stdout(`  ${command.join(' ')}\n`);
@@ -233,22 +208,16 @@ async function install(
       path: plan.path,
       dryRun: true,
       contents: plan.contents,
-      files: plan.extra ?? [],
       commands: plan.enable.map((command) => command.join(' ')),
     };
   }
   if (await exists(plan.path))
     throw new ServiceError(SERVICE_ERRORS.ALREADY_INSTALLED);
   await mkdir(dirname(plan.path), { recursive: true });
-  for (const file of plan.extra ?? [])
-    await writeFile(file.path, file.contents, { mode: SERVICE.unitMode });
-  await writeFile(
-    plan.path,
-    plan.encoding
-      ? Buffer.concat([UTF16_BOM, Buffer.from(plan.contents, plan.encoding)])
-      : plan.contents,
-    { flag: 'wx', mode: SERVICE.unitMode },
-  );
+  await writeFile(plan.path, plan.contents, {
+    flag: 'wx',
+    mode: SERVICE.unitMode,
+  });
   await runAll(plan.enable, system, output);
   output.stdout(`Installed and started: ${plan.path}\n`);
   for (const note of plan.notes) output.stdout(`Note: ${note}\n`);
@@ -284,13 +253,9 @@ async function uninstall(
       dryRun: true,
     };
   }
-  // Windows: the supervisor stops the seller gracefully first; removing the task would not.
-  if (kind === SERVICE_KINDS.SCHEDULED_TASK)
-    await stopWindowsForRemoval(system, await taskHome(system, output), output);
   for (const command of location.disable)
     await system.run(command, quietOf(output));
   await rm(location.path);
-  for (const file of location.files ?? []) await rm(file, { force: true });
   await runAll(location.reload, system, output);
   output.stdout(`Removed: ${location.path}\n`);
   return {
@@ -323,18 +288,7 @@ async function restart(
       commands: location.restart.map((command) => command.join(' ')),
     };
   }
-  if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
-    await stopWindowsSupervisor(system, await taskHome(system, output));
-    const task = taskName(system.accountHome);
-    try {
-      await waitForTaskStop(system, task);
-    } catch {
-      // A failed state query or a task that will not end: say how to start the stopped seller.
-      output.stderr(`schtasks /Run /TN "${task}"\n`);
-      throw new ServiceError(SERVICE_ERRORS.RESTART_INCOMPLETE);
-    }
-    await runAll(location.restart, system, output);
-  } else if (kind === SERVICE_KINDS.LAUNCHD) {
+  if (kind === SERVICE_KINDS.LAUNCHD) {
     // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
     const [stop, ...start] = location.restart;
     await system.run(stop!, quietOf(output));

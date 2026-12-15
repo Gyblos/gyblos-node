@@ -17,7 +17,6 @@ export const ID_PREFIX_CHARS = 8;
 export const SERVICE_KINDS = {
   SYSTEMD_USER: 'systemd-user',
   LAUNCHD: 'launchd',
-  SCHEDULED_TASK: 'scheduled-task',
 } as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[keyof typeof SERVICE_KINDS];
 
@@ -81,22 +80,7 @@ const SERVICE_UMASK = 0o077;
 export const SERVICE = {
   unit: 'gyblos-seller.service',
   label: 'com.gyblos.seller',
-  // How long restart waits for a stopped Windows task to end, and how often restart checks any stopped
-  // service.
-  taskStopWaitMs: 30_000,
-  taskStopPollMs: 500,
-  taskStateProbeMs: 5_000,
-  taskStates: {
-    running: 'Running',
-    queued: 'Queued',
-    ready: 'Ready',
-    disabled: 'Disabled',
-  },
-  stopOutcomes: {
-    confirmed: 'confirmed',
-    legacySignaled: 'legacy-signaled',
-    none: 'none',
-  },
+  stopPollMs: 500,
   // How long one launchctl status probe may take before it is cut off.
   agentProbeMs: 5_000,
   description: 'Gyblos seller',
@@ -124,25 +108,6 @@ export const SERVICE = {
   // systemd's UMask= spelling of the same value.
   umaskOctal: SERVICE_UMASK.toString(8).padStart(4, '0'),
   environmentMaxBytes: 64 * 1024,
-  // Windows: a per-user scheduled task started at logon runs `service-run`, a supervisor that keeps the
-  // daemon running and stops it gracefully when asked through its named pipe.
-  taskName: 'Gyblos\\Seller',
-  taskDirectory: 'AppData/Local/Gyblos',
-  taskFile: 'seller-task.xml',
-  taskScript: 'seller-service.cmd',
-  run: 'service-run',
-  pipePrefix: '\\\\.\\pipe\\gyblos-seller-',
-  stopRequest: 'stop',
-  stopResponse: 'stopped',
-  controlRequestMaxBytes: 64,
-  controlResponseMaxBytes: 64,
-  controlIdleMs: 1_000,
-  controlPendingConnections: 8,
-  pipeConnectRetryMs: 2_000,
-  pipeConnectRetryDelayMs: 25,
-  logMode: 0o600,
-  taskHashCharacters: 16,
-  pipeSecretBytes: 16,
 } as const;
 
 // Names seller.env may not set: the unit and launch agent set these themselves, and systemd's
