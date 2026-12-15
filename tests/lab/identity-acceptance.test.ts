@@ -142,7 +142,6 @@ void test('identity acceptance CLI reports unavailable native transport without 
     ],
     {
       encoding: 'utf8',
-      // Booting Node, tsx and the harness took ~5s per child on a shared CI runner; this bound was hit.
       timeout: 60000,
       maxBuffer: 65536,
       env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR },
