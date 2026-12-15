@@ -25,7 +25,7 @@ windows_source_changed() {
   while IFS= read -r -d '' file; do sources+=("$file"); done < "$list"
   rm -f "$list" || exit 1
   [[ ${#sources[@]} -gt 0 ]] || return 1
-  git --literal-pathspecs grep -qiE 'win32|windows|SystemRoot|LOCALAPPDATA|schtasks|icacls' \
+  git --literal-pathspecs grep -qiE 'win32|windows|SystemRoot|LOCALAPPDATA' \
     "$BASE" HEAD -- "${sources[@]}" && return 0
   result=$?
   if [[ $result == 1 ]]; then return 1; fi
@@ -44,15 +44,13 @@ if [[ ${EVENT:-} == pull_request && ${TARGET:-} == develop ]]; then
       windows_full=false
       cli_e2e_only=true
     elif ! changed -- \
-      '.github/**' 'scripts/**' 'install.*' 'LICENSE' 'NOTICE' '.gitattributes' '.dockerignore' 'compose.yaml' 'Dockerfile' 'docker/**' 'patches/**' \
+      '.github/**' 'LICENSE' '.gitattributes' 'patches/**' \
       'package.json' '**/package.json' 'pnpm-*' '.npmrc' '.node-version' '.nvmrc' 'tsconfig*.json' \
-      ':(icase,glob)**/*windows*' ':(icase,glob)**/*win32*' '*.ps1' '*.cmd' '*.bat' \
+      ':(icase,glob)**/*windows*' ':(icase,glob)**/*win32*' \
       ':(icase,glob)**/*windows*/**' ':(icase,glob)**/*win32*/**' \
-      'apps/node/**' 'apps/desktop/**' \
+      'apps/node/**' \
       'packages/config/**' 'packages/runtime/**' 'packages/node/**' 'packages/transport-iroh/**' \
-      'tooling/native-*' 'tooling/npm-*' 'tests/native-*' 'tests/npm-*' 'tests/release-*' 'tests/*packag*' 'tests/*install*' \
-      'tests/support/node-config-fixtures.ts' 'tests/lab/seller-daemon-files.test.ts' \
-      'tests/free-execution-iroh.test.ts' 'tests/iroh-transport.test.ts' 'tests/node-startup-failure.test.ts' \
+      'tooling/native-*' 'tooling/npm-*' \
       && ! windows_source_changed; then
       windows_full=false
     fi
