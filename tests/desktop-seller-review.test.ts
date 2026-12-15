@@ -16,5 +16,6 @@ void test('a refused seller price change offers the seller review, not billing',
 
 void test('other failures and no reason keep the billing review', () => {
   assert.equal(sellerReviewBlocker(CHAT_FAILURE.DECLINED), false);
+  assert.equal(sellerReviewBlocker(SESSION_CODES.CLOSED), false);
   assert.equal(sellerReviewBlocker(undefined), false);
 });
