@@ -22,6 +22,7 @@ export interface BuyerRouteSelection {
   waitingFor?: string;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
+  maxAtomic?: string;
 }
 
 export function createRoutingReferences(now: () => number = Date.now) {

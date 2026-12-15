@@ -19,7 +19,7 @@ import { recoveryRunner } from '@gyblos/desktop/recovery-runner';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { automaticBuyer } from '@gyblos/desktop/x402-startup';
 import { WITHDRAW_STEPS } from '@gyblos/node/buyer-withdraw';
-import { BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 
 import { devnetClient } from './support/desktop-network';
 
@@ -344,7 +344,7 @@ void test('a withdraw stops the idle buyer, runs alone and always starts the buy
   });
   const client = devnetClient(budget, async () =>
     Response.json({
-      version: 1,
+      version: BUYER_API.VERSION,
       policyId: '00000000-0000-4000-8000-000000000003',
       model: 'qwen3-0.6b',
       maxTokens: 128,

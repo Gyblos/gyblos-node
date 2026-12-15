@@ -7,6 +7,7 @@ import {
 
 export const DESKTOP_X402 = {
   VERSION: 1,
+  LEGACY_BUYER_POLICY_VERSION: 1,
   CHANNEL: 'desktop:x402',
   PROGRESS_CHANNEL: 'desktop:x402-progress',
   MAX_BYTES: 1048576,

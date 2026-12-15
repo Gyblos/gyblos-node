@@ -1,6 +1,6 @@
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 export const CONTINUE = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
@@ -19,7 +19,7 @@ export const STOP = {
 };
 export function singleChannel(): BuyerApiPolicy {
   return {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'qwen3-0.6b',
     maxTokens: 128,

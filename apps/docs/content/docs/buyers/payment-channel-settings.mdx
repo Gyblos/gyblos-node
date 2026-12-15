@@ -34,6 +34,8 @@ withdraw_delay_seconds = 900
 Every command and every desktop change rewrites the whole
 file, so edit it only while the buyer is stopped, and expect comments you add by hand to be dropped.
 
+The desktop app also keeps the prices of each listing you choose as `[[confirmed_listings]]` entries in the same file, one per seller and model. Choosing a listing again replaces its prices, and the file keeps at most 256 of them.
+
 ## Open channels automatically [#automatic]
 
 A paid answer needs a funded channel. By default your buyer opens one automatically: after you confirm a paid

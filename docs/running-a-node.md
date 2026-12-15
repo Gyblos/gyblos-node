@@ -1160,6 +1160,15 @@ any buyer settings command rewrites the file without it, and the desktop app
 removes it by itself when it starts the buyer. `routing` optionally configures
 busy-seller handling.
 
+The desktop app also records the prices of each listing you choose. When it
+prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`
+entry per owner, seller and model, with `owner`, `node_id`, `model_id`,
+`input_usdc_per_mtok` and `output_usdc_per_mtok`. Choosing the same listing
+again replaces its prices. The file keeps at most 256 entries: a new listing is
+not recorded once the file is full. The buyer refuses a file that lists the same
+owner, seller and model twice. The command-line buyer does not write these
+entries.
+
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
 parallel without sending the prompt. Seller snapshots have a 10-second

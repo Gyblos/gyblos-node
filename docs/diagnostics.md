@@ -73,6 +73,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.
+- **Buyer listing record.** Component `buyer-listing`, operation `record`. When
+  a chosen listing cannot be written to the buyer config, it records
+  `BUYER_LISTING_RECORD_FAILED` in phase `write`. When the config lock cannot be
+  released after a recording, it records `BUYER_LISTING_LOCK_RELEASE_FAILED` in
+  phase `release`. A release failure never replaces the write failure, and a
+  listing written before a release failure still counts as recorded. The records
+  omit owner, seller, model, price and error text.
 - **Buyer catalog routes.** A failed refresh of the network catalog that serves
   `catalog_models` emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
   component `buyer-catalog`, operation `routes` and phase `refresh`. The record
@@ -121,6 +128,26 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `EXPIRED_CHANNEL_WITHDRAW_FAILED`; a withdrawal that returns an unverified or
   refused result records nothing. The records hold no channel id, seller id or
   error text, and a diagnostics failure never changes the withdrawal.
+- **Buyer paid re-quote.** Component `buyer-paid`, operation `requote`. When a
+  re-quote of a paid answer fails, it records one diagnostic: in phase `select`
+  when asking the same seller for a new quote fails, and in phase `attempt` when
+  the re-quoted attempt fails. The code is the session, paid-execution, protocol
+  or fixed diagnostic code of that error; the error text is never recorded. A
+  diagnostics failure never changes the outcome. A new quote refused after it is
+  received (another seller or kind, a higher maximum or price) is not recorded.
+- **Unsent buyer payment channel openings.** Component `buyer-channel`,
+  operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
+  pool opening that was sent and is still pending, or whose absence is already
+  recorded but not yet released, it probes whether the opening provably never
+  landed. At level `debug`, a proven absence records one `success` with
+  `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is released through the
+  pool the buyer already holds, once per released opening however many checks
+  waited on it. A probe that cannot prove absence and throws records one
+  `failure` per probed opening: the typed session code when the error carries
+  one, otherwise the buyer error code (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when
+  no mapping applies). A refused release records nothing and keeps spending
+  blocked. A probe stopped by an abort or by the pass budget records nothing.
+  The records hold no channel id, seller id, signature, address or error text.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
@@ -300,8 +327,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   cleanup is not instrumented, so a cleanup failure there can hide its original
   startup error.
 
-Other seller, transport, discovery and payment paths write no diagnostics. Other
-service output does not pass through this channel unless listed above.
+Other seller, transport, discovery and payment paths write no diagnostics,
+except the buyer paid re-quote above. Other service output does not pass through
+this channel unless listed above.
 
 ## Record contract
 

@@ -37,7 +37,11 @@ export interface BatchBuyerPool {
     retire: boolean,
   ): Promise<void>;
   begin(nodeId: string, requestId: string): Promise<void>;
-  resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;
+  resolve(
+    nodeId: string,
+    unsentRequestId?: string,
+    expectedChannelId?: string,
+  ): Promise<boolean>;
   withdrawLegacy(nodeId: string): Promise<boolean>;
   retiredLegacy(nodeId: string): Promise<
     | {

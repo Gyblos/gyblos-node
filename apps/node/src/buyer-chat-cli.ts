@@ -1,5 +1,5 @@
 // Runs a private buyer and presents its actual startup policy; never retries a sent prompt.
-import { stdin, stdout } from 'node:process';
+import { stderr, stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import type { Readable, Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
@@ -24,6 +24,7 @@ import type { ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 
 import { CHAT_USAGE } from './buyer-chat-json';
+import { openingProgressLine } from './buyer-chat-progress';
 import { reportTurn } from './buyer-chat-report';
 import { uncertainMessage, walletExitCode } from './buyer-chat-shortfall';
 import { startupMessage } from './buyer-free-main';
@@ -299,6 +300,7 @@ export async function main(
     ) => Awaited<ReturnType<ChatStarter>>;
     input?: Readable;
     output?: Writable;
+    progress?: (text: string) => void;
     signal?: AbortSignal;
   },
   argv?: readonly string[],
@@ -312,8 +314,12 @@ export async function main(
     usageFailure(output, json);
     return;
   }
+  const progressOutput =
+    options?.progress ?? ((text: string) => stderr.write(text));
   const buyerOptions: Parameters<typeof startBuyer>[0] = {
     ...options?.buyerOptions,
+    onOpeningProgress: (progress) =>
+      progressOutput(openingProgressLine(progress)),
     ...(parsed.values.seller !== undefined
       ? { pinnedNodeId: parsed.values.seller }
       : {}),

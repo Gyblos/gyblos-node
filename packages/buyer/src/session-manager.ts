@@ -7,20 +7,17 @@ import {
   withChannelUsage,
 } from '@gyblos/node/buyer-channel-usage';
 import {
-  UnsentSellerChoiceError,
   type BuyerSessionOptions,
   type createBuyerSessionManager,
 } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
-import {
-  poolDepositLimit,
-  UnsentChannelLimitError,
-} from '@gyblos/node/session-policy';
+import { poolDepositLimit } from '@gyblos/node/session-policy';
 import {
   batchSessionTerminal,
   inspectBatchPool,
   retiredLegacyTotal,
+  type UnsentOpeningFlights,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
@@ -34,11 +31,17 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
 import {
-  paidChannelEligibility,
   poolChannelSeller,
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
+import {
+  credentialGateFor,
+  openingReconcilerFor,
+  reconciledEligibility,
+  type ReleaseHeld,
+  type ReleaseOpening,
+} from './channel-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
   permitsWinner,
@@ -51,6 +54,7 @@ import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
+import { channelRefusal, requotedChannel } from './requoted-channel';
 import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
 import {
@@ -76,6 +80,10 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
 
 export interface SessionState extends retiring.RetirementState {
   activeRequest?: (id: string, seller: string) => boolean;
+  releaseOpening?: ReleaseOpening;
+  releaseHeldOpening?: ReleaseHeld;
+  unsentOpenings?: UnsentOpeningFlights;
+  keysBlocked?: () => Promise<boolean>;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
@@ -186,7 +194,12 @@ function pickerChannel(
 ) {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  return (choice: BuyerSellerChoice, signal: AbortSignal) => {
+  const reconcile = openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
+  return async (choice: BuyerSellerChoice, signal: AbortSignal) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
     const known = config.sellers.find(
@@ -200,7 +213,7 @@ function pickerChannel(
         blocker: SESSION_CODES.BINDING,
         channelRemainingAtomic: null,
       });
-    return paidChannelEligibility(
+    return reconciledEligibility(
       process.env,
       {
         ...choice,
@@ -215,6 +228,8 @@ function pickerChannel(
       options.channelClock ?? Date.now,
       observe,
       signal,
+      reconcile,
+      credentialGateFor(state),
     );
   };
 }
@@ -225,12 +240,18 @@ function checkSelectedChannel(
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
+  const reconcile = openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
   return async (
     quote: SignedOfferV2,
     signal: AbortSignal,
     intent = state.openingIntent?.getStore(),
     delegated = !!state.selections.get(quote.offer.requestId)?.permission,
     confirmed = selectionConfirmed(state, quote.offer.requestId),
+    requoted = false,
   ) => {
     const replacementConfirmed = await replacementConfirmedFor(
       confirmed,
@@ -239,7 +260,7 @@ function checkSelectedChannel(
       quote.offer.nodeId,
       () => poolChannelSeller(process.env, quote.offer.nodeId),
     );
-    const result = await paidChannelEligibility(
+    const result = await reconciledEligibility(
       process.env,
       {
         ...quote.offer,
@@ -261,13 +282,14 @@ function checkSelectedChannel(
         signal,
         AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
       ]),
+      reconcile,
+      credentialGateFor(state),
     );
-    if (result.blocker === BUYER_KEY_CODES.REVIEW)
-      return buyerKeyFail(result.blocker);
-    if (result.blocker)
-      throw result.blocker === SESSION_CODES.LIMIT
-        ? new UnsentChannelLimitError(quote.offer.nodeId)
-        : new UnsentSellerChoiceError(result.blocker, quote.offer.nodeId);
+    const eligible = requoted ? requotedChannel(result) : result;
+    if (eligible.blocker === BUYER_KEY_CODES.REVIEW)
+      return buyerKeyFail(eligible.blocker);
+    if (eligible.blocker)
+      throw channelRefusal(eligible.blocker, quote.offer.nodeId);
     return replacementConfirmed;
   };
 }
@@ -307,6 +329,7 @@ export function makeManager(
     policy,
     diagnostics: context.diagnostics,
     unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
+    onOpeningProgress: options.onOpeningProgress,
     ...desktopPermissions(state, prepared.config.discovery?.paidAuto === true),
     openingSupportsBlocks: options.pool === undefined ? true : undefined,
     endpoint,

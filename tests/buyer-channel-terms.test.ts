@@ -28,6 +28,7 @@ import {
   openBatchBuyerPool,
 } from '@gyblos/payments-upto/batch-session';
 import {
+  BUYER_API,
   BUYER_SIDECAR_EXIT,
   parseBuyerApiPolicy,
 } from '@gyblos/protocol/buyer-api';
@@ -122,7 +123,7 @@ void test('desktop channel terms refuse a deposit outside 0.01 to 1 USDC or abov
 
 void test('the local buyer policy reports automatic opening only when it is off', () => {
   const policy = {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'qwen3-0.6b',
     maxTokens: 128,

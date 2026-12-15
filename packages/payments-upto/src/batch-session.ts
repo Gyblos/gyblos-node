@@ -24,6 +24,10 @@ export {
 } from './batch-seller-registry';
 export { renewBatchSession } from './batch-session-renewal';
 export {
+  proveUnsentBatchOpening,
+  type UnsentOpeningFlights,
+} from './batch-opening-absence';
+export {
   openingFundsRequirement,
   rpcOpeningFunds,
 } from './batch-opening-funds';

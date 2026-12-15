@@ -616,3 +616,6 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',
 );
+export const OPENING_PROGRESS_PHASES = {
+  OPENING: 'opening',
+} as const;
