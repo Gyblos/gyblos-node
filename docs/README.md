@@ -67,6 +67,8 @@ is [apps/docs](../apps/docs/README.md).
 - [AGENTS](../AGENTS.md): the repository rules.
 - [Code standards](code-standards.md): detailed style behind the rules.
 - [Tests](../tests/README.md): test layout, native skips and acceptance runs.
+- [Buyer channel pool invariants](payment-pool-invariants.md): the `fast-check`
+  command suite, its invariants and the `invariants:deep` sweep.
 - [CI tiers](ci-tiers.md): what runs on a pull request, a push to `develop`, the
   nightly and a release.
 - [CLI end-to-end coverage](cli-e2e-coverage.md): every `gyblos` command ships
