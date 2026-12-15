@@ -11,8 +11,12 @@ import {
   buildBatchExecutionRequest,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchOfferFixture } from './support/batch-iroh-offer';
 import { sessionRig } from './support/batch-session';
@@ -99,6 +103,91 @@ void test('a model without certified prefixes still prepares long requests whole
   const seller = await directory(false);
   t.after(seller.close);
   assert.ok('terms' in (await seller.exchange(true)));
+});
+
+void test('a long answer published before its deadline counts toward the unpaid budget', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const registry: BatchSellerRegistry = {
+    list: async () => [],
+    permits: async () => true,
+    backend: () => ({
+      inspect: async () => ({
+        terms: rig.terms,
+        snapshot: rig.seller().snapshot(),
+        pending: false,
+        recoverable: false,
+      }),
+      create: async () => rig.seller(),
+    }),
+    async dispose() {},
+  };
+  const host = await startSellerSessionHost({
+    registry,
+    description: rig.terms,
+    owner: rig.terms.owner,
+    nodeId: rig.terms.sellerNodeId,
+    now: rig.now,
+    offers: () => [offers.live],
+  });
+  t.after(host.close);
+  await rig.open();
+  offers.generate(async (input) => {
+    await input.onText?.('x');
+    rig.time(rig.now() + 20 * 60 * 1000 + 1000);
+    await input.onText?.('y');
+    return {
+      text: 'xy',
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: {
+        inputTokens: 2,
+        outputTokens: 2,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+    };
+  });
+  const quote = await offers.quote(1);
+  const execute = parseBatchChannelRequest({
+    version: BATCH_CHANNEL.version,
+    requestId: quote.offer.requestId,
+    method: BATCH_METHODS.EXECUTE,
+    params: buildBatchExecutionRequest(
+      rig.seller().snapshot().channelId,
+      quote,
+      LONG_INPUT,
+    ),
+  });
+  await assert.rejects(
+    host.service.exchange(
+      execute,
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+      async () => {},
+    ),
+    { code: PAID_EXECUTION_CODES.TIMEOUT },
+  );
+  const prepare = parseBatchChannelRequest({
+    version: BATCH_CHANNEL.version,
+    requestId: '78'.repeat(16),
+    method: BATCH_METHODS.PREPARE,
+    params: {
+      terms: rig.terms,
+      quote: await offers.quote(2),
+      agentLimits: true,
+    },
+  });
+  await assert.rejects(
+    host.service.exchange(
+      prepare,
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.LIMIT },
+  );
 });
 
 void test('a long EXECUTE outside block mode never reaches the engine when the model can checkpoint', async (t) => {

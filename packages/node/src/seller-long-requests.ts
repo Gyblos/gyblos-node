@@ -110,8 +110,8 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
       if (request.method !== BATCH_METHODS.EXECUTE) return undefined;
       const started = now();
       return {
-        failed(code: string) {
-          if (!SELLER_FAULTS.includes(code)) record(peer, started);
+        failed(code: string, published = false) {
+          if (published || !SELLER_FAULTS.includes(code)) record(peer, started);
         },
         unpaid() {
           unapproved.set(peer, {
