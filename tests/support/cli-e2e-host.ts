@@ -43,7 +43,7 @@ import {
   cliE2eStart,
   type CliE2eProcess,
 } from './cli-e2e-process';
-import { cliE2eUntil as until } from './cli-e2e-wait';
+import { cliE2eRunReady, cliE2eUntil as until } from './cli-e2e-wait';
 import {
   contractCompletion,
   FAKE_OPENAI_MODEL,
@@ -63,7 +63,7 @@ export const CLI_E2E_PRICES = {
   LOW: { input: '1', output: '2' },
   HIGH: { input: '100', output: '200' },
 } as const;
-type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];
+export type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];
 export const CLI_E2E_CONTEXT_TOKENS = 32768;
 
 export function sellerConfig(
@@ -174,23 +174,18 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       ROLE_FILES.status,
     );
     let running: CliE2eProcess | undefined;
+    let starts = 0;
     const start = async () => {
+      const runId = String(++starts);
       const started = track(
-        cliE2eStart(['seller', 'start'], { cwd: home.root, env }),
+        cliE2eStart(['seller', 'start'], {
+          cwd: home.root,
+          env: { ...env, GYBLOS_P2P_RUN_ID: runId },
+        }),
       );
       running = started;
       await until(
-        async () => {
-          const status: unknown = JSON.parse(
-            await readFile(statusPath, 'utf8'),
-          );
-          return typeof status === 'object' &&
-            status !== null &&
-            'status' in status &&
-            status.status === 'ready'
-            ? true
-            : undefined;
-        },
+        cliE2eRunReady(statusPath, runId),
         () => started.finished()?.stderr,
         'seller start',
       );
@@ -226,7 +221,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
   async function buyer(
     sellers: readonly Seller[],
     adjust: (config: BuyerSelectionConfig) => void = () => {},
-    options: { desktopChosenPrices?: boolean; usdcAtomic?: bigint } = {},
+    options: { desktopChosenPrices?: boolean } = {},
   ) {
     const home = await workspace();
     const env = cliE2eEnvironment({
@@ -275,8 +270,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     assert.ok(role.role === P2P_ROLES.BUYER);
     assert.equal(role.mint, MAINNET_USDC);
-    const tokens = options.usdcAtomic ?? CLI_E2E.buyerTokens;
-    await chain.fund(role.buyer, CLI_E2E.buyerLamports, tokens);
+    await chain.fund(role.buyer, CLI_E2E.buyerLamports, CLI_E2E.buyerTokens);
     const configPath = rolePathIn(
       home.environment,
       P2P_ROLES.BUYER,

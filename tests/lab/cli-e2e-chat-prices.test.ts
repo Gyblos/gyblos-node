@@ -42,6 +42,14 @@ void test(
       assert.equal(opened?.depositAtomic, DEPOSIT_TEXT);
       const highCharge = opened!.approvedAtomic;
       assert.ok(BigInt(highCharge) > BigInt(LOW_CHARGE), first.stdout);
+      assert.equal(first.stderr.includes(CLI_E2E.externalBlocked), false);
+      assert.equal(
+        questionRequests(
+          paid.engine.seen,
+          'synthetic question at the high price',
+        ),
+        1,
+      );
       const sentBefore = host.chain.sent().length;
 
       await repriceSeller(host, paid, CLI_E2E_PRICES.LOW);
@@ -58,11 +66,15 @@ void test(
           depositAtomic: DEPOSIT_TEXT,
         },
       ]);
-      assert.doesNotMatch(second.stdout + second.stderr, /PRICE_CHANGED/);
+      assert.doesNotMatch(
+        second.stdout + second.stderr,
+        /PAYMENT_SESSION_PRICE_CHANGED/,
+      );
       assert.equal(questionRequests(paid.engine.seen, DROP_QUESTION), 1);
       assert.equal(host.chain.sent().length, sentBefore);
       assert.equal(await buyer.balance(), funded - DEPOSIT);
       assert.deepEqual(host.chain.errors(), []);
+      assert.equal(second.stderr.includes(CLI_E2E.externalBlocked), false);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
