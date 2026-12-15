@@ -133,6 +133,7 @@ async function probeRow(
   pool: BatchPoolPaths,
   row: BatchPoolEntry,
   signal: AbortSignal,
+  keysBlocked?: CredentialGate,
 ): Promise<boolean> {
   const probe = () =>
     proveUnsentBatchOpening(
@@ -163,10 +164,11 @@ async function probeRow(
   try {
     return await probe();
   } catch (error: unknown) {
-    if (signal.aborted) throw error;
+    if (signal.aborted || (await keysBlocked?.()) === true) throw error;
     const freed =
       (await options.releaseHeld?.(row.terms.sellerNodeId, signal)) === true;
-    if (!freed || signal.aborted) throw error;
+    if (!freed || signal.aborted || (await keysBlocked?.()) === true)
+      throw error;
     return probe();
   }
 }
@@ -188,8 +190,9 @@ export function reconcileOpeningAt(
     pool: BatchPoolPaths,
     row: BatchPoolEntry,
     signal: AbortSignal,
+    keysBlocked?: CredentialGate,
   ) =>
-    probeRow(options, diagnostics, pool, row, signal).catch(
+    probeRow(options, diagnostics, pool, row, signal, keysBlocked).catch(
       (error: unknown) => {
         if (!signal.aborted)
           diagnostics.start().report({
@@ -214,9 +217,10 @@ export function reconcileOpeningAt(
       if (pass.aborted || (await selection.keysBlocked?.()) === true) break;
       if (openingProbeable(row, selection, options.retired))
         released =
-          (await bounded(reconcileDiagnosed(pool, row, pass), pass).catch(
-            () => false,
-          )) || released;
+          (await bounded(
+            reconcileDiagnosed(pool, row, pass, selection.keysBlocked),
+            pass,
+          ).catch(() => false)) || released;
     }
     return released;
   };
