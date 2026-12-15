@@ -179,7 +179,8 @@ from that environment are passed to the managed buyer.
    If the seller raises its rates after you confirm, the request is refused
    before anything is sent (`PAYMENT_SESSION_PRICE_CHANGED`), and Chat offers
    **Review sellers**. Confirm the seller again to see its new rates. A lower
-   rate is paid at that lower rate. You can set an optional total Chat budget in
+   rate is paid at that lower rate. If both rates drop to zero, the answer is
+   free and nothing is charged. You can set an optional total Chat budget in
    **Billing → Limits → Manage chat budget**.
 2. Write in **Chat**. Each message runs a real buyer execution. Each request
    reserves the configured maximum before it is sent, so the remaining budget
