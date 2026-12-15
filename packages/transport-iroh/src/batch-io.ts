@@ -12,6 +12,13 @@ import {
 } from './control-io';
 import { withDeadline } from './deadline';
 
+export class BatchWriteResetError extends BatchChannelError {
+  constructor() {
+    super(PAID_EXECUTION_CODES.CANCELLED);
+    this.name = 'BatchWriteResetError';
+  }
+}
+
 export async function readBatchFrame(
   stream: ControlStream,
   maximum: number,
@@ -48,8 +55,7 @@ export async function writeBatchFrame(
   try {
     await writeResponseFrame(stream, bytes);
   } catch (error) {
-    if (error instanceof ResponseWriteError)
-      throw new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED);
+    if (error instanceof ResponseWriteError) throw new BatchWriteResetError();
     throw error;
   }
 }
