@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import {
+  ADR_INDEX,
+  adrEntries,
+  adrEntry,
+  adrIndexIssues,
+  adrSources,
+  renderAdrIndex,
+} from './adr-index';
+
+const ROOT = join(import.meta.dirname, '..');
+
+const RECORD = [
+  '# ADR 0007: Exit startup refusals as failures',
+  '',
+  '- Status: Accepted',
+  '- Date: 2026-12-09',
+  '- Owners: Gyblos maintainers',
+  '',
+  '## Context',
+  '',
+  'Supervision reads the exit status.',
+  '',
+  '## Decision',
+  '',
+  'Pin `v1.2.3` and exit nonzero on refusal. The daemon must not stay alive,',
+  'see `docs/decisions.md` for the rest.',
+  '',
+  '## Consequences',
+  '',
+  'Supervision sees the failure.',
+  '',
+].join('\n');
+
+async function fixture(sources: Record<string, string>): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'gyblos-adr-'));
+  await mkdir(join(root, 'docs/adr'), { recursive: true });
+  for (const [file, document] of Object.entries(sources))
+    await writeFile(join(root, 'docs/adr', file), document);
+  return root;
+}
+
+void test('adr index: the repository index matches the ADR files', async () => {
+  assert.deepEqual(await adrIndexIssues(ROOT), []);
+});
+
+void test('adr index: a record carries its number, title, status and first decision sentence', () => {
+  const entry = adrEntry('0007-startup-refusal-exit.md', RECORD);
+  assert.deepEqual(entry, {
+    number: '0007',
+    title: 'Exit startup refusals as failures',
+    status: 'Accepted',
+    decision: 'Pin `v1.2.3` and exit nonzero on refusal.',
+    file: '0007-startup-refusal-exit.md',
+  });
+});
+
+void test('adr index: a decision written as a list keeps its first item and the status keeps only its label', () => {
+  const listed = RECORD.replace(
+    'Pin `v1.2.3` and exit nonzero on refusal. The daemon must not stay alive,',
+    '- A startup refusal is written as one line. The daemon',
+  ).replace(
+    '- Status: Accepted',
+    '- Status: Proposed; founder approval is required',
+  );
+  const entry = adrEntry('0007-startup-refusal-exit.md', listed);
+  assert.equal(entry.status, 'Proposed');
+  assert.equal(entry.decision, 'A startup refusal is written as one line.');
+  const superseded = RECORD.replace(
+    '- Status: Accepted',
+    '- Status: Superseded by [ADR 0008](0008-desktop-in-app-updates.md)',
+  );
+  assert.equal(
+    adrEntry('0007-startup-refusal-exit.md', superseded).status,
+    'Superseded by 0008',
+  );
+});
+
+void test('adr index: a title or an added record changes the rendered index', async () => {
+  const single = adrEntries([
+    { file: '0007-startup-refusal-exit.md', document: RECORD },
+  ]);
+  const base = await renderAdrIndex(single);
+  assert.match(
+    base,
+    /^\| \[0007\]\(0007-startup-refusal-exit\.md\) \| Exit startup refusals as failures \| Accepted \| Pin/m,
+  );
+  const renamed = adrEntries([
+    {
+      file: '0007-startup-refusal-exit.md',
+      document: RECORD.replace(
+        '# ADR 0007: Exit startup refusals as failures',
+        '# ADR 0007: Exit refusals as failed starts',
+      ),
+    },
+  ]);
+  assert.notEqual(await renderAdrIndex(renamed), base);
+  const added = adrEntries([
+    { file: '0007-startup-refusal-exit.md', document: RECORD },
+    {
+      file: '0008-desktop-in-app-updates.md',
+      document: RECORD.replaceAll('0007', '0008').replace(
+        'Exit startup refusals as failures',
+        'Install desktop updates in place',
+      ),
+    },
+  ]);
+  const two = await renderAdrIndex(added);
+  assert.notEqual(two, base);
+  assert.match(two, /\| \[0007\]/);
+  assert.match(two, /\| \[0008\]/);
+});
+
+void test('adr index: a malformed record fails loudly with its file name', () => {
+  assert.throws(
+    () =>
+      adrEntry(
+        '0007-startup-refusal-exit.md',
+        RECORD.replace('# ADR 0007: ', ''),
+      ),
+    /docs\/adr\/0007-startup-refusal-exit\.md: the first line must be "# ADR NNNN: Title"/,
+  );
+  assert.throws(
+    () => adrEntry('0008-startup-refusal-exit.md', RECORD),
+    /0008-startup-refusal-exit\.md: the heading numbers ADR 0007/,
+  );
+  assert.throws(
+    () =>
+      adrEntry(
+        '0007-startup-refusal-exit.md',
+        RECORD.replace('- Status: Accepted\n', ''),
+      ),
+    /add a "- Status: \.\.\." field/,
+  );
+  assert.throws(
+    () =>
+      adrEntry(
+        '0007-startup-refusal-exit.md',
+        RECORD.replace('## Decision', '## Choice'),
+      ),
+    /add a "## Decision" section/,
+  );
+  assert.throws(
+    () =>
+      adrEntries([
+        { file: '0007-startup-refusal-exit.md', document: RECORD },
+        { file: '0007-startup-refusal-exit.md', document: RECORD },
+      ]),
+    /ADR 0007 appears twice/,
+  );
+});
+
+void test('adr index: a stale or missing index names the file and the regeneration command', async () => {
+  const root = await fixture({ '0007-startup-refusal-exit.md': RECORD });
+  assert.deepEqual(await adrIndexIssues(root), [
+    `${ADR_INDEX}: missing; run pnpm adr:write to generate it.`,
+  ]);
+  await writeFile(join(root, ADR_INDEX), '# Architecture decision records\n');
+  assert.deepEqual(await adrIndexIssues(root), [
+    `${ADR_INDEX}: the index is stale against 1 ADR files; run pnpm adr:write to regenerate it.`,
+  ]);
+  const generated = await renderAdrIndex(adrEntries(await adrSources(root)));
+  await writeFile(join(root, ADR_INDEX), generated);
+  assert.deepEqual(await adrIndexIssues(root), []);
+  await writeFile(
+    join(root, 'docs/adr/0008-desktop-in-app-updates.md'),
+    RECORD.replaceAll('0007', '0008'),
+  );
+  assert.deepEqual(await adrIndexIssues(root), [
+    `${ADR_INDEX}: the index is stale against 2 ADR files; run pnpm adr:write to regenerate it.`,
+  ]);
+  assert.ok((await readFile(join(root, ADR_INDEX), 'utf8')).includes('[0007]'));
+});

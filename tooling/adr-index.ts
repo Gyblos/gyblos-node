@@ -1,0 +1,228 @@
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { format, resolveConfig } from 'prettier';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+export const ADR_DIRECTORY = 'docs/adr';
+export const ADR_INDEX = 'docs/adr/README.md';
+
+const ADR_FILE = /^(\d{4})-[a-z0-9-]+\.md$/;
+const ADR_HEADING = /^# ADR (\d{4}): (.+)$/;
+const STATUS_FIELD = /^- Status: (.+)$/;
+const DECISION_HEADING = /^## (?:proposed )?decision\b/i;
+const SUPERSEDED = /^Superseded by \[ADR (\d{4})\]/;
+const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+const LIST_MARKER = /^\s*(?:[-*]|\d+[.)])\s+/;
+const EMPHASIS = /(?:\*\*|__)(.+?)(?:\*\*|__)/g;
+const DECISION_LIMIT = 200;
+
+export interface AdrEntry {
+  number: string;
+  title: string;
+  status: string;
+  decision: string;
+  file: string;
+}
+
+export interface AdrSource {
+  file: string;
+  document: string;
+}
+
+function balanced(text: string): string {
+  const parts = text.split('`');
+  return parts.length % 2 === 1 ? text : parts.slice(0, -1).join('`');
+}
+
+function firstSentence(text: string): string {
+  let inCode = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === '`') inCode = !inCode;
+    const ends = character === '.' || character === '!' || character === '?';
+    if (!ends || inCode) continue;
+    const next = text[index + 1];
+    if (next === undefined || next === ' ') return text.slice(0, index + 1);
+  }
+  return text;
+}
+
+function shortened(text: string): string {
+  if (text.length <= DECISION_LIMIT) return text;
+  const cut = text.slice(0, DECISION_LIMIT);
+  return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
+}
+
+function collapsed(text: string): string {
+  return text.replace(EMPHASIS, '$1').replace(/\s+/g, ' ').trim();
+}
+
+function decisionText(document: string): string {
+  const lines = document.split('\n');
+  const start = lines.findIndex((line) => DECISION_HEADING.test(line));
+  if (start < 0) return '';
+  const paragraph: string[] = [];
+  let fenced = false;
+  for (const line of lines.slice(start + 1)) {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+      if (paragraph.length > 0) break;
+      continue;
+    }
+    if (fenced) continue;
+    if (line.trim().length === 0) {
+      if (paragraph.length > 0) break;
+      continue;
+    }
+    paragraph.push(line.trim());
+  }
+  return collapsed(paragraph.join(' ').replace(LIST_MARKER, ''));
+}
+
+function statusLabel(field: string): string {
+  const superseded = SUPERSEDED.exec(field);
+  if (superseded !== null) return `Superseded by ${superseded[1]}`;
+  return field.split(';')[0]?.trim() ?? field;
+}
+
+export function adrEntry(file: string, document: string): AdrEntry {
+  const named = ADR_FILE.exec(file);
+  if (named === null)
+    throw new Error(`${ADR_DIRECTORY}/${file}: not an ADR file name.`);
+  const lines = document.split('\n');
+  const heading = ADR_HEADING.exec(lines[0] ?? '');
+  if (heading === null)
+    throw new Error(
+      `${ADR_DIRECTORY}/${file}: the first line must be "# ADR NNNN: Title".`,
+    );
+  if (heading[1] !== named[1])
+    throw new Error(
+      `${ADR_DIRECTORY}/${file}: the heading numbers ADR ${heading[1]}.`,
+    );
+  const status = lines
+    .map((line) => STATUS_FIELD.exec(line))
+    .find((match) => match !== null);
+  if (status === undefined)
+    throw new Error(`${ADR_DIRECTORY}/${file}: add a "- Status: ..." field.`);
+  const decision = shortened(balanced(firstSentence(decisionText(document))));
+  if (decision.length === 0)
+    throw new Error(`${ADR_DIRECTORY}/${file}: add a "## Decision" section.`);
+  return {
+    number: heading[1] ?? '',
+    title: heading[2]?.trim() ?? '',
+    status: statusLabel(status[1] ?? ''),
+    decision,
+    file,
+  };
+}
+
+export function adrEntries(sources: readonly AdrSource[]): AdrEntry[] {
+  const entries = sources.map((source) =>
+    adrEntry(source.file, source.document),
+  );
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (seen.has(entry.number))
+      throw new Error(`${ADR_DIRECTORY}: ADR ${entry.number} appears twice.`);
+    seen.add(entry.number);
+  }
+  return entries.sort((left, right) => left.number.localeCompare(right.number));
+}
+
+export async function adrSources(root: string): Promise<AdrSource[]> {
+  const directory = join(root, ADR_DIRECTORY);
+  const files = (await readdir(directory)).filter((file) =>
+    ADR_FILE.test(file),
+  );
+  return Promise.all(
+    files.map(async (file) => ({
+      file,
+      document: await readFile(join(directory, file), 'utf8'),
+    })),
+  );
+}
+
+function cell(text: string): string {
+  return text.replaceAll('|', '\\|');
+}
+
+function table(entries: readonly AdrEntry[]): string {
+  const rows = entries.map(
+    (entry) =>
+      `| [${entry.number}](${entry.file}) | ${cell(entry.title)} | ${cell(entry.status)} | ${cell(entry.decision)} |`,
+  );
+  return [
+    '| ADR | Title | Status | Decision |',
+    '| --- | --- | --- | --- |',
+    ...rows,
+  ].join('\n');
+}
+
+export async function renderAdrIndex(
+  entries: readonly AdrEntry[],
+): Promise<string> {
+  const document = [
+    '# Architecture decision records',
+    '',
+    'Durable engineering decisions live here instead of in source comments: each record keeps its context, the decision and its consequences. This table is generated from the records beside it, so add or edit a record and regenerate it with `pnpm adr:write`; `pnpm adr:check` fails, inside `pnpm lint`, while the table is stale.',
+    '',
+    table(entries),
+    '',
+  ].join('\n');
+  return format(document, {
+    ...(await resolveConfig(join(ROOT, ADR_INDEX))),
+    filepath: join(ROOT, ADR_INDEX),
+    parser: 'markdown',
+  });
+}
+
+export async function adrIndexIssues(root: string): Promise<string[]> {
+  const entries = adrEntries(await adrSources(root));
+  const expected = await renderAdrIndex(entries);
+  let current: string;
+  try {
+    current = await readFile(join(root, ADR_INDEX), 'utf8');
+  } catch {
+    return [`${ADR_INDEX}: missing; run pnpm adr:write to generate it.`];
+  }
+  if (current !== expected)
+    return [
+      `${ADR_INDEX}: the index is stale against ${entries.length} ADR files; run pnpm adr:write to regenerate it.`,
+    ];
+  return [];
+}
+
+async function run() {
+  const command = process.argv[2] ?? 'check';
+  if (command === 'write') {
+    const entries = adrEntries(await adrSources(ROOT));
+    await writeFile(join(ROOT, ADR_INDEX), await renderAdrIndex(entries));
+    console.log(
+      `ADR index written to ${ADR_INDEX}: ${entries.length} records.`,
+    );
+    return;
+  }
+  if (command !== 'check') throw new Error('Usage: adr-index.ts check | write');
+  const issues = await adrIndexIssues(ROOT);
+  if (issues.length > 0) {
+    for (const issue of issues) console.error(issue);
+    process.exitCode = 1;
+    return;
+  }
+  const entries = adrEntries(await adrSources(ROOT));
+  console.log(`ADR index: ${entries.length} records.`);
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
+  void run().catch((error: unknown) => {
+    console.error(
+      error instanceof Error ? error.message : 'ADR index check failed.',
+    );
+    process.exitCode = 1;
+  });
