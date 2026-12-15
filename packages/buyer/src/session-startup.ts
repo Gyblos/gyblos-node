@@ -8,7 +8,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { recordChosenListing } from './listing-record';
 import { routedRequest } from './model-routes';
-import { withOpeningActivity } from './paid-attempt';
+import { withOpeningActivity } from './opening-activity';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';

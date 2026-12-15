@@ -1,22 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { withOpeningActivity } from '@gyblos/buyer/opening-activity';
 import {
   paidRequote,
   requotedPaidAttempt,
   requotedPrice,
   terminalRequoteError,
-  withOpeningActivity,
 } from '@gyblos/buyer/paid-attempt';
 import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
 import {
   ExpiredFundedQuoteError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import { batchConversation } from './support/batch-conversation';
 
 interface Priced {
   label: string;
@@ -37,6 +42,19 @@ const priced = (label: string, input: string, output: string): Priced => ({
     },
   },
 });
+
+const ceilings = {
+  inputAtomicPerMtok: '1000000',
+  outputAtomicPerMtok: '1000000',
+};
+
+const shortfall = {
+  required_atomic: '2',
+  balance_atomic: '1',
+  network: 'test-network',
+  mint: 'test-mint',
+  deposit_address: 'test-deposit-address',
+};
 
 void test('an expired quote after the deposit is re-quoted once from the same seller and the question is sent', async () => {
   const first = priced('first', '10', '20');
@@ -113,8 +131,8 @@ void test('a re-quote whose price rose is refused as a price change, and an equa
   assert.equal(requotedPrice(first.quote.offer.prices, lower), lower);
 });
 
-void test('opening progress refreshes every in-flight request idle timer and still reaches the sink', () => {
-  let refreshed = 0;
+void test('opening progress refreshes only the idle timer of the request it belongs to and still reaches the sink', () => {
+  const refreshed: string[] = [];
   const seen: string[] = [];
   const wrapped = withOpeningActivity(
     {
@@ -123,7 +141,15 @@ void test('opening progress refreshes every in-flight request idle timer and sti
           'req-1',
           {
             progress: () => {
-              refreshed++;
+              refreshed.push('req-1');
+            },
+          },
+        ],
+        [
+          'req-2',
+          {
+            progress: () => {
+              refreshed.push('req-2');
             },
           },
         ],
@@ -131,36 +157,42 @@ void test('opening progress refreshes every in-flight request idle timer and sti
     },
     {
       onOpeningProgress: (event) => {
-        seen.push(event.phase);
+        seen.push(event.requestId);
       },
     },
   );
   wrapped.onOpeningProgress?.({
+    requestId: 'req-1',
     phase: OPENING_PROGRESS_PHASES.OPENING,
     elapsedMs: 5000,
   });
-  assert.equal(refreshed, 1);
-  assert.deepEqual(seen, [OPENING_PROGRESS_PHASES.OPENING]);
+  assert.deepEqual(refreshed, ['req-1']);
+  assert.deepEqual(seen, ['req-1']);
 });
 
-void test('the same-seller re-quote is routed pinned and waiting for that seller, so the automatic pool can reach index sellers', async () => {
+void test('the same-seller re-quote is routed pinned and waiting for that seller', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const second = await f.quote(2);
+  const nodeId = first.offer.nodeId;
   const routes: { pinnedNodeId?: string; waitingFor?: string }[] = [];
   const requote = paidRequote(
     async (_excluded, _signal, route) => {
       routes.push(route);
-      return priced('second', '10', '20');
+      return { nodeId, quote: second };
     },
     new AbortController().signal,
-    { inputAtomicPerMtok: '10', outputAtomicPerMtok: '20' },
+    ceilings,
     false,
   );
-  await requote(priced('first', '10', '20'));
+  await requote({ nodeId, quote: first });
   assert.equal(routes.length, 1);
-  assert.equal(routes[0]?.pinnedNodeId, 'seller-a');
-  assert.equal(routes[0]?.waitingFor, 'seller-a');
+  assert.equal(routes[0]?.pinnedNodeId, nodeId);
+  assert.equal(routes[0]?.waitingFor, nodeId);
 });
 
-void test('a seller retired during the re-quoted attempt ends the request instead of moving it to another seller', async () => {
+void test('a retired seller on the re-quoted attempt ends the request as UNAVAILABLE', async () => {
   let runs = 0;
   await assert.rejects(
     requotedPaidAttempt(
@@ -180,15 +212,125 @@ void test('a seller retired during the re-quoted attempt ends the request instea
   assert.equal(runs, 2);
 });
 
-void test('terminalRequoteError makes only a retired seller terminal and leaves every other error unchanged', () => {
+void test('terminalRequoteError maps a retired or busy seller to UNAVAILABLE and a wallet shortfall to the shortfall, and leaves other errors unchanged', () => {
   const retired = terminalRequoteError(
     new RetiredSellerChannel('seller-a'),
     'seller-a',
   );
   assert.ok(retired instanceof UnsentSellerChoiceError);
   assert.equal(retired.code, SESSION_CODES.UNAVAILABLE);
+  const busy = terminalRequoteError(
+    new UnsentSellerBusyError('seller-a'),
+    'seller-a',
+  );
+  assert.ok(busy instanceof UnsentSellerChoiceError);
+  assert.equal(busy.code, SESSION_CODES.UNAVAILABLE);
+  const wallet = terminalRequoteError(
+    new InsufficientWalletBalanceError(shortfall),
+    'seller-a',
+  );
+  assert.ok(wallet instanceof InsufficientWalletBalanceError);
+  assert.equal(wallet.shortfall, shortfall);
   const other = new Error('boom');
   assert.equal(terminalRequoteError(other, 'seller-a'), other);
   const expired = new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
   assert.equal(terminalRequoteError(expired, 'seller-a'), expired);
+});
+
+void test('a busy seller on the re-quote ends the request as expired, so routing cannot move it to another seller', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const nodeId = first.offer.nodeId;
+  const requote = paidRequote(
+    async (): Promise<BuyerQuoteWinner> => {
+      throw new UnsentSellerBusyError(nodeId);
+    },
+    new AbortController().signal,
+    ceilings,
+    false,
+  );
+  await assert.rejects(
+    requote({ nodeId, quote: first }),
+    (error: unknown) =>
+      error instanceof ExpiredFundedQuoteError &&
+      error.code === PAID_EXECUTION_CODES.EXPIRED,
+  );
+});
+
+void test('a re-quote that yields no quote ends the request as expired', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const requote = paidRequote(
+    async (): Promise<BuyerQuoteWinner> => {
+      throw new Error('no quote');
+    },
+    new AbortController().signal,
+    ceilings,
+    false,
+  );
+  await assert.rejects(requote({ nodeId: first.offer.nodeId, quote: first }), {
+    code: PAID_EXECUTION_CODES.EXPIRED,
+  });
+});
+
+void test('a re-quote the wallet cannot cover ends with the shortfall', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const nodeId = first.offer.nodeId;
+  const requote = paidRequote(
+    async (): Promise<BuyerQuoteWinner> => {
+      throw new InsufficientWalletBalanceError(shortfall);
+    },
+    new AbortController().signal,
+    ceilings,
+    false,
+  );
+  await assert.rejects(
+    requote({ nodeId, quote: first }),
+    (error: unknown) =>
+      error instanceof InsufficientWalletBalanceError &&
+      error.shortfall === shortfall,
+  );
+});
+
+void test('a re-quote of another kind or from another seller is refused as a binding change, with or without a seller choice', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const second = await f.quote(2);
+  const nodeId = first.offer.nodeId;
+  const free = {
+    ...second,
+    offer: {
+      ...second.offer,
+      maxAtomic: '0',
+      prices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+    },
+  };
+  const binding = (error: unknown) =>
+    error instanceof UnsentSellerChoiceError &&
+    error.code === SESSION_CODES.BINDING;
+  for (const sellerChoice of [false, true]) {
+    await assert.rejects(
+      paidRequote(
+        async () => ({ nodeId, quote: free }),
+        new AbortController().signal,
+        ceilings,
+        sellerChoice,
+      )({ nodeId, quote: first }),
+      binding,
+    );
+    await assert.rejects(
+      paidRequote(
+        async () => ({ nodeId: 'seller-b', quote: second }),
+        new AbortController().signal,
+        ceilings,
+        sellerChoice,
+      )({ nodeId, quote: first }),
+      binding,
+    );
+  }
 });

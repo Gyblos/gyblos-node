@@ -36,7 +36,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { runBuyerBlocks } from './batch-block-buyer';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
-import type { BuyerBatchContext } from './batch-buyer-types';
+import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
 import {
   publishBuyerSessionReceipt,
   sessionReceiptPayment,
@@ -198,6 +198,17 @@ function rejectExpiredUnsent(seller: string, error: unknown): never {
   throw error;
 }
 
+function openingSink(
+  sink: ((progress: OpeningProgress) => void) | undefined,
+  requestId: string,
+) {
+  return (
+    sink &&
+    ((progress: Omit<OpeningProgress, 'requestId'>) =>
+      sink({ ...progress, requestId }))
+  );
+}
+
 function rejectExpiredFunded(error: unknown): never {
   const { code } = batchError(error);
   if (code === PAID_EXECUTION_CODES.EXPIRED)
@@ -255,7 +266,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     verify,
     signal,
     options.financialPermission,
-    options.onOpeningProgress,
+    openingSink(options.onOpeningProgress, quote.offer.requestId),
   ).catch(async (error: unknown) => {
     if (error instanceof UnsentOpeningError && error.canReleaseInference)
       await release?.().catch(() => undefined);

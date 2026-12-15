@@ -13,6 +13,8 @@ import type { OpeningProgress } from './batch-buyer-types';
 import { OPENING_PROGRESS_PHASES } from './constants';
 import { bounded } from './operation';
 
+type OpeningPhaseProgress = Omit<OpeningProgress, 'requestId'>;
+
 export class UnsentSessionPreflightError extends BatchChannelError {}
 export class ExpiredFundedQuoteError extends UnsentSessionPreflightError {}
 
@@ -46,7 +48,9 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
     }
   };
 }
-function openingProgress(onProgress?: (progress: OpeningProgress) => void) {
+function openingProgress(
+  onProgress?: (progress: OpeningPhaseProgress) => void,
+) {
   const started = performance.now();
   let reported: number | undefined;
   const elapsed = () => Math.floor(performance.now() - started);
@@ -86,7 +90,7 @@ export async function recoverBuyerOpening<T>(
   verify: (signal: AbortSignal) => Promise<void>,
   signal: AbortSignal,
   permit: <R>(work: () => Promise<R>) => Promise<R> = (work) => work(),
-  onProgress?: (progress: OpeningProgress) => void,
+  onProgress?: (progress: OpeningPhaseProgress) => void,
 ): Promise<T> {
   const evidence = buyer.openingRecovery;
   const progress = openingProgress(onProgress);

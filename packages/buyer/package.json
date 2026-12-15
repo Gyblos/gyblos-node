@@ -17,6 +17,7 @@
     "./session-errors": "./src/session-errors.ts",
     "./session-free": "./src/session-free.ts",
     "./session-manager": "./src/session-manager.ts",
+    "./opening-activity": "./src/opening-activity.ts",
     "./paid-attempt": "./src/paid-attempt.ts",
     "./session-startup-ports": "./src/session-startup-ports.ts",
     "./session-requirements": "./src/session-requirements.ts",

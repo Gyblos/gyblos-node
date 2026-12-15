@@ -1,15 +1,24 @@
+import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import {
-  ExpiredFundedQuoteError,
-  type OpeningProgress,
-} from '@gyblos/node/batch-buyer';
-import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+  buyerQuoteKind,
+  type BuyerQuoteWinner,
+} from '@gyblos/node/buyer-quote-execution';
+import {
+  UnsentSellerBusyError,
+  type BuyerRouteSelection,
+} from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
-import { sellerRefusal } from './usable-channel-choice';
+import {
+  FundedChannelShortfallError,
+  sellerRefusal,
+} from './usable-channel-choice';
 
 interface PricedWinner {
   nodeId: string;
@@ -19,7 +28,7 @@ interface PricedWinner {
 type RouteSelect<Winner> = (
   excluded: ReadonlySet<string>,
   signal: AbortSignal,
-  route: Parameters<BuyerRoutePorts<unknown>['select']>[2],
+  route: BuyerRouteSelection,
 ) => Promise<Winner>;
 
 export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
@@ -41,9 +50,39 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
 }
 
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
-  if (error instanceof RetiredSellerChannel || sellerRefusal(error, nodeId))
+  if (error instanceof InsufficientWalletBalanceError)
+    return new FundedChannelShortfallError(error.shortfall);
+  if (
+    error instanceof UnsentSellerBusyError ||
+    error instanceof RetiredSellerChannel ||
+    sellerRefusal(error, nodeId)
+  )
     return new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, nodeId);
   return error;
+}
+
+function requoteFailure(error: unknown): unknown {
+  if (error instanceof InsufficientWalletBalanceError)
+    return new FundedChannelShortfallError(error.shortfall);
+  if (
+    error instanceof UnsentSellerChoiceError &&
+    (error.code === SESSION_CODES.PRICE_CHANGED ||
+      error.code === SESSION_CODES.BINDING)
+  )
+    return error;
+  return new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+}
+
+function sameTerms<Winner extends BuyerQuoteWinner>(
+  previous: Winner,
+  next: Winner,
+): Winner {
+  if (
+    next.nodeId !== previous.nodeId ||
+    buyerQuoteKind(next.quote) !== buyerQuoteKind(previous.quote)
+  )
+    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING, previous.nodeId);
+  return next;
 }
 
 export function requotedPrice<Winner extends PricedWinner>(
@@ -54,7 +93,7 @@ export function requotedPrice<Winner extends PricedWinner>(
   return next;
 }
 
-export function paidRequote<Winner extends PricedWinner>(
+export function paidRequote<Winner extends BuyerQuoteWinner>(
   select: RouteSelect<Winner>,
   signal: AbortSignal,
   priceCeilings: TokenPricesV2,
@@ -65,30 +104,13 @@ export function paidRequote<Winner extends PricedWinner>(
       pinnedNodeId: previous.nodeId,
       waitingFor: previous.nodeId,
       priceCeilings,
+    }).catch((error: unknown) => {
+      signal.throwIfAborted();
+      throw requoteFailure(error);
     });
+    sameTerms(previous, next);
     return sellerChoice
       ? next
       : requotedPrice(previous.quote.offer.prices, next);
-  };
-}
-
-export function withOpeningActivity<
-  Options extends { onOpeningProgress?: (progress: OpeningProgress) => void },
->(
-  state: {
-    readonly selections: ReadonlyMap<
-      string,
-      { readonly progress?: () => void }
-    >;
-  },
-  options: Options,
-): Options {
-  const sink = options.onOpeningProgress;
-  return {
-    ...options,
-    onOpeningProgress: (progress: OpeningProgress) => {
-      for (const selection of state.selections.values()) selection.progress?.();
-      sink?.(progress);
-    },
   };
 }

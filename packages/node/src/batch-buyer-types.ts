@@ -17,6 +17,7 @@ import type { OPENING_PROGRESS_PHASES } from './constants';
 import type { BuyerReceiptEvidence } from './receipt-buyer';
 
 export interface OpeningProgress {
+  readonly requestId: string;
   readonly phase: typeof OPENING_PROGRESS_PHASES.OPENING;
   readonly elapsedMs: number;
 }

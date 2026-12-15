@@ -26,10 +26,7 @@ import {
   type RoutedModel,
 } from './model-routes';
 import { paidRequote, requotedPaidAttempt } from './paid-attempt';
-import {
-  pinnedPorts as pinnedPortsOf,
-  pinnedSelection,
-} from './pinned-selection';
+import { pinnedSelection } from './pinned-selection';
 import {
   automaticPoolRoute,
   delegatedFreeResends,
@@ -247,15 +244,20 @@ export function freeAttemptSending(
   };
 }
 
-export function sessionPorts(
-  dependencies: SessionPortDependencies,
-): BuyerRoutePorts<ChatResult> {
-  const config = dependencies.context.prepared.config;
-  return pinnedPortsOf(
-    routePorts(dependencies),
+type PinnedDependencies = Pick<
+  RoutePortDependencies,
+  'context' | 'manager' | 'request' | 'onDelta' | 'model'
+>;
+
+function pinnedRouteSelect(
+  dependencies: PinnedDependencies,
+  select: BuyerRoutePorts<ChatResult>['select'],
+) {
+  return pinnedSelection(
     dependencies.manager.pinned,
-    config.pinnedNodeId,
+    dependencies.context.prepared.config.pinnedNodeId,
     dependencies.request.maxAtomic,
+    select,
     (current) =>
       onBuyerSelectionFailure(
         current,
@@ -265,6 +267,13 @@ export function sessionPorts(
       ),
     dependencies.manager.retired,
   );
+}
+
+export function sessionPorts(
+  dependencies: SessionPortDependencies,
+): BuyerRoutePorts<ChatResult> {
+  const ports = routePorts(dependencies);
+  return { ...ports, select: pinnedRouteSelect(dependencies, ports.select) };
 }
 
 export function routePorts(
@@ -294,33 +303,35 @@ export function routePorts(
     retries,
     model?.explicitFree === true,
   );
+  const routeSelect = fittingSelect(
+    config.discovery?.paidAuto && !model?.sellerChoice
+      ? (excluded, current, route) =>
+          selectAffordableAutoQuote(
+            excluded,
+            current,
+            (skip) => select(skip, current, route),
+            (quote) => manager.preflight(quote, paidInput, current),
+          )
+      : select,
+    input,
+    onUnfit,
+    parseBuyerRoutingPolicy(config.routing),
+  );
   return long.route({
     sellerWait: model?.sellerWait,
     takeFreeResend: retries.takeFreeResend,
     takeRefusal: long.takeRefusal,
-    select: fittingSelect(
-      config.discovery?.paidAuto && !model?.sellerChoice
-        ? (excluded, current, route) =>
-            selectAffordableAutoQuote(
-              excluded,
-              current,
-              (skip) => select(skip, current, route),
-              (quote) => manager.preflight(quote, paidInput, current),
-            )
-        : select,
-      input,
-      onUnfit,
-      parseBuyerRoutingPolicy(config.routing),
-    ),
+    select: routeSelect,
     free: (winner, current, sending) =>
       freeExecution(winner, current, freeAttemptSending(model, sending)),
-    paid: paidRoute(dependencies, paidInput),
+    paid: paidRoute(dependencies, paidInput, routeSelect),
   });
 }
 
 function paidRoute(
   dependencies: RoutePortDependencies,
   paidInput: RoutePortDependencies['input'],
+  select: BuyerRoutePorts<ChatResult>['select'],
 ): BuyerRoutePorts<ChatResult>['paid'] {
   const {
     context,
@@ -332,23 +343,9 @@ function paidRoute(
     model,
     retries,
     long,
-    select,
   } = dependencies;
   const config = context.prepared.config;
-  const quoteSelect = pinnedSelection(
-    manager.pinned,
-    config.pinnedNodeId,
-    request.maxAtomic,
-    select,
-    (current) =>
-      onBuyerSelectionFailure(
-        current,
-        context.dependencies,
-        Boolean(onDelta),
-        model?.selection,
-      ),
-    manager.retired,
-  );
+  const quoteSelect = pinnedRouteSelect(dependencies, select);
   return (winner, current, sending, progress) =>
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
