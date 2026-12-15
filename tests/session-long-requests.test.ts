@@ -228,6 +228,25 @@ void test('an approval clears only the unpaid execution for its own request', as
   assert.ok(recovered.admit(long, BUYER));
 });
 
+void test('an approval clears only the unpaid execution for its own channel', async () => {
+  const { long } = await requests();
+  const replacementChannel = '11111111111111111111111111111112';
+  assert.notEqual(long.params.channelId, replacementChannel);
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  const first = budget.admit(long, BUYER);
+  assert.ok(first);
+  first.unpaid();
+  budget.approved(BUYER, long.params.requestId, replacementChannel);
+  for (let index = 1; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = budget.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+  }
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+});
+
 void test('config.toml turns long paid requests off with a boolean that defaults to on', () => {
   const read = (limits: string) => {
     const parsed = parseNodeConfig(`${BASE}${FREE_SELLER_OFFER}${limits}`);
