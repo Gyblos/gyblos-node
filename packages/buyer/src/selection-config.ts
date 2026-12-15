@@ -77,11 +77,19 @@ export interface StaticControlSeller {
 export const BUYER_FAILOVER = { SAFE: 'safe', NEVER: 'never' } as const;
 export type BuyerFailover =
   (typeof BUYER_FAILOVER)[keyof typeof BUYER_FAILOVER];
+export interface ConfirmedListing {
+  owner: string;
+  nodeId: string;
+  modelId: string;
+  inputAtomicPerMtok: string;
+  outputAtomicPerMtok: string;
+}
 export interface BuyerSelectionConfig {
   routing?: BuyerRoutingPolicy;
   session?: BuyerSessionPolicy;
   request: SellerRequest;
   sellers: StaticControlSeller[];
+  confirmedListings?: ConfirmedListing[];
   pinnedNodeId?: string;
   discovery?: BuyerDiscoveryConfig;
   identity?: BuyerIdentityConfig;
@@ -201,6 +209,39 @@ function configuredSession(value: unknown) {
   return parseBuyerSessionPolicy(value);
 }
 
+function parseConfirmedListing(value: unknown): ConfirmedListing {
+  const row = optionalObject(
+    value,
+    ['owner', 'nodeId', 'modelId', 'inputAtomicPerMtok', 'outputAtomicPerMtok'],
+    [],
+  );
+  return {
+    owner: controlAddress(row.owner),
+    nodeId: controlHex(row.nodeId),
+    modelId: controlText(row.modelId),
+    inputAtomicPerMtok: controlAtomic(row.inputAtomicPerMtok),
+    outputAtomicPerMtok: controlAtomic(row.outputAtomicPerMtok),
+  };
+}
+
+function parseConfirmedListings(value: unknown): ConfirmedListing[] {
+  return controlArray(value, BUYER_SELECTION.maxConfirmedListings).map(
+    parseConfirmedListing,
+  );
+}
+const SELECTION_OPTIONAL_KEYS = [
+  'pinnedNodeId',
+  'discovery',
+  'identity',
+  'quoteWindowMs',
+  'session',
+  'routing',
+  'models',
+  'catalogModels',
+  'failover',
+  'promoCode',
+  'confirmedListings',
+];
 export function parseBuyerSelectionConfig(
   value: unknown,
 ): BuyerSelectionConfig {
@@ -208,18 +249,7 @@ export function parseBuyerSelectionConfig(
     const row = optionalObject(
       value,
       ['request', 'sellers'],
-      [
-        'pinnedNodeId',
-        'discovery',
-        'identity',
-        'quoteWindowMs',
-        'session',
-        'routing',
-        'models',
-        'catalogModels',
-        'failover',
-        'promoCode',
-      ],
+      SELECTION_OPTIONAL_KEYS,
     );
     const request = parseRequest(row.request);
     if (row.catalogModels !== undefined && row.catalogModels !== true)
@@ -256,6 +286,9 @@ export function parseBuyerSelectionConfig(
         ? {}
         : { session: configuredSession(row.session) }),
       sellers,
+      ...(row.confirmedListings === undefined
+        ? {}
+        : { confirmedListings: parseConfirmedListings(row.confirmedListings) }),
       ...(row.identity === undefined
         ? {}
         : { identity: parseBuyerIdentityConfig(row.identity) }),
