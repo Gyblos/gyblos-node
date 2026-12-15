@@ -12,7 +12,7 @@ The seven states, in the order the table below evaluates them:
 | `uncertain` | A request may have been sent; spending and the return are unknown until reconciled. |
 | `closed`    | The channel settled; the row keeps its refund for the next listing.                 |
 | `opening`   | No child journal yet, an opening in flight, or a session still opening.             |
-| `returning` | The channel is closing, or its withdraw delay has elapsed and the refund is due.    |
+| `returning` | The channel is closing, or its withdraw delay has elapsed and a withdrawal may run. |
 | `expired`   | The channel expired; the withdraw delay has not elapsed yet.                        |
 | `expiring`  | The channel's lifetime ends within the expiring window.                             |
 | `open`      | The channel is live and can take requests.                                          |

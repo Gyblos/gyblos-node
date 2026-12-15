@@ -5,7 +5,7 @@ import {
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import {
   readChannelUsage,
@@ -67,7 +67,7 @@ function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
   const transition = BUYER_CHANNEL_VIEW_TRANSITIONS.find(
     (rule) => causes[rule.cause],
   );
-  return transition?.to ?? BUYER_CHANNEL_STATES.OPEN;
+  return transition === undefined ? sessionFail() : transition.to;
 }
 
 function holdsNoChannel(entry: BatchPoolEntry) {
