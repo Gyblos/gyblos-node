@@ -21,7 +21,7 @@ import {
   BUYER_INIT_CODES,
   CHANNEL_WHEN_EXHAUSTED,
 } from '@gyblos/node/buyer-init-constants';
-import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
+import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import {
   DATA_RETENTION,
   MODEL_IDS,
@@ -31,15 +31,12 @@ import {
 
 import { answers, sellerNodeId } from './support/buyer-init';
 
-void test('guided defaults allow paid listings with no spending cap and no rate before a listing is chosen', () => {
+void test('guided defaults keep a zero per-response maximum and no rate before a listing is chosen', () => {
   const defaults = buyerInitDefaults();
   assert.equal(defaults.modelId, MODEL_IDS.QWEN3_0_6B);
   assert.equal(defaults.quantization, MODEL.quantization);
   assert.equal(defaults.maxTokens, String(FREE_OUTPUT_TOKENS.default));
-  assert.equal(
-    defaults.maxUsdc,
-    atomicToUsdc(BigInt(PUBLIC_RECORD_LIMITS.maxAtomic)),
-  );
+  assert.equal(defaults.maxUsdc, '0');
   assert.equal(defaults.inputUsdcPerMtok, '0');
   assert.equal(defaults.outputUsdcPerMtok, '0');
   assert.equal(defaults.sellerOwner, '');
@@ -193,12 +190,16 @@ void test('guided setup writes the default channel policy even with a zero reque
   assert.equal(config.request.maxAtomic, '0');
 });
 
-void test('a new profile built from the guided defaults has no per-response spending cap', () => {
+void test('a new profile built from the guided defaults keeps a zero per-response maximum', () => {
   const config = buildBuyerInit({
     ...answers(),
     maxUsdc: buyerInitDefaults().maxUsdc,
   });
-  assert.equal(config.request.maxAtomic, PUBLIC_RECORD_LIMITS.maxAtomic);
+  assert.equal(config.request.maxAtomic, '0');
+  assert.equal(
+    config.session?.renewalBudgetAtomic,
+    PUBLIC_RECORD_LIMITS.maxAtomic,
+  );
 });
 
 void test('old paid settings require a session and old free settings remain readable', () => {

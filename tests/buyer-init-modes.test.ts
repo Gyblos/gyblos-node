@@ -66,7 +66,7 @@ void test('shared mode policy asks only identity by default and exposes every fi
   );
 });
 
-void test('short setup asks two identity questions and confirmation while keeping unrated defaults with no spending cap', async () => {
+void test('short setup asks two identity questions and confirmation while keeping unrated defaults with a zero per-response maximum', async () => {
   const value = wizard();
   await runBuyerInit(value.terminal);
   assert.equal(value.questions.length, 3);
@@ -76,7 +76,8 @@ void test('short setup asks two identity questions and confirmation while keepin
     sellerOwner: owner,
   });
   const plan = buildBuyerInit(value.saved());
-  assert.equal(plan.request.maxAtomic, NO_SPENDING_CAP_ATOMIC);
+  assert.equal(plan.request.maxAtomic, '0');
+  assert.equal(plan.session?.renewalBudgetAtomic, NO_SPENDING_CAP_ATOMIC);
   assert.equal(plan.request.priceCeilings.inputAtomicPerMtok, '0');
   assert.equal(plan.request.priceCeilings.outputAtomicPerMtok, '0');
   assert.equal(plan.sellers[0]?.manualTrust, false);

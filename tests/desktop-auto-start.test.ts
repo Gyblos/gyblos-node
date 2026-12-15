@@ -49,7 +49,7 @@ void test('desktop creates private open settings with no spending cap and unrate
     assert.deepEqual(config.sellers, []);
     assert.equal(config.discovery?.open, true);
     assert.ok(config.identity);
-    assert.equal(config.request.maxAtomic, NO_SPENDING_CAP_ATOMIC);
+    assert.equal(config.request.maxAtomic, '0');
     assert.deepEqual(config.session, {
       depositAtomic: '1000000',
       renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
