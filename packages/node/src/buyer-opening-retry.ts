@@ -70,11 +70,12 @@ function openingProgress(onProgress?: (progress: OpeningProgress) => void) {
     during<T>(send: () => Promise<T>): Promise<T> {
       if (!onProgress) return send();
       report(elapsed());
+      const pending = send();
       const timer = setInterval(
         () => report(elapsed()),
         BATCH_SESSION_DEFAULTS.openingProgressMs,
       );
-      return send().finally(() => clearInterval(timer));
+      return pending.finally(() => clearInterval(timer));
     },
   };
 }
