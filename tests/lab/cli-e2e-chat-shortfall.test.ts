@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { EXIT } from '@gyblos/node-app/constants';
+
 import {
   chatAnswerCount,
   chatApprovals,
@@ -11,7 +13,6 @@ import { cliE2eHost } from '../support/cli-e2e-host';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const HALF_USDC = 500_000n;
-const WALLET_SHORTFALL_EXIT = 3;
 
 void test(
   'a wallet below the deposit is refused before any send, with the shortfall, the deposit address and exit code 3, and no seller engine is called',
@@ -33,7 +34,11 @@ void test(
         ['buyer', 'chat'],
         chatQuestions('synthetic question with a shortfall'),
       );
-      assert.equal(chat.code, WALLET_SHORTFALL_EXIT, chat.stdout + chat.stderr);
+      assert.equal(
+        chat.code,
+        EXIT.buyerWalletShortfall,
+        chat.stdout + chat.stderr,
+      );
       assert.ok(chat.stdout.includes(`Deposit USDC to: ${buyer.role.buyer}`));
       assert.equal(chatAnswerCount(chat.stdout), 0, chat.stdout);
       assert.deepEqual(chatApprovals(chat.stdout), []);
