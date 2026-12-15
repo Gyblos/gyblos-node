@@ -102,3 +102,5 @@ is [apps/docs](../apps/docs/README.md).
 
 - [lab/README.md](../lab/README.md): lab devnet checks, the local facilitator,
   synthetic acceptance runs and published evidence.
+- [Scenario transcripts](lab-scenario.md): the `lab:scenario` driver, its five
+  payment-session transcripts and `lab:screenshots` for the desktop preview.

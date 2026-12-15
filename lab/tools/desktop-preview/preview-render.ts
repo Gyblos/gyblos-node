@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -262,6 +263,56 @@ export async function render(
   width: number,
   reduceMotion = false,
 ): Promise<string> {
+  return withPreviewPage(
+    root,
+    url,
+    width,
+    reduceMotion,
+    undefined,
+    (devtools, sessionId) => readPage(devtools, sessionId),
+  );
+}
+
+export async function captureScreenshot(
+  root: string,
+  url: URL,
+  width: number,
+  file: string,
+  options: {
+    theme?: 'light' | 'dark';
+    reduceMotion?: boolean;
+  } = {},
+): Promise<void> {
+  await withPreviewPage(
+    root,
+    url,
+    width,
+    options.reduceMotion ?? false,
+    options.theme,
+    async (devtools, sessionId) => {
+      await readPage(devtools, sessionId);
+      const shot = await commandRecord(
+        devtools,
+        'Page.captureScreenshot',
+        { format: 'png', fromSurface: true },
+        sessionId,
+      );
+      await writeFile(
+        file,
+        Buffer.from(requiredString(shot, 'data'), 'base64'),
+      );
+    },
+  );
+}
+
+async function withPreviewPage<T>(
+  root: string,
+  url: URL,
+  width: number,
+  reduceMotion: boolean,
+  theme: 'light' | 'dark' | undefined,
+  run: (devtools: DevToolsSocket, sessionId: string) => Promise<T>,
+): Promise<T> {
   const browser = join(root, 'browser');
   const started = await chromeProcess(chromeExecutable(), [
     '--headless',
@@ -312,13 +363,22 @@ export async function render(
       },
       sessionId,
     );
+    if (theme)
+      await commandRecord(
+        devtools,
+        'Emulation.setEmulatedMedia',
+        {
+          features: [{ name: 'prefers-color-scheme', value: theme }],
+        },
+        sessionId,
+      );
     await commandRecord(
       devtools,
       'Page.navigate',
       { url: url.href },
       sessionId,
     );
-    return await readPage(devtools, sessionId);
+    return await run(devtools, sessionId);
   } finally {
     try {
       await stopChrome(devtools, started.child);
