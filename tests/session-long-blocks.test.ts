@@ -12,7 +12,10 @@ import {
   buildBatchExecutionRequest,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
@@ -213,11 +216,30 @@ void test('a recovered checkpoint approval reconciles its failed unpaid cut', as
   });
   t.after(host.close);
   await rig.open();
-  const quote = await offers.quote(1);
+  const text = 'aa '.repeat(30);
+  offers.generate(async (input) => {
+    for (const delta of text) await input.onText?.(delta);
+    return {
+      text,
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: {
+        inputTokens: 2,
+        outputTokens: text.length,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+    };
+  });
+  const quote = await offers.quote(1, { maxAtomic: '2000', maxTokens: 128 });
   const execution = buildBatchExecutionRequest(
     rig.seller().snapshot().channelId,
     quote,
-    LONG_INPUT,
+    {
+      ...LONG_INPUT,
+      maxTokens: 128,
+    },
   );
   const pending = {
     requestId: execution.requestId,
@@ -248,6 +270,7 @@ void test('a recovered checkpoint approval reconciles its failed unpaid cut', as
           bill: checkpoint.bill,
           terminal: checkpoint.terminal !== null,
         };
+        assert.equal(intent.terminal, false);
         const voucher = await rig.buyer.approveBlock(
           intent,
           intent.bill.chargedAtomic,

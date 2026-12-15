@@ -146,7 +146,9 @@ function approveCut(
     (entry) => entry.requestId === requestId && entry.channelId === channelId,
   );
   if (index < 0) return;
-  const [cut] = pending.splice(index, 1);
+  const cut = pending[index];
+  if (!cut) return;
+  pending.splice(index, 1);
   if (pending.length) unapproved.set(peer, pending);
   else unapproved.delete(peer);
   const kept = (cuts.get(peer) ?? []).filter((entry) => entry !== cut.cut);
