@@ -157,4 +157,5 @@ void test('an unpriced seller names an unconfigured index or a read that stopped
   assert.match(detail, /none is configured/);
   assert.match(detail, /stopped before the last page/);
   assert.match(detail, /no complete discovery index/);
+  assert.match(detail, /Choose another seller/);
 });

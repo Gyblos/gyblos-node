@@ -3,7 +3,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { ownedChat, paidChatMode } from './chat-owned';
-import { guardedSelect, listingGuardFor } from './confirmed-listing';
+import { listingGuardFor } from './confirmed-listing';
 import { PAID_BUYER_HTTP_MS } from './constants';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
@@ -49,18 +49,15 @@ function sessionExecutor(
       request.maxAtomic,
       model?.sellerChoice,
     );
-    const select = guardedSelect(
-      sessionSelection(
-        context,
-        options,
-        buyer,
-        () => retries.request(request),
-        input,
-        permission,
-        manager.previousSeller,
-        model?.sellerChoice,
-      ),
-      listingGuard,
+    const select = sessionSelection(
+      context,
+      options,
+      buyer,
+      () => retries.request(request),
+      input,
+      permission,
+      manager.previousSeller,
+      model?.sellerChoice,
     );
     let unfit = false;
     const long = retiring.refusals(state, config);

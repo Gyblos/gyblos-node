@@ -14,6 +14,7 @@ import {
   recordApiKeyPayment,
   type reserveApiKey,
 } from './api-key-execution';
+import { guardedSelect } from './confirmed-listing';
 import { observeBuyerExecution } from './execution-observation';
 import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
@@ -28,10 +29,10 @@ import {
 import { paidRequote, requotedPaidAttempt, settleAnswer } from './paid-attempt';
 import { pinnedSelection } from './pinned-selection';
 import {
+  affordableRouteSelect,
   automaticPoolRoute,
   delegatedFreeResends,
   openDiscoveryRequest,
-  selectAffordableAutoQuote,
 } from './quote-selection';
 import {
   fittingSelect,
@@ -310,16 +311,14 @@ export function routePorts(
     retries,
     model?.explicitFree === true,
   );
+  const guarded = guardedSelect(select, dependencies.listingGuard);
   const routeSelect = fittingSelect(
     config.discovery?.paidAuto && !model?.sellerChoice
-      ? (excluded, current, route) =>
-          selectAffordableAutoQuote(
-            excluded,
-            current,
-            (skip) => select(skip, current, route),
-            (quote) => manager.preflight(quote, paidInput, current),
-          )
-      : select,
+      ? guardedSelect(
+          affordableRouteSelect(select, manager, paidInput),
+          dependencies.listingGuard,
+        )
+      : guarded,
     input,
     onUnfit,
     parseBuyerRoutingPolicy(config.routing),
@@ -331,7 +330,7 @@ export function routePorts(
     select: routeSelect,
     free: (winner, current, sending) =>
       freeExecution(winner, current, freeAttemptSending(model, sending)),
-    paid: paidRoute(dependencies, paidInput, select),
+    paid: paidRoute(dependencies, paidInput, guarded),
   });
 }
 

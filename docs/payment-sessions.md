@@ -153,8 +153,7 @@ Limits of the confirmed-price store:
   changed since the question read it. Before a question is sent, that refusal is
   `PAYMENT_SESSION_UNVERIFIED` and nothing is sent; after a question is sent, an
   accepted rise that loses the race is not recorded and the stored price stays.
-  The first price is also written for a candidate the router then skips as
-  unaffordable.
+  The router writes no first price for a candidate it skips as unaffordable.
 - With `--accept-price-change`, an accepted rise prints no line on stderr, and
   it replaces both stored prices with the current quote, so one price can go
   down with it. A price drop is reported once per question for as long as the
