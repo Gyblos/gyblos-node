@@ -368,7 +368,7 @@ export class X402Client {
     if (
       choice &&
       choice !== OFFER_PRICING_KINDS.FREE &&
-      !(choice === BUYER_API.AUTO && reply.free) &&
+      !reply.free &&
       !reply.sessionApproval
     )
       throw new Error('Missing channel approval');
@@ -378,7 +378,9 @@ export class X402Client {
         : await this.budget.complete(
             id,
             reply,
-            typeof choice === 'object' ? choice.modelId : undefined,
+            typeof choice === 'object' && !reply.free
+              ? choice.modelId
+              : undefined,
           );
     signal.throwIfAborted();
     const metrics = buyerReplyMetrics(reply, policy, responseMs);
