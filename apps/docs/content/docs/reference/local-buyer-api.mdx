@@ -11,13 +11,13 @@ The API is version `2` (`BUYER_API.VERSION` in `@gyblos/protocol`); the key snap
 
 ## Operator routes [#operator-routes]
 
-An owner token reaches every route. A delegated API key reaches `POST /v1/chat/completions` under its own limit and `POST /v1/gyblos/chat` only with the current `If-Match`; the owner-only routes refuse it.
+An owner token reaches every route. A delegated API key reaches `GET /v1/models`; it reaches `POST /v1/chat/completions`, `POST /v1/messages` and `POST /v1/responses` under its own limit, and `POST /v1/gyblos/chat` only with the current `If-Match`. The owner-only routes refuse it.
 
 | Method and path                       | Purpose                                                                                                           | Success                                      |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | `GET /v1/gyblos/status`               | The policy binding the desktop app uses: model, limits, network, mint and payer                                   | `200` policy document                        |
 | `POST /v1/gyblos/chat`                | An OpenAI chat completions request through the free or paid route; `If-Match` is checked only for a delegated key | `200` completion                             |
-| `POST /v1/gyblos/channel-chat`        | The same body, always through a payment channel; owner token only; `If-Match` is not checked                      | `200` completion                             |
+| `POST /v1/gyblos/channel-chat`        | The same body, always through a payment channel; owner token only; `If-Match` is checked only for a delegated key | `200` completion                             |
 | `POST /v1/gyblos/channel-eligibility` | A seller binding with its quoted prices, `If-Match` required; answers whether a channel can pay for it            | `200` eligibility document                   |
 | `POST /v1/gyblos/prepare-paid-chat`   | Prepare the paid buyer before a purchase, `If-Match` required                                                     | `204` no body                                |
 | `POST /v1/gyblos/reconcile-pool`      | Reconcile the buyer's payment pool, `If-Match` required                                                           | `204` no body                                |
@@ -29,7 +29,7 @@ The status document also advertises the routes this buyer serves in the `gyblos-
 
 ## Policy document [#policy]
 
-`GET /v1/gyblos/status` answers the policy the buyer enforces: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` and `payer`, plus `depositAtomic` and `lifetimeMs` when payment terms apply, and `renewalBudgetAtomic` when one is set. `policyId` changes when the buyer restarts or its settings change. The owner's chat routes (`POST /v1/gyblos/chat`, `POST /v1/gyblos/channel-chat`, `POST /v1/messages` and `POST /v1/chat/completions`) do not compare `If-Match` with it: a request runs under the policy in force when it arrives. A delegated key's `POST /v1/gyblos/chat` must send the current `If-Match`: a missing or stale value gets `412 BUYER_POLICY_CHANGED` before anything runs. On `POST /v1/messages` and `POST /v1/chat/completions`, a delegated key that sends a stale `If-Match` gets the same refusal; a request without one is not checked, as before. The other routes that take `If-Match` keep their check and refuse a stale `"<policyId>"` without acting.
+`GET /v1/gyblos/status` answers the policy the buyer enforces: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` and `payer`, plus `depositAtomic` and `lifetimeMs` when payment terms apply, and `renewalBudgetAtomic` when one is set. `policyId` changes when the buyer restarts or its settings change. The owner's chat routes (`POST /v1/gyblos/chat`, `POST /v1/gyblos/channel-chat`, `POST /v1/messages` and `POST /v1/chat/completions`) do not compare `If-Match` with it: a request runs under the policy in force when it arrives. A delegated key's `POST /v1/gyblos/chat` must send the current `If-Match`: a missing or stale value gets `412 BUYER_POLICY_CHANGED` before anything runs. On `POST /v1/messages` and `POST /v1/chat/completions`, a delegated key that sends a stale `If-Match` gets the same refusal; a request without one is not checked, as before. The other routes that take `If-Match` keep their check and refuse a stale `"<policyId>"` without acting. With no desktop policy, `POST /v1/gyblos/chat` and `POST /v1/gyblos/channel-chat` refuse every caller with `412 BUYER_POLICY_CHANGED` before anything runs.
 
 ## Errors [#errors]
 
