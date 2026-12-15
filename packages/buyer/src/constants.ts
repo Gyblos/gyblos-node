@@ -369,6 +369,9 @@ export const BUYER_HTTP_DIAGNOSTICS = {
 export const BUYER_LISTING_DIAGNOSTICS = {
   component: 'buyer-listing',
   operation: 'record',
-  phase: 'write',
-  code: 'BUYER_LISTING_RECORD_FAILED',
+  phases: { WRITE: 'write', RELEASE: 'release' },
+  codes: {
+    RECORD_FAILED: 'BUYER_LISTING_RECORD_FAILED',
+    RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
+  },
 } as const;

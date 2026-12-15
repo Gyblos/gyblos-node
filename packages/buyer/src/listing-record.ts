@@ -4,7 +4,10 @@ import { openLocalDiagnostics } from '@gyblos/node/diagnostics-startup';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
-import { acquireProcessLock, type ProcessLock } from '@gyblos/runtime/private-file';
+import {
+  acquireProcessLock,
+  type ProcessLock,
+} from '@gyblos/runtime/private-file';
 
 import {
   readBuyerConfigDocument,
@@ -84,16 +87,37 @@ export function recordChosenListing(
 
 let queue: Promise<unknown> = Promise.resolve();
 
+type ListingFailure = {
+  phase: (typeof BUYER_LISTING_DIAGNOSTICS.phases)[keyof typeof BUYER_LISTING_DIAGNOSTICS.phases];
+  code: (typeof BUYER_LISTING_DIAGNOSTICS.codes)[keyof typeof BUYER_LISTING_DIAGNOSTICS.codes];
+};
+
+const RECORD_FAILURE: ListingFailure = {
+  phase: BUYER_LISTING_DIAGNOSTICS.phases.WRITE,
+  code: BUYER_LISTING_DIAGNOSTICS.codes.RECORD_FAILED,
+};
+
+const RELEASE_FAILURE: ListingFailure = {
+  phase: BUYER_LISTING_DIAGNOSTICS.phases.RELEASE,
+  code: BUYER_LISTING_DIAGNOSTICS.codes.RELEASE_FAILED,
+};
+
 export async function settleListingLock<T>(
   lock: Pick<ProcessLock, 'release'>,
   work: () => Promise<T>,
   reportCleanupFailure: () => Promise<void>,
 ): Promise<T> {
+  let outcome: { ok: true; value: T } | { ok: false; error: unknown };
   try {
-    return await work();
-  } finally {
-    await lock.release();
+    outcome = { ok: true, value: await work() };
+  } catch (error) {
+    outcome = { ok: false, error };
   }
+  await lock
+    .release()
+    .catch(() => reportCleanupFailure().catch(() => undefined));
+  if (!outcome.ok) throw outcome.error;
+  return outcome.value;
 }
 
 async function writeConfirmedListing(
@@ -120,12 +144,13 @@ async function writeConfirmedListing(
       await writeBuyerConfigDocument(document.path, next.value);
       return next.status;
     },
-    async () => undefined,
+    () => reportListingFailure(environment, RELEASE_FAILURE),
   );
 }
 
-async function reportRecordFailure(
+async function reportListingFailure(
   environment: HomeEnvironment,
+  failure: ListingFailure,
 ): Promise<void> {
   const log = await openLocalDiagnostics(environment, P2P_ROLES.BUYER).catch(
     () => undefined,
@@ -136,12 +161,12 @@ async function reportRecordFailure(
     createDiagnostics({
       component: catalog.component,
       operation: catalog.operation,
-      phases: [catalog.phase],
-      codes: [catalog.code],
+      phases: Object.values(catalog.phases),
+      codes: Object.values(catalog.codes),
       sink: log.write,
     })
       .start()
-      .report({ phase: catalog.phase, code: catalog.code });
+      .report(failure);
   } finally {
     await log.close();
   }
@@ -154,7 +179,9 @@ async function writeReportingFailure(
   try {
     return await writeConfirmedListing(environment, listing);
   } catch (error) {
-    await reportRecordFailure(environment).catch(() => undefined);
+    await reportListingFailure(environment, RECORD_FAILURE).catch(
+      () => undefined,
+    );
     throw error;
   }
 }
