@@ -1166,10 +1166,13 @@ The desktop app also records the prices of each listing you choose. When it
 prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`
 entry per owner, seller and model, with `owner`, `node_id`, `model_id`,
 `input_usdc_per_mtok` and `output_usdc_per_mtok`. Choosing the same listing
-again replaces its prices. The file keeps at most 256 entries: a new listing is
-not recorded once the file is full. The buyer refuses a file that lists the same
-owner, seller and model twice. The command-line buyer does not write these
-entries.
+again replaces its prices. The file keeps at most 256 entries: the desktop app
+does not record a new listing once the file is full. The buyer refuses a file
+that lists the same owner, seller and model twice. The command-line buyer
+(`chat` and `start`) writes these entries too: it records the first price it
+checks for a seller and model before the question is sent, and replaces a price
+only after a question sent with `--accept-price-change`. A full file refuses
+that question.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
