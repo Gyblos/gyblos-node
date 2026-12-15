@@ -11,7 +11,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import {
   DESKTOP_WALLET_LIBRARY,
@@ -203,7 +203,11 @@ export async function isAbandonedLibraryEntry(path: string) {
   try {
     if (!(await isLibraryDebris(path))) return false;
     const directory = await lstat(path);
-    if ((await readdir(path)).length === 0) return true;
+    if (
+      basename(path) !== DESKTOP_WALLET_LIBRARY.LOCK &&
+      (await readdir(path)).length === 0
+    )
+      return true;
     return await isStale(
       directory,
       join(path, DESKTOP_WALLET_LIBRARY.LOCK_OWNER),
