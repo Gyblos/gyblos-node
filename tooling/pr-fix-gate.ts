@@ -1,4 +1,4 @@
-import { withoutExamples } from './pr-body';
+import { RELEASE_BASE, withoutExamples } from './pr-body';
 
 export const FIX_GATE_VARIABLES = {
   TITLE: 'PR_TITLE',
@@ -10,16 +10,21 @@ export const FIX_GATE_VARIABLES = {
 export const FIX_GATE_ACTIONS_VARIABLE = 'GITHUB_ACTIONS';
 
 export const FIX_GATE_RULE =
-  'fix PR that changes payment code must add or change a test under `tests/` or `packages/payments-*/test/`';
+  "fix PR that changes payment code must add or change a test file under `tests/` or the package's `test/` directory";
 
 export const FIX_GATE_HINT =
   'Add the regression test that fails without this fix to the same PR, or drop the fix marker when this is not a bug fix.';
 
-const RELEASE_BASE = 'main';
 const FIX_TITLE = /^fix(?:\(|:)/i;
-const FIX_HEADING = /^#{1,6}\s+fix\b/i;
-const PAYMENT_SOURCE = /^packages\/payments-[^/]+\/src\//;
-const PAYMENT_TEST = /^(?:tests\/|packages\/payments-[^/]+\/test\/)/;
+const FIX_HEADING = /^\s{0,3}#{1,6}\s+fix\b/i;
+const PAYMENT_SOURCE = /^packages\/(?:payments-[^/]+|x402-upto-metered)\/src\//;
+const PAYMENT_TEST = /^(?:tests\/.+\.tsx?|packages\/[^/]+\/test\/.+\.tsx?)$/;
+const TEST_STATUSES = new Set(['A', 'M', 'C', 'T']);
+
+export interface ChangeFile {
+  status: string;
+  path: string;
+}
 
 export interface FixGateRun {
   exitCode: number;
@@ -30,11 +35,17 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-function changedFiles(files: string): string[] {
+function changes(files: string): ChangeFile[] {
   return files
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const [status, ...path] = line.split('\t');
+      return path.length === 0
+        ? { status: '', path: status ?? '' }
+        : { status: status ?? '', path: path.join('\t') };
+    });
 }
 
 function fixMarker(title: string, body: string): string | undefined {
@@ -48,18 +59,18 @@ function fixMarker(title: string, body: string): string | undefined {
 function notRun(
   missing: string[],
   environment: Record<string, string | undefined>,
-) {
-  if (environment[FIX_GATE_ACTIONS_VARIABLE] !== undefined)
+): FixGateRun {
+  if (environment[FIX_GATE_ACTIONS_VARIABLE] === 'true')
     return {
       exitCode: 1,
       lines: [
-        `fix-test-gate: cannot evaluate — ${missing.join(', ')} unset; the workflow must pass the pull request title, body and changed files.`,
+        `fix-gate: cannot evaluate — ${missing.join(', ')} unset; the workflow must pass the pull request title, body, base and changed files.`,
       ],
     };
   return {
     exitCode: 0,
     lines: [
-      `fix-test-gate: not run — no pull request context (${missing.join(', ')} unset); the PR body workflow runs it with ${FIX_GATE_VARIABLES.TITLE}, ${FIX_GATE_VARIABLES.BODY} and ${FIX_GATE_VARIABLES.FILES}.`,
+      `fix-gate: not run — no pull request context (${missing.join(', ')} unset); the PR body workflow runs it with ${FIX_GATE_VARIABLES.TITLE}, ${FIX_GATE_VARIABLES.BODY}, ${FIX_GATE_VARIABLES.BASE} and ${FIX_GATE_VARIABLES.FILES}.`,
     ],
   };
 }
@@ -70,6 +81,7 @@ export function fixGateRun(
   const required = [
     FIX_GATE_VARIABLES.TITLE,
     FIX_GATE_VARIABLES.BODY,
+    FIX_GATE_VARIABLES.BASE,
     FIX_GATE_VARIABLES.FILES,
   ];
   const missing = required.filter((name) => environment[name] === undefined);
@@ -77,33 +89,37 @@ export function fixGateRun(
   if (environment[FIX_GATE_VARIABLES.BASE] === RELEASE_BASE)
     return {
       exitCode: 0,
-      lines: ['fix-test-gate: not run for a release PR into main.'],
+      lines: ['fix-gate: not run for a release PR into main.'],
     };
   const marker = fixMarker(
     environment[FIX_GATE_VARIABLES.TITLE] ?? '',
     environment[FIX_GATE_VARIABLES.BODY] ?? '',
   );
-  const files = changedFiles(environment[FIX_GATE_VARIABLES.FILES] ?? '');
-  const payment = files.filter((path) => PAYMENT_SOURCE.test(path));
-  const tests = files.filter((path) => PAYMENT_TEST.test(path));
+  const files = changes(environment[FIX_GATE_VARIABLES.FILES] ?? '');
+  const payment = files
+    .filter((file) => PAYMENT_SOURCE.test(file.path))
+    .map((file) => file.path);
+  const tests = files.filter(
+    (file) => TEST_STATUSES.has(file.status) && PAYMENT_TEST.test(file.path),
+  );
   if (marker === undefined)
     return {
       exitCode: 0,
       lines: [
-        `fix-test-gate: pass — not a fix: ${plural(files.length, 'changed file')}.`,
+        `fix-gate: pass — not a fix: ${plural(files.length, 'changed file')}.`,
       ],
     };
   if (payment.length === 0 || tests.length > 0)
     return {
       exitCode: 0,
       lines: [
-        `fix-test-gate: pass — fix PR: ${plural(payment.length, 'payment source file')} changed, ${plural(tests.length, 'test file')} changed.`,
+        `fix-gate: pass — fix PR: ${plural(payment.length, 'payment source file')} changed, ${plural(tests.length, 'test file')} changed.`,
       ],
     };
   return {
     exitCode: 1,
     lines: [
-      `fix-test-gate: ${FIX_GATE_RULE}.`,
+      `fix-gate: ${FIX_GATE_RULE}.`,
       `Marked as a fix by ${marker}; payment code changed: ${payment.join(', ')}.`,
       FIX_GATE_HINT,
     ],

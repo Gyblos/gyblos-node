@@ -46,13 +46,13 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          changed=$(git diff --name-only --no-renames "$BASE...$HEAD")
+          changed=$(git diff --name-status --no-renames "$BASE...$HEAD")
           {
             echo 'PR_FILES<<PR_FILES_END'
             printf '%s\n' "$changed"
             echo 'PR_FILES_END'
           } >> "$GITHUB_ENV"
-      - name: Fix pull requests that change payment code carry a test
+      - name: Fail fix pull requests that change payment code without a test
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}

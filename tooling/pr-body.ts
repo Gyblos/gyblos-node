@@ -5,6 +5,7 @@ const NO_ISSUE =
   /(?:^|[.!?]\s+)no (?:matching |open |github |tracking )*issue (?:exists|was found|tracks this work)\b/i;
 const LIST_MARKER = /^\s*[-*]\s*(?:\[[ xX]\]\s*)?/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+export const RELEASE_BASE = 'main';
 
 export const PR_BODY_ISSUE_HINT =
   'PR body lacks issue linkage: add `Closes #N` for the issue this PR completes, `Part of #N` for one part of a larger issue, or a line stating that no issue exists.';
@@ -31,7 +32,7 @@ export function withoutExamples(body: string): string[] {
 }
 
 export function prBodyIssues(body: string, base?: string): string[] {
-  if (base === 'main') return [];
+  if (base === RELEASE_BASE) return [];
   const entries = withoutExamples(body).map((line) =>
     line.replace(LIST_MARKER, ''),
   );
