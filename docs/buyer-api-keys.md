@@ -196,11 +196,11 @@ afterwards.
 
 The review covers the whole key ledger, not one key. While the ledger requires
 review, the buyer API does not probe pending channel openings for absence.
-Explicit recovery (the withdraw command and channel close) still runs that proof
-on them. Every chat request that reaches execution is refused with
-`BUYER_KEY_NEEDS_REVIEW` before seller selection, including a request pinned to
-one seller and a request that does not use a key. A request rejected by
-validation or admission first gets its own error instead. The model list and
+Explicit recovery (the withdraw command and the recovery channel close) still
+runs that proof on them. Every chat request that reaches execution is refused
+with `BUYER_KEY_NEEDS_REVIEW` before seller selection, including a request
+pinned to one seller and a request that does not use a key. A request rejected
+by validation or admission first gets its own error instead. The model list and
 token count routes are not chat requests and are not refused with
 `BUYER_KEY_NEEDS_REVIEW`.
 

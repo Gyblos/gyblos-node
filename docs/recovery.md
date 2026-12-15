@@ -123,12 +123,12 @@ retired in this process, are not probed, so this check leaves a pending opening
 of such a seller unchanged. While the buyer's key ledger requires review, this
 check probes no opening: the key state is read again before each probe and
 before the eligibility result, so a ledger that turns to review during a check
-stops it. If this process still holds the opening's journal open, its own
-session runs the same status check on that journal and closes it only after a
-proven absence, then the probe runs again. All probes of one check share one
-budget of five seconds, so a slow RPC cannot hold a spend decision longer. Any
-uncertain result keeps spending blocked. The check never signs or broadcasts a
-transaction; it writes the absence checkpoint to the buyer's journal before it
+stops the next probe. If this process still holds the opening's journal open,
+its own session runs the same status check on that journal and closes it only
+after a proven absence, then the probe runs again. All probes of one check share
+one budget of five seconds, so a slow RPC cannot hold a spend decision longer.
+Any uncertain result keeps spending blocked. The check never signs or broadcasts
+a transaction; it writes the absence checkpoint to the buyer's journal before it
 releases.
 
 No prompt is replayed and no replacement channel is opened. Automatic
