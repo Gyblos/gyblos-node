@@ -368,7 +368,7 @@ export class X402Client {
     if (
       choice &&
       choice !== OFFER_PRICING_KINDS.FREE &&
-      !(choice === BUYER_API.AUTO && reply.free) &&
+      !reply.free &&
       !reply.sessionApproval
     )
       throw new Error('Missing channel approval');

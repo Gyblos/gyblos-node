@@ -1,6 +1,7 @@
 // Authenticates a new channel's terms before the buyer commits a journal slot or deposit.
 import { randomBytes } from 'node:crypto';
 
+import type { PriceGuardResult } from '@gyblos/core/price-guard';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   BATCH_CHANNEL,
@@ -56,6 +57,7 @@ export class UnsentSellerChoiceError extends PaymentSessionError {
   constructor(
     code: PaymentSessionError['code'],
     readonly nodeId?: string,
+    readonly priceChange?: PriceGuardResult,
   ) {
     super(code);
   }
