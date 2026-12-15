@@ -18,6 +18,7 @@ const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const LIST_MARKER = /^\s*(?:[-*]|\d+[.)])\s+/;
 const EMPHASIS = /(?:\*\*|__)(.+?)(?:\*\*|__)/g;
 const DECISION_LIMIT = 200;
+const SKIP_LINE = /^(?:#{1,6}\s|>|\||<!--)/;
 
 export interface AdrEntry {
   number: string;
@@ -53,31 +54,39 @@ function firstSentence(text: string): string {
 function shortened(text: string): string {
   if (text.length <= DECISION_LIMIT) return text;
   const cut = text.slice(0, DECISION_LIMIT);
-  return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
+  const space = cut.lastIndexOf(' ');
+  return `${space > 0 ? cut.slice(0, space) : cut}…`;
 }
 
 function collapsed(text: string): string {
   return text.replace(EMPHASIS, '$1').replace(/\s+/g, ' ').trim();
 }
 
+function unfenced(document: string): string[] {
+  const lines: string[] = [];
+  let fenced = false;
+  for (const line of document.split('\n')) {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (!fenced) lines.push(line);
+  }
+  return lines;
+}
+
 function decisionText(document: string): string {
-  const lines = document.split('\n');
+  const lines = unfenced(document);
   const start = lines.findIndex((line) => DECISION_HEADING.test(line));
   if (start < 0) return '';
   const paragraph: string[] = [];
-  let fenced = false;
   for (const line of lines.slice(start + 1)) {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
+    const text = line.trim();
+    if (text.length === 0 || SKIP_LINE.test(text)) {
       if (paragraph.length > 0) break;
       continue;
     }
-    if (fenced) continue;
-    if (line.trim().length === 0) {
-      if (paragraph.length > 0) break;
-      continue;
-    }
-    paragraph.push(line.trim());
+    paragraph.push(text);
   }
   return collapsed(paragraph.join(' ').replace(LIST_MARKER, ''));
 }
@@ -105,7 +114,7 @@ export function adrEntry(file: string, document: string): AdrEntry {
     throw new Error(
       `${ADR_DIRECTORY}/${file}: the heading numbers ADR ${heading[1]}.`,
     );
-  const status = lines
+  const status = unfenced(document)
     .map((line) => STATUS_FIELD.exec(line))
     .find((match) => match !== null);
   if (status === undefined)
@@ -126,11 +135,14 @@ export function adrEntries(sources: readonly AdrSource[]): AdrEntry[] {
   const entries = sources.map((source) =>
     adrEntry(source.file, source.document),
   );
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   for (const entry of entries) {
-    if (seen.has(entry.number))
-      throw new Error(`${ADR_DIRECTORY}: ADR ${entry.number} appears twice.`);
-    seen.add(entry.number);
+    const owner = seen.get(entry.number);
+    if (owner !== undefined)
+      throw new Error(
+        `${ADR_DIRECTORY}: ADR ${entry.number} appears in ${owner} and ${entry.file}.`,
+      );
+    seen.set(entry.number, entry.file);
   }
   return entries.sort((left, right) => left.number.localeCompare(right.number));
 }
@@ -138,7 +150,7 @@ export function adrEntries(sources: readonly AdrSource[]): AdrEntry[] {
 export async function adrSources(root: string): Promise<AdrSource[]> {
   const directory = join(root, ADR_DIRECTORY);
   const records = (await readdir(directory, { withFileTypes: true })).filter(
-    (entry) => entry.name.endsWith('.md') && entry.name !== 'README.md',
+    (entry) => /\.md$/i.test(entry.name) && entry.name !== 'README.md',
   );
   for (const record of records)
     if (!record.isFile())

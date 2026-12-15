@@ -170,7 +170,7 @@ void test('adr index: a malformed record fails loudly with its file name', () =>
         { file: '0007-startup-refusal-exit.md', document: RECORD },
         { file: '0007-startup-refusal-exit.md', document: RECORD },
       ]),
-    /ADR 0007 appears twice/,
+    /ADR 0007 appears in 0007-startup-refusal-exit\.md/,
   );
 });
 
@@ -251,5 +251,49 @@ void test('adr index: a Markdown file that is not an ADR fails instead of vanish
         /docs\/adr\/0008-Wrong-Case\.md: not an ADR file name; use NNNN-lowercase-title\.md\./,
       );
     },
+  );
+});
+
+void test('adr index: a fenced template does not become the indexed record', () => {
+  const document = [
+    '# ADR 0010: Record decisions beside the index',
+    '',
+    '- Status: Accepted',
+    '',
+    '## Context',
+    '',
+    'A new record looks like this:',
+    '',
+    '````markdown',
+    '# ADR NNNN: Title',
+    '',
+    '- Status: Proposed',
+    '',
+    '## Decision',
+    '',
+    'Describe the decision in one sentence.',
+    '````',
+    '',
+    '## Decision',
+    '',
+    'Every non-obvious decision gets a record beside this index.',
+    '',
+  ].join('\n');
+  const entry = adrEntry('0010-record-decisions.md', document);
+  assert.equal(entry.status, 'Accepted');
+  assert.equal(
+    entry.decision,
+    'Every non-obvious decision gets a record beside this index.',
+  );
+});
+
+void test('adr index: a Decision that opens with a heading, a table or a quote indexes its prose', () => {
+  const document = RECORD.replace(
+    'Pin `v1.2.3` and exit nonzero on refusal. The daemon must not stay alive,\nsee `docs/decisions.md` for the rest.',
+    '### Scope\n\n| Field | Value |\n| --- | --- |\n\n> Quoted.\n\nPin `v1.2.3` and exit nonzero on refusal.',
+  );
+  assert.equal(
+    adrEntry('0007-startup-refusal-exit.md', document).decision,
+    'Pin `v1.2.3` and exit nonzero on refusal.',
   );
 });
