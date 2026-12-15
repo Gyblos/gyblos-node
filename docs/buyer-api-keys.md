@@ -195,10 +195,10 @@ afterwards.
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
 
 The review covers the whole key ledger, not one key. While the ledger requires
-review, no pending channel opening is probed, and an open seller selection is
-refused with `BUYER_KEY_NEEDS_REVIEW`, even for a request that does not use a
-key. A request pinned to one seller still shows a generic selection failure
-instead of this code, and stays fail-closed.
+review, no pending channel opening is probed, and a request that is not pinned
+to one seller is refused with `BUYER_KEY_NEEDS_REVIEW`, even for a request that
+does not use a key. A request pinned to one seller still shows a generic
+selection failure instead of this code, and stays fail-closed.
 
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop
