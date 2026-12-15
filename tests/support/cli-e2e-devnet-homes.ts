@@ -10,29 +10,9 @@ import type { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import type { P2PRole } from '@gyblos/protocol/constants';
 
 import { DEVNET_E2E, redact, type DevnetChain } from './cli-e2e-devnet-chain';
-import { CLI_E2E_MODEL, CLI_E2E_PRICES } from './cli-e2e-host';
 import { cliE2eRun } from './cli-e2e-process';
-import { FAKE_OPENAI_MODEL } from './fake-openai';
 
 const DEVNET = SOLANA_CHAINS[SOLANA_NETWORKS.DEVNET];
-
-export function sellerConfig(indexUrl: string, engineUrl: string) {
-  const price = CLI_E2E_PRICES.HIGH;
-  return [
-    'version = 1',
-    '[node]',
-    `network = "${SOLANA_NETWORKS.DEVNET}"`,
-    '[discovery]',
-    'publish = true',
-    `url = "${indexUrl}"`,
-    '[[offers]]',
-    `model = "${CLI_E2E_MODEL}"`,
-    'reasoning = ["off"]',
-    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = 32768 }`,
-    `price = { input_per_mtok = "${price.input}", output_per_mtok = "${price.output}", currency = "USDC" }`,
-    '',
-  ].join('\n');
-}
 
 export async function waitFunded(
   chain: DevnetChain,
@@ -94,7 +74,7 @@ export async function roleDiagnostics(
     ],
     { cwd: home, env },
   ).catch(() => undefined);
-  return logs?.stdout.slice(-DEVNET_E2E.stderrTail * 4);
+  return logs?.stdout.slice(-DEVNET_E2E.failureChars * 4);
 }
 
 export function poolSummary(

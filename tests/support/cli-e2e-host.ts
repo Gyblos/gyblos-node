@@ -17,7 +17,7 @@ import {
   rolePathIn,
 } from '@gyblos/config';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { MAINNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { IDENTITY_ACCEPTANCE } from '@gyblos/lab-harness/acceptance/identity-constants';
 import { createAcceptanceRegistry } from '@gyblos/lab-harness/acceptance/identity-registry';
@@ -43,6 +43,15 @@ import {
   type CliE2eProcess,
 } from './cli-e2e-process';
 import { cliE2eReply } from './cli-e2e-reply';
+import {
+  CLI_E2E_MODEL,
+  CLI_E2E_OFFERS,
+  CLI_E2E_PRICES,
+  cliE2eBuyerInitAnswers,
+  cliE2eSellerConfig,
+  type CliE2eOffer,
+  type CliE2ePrice,
+} from './cli-e2e-setup';
 import { cliE2eUntil as until } from './cli-e2e-wait';
 import {
   contractCompletion,
@@ -51,43 +60,13 @@ import {
 } from './fake-openai';
 import { httpMultiIndex } from './http-multiseller-index';
 
-export const CLI_E2E_MODEL = MODEL_IDS.LLAMA_3_3_70B;
-
-export const CLI_E2E_OFFERS = {
-  PAID: 'paid',
-  FREE: 'free',
-} as const;
-export type CliE2eOffer = (typeof CLI_E2E_OFFERS)[keyof typeof CLI_E2E_OFFERS];
-
-export const CLI_E2E_PRICES = {
-  LOW: { input: '1', output: '2' },
-  HIGH: { input: '100', output: '200' },
-} as const;
-type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];
-
-function sellerConfig(
-  indexUrl: string,
-  engineUrl: string,
-  offer: CliE2eOffer,
-  price: CliE2ePrice,
-) {
-  return [
-    'version = 1',
-    '[node]',
-    'network = "mainnet"',
-    '[discovery]',
-    'publish = true',
-    `url = "${indexUrl}"`,
-    '[[offers]]',
-    `model = "${CLI_E2E_MODEL}"`,
-    'reasoning = ["off"]',
-    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = 32768 }`,
-    offer === CLI_E2E_OFFERS.FREE
-      ? 'free = { daily_token_cap = 10000, per_buyer_cap = 1000 }'
-      : `price = { input_per_mtok = "${price.input}", output_per_mtok = "${price.output}", currency = "USDC" }`,
-    '',
-  ].join('\n');
-}
+export {
+  CLI_E2E_MODEL,
+  CLI_E2E_OFFERS,
+  CLI_E2E_PRICES,
+  type CliE2eOffer,
+  type CliE2ePrice,
+} from './cli-e2e-setup';
 
 export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
   const signal = AbortSignal.timeout(CLI_E2E.hostMs);
@@ -161,7 +140,13 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     await writeFile(
       env.GYBLOS_CONFIG!,
-      sellerConfig(index.baseUrl, engine.base, offer, price),
+      cliE2eSellerConfig(
+        SOLANA_NETWORKS.MAINNET,
+        index.baseUrl,
+        engine.base,
+        offer,
+        price,
+      ),
       {
         mode: FILE_MODES.privateFile,
       },
@@ -236,21 +221,11 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       ...extra,
     });
     const first = sellers[0]!;
-    const answers = [
-      first.role.nodeId,
-      first.role.owner,
-      CLI_E2E_MODEL,
-      '',
-      '-',
-      '64',
-      '0.5',
-      '5',
-      '10',
+    const answers = cliE2eBuyerInitAnswers(
+      first.role,
       index.baseUrl,
-      '',
       registry.url,
-      'y',
-    ];
+    );
     const init = await cliE2eRun(
       ['buyer', 'init', '--advanced', '--network', 'mainnet'],
       {

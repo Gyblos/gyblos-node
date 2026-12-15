@@ -116,13 +116,17 @@ export async function cliE2eRun(
     env: NodeJS.ProcessEnv;
     answers?: readonly string[];
     root?: string;
+    timeoutMs?: number;
   },
 ) {
   const started = cliE2eStart(args, {
     ...options,
     answers: options.answers ?? [],
   });
-  const timer = setTimeout(() => started.child.kill('SIGKILL'), CLI_E2E.stepMs);
+  const timer = setTimeout(
+    () => started.child.kill('SIGKILL'),
+    options.timeoutMs ?? CLI_E2E.stepMs,
+  );
   try {
     const outcome = await started.exited;
     assert.notEqual(outcome.signal, 'SIGKILL', 'CLI step timed out');

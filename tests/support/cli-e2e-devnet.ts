@@ -26,15 +26,18 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { isMain } from '@gyblos/runtime';
 
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
-import { DEVNET_E2E, devnetProxy, redact } from './cli-e2e-devnet-chain';
+import {
+  DEVNET_E2E,
+  devnetProxy,
+  redact,
+  redactText,
+} from './cli-e2e-devnet-chain';
 import {
   poolSummary,
   readRole,
   roleDiagnostics,
-  sellerConfig,
   waitFunded,
 } from './cli-e2e-devnet-homes';
-import { CLI_E2E_MODEL } from './cli-e2e-host';
 import { cliE2ePorts } from './cli-e2e-port';
 import {
   cliE2eEnvironment,
@@ -43,6 +46,13 @@ import {
   type CliE2eProcess,
 } from './cli-e2e-process';
 import { cliE2eReply } from './cli-e2e-reply';
+import {
+  CLI_E2E_MODEL,
+  CLI_E2E_OFFERS,
+  CLI_E2E_PRICES,
+  cliE2eBuyerInitAnswers,
+  cliE2eSellerConfig,
+} from './cli-e2e-setup';
 import { cliE2eUntil as until } from './cli-e2e-wait';
 import { contractCompletion, startFakeOpenAi } from './fake-openai';
 import { httpMultiIndex } from './http-multiseller-index';
@@ -94,7 +104,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
     });
     const setup = await cliE2eRun(
       ['setup', '--role', P2P_ROLES.SELLER, '--mint', DEVNET.usdc],
-      { cwd: sellerSpace.root, env: sellerEnv },
+      { cwd: sellerSpace.root, env: sellerEnv, timeoutMs: DEVNET_E2E.stepMs },
     );
     assert.equal(setup.code, 0, setup.stderr);
     const seller = await readRole(sellerSpace.environment, P2P_ROLES.SELLER);
@@ -113,7 +123,13 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
     );
     await writeFile(
       sellerEnv.GYBLOS_CONFIG!,
-      sellerConfig(index.baseUrl, engine.base),
+      cliE2eSellerConfig(
+        SOLANA_NETWORKS.DEVNET,
+        index.baseUrl,
+        engine.base,
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.HIGH,
+      ),
       { mode: FILE_MODES.privateFile },
     );
 
@@ -132,21 +148,8 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       {
         cwd: buyerSpace.root,
         env: buyerEnv,
-        answers: [
-          seller.nodeId,
-          seller.owner,
-          CLI_E2E_MODEL,
-          '',
-          '-',
-          '64',
-          '0.5',
-          '5',
-          '10',
-          index.baseUrl,
-          '',
-          registry.url,
-          'y',
-        ],
+        answers: cliE2eBuyerInitAnswers(seller, index.baseUrl, registry.url),
+        timeoutMs: DEVNET_E2E.stepMs,
       },
     );
     assert.equal(init.code, 0, init.stderr);
@@ -194,6 +197,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       },
       () => sellerProcess.finished()?.stderr,
       'seller start',
+      DEVNET_E2E.stepMs,
     );
     const lines = (await readFile(sellerEnv[CLI_E2E_ENV.addresses]!, 'utf8'))
       .trim()
@@ -219,10 +223,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       },
     ];
     config.request.maxAtomic = DEVNET_E2E.maxAtomic;
-    config.request.priceCeilings = {
-      inputAtomicPerMtok: '200000000',
-      outputAtomicPerMtok: '400000000',
-    };
+    config.request.priceCeilings = { ...DEVNET_E2E.priceCeilings };
     assert.ok(config.session);
     config.session = {
       ...config.session,
@@ -266,12 +267,13 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
         },
         () => started.finished()?.stderr,
         'buyer start',
+        DEVNET_E2E.stepMs,
       );
     };
     const ask = async (content: string) => {
       const response = await fetch(url + '/v1/chat/completions', {
         method: 'POST',
-        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        signal: AbortSignal.timeout(DEVNET_E2E.stepMs),
         headers: {
           authorization: `${PAID_BUYER.authScheme} ${await token()}`,
           'content-type': 'application/json',
@@ -292,7 +294,11 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       inspectBatchPool(batchPoolPathsIn(buyerSpace.environment));
     const balance = () => chain.tokens(buyer.buyer, DEVNET.usdc);
     const run = (args: readonly string[]) =>
-      cliE2eRun(args, { cwd: buyerSpace.root, env: buyerEnv! });
+      cliE2eRun(args, {
+        cwd: buyerSpace.root,
+        env: buyerEnv!,
+        timeoutMs: DEVNET_E2E.stepMs,
+      });
     const channel = async () => poolSummary(await pool());
     const funded = await balance();
 
@@ -353,9 +359,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
   } catch (error) {
     report.ok = false;
     report.failure =
-      error instanceof Error
-        ? error.message.slice(0, DEVNET_E2E.stderrTail)
-        : 'failed';
+      error instanceof Error ? redactText(error.message) : 'failed';
     for (const [role, env, home] of [
       [P2P_ROLES.SELLER, sellerEnv, sellerHome],
       [P2P_ROLES.BUYER, buyerEnv, buyerHome],
@@ -363,15 +367,16 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       if (env)
         report[`${role}Diagnostics`] = await roleDiagnostics(role, env, home);
   } finally {
-    report.transactions = await Promise.all(
-      chain.sent().map(async (entry) => ({
+    const transactions = [];
+    for (const entry of chain.sent())
+      transactions.push({
         step: entry.step,
         ...(await chain.transaction(entry.signature).catch(() => ({
           signature: redact(entry.signature),
           found: false,
         }))),
-      })),
-    );
+      });
+    report.transactions = transactions;
     report.rpcErrors = chain.errors();
     for (const started of processes.reverse())
       await started.stop().catch(() => undefined);

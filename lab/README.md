@@ -10,6 +10,7 @@ checks, not gates.
 | `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                                                  |
 | `lab/tools`              | `pnpm identity:fixtures`; the authorized-only `pnpm identity:devnet-run` and `pnpm lab:real-opencode` real-network end-to-end (see below). |
 | `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                               |
+| `tests/support`          | The authorized-only `pnpm lab:devnet-cli` devnet seller and buyer run (see below), built on the CLI end-to-end support.                    |
 | `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).                                        |
 | `lab/docs`               | The pages listed below.                                                                                                                    |
 
@@ -35,14 +36,17 @@ the child processes can reach only loopback.
 It creates fresh temporary seller and buyer homes with new devnet-only wallets,
 prints the seller facilitator and buyer addresses with the devnet SOL and devnet
 USDC each needs, and waits up to an hour until someone funds them from the
-faucets above. It then opens a channel and charges two requests, renews it on
-exhaustion, closes the replacement cooperatively with
-`gyblos buyer channels close`, opens a third and, with the seller stopped,
-withdraws it with `gyblos buyer withdraw --yes`. The withdrawal waits for the
-15-minute grace on chain. The JSON report gives each step's channel states, and
-every transaction's redacted signature, version and compute-unit price. On a
-failure it adds the warn-level diagnostics of both roles. The temporary homes
-and their wallets are removed at the end.
+faucets named under [Devnet test wallet](#devnet-test-wallet). It then opens a
+channel and charges two requests, renews it on exhaustion, closes the
+replacement cooperatively with `gyblos buyer channels close`, opens a third and,
+with the seller stopped, withdraws it with `gyblos buyer withdraw --yes`. The
+withdrawal waits for the 15-minute grace on chain. The JSON report gives each
+step's channel states, and every transaction's redacted signature, version and
+compute-unit price. On a failure it adds the warn-level diagnostics of both
+roles. The temporary homes and their wallets are removed at the end, so any
+devnet funds left in them are abandoned; an interrupted run (Ctrl+C) leaves its
+temporary homes in the system temporary directory. The command lives in
+`tests/support/cli-e2e-devnet.ts` because it reuses the CLI end-to-end support.
 
 ## Real-network OpenCode end-to-end
 
