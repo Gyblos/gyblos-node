@@ -147,7 +147,7 @@ function metadataRequest(
     (path === BUYER_API.CHANNEL_CHAT_PATH ||
       path === BUYER_API.CHAT_PATH ||
       request.headers['if-match'] !== undefined) &&
-    (!policy || !matchesPolicy(request, policy))
+    !policy
   ) {
     response
       .writeHead(BUYER_API.POLICY_CHANGED_STATUS, {

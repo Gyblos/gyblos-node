@@ -16,8 +16,8 @@ An owner token reaches every route. A delegated API key reaches only inference.
 | Method and path                       | Purpose                                                                                                | Success                                      |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
 | `GET /v1/gyblos/status`               | The policy binding the desktop app uses: model, limits, network, mint and payer                        | `200` policy document                        |
-| `POST /v1/gyblos/chat`                | An OpenAI chat completions request through the free or paid route, `If-Match` required                 | `200` completion                             |
-| `POST /v1/gyblos/channel-chat`        | The same body, always through a payment channel, `If-Match` required                                   | `200` completion                             |
+| `POST /v1/gyblos/chat`                | An OpenAI chat completions request through the free or paid route; `If-Match` is not checked           | `200` completion                             |
+| `POST /v1/gyblos/channel-chat`        | The same body, always through a payment channel; `If-Match` is not checked                             | `200` completion                             |
 | `POST /v1/gyblos/channel-eligibility` | A seller binding with its quoted prices, `If-Match` required; answers whether a channel can pay for it | `200` eligibility document                   |
 | `POST /v1/gyblos/prepare-paid-chat`   | Prepare the paid buyer before a purchase, `If-Match` required                                          | `204` no body                                |
 | `POST /v1/gyblos/reconcile-pool`      | Reconcile the buyer's payment pool, `If-Match` required                                                | `204` no body                                |
@@ -29,7 +29,7 @@ The status document also advertises the routes this buyer serves in the `gyblos-
 
 ## Policy document [#policy]
 
-`GET /v1/gyblos/status` answers the policy the buyer enforces: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` and `payer`, plus `depositAtomic` and `lifetimeMs` when payment terms apply, and `renewalBudgetAtomic` when one is set. `policyId` changes when the buyer restarts or its settings change. A chat or preparation request with a stale `If-Match: "<policyId>"` is refused with `412` and the body `{"error":{"code":"BUYER_POLICY_CHANGED","gyblos_never_sent":true}}`: nothing was sent to a seller.
+`GET /v1/gyblos/status` answers the policy the buyer enforces: `version`, `policyId`, `model`, `maxTokens`, `maxAtomic`, `network`, `mint` and `payer`, plus `depositAtomic` and `lifetimeMs` when payment terms apply, and `renewalBudgetAtomic` when one is set. `policyId` changes when the buyer restarts or its settings change. The chat routes do not compare `If-Match` with it: a chat request runs under the policy in force when it arrives. The other routes that take `If-Match` keep their check and refuse a stale `"<policyId>"` without acting.
 
 ## Errors [#errors]
 
