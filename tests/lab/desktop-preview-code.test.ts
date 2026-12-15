@@ -18,8 +18,7 @@ const transformed = async (file: string) => {
 };
 
 void test('preview code highlighting tokenizes shell, json, toml and ts without losing text', async () => {
-  const { highlightCode } =
-    await import('../../lab/tools/desktop-preview/code-highlight');
+  const { highlightCode } = await import('@gyblos/desktop/code-highlight');
   const samples = {
     shell:
       '# run it\ncurl \'http://127.0.0.1:8000/v1\' \\\n  --header "Authorization: Bearer $GYBLOS_API_KEY"',
@@ -68,7 +67,7 @@ void test('one preview code block shows the language, colors tokens and copies',
     assert.match(css, new RegExp(`\\[data-token='${kind}'\\]`));
 });
 
-void test('every mockup code sample uses the shared code block', async () => {
+void test('model answer code and mockup code samples use the shared code block', async () => {
   const message = await transformed('apps/desktop/src/ui/MessageText.tsx');
   assert.match(message, /<CodeBlock/);
   assert.doesNotMatch(message, /<pre key=\{index\}>/);

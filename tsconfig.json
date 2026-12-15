@@ -7,6 +7,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,
+    "jsx": "react-jsx",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "noEmit": true,
@@ -14,6 +15,10 @@
   },
   "include": [
     "apps/**/*.ts",
+    "apps/desktop/src/ui/MessageText.tsx",
+    "apps/desktop/src/ui/CodeBlock.tsx",
+    "apps/desktop/src/ui/ScrollTable.tsx",
+    "apps/desktop/src/ui/DataTable.tsx",
     "packages/**/*.ts",
     "tooling/**/*.ts",
     "lab/**/*.ts",

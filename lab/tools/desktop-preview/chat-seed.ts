@@ -11,6 +11,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
+import { PREVIEW_ANSWER, PREVIEW_MARKDOWN } from './markdown-sample';
 
 const AGE_DAYS: Record<number, number> = {
   0: 4,
@@ -124,6 +125,55 @@ export function seedContinuedTurn(
       },
     },
   );
+  return true;
+}
+
+const MARKDOWN_ANSWERS = new Map<string, { text: string; streaming: boolean }>([
+  [
+    PREVIEW_ANSWER.MARKDOWN,
+    { text: PREVIEW_MARKDOWN.SAMPLE, streaming: false },
+  ],
+  [
+    PREVIEW_ANSWER.STREAMING_CODE,
+    { text: PREVIEW_MARKDOWN.STREAMING_CODE, streaming: true },
+  ],
+  [
+    PREVIEW_ANSWER.STREAMING_TABLE,
+    { text: PREVIEW_MARKDOWN.STREAMING_TABLE, streaming: true },
+  ],
+]);
+
+export function seedMarkdownAnswer(
+  chat: ChatController,
+  model: Parameters<ChatController['startPayment']>[1],
+  sessionId: string,
+  example: string | null,
+) {
+  const answer = example ? MARKDOWN_ANSWERS.get(example) : undefined;
+  if (!answer) return false;
+  const id = 'markdown-answer';
+  const conversation = chat.getSnapshot().activeId;
+  const origin = chat.startPayment(
+    'Explain the setup steps and show a Python example.',
+    model,
+    id,
+    sessionId,
+  );
+  if (!origin) return false;
+  if (answer.streaming) chat.appendBuyer(origin, id, answer.text);
+  else
+    chat.completePayment(conversation, id, answer.text, model, {
+      inputTokens: 58,
+      outputTokens: 212,
+      firstTokenMs: null,
+      generationMs: null,
+      responseMs: 2310,
+      cost: {
+        amount: '0',
+        unit: RESPONSE_COST_UNIT.USDC,
+        kind: RESPONSE_COST_KIND.SETTLED,
+      },
+    });
   return true;
 }
 

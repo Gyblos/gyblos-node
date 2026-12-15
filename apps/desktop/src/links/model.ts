@@ -3,6 +3,7 @@ export const DESKTOP_LINK = {
   ADDRESS: 'address',
   CLOSE_DOCS: 'close-docs',
   CHANNELS_DOCS: 'channels-docs',
+  EXTERNAL: 'external',
 } as const;
 export type DesktopLink = (typeof DESKTOP_LINK)[keyof typeof DESKTOP_LINK];
 export const DESKTOP_LINKS = {
