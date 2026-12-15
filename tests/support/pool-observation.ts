@@ -130,10 +130,10 @@ export function track(real: PoolReal, after: Observation) {
         row.channelId,
         row.cumulative > known ? row.cumulative : known,
       );
-      const proven = real.proven.get(row.seller) ?? 0n;
-      const seen = row.prior + row.cumulative;
-      real.proven.set(row.seller, seen > proven ? seen : proven);
     }
+    const proven = real.proven.get(row.seller) ?? 0n;
+    const seen = row.prior + row.cumulative;
+    real.proven.set(row.seller, seen > proven ? seen : proven);
     if (row.requestId === null) real.flights.delete(row.seller);
     else
       real.flights.set(row.seller, {
