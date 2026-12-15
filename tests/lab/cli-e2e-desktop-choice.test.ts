@@ -171,6 +171,43 @@ void test(
 );
 
 void test(
+  'a confirmed paid listing whose seller now offers the model free is answered on the free route with no payment',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(CLI_E2E_OFFERS.FREE);
+      const buyer = await host.buyer(
+        [paid],
+        (config: BuyerSelectionConfig) => {
+          config.request.priceCeilings = AUTO_CEILINGS;
+        },
+        { desktopChosenPrices: true },
+      );
+      const funded = await buyer.balance();
+      await buyer.start();
+      const sentBefore = host.chain.sent().length;
+      const generationsBefore = paid.generations();
+      const reply = await buyer.ask(
+        'synthetic confirmed question',
+        confirmedChoice(paid),
+      );
+      assert.equal(reply.status, 200, JSON.stringify(reply));
+      assert.equal(reply.execution, 'free');
+      assert.equal(reply.content, ANSWER);
+      assert.equal(paid.generations(), generationsBefore + 1);
+      assert.equal(host.chain.sent().length, sentBefore);
+      assert.equal(await buyer.balance(), funded);
+      assert.deepEqual(await buyer.pool(), []);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
   'a seller that reprices above its confirmed choice is refused as a price change before any send, with the old and new prices',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
