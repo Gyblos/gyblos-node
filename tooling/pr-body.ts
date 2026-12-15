@@ -9,7 +9,7 @@ const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 export const PR_BODY_ISSUE_HINT =
   'PR body lacks issue linkage: add `Closes #N` for the issue this PR completes, `Part of #N` for one part of a larger issue, or a line stating that no issue exists.';
 
-function withoutExamples(body: string): string[] {
+export function withoutExamples(body: string): string[] {
   const lines: string[] = [];
   let fence: string | undefined;
   for (const line of body.split('\n')) {
