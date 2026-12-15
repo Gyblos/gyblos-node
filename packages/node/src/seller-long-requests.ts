@@ -27,6 +27,12 @@ interface PendingCut {
   requestId: string;
   channelId: string;
 }
+type Cuts = Map<string, Cut[]>;
+type PendingCuts = Map<string, PendingCut[]>;
+type ExecuteRequest = Extract<
+  BatchChannelRequest,
+  { method: typeof BATCH_METHODS.EXECUTE }
+>;
 
 export function isLongRequest(request: BatchChannelRequest) {
   if (request.method === BATCH_METHODS.PREPARE)
@@ -52,45 +58,105 @@ export function requireBlocksForLongRequest(
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
 }
 
+function forget(cuts: Cuts, unapproved: PendingCuts, peer: string) {
+  cuts.delete(peer);
+  unapproved.delete(peer);
+}
+
+function keepPending(cuts: Cuts, unapproved: PendingCuts, peer: string) {
+  const pending = unapproved.get(peer);
+  if (!pending) return;
+  const list = cuts.get(peer) ?? [];
+  const kept = pending.filter((entry) => list.includes(entry.cut));
+  if (kept.length) unapproved.set(peer, kept);
+  else unapproved.delete(peer);
+}
+
+function pruneCuts(cuts: Cuts, unapproved: PendingCuts, now: () => number) {
+  const since = now() - SELLER_LONG_REQUESTS.windowMs;
+  for (const [peer, list] of cuts) {
+    const kept = list.filter((cut) => cut.at > since);
+    if (kept.length) cuts.set(peer, kept);
+    else forget(cuts, unapproved, peer);
+    keepPending(cuts, unapproved, peer);
+  }
+}
+
+function evictStalest(cuts: Cuts, unapproved: PendingCuts) {
+  let stalest: [string, number] | undefined;
+  for (const [peer, list] of cuts) {
+    const last = list.at(-1)?.at ?? 0;
+    if (!stalest || last < stalest[1]) stalest = [peer, last];
+  }
+  if (stalest) forget(cuts, unapproved, stalest[0]);
+}
+
+function recordCut(
+  cuts: Cuts,
+  unapproved: PendingCuts,
+  peer: string,
+  started: number,
+  now: () => number,
+) {
+  pruneCuts(cuts, unapproved, now);
+  if (!cuts.has(peer) && cuts.size >= SELLER_LONG_REQUESTS.maxBuyers)
+    evictStalest(cuts, unapproved);
+  const at = now();
+  const ms = Math.max(
+    at - started,
+    SELLER_LONG_REQUESTS.unpaidBudgetMs / SELLER_LONG_REQUESTS.maxCuts,
+  );
+  const cut = { at, ms };
+  cuts.set(
+    peer,
+    [...(cuts.get(peer) ?? []), cut].slice(-SELLER_LONG_REQUESTS.maxCuts),
+  );
+  keepPending(cuts, unapproved, peer);
+  return cut;
+}
+
+function recordUnapproved(
+  cuts: Cuts,
+  unapproved: PendingCuts,
+  peer: string,
+  started: number,
+  request: ExecuteRequest,
+  now: () => number,
+) {
+  const cut = recordCut(cuts, unapproved, peer, started, now);
+  unapproved.set(peer, [
+    ...(unapproved.get(peer) ?? []),
+    {
+      cut,
+      requestId: request.params.requestId,
+      channelId: request.params.channelId,
+    },
+  ]);
+}
+
+function approveCut(
+  cuts: Cuts,
+  unapproved: PendingCuts,
+  peer: string,
+  requestId: string,
+  channelId: string,
+) {
+  const pending = unapproved.get(peer) ?? [];
+  const index = pending.findIndex(
+    (entry) => entry.requestId === requestId && entry.channelId === channelId,
+  );
+  if (index < 0) return;
+  const [cut] = pending.splice(index, 1);
+  if (pending.length) unapproved.set(peer, pending);
+  else unapproved.delete(peer);
+  const kept = (cuts.get(peer) ?? []).filter((entry) => entry !== cut.cut);
+  if (kept.length) cuts.set(peer, kept);
+  else cuts.delete(peer);
+}
+
 export function createLongRequestBudget(enabled: boolean, now: () => number) {
-  const cuts = new Map<string, Cut[]>();
-  const unapproved = new Map<string, PendingCut>();
-  const forget = (peer: string) => {
-    cuts.delete(peer);
-    unapproved.delete(peer);
-  };
-  const prune = () => {
-    const since = now() - SELLER_LONG_REQUESTS.windowMs;
-    for (const [peer, list] of cuts) {
-      const kept = list.filter((cut) => cut.at > since);
-      if (kept.length) cuts.set(peer, kept);
-      else forget(peer);
-    }
-  };
-  const evictStalest = () => {
-    let stalest: [string, number] | undefined;
-    for (const [peer, list] of cuts) {
-      const last = list.at(-1)?.at ?? 0;
-      if (!stalest || last < stalest[1]) stalest = [peer, last];
-    }
-    if (stalest) forget(stalest[0]);
-  };
-  const record = (peer: string, started: number) => {
-    prune();
-    if (!cuts.has(peer) && cuts.size >= SELLER_LONG_REQUESTS.maxBuyers)
-      evictStalest();
-    const at = now();
-    const ms = Math.max(
-      at - started,
-      SELLER_LONG_REQUESTS.unpaidBudgetMs / SELLER_LONG_REQUESTS.maxCuts,
-    );
-    const cut = { at, ms };
-    cuts.set(
-      peer,
-      [...(cuts.get(peer) ?? []), cut].slice(-SELLER_LONG_REQUESTS.maxCuts),
-    );
-    return cut;
-  };
+  const cuts: Cuts = new Map();
+  const unapproved: PendingCuts = new Map();
   return {
     admit(request: BatchChannelRequest, peer: string) {
       const long = isLongRequest(request);
@@ -99,7 +165,7 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
         inferenceAllowsToolCalls(request.params.input);
       if (!long && !wholeTool) return undefined;
       if (long && !enabled) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
-      prune();
+      pruneCuts(cuts, unapproved, now);
       const unpaid = (cuts.get(peer) ?? []).reduce(
         (total, cut) => total + cut.ms,
         0,
@@ -110,25 +176,16 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
       const started = now();
       return {
         failed(code: string, published = false) {
-          if (published || !SELLER_FAULTS.includes(code)) record(peer, started);
+          if (published || !SELLER_FAULTS.includes(code))
+            recordUnapproved(cuts, unapproved, peer, started, request, now);
         },
         unpaid() {
-          unapproved.set(peer, {
-            cut: record(peer, started),
-            requestId: request.params.requestId,
-            channelId: request.params.channelId,
-          });
+          recordUnapproved(cuts, unapproved, peer, started, request, now);
         },
       };
     },
     approved(peer: string, requestId: string, channelId: string) {
-      const cut = unapproved.get(peer);
-      if (!cut || cut.requestId !== requestId || cut.channelId !== channelId)
-        return;
-      unapproved.delete(peer);
-      const kept = (cuts.get(peer) ?? []).filter((entry) => entry !== cut.cut);
-      if (kept.length) cuts.set(peer, kept);
-      else cuts.delete(peer);
+      approveCut(cuts, unapproved, peer, requestId, channelId);
     },
   };
 }

@@ -192,7 +192,9 @@ export async function startSellerSessionHost(
           const current = await host(state, peer);
           if (!current.service.resumeBlock)
             return batchFail(SESSION_CODES.UNAVAILABLE);
-          return current.service.resumeBlock(approval, peer, signal);
+          const ack = await current.service.resumeBlock(approval, peer, signal);
+          state.long.approved(peer, approval.requestId, approval.channelId);
+          return ack;
         }),
     },
     close: () => close(state),

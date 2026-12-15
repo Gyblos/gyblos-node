@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import type { LiveSellerOffer } from '@gyblos/node/seller-offer-set';
 import { startSellerSessionHost } from '@gyblos/node/seller-session-directory';
@@ -14,7 +15,15 @@ import {
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_BLOCK_KINDS,
+  SESSION_BLOCKS,
+  sessionBlockDigest,
+  sessionBlockRequestDigest,
+} from '@gyblos/protocol/session-blocks';
+import { BatchReadResetError } from '@gyblos/transport-iroh/batch-server';
 
+import { configureBlockEngine } from './support/batch-block-product';
 import { batchOfferFixture } from './support/batch-iroh-offer';
 import { sessionRig } from './support/batch-session';
 
@@ -172,6 +181,129 @@ void test('a long answer published before an engine failure counts toward the un
       new AbortController().signal,
     ),
     { code: SESSION_CODES.LIMIT },
+  );
+});
+
+void test('a recovered checkpoint approval reconciles its failed unpaid cut', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  configureBlockEngine(offers);
+  const registry: BatchSellerRegistry = {
+    list: async () => [],
+    permits: async () => true,
+    backend: () => ({
+      inspect: async () => ({
+        terms: rig.terms,
+        snapshot: rig.seller().snapshot(),
+        pending: false,
+        recoverable: false,
+      }),
+      create: async () => rig.seller(),
+    }),
+    async dispose() {},
+  };
+  const host = await startSellerSessionHost({
+    registry,
+    description: rig.terms,
+    owner: rig.terms.owner,
+    nodeId: rig.terms.sellerNodeId,
+    now: rig.now,
+    offers: () => [offers.live],
+  });
+  t.after(host.close);
+  await rig.open();
+  const quote = await offers.quote(1);
+  const execution = buildBatchExecutionRequest(
+    rig.seller().snapshot().channelId,
+    quote,
+    LONG_INPUT,
+  );
+  const pending = {
+    requestId: execution.requestId,
+    requestDigest: await sessionBlockRequestDigest(execution),
+    maxAtomic: quote.offer.maxAtomic,
+  };
+  await rig.buyer.beginBlocks(pending);
+  let checkpoints = 0;
+  const execute = parseBatchChannelRequest({
+    version: BATCH_CHANNEL.version,
+    requestId: quote.offer.requestId,
+    method: BATCH_METHODS.EXECUTE,
+    params: execution,
+  });
+  await assert.rejects(
+    host.service.exchange(
+      execute,
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+      undefined,
+      async (checkpoint, accept) => {
+        checkpoints++;
+        assert.equal(typeof accept, 'function');
+        const intent = {
+          index: checkpoint.index,
+          digest: await sessionBlockDigest(checkpoint),
+          usage: checkpoint.usage,
+          bill: checkpoint.bill,
+          terminal: checkpoint.terminal !== null,
+        };
+        const voucher = await rig.buyer.approveBlock(
+          intent,
+          intent.bill.chargedAtomic,
+        );
+        assert.ok(voucher);
+        rig.time(rig.now() + SELLER_LONG_REQUESTS.unpaidBudgetMs);
+        throw new BatchReadResetError();
+      },
+      true,
+    ),
+    { code: PAID_EXECUTION_CODES.CANCELLED },
+  );
+  assert.equal(checkpoints, 1);
+  const prepare = async () =>
+    parseBatchChannelRequest({
+      version: BATCH_CHANNEL.version,
+      requestId: '78'.repeat(16),
+      method: BATCH_METHODS.PREPARE,
+      params: {
+        terms: rig.terms,
+        quote: await offers.quote(2),
+        agentLimits: true,
+      },
+    });
+  await assert.rejects(
+    host.service.exchange(
+      await prepare(),
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.LIMIT },
+  );
+  const recovered = await rig.buyer.recoverBlockApproval();
+  assert.ok(recovered);
+  const ack = await host.service.resumeBlock?.(
+    {
+      version: SESSION_BLOCKS.version,
+      kind: SESSION_BLOCK_KINDS.APPROVAL,
+      channelId: execution.channelId,
+      requestId: execution.requestId,
+      requestDigest: pending.requestDigest,
+      index: recovered.intent.index,
+      blockDigest: recovered.intent.digest,
+      voucher: recovered.voucher,
+    },
+    rig.terms.buyerNodeId,
+    new AbortController().signal,
+  );
+  assert.equal(ack?.kind, SESSION_BLOCK_KINDS.ACK);
+  assert.ok(
+    'terms' in
+      (await host.service.exchange(
+        await prepare(),
+        rig.terms.buyerNodeId,
+        new AbortController().signal,
+      )),
   );
 });
 
