@@ -192,27 +192,6 @@ async function paidRig(t: test.TestContext) {
     ],
     maxTokens: 16,
   };
-  const chosenSelect = (choice: ReturnType<typeof parseBuyerSellerChoice>) => {
-    const context = {
-      prepared: preparedTimed,
-      endpoint,
-      relayOnly: false,
-    } as unknown as Parameters<typeof sessionSelection>[0];
-    const selectChosen = sessionSelection(
-      context,
-      {},
-      buyer,
-      () => preparedTimed.config.request,
-      input,
-      undefined,
-      async () => undefined,
-      choice,
-    );
-    return () =>
-      selectChosen(new Set(), AbortSignal.timeout(10_000), {
-        priceCeilings: preparedTimed.config.request.priceCeilings,
-      });
-  };
   const chosenRoute = (
     choice: ReturnType<typeof parseBuyerSellerChoice>,
     priceCeilings: { inputAtomicPerMtok: string; outputAtomicPerMtok: string },
@@ -233,6 +212,16 @@ async function paidRig(t: test.TestContext) {
       async () => undefined,
       choice,
     );
+  };
+  const chosenSelect = (choice: ReturnType<typeof parseBuyerSellerChoice>) => {
+    const select = chosenRoute(
+      choice,
+      preparedTimed.config.request.priceCeilings,
+    );
+    return () =>
+      select(new Set(), AbortSignal.timeout(10_000), {
+        priceCeilings: preparedTimed.config.request.priceCeilings,
+      });
   };
   const channel = async () => {
     let observes = 0;
@@ -381,15 +370,18 @@ void test('a second chosen-seller paid request does not re-fetch catalog and pre
   );
 });
 
-void test('a chosen seller re-quote stays under the buyer price ceilings that bound the first quote', async (t) => {
+void test('a chosen seller re-quote is held to the request price ceilings, and a narrower route ceiling still applies', async (t) => {
   const rig = await paidRig(t);
   const winner = await rig.select();
+  const choice = choiceOf(winner, rig.now());
   const lowered = { inputAtomicPerMtok: '1', outputAtomicPerMtok: '1' };
-  const select = rig.chosenRoute(choiceOf(winner, rig.now()), lowered);
   const signal = AbortSignal.timeout(10_000);
+  const select = rig.chosenRoute(choice, lowered);
   await assert.rejects(select(new Set(), signal, { priceCeilings: lowered }));
   await assert.rejects(
     paidRequote(select, signal, true, async () => false)(winner),
     ExpiredFundedQuoteError,
   );
+  const wide = rig.chosenRoute(choice, winner.quote.offer.prices);
+  await assert.rejects(wide(new Set(), signal, { priceCeilings: lowered }));
 });

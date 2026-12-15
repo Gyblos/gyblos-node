@@ -65,6 +65,34 @@ export function choiceCeilings(
     outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
   };
 }
+export function choiceLimits(
+  options: { desktopChosenPrices?: boolean },
+  choice: BuyerSellerChoice,
+  route: { priceCeilings: TokenPricesV2 },
+  request: { priceCeilings: TokenPricesV2 },
+): TokenPricesV2 {
+  return (
+    choiceCeilings(options.desktopChosenPrices, choice) ??
+    lowerCeilings(route.priceCeilings, request.priceCeilings)
+  );
+}
+function lowerCeilings(
+  routeCeilings: TokenPricesV2,
+  requestCeilings: TokenPricesV2,
+): TokenPricesV2 {
+  const lower = (route: string, request: string) =>
+    BigInt(route) < BigInt(request) ? route : request;
+  return {
+    inputAtomicPerMtok: lower(
+      routeCeilings.inputAtomicPerMtok,
+      requestCeilings.inputAtomicPerMtok,
+    ),
+    outputAtomicPerMtok: lower(
+      routeCeilings.outputAtomicPerMtok,
+      requestCeilings.outputAtomicPerMtok,
+    ),
+  };
+}
 export function verifyChosenOffer(
   choice: BuyerSellerChoice,
   winner: FreeWinner,

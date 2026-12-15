@@ -47,7 +47,7 @@ import * as retiring from './session-retirement';
 import { pinnedBusy } from './session-routing';
 import {
   channelSelector,
-  choiceCeilings,
+  choiceLimits,
   prepareChosenSeller,
   verifyChosenOffer,
 } from './session-seller-choice';
@@ -131,13 +131,13 @@ export function sessionSelection(
     if (choice) {
       if (permission) return sessionFail(SESSION_CODES.BINDING);
       const chosen = prepareChosenSeller(prepared, choice);
-      const ceilings = choiceCeilings(options.desktopChosenPrices, choice);
+      const ceilings = choiceLimits(options, choice, policy, request);
       return selectWinner(
         chosen.prepared,
         { endpoint, buyer, relayOnly, promoCode: prepared.config.promoCode },
         excluded,
         current,
-        { ...policy, priceCeilings: ceilings ?? request.priceCeilings },
+        { ...policy, priceCeilings: ceilings },
         { pinnedNodeId: choice.nodeId },
       ).then((winner) => {
         verifyChosenOffer(choice, winner);

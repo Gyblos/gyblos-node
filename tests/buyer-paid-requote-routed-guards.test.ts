@@ -55,6 +55,38 @@ void test('routePorts: a re-quote whose maxAtomic rises above the first quote is
   assert.deepEqual(executed, [first.offer.requestId]);
 });
 
+void test('routePorts: a re-quote whose maxAtomic rises is refused by the seller policy, so the request ends as expired and nothing is sent', async (t) => {
+  const setup = await routeSetup(t, {
+    maxAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
+  });
+  const { first, nodeId } = setup;
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const executed: string[] = [];
+  const manager: RoutedPorts['manager'] = {
+    preflight: async () => {},
+    checkChannel: async () => {},
+    execute: async (quote): Promise<never> => {
+      executed.push(quote.offer.requestId);
+      throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+    },
+    unresolved: async () => false,
+    pinned: async () => ({ blocker: null, channelRemainingAtomic: null }),
+    retired: async () => ({ blocker: null, channelRemainingAtomic: null }),
+  };
+  await assert.rejects(
+    portsFor(
+      setup,
+      manager,
+      { selection: setup.request.selection, maxTokens: 10, dispatch },
+      state,
+      [],
+    ).paid({ nodeId, quote: first }, new AbortController().signal, () => {}),
+    ExpiredFundedQuoteError,
+  );
+  assert.deepEqual(executed, [first.offer.requestId]);
+});
+
 void test('routePorts: a wallet shortfall on the re-quote is not rerouted to another usable seller', async (t) => {
   const setup = await routeSetup(t);
   const { first, second, nodeId, request } = setup;
