@@ -25,10 +25,10 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
 import type { BatchBlockExchange } from './batch-block-types';
-import { batchDeadline, readBatchMessage } from './batch-io';
+import { batchDeadline, readBatchMessage, writeBatchFrame } from './batch-io';
 import { streamBatchResponse } from './batch-stream-server';
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
-import { writeResponseFrame, type ControlStream } from './control-io';
+import type { ControlStream } from './control-io';
 import { handleIrohConnection } from './iroh-connection';
 import { selectedRoute } from './paths';
 import type { RouteProbe } from './types';
@@ -128,7 +128,7 @@ async function respondExecution(
       check,
       (bytes) =>
         stage(
-          writeResponseFrame(stream, bytes),
+          writeBatchFrame(stream, bytes),
           limits.egressMs ?? IROH_DEADLINES.egressMs,
         ),
       cancel,

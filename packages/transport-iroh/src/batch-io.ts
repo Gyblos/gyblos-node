@@ -5,7 +5,11 @@ import { ControlFrameReader } from '@gyblos/protocol/control-framing';
 import { controlFail } from '@gyblos/protocol/control-validation';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
-import type { ControlStream } from './control-io';
+import {
+  ResponseWriteError,
+  writeResponseFrame,
+  type ControlStream,
+} from './control-io';
 import { withDeadline } from './deadline';
 
 export async function readBatchFrame(
@@ -36,6 +40,18 @@ export async function readBatchMessage(
   check();
   reader.push(Uint8Array.from(body));
   return reader.finish();
+}
+export async function writeBatchFrame(
+  stream: ControlStream,
+  bytes: Uint8Array,
+) {
+  try {
+    await writeResponseFrame(stream, bytes);
+  } catch (error) {
+    if (error instanceof ResponseWriteError)
+      throw new BatchChannelError(PAID_EXECUTION_CODES.CANCELLED);
+    throw error;
+  }
 }
 export async function batchDeadline<T>(
   operation: Promise<T>,
