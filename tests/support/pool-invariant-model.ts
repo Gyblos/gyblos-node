@@ -1,82 +1,80 @@
 import assert from 'node:assert/strict';
-import { cp, rm } from 'node:fs/promises';
+import { cp, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import fc from 'fast-check';
 
-import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { PAID_BUYER_CODES } from '@gyblos/node/constants';
-import type { BuyerSessionPolicy } from '@gyblos/node/session-policy';
-import { canonicalJson } from '@gyblos/protocol';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import {
-  PaymentSessionError,
-  SESSION_CODES,
-  UnsentChannelLimitError,
-  type SessionSeller,
-} from '@gyblos/protocol/payment-session';
-import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
+import type { SessionSeller } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './multiseller-session';
 import {
   COMMAND_SIZE,
-  documented,
   hold,
   MAX_COMMANDS,
   observe,
-  OPERATION_MS,
-  POOL_POLICY,
+  sellerOf,
   SNAPSHOT_LIMIT,
   TICK_STEPS,
   TOTAL,
   track,
   type PoolReal,
 } from './pool-observation';
+import {
+  allocateOverStep,
+  closeStep,
+  executeStep,
+  interruptStep,
+  maintenanceStep,
+  observationStep,
+  renewStep,
+  reopen,
+  repeatStep,
+  shuttered,
+} from './pool-steps';
 
 export interface PoolModel {
   prefixes: number;
+  charged: Set<string>;
 }
 
 export function poolModel(): PoolModel {
-  return { prefixes: 0 };
+  return { prefixes: 0, charged: new Set() };
 }
 
-export function sellerOf(real: PoolReal, index: number) {
-  return real.fixture.rigs[index]!.terms.sellerNodeId;
+async function manifest(directory: string, relative = ''): Promise<string[]> {
+  const entries = await readdir(join(directory, relative), {
+    withFileTypes: true,
+  });
+  const rows: string[] = [];
+  for (const entry of entries.sort((left, right) =>
+    left.name.localeCompare(right.name),
+  )) {
+    const path = join(relative, entry.name);
+    if (entry.isDirectory()) rows.push(...(await manifest(directory, path)));
+    else {
+      const info = await stat(join(directory, path));
+      rows.push(`${path}:${info.size}:${info.mtimeMs}`);
+    }
+  }
+  return rows;
 }
 
 async function snapshot(real: PoolReal) {
   if (real.snapshots.length >= SNAPSHOT_LIMIT) return;
+  const source = real.fixture.paths.directory;
   const target = join(real.prefixes, String(real.snapshots.length));
-  await cp(real.fixture.paths.directory, target, { recursive: true });
+  for (let attempt = 0; ; attempt += 1) {
+    await rm(target, { recursive: true, force: true });
+    const before = (await manifest(source)).join('\n');
+    await cp(source, target, { recursive: true });
+    if ((await manifest(source)).join('\n') === before) break;
+    assert.ok(
+      attempt < 3,
+      `A7 the prefix at ${target} kept changing while it was copied`,
+    );
+  }
   real.snapshots.push(target);
-}
-
-async function reopen(real: PoolReal) {
-  const pool = await real.fixture.options.pool(TOTAL);
-  real.pool = pool;
-  real.buyer = createBuyerSessionPool({
-    ...real.fixture.options,
-    pool: async () => pool,
-    policy: POOL_POLICY,
-  });
-}
-
-async function shuttered(real: PoolReal) {
-  await real.buyer.close();
-  await real.pool.dispose();
-}
-
-function setAcceptance(real: PoolReal, index: number, broken: boolean) {
-  const service = real.fixture.rigs[index]!.seller();
-  const original = real.accept.get(index);
-  if (!original) return;
-  service.accept = broken
-    ? async () => {
-        throw new Error('synthetic lost approval');
-      }
-    : original;
 }
 
 export async function poolReal(): Promise<{
@@ -90,7 +88,6 @@ export async function poolReal(): Promise<{
   const accept = new Map<number, SessionSeller['accept']>();
   for (const [index, rig] of fixture.rigs.entries())
     accept.set(index, rig.seller().accept.bind(rig.seller()));
-  const prefixes = join(fixture.rigs[0]!.root, 'prefixes');
   const pool = await fixture.options.pool(TOTAL);
   const real: PoolReal = {
     fixture,
@@ -98,17 +95,18 @@ export async function poolReal(): Promise<{
     buyer: createBuyerSessionPool({
       ...fixture.options,
       pool: async () => pool,
-      policy: POOL_POLICY,
+      policy: { ...fixture.options.policy, renewalBudgetAtomic: TOTAL },
     }),
     clock: fixture.options.now(),
     total: BigInt(TOTAL),
-    prefixes,
+    prefixes: join(fixture.rigs[0]!.root, 'prefixes'),
     funded,
     accept,
     snapshots: [],
     maxima: new Map(),
     flights: new Map(),
     proven: new Map(),
+    charge: undefined,
   };
   return {
     real,
@@ -116,7 +114,7 @@ export async function poolReal(): Promise<{
       await real.buyer.close().catch(() => undefined);
       await real.pool.dispose().catch(() => undefined);
       await fixture.close();
-      await rm(prefixes, { recursive: true, force: true });
+      await rm(fixture.rigs[0]!.root, { recursive: true, force: true });
     },
   };
 }
@@ -140,130 +138,6 @@ function poolCommand(
     },
     toString: () => label,
   };
-}
-
-async function executeStep(real: PoolReal, index: number, request: number) {
-  const offer = real.fixture.offers[index]!;
-  try {
-    await real.buyer.execute(
-      await offer.quote(request),
-      offer.input,
-      AbortSignal.timeout(OPERATION_MS),
-    );
-    return 'admitted';
-  } catch (error) {
-    return `refused:${documented(error)}`;
-  }
-}
-
-async function interruptStep(real: PoolReal, index: number, request: number) {
-  setAcceptance(real, index, true);
-  const outcome = await executeStep(real, index, request);
-  setAcceptance(real, index, false);
-  return outcome;
-}
-
-async function observationStep(
-  real: PoolReal,
-  index: number,
-  confirmed: boolean,
-) {
-  real.fixture.rigs[index]!.confirmed(confirmed);
-  return confirmed ? 'settled' : 'absent';
-}
-
-async function repeatStep(real: PoolReal, index: number) {
-  const id = sellerOf(real, index);
-  const requestId = 'ab'.repeat(16);
-  try {
-    await real.pool.begin(id, requestId);
-  } catch (error) {
-    return `refused:${documented(error)}`;
-  }
-  let second = 'admitted';
-  try {
-    await real.pool.begin(id, requestId);
-  } catch (error) {
-    second = documented(error);
-  }
-  assert.notEqual(second, 'admitted', 'A8 a repeated begin is refused');
-  assert.equal(await real.pool.resolve(id, requestId), true);
-  assert.equal(
-    await real.pool.resolve(id),
-    true,
-    'A8 a repeated resolve agrees',
-  );
-  const row = (await real.pool.list()).find(
-    (entry) => entry.terms.sellerNodeId === id,
-  );
-  if (row?.requestId !== null)
-    assert.ok(row?.uncertain, 'A8 a retained intent stays uncertain');
-  return `repeated:${second}`;
-}
-
-async function renewStep(
-  real: PoolReal,
-  index: number,
-  retire: boolean,
-  delta: number,
-) {
-  const id = sellerOf(real, index);
-  const row = (await real.pool.list()).find(
-    (entry) => entry.terms.sellerNodeId === id,
-  );
-  const channelId = row?.stored?.snapshot.channelId ?? '';
-  if (!row || !channelId) return 'unavailable';
-  try {
-    await real.pool.renew(
-      id,
-      channelId,
-      { ...row.terms, expiresAt: row.terms.expiresAt + delta },
-      retire,
-    );
-    return 'renewed';
-  } catch (error) {
-    return `refused:${documented(error)}`;
-  }
-}
-
-async function maintenanceStep(real: PoolReal, closing: boolean) {
-  try {
-    if (closing) await real.buyer.settle(AbortSignal.timeout(OPERATION_MS));
-    else await real.buyer.reconcile(AbortSignal.timeout(OPERATION_MS));
-    return closing ? 'settled' : 'reconciled';
-  } catch (error) {
-    return `refused:${documented(error)}`;
-  }
-}
-
-async function closeStep(real: PoolReal, index: number) {
-  try {
-    await real.buyer.closeChannel(
-      sellerOf(real, index),
-      AbortSignal.timeout(OPERATION_MS),
-    );
-    return 'closed';
-  } catch (error) {
-    return `refused:${documented(error)}`;
-  }
-}
-
-async function allocateOverStep(real: PoolReal) {
-  const funded = real.funded.length;
-  await assert.rejects(
-    real.pool.allocate({
-      ...real.fixture.rigs[1]!.terms,
-      sellerNodeId: '78'.repeat(32),
-      depositAtomic: String(real.total + 1n),
-    }),
-    UnsentChannelLimitError,
-  );
-  assert.equal(
-    real.funded.length,
-    funded,
-    'A1 an over-budget allocation funds no deposit',
-  );
-  return 'refused';
 }
 
 function rewindCommand(bound: number): fc.AsyncCommand<PoolModel, PoolReal> {
@@ -303,7 +177,7 @@ export function poolCommands(): fc.Arbitrary<
         poolCommand(
           `execute(seller ${index}, request ${id})`,
           () => true,
-          (_model, real) => executeStep(real, index, id),
+          (model, real) => executeStep(real, model.charged, index, id),
         ),
       ),
       fc.constant(
@@ -338,7 +212,7 @@ export function poolCommands(): fc.Arbitrary<
         poolCommand(
           `interrupt(seller ${index}, request ${id})`,
           () => true,
-          (_model, real) => interruptStep(real, index, id),
+          (model, real) => interruptStep(real, model.charged, index, id),
         ),
       ),
       fc.tuple(seller, fc.boolean()).map(([index, confirmed]) =>
@@ -391,3 +265,5 @@ export function poolCommands(): fc.Arbitrary<
     { maxCommands: MAX_COMMANDS, size: COMMAND_SIZE },
   );
 }
+
+export { sellerOf };

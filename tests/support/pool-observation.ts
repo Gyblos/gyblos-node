@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
-import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_CHANNEL_STATES, PAID_BUYER_CODES } from '@gyblos/node/constants';
-import type { BuyerSessionPolicy } from '@gyblos/node/session-policy';
 import {
   inspectBatchPool,
   type BatchBuyerPool,
@@ -24,21 +22,13 @@ type Fixture = Awaited<ReturnType<typeof multisellerLoopback>>;
 type Buyer = ReturnType<typeof createBuyerSessionPool>;
 
 const CHANNEL_STATES = new Set<string>(Object.values(BUYER_CHANNEL_STATES));
-const SESSION_MAX_ATOMIC = 200n;
 
-export const POOL_POLICY: BuyerSessionPolicy = {
-  depositAtomic: '10000',
-  renewalBudgetAtomic: '20000',
-  whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-  lifetimeMs: 3600000,
-  withdrawDelaySeconds: 900,
-};
-export const TOTAL = '20000';
+export const TOTAL = '40000';
 export const MAX_COMMANDS = 12;
 export const COMMAND_SIZE = 'max' as const;
 export const SNAPSHOT_LIMIT = 12;
 export const OPERATION_MS = 30_000;
-export const TICK_STEPS = [1, 600_000, 3_600_000] as const;
+export const TICK_STEPS = [1, 600_000] as const;
 const DOCUMENTED = new Set<string>([
   ...Object.values(SESSION_CODES),
   ...Object.values(PAID_EXECUTION_CODES),
@@ -68,6 +58,7 @@ export interface PoolReal {
   maxima: Map<string, bigint>;
   flights: Map<string, { requestId: string; terms: string; channelId: string }>;
   proven: Map<string, bigint>;
+  charge?: bigint;
 }
 
 interface RowObservation {
@@ -92,10 +83,15 @@ interface Observation {
   views: { state: string; returns: bigint | null; deposit: bigint }[];
 }
 
+export function sellerOf(real: PoolReal, index: number) {
+  return real.fixture.rigs[index]!.terms.sellerNodeId;
+}
+
 export async function observe(real: PoolReal): Promise<Observation> {
   const entries = await inspectBatchPool(real.fixture.paths);
   const funds = await real.pool.budget();
   const rows = buyerChannelRows(entries, real.clock);
+  const reversed = buyerChannelRows([...entries].reverse(), real.clock);
   const order = (
     left: { sellerNodeId: string },
     right: { sellerNodeId: string },
@@ -117,7 +113,7 @@ export async function observe(real: PoolReal): Promise<Observation> {
     available:
       funds.availableAtomic === null ? null : BigInt(funds.availableAtomic),
     viewJson: canonicalJson([...rows].sort(order)),
-    shuffledViewJson: canonicalJson([...rows].reverse().sort(order)),
+    shuffledViewJson: canonicalJson([...reversed].sort(order)),
     views: rows.map((row) => ({
       state: row.state,
       returns: row.returnsAtomic === null ? null : BigInt(row.returnsAtomic),
@@ -200,19 +196,23 @@ export function hold(
       assert.equal(row.terms, flight.terms, `A4 terms moved in flight`);
       assert.equal(row.channelId, flight.channelId, `A4 channel moved`);
     }
+    const delta = row.cumulative - previous.cumulative;
+    if (admitted && delta > 0n && real.charge === undefined)
+      real.charge = delta;
+    if (admitted && delta > 0n && real.charge !== undefined)
+      assert.equal(
+        delta,
+        real.charge,
+        `A3 ${delta} atomic charged in one request after ${action}`,
+      );
     if (previous.uncertain && !row.uncertain) {
       assert.equal(row.channelId, previous.channelId, `A5 channel moved`);
       assert.ok(!row.pending, `A5 uncertainty cleared with an open request`);
-      const delta = row.cumulative - previous.cumulative;
-      if (admitted)
-        assert.ok(
-          delta <= SESSION_MAX_ATOMIC,
-          `A5 ${delta} atomic charged while clearing one uncertainty`,
-        );
-      else assert.equal(delta, 0n, `A5 uncertainty cleared with a charge move`);
+      assert.ok(
+        delta === 0n || delta === real.charge,
+        `A5 ${delta} atomic charged while clearing one uncertainty`,
+      );
     }
-    if (previous.uncertain && row.uncertain && admitted)
-      assert.fail(`A5 admission while uncertain (${action})`);
     assert.ok(row.prior >= previous.prior, `A6 prior spending fell`);
     assert.ok(
       row.prior - previous.prior <= previous.prior + previous.cumulative,

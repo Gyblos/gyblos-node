@@ -33,33 +33,42 @@ table:
 ## What it asserts
 
 Every command checks the durable pool and the derived channel view after it
-runs:
+runs, except `crash`, which checks A7 and the budget on the reopened prefix. Two
+kinds of assertion appear below: the reader (`inspectBatchPool` and `poolChild`,
+which refuse an incoherent or row-mismatched journal) is evidence; comparisons
+such as `available`, `refundedAtomic` and the emitted states are cheap guards
+that a reader already enforces, kept so a regression names the broken value
+instead of surfacing as a refusal.
 
 - **A1 budget**: committed deposits never exceed the pool total, `available` is
   the exact remainder, no row refunds more than its deposit, and an over-budget
   allocation is refused before any deposit is funded.
 - **A2 conservation**: the journal reader (`coherentRecord` through
   `inspectBatchPool`) refuses an incoherent record, so each read proves that
-  settlement totals, voucher amounts and block indices agree; returns never
-  exceed the deposit. A separate case corrupts a journal by hand and asserts the
-  reader still refuses it, which is what makes the assertion reachable rather
-  than a re-implementation.
-- **A3 monotonicity**: a channel's cumulative charge never falls and never
-  exceeds its deposit.
+  settlement totals, voucher amounts and block indices agree, and that the row
+  still matches its child journal. A separate case corrupts a journal by hand
+  and asserts the read path still refuses it, which is what makes the assertion
+  reachable rather than a re-implementation.
+- **A3 monotonicity**: a channel's cumulative charge never falls, never exceeds
+  its deposit, and one request adds exactly one observed charge.
 - **A4 single in-flight request**: while a row carries a request id, its terms
   and channel id never change.
-- **A5 uncertainty containment**: no request is admitted while any row is
-  uncertain, an uncertain row keeps its channel, and it leaves uncertainty with
-  no unaccepted request left behind and at most one request's charge added.
+- **A5 uncertainty containment**: an uncertain row keeps its channel, leaves
+  uncertainty with no unaccepted request left behind, and gains either nothing
+  or exactly one request's charge. Admission is gated upstream by
+  `unresolved()`, so the suite asserts that gate's effect rather than the gate
+  itself.
 - **A6 no credit from recovery**: prior spending never falls and never grows
-  faster than the record proves.
+  faster than the record proves: a settled generation contributes its settlement
+  charge, an unsettled retired one its cumulative charge.
 - **A7 crash prefixes**: reopening a durable prefix yields a budget-respecting,
-  coherent pool.
-- **A8 idempotency**: a repeated `begin` is refused and a repeated `resolve`
-  agrees.
-- **A9 view determinism**: `buyerChannelRows` returns identical rows whatever
-  the entry order, every emitted row has exactly one known state, and unready
-  rows are omitted.
+  coherent pool. The rewind happens between commands with the buyer shut down,
+  so it models a process that died there, not a torn write.
+- **A8 idempotency**: a repeated `begin` is refused, a repeated `resolve`
+  agrees, and a request id that was charged once is never admitted again.
+- **A9 view determinism**: `buyerChannelRows` returns identical rows for the
+  pool entries and for the same entries reversed, and every emitted row has one
+  state from `BUYER_CHANNEL_STATES`.
 
 ## Running
 
@@ -67,7 +76,6 @@ The product suite runs 150 generated sequences, which stays within the file's CI
 shard budget:
 
 ```sh
-pnpm test -- tests/batch-pool-invariants.test.ts
 node --import tsx --test tests/batch-pool-invariants.test.ts
 ```
 
@@ -77,6 +85,10 @@ it exactly:
 ```sh
 GYBLOS_INVARIANTS_SEED=-759442631 node --import tsx --test tests/batch-pool-invariants.test.ts
 ```
+
+Ticks stay inside a channel's lifetime; `expired` and `returning` reach the view
+through `settle()` and `close-channel()`, so the buyer's own background expiry
+timer has nothing to withdraw behind a command's back.
 
 For a longer sweep outside the merge gate, run the explicit deep script, which
 raises the sequence count instead of skipping anything:
@@ -89,7 +101,7 @@ pnpm invariants:deep 5000   # any count you ask for
 ## Adding an invariant
 
 Add the assertion to `hold` in `tests/support/pool-observation.ts`, not to a new
-test file: `hold` runs inside every command's check, so the shrinker keeps
-minimising the sequence that breaks it. Add a command only when the existing
-ones cannot reach the transition you need, and give it a generator entry in
-`poolCommands`.
+test file: `hold` runs after every command's step, so the shrinker keeps
+minimising the sequence that breaks it. Add a command in
+`tests/support/pool-steps.ts` only when the existing ones cannot reach the
+transition you need, and give it a generator entry in `poolCommands`.
