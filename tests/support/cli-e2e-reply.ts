@@ -12,16 +12,7 @@ function text(value: unknown) {
   return String(value);
 }
 
-export function cliE2eReply(reply: { status: number; text: string }) {
-  const body: unknown = JSON.parse(reply.text);
-  const error = field(body, 'error');
-  if (error !== undefined)
-    return {
-      status: reply.status,
-      error: text(field(error, 'code')),
-      neverSent: field(error, 'gyblos_never_sent') === true,
-      priceChange: field(error, 'price_change'),
-    };
+function successReply(status: number, body: unknown) {
   const choices = field(body, 'choices');
   assert.ok(Array.isArray(choices) && choices.length === 1);
   const payment = field(body, 'gyblos_payment');
@@ -29,7 +20,7 @@ export function cliE2eReply(reply: { status: number; text: string }) {
   const continuation =
     session === undefined ? undefined : field(session, 'continuation');
   return {
-    status: reply.status,
+    status,
     execution: text(field(body, 'gyblos_execution')),
     content: text(field(field(choices[0], 'message'), 'content')),
     payment:
@@ -49,5 +40,36 @@ export function cliE2eReply(reply: { status: number; text: string }) {
                     sellerNodeId: text(field(continuation, 'sellerNodeId')),
                   },
           },
+  };
+}
+
+type CliE2eSuccess = ReturnType<typeof successReply> & {
+  error?: undefined;
+  neverSent?: undefined;
+  priceChange?: undefined;
+};
+type CliE2eFailure = {
+  status: number;
+  error: string;
+  neverSent: boolean;
+  priceChange?: unknown;
+  execution?: undefined;
+  content?: undefined;
+  payment?: undefined;
+};
+
+export function cliE2eReply(reply: {
+  status: number;
+  text: string;
+}): CliE2eFailure | CliE2eSuccess {
+  const body: unknown = JSON.parse(reply.text);
+  const error = field(body, 'error');
+  if (error === undefined) return successReply(reply.status, body);
+  const priceChange = field(error, 'price_change');
+  return {
+    status: reply.status,
+    error: text(field(error, 'code')),
+    neverSent: field(error, 'gyblos_never_sent') === true,
+    ...(priceChange !== undefined && { priceChange }),
   };
 }
