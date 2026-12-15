@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { makeManager } from '@gyblos/buyer/session-manager';
@@ -9,12 +6,12 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 
+import { unsentRig, type Records } from './support/unsent-opening';
+
 type Manager = ReturnType<typeof makeManager>;
 type Parameter<Index extends number> = Parameters<typeof makeManager>[Index];
 
-const NOW = 1_800_000_000_000;
 const SELLER = '34'.repeat(32);
-const OWNER = '56'.repeat(32);
 const BUYER = '78'.repeat(32);
 const MINT = '9a'.repeat(32);
 const REQUEST_ID = '11'.repeat(16);
@@ -23,27 +20,30 @@ function cast<T>(value: unknown): T {
   return value as T;
 }
 
-async function isolatedHome(context: TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), 'buyer-credential-'));
-  const originalHome = process.env.GYBLOS_HOME;
-  process.env.GYBLOS_HOME = join(directory, 'product');
-  context.after(async () => {
-    if (originalHome === undefined) delete process.env.GYBLOS_HOME;
-    else process.env.GYBLOS_HOME = originalHome;
-    await rm(directory, { recursive: true, force: true });
+async function pendingHome(t: TestContext) {
+  const { rig, records } = await unsentRig(t);
+  const original = process.env.GYBLOS_HOME;
+  process.env.GYBLOS_HOME = rig.root;
+  t.after(() => {
+    if (original === undefined) delete process.env.GYBLOS_HOME;
+    else process.env.GYBLOS_HOME = original;
   });
+  return { owner: rig.terms.owner, records };
 }
 
-function manager(keysBlocked: () => Promise<boolean>): Manager {
+function manager(
+  home: { owner: string; records: Records },
+  keysBlocked?: () => Promise<boolean>,
+): Manager {
   const state = cast<Parameter<3>>({
     selections: new Map(),
     sending: new Map(),
-    keysBlocked,
+    ...(keysBlocked ? { keysBlocked } : {}),
   });
   const context = cast<Parameter<0>>({
     prepared: {
       config: {
-        sellers: [{ nodeId: SELLER, owner: OWNER }],
+        sellers: [{ nodeId: SELLER, owner: home.owner }],
         pinnedNodeId: SELLER,
         discovery: { open: true },
         request: { network: 'devnet', asset: MINT, maxAtomic: '1000' },
@@ -58,6 +58,7 @@ function manager(keysBlocked: () => Promise<boolean>): Manager {
     endpoint: {},
     relayOnly: false,
     dependencies: {},
+    diagnostics: (record: Records[number]) => home.records.push(record),
   });
   const policy = cast<Parameter<2>>({
     depositAtomic: '10000',
@@ -65,7 +66,7 @@ function manager(keysBlocked: () => Promise<boolean>): Manager {
     withdrawDelaySeconds: 900,
   });
   const options = cast<Parameter<1>>({
-    channelClock: () => NOW,
+    channelClock: () => 1_800_000_000_000,
     observeChannel: async () => {
       throw new Error('no channel is expected');
     },
@@ -73,18 +74,18 @@ function manager(keysBlocked: () => Promise<boolean>): Manager {
   return makeManager(context, options, policy, state);
 }
 
-function choice() {
+function choice(owner: string) {
   return cast<Parameters<Manager['inspectChannel']>[0]>({
     nodeId: SELLER,
-    owner: OWNER,
+    owner,
   });
 }
 
-function quote() {
+function quote(owner: string) {
   return cast<SignedOfferV2>({
     offer: {
       nodeId: SELLER,
-      owner: OWNER,
+      owner,
       buyer: BUYER,
       network: 'devnet',
       mint: MINT,
@@ -94,39 +95,53 @@ function quote() {
   });
 }
 
-void test('a blocked buyer key refuses the picked seller before any pending opening is probed', async (t) => {
-  await isolatedHome(t);
-  const result = await manager(async () => true).inspectChannel(
-    choice(),
+void test('a blocked buyer key refuses the picked seller before a pending opening is probed', async (t) => {
+  const home = await pendingHome(t);
+  const result = await manager(home, async () => true).inspectChannel(
+    choice(home.owner),
     new AbortController().signal,
   );
   assert.equal(result.blocker, BUYER_KEY_CODES.REVIEW);
+  assert.equal(home.records.length, 0);
 });
 
-void test('a blocked buyer key refuses the pinned seller before any pending opening is probed', async (t) => {
-  await isolatedHome(t);
-  const result = await manager(async () => true).pinned(
+void test('a blocked buyer key refuses the pinned seller before a pending opening is probed', async (t) => {
+  const home = await pendingHome(t);
+  const result = await manager(home, async () => true).pinned(
     new AbortController().signal,
   );
   assert.equal(result.blocker, BUYER_KEY_CODES.REVIEW);
+  assert.equal(home.records.length, 0);
 });
 
-void test('a blocked buyer key refuses the selected quote before any pending opening is probed', async (t) => {
-  await isolatedHome(t);
+void test('a blocked buyer key refuses the selected quote before a pending opening is probed', async (t) => {
+  const home = await pendingHome(t);
   await assert.rejects(
-    manager(async () => true).checkChannel(
-      quote(),
+    manager(home, async () => true).checkChannel(
+      quote(home.owner),
       new AbortController().signal,
     ),
     { code: BUYER_KEY_CODES.REVIEW },
   );
+  assert.equal(home.records.length, 0);
 });
 
-void test('an unblocked buyer key leaves the picked seller to the channel rules', async (t) => {
-  await isolatedHome(t);
-  const result = await manager(async () => false).inspectChannel(
-    choice(),
+void test('a session whose key store is not bound refuses the picked seller before a pending opening is probed', async (t) => {
+  const home = await pendingHome(t);
+  const result = await manager(home).inspectChannel(
+    choice(home.owner),
+    new AbortController().signal,
+  );
+  assert.equal(result.blocker, BUYER_KEY_CODES.REVIEW);
+  assert.equal(home.records.length, 0);
+});
+
+void test('an unblocked buyer key probes the pending opening before the channel rules', async (t) => {
+  const home = await pendingHome(t);
+  const result = await manager(home, async () => false).inspectChannel(
+    choice(home.owner),
     new AbortController().signal,
   );
   assert.notEqual(result.blocker, BUYER_KEY_CODES.REVIEW);
+  assert.ok(home.records.length > 0);
 });

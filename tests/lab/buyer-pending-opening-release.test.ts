@@ -19,6 +19,7 @@ import {
   OPENING_STATUS,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 
 import { batchNativeFinancial } from '../support/batch-native';
 import { sessionNativeRpc } from '../support/session-native-rpc';
@@ -289,4 +290,82 @@ void test('an aborted pass starts no second probe after a held journal is releas
   assert.equal(result, false);
   assert.deepEqual(released, []);
   assert.equal(flights.starts, 1);
+});
+
+function flippingRpc<T extends object>(rpc: T, flip: () => void): T {
+  return new Proxy(rpc, {
+    get: (target, name) => {
+      const value: unknown = Reflect.get(target, name);
+      if (
+        typeof name !== 'string' ||
+        !/^(get|is)[A-Z]/.test(name) ||
+        typeof value !== 'function'
+      )
+        return value;
+      return (...args: unknown[]) => {
+        flip();
+        return (value as (...values: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+}
+
+void test('a key that turns blocked during a probe refuses the eligibility that probed it', async (t) => {
+  const now = 1_800_000_000_000;
+  const { rig, local, records, release } = await unsentRig(t);
+  let blocked = false;
+  const result = await eligibility(
+    rig,
+    now,
+    flippingRpc(local.rpc, () => {
+      blocked = true;
+    }),
+    records,
+    release,
+    undefined,
+    async () => blocked,
+  );
+  assert.equal(result.blocker, BUYER_KEY_CODES.REVIEW);
+});
+
+void test('a key that turns blocked between two probes of one pass starts no second probe', async (t) => {
+  const { local, records, released, release, pool, entries } =
+    await unsentRig(t);
+  const [row] = entries;
+  const other = {
+    ...row!,
+    terms: { ...row!.terms, sellerNodeId: '56'.repeat(32) },
+  };
+  let checks = 0;
+  const reconcile = reconciler(local.rpc, release, records);
+
+  await reconcile(
+    pool,
+    [row!, other],
+    {
+      keysBlocked: async () => {
+        checks += 1;
+        return checks > 1;
+      },
+    },
+    new AbortController().signal,
+  );
+
+  assert.equal(released.length, 1);
+  assert.equal(
+    records.filter((record) => record.outcome === 'failure').length,
+    0,
+  );
+});
+
+void test('a proven absence records its success at debug level', async (t) => {
+  const { local, records, release, pool, entries } = await unsentRig(t);
+  const reconcile = reconciler(local.rpc, release, records);
+
+  assert.equal(
+    await reconcile(pool, entries, {}, new AbortController().signal),
+    true,
+  );
+  const success = records.find((record) => record.outcome === 'success');
+  assert.equal(success?.level, DIAGNOSTIC_LEVELS.DEBUG);
 });

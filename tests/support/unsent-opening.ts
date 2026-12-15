@@ -92,6 +92,7 @@ export function eligibility(
   records: Records,
   release: ReleaseOpening,
   releaseHeld?: ReleaseHeld,
+  keysBlocked: () => Promise<boolean> = async () => false,
 ) {
   return reconciledEligibility(
     { GYBLOS_HOME: rig.root },
@@ -119,6 +120,7 @@ export function eligibility(
       releaseHeld,
       flights: new Map(),
     }),
+    keysBlocked,
   );
 }
 
