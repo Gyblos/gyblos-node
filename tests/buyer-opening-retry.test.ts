@@ -1,6 +1,7 @@
 // A failed OPEN can be recovered without re-signing the deposit or replaying inference.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
@@ -183,6 +184,32 @@ void test(
     assert.equal(f.offers.generations(), 1);
   },
 );
+
+void test('a delayed OPEN reports progress before the deposit is seen', async (t) => {
+  const events: OpeningProgress[] = [];
+  const f = await batchPrepareFixture(
+    async () => OPENING_STATUS.PRESENT,
+    undefined,
+    undefined,
+    (progress) => events.push(progress),
+  );
+  t.after(f.close);
+  let reportedBeforeReply = 0;
+  f.intercept(async (...args) => {
+    if (args[0].method === BATCH_METHODS.OPEN) {
+      await delay(150);
+      reportedBeforeReply = events.length;
+    }
+    return f.service.exchange(...args);
+  });
+  const result = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(result.text, 'ok!');
+  assert.ok(
+    reportedBeforeReply >= 1,
+    'no progress was reported while OPEN waited',
+  );
+  assert.equal(events[0]?.phase, OPENING_PROGRESS_PHASES.OPENING);
+});
 
 void test('a seller acknowledgement alone cannot authorize inference for an absent deposit', async (t) => {
   const f = await batchPrepareFixture(async () => OPENING_STATUS.ABSENT);
