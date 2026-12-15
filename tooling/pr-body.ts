@@ -127,11 +127,11 @@ export function reviewIssues(
   for (const verdict of verdicts) {
     if (verdict.verdict === 'changes requested')
       issues.push(
-        `the ${labelOf(verdict.focus)} review verdict is "changes requested" at ${verdict.sha}: replace it with "ready" once that reviewer read the fixed head.`,
+        `the ${labelOf(verdict.focus)} verdict is "changes requested" at ${verdict.sha}: replace it with "ready" once that reviewer read the fixed head.`,
       );
     else if (head !== undefined && !head.toLowerCase().startsWith(verdict.sha))
       issues.push(
-        `the ${labelOf(verdict.focus)} review verdict reads ${verdict.sha}, not the current head ${head.slice(0, REVIEW_VERDICT_SHA)}: replace it with "- ${labelOf(verdict.focus)}: ready at ${head.slice(0, REVIEW_VERDICT_SHA)}" once that reviewer read this head.`,
+        `the ${labelOf(verdict.focus)} verdict reads ${verdict.sha}, not the current head ${head.slice(0, REVIEW_VERDICT_SHA)}: replace it with "- ${labelOf(verdict.focus)}: ready at ${head.slice(0, REVIEW_VERDICT_SHA)}" once that reviewer read this head.`,
       );
   }
   return issues;
