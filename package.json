@@ -16,6 +16,7 @@
     "test": "node --import tsx tooling/test-suites-cli.ts product",
     "test:lab": "node --import tsx tooling/test-suites-cli.ts lab",
     "test:all": "node --import tsx tooling/test-suites-cli.ts all",
+    "test:changed": "node --import tsx tooling/test-changed-cli.ts",
     "gate:channel": "node --import tsx lab/harness/scripts/batch-channel-check.ts",
     "identity:devnet-run": "node --import tsx lab/tools/identity-devnet-run.ts",
     "identity:fixtures": "node --import tsx lab/tools/identity-fixtures.ts",
