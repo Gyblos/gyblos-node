@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
@@ -34,6 +35,33 @@ void test('a confirmed listing whose price is not a USDC amount is refused', () 
     confirmedListings: [LISTING],
   }).replace('input_usdc_per_mtok = "0.5"', 'input_usdc_per_mtok = "lots"');
   assert.throws(() => parseBuyerSelectionConfig(parseBuyerConfigToml(text)), {
+    name: 'BuyerConfigTomlError',
+  });
+});
+
+void test('two confirmed listings for the same owner, seller and model are refused', () => {
+  const text = serializeBuyerConfigDocument({
+    ...buildBuyerInit(answers()),
+    confirmedListings: [LISTING, { ...LISTING, inputAtomicPerMtok: '600000' }],
+  });
+  assert.throws(() => parseBuyerConfigToml(text), {
+    name: 'BuyerConfigTomlError',
+  });
+});
+
+void test('a config.toml with more confirmed listings than the bound is refused before its rows are read', () => {
+  const rows = Array.from(
+    { length: BUYER_SELECTION.maxConfirmedListings + 1 },
+    (_, index) => ({
+      ...LISTING,
+      nodeId: index.toString(16).padStart(64, '0'),
+    }),
+  );
+  const text = serializeBuyerConfigDocument({
+    ...buildBuyerInit(answers()),
+    confirmedListings: rows,
+  });
+  assert.throws(() => parseBuyerConfigToml(text), {
     name: 'BuyerConfigTomlError',
   });
 });
