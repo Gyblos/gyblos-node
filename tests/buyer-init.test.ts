@@ -36,7 +36,10 @@ void test('guided defaults allow paid listings with no spending cap and no rate 
   assert.equal(defaults.modelId, MODEL_IDS.QWEN3_0_6B);
   assert.equal(defaults.quantization, MODEL.quantization);
   assert.equal(defaults.maxTokens, String(FREE_OUTPUT_TOKENS.default));
-  assert.equal(defaults.maxUsdc, atomicToUsdc(BigInt(PUBLIC_RECORD_LIMITS.maxAtomic)));
+  assert.equal(
+    defaults.maxUsdc,
+    atomicToUsdc(BigInt(PUBLIC_RECORD_LIMITS.maxAtomic)),
+  );
   assert.equal(defaults.inputUsdcPerMtok, '0');
   assert.equal(defaults.outputUsdcPerMtok, '0');
   assert.equal(defaults.sellerOwner, '');
