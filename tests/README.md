@@ -74,6 +74,17 @@ Node finds test files by glob; there is no allowlist. Every case is a top-level
   canonical bytes and error codes. Add new vectors for a new version; never
   change the bytes of an existing one.
 
+### Property suites
+
+`tests/batch-pool-invariants.test.ts` is a model-based
+[`fast-check`](https://fast-check.dev) suite: generated command sequences drive
+the real buyer pool over the loopback and assert the payment-channel invariants
+after every command. `fast-check` stays a root development dependency. Run one
+sequence budget with `GYBLOS_INVARIANTS_RUNS`, replay a reported failure with
+`GYBLOS_INVARIANTS_SEED`, and use `pnpm invariants:deep` for a longer sweep
+outside the merge gate. The invariant list and the command table are in
+[Buyer channel pool invariants](../docs/payment-pool-invariants.md).
+
 ## What the suites need
 
 No funded wallet, Ollama, Docker, Python, devnet funds or network. The suites
