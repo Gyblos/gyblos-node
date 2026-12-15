@@ -40,6 +40,7 @@ import { errorDiagnostic } from './diagnostics';
 export type CredentialGate = () => Promise<boolean>;
 
 interface OpeningProbeSelection {
+  nodeId?: string;
   activeRequest?: (id: string, seller: string) => boolean;
   retiredSellerIds?: ReadonlySet<string>;
   keysBlocked?: CredentialGate;
@@ -102,6 +103,17 @@ function openingProbeable(
     !selection.retiredSellerIds?.has(seller) &&
     !retired?.().has(seller)
   );
+}
+
+function selectedSellerFirst(
+  entries: BatchPoolEntry[],
+  nodeId: string | undefined,
+): BatchPoolEntry[] {
+  const selected = (row: BatchPoolEntry) => row.terms.sellerNodeId === nodeId;
+  return [
+    ...entries.filter(selected),
+    ...entries.filter((row) => !selected(row)),
+  ];
 }
 
 interface ReconcileOptions {
@@ -198,7 +210,7 @@ export function reconcileOpeningAt(
       AbortSignal.timeout(options.budgetMs ?? BUYER_OPENING_RECONCILE.budgetMs),
     ]);
     let released = false;
-    for (const row of entries) {
+    for (const row of selectedSellerFirst(entries, selection.nodeId)) {
       if (pass.aborted || (await selection.keysBlocked?.()) === true) break;
       if (openingProbeable(row, selection, options.retired))
         released =
