@@ -3,13 +3,13 @@
 `tests/batch-pool-invariants.test.ts` is a model-based property suite over the
 buyer payment-channel pool. It drives the real `openBatchBuyerPool` and
 `createBatchSeller` over the in-process loopback with `fast-check` commands, and
-asserts the pool invariants after every command inside that command's `check`,
-so a failure shrinks to the shortest sequence of buyer actions that breaks one.
+checks the pool invariants inside each command right after its step, so a
+failure shrinks to the shortest sequence of buyer actions that breaks one.
 
-`fast-check` is a workspace-root development dependency (`tests/` and `tooling/`
-only). No product package imports it, and the suite needs no funded wallet,
-engine, Docker or network: every run builds a fresh temporary `GYBLOS_HOME`,
-ephemeral unfunded signers and a synthetic chain observer.
+`fast-check` is a workspace-root development dependency (`tests/` only). No
+product package imports it, and the suite needs no funded wallet, engine, Docker
+or network: every run builds a fresh temporary `GYBLOS_HOME`, ephemeral unfunded
+signers and a synthetic chain observer.
 
 ## What it drives
 
@@ -85,6 +85,12 @@ it exactly:
 ```sh
 GYBLOS_INVARIANTS_SEED=-759442631 node --import tsx --test tests/batch-pool-invariants.test.ts
 ```
+
+The suite learns one request's charge from the first admitted request and then
+requires every later admission to add exactly that charge, so it assumes every
+quote in the fixture is priced the same. A fixture that prices requests
+differently has to teach `hold` the per-request amount instead of reusing the
+first one.
 
 Ticks stay inside a channel's lifetime; `expired` and `returning` reach the view
 through `settle()` and `close-channel()`, so the buyer's own background expiry
