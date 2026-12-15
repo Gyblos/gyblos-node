@@ -117,10 +117,18 @@ the head SHA it read:
 
 A single reviewer writes `- Review: ready at <head sha>`. A `READY AFTER P2` or
 `NOT READY` verdict is recorded as `changes requested` until that reviewer
-re-reads the fixed head and reports `READY`. `pnpm pr-body:check` requires one
-line for every PR and all three for `packages/payments-*` or
-`packages/protocol`; the placeholder `<head sha>` never matches, so paste the
-real commit abbreviation.
+re-reads the fixed head and reports `READY`. Replace the line rather than
+adding a second one for the same focus.
+
+`pnpm pr-body:check` requires one line for every PR and all three for
+`packages/payments-*` or `packages/protocol`, each naming the current head, so a
+verdict from an earlier head fails after a push. The placeholder `<head sha>`
+never matches: paste the real commit abbreviation. A release PR into `main`
+diffs the whole release and carries the three verdicts. Locally the check reads
+the PR body and head from `PR_BODY` and `PR_HEAD`, and diffs
+`origin/<base>...HEAD` (renames count as a removal plus an addition), so fetch
+`origin/develop` first; when it cannot read the changed files or the head it
+reports the review depth as not run and fails instead of passing.
 
 ## 5. Single-writer fix loop
 

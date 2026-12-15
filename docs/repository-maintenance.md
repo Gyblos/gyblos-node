@@ -83,8 +83,13 @@ build and the Windows jobs) succeeded or was skipped.
   unavailable advisory service fails the check. Triage applicability before
   changing dependencies, and never hide a result with a forced bulk upgrade.
 - **PR body** checks that a pull request description links the issue it resolves
-  (`Closes #N` or `Part of #N`) or states that no issue exists. It is advisory
-  until the founder promotes it to a required check context.
+  (`Closes #N` or `Part of #N`) or states that no issue exists, and that it
+  records one independent review verdict per reviewer on the current head, three
+  for a PR touching `packages/payments-*` or `packages/protocol`; a release PR
+  into `main` diffs the whole release, so it carries the three verdicts. It
+  reports the review depth as not run rather than passing when it cannot read
+  the changed files or the head. It is advisory until the founder promotes it to
+  a required check context.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.

@@ -17,8 +17,9 @@ passing result afterward. Documentation-only changes may mark this not applicabl
 One line per reviewer, with its verdict and the head sha it read:
 `- Review: ready at <head sha>` for a single reviewer, or `- Structure:`,
 `- Behavior equivalence:` and `- Security:` for a PR touching
-`packages/payments-*` or `packages/protocol`. `pnpm pr-body:check` reads these
-lines.
+`packages/payments-*` or `packages/protocol`. The reviewer of a change to
+payment, key handling, `.local/` safety or signing code is the security one.
+`pnpm pr-body:check` reads these lines and the head each names.
 
 ## Review and remaining risks
 

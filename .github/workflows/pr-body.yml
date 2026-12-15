@@ -23,16 +23,8 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Changed files
-        env:
-          PR_BASE: ${{ github.base_ref }}
-        run: |
-          {
-            echo 'PR_FILES<<PR_FILES_EOF'
-            git diff --name-only "origin/${PR_BASE}...${GITHUB_SHA}"
-            echo 'PR_FILES_EOF'
-          } >> "$GITHUB_ENV"
       - run: pnpm pr-body:check
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_BASE: ${{ github.base_ref }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}

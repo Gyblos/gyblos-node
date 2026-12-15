@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -149,13 +151,97 @@ void test('pr body check: a missing file list reports not run instead of passing
   const notRun = run({ PR_BODY: body, PR_FILES: '', PR_BASE: 'no-such-base' });
   assert.equal(notRun.status, 1);
   assert.match(notRun.stderr, /review depth: not run/);
-  const passed = run({ PR_BODY: body, PR_FILES: 'tooling/pr-body.ts' });
+  const noHead = run({
+    PR_BODY: body,
+    PR_FILES: 'tooling/pr-body.ts',
+    PR_HEAD: '',
+  });
+  assert.equal(noHead.status, 1);
+  assert.match(noHead.stderr, /review depth: not run/);
+  const passed = run({
+    PR_BODY: body,
+    PR_FILES: 'tooling/pr-body.ts',
+    PR_HEAD: '4f2a1c9bc0ffee',
+  });
   assert.equal(passed.status, 0, passed.stderr);
   assert.match(passed.stdout, /the one independent review verdict/);
   const payments = run({
     PR_BODY: body,
     PR_FILES: 'packages/protocol/src/envelope.ts',
+    PR_HEAD: '4f2a1c9bc0ffee',
   });
   assert.equal(payments.status, 1);
   assert.match(payments.stderr, /lacks the security review verdict/);
+});
+
+void test('pr body check: a verdict read at another head fails', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', join(ROOT, 'tooling/pr-body-cli.ts')],
+    {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PR_BODY: 'Work.\n\nCloses #1\n- Review: ready at deadbee\n',
+        PR_FILES: 'tooling/pr-body.ts',
+        PR_HEAD: '4f2a1c9bc0ffee',
+      },
+    },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /reads deadbee, not the current head/);
+});
+
+function git(cwd: string, args: readonly string[]): string {
+  const result = spawnSync('git', [...args], { cwd, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+void test('pr body check: a rename out of the payment paths still needs three verdicts', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pr-body-rename-'));
+  try {
+    git(root, ['init', '-b', 'develop', '--quiet']);
+    git(root, ['config', 'user.name', 'PR body test']);
+    git(root, ['config', 'user.email', 'pr-body@example.invalid']);
+    const file = join(root, 'packages/protocol/src/canonical.ts');
+    mkdirSync(join(root, 'packages/protocol/src'), { recursive: true });
+    writeFileSync(file, 'export const canonical = 1;\n');
+    git(root, ['add', '.']);
+    git(root, ['commit', '--quiet', '-m', 'add canonical']);
+    git(root, ['checkout', '--quiet', '-b', 'feature']);
+    mkdirSync(join(root, 'packages/core/src'), { recursive: true });
+    git(root, [
+      'mv',
+      'packages/protocol/src/canonical.ts',
+      'packages/core/src/canonical.ts',
+    ]);
+    git(root, ['commit', '--quiet', '-m', 'move canonical']);
+    git(root, ['remote', 'add', 'origin', '.']);
+    git(root, ['update-ref', 'refs/remotes/origin/develop', 'develop']);
+    const head = git(root, ['rev-parse', 'HEAD']);
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        import.meta.resolve('tsx'),
+        join(ROOT, 'tooling/pr-body-cli.ts'),
+      ],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH ?? '',
+          PR_BODY: `Work.\n\nCloses #1\n- Review: ready at ${head.slice(0, 7)}\n`,
+          PR_BASE: 'develop',
+          PR_HEAD: head,
+        },
+      },
+    );
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /lacks the security review verdict/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
