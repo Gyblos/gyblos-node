@@ -96,6 +96,7 @@ export const BUYER_SELECTION = {
   statsFile: 'selection-stats.json',
   maxConfigBytes: BUYER_SELECTION_FILE.maxBytes,
   maxSellers: 16,
+  maxConfirmedListings: 256,
   maxDecisions: 1024,
   snapshotMs: 10000,
   windowMs: 3000,

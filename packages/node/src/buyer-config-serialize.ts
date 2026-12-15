@@ -40,6 +40,16 @@ function requestFromInternal(value: unknown): Table {
     retention: array(row.retention),
   };
 }
+function confirmedListingFromInternal(value: unknown): Table {
+  const row = record(value);
+  return {
+    owner: text(row.owner),
+    node_id: text(row.nodeId),
+    model_id: text(row.modelId),
+    input_usdc_per_mtok: usdcOut(row.inputAtomicPerMtok),
+    output_usdc_per_mtok: usdcOut(row.outputAtomicPerMtok),
+  };
+}
 function channelsFromInternal(value: unknown): Table {
   const row = record(value);
   const out: Table = { deposit_usdc: usdcOut(row.depositAtomic) };
@@ -118,6 +128,11 @@ function fromInternal(value: unknown): Table {
       channels: channelsFromInternal(row.session),
     }),
     sellers: array(row.sellers).map(sellerFromInternal),
+    ...(row.confirmedListings !== undefined && {
+      confirmed_listings: array(row.confirmedListings).map(
+        confirmedListingFromInternal,
+      ),
+    }),
     ...(row.pinnedNodeId !== undefined && { pinned_node_id: row.pinnedNodeId }),
     ...(row.discovery !== undefined && {
       discovery: discoveryFromInternal(row.discovery),
