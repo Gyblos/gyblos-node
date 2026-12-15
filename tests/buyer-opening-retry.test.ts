@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 import {
   BATCH_METHODS,
@@ -145,7 +146,7 @@ for (const presigned of [false, true])
 
 void test('an acknowledged opening reports progress while the deposit is not yet visible', async (t) => {
   let reads = 0;
-  const events: { phase: string; elapsedMs: number }[] = [];
+  const events: OpeningProgress[] = [];
   const f = await batchPrepareFixture(
     async () => (++reads > 1 ? OPENING_STATUS.PRESENT : OPENING_STATUS.UNKNOWN),
     undefined,

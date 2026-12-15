@@ -1,5 +1,8 @@
 // Provisioned synthetic session over local streams, with observable pre-signing operations.
-import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
+import {
+  createBuyerBatchSession,
+  type OpeningProgress,
+} from '@gyblos/node/batch-buyer';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import type { BatchChannelResult } from '@gyblos/protocol/batch-channel';
 import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
@@ -14,7 +17,7 @@ export async function batchPrepareFixture(
   ) => Promise<'present' | 'absent' | 'unknown'>,
   financialPermission?: <T>(run: () => Promise<T>) => Promise<T>,
   unsentRelease?: (requestId: string) => (() => Promise<void>) | undefined,
-  onOpeningProgress?: (progress: { phase: string; elapsedMs: number }) => void,
+  onOpeningProgress?: (progress: OpeningProgress) => void,
 ) {
   const rig = await sessionRig();
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
