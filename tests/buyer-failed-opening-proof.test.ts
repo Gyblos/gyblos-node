@@ -4,12 +4,15 @@ import { test } from 'node:test';
 
 import { getBase58Decoder } from '@solana/kit';
 
+import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import { proveUnsentBatchOpening } from '@gyblos/payments-upto/batch-session';
+import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
 import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
 import {
   channelPaths,
   eligibility,
+  OFFLINE_RPC_URL,
   SYNTHETIC_SIGNATURE,
   unsentRig,
   withRpc,
@@ -186,4 +189,99 @@ void test('hints saved before the deposit was built, with no recorded deposit, a
     new AbortController().signal,
   );
   assert.equal(proven, false);
+});
+
+const OTHER_ACCOUNT_FAILURE = {
+  InsufficientFundsForRent: { account_index: 1 },
+};
+
+function answersOver(methods: Record<string, unknown>) {
+  return async (_url: string, init: RequestInit) => {
+    const request = JSON.parse(String(init.body)) as {
+      id: string;
+      method: string;
+    };
+    const body = Object.hasOwn(methods, request.method)
+      ? { jsonrpc: '2.0', id: request.id, result: methods[request.method] }
+      : {
+          jsonrpc: '2.0',
+          id: request.id,
+          error: { code: -32601, message: 'not answered by this test' },
+        };
+    return new Response(JSON.stringify(body), {
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+}
+
+function rpcAnswering(deposit: { slot: bigint; wire: string }, err: unknown) {
+  return createBuyerObservationRpc(
+    OFFLINE_RPC_URL,
+    answersOver({
+      getSignaturesForAddress: [
+        {
+          signature: SYNTHETIC_SIGNATURE,
+          slot: Number(deposit.slot),
+          err,
+          memo: null,
+          blockTime: null,
+          confirmationStatus: 'finalized',
+        },
+      ],
+      getTransaction: {
+        slot: Number(deposit.slot),
+        blockTime: null,
+        transaction: [deposit.wire, 'base64'],
+        meta: { err, preTokenBalances: [], postTokenBalances: [] },
+      },
+    }),
+  );
+}
+
+async function storedOpeningProof(rig: Awaited<ReturnType<typeof unsentRig>>) {
+  const journal = JSON.parse(
+    await readFile(channelPaths(rig.rig).state, 'utf8'),
+  );
+  const proof = journal.pending['gyblos:opening:absent'];
+  assert.equal(typeof proof, 'string');
+  return JSON.parse(proof) as { reason: string };
+}
+
+void test('a finalized rent failure of the fee payer, read through the real RPC transport, is stored as the fee payer rent proof', async (t) => {
+  const rig = await unsentRig(t, false);
+  const deposit = await landedDeposit(rig);
+  const wire = rpcAnswering(deposit, RENT_FAILURE);
+  await eligibility(
+    rig.rig,
+    1_800_000_000_000,
+    withRpc(rig.local.rpc, {
+      getSignaturesForAddress: wire.getSignaturesForAddress,
+      getTransaction: wire.getTransaction,
+    }),
+    rig.records,
+    rig.release,
+  );
+  assert.equal(rig.released.length, 1);
+  assert.equal(
+    (await storedOpeningProof(rig)).reason,
+    OPENING_STATUS.FEE_PAYER_RENT,
+  );
+});
+
+void test('a finalized failure from another account than the fee payer, read through the real RPC transport, is stored as a plain failed proof', async (t) => {
+  const rig = await unsentRig(t, false);
+  const deposit = await landedDeposit(rig);
+  const wire = rpcAnswering(deposit, OTHER_ACCOUNT_FAILURE);
+  await eligibility(
+    rig.rig,
+    1_800_000_000_000,
+    withRpc(rig.local.rpc, {
+      getSignaturesForAddress: wire.getSignaturesForAddress,
+      getTransaction: wire.getTransaction,
+    }),
+    rig.records,
+    rig.release,
+  );
+  assert.equal(rig.released.length, 1);
+  assert.equal((await storedOpeningProof(rig)).reason, 'failed');
 });

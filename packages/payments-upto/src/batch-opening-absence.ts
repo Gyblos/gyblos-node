@@ -269,11 +269,9 @@ function rentFailure(error: unknown) {
   if (typeof error !== 'object' || error === null) return false;
   if (!Object.hasOwn(error, 'InsufficientFundsForRent')) return false;
   const detail: unknown = Reflect.get(error, 'InsufficientFundsForRent');
-  return (
-    typeof detail === 'object' &&
-    detail !== null &&
-    Reflect.get(detail, 'account_index') === 0
-  );
+  if (typeof detail !== 'object' || detail === null) return false;
+  const index: unknown = Reflect.get(detail, 'account_index');
+  return index === 0 || index === 0n;
 }
 
 async function absentAtBank(
