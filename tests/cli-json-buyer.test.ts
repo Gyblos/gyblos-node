@@ -28,7 +28,7 @@ void test('buyer init human help and refusals are unchanged', async (t) => {
   assert.equal(help.status, 0);
   assert.equal(
     help.stdout,
-    'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\n--json: save the default answers and write one result document; nothing is asked.\nInteractive setup. Existing buyer settings are never overwritten.\n',
+    'Usage: gyblos buyer init [--advanced] [--network mainnet|devnet] [--json]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, mainnet by default; devnet tests without real funds. A home stays on one network.\n--json: save the default answers and write one result document; nothing is asked.\nInteractive setup. Existing buyer settings are never overwritten.\n',
   );
   assert.equal(help.stderr, '');
   const invalid = buyer(fixture.environment, ['init', '--nope']);
@@ -36,7 +36,7 @@ void test('buyer init human help and refusals are unchanged', async (t) => {
   assert.equal(invalid.stdout, '');
   assert.equal(
     invalid.stderr,
-    'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json] [--help]\n',
+    'Usage: gyblos buyer init [--advanced] [--network mainnet|devnet] [--json] [--help]\n',
   );
   const terminal = buyer(fixture.environment, ['init']);
   assert.equal(terminal.status, 1);

@@ -7,6 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 import { runBuyerInit } from '@gyblos/node-app/buyer-init';
 import {
@@ -71,11 +72,11 @@ void test('short setup asks two identity questions and confirmation while keepin
   await runBuyerInit(value.terminal);
   assert.equal(value.questions.length, 3);
   assert.deepEqual(value.saved(), {
-    ...buyerInitDefaults(),
+    ...buyerInitDefaults(SOLANA_NETWORKS.MAINNET),
     sellerNodeId,
     sellerOwner: owner,
   });
-  const plan = buildBuyerInit(value.saved());
+  const plan = buildBuyerInit(value.saved(), SOLANA_NETWORKS.MAINNET);
   assert.equal(plan.request.maxAtomic, '0');
   assert.equal(plan.session?.renewalBudgetAtomic, NO_SPENDING_CAP_ATOMIC);
   assert.equal(plan.request.priceCeilings.inputAtomicPerMtok, '0');

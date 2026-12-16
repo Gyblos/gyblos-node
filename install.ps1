@@ -65,7 +65,7 @@ function Die([string]$Text) {
 function Gyblos { & (Join-Path $App 'current\bin\gyblos.cmd') @args }
 function Installer([string]$Arguments) {
   $prefix = if ($env:GYBLOS_HOME) { "`$env:GYBLOS_HOME='$SellerHome'; " } else { '' }
-  $net = if ($Net -eq 'mainnet') { ' -Network mainnet' } else { '' }
+  $net = " -Network $Net"
   "${prefix}powershell -ExecutionPolicy Bypass -File '$Self'$net$(if ($Arguments) { " $Arguments" })"
 }
 function Typed([string]$Arguments) {
@@ -88,6 +88,23 @@ function Config-Network([string]$Path) {
   return ''
 }
 
+function Existing-Home {
+  foreach ($marker in @('seller.env', 'seller\role.json', 'seller\node.key', 'seller\owner.json', 'seller\authorizer.json', 'seller\facilitator.json')) {
+    if (Test-Path -LiteralPath (Join-Path $SellerHome $marker)) { return (Join-Path $SellerHome $marker) }
+  }
+  return ''
+}
+
+function Default-Network {
+  $config = Join-Path $SellerHome 'config.toml'
+  if (Test-Path -LiteralPath $config) {
+    if ((Config-Network $config) -eq 'mainnet') { return 'mainnet' }
+    return 'devnet'
+  }
+  if (Existing-Home) { return 'devnet' }
+  return 'mainnet'
+}
+
 function Check-HomeNetwork {
   $config = Join-Path $SellerHome 'config.toml'
   if ($Net -eq 'mainnet') {
@@ -95,10 +112,9 @@ function Check-HomeNetwork {
       if ((Config-Network $config) -eq 'mainnet') { $script:Resumed = $true; return }
       Die "mainnet mode only continues in a seller home whose config.toml says network = `"mainnet`"; $config does not. Start the mainnet seller in an empty folder (GYBLOS_HOME)."
     }
-    foreach ($marker in @('seller.env', 'seller\role.json', 'seller\node.key', 'seller\owner.json', 'seller\authorizer.json', 'seller\facilitator.json')) {
-      if (Test-Path -LiteralPath (Join-Path $SellerHome $marker)) {
-        Die "mainnet mode does not reuse or convert an existing seller home ($(Join-Path $SellerHome $marker)). Start the mainnet seller in an empty folder (GYBLOS_HOME)."
-      }
+    $found = Existing-Home
+    if ($found) {
+      Die "mainnet mode does not reuse or convert an existing seller home ($found). Start the mainnet seller in an empty folder (GYBLOS_HOME)."
     }
   } elseif ((Test-Path -LiteralPath $config) -and (Config-Network $config) -eq 'mainnet') {
     Die "this seller home is a mainnet seller ($config says network = `"mainnet`"); run this script with -Network mainnet to continue it."
@@ -508,7 +524,7 @@ function Update-Installer {
   } finally {
     Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
   }
-  & powershell -NoProfile -ExecutionPolicy Bypass -File $destination $(if ($Net -eq 'mainnet') { @('-Network', 'mainnet') } else { @() })
+  & powershell -NoProfile -ExecutionPolicy Bypass -File $destination -Network $Net
   exit $LASTEXITCODE
 }
 
@@ -579,9 +595,12 @@ function Main {
 
 # The seller's commands find its home through GYBLOS_HOME like the service does.
 $env:GYBLOS_HOME = $SellerHome
-$Net = if ($Network) { $Network.ToLowerInvariant() } else { 'devnet' }
+$Net = if ($Network) { $Network.ToLowerInvariant() } else { Default-Network }
+if (-not $Network -and $Net -eq 'devnet') {
+  Say 'Continuing the existing devnet seller home (devnet is the test network; a mainnet seller starts in an empty folder).'
+}
 if ($Net -notin @('devnet', 'mainnet')) {
-  Die "Unknown network '$Network'. Usage: install.ps1 [-Network devnet|mainnet] [publish|unpublish|update]"
+  Die "Unknown network '$Network'. Usage: install.ps1 [-Network mainnet|devnet] [publish|unpublish|update]"
 }
 $MintArg = if ($Net -eq 'mainnet') { $MainnetMint } else { $Mint }
 $Sol = if ($Net -eq 'mainnet') { 'real SOL' } else { 'devnet SOL' }
@@ -591,5 +610,5 @@ switch ($Command) {
   'publish' { Check-Platform; Set-Publish 'true' }
   'unpublish' { Check-Platform; Set-Publish 'false' }
   'update' { Check-Platform; Update-Installer }
-  default { Die "Unknown command '$Command'. Usage: install.ps1 [-Network devnet|mainnet] [publish|unpublish|update]" }
+  default { Die "Unknown command '$Command'. Usage: install.ps1 [-Network mainnet|devnet] [publish|unpublish|update]" }
 }

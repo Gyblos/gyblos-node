@@ -44,7 +44,11 @@ void test('a mainnet update whose new installer pins the current release continu
 void test('a mainnet update on a devnet home is refused on the same-release path, keys untouched', async () => {
   const install = await harness({ curl: true, copy: true });
   try {
-    assert.equal(install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }).status, 0);
+    assert.equal(
+      install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, ['--network', 'devnet'])
+        .status,
+      0,
+    );
     serveSameRelease(install);
     const before = install.calls().length;
     const result = install.run({ GYBLOS_REQUIRE_SIGNATURE: '0' }, [
@@ -82,7 +86,7 @@ void test('a devnet update on a mainnet home is refused, keys untouched', async 
     const before = install.calls().length;
     const result = install.run(
       { FAKE_DOCTOR_OUTPUT: DOCTOR, GYBLOS_REQUIRE_SIGNATURE: '0' },
-      ['update'],
+      ['--network', 'devnet', 'update'],
     );
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /--network mainnet/);

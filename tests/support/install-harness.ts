@@ -110,8 +110,17 @@ const scriptFlavor = (): ScriptFlavor | null => {
 
 // `copy` runs a copy of install.sh in the temporary directory, for commands that replace the script.
 export async function harness(
-  options: { cosign?: boolean; curl?: boolean; copy?: boolean } = {},
+  options: {
+    cosign?: boolean;
+    curl?: boolean;
+    copy?: boolean;
+    network?: 'devnet' | 'mainnet';
+  } = {},
 ) {
+  const withNetwork = (args: string[]) =>
+    options.network && !args.includes('--network')
+      ? ['--network', options.network, ...args]
+      : args;
   const root = await mkdtemp(join(tmpdir(), 'gyblos-install-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -154,14 +163,16 @@ export async function harness(
         detached: true,
         env: baseEnv(env),
       };
-    const result = spawnSync('sh', [script, ...args], options);
+    const result = spawnSync('sh', [script, ...withNetwork(args)], options);
     return { ...result, output: result.stdout + result.stderr };
   };
   const runPty = (env: Record<string, string> = {}, args: string[] = []) => {
     const flavor = scriptFlavor();
     if (!flavor) return null;
     const quoted = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
-    const command = `test -t 0 && echo PTY-OK; exec sh ${quoted(script)} ${args
+    const command = `test -t 0 && echo PTY-OK; exec sh ${quoted(script)} ${withNetwork(
+      args,
+    )
       .map(quoted)
       .join(' ')}`;
     const argv =

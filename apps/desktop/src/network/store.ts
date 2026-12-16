@@ -15,9 +15,9 @@ export function desktopNetworkStore(profile: string) {
       try {
         const text = await readPrivateFile(path, DESKTOP_NETWORK.MAX_BYTES);
         const value: unknown = text === undefined ? null : JSON.parse(text);
-        return parseDesktopNetwork(value) ?? SOLANA_NETWORKS.DEVNET;
+        return parseDesktopNetwork(value) ?? SOLANA_NETWORKS.MAINNET;
       } catch {
-        return SOLANA_NETWORKS.DEVNET;
+        return SOLANA_NETWORKS.MAINNET;
       }
     },
     async write(network: SolanaNetwork) {

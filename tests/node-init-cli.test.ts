@@ -16,7 +16,7 @@ void test('seller init: without a terminal it writes the default free Ollama off
     assert.equal(result.code, 0, result.output);
     const path = join(directory, 'config.toml');
     const { file, settings } = await configOf(path);
-    assert.equal(settings.network, 'devnet');
+    assert.equal(settings.network, 'mainnet');
     assert.equal(file.discovery?.publish, false);
     assert.equal(settings.offers.length, 1);
     const [entry] = settings.offers;

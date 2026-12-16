@@ -1,6 +1,3 @@
-// Renders the config.toml that `gyblos seller init` writes: one free devnet offer. Values are written as
-// TOML basic strings through JSON escaping (a subset TOML accepts); the caller validates the result with
-// the same parser node:start uses, so anything the parser refuses is never written.
 import {
   MODEL_CLASSIFICATIONS,
   type EngineKind,
@@ -68,7 +65,7 @@ export function initToml(answers: InitAnswers) {
     'version = 1',
     '',
     '[node]',
-    'network = "devnet"',
+    'network = "mainnet"',
     '',
     '[discovery]',
     `publish = ${answers.publish}`,

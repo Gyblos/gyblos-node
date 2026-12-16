@@ -1,8 +1,3 @@
-// `gyblos seller init`: writes config.toml with one free devnet offer, asking for each value on a terminal
-// and taking flags or defaults otherwise. It writes the file node:start and doctor read (GYBLOS_CONFIG, else
-// ./config.toml), checks it with startup's own offer rules, never replaces one without --force, never
-// follows a symlink, and handles no secret: API keys and the relay token stay in seller.env, so only their
-// variable names appear.
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';

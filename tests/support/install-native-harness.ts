@@ -66,8 +66,15 @@ function executable(path: string, text: string) {
   chmodSync(path, 0o755);
 }
 
-export async function nativeHarness() {
-  const install = await harness({ curl: true, copy: true, cosign: true });
+export async function nativeHarness(
+  options: { network?: 'devnet' | 'mainnet' } = {},
+) {
+  const install = await harness({
+    curl: true,
+    copy: true,
+    cosign: true,
+    ...options,
+  });
   const bin = join(install.root, 'bin');
   for (const name of ['ollama', 'systemctl', 'launchctl'])
     executable(join(bin, name), LOGGING(name));

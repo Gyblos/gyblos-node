@@ -163,7 +163,7 @@ function isConfirmation(value: string | undefined) {
 export async function runBuyerInit(
   terminal: BuyerInitTerminal,
   mode: BuyerInitMode = BUYER_INIT_MODES.SHORT,
-  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+  network: SolanaNetwork = SOLANA_NETWORKS.MAINNET,
 ): Promise<void> {
   const fields = buyerInitFields(mode);
   const preflight = await terminal.preflight();
@@ -253,7 +253,7 @@ export function terminalInitialize(
 }
 function initNetwork(args: readonly string[]) {
   const rest: string[] = [];
-  let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
+  let network: SolanaNetwork = SOLANA_NETWORKS.MAINNET;
   for (let index = 0; index < args.length; index++) {
     if (args[index] !== BUYER_INIT_FLAGS.NETWORK) {
       rest.push(args[index]!);
@@ -275,9 +275,9 @@ function initNetwork(args: readonly string[]) {
     : undefined;
 }
 const USAGE =
-  'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json] [--help]';
+  'Usage: gyblos buyer init [--advanced] [--network mainnet|devnet] [--json] [--help]';
 const BUYER_INIT_HELP =
-  'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\n--json: save the default answers and write one result document; nothing is asked.\nInteractive setup. Existing buyer settings are never overwritten.\n';
+  'Usage: gyblos buyer init [--advanced] [--network mainnet|devnet] [--json]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, mainnet by default; devnet tests without real funds. A home stays on one network.\n--json: save the default answers and write one result document; nothing is asked.\nInteractive setup. Existing buyer settings are never overwritten.\n';
 
 export interface BuyerInitHost {
   preflight(): Promise<{ path: string; exists: boolean }>;

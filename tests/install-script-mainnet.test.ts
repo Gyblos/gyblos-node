@@ -32,7 +32,8 @@ const RPC2 = 'https://other.example.com/v2?key=other456';
 const SETUP = (mint: string) =>
   `compose run --rm seller setup --role seller --mint ${mint}`;
 const USAGE =
-  /Usage: sh install\.sh \[--network devnet\|mainnet\] \[publish\|unpublish\|update\]/;
+  /Usage: sh install\.sh \[--network mainnet\|devnet\] \[publish\|unpublish\|update\]/;
+const DEVNET = ['--network', 'devnet'];
 const NEW_IMAGE = `ghcr.io/gyblos/seller:9.9.9@sha256:${'b'.repeat(64)}`;
 
 void test('the installer pins the canonical USDC mints of packages/config/src/network.ts', () => {
@@ -166,7 +167,7 @@ void test('a second --network mainnet run continues the mainnet home it created'
 void test('--network mainnet still refuses a devnet home, naming GYBLOS_DIR, and changes nothing', async () => {
   const install = await harness();
   try {
-    assert.equal(install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }).status, 0);
+    assert.equal(install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, DEVNET).status, 0);
     const written = install.file('config.toml');
     const before = install.calls().length;
     const refused = install.run({}, ['--network', 'mainnet']);
@@ -341,7 +342,7 @@ void test('a devnet run on a mainnet home is refused and says to pass --network 
       0,
     );
     const before = install.calls().length;
-    const result = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR });
+    const result = install.run({ FAKE_DOCTOR_OUTPUT: DOCTOR }, DEVNET);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /--network mainnet/);
     assert.ok(

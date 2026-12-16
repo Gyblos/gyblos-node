@@ -310,7 +310,7 @@ function bootstrapDesktop() {
 async function main() {
   if (!bootstrapDesktop()) return;
   const smoke = process.argv.includes(DESKTOP.SMOKE_FLAG);
-  let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
+  let network: SolanaNetwork = SOLANA_NETWORKS.MAINNET;
   app.setName(WALLET.APP_NAME);
   const walletRoot = join(app.getPath('appData'), WALLET.ROOT);
   if (!smoke) {

@@ -19,7 +19,7 @@ import {
 } from './support/install-ps1-harness';
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
-void test('install.ps1 pins the canonical USDC mints and takes -Network devnet|mainnet', () => {
+void test('install.ps1 pins the canonical USDC mints and takes -Network mainnet|devnet', () => {
   const source = readFileSync(join(REPOSITORY_ROOT, 'install.ps1'), 'utf8');
   const value = (name: string) =>
     source.match(new RegExp(`^\\$${name} = '([^']+)'$`, 'm'))?.[1];
@@ -29,9 +29,10 @@ void test('install.ps1 pins the canonical USDC mints and takes -Network devnet|m
     source,
     /param\(\[string\]\$Command = '', \[string\]\$Network = ''\)/,
   );
-  assert.match(source, /\[-Network devnet\|mainnet\]/);
+  assert.match(source, /\[-Network mainnet\|devnet\]/);
   assert.match(source, /\$null \| & \$Release seller rpc set/);
-  assert.match(source, /' -Network mainnet'/);
+  assert.match(source, /" -Network \$Net"/);
+  assert.match(source, /function Default-Network/);
   assert.ok(source.includes(`StartsWith('${BUYER_API_KEYS.TOKEN_PREFIX}')`));
   assert.doesNotMatch(source, /GYBLOS_OLLAMA_URL/);
   assert.match(source, /^\$Ollama = 'http:\/\/127\.0\.0\.1:11434'$/m);
