@@ -78,7 +78,7 @@ export async function checkChannelLimit(scenario: string) {
       );
       button('Raise limit')?.click();
       await waitFor(
-        () => dialogText().includes('Confirm seller'),
+        () => !dialog() && document.body.textContent.includes('Model selected'),
         'Raising the limit did not continue to the seller',
       );
       if (window.previewSettings?.continueAtomic !== '3000000')

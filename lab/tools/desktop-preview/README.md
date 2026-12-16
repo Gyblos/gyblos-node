@@ -56,9 +56,9 @@ settlement separately.
 The paid-seller channel limit notice opens on load with `review=channel-limit`.
 It uses `continue=2.5` (a 2.50 USDC continue limit) over the two open channels
 (2.00 USDC), so 0.50 USDC is free, under the 1 USDC deposit; `funding=ready`
-gives the wallet 2 USDC. **Raise limit** saves the limit and continues to
-Confirm seller; **Review channels** opens Billing. `review=channel-opening`
-shows the still-opening state instead, with its own short text.
+gives the wallet 2 USDC. **Raise limit** saves the limit and selects the seller;
+**Review channels** opens Billing. `review=channel-opening` shows the
+still-opening state instead, with its own short text.
 
 The composer bar above the message box shows Total, Available and In open
 channels in USDC, with the Billing labels. Available is the wallet balance: an
