@@ -10,8 +10,10 @@ export type PaidPickStep = (typeof PAID_PICK_STEP)[keyof typeof PAID_PICK_STEP];
 export const PAID_PICK_DEFAULT_MAXIMUM_ATOMIC =
   BATCH_SESSION_DEFAULTS.maxDepositAtomic;
 
-export function paidPickMaximum(maxAtomic: string) {
-  return maxAtomic === '0' ? PAID_PICK_DEFAULT_MAXIMUM_ATOMIC : maxAtomic;
+export function paidPickMaximum(maxAtomic: string, depositAtomic: string) {
+  const maximum =
+    maxAtomic === '0' ? PAID_PICK_DEFAULT_MAXIMUM_ATOMIC : maxAtomic;
+  return BigInt(maximum) > BigInt(depositAtomic) ? depositAtomic : maximum;
 }
 
 export function paidPickStep({

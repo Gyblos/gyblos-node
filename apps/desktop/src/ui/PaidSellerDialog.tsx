@@ -148,7 +148,10 @@ function SavePaidTerms({
     void buyer
       .run({
         action: X402_ACTION.CONFIGURE_PAID,
-        maxAtomic: paidPickMaximum(policy.maxAtomic),
+        maxAtomic: paidPickMaximum(
+          policy.maxAtomic,
+          policy.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
+        ),
         policyId: policy.policyId,
       })
       .then(

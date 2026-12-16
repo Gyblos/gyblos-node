@@ -24,12 +24,21 @@ void test('an unset maximum is saved with the default instead of asking the buye
     paidPickStep({ configured: true, maxAtomic: '0' }),
     PAID_PICK_STEP.CONFIGURE,
   );
-  assert.equal(paidPickMaximum('0'), PAID_PICK_DEFAULT_MAXIMUM_ATOMIC);
+  assert.equal(
+    paidPickMaximum('0', PAID_PICK_DEFAULT_MAXIMUM_ATOMIC),
+    PAID_PICK_DEFAULT_MAXIMUM_ATOMIC,
+  );
   assert.equal(
     PAID_PICK_DEFAULT_MAXIMUM_ATOMIC,
     BATCH_SESSION_DEFAULTS.maxDepositAtomic,
   );
-  assert.equal(paidPickMaximum('250000'), '250000');
+  assert.equal(paidPickMaximum('250000', '1000000'), '250000');
+});
+
+void test('an unset maximum is never saved above a smaller channel deposit', () => {
+  assert.equal(paidPickMaximum('0', '500000'), '500000');
+  assert.equal(paidPickMaximum('1000000', '500000'), '500000');
+  assert.equal(paidPickMaximum('250000', '500000'), '250000');
 });
 
 void test('a profile without channel terms is configured once, not asked to confirm', () => {
