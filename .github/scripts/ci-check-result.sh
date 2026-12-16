@@ -7,7 +7,7 @@ if [[ "${TIER}" == post-merge && ( "${EVENT}" != push || "${REF}" != refs/heads/
 fi
 case "${CODE}/${WINDOWS}/${TIER}" in
   true/success/pull-request | true/success/full | \
-  false/skipped/pull-request | false/skipped/full | \
+  false/skipped/pull-request | \
   true/skipped/post-merge) ;;
   *) echo "Unexpected Windows check results"; exit 1 ;;
 esac

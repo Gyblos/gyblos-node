@@ -36,9 +36,9 @@ expect pass push refs/heads/main full true success \
 expect pass pull_request refs/pull/1/merge pull-request false skipped \
   "success success success skipped success skipped skipped" \
   "a docs-site-only pull request"
-expect pass pull_request refs/pull/1/merge full false skipped \
+expect fail pull_request refs/pull/1/merge full false skipped \
   "success success success skipped success skipped skipped" \
-  "a docs-site-only pull request into main"
+  "a full-tier run with no code change, which the selector never produces"
 expect pass push refs/heads/develop post-merge true skipped \
   "success success success skipped success skipped skipped" \
   "a push to develop"
