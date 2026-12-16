@@ -1,6 +1,6 @@
 {
   ".env.example": 33,
-  ".github/scripts/ci-changes.sh": 4,
+  ".github/scripts/ci-changes.sh": 2,
   ".github/scripts/test-ci-changes.sh": 1,
   ".github/workflows/ai-security-baseline.yml": 4,
   ".github/workflows/ai-security-review.yml": 6,

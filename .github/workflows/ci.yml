@@ -27,7 +27,6 @@ jobs:
       tier: ${{ steps.diff.outputs.tier }}
       cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
-      windows_full: ${{ steps.diff.outputs.windows_full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -219,7 +218,7 @@ jobs:
 
   windows:
     needs: changes
-    if: needs.changes.outputs.windows_full == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -249,8 +248,8 @@ jobs:
         run: |
           test "$(gyblos --version)" = 0.0.0-ci.1
           gyblos buyer --help
-      - name: Windows CLI owner-only keys and buyer discovery storage
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts
+      - name: Windows CLI owner-only keys, buyer discovery storage and seller setup
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts
 
   # One result for the whole run: fails when any part failed or was cancelled; parts skipped for a
   # docs-only change count as passed.
@@ -268,7 +267,6 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           CODE: ${{ needs.changes.outputs.code }}
-          FULL: ${{ needs.changes.outputs.windows_full }}
           WINDOWS: ${{ needs.windows.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: bash .github/scripts/ci-check-result.sh
