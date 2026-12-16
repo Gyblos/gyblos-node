@@ -2,7 +2,8 @@ import { basename } from 'node:path';
 
 import { TEST_SUITES, type TestSuite } from './test-suites';
 
-export type SuiteName = Exclude<TestSuite, 'all'> | 'docs' | 'shell';
+export type SuiteName =
+  Exclude<TestSuite, 'all'> | 'tooling' | 'docs' | 'shell';
 
 export interface FallbackSuite {
   patterns: readonly string[];

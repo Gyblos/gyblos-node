@@ -9,6 +9,7 @@ import {
   selectTests,
   TEST_FILE,
   type SuiteName,
+  type TestSelection,
 } from './test-changed';
 import { testConcurrency } from './test-suites';
 
@@ -20,6 +21,17 @@ interface Change {
   deleted: boolean;
 }
 
+interface Arguments {
+  base: string;
+  dryRun: boolean;
+}
+
+interface Plan {
+  changes: Change[];
+  selection: TestSelection;
+  commands: string[][];
+}
+
 const GIT_OUTPUT_BYTES = 67_108_864;
 const BASE_FLAG = '--base';
 const DRY_RUN_FLAG = '--dry-run';
@@ -28,10 +40,9 @@ const RENAME_FIELDS = 3;
 const OPTION = /^-/;
 const USAGE = `Usage: test:changed [${BASE_FLAG} <ref>] [${DRY_RUN_FLAG}]`;
 
-function parsedArguments(argv: readonly string[]) {
+function parsedArguments(argv: readonly string[]): Arguments {
   const accepted = new Set([BASE_FLAG, DRY_RUN_FLAG]);
   let base: string | undefined;
-  let seenBase = false;
   let dryRun = false;
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index] ?? '';
@@ -42,8 +53,7 @@ function parsedArguments(argv: readonly string[]) {
       dryRun = true;
       continue;
     }
-    if (seenBase) throw new Error(`${USAGE}: ${BASE_FLAG} repeated`);
-    seenBase = true;
+    if (base !== undefined) throw new Error(`${USAGE}: ${BASE_FLAG} repeated`);
     const value = argv[index + 1];
     if (value === undefined || OPTION.test(value))
       throw new Error(`${USAGE}: ${BASE_FLAG} needs a ref`);
@@ -76,9 +86,10 @@ function changesSince(git: Git, ref: string): Change[] {
       index += RENAME_FIELDS;
       continue;
     }
-    const path = fields[index + 1] ?? '';
-    if (status === 'D') changes.push({ path, deleted: true });
-    else changes.push({ path, deleted: false });
+    changes.push({
+      path: fields[index + 1] ?? '',
+      deleted: status === 'D',
+    });
     index += CHANGE_FIELDS;
   }
   for (const path of git([
@@ -91,6 +102,20 @@ function changesSince(git: Git, ref: string): Change[] {
   return changes;
 }
 
+function testInventory(git: Git): string[] {
+  return git([
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    '*.test.ts',
+  ])
+    .split('\0')
+    .filter((path) => path.length > 0);
+}
+
 function suiteTests(root: string, suite: SuiteName): string[] {
   return globSync(FALLBACK_SUITES[suite].patterns, {
     cwd: root,
@@ -98,6 +123,74 @@ function suiteTests(root: string, suite: SuiteName): string[] {
   })
     .filter((path) => statSync(resolve(root, path)).isFile())
     .sort();
+}
+
+function describe(changes: Change[]): string[] {
+  return changes.flatMap((change) => {
+    if (change.deleted && TEST_FILE.test(change.path)) return [];
+    return change.previous === undefined
+      ? [change.path]
+      : [change.path, change.previous];
+  });
+}
+
+function planArguments(): string[] {
+  return [
+    '--import',
+    'tsx',
+    '--test',
+    `--test-concurrency=${testConcurrency(availableParallelism())}`,
+  ];
+}
+
+function plan(root: string, git: Git, base: string): Plan {
+  const changes = changesSince(git, base);
+  const selection = selectTests(describe(changes), testInventory(git));
+  const files = new Set(selection.tests);
+  const scripts = new Set<string>();
+  for (const fallback of selection.fallbacks) {
+    for (const file of suiteTests(root, fallback.suite)) files.add(file);
+    for (const script of FALLBACK_SUITES[fallback.suite].scripts ?? [])
+      if (existsSync(resolve(root, script))) scripts.add(script);
+  }
+  const ordered = [...files].sort();
+  const commands: string[][] = [];
+  if (ordered.length > 0)
+    commands.push([process.execPath, ...planArguments(), ...ordered]);
+  for (const script of [...scripts].sort()) commands.push(['bash', script]);
+  return { changes, selection, commands };
+}
+
+function report(
+  base: string,
+  { changes, selection, commands }: Plan,
+  dryRun: boolean,
+): void {
+  console.log(
+    `test:changed: ${changes.length} changed file(s) against ${base}`,
+  );
+  for (const entry of selection.changes)
+    console.log(`  ${entry.tests.join(' ')} <- ${entry.path}`);
+  for (const fallback of selection.fallbacks) {
+    const suite = FALLBACK_SUITES[fallback.suite];
+    console.log(
+      `  no covering test found for ${fallback.path} — falling back to ${fallback.suite} suite (${[...suite.patterns, ...(suite.scripts ?? [])].join(', ')})`,
+    );
+  }
+  for (const change of changes)
+    if (change.deleted && TEST_FILE.test(change.path))
+      console.log(`  removed test ${change.path} has nothing to run`);
+  if (selection.fallbacks.some((fallback) => fallback.suite === 'docs'))
+    console.log(
+      'test:changed: the docs suite covers the instruction and link checks; the site export tests need pnpm docs:build && pnpm docs:test (CI runs them)',
+    );
+  const files = selection.tests.length;
+  console.log(
+    files === 0
+      ? 'test:changed: no test files to run.'
+      : `test:changed: ${files} test file(s), ${commands.length} command(s)`,
+  );
+  if (dryRun) for (const command of commands) console.log(command.join(' '));
 }
 
 function run(): void {
@@ -114,76 +207,15 @@ function run(): void {
     git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]).trim() === ''
   )
     throw new Error(`${BASE_FLAG} ${base} is not a commit`);
-  const changes = changesSince(git, base);
-  if (changes.length === 0) {
+  const initial = changesSince(git, base);
+  if (initial.length === 0) {
     console.log(`test:changed: no changed files against ${base}.`);
     return;
   }
-  const inventory = git([
-    'ls-files',
-    '-z',
-    '--cached',
-    '--others',
-    '--exclude-standard',
-    '--',
-    '*.test.ts',
-  ])
-    .split('\0')
-    .filter((path) => path.length > 0);
-  const removed = changes.filter(
-    (change) => change.deleted && TEST_FILE.test(change.path),
-  );
-  const paths = changes.flatMap((change) => {
-    if (change.deleted && TEST_FILE.test(change.path)) return [];
-    const both = change.previous === undefined ? [] : [change.previous];
-    return [change.path, ...both];
-  });
-  const selection = selectTests(paths, inventory);
-  console.log(
-    `test:changed: ${changes.length} changed file(s) against ${base}`,
-  );
-  for (const entry of selection.changes)
-    console.log(`  ${entry.tests.join(' ')} <- ${entry.path}`);
-  for (const fallback of selection.fallbacks)
-    console.log(
-      `  no covering test found for ${fallback.path} — falling back to ${fallback.suite} suite (${[...FALLBACK_SUITES[fallback.suite].patterns, ...(FALLBACK_SUITES[fallback.suite].scripts ?? [])].join(', ')})`,
-    );
-  for (const removedPath of removed)
-    console.log(`  removed test ${removedPath.path} has nothing to run`);
-  const files = new Set(selection.tests);
-  const scripts = new Set<string>();
-  for (const fallback of selection.fallbacks) {
-    for (const file of suiteTests(root, fallback.suite)) files.add(file);
-    for (const script of FALLBACK_SUITES[fallback.suite].scripts ?? [])
-      if (existsSync(resolve(root, script))) scripts.add(script);
-  }
-  if (selection.fallbacks.some((fallback) => fallback.suite === 'docs'))
-    console.log(
-      'test:changed: the docs suite covers the instruction and link checks; the site export tests need pnpm docs:build && pnpm docs:test (CI runs them)',
-    );
-  const ordered = [...files].sort();
-  const commands: string[][] = ordered.length
-    ? [
-        [
-          process.execPath,
-          '--import',
-          'tsx',
-          '--test',
-          `--test-concurrency=${testConcurrency(availableParallelism())}`,
-          ...ordered,
-        ],
-      ]
-    : [];
-  for (const script of [...scripts].sort()) commands.push(['bash', script]);
-  if (ordered.length > 0)
-    console.log(`test:changed: ${ordered.length} test file(s)`);
-  else console.log('test:changed: no test files to run.');
-  if (commands.length === 0) return;
-  if (dryRun) {
-    for (const command of commands) console.log(command.join(' '));
-    return;
-  }
-  for (const command of commands) {
+  const planned = plan(root, git, base);
+  report(base, planned, dryRun);
+  if (dryRun) return;
+  for (const command of planned.commands) {
     const result = spawnSync(command[0] ?? 'node', command.slice(1), {
       cwd: root,
       stdio: 'inherit',
