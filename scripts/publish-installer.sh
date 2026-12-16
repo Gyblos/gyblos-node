@@ -114,14 +114,29 @@ attaches the desktop files a few minutes after the release appears.
 | Ubuntu or Debian, x64 | \`gyblos-desktop-$version-linux-x64.deb\` |
 | Other Linux, x64 | \`gyblos-desktop-$version-linux-x64.tar.gz\` |
 
+Windows: the desktop app is no longer shipped on Windows. Keep your recovery file and its recovery password.
+\`gyblos\` from npm does not open recovery files, so restore your wallet in the Gyblos desktop app on macOS or
+Linux. Use \`gyblos buyer\` from npm for a new buyer.
+
 ## Seller node
 
 - Install or update: \`curl -fsSL https://gyblos.com/install.sh -o install.sh && sh install.sh\`
   (gyblos.com serves the installer of the latest release).
 - \`install.sh\` installs the image \`$reference\`, or without Docker the packaged seller
   \`gyblos-$version-<target>.tar.gz\` (macOS arm64, Linux x64 and arm64), pinned by checksum.
-- Windows: \`npm install -g gyblos\`; the same seller is on npm for every platform.
+- Windows: \`npm install -g gyblos\`; the same seller is on npm for every platform. If \`gyblos seller update\`
+  on a Windows seller set up with beta.18's \`install.ps1\` stops with \`could not download install.ps1 from the
+  latest release; try again later\`, retrying does not help. Install with \`npm install -g gyblos\` instead, then
+  remove the old scheduled task in the next item.
 - Windows seller service: the Windows installer and its service are removed. A Windows seller runs from the \`gyblos\` CLI in the foreground (\`gyblos seller start\`). If you set up an earlier Windows seller, end and delete its scheduled task \`Gyblos\Seller-<id>\`: find \`<id>\` with \`schtasks /Query /FO LIST | findstr /i Gyblos\`, then run \`schtasks /End /TN "Gyblos\Seller-<id>"\` and \`schtasks /Delete /TN "Gyblos\Seller-<id>" /F\`. Check that no \`node.exe\` runs \`gyblos\`: in PowerShell, run \`Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine\` and look for \`gyblos\` in the output.
+
+## CLI changes for scripts
+
+- \`--json\` writes a result document: \`{"ok": true, "version": 1, "data": ...}\`, or \`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}\` on failure. This covers every command that lists \`--json\`, including \`buyer sellers\`, \`buyer channels\`, \`buyer chat\` and \`seller promo list\`. \`logs --json\` writes one document per record instead.
+- On mainnet, \`buyer withdraw --json\` and \`buyer channels close <seller id prefix> --json\` need \`--yes\`; without it they refuse.
+- New homes default to mainnet: \`buyer init\` and \`seller init\` use it unless you pass \`--network devnet\`, which is for tests.
+
+Every flag and exit code is in the [CLI reference](https://docs.gyblos.com/en/reference/cli).
 
 ## Verify a download
 
