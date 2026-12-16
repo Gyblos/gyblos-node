@@ -28,12 +28,15 @@ export interface RpcCommandContext {
   // The chain an RPC serves; tests inject one so they never reach the network.
   genesis?: GenesisReader;
   json?: boolean;
+  platform?: NodeJS.Platform;
 }
 
 const USAGE =
   'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public RPC of the seller network)\n';
 const RESTART =
   'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; background service, `gyblos seller service restart`, which keeps its settings; otherwise stop `gyblos seller start` and run it again.\n';
+const FOREGROUND_RESTART =
+  'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; otherwise stop `gyblos seller start` and run it again.\n';
 const NO_SELLER =
   'gyblos seller rpc: no seller is set up in this home; run setup first.\n';
 const UNWRITABLE =
@@ -142,7 +145,11 @@ async function save(
       },
     };
   }
-  context.stdout(`Saved: this seller now uses ${urlOrigin(url)}.\n${RESTART}`);
+  const restart =
+    (context.platform ?? process.platform) === 'win32'
+      ? FOREGROUND_RESTART
+      : RESTART;
+  context.stdout(`Saved: this seller now uses ${urlOrigin(url)}.\n${restart}`);
   return {
     exit: EXIT.ok,
     data: {
