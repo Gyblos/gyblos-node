@@ -225,24 +225,24 @@ create keys, download models or start an engine. The installer writes its own `c
 `seller init` only for a source checkout or a hand-made setup. For the Docker seller, edit the host file
 instead: the container mounts the configuration read-only.
 
-| Flag                                 | Meaning and default                                                                                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `--engine ollama\|openai\|anthropic` | Engine kind; default `ollama`                                                                                      |
-| `--url URL`                          | Default Ollama `http://127.0.0.1:11435`; OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com` |
-| `--model ID`                         | Default `qwen3:0.6b` for Ollama; required, or asked, for remote engines                                            |
-| `--upstream-model NAME`              | The engine's name for the model; defaults to the offered model                                                     |
-| `--context-tokens N`                 | Required, or asked, for OpenAI and Anthropic; omit for Ollama                                                      |
-| `--api-key-env NAME`                 | Name of the API key variable; defaults `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`                                     |
-| `--api-key-env none`                 | No API key, for OpenAI only                                                                                        |
-| `--daily-cap N`                      | Default `200000` tokens                                                                                            |
-| `--per-buyer-cap N`                  | Default `50000` tokens                                                                                             |
-| `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                     |
-| `--force`                            | Replace an existing regular file; never follows a symlink                                                          |
+| Flag                                 | Meaning and default                                                                                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--engine ollama\|openai\|anthropic` | Engine kind; default `ollama`                                                                                                                            |
+| `--url URL`                          | Default Ollama `http://127.0.0.1:11435` (`http://127.0.0.1:11434` on Windows); OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com` |
+| `--model ID`                         | Default `qwen3:0.6b` for Ollama; required, or asked, for remote engines                                                                                  |
+| `--upstream-model NAME`              | The engine's name for the model; defaults to the offered model                                                                                           |
+| `--context-tokens N`                 | Required, or asked, for OpenAI and Anthropic; omit for Ollama                                                                                            |
+| `--api-key-env NAME`                 | Name of the API key variable; defaults `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`                                                                           |
+| `--api-key-env none`                 | No API key, for OpenAI only                                                                                                                              |
+| `--daily-cap N`                      | Default `200000` tokens                                                                                                                                  |
+| `--per-buyer-cap N`                  | Default `50000` tokens                                                                                                                                   |
+| `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                                                           |
+| `--force`                            | Replace an existing regular file; never follows a symlink                                                                                                |
 
 On a terminal, and without `--json`, it asks for missing choices; a script gets the flags and defaults. Without `--force` it
 refuses to replace an existing file. It checks the settings with a placeholder credential, so it doesn't
-prove that your API key works. Its default Ollama port, `11435`, differs from the installers, which use
-`11434`.
+prove that your API key works. Its default Ollama port is `11435` on macOS and Linux, the seller's own Ollama, and
+`11434`, the Ollama app's port, on Windows.
 
 ## Background service [#native-background-services]
 
