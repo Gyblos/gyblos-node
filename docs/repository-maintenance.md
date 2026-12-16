@@ -57,7 +57,7 @@ pushes, force pushes and branch deletion are blocked.
 | Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                | no       |
 | Desktop platforms (`desktop-platforms.yml`)       | Manual                                                 | no       |
 | Release seller image (`release-seller-image.yml`) | Release tags                                           | no       |
-| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push  | no       |
+| PR body and fix gate (`pr-body.yml`)              | PRs into `develop` and `main`, on open, edit and push  | no       |
 
 The required check contexts are `CI / check`, `Security / Secrets`,
 `Security / Dependencies` and `Static analysis / Semgrep CE`. `CI / check`
