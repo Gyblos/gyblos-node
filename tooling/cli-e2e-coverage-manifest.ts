@@ -107,7 +107,11 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
     setup: ['tests/support/cli-e2e-host.ts'],
     'seller start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
-    'buyer init': ['tests/support/cli-e2e-host.ts'],
+    'buyer init': [
+      'tests/support/cli-e2e-host.ts',
+      'tests/lab/cli-e2e-network-choice.test.ts',
+    ],
+    'seller init': ['tests/lab/cli-e2e-network-choice.test.ts'],
     'buyer start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
     'buyer chat': [
       'tests/lab/cli-e2e-renewal.test.ts',
@@ -155,11 +159,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: OUT_OF_HARNESS,
       reason:
         'Prepares the pinned tokenizer for the buyer over the network, which the E2E child forbids; tests/buyer-setup.test.ts covers it.',
-    },
-    'seller init': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that runs seller init and then seller start on the file it writes.',
     },
     'seller status': {
       kind: PENDING,

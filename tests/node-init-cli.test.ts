@@ -202,6 +202,18 @@ void test('seller init: a catalog id is pulled by its Ollama alias', () =>
     assert.match(result.stdout, /ollama pull qwen3:0\.6b\n/);
   }));
 
+void test('seller init: --network writes the chosen network, and --force replaces a devnet home only with it', () =>
+  inDirectory(async (directory) => {
+    const path = join(directory, 'config.toml');
+    const created = await run(directory, ['--network', 'devnet']);
+    assert.equal(created.code, 0, created.output);
+    assert.match(await readFile(path, 'utf8'), /^network = "devnet"$/m);
+    const replaced = await run(directory, ['--force', '--network', 'devnet']);
+    assert.equal(replaced.code, 0, replaced.output);
+    assert.match(await readFile(path, 'utf8'), /^network = "devnet"$/m);
+    await configOf(path);
+  }));
+
 void test('seller init: an existing file is kept without --force and replaced with it', () =>
   inDirectory(async (directory) => {
     const path = join(directory, 'config.toml');
@@ -213,10 +225,17 @@ void test('seller init: an existing file is kept without --force and replaced wi
     // Refused before any question is asked.
     const asked = await run(directory, [], { answers: ['ollama'] });
     assert.deepEqual(asked.questions, []);
-    const replaced = await run(directory, ['--force']);
+    const replaced = await run(directory, ['--force', '--network', 'mainnet']);
     assert.equal(replaced.code, 0, replaced.output);
     await configOf(path);
     assert.deepEqual(await readdir(directory), ['config.toml']);
+  }));
+
+void test('seller init: --json reports the network it wrote', () =>
+  inDirectory(async (directory) => {
+    const result = await run(directory, ['--network', 'devnet', '--json']);
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.stdout, /"network":\s*"devnet"/);
   }));
 
 void test('seller init: writes to GYBLOS_CONFIG, relative to the working directory', () =>
@@ -274,7 +293,11 @@ void test('seller init: the script entry takes defaults without a terminal and s
         ['--import', 'tsx', 'apps/node/src/bin.ts', ...INIT, ...args],
         {
           cwd: REPOSITORY_ROOT,
-          env: { ...process.env, GYBLOS_CONFIG: path },
+          env: {
+            ...process.env,
+            GYBLOS_CONFIG: path,
+            GYBLOS_HOME: join(directory, 'no-home'),
+          },
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
         },

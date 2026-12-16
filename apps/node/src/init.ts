@@ -1,3 +1,4 @@
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   MODEL_CLASSIFICATIONS,
   type EngineKind,
@@ -57,7 +58,7 @@ export function ollamaTag(model: string) {
   return model;
 }
 
-export function initToml(answers: InitAnswers) {
+export function initToml(answers: InitAnswers, network: SolanaNetwork) {
   const custom = isCustom(answers.model);
   return [
     '# Written by `gyblos seller init`. Check it with `gyblos doctor`; docs/configuration.md lists every key.',
@@ -65,7 +66,7 @@ export function initToml(answers: InitAnswers) {
     'version = 1',
     '',
     '[node]',
-    'network = "mainnet"',
+    `network = ${quote(network)}`,
     '',
     '[discovery]',
     `publish = ${answers.publish}`,

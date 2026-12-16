@@ -248,10 +248,15 @@ for an offer, see [Get paid](https://docs.gyblos.com/en/sellers/get-paid).
 
 Without a terminal, `seller init` takes flags and defaults: `--engine`, `--url`,
 `--model`, `--upstream-model`, `--context-tokens`, `--api-key-env <NAME>|none`,
-`--daily-cap`, `--per-buyer-cap`, `--publish` or `--no-publish`, and `--force`.
-It writes the file with mode 0600, because an engine URL may carry a key in its
-path. It replaces an existing file only with `--force` and never writes through
-a symlink. It writes nothing when the file format or startup's offer rules would
+`--daily-cap`, `--per-buyer-cap`, `--network mainnet|devnet`, `--publish` or
+`--no-publish`, and `--force`. Without `--network`, a home whose `config.toml`
+or seller role (`seller/role.json` in the home, which is `GYBLOS_HOME` or the
+default `.local/gyblos` folder of a source checkout) is on devnet, or cannot be
+read, is left as it was: the command stops and writes nothing, even with
+`--force`. Pass `--network` with that home's network to continue it. It writes
+the file with mode 0600, because an engine URL may carry a key in its path. It
+replaces an existing file only with `--force` and never writes through a
+symlink. It writes nothing when the file format or startup's offer rules would
 refuse the values. It handles no secret: API keys and the optional relay token
 stay in the environment or `seller.env`, and it prints only their variable
 names. `examples/seller-daemon.toml` is an equivalent file to copy instead.
@@ -649,28 +654,36 @@ onboarding; `publish` and `unpublish` set `publish` in the installed
 Without a network option, `sh install.sh` installs a new seller home on mainnet
 (open seller registration and no independent security audit; see
 [Network](configuration.md#network)). An existing home keeps its network: one
-whose `config.toml` does not say `network = "mainnet"`, or that has seller files
-but no `config.toml`, stays on devnet, including `update`, `publish` and
-`unpublish`. `--network devnet` installs a devnet test seller; a devnet run on a
-mainnet home stops. `--network mainnet` is still accepted. Mainnet mode never
-reuses or converts a home that is not already mainnet: it refuses a devnet,
-foreign or partial home, and continues only in a home whose `config.toml`
-already says `network = "mainnet"`, so a failed install or an `update` resumes
-there. A new mainnet seller needs an empty folder (`GYBLOS_DIR` with Docker,
-`GYBLOS_HOME` with the packaged seller); with Docker the keys live in the
-`<folder>_gyblos` compose volume, so a reused folder name reuses its keys (with
-no network option, a kept volume and no seller files stops the installer until
-you pass the network of those keys). The installer writes `network = "mainnet"`
-into `config.toml` and creates fresh seller keys with the mainnet USDC mint
-(`MAINNET_USDC` in `packages/config/src/network.ts`) before any key exists, and
-states that a dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the
-run's environment (with Docker the installer writes it into the private
-`seller.env`, updating the saved value on a rerun; the packaged seller's setup
-reads it from the environment directly), and a rerun on a home that already has
-seller keys saves it as the seller's RPC through `gyblos seller rpc set`, which
-reads the variable in scripts — or run `gyblos seller rpc set` on the installed
-seller. Registration, funding and every signing step stay interactive and
-explicit, with real SOL. `update` keeps the network of the install it updates.
+whose `config.toml` says `network = "devnet"`, or that has seller files but no
+`config.toml` and no mainnet `seller/role.json`, stays on devnet, including
+`update`, `publish` and `unpublish`. A home with a mainnet `seller/role.json`
+but no `config.toml` stops the install, also with `--network devnet`. A
+`config.toml` that names no network stops the install unless `--network` is
+given, and one whose network line the installer cannot read (anything but
+`network = "mainnet"` or `"devnet"` under `[node]`), or a `config.toml` that
+cannot be read, stops it even with `--network`. With Docker, a volume that
+already holds seller keys, in a folder without seller files, stops the install
+even with `--network`. `--network devnet` installs a devnet test seller; a
+devnet run on a mainnet home stops, including `publish` and `unpublish`.
+`--network mainnet` is still accepted. Mainnet mode never reuses or converts a
+home that is not already mainnet: it refuses a devnet, foreign or partial home,
+and continues only in a home whose `config.toml` already says
+`network = "mainnet"`, so a failed install or an `update` resumes there. A new
+mainnet seller needs an empty folder (`GYBLOS_DIR` with Docker, `GYBLOS_HOME`
+with the packaged seller); with Docker the keys live in the `<folder>_gyblos`
+compose volume, so a reused folder name reuses its keys (with no network option,
+a kept volume and no seller files stops the installer until you pass the network
+of those keys). The installer writes `network = "mainnet"` into `config.toml`
+and creates fresh seller keys with the mainnet USDC mint (`MAINNET_USDC` in
+`packages/config/src/network.ts`) before any key exists, and states that a
+dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the run's
+environment (with Docker the installer writes it into the private `seller.env`,
+updating the saved value on a rerun; the packaged seller's setup reads it from
+the environment directly), and a rerun on a home that already has seller keys
+saves it as the seller's RPC through `gyblos seller rpc set`, which reads the
+variable in scripts — or run `gyblos seller rpc set` on the installed seller.
+Registration, funding and every signing step stay interactive and explicit, with
+real SOL. `update` keeps the network of the install it updates.
 
 With Docker, it:
 
