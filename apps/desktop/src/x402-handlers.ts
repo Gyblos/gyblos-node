@@ -28,6 +28,7 @@ import {
   type X402Result,
 } from './x402-model';
 import { replacementConfirmation, selectedSeller } from './x402-replacement';
+import { requireShownPrice } from './x402-shown-price';
 import { managedChannelBuyer, type ChannelTermsPort } from './x402-startup';
 import { X402_ACTION } from './x402/constants';
 
@@ -168,6 +169,7 @@ async function selectedOffer(
     throw new PaidSellerLimitError(
       'Select the seller again to confirm the current channel terms.',
     );
+  if (selected) requireShownPrice(input.shownPrices, selected);
   return selected;
 }
 async function selectionFor(
