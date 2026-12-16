@@ -31,7 +31,7 @@ export interface BatchStoredSession {
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
-  renewalGateReached?: true;
+  renewalFullReached?: true;
   pending: boolean;
   recoverable: boolean;
   notCreated?: true;
@@ -97,12 +97,23 @@ export async function inspectBatchSession(
   return storedBatchSession(read.record);
 }
 export function renewalFull(record: BatchRecord, closingBytes = 0) {
+  return renewalFullAt(
+    record,
+    Buffer.byteLength(JSON.stringify(record)),
+    closingBytes,
+  );
+}
+function renewalFullAt(
+  record: BatchRecord,
+  bytes: number,
+  closingBytes: number,
+) {
   const unsettledRetired = (record.history ?? []).filter(
     (entry) => entry.retired && entry.settlement === null,
   ).length;
   return (
     (record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory ||
-    Buffer.byteLength(JSON.stringify(record)) +
+    bytes +
       BATCH_RENEWAL_STATE.generationBytes +
       closingBytes +
       unsettledRetired * BATCH_RENEWAL_STATE.retiredWithdrawalBytes >
@@ -168,14 +179,15 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     !!record.settlement?.transaction &&
     record.settlement.chargedAtomic === record.cumulativeAtomic &&
     !recoverable;
-  const gateFull = renewalFull(record);
+  const bytes = Buffer.byteLength(JSON.stringify(record));
+  const full = renewalFullAt(record, bytes, 0);
   const reserveFull =
-    gateFull ||
+    full ||
     (record.state !== SESSION_STATES.CLOSED &&
-      renewalFull(record, BATCH_RENEWAL_STATE.closingBytes));
+      renewalFullAt(record, bytes, BATCH_RENEWAL_STATE.closingBytes));
   return {
     ...(reserveFull && { renewalLimitReached: true as const }),
-    ...(gateFull && { renewalGateReached: true as const }),
+    ...(full && { renewalFullReached: true as const }),
     ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
