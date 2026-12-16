@@ -71,8 +71,6 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
     'run `gyblos seller service uninstall` first',
   [SERVICE_ERRORS.RESTART_INCOMPLETE]:
     'the seller stopped but did not end in time to start again; run the command above, or `gyblos seller service restart` again',
-  [SERVICE_ERRORS.UNINSTALL_INCOMPLETE]:
-    'the seller may still run; end it with the command above, then uninstall again',
   [SERVICE_ERRORS.NOT_INSTALLED]:
     'Not installed: no background service to restart; restart `gyblos seller start` yourself, or run `gyblos seller service install`',
   [SERVICE_ERRORS.DOCTOR_NOT_READY]:
