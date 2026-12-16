@@ -993,7 +993,7 @@
   "packages/runtime/src/private-log-reclaim.ts": 10,
   "packages/runtime/src/private-log.ts": 8,
   "packages/runtime/src/private-mode.ts": 5,
-  "packages/runtime/src/process.ts": 14,
+  "packages/runtime/src/process.ts": 6,
   "packages/runtime/src/windows-acl.ts": 24,
   "packages/telemetry-console/src/index.ts": 1,
   "packages/telemetry-file/src/constants.ts": 1,
