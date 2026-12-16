@@ -225,3 +225,40 @@ void test('docker: publish with the other --network stops on a home whose config
     }
   }
 });
+
+void test('docker: a config.toml that names its network with single quotes is read as that network', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    mkdirSync(install.directory);
+    const config = "version = 1\n\n[node]\nnetwork = 'mainnet'\n";
+    writeFileSync(join(install.directory, 'config.toml'), config);
+    const result = install.run({}, ['--network', 'devnet']);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /network = "mainnet"/);
+    assert.equal(install.file('config.toml'), config);
+    assert.ok(!install.calls().some((call) => call.includes('setup --role')));
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('docker: a home whose seller role uses the mainnet mint is not continued on devnet without a config.toml', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    mkdirSync(join(install.directory, 'seller'), { recursive: true });
+    writeFileSync(
+      join(install.directory, 'seller', 'role.json'),
+      JSON.stringify({ role: 'seller', mint: MAINNET_USDC }) + '\n',
+    );
+    const result = install.run();
+    assert.equal(result.status, 1, result.output);
+    assert.doesNotMatch(
+      result.output,
+      /Continuing the existing devnet seller home/,
+    );
+    assert.throws(() => install.file('config.toml'));
+    assert.ok(!install.calls().some((call) => call.includes('setup --role')));
+  } finally {
+    await install.cleanup();
+  }
+});

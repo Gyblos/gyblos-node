@@ -948,7 +948,7 @@ choose_mode() {
 }
 
 config_network() {
-  tr -d '\r' <"$dir/config.toml" |
+  tr -d '\r' <"$dir/config.toml" | tr "'" '"' |
     awk '
       /^[[:space:]]*\[/ {
         table = $0
@@ -1025,7 +1025,11 @@ resolve_network() {
   elif [ -e "$dir/config.toml" ]; then
     die "$dir/config.toml does not name a network (network = \"mainnet\" or \"devnet\" under [node]); fix it by hand, or pass --network. Nothing was changed."
   elif [ -n "$found" ]; then
-    network=devnet
+    if [ -f "$dir/seller/role.json" ] && grep -q -F "$MAINNET_MINT" "$dir/seller/role.json"; then
+      network=mainnet
+    else
+      network=devnet
+    fi
   else
     network=mainnet
   fi

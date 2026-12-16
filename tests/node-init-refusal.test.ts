@@ -14,8 +14,11 @@ import {
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { DEVNET_RPC_URL, DEVNET_USDC } from '@gyblos/config';
+import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { runCli } from '@gyblos/node-app/cli';
 import { writeConfigFile } from '@gyblos/node-app/init-file';
+import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
 
 import { inDirectory, INIT, run } from './support/init-fixture';
 
@@ -56,6 +59,53 @@ void test('seller init: an unknown --network value is refused and writes nothing
     assert.equal(result.code, 1);
     assert.match(result.stderr, /INIT_INVALID_NETWORK/);
     assert.deepEqual(await readdir(directory), []);
+  }));
+
+function sellerRoleJson(mint: string) {
+  return JSON.stringify({
+    schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
+    role: 'seller',
+    rpcUrl: DEVNET_RPC_URL,
+    mint,
+    assetLabel: CONFIG_ASSET_LABELS.TEST_TOKEN,
+    nodeId: 'cd'.repeat(32),
+    owner: '11111111111111111111111111111111',
+  });
+}
+
+void test('seller init: a home whose seller role is on devnet stops without --network and writes no config', () =>
+  inDirectory(async (directory) => {
+    const home = join(directory, 'home');
+    await mkdir(join(home, 'seller'), { recursive: true, mode: 0o700 });
+    await writeFile(
+      join(home, 'seller', 'role.json'),
+      sellerRoleJson(DEVNET_USDC),
+    );
+    const env = { GYBLOS_HOME: home };
+    const refused = await run(directory, ['--json'], { env });
+    assert.equal(refused.code, 1, refused.output);
+    assert.match(refused.stdout, /"code":\s*"INIT_NETWORK_CHANGE"/);
+    await assert.rejects(lstat(join(directory, 'config.toml')), {
+      code: 'ENOENT',
+    });
+    const explicit = await run(directory, ['--json', '--network', 'devnet'], {
+      env,
+    });
+    assert.equal(explicit.code, 0, explicit.output);
+    assert.match(
+      await readFile(join(directory, 'config.toml'), 'utf8'),
+      /^network = "devnet"$/m,
+    );
+  }));
+
+void test('seller init: --force does not replace a config.toml whose network it cannot read, without --network', () =>
+  inDirectory(async (directory) => {
+    const path = join(directory, 'config.toml');
+    await writeFile(path, 'kept\n');
+    const refused = await run(directory, ['--force', '--json']);
+    assert.equal(refused.code, 1, refused.output);
+    assert.match(refused.stdout, /"code":\s*"INIT_NETWORK_CHANGE"/);
+    assert.equal(await readFile(path, 'utf8'), 'kept\n');
   }));
 
 void test('seller init: values node:start would refuse write nothing and print the reason', () =>

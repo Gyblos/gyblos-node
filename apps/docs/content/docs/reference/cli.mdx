@@ -236,7 +236,7 @@ instead: the container mounts the configuration read-only.
 | `--api-key-env none`                 | No API key, for OpenAI only                                                                                                                              |
 | `--daily-cap N`                      | Default `200000` tokens                                                                                                                                  |
 | `--per-buyer-cap N`                  | Default `50000` tokens                                                                                                                                   |
-| `--network mainnet\|devnet`          | The seller's network; default `mainnet`. With `--force`, a devnet seller stays on devnet only when this flag names it                                    |
+| `--network mainnet\|devnet`          | The seller's network; default `mainnet`. A devnet home (its config or seller role) stops unless this flag names devnet                                   |
 | `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                                                           |
 | `--force`                            | Replace an existing regular file; never follows a symlink                                                                                                |
 

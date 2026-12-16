@@ -225,10 +225,17 @@ void test('seller init: an existing file is kept without --force and replaced wi
     // Refused before any question is asked.
     const asked = await run(directory, [], { answers: ['ollama'] });
     assert.deepEqual(asked.questions, []);
-    const replaced = await run(directory, ['--force']);
+    const replaced = await run(directory, ['--force', '--network', 'mainnet']);
     assert.equal(replaced.code, 0, replaced.output);
     await configOf(path);
     assert.deepEqual(await readdir(directory), ['config.toml']);
+  }));
+
+void test('seller init: --json reports the network it wrote', () =>
+  inDirectory(async (directory) => {
+    const result = await run(directory, ['--network', 'devnet', '--json']);
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.stdout, /"network":\s*"devnet"/);
   }));
 
 void test('seller init: writes to GYBLOS_CONFIG, relative to the working directory', () =>

@@ -20,7 +20,7 @@ import { BUYER_INIT_CODES } from './buyer-init-constants';
 import { buildBuyerInit, BuyerInitError } from './buyer-init-plan';
 import type { GenesisReader } from './chain-payments';
 import { assertRoleHome } from './home';
-import { loadRole, parseRoleConfig, type RoleConfig } from './roles';
+import { parseRoleConfig, roleNetwork, type RoleConfig } from './roles';
 
 export {
   buildBuyerInit,
@@ -50,18 +50,9 @@ export async function checkBuyerInit(environment: HomeEnvironment) {
 }
 
 export async function buyerHomeNetwork(environment: HomeEnvironment) {
-  if (
-    !(await selectionExists(
-      rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.roleConfig),
-    ))
-  )
-    return undefined;
-  const role = await loadRole(P2P_ROLES.BUYER, environment).catch(() => {
+  return roleNetwork(P2P_ROLES.BUYER, environment).catch(() => {
     throw new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE);
   });
-  return Object.values(SOLANA_NETWORKS).find(
-    (network) => solanaChain(network).usdc === role.mint,
-  );
 }
 
 export async function checkBuyerHome(
