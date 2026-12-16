@@ -174,3 +174,37 @@ void test('ci workflow: the static jobs carry no job-level condition, so every t
     assert.doesNotMatch(header, /\btier\b/, `${name} must run in every tier`);
   }
 });
+
+const WINDOWS_CONDITION =
+  "needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'";
+const WINDOWS_CLI_TESTS = [
+  'tests/windows-acl.test.ts',
+  'tests/buyer-discovery-windows.test.ts',
+  'tests/windows-seller.test.ts',
+];
+
+void test('ci workflow: the Windows job runs on every code change outside post-merge', () => {
+  assert.ok(
+    jobSteps('windows')
+      .header.split('\n')
+      .includes(`    if: ${WINDOWS_CONDITION}`),
+    'the windows job must be gated on code, as develop gates it',
+  );
+});
+
+void test('ci workflow: the Windows job runs the CLI tests together, including the seller', () => {
+  const runs = commands('windows', () => true).filter((command) =>
+    command.startsWith('node --import tsx --test '),
+  );
+  assert.ok(
+    runs.some((command) => {
+      const files = command.split(/\s+/);
+      return WINDOWS_CLI_TESTS.every((file) => files.includes(file));
+    }),
+    `the windows job must run ${WINDOWS_CLI_TESTS.join(' ')} in one command`,
+  );
+});
+
+void test('ci workflow: no job reads a windows_full selection', () => {
+  assert.ok(!WORKFLOW.includes('windows_full'), 'no job may read windows_full');
+});

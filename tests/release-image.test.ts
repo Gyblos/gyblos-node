@@ -271,6 +271,17 @@ void test('the packaged sellers are built and signed only in the release workflo
   assert.match(workflow, /publish:\n {4}needs: \[release, native\]\n/);
 });
 
+void test('the release attaches only the Unix packaged sellers; win32-x64 is built for npm only', () => {
+  const publish = read('scripts/publish-installer.sh');
+  assert.ok(publish.includes('[ "${pin%%=*}" != win32-x64 ] || continue'));
+  assert.ok(!publish.includes('windows_sha'));
+  assert.ok(publish.includes('native_files="$native_files $archive'));
+  const native = read('scripts/release-native.sh');
+  assert.ok(native.includes('if [ "$target" != win32-x64 ]; then'));
+  assert.ok(native.includes('pins="$pins${pins:+ }$target=$sha"'));
+  assert.ok(native.includes('pnpm -s build:npm --version "$version"'));
+});
+
 void test('npm packages are published only by the release workflow, and only when turned on', () => {
   const outside = spawnSync(
     'sh',

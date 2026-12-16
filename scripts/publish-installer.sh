@@ -47,6 +47,7 @@ native_files=
   die 'NATIVE_PINS and NATIVE_DIR (from the native job) are required.'
 if [ -n "${NATIVE_PINS:-}" ]; then
   for pin in $NATIVE_PINS; do
+    [ "${pin%%=*}" != win32-x64 ] || continue
     archive=$NATIVE_DIR/gyblos-$version-${pin%%=*}.tar.gz
     [ "$(sha256sum "$archive" | cut -d ' ' -f 1)" = "${pin#*=}" ] ||
       die "$archive does not match its pinned checksum."

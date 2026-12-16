@@ -72,7 +72,6 @@ void test('the Windows launcher runs its own node.exe with the package’s envir
 
 void test(
   'the packaged seller runs init, setup and doctor from ~/.gyblos through a linked launcher',
-  // Windows has its own: tests/windows-package.test.ts.
   { skip: hostTarget() === undefined || process.platform === 'win32' },
   async () => {
     const target = hostTarget()!;
