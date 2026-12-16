@@ -167,12 +167,10 @@ export function renewalShortfall(
     funding.balanceAtomic === null
   )
     return undefined;
-  return depositShortfall(
-    String(
-      BigInt(funding.balanceAtomic) + BigInt(funding.channelRemainingAtomic),
-    ),
-    funding.renewalDepositAtomic,
-  );
+  const funds =
+    BigInt(funding.balanceAtomic) + BigInt(funding.channelRemainingAtomic);
+  const renewal = BigInt(funding.renewalDepositAtomic);
+  return funds >= renewal ? '0' : String(renewal - funds);
 }
 function fundedRenewal(funding: BuyerFunding) {
   return renewalShortfall(funding) === '0'
