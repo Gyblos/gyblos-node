@@ -120,7 +120,7 @@ attaches the desktop files a few minutes after the release appears.
 - \`install.sh\` installs the image \`$reference\`, or without Docker the packaged seller
   \`gyblos-$version-<target>.tar.gz\` (macOS arm64, Linux x64 and arm64), pinned by checksum.
 - Windows: \`npm install -g gyblos\`; the same seller is on npm for every platform.
-- Windows seller service: the Windows installer and its service are removed. A Windows seller runs from the \`gyblos\` CLI in the foreground (\`gyblos seller start\`). If you set up an earlier Windows seller, end and delete its scheduled task \`Gyblos\Seller-<id>\`: find \`<id>\` with \`schtasks /Query /FO LIST | findstr /i Gyblos\`, then run \`schtasks /End /TN "Gyblos\Seller-<id>"\` and \`schtasks /Delete /TN "Gyblos\Seller-<id>" /F\`. Check with \`tasklist\` that no \`gyblos\` process is still running.
+- Windows seller service: the Windows installer and its service are removed. A Windows seller runs from the \`gyblos\` CLI in the foreground (\`gyblos seller start\`). If you set up an earlier Windows seller, end and delete its scheduled task \`Gyblos\Seller-<id>\`: find \`<id>\` with \`schtasks /Query /FO LIST | findstr /i Gyblos\`, then run \`schtasks /End /TN "Gyblos\Seller-<id>"\` and \`schtasks /Delete /TN "Gyblos\Seller-<id>" /F\`. Check that no \`node.exe\` runs \`gyblos\`: in PowerShell, run \`Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine\` and look for \`gyblos\` in the output.
 
 ## Verify a download
 

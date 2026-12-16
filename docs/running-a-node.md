@@ -837,15 +837,18 @@ A Windows seller installed with the earlier installer may still have the
 scheduled task `Gyblos\Seller-<id>`, which starts it at logon. Find `<id>` with
 `schtasks /Query /FO LIST | findstr /i Gyblos`, run
 `schtasks /End /TN "Gyblos\Seller-<id>"` and
-`schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, then check with `tasklist` that
-no `gyblos` process is still running.
+`schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, then check that no `node.exe`
+runs `gyblos`: in PowerShell, run
+`Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine`
+and look for `gyblos` in the output.
 
 To run the Windows seller on mainnet, use a new empty folder, because a folder
 keeps the mint it was set up with. Set `GYBLOS_HOME` to that folder, run
 `gyblos seller init`, change `network = "devnet"` to `network = "mainnet"` under
 `[node]` in `config.toml`, and then run
-`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`.
-The tokenizer and doctor steps are the same as above.
+`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`,
+set a mainnet RPC with `gyblos seller rpc set`, and run the tokenizer and doctor
+steps above.
 
 Ollama, the keys, the tokenizer, doctor, registering and `publish` work as in
 [Without Docker](#without-docker). The `--network mainnet` option is part of

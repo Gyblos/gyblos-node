@@ -144,9 +144,9 @@ El vendedor solo funciona mientras esa terminal siga abierta. En Windows no hay 
 que `gyblos seller service` no está disponible. La opción `--network mainnet` forma parte solo de `install.sh`.
 Para actualizar, detén `gyblos`, ejecuta `npm install -g gyblos@latest` y vuelve a iniciarlo.
 
-Si un instalador de Windows anterior configuró este vendedor, puede quedar una tarea programada `Gyblos\Seller-<id>` que lo inicia al entrar a Windows. Busca `<id>` con `schtasks /Query /FO LIST | findstr /i Gyblos`, ejecuta `schtasks /End /TN "Gyblos\Seller-<id>"` y `schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, y comprueba con `tasklist` que no quede ningún proceso `gyblos` en ejecución.
+Si un instalador de Windows anterior configuró este vendedor, puede quedar una tarea programada `Gyblos\Seller-<id>` que lo inicia al entrar a Windows. Busca `<id>` con `schtasks /Query /FO LIST | findstr /i Gyblos`, ejecuta `schtasks /End /TN "Gyblos\Seller-<id>"` y `schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, y comprueba que ningún `node.exe` ejecute `gyblos`: en PowerShell ejecuta `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine` y busca `gyblos` en la salida.
 
-Para usar mainnet, usa una carpeta nueva y vacía, porque cada carpeta conserva el mint con el que se configuró. Define `GYBLOS_HOME` con esa carpeta, ejecuta `gyblos seller init`, cambia `network = "devnet"` por `network = "mainnet"` bajo `[node]` en `config.toml` y luego ejecuta `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. Después ejecuta los comandos de tokenizer y doctor de arriba.
+Para usar mainnet, usa una carpeta nueva y vacía, porque cada carpeta conserva el mint con el que se configuró. Define `GYBLOS_HOME` con esa carpeta, ejecuta `gyblos seller init`, cambia `network = "devnet"` por `network = "mainnet"` bajo `[node]` en `config.toml` y luego ejecuta `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. Después configura un RPC de mainnet con `gyblos seller rpc set` y ejecuta los comandos de tokenizer y doctor de arriba.
 
 ### Guarda la identidad pública
 
