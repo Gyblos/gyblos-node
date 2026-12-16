@@ -214,12 +214,12 @@ void test('preview Available is the wallet balance, never reduced by open channe
   const kit = await view('PreviewKit.tsx.preview');
   const payments = await view('Payments.tsx.preview');
   assert.match(kit, /const available = balanceKnown \? balance : null;/);
-  assert.doesNotMatch(kit, /balance > held \? balance - held/);
+  assert.doesNotMatch(kit, /balance\s*-\s*held\b/);
   assert.match(kit, /const atomic = usePreviewBalance\(\);/);
-  assert.doesNotMatch(kit, /usePreviewBalance\(\) - held/);
+  assert.doesNotMatch(kit, /usePreviewBalance\(\)\s*-/);
   assert.match(
     payments,
     /value=\{usdcShort\(balance\)\} detail="Ready to use"/,
   );
-  assert.doesNotMatch(payments, /balance > locked \? balance - locked/);
+  assert.doesNotMatch(payments, /balance\s*-\s*locked\b/);
 });
