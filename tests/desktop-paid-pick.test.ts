@@ -212,6 +212,22 @@ void test('without a renewal the open channel escrow is not counted toward the a
   });
 });
 
+void test('a renewal whose wallet and escrow sum past the atomic range is funded, not an error', () => {
+  const payer = 'Buyer1111111111111111111111111111111111111';
+  const policy = { payer, depositAtomic: '1000000', maxAtomic: '1000000' };
+  const funding: BuyerFunding = {
+    network: DEVNET,
+    payer,
+    faucetAvailable: false,
+    balanceAtomic: '18446744073709551615',
+    channelId: 'channel-1',
+    channelRemainingAtomic: '1',
+    renewalDepositAtomic: '1000000',
+  };
+  assert.equal(paidPickShortfall(funding, policy.depositAtomic), null);
+  assert.equal(autoFundingAvailable(policy, [funding]), true);
+});
+
 void test('the paid seller dialog has no seller confirmation or per-response amount field', async () => {
   const source = await readFile(
     'apps/desktop/src/ui/PaidSellerDialog.tsx',
