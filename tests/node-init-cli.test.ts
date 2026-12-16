@@ -29,6 +29,27 @@ void test('seller init on Windows: the next step is the foreground seller, becau
     assert.doesNotMatch(result.stdout, /seller service/);
   }));
 
+void test('seller init on Windows: the default Ollama URL is the Ollama app port 11434, which the Windows docs name', () =>
+  inDirectory(async (directory) => {
+    const windows: ServiceSystem = {
+      platform: 'win32',
+      uid: undefined,
+      accountHome: directory,
+      nodePath: process.execPath,
+      repository: directory,
+      run: () => Promise.resolve(0),
+      launchAgentLoaded: () => Promise.resolve(false),
+    };
+    const result = await run(directory, [], { service: windows });
+    assert.equal(result.code, 0, result.output);
+    const { settings } = await configOf(join(directory, 'config.toml'));
+    const [entry] = settings.offers;
+    assert.deepEqual(entry!.engine, {
+      kind: 'ollama',
+      url: 'http://127.0.0.1:11434',
+    });
+  }));
+
 void test('seller init: without a terminal it writes the default free Ollama offer that node:start reads', () =>
   inDirectory(async (directory) => {
     const result = await run(directory, []);

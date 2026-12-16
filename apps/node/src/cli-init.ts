@@ -189,6 +189,7 @@ async function freeAnswers(options: InitOptions, prompt: Prompt | undefined) {
 async function answersFrom(
   options: InitOptions,
   prompt: Prompt | undefined,
+  platform: NodeJS.Platform,
 ): Promise<InitAnswers> {
   const engine = await ask(
     prompt,
@@ -200,8 +201,12 @@ async function answersFrom(
   if (!isEngine(engine))
     throw new InitError(INIT_ERRORS.INVALID_ENGINE, '--engine');
   const local = engine === ENGINE_KINDS.OLLAMA;
+  const ollamaUrl =
+    platform === 'win32'
+      ? INIT_DEFAULTS.ollamaUrlWindows
+      : INIT_DEFAULTS.ollamaUrl;
   const defaultUrl = local
-    ? INIT_DEFAULTS.ollamaUrl
+    ? ollamaUrl
     : engine === ENGINE_KINDS.OPENAI
       ? INIT_DEFAULTS.openaiUrl
       : INIT_DEFAULTS.anthropicUrl;
@@ -315,7 +320,11 @@ export async function initCommand(
     await checkTarget(path, options.force);
     let answers: InitAnswers;
     try {
-      answers = await answersFrom(options, prompt);
+      answers = await answersFrom(
+        options,
+        prompt,
+        output.platform ?? process.platform,
+      );
     } catch (error) {
       if (error instanceof InitError) throw error;
       return fail(

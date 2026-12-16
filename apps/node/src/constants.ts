@@ -180,6 +180,7 @@ export type ServiceErrorCode =
 export const INIT_DEFAULTS = {
   // The dedicated selling Ollama of docs/running-a-node.md, apart from the Ollama app's 11434.
   ollamaUrl: 'http://127.0.0.1:11435',
+  ollamaUrlWindows: 'http://127.0.0.1:11434',
   ollamaModel: 'qwen3:0.6b',
   openaiUrl: 'https://api.openai.com/v1',
   anthropicUrl: 'https://api.anthropic.com',
