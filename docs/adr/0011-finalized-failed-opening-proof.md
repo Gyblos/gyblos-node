@@ -1,6 +1,6 @@
 # ADR 0011: Prove an unfunded opening absent only from a finalized failed deposit
 
-- Status: Proposed, until the trust root below is decided
+- Status: Accepted
 - Date: 2026-12-16
 - Owners: Gyblos maintainers
 
@@ -53,15 +53,9 @@ already on chain.
   `GYBLOS_RPC_URL` if set then, otherwise the chain default (on mainnet,
   `https://api.mainnet-beta.solana.com`). Changing the variable later does not
   change an existing role.
-- Open decision for maintainers, one per path:
-  - Failed-deposit proof: a second endpoint must report the same finalized
-    failure before release, or the configured endpoint is accepted as the trust
-    root.
-  - Blockhash-expiry absence: a second endpoint must confirm that the blockhash
-    has expired (block height past its last valid height, and not valid at
-    finalized), that the channel has no successful transaction in the endpoint's
-    complete history from the opening slot on, that the endpoint still serves
-    history back to the opening slot, and that the channel account is absent, or
-    the configured endpoint is accepted as the trust root. This path has no
-    failed transaction to compare. Until each path has a recorded choice here,
-    this ADR stays Proposed.
+- Maintainer decision, 2026-12-16: the buyer's configured RPC endpoint is the
+  trust root for both paths, the failed-deposit proof and the blockhash-expiry
+  absence. Release does not wait for a second endpoint.
+- Residual risk accepted with this decision: an endpoint that lies can release
+  the entry while the first deposit, which may have succeeded, stays locked
+  until its channel closes. The checks above still reject inconsistent answers.

@@ -37,6 +37,8 @@ lower or equal price.
 - A seller that raises its price above the listed price is refused before
   anything is sent (`PRICE_CHANGED`), as today; a lower or equal price is paid
   at that price. The price rise is the only price question the buyer is asked.
+- A listed rate applies even above the buyer's price limits; the per-response
+  maximum still applies.
 
 ## Consequences
 
