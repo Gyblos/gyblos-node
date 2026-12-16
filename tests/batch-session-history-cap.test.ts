@@ -119,7 +119,28 @@ void test('a renewal refuses when the closed journal leaves no room for one wors
   assert.equal(await readFile(rig.buyerOptions.paths.state, 'utf8'), padded);
 });
 
-void test('an open channel whose settlement would take it past the byte reserve is refused by the buyer before it closes', async () => {
+void test('the renewal history limit is 32 generations', () => {
+  assert.equal(BATCH_RENEWAL_STATE.maxHistory, 32);
+});
+
+void test('a closed journal at the gate reports the gate refusal as well as the renewal limit', async () => {
+  const rig = await freshRig();
+  await closeChannel(rig, rig.terms);
+  const closed = await readFile(rig.buyerOptions.paths.state, 'utf8');
+  const record = JSON.parse(closed);
+  record.pending.padding = 'x'.repeat(
+    BATCH_SESSION_DEFAULTS.stateBytes -
+      Math.floor(BATCH_RENEWAL_STATE.generationBytes / 2) -
+      Buffer.byteLength(closed),
+  );
+  await writeFile(rig.buyerOptions.paths.state, JSON.stringify(record));
+  const stored = await inspectBatchSession(rig.buyerOptions.paths);
+  assert.equal(stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(stored?.renewalGateReached, true);
+  assert.equal(stored?.renewalLimitReached, true);
+});
+
+void test('an open channel whose settlement would take it past the byte reserve reports the renewal limit before it closes', async () => {
   const rig = await freshRig();
   const buyer = await createBatchBuyer({
     ...rig.buyerOptions,
@@ -145,7 +166,7 @@ void test('an open channel whose settlement would take it past the byte reserve 
   const stored = await inspectBatchSession(rig.buyerOptions.paths);
   assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
   assert.equal(stored?.renewalLimitReached, true);
-  assert.equal(stored?.admissionLimitReached, undefined);
+  assert.equal(stored?.renewalGateReached, undefined);
 });
 
 void test('the 17th generation renews on the buyer and on the seller at the current limit', async () => {

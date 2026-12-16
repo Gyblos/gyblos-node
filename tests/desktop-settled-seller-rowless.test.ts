@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
+import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   BATCH_RENEWAL_STATE,
@@ -10,6 +13,7 @@ import {
   poolAllowsSellerDeposit,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchOfferFixture } from './support/batch-iroh-offer';
@@ -65,6 +69,45 @@ async function journalWithoutRow(t: TestContext, renewals: number) {
   }
   return { fixture, child, sellerNodeId, terms };
 }
+
+void test('without a spending cap a seller with a full journal and no pool row is refused by the switching precheck too', async (t) => {
+  const { fixture, sellerNodeId } = await journalWithoutRow(
+    t,
+    BATCH_RENEWAL_STATE.maxHistory,
+  );
+  const { a } = fixture;
+  const policy = {
+    version: BUYER_API.VERSION,
+    policyId: 'fixture',
+    network: a.terms.network,
+    payer: a.terms.buyer,
+    mint: a.terms.mint,
+    model: 'qwen',
+    maxTokens: 256,
+    maxAtomic: '100',
+    depositAtomic: DEPOSIT,
+    renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
+  };
+  const seller = {
+    owner: a.terms.owner,
+    nodeId: sellerNodeId,
+    modelId: policy.model,
+    variant: null,
+    quantization: null,
+    expiresAt: a.terms.expiresAt,
+    contextTokens: 1024,
+    inputAtomicPerMtok: '1',
+    outputAtomicPerMtok: '2',
+  };
+  assert.deepEqual(
+    await switchingCredit(
+      { GYBLOS_HOME: join(a.root, 'multi') },
+      policy,
+      seller,
+    ),
+    { poolLimited: true },
+  );
+});
 
 void test('a seller with a full journal and no pool row is refused by the precheck, as admission refuses it', async (t) => {
   const { fixture, sellerNodeId, terms } = await journalWithoutRow(
