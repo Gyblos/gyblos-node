@@ -19,8 +19,6 @@ import { sessionRig } from './support/batch-session';
 
 type Rig = Awaited<ReturnType<typeof sessionRig>>;
 
-const WORST_CASE_GENERATION_BYTES = 160 * 1024;
-
 async function withHistoryLimit<T>(limit: number, run: () => Promise<T>) {
   const current = BATCH_RENEWAL_STATE.maxHistory;
   Object.assign(BATCH_RENEWAL_STATE, { maxHistory: limit });
@@ -101,7 +99,7 @@ void test('a renewal refuses when the closed journal leaves no room for one wors
   const record = JSON.parse(closed);
   record.pending.padding = 'x'.repeat(
     BATCH_SESSION_DEFAULTS.stateBytes -
-      Math.floor(WORST_CASE_GENERATION_BYTES / 2) -
+      Math.floor(BATCH_RENEWAL_STATE.generationBytes / 2) -
       Buffer.byteLength(closed) -
       256,
   );
@@ -206,4 +204,24 @@ void test('a release on the old limit refuses a journal that already holds 17 ge
       code: SESSION_CODES.UNAVAILABLE,
     }),
   );
+});
+
+void test('a release at the current limit refuses a journal that a higher limit wrote one generation past it', async () => {
+  const rig = await freshRig();
+  const limit = BATCH_RENEWAL_STATE.maxHistory;
+  const terms = await renewGenerations(rig, limit);
+  const channelId = await closeChannel(rig, terms);
+  const next = nextTerms(terms);
+  await withHistoryLimit(limit + 1, () =>
+    renewBatchSession({
+      paths: rig.buyerOptions.paths,
+      expectedChannelId: channelId,
+      terms: next,
+      now: rig.now,
+      observe: observerFor(rig),
+    }),
+  );
+  await assert.rejects(createBatchBuyer({ ...rig.buyerOptions, terms: next }), {
+    code: SESSION_CODES.UNAVAILABLE,
+  });
 });

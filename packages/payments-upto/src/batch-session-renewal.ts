@@ -21,7 +21,7 @@ import { parseRecord, termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { retirableGeneration, sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
-import { readBatchRecord, renewalCapacityReached } from './batch-session-state';
+import { readBatchRecord, renewalFull } from './batch-session-state';
 import type {
   BatchGeneration,
   BatchPaths,
@@ -71,7 +71,7 @@ export async function renewBatchSession(
     if (
       terms.expiresAt <= previous.terms.expiresAt ||
       terms.expiresAt <= options.now() ||
-      (!unsigned && renewalCapacityReached(previous))
+      (!unsigned && renewalFull(previous))
     )
       return sessionFail(SESSION_CODES.LIMIT);
     const observed = exempt

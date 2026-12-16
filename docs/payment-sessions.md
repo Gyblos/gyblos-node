@@ -250,11 +250,12 @@ Changing away from continuation never silently pins an open channel. `"ask"`
 contains no hidden channel restriction, and `"stop"` is written only by an
 explicit owner command. The journal keeps at most 64 closed generations within
 its 512 KiB bound. A renewal is refused when the journal already holds 64
-generations, or when fewer than 160 KiB remain under the bound, the room one
-worst-case generation needs to settle. A seller on beta.18 or earlier refuses a
-renewal past 16 generations before it takes a deposit. Those releases also
-refuse a journal with more than 16 closed generations, so going back to beta.18
-or earlier is not supported once a journal holds more than 16.
+generations, or when the bound leaves less than 160 KiB for one worst-case
+generation, after 4 KiB for each unsettled retired generation. A seller on
+beta.18 or earlier refuses a renewal past 16 generations before it takes a
+deposit. Those releases also refuse a journal with more than 16 closed
+generations, so going back to beta.18 or earlier is not supported once a journal
+holds more than 16. Releases before beta.11 cannot read any renewed journal.
 
 A channel closed with its refund credited, for example after `/settle` or after
 an expired channel was returned, doesn't end the seller. Under `"continue"` the

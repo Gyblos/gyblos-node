@@ -95,7 +95,7 @@ export async function inspectBatchSession(
   if (!read) return undefined;
   return storedBatchSession(read.record);
 }
-export function renewalCapacityReached(record: BatchRecord) {
+export function renewalFull(record: BatchRecord, closingBytes = 0) {
   const unsettledRetired = (record.history ?? []).filter(
     (entry) => entry.retired && entry.settlement === null,
   ).length;
@@ -103,8 +103,17 @@ export function renewalCapacityReached(record: BatchRecord) {
     (record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory ||
     Buffer.byteLength(JSON.stringify(record)) +
       BATCH_RENEWAL_STATE.generationBytes +
+      closingBytes +
       unsettledRetired * BATCH_RENEWAL_STATE.retiredWithdrawalBytes >
       BATCH_SESSION_DEFAULTS.stateBytes
+  );
+}
+export function renewalLimitReached(record: BatchRecord) {
+  return renewalFull(
+    record,
+    record.state === SESSION_STATES.CLOSED
+      ? 0
+      : BATCH_RENEWAL_STATE.closingBytes,
   );
 }
 function settledPartial(
@@ -167,7 +176,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     record.settlement.chargedAtomic === record.cumulativeAtomic &&
     !recoverable;
   return {
-    ...(renewalCapacityReached(record) && {
+    ...(renewalLimitReached(record) && {
       renewalLimitReached: true as const,
     }),
     ...(partial && { settledPartial: true as const }),
