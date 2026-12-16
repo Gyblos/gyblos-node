@@ -2,6 +2,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, globSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
+import { run as runTests } from 'node:test';
+import { spec } from 'node:test/reporters';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -30,7 +32,7 @@ interface Plan {
   changes: Change[];
   selection: TestSelection;
   files: string[];
-  commands: string[][];
+  scripts: string[];
 }
 
 const GIT_OUTPUT_BYTES = 67_108_864;
@@ -137,13 +139,8 @@ function describe(changes: Change[]): string[] {
   });
 }
 
-function planArguments(): string[] {
-  return [
-    '--import',
-    'tsx',
-    '--test',
-    `--test-concurrency=${testConcurrency(availableParallelism())}`,
-  ];
+function testCommand(files: readonly string[]): string {
+  return ['node', '--import', 'tsx', '--test', ...files].join(' ');
 }
 
 function plan(root: string, git: Git, base: string): Plan {
@@ -157,16 +154,12 @@ function plan(root: string, git: Git, base: string): Plan {
       if (existsSync(resolve(root, script))) scripts.add(script);
   }
   const ordered = [...files].sort();
-  const commands: string[][] = [];
-  if (ordered.length > 0)
-    commands.push([process.execPath, ...planArguments(), ...ordered]);
-  for (const script of [...scripts].sort()) commands.push(['bash', script]);
-  return { changes, selection, files: ordered, commands };
+  return { changes, selection, files: ordered, scripts: [...scripts].sort() };
 }
 
 function report(
   base: string,
-  { changes, selection, files, commands }: Plan,
+  { changes, selection, files, scripts }: Plan,
   dryRun: boolean,
 ): void {
   console.log(
@@ -190,9 +183,12 @@ function report(
   console.log(
     files.length === 0
       ? 'test:changed: no test files to run.'
-      : `test:changed: ${files.length} test file(s), ${commands.length} command(s)`,
+      : `test:changed: ${files.length} test file(s), ${scripts.length} script(s)`,
   );
-  if (dryRun) for (const command of commands) console.log(command.join(' '));
+  if (dryRun) {
+    if (files.length > 0) console.log(testCommand(files));
+    for (const script of scripts) console.log(`bash ${script}`);
+  }
 }
 
 function run(): void {
@@ -218,16 +214,29 @@ function run(): void {
   const planned = plan(root, git, base);
   report(base, planned, dryRun);
   if (dryRun) return;
-  for (const command of planned.commands) {
-    const result = spawnSync(command[0] ?? 'node', command.slice(1), {
-      cwd: root,
-      stdio: 'inherit',
-    });
+  for (const script of planned.scripts) {
+    const result = spawnSync('bash', [script], { cwd: root, stdio: 'inherit' });
+    if (result.error !== undefined) {
+      console.error(
+        `test:changed: cannot run ${script}: ${result.error.message}`,
+      );
+      process.exitCode = 1;
+      return;
+    }
     if ((result.status ?? 1) !== 0) {
       process.exitCode = result.status ?? 1;
       return;
     }
   }
+  if (planned.files.length === 0) return;
+  const results = runTests({
+    files: planned.files,
+    concurrency: testConcurrency(availableParallelism()),
+  });
+  results.on('test:summary', ({ success }) => {
+    if (!success) process.exitCode = 1;
+  });
+  results.compose(spec).pipe(process.stdout);
 }
 
 if (

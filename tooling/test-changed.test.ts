@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FALLBACK_SUITES, fallbackSuite, selectTests } from './test-changed';
+import { areaOf, FALLBACK_SUITES, selectTests } from './test-changed';
 import { TEST_SUITES } from './test-suites';
 
 const INVENTORY = [
@@ -15,6 +15,8 @@ const INVENTORY = [
   'tests/offers.test.ts',
   'tests/other.test.ts',
   'tests/lab/seller-daemon-files.test.ts',
+  'tests/relay-config.test.ts',
+  'tests/metrics-collector-chain-index.test.ts',
 ];
 
 void test('selects the same-name test for a package source file', () => {
@@ -101,6 +103,31 @@ void test('selects each covering test once across several changed files', () => 
   assert.deepEqual(selection.fallbacks, []);
 });
 
+void test('ignores a same-name test in another area', () => {
+  assert.deepEqual(selectTests(['tooling/boundaries/config.ts'], INVENTORY), {
+    changes: [],
+    fallbacks: [{ path: 'tooling/boundaries/config.ts', suite: 'tooling' }],
+    tests: [],
+  });
+});
+
+void test('prefers the package tests of an entry over a same-name test', () => {
+  assert.deepEqual(
+    selectTests(
+      ['packages/metrics-collector/src/index.ts'],
+      [
+        ...INVENTORY,
+        'packages/metrics-collector/test/receipt.test.ts',
+        'packages/metrics-collector/test/app.test.ts',
+      ],
+    ).tests,
+    [
+      'packages/metrics-collector/test/app.test.ts',
+      'packages/metrics-collector/test/receipt.test.ts',
+    ],
+  );
+});
+
 void test('takes the product and lab patterns from the test suite catalog', () => {
   assert.deepEqual(FALLBACK_SUITES.product.patterns, TEST_SUITES.product);
   assert.deepEqual(FALLBACK_SUITES.lab.patterns, TEST_SUITES.lab);
@@ -109,22 +136,16 @@ void test('takes the product and lab patterns from the test suite catalog', () =
 });
 
 void test('maps a suite for each repository area', () => {
-  assert.equal(fallbackSuite('tests/support/fixtures.ts'), 'product');
-  assert.equal(fallbackSuite('apps/node/src/bin.ts'), 'product');
-  assert.equal(fallbackSuite('tests/lab/seller-daemon-files.test.ts'), 'lab');
-  assert.equal(
-    fallbackSuite('lab/harness/scripts/batch-channel-check.ts'),
-    'lab',
-  );
+  assert.equal(areaOf('tests/support/fixtures.ts'), 'product');
+  assert.equal(areaOf('apps/node/src/bin.ts'), 'product');
+  assert.equal(areaOf('tests/lab/seller-daemon-files.test.ts'), 'lab');
+  assert.equal(areaOf('lab/harness/scripts/batch-channel-check.ts'), 'lab');
 
-  assert.equal(fallbackSuite('docs/ci-tiers.md'), 'docs');
-  assert.equal(fallbackSuite('.github/scripts/ci-changes.sh'), 'shell');
-  assert.equal(fallbackSuite('scripts/publish.sh'), 'shell');
-  assert.equal(fallbackSuite('install.sh'), 'shell');
-  assert.equal(fallbackSuite('.github/workflows/ci.yml'), 'tooling');
-  assert.equal(
-    fallbackSuite('.agents/skills/gyblos-pr-workflow/SKILL.md'),
-    'docs',
-  );
-  assert.equal(fallbackSuite('apps/docs/content/docs/index.mdx'), 'docs');
+  assert.equal(areaOf('docs/ci-tiers.md'), 'docs');
+  assert.equal(areaOf('.github/scripts/ci-changes.sh'), 'shell');
+  assert.equal(areaOf('scripts/publish.sh'), 'shell');
+  assert.equal(areaOf('install.sh'), 'shell');
+  assert.equal(areaOf('.github/workflows/ci.yml'), 'tooling');
+  assert.equal(areaOf('.agents/skills/gyblos-pr-workflow/SKILL.md'), 'docs');
+  assert.equal(areaOf('apps/docs/content/docs/index.mdx'), 'docs');
 });

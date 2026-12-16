@@ -64,7 +64,9 @@ export function sameNameTests(
 ): string[] {
   const name = sourceName(path);
   if (name.length === 0) return [];
+  const area = areaOf(path);
   return testFiles.filter((file) => {
+    if (areaOf(file) !== area) return false;
     const candidate = testName(file);
     return candidate === name || candidate.endsWith(`-${name}`);
   });
@@ -74,7 +76,7 @@ export function packageEntry(path: string): string | undefined {
   return PACKAGE_ENTRY.exec(path)?.[1];
 }
 
-export function fallbackSuite(path: string): SuiteName {
+export function areaOf(path: string): SuiteName {
   if (LAB_PATH.test(path)) return 'lab';
   if (SHELL.test(path)) return 'shell';
   if (DOCUMENT.test(path) || DOCS_PATH.test(path)) return 'docs';
@@ -91,18 +93,18 @@ export function selectTests(
   const fallbacks: Fallback[] = [];
   const tests = new Set<string>();
   for (const path of [...new Set(changed)].sort()) {
+    const entry = packageEntry(path);
     const covering = TEST_FILE.test(path)
       ? [path]
-      : sameNameTests(path, testFiles);
-    const entry = packageEntry(path);
+      : entry === undefined
+        ? sameNameTests(path, testFiles)
+        : testFiles.filter((file) =>
+            file.startsWith(`packages/${entry}/test/`),
+          );
     if (covering.length === 0 && entry !== undefined)
-      covering.push(
-        ...testFiles.filter((file) =>
-          file.startsWith(`packages/${entry}/test/`),
-        ),
-      );
+      covering.push(...sameNameTests(path, testFiles));
     if (covering.length === 0) {
-      fallbacks.push({ path, suite: fallbackSuite(path) });
+      fallbacks.push({ path, suite: areaOf(path) });
       continue;
     }
     changes.push({ path, tests: [...new Set(covering)].sort() });
