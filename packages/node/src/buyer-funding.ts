@@ -17,6 +17,7 @@ import type {
   BuyerSellerChoice,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { loadRole } from './roles';
 import { poolDepositLimit } from './session-policy';
@@ -45,11 +46,18 @@ export async function switchingCredit(
 ) {
   if (!policy.depositAtomic) return null;
   const paths = batchPoolPathsIn(environment);
+  const entries = await inspectBatchPool(paths);
+  if (entries.some(poolFundingPending)) return { poolLimited: true as const };
+  if (
+    entries.some(
+      (row) =>
+        row.terms.sellerNodeId === seller.nodeId &&
+        row.stored?.snapshot.state === SESSION_STATES.OPEN,
+    )
+  )
+    return null;
   const cap = poolDepositLimit(policy);
-  if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) {
-    const pending = (await inspectBatchPool(paths)).some(poolFundingPending);
-    return pending ? { poolLimited: true as const } : null;
-  }
+  if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) return null;
   const allowed = await poolAllowsSellerDeposit(
     paths,
     seller.nodeId,

@@ -55,9 +55,9 @@ void test('without a spending cap an open channel with the same seller is not a 
   );
 });
 
-void test('a continue limit still keeps the pool from authorizing a second deposit for an open same-seller channel', async (t) => {
+void test('a continue limit does not show a limit for an open channel with the same seller, which is reused', async (t) => {
   const { rig, environment, policy, seller } = await fundedChannel(t, '20000');
-  assert.deepEqual(
+  assert.equal(
     await switchingCredit(
       environment,
       {
@@ -67,7 +67,7 @@ void test('a continue limit still keeps the pool from authorizing a second depos
       },
       seller,
     ),
-    { poolLimited: true },
+    null,
   );
 });
 
