@@ -124,11 +124,11 @@ Each Solana network has its own buyer home. Devnet keeps the profile directory
 itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,
 the mainnet discovery index and its own chat budget, channel journals and API
 keys. Conversations are shared. The selected network is saved in the profile as
-`desktop-network-v1.json` and defaults to mainnet. Changing it is refused while
-the buyer is busy: a buyer request, an API key request, a settings change or a
-channel withdraw. Otherwise the app stops the idle buyer, saves the choice and
-starts the buyer services of the other network, or restarts itself if that swap
-fails.
+`desktop-network-v1.json`; without it the app follows the first-start rules
+above. Changing it is refused while the buyer is busy: a buyer request, an API
+key request, a settings change or a channel withdraw. Otherwise the app stops
+the idle buyer, saves the choice and starts the buyer services of the other
+network, or restarts itself if that swap fails.
 
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has
