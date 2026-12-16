@@ -31,6 +31,7 @@ export interface BatchStoredSession {
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
+  admissionLimitReached?: true;
   pending: boolean;
   recoverable: boolean;
   notCreated?: true;
@@ -179,6 +180,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(renewalLimitReached(record) && {
       renewalLimitReached: true as const,
     }),
+    ...(renewalFull(record) && { admissionLimitReached: true as const }),
     ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
@@ -254,11 +256,14 @@ export function batchSessionTerminal(stored: BatchStoredSession | undefined) {
       stored.snapshot.state === SESSION_STATES.CLOSED)
   );
 }
+export function hasRetiredGeneration(record: BatchRecord) {
+  return (record.history ?? []).some((entry) => entry.retired);
+}
 function withdrawalAndRetirementClear(record: BatchRecord) {
   return (
     !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
     !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
-    !(record.history ?? []).some((entry) => entry.retired)
+    !hasRetiredGeneration(record)
   );
 }
 export function batchRecordSettled(record: BatchRecord) {

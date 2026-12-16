@@ -94,7 +94,7 @@ For seller fees and channel closure, see
   one, and with several channels its seller can't be used again. A seller that
   settled early isn't used again once the buyer has moved on, or once its one
   replacement channel also settles early, including after a restart. Each such
-  seller can lock at most two deposits, within the journal's 64-generation limit
+  seller can lock at most two deposits, within the journal's 32-generation limit
   and the wallet balance. Buyer withdrawal recovers a retired generation whether
   or not its seller closes it, but until final settlement is independently
   verified its signed usage stays counted as spent. The desktop app still lists

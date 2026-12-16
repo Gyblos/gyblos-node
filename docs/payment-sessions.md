@@ -248,14 +248,18 @@ pool.
 
 Changing away from continuation never silently pins an open channel. `"ask"`
 contains no hidden channel restriction, and `"stop"` is written only by an
-explicit owner command. The journal keeps at most 64 closed generations within
-its 512 KiB bound. A renewal is refused when the journal already holds 64
+explicit owner command. The journal keeps at most 32 closed generations within
+its 512 KiB bound. A renewal is refused when the journal already holds 32
 generations, or when the bound leaves less than 160 KiB for one worst-case
-generation, after 4 KiB for each unsettled retired generation. A seller on
-beta.18 or earlier refuses a renewal past 16 generations before it takes a
-deposit. Those releases also refuse a journal with more than 16 closed
-generations, so going back to beta.18 or earlier is not supported once a journal
-holds more than 16. Releases before beta.11 cannot read any renewed journal.
+generation, after 4 KiB for each unsettled retired generation. Before the buyer
+closes an open channel to renew it, that channel's own settlement counts 4 KiB
+more, so the buyer refuses the renewal before it closes the channel. A renewal
+that retires the generation does not close it, so only the limit above applies
+to it. A seller on beta.18 or earlier refuses a renewal past 16 generations
+before it takes a deposit. Those releases also refuse a journal with more than
+16 closed generations, so going back to beta.18 or earlier is not supported once
+a journal holds more than 16. Releases before beta.11 cannot read any renewed
+journal.
 
 A channel closed with its refund credited, for example after `/settle` or after
 an expired channel was returned, doesn't end the seller. Under `"continue"` the
@@ -329,7 +333,7 @@ continues without an error, a review or another approval.
   `PAYMENT_SESSION_CLOSED`. Neither is sent.
 
 Each seller that settles early can lock at most two deposits: the retired
-channel and its one replacement. The journal's limit of 64 generations and the
+channel and its one replacement. The journal's limit of 32 generations and the
 wallet balance cap the total.
 
 Hiding a retirement is best effort when two requests to the same seller overlap
@@ -407,7 +411,7 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   freed seller's journal stays unchanged under `batch-channels/<nodeId>`.
 - A freed seller that comes back is added to the catalog again exactly as it
   closed, then renewed in place: its closed channel stays in the journal history
-  and a new channel opens. A refusal from its 64-generation history limit or
+  and a new channel opens. A refusal from its 32-generation history limit or
   byte reserve, or from an earlier early settlement, happens before any catalog
   change, and a failure during the renewal restores its closed row.
 - At most two requests run at once, on different sellers; each channel runs one

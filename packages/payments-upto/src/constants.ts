@@ -82,7 +82,7 @@ export const BATCH_BLOCK_STATE = { version: 2 } as const;
 // Closed generations stay in the same atomic journal; neither count nor bytes may grow without bound.
 export const BATCH_RENEWAL_STATE = {
   version: 3,
-  maxHistory: 64,
+  maxHistory: 32,
   generationBytes: 160 * 1024,
   closingBytes: 4096,
   retiredWithdrawalBytes: 4096,

@@ -27,10 +27,11 @@ import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
   batchRecordSettled,
+  hasRetiredGeneration,
   legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
-  renewalLimitReached,
+  renewalFull,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 
@@ -46,9 +47,6 @@ function adoptableSettlement(record: BatchRecord) {
     batchRecordSettled(record)
   );
 }
-function retiredGeneration(record: BatchRecord) {
-  return (record.history ?? []).some((entry) => entry.retired);
-}
 export async function rowlessDepositRefused(
   paths: BatchPoolPaths,
   sellerNodeId: string,
@@ -58,9 +56,9 @@ export async function rowlessDepositRefused(
   );
   if (!record) return false;
   return (
-    retiredGeneration(record) ||
+    hasRetiredGeneration(record) ||
     !adoptableSettlement(record) ||
-    (!emptyPreparation(record) && renewalLimitReached(record))
+    (!emptyPreparation(record) && renewalFull(record))
   );
 }
 async function freeable(context: PoolContext, row: PoolRow) {
@@ -162,7 +160,7 @@ export async function readoptRow(
   const record = await readBatchRecord(paths);
   if (!record) return undefined;
   const closed = closedWithSettlement(record);
-  if (retiredGeneration(record)) throw new UnsentChannelLimitError(id);
+  if (hasRetiredGeneration(record)) throw new UnsentChannelLimitError(id);
   if (!adoptableSettlement(record))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (
@@ -170,7 +168,7 @@ export async function readoptRow(
     checked.expiresAt <= record.terms.expiresAt
   )
     return sessionFail(SESSION_CODES.BINDING);
-  if (!emptyPreparation(record) && renewalLimitReached(record))
+  if (!emptyPreparation(record) && renewalFull(record))
     throw new UnsentChannelLimitError(id);
   if (
     !covers(
