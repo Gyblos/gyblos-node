@@ -144,8 +144,8 @@ void test('an open channel whose settlement would take it past the byte reserve 
   await writeFile(rig.buyerOptions.paths.state, JSON.stringify(record));
   const stored = await inspectBatchSession(rig.buyerOptions.paths);
   assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
-  assert.equal(stored?.settleLimitReached, true);
-  assert.equal(stored?.renewalLimitReached, undefined);
+  assert.equal(stored?.renewalLimitReached, true);
+  assert.equal(stored?.admissionLimitReached, undefined);
 });
 
 void test('the 17th generation renews on the buyer and on the seller at the current limit', async () => {
