@@ -1,6 +1,6 @@
 // Owns the payments-upto catalogs: which port call a failure happened in, the fields of a seller's
 // own payment description, and the ledger file bounds and timing.
-import { TRANSACTION_SIZE_LIMIT } from '@solana/kit';
+import { LEGACY_TRANSACTION_SIZE_LIMIT } from '@solana/kit';
 import {
   SOLANA_DEVNET_CAIP2,
   SOLANA_MAINNET_CAIP2,
@@ -65,8 +65,8 @@ export type WithdrawPhase =
 // Bound the SDK opening far below the journal capacity; use the SDK's Solana packet limit.
 export const BATCH_OPENING_LIMITS = {
   bytes: 8 * 1024,
-  transactionBytes: TRANSACTION_SIZE_LIMIT,
-  transactionBase64Chars: Math.ceil(TRANSACTION_SIZE_LIMIT / 3) * 4,
+  transactionBytes: LEGACY_TRANSACTION_SIZE_LIMIT,
+  transactionBase64Chars: Math.ceil(LEGACY_TRANSACTION_SIZE_LIMIT / 3) * 4,
 } as const;
 export const BATCH_OPENING_FUNDS = {
   tokenAccountBytes: 165,
@@ -132,6 +132,21 @@ export const BATCH_SDK_DIAGNOSTIC_CODES = [
   'duplicate_settlement',
 ] as const;
 
+export const BATCH_SETTLE_CHAIN_ERRORS = {
+  INSTRUCTION_ERROR: 'instruction_error',
+  INSUFFICIENT_FUNDS_FOR_FEE: 'insufficient_funds_for_fee',
+  BLOCKHASH_NOT_FOUND: 'blockhash_not_found',
+  BLOCKHASH_EXPIRED: 'blockhash_expired',
+  ACCOUNT_NOT_FOUND: 'account_not_found',
+  INSUFFICIENT_FUNDS: 'insufficient_funds',
+  OTHER: 'other',
+} as const;
+export type BatchSettleChainError =
+  (typeof BATCH_SETTLE_CHAIN_ERRORS)[keyof typeof BATCH_SETTLE_CHAIN_ERRORS];
+export const BATCH_SETTLE_MESSAGE_LIMITS = {
+  scanCharacters: 4096,
+} as const;
+
 export const BATCH_POOL_DIAGNOSTICS = {
   component: 'buyer-pool',
   operation: 'recover',
@@ -144,6 +159,12 @@ export const BATCH_POOL_DIAGNOSTICS = {
 export const OPENING_RELEASE_FAILED = Symbol.for(
   'gyblos.batch.openingReleaseFailed',
 );
+export const COMPUTE_BUDGET_INSTRUCTIONS = {
+  setComputeUnitLimit: 2,
+  setComputeUnitPrice: 3,
+  limitBytes: 5,
+  priceBytes: 9,
+} as const;
 
 export const BATCH_RENT_RECLAIM = {
   maxTxsPerSweep: 24,

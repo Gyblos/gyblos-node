@@ -1,0 +1,66 @@
+import { type SolanaNetwork } from '@gyblos/config/network';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+
+import { FAKE_OPENAI_MODEL } from './fake-openai';
+
+export const CLI_E2E_MODEL = MODEL_IDS.LLAMA_3_3_70B;
+
+export const CLI_E2E_OFFERS = {
+  PAID: 'paid',
+  FREE: 'free',
+} as const;
+export type CliE2eOffer = (typeof CLI_E2E_OFFERS)[keyof typeof CLI_E2E_OFFERS];
+
+export const CLI_E2E_PRICES = {
+  LOW: { input: '1', output: '2' },
+  HIGH: { input: '100', output: '200' },
+} as const;
+export type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];
+export const CLI_E2E_CONTEXT_TOKENS = 32768;
+
+export function cliE2eSellerConfig(
+  network: SolanaNetwork,
+  indexUrl: string,
+  engineUrl: string,
+  offer: CliE2eOffer,
+  price: CliE2ePrice,
+) {
+  return [
+    'version = 1',
+    '[node]',
+    `network = "${network}"`,
+    '[discovery]',
+    'publish = true',
+    `url = "${indexUrl}"`,
+    '[[offers]]',
+    `model = "${CLI_E2E_MODEL}"`,
+    'reasoning = ["off"]',
+    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS} }`,
+    offer === CLI_E2E_OFFERS.FREE
+      ? 'free = { daily_token_cap = 10000, per_buyer_cap = 1000 }'
+      : `price = { input_per_mtok = "${price.input}", output_per_mtok = "${price.output}", currency = "USDC" }`,
+    '',
+  ].join('\n');
+}
+
+export function cliE2eBuyerInitAnswers(
+  seller: { nodeId: string; owner: string },
+  indexUrl: string,
+  registryUrl: string,
+) {
+  return [
+    seller.nodeId,
+    seller.owner,
+    CLI_E2E_MODEL,
+    '',
+    '-',
+    '64',
+    '0.5',
+    '5',
+    '10',
+    indexUrl,
+    '',
+    registryUrl,
+    'y',
+  ];
+}

@@ -28,14 +28,11 @@ import { reclaimableChannels, reclaimBatches } from '@gyblos/core/rent-reclaim';
 
 import {
   BATCH_RENT_RECLAIM,
+  COMPUTE_BUDGET_INSTRUCTIONS as BUDGET,
   SELLER_RENT_PHASES,
   type SellerRentPhase,
 } from './constants';
-import {
-  LIMIT_BYTES,
-  limitedFeePayer,
-  SET_COMPUTE_UNIT_LIMIT,
-} from './fee-payer';
+import { limitedFeePayer } from './fee-payer';
 import {
   rateLimitedFacilitatorRpc,
   rateLimitedSolanaRpc,
@@ -100,8 +97,8 @@ export interface SellerRentReclaimer {
 }
 
 function computeUnitLimit(channels: number): Instruction {
-  const data = new Uint8Array(LIMIT_BYTES);
-  data[0] = SET_COMPUTE_UNIT_LIMIT;
+  const data = new Uint8Array(BUDGET.limitBytes);
+  data[0] = BUDGET.setComputeUnitLimit;
   new DataView(data.buffer).setUint32(
     1,
     BATCH_RENT_RECLAIM.computeUnits.base +

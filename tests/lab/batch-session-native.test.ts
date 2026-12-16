@@ -16,6 +16,7 @@ import {
 
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import { PAYMENT_TRANSACTION_PRICING } from '@gyblos/config/payment-fees';
 import {
   batchFacilitatorFor,
   createBatchBuyer,
@@ -30,6 +31,7 @@ import type {
 
 import { batchChannelState } from '../support/batch-channel-state';
 import { nativeVm } from '../support/paid-native-vm';
+import { wirePricing } from '../support/wire-pricing';
 
 for (const scenario of [
   'idle',
@@ -219,6 +221,13 @@ for (const scenario of [
     assert.equal(closed.chargedAtomic, '145');
     assert.equal(closed.refundedAtomic, '855');
     assert.equal(await confirm(closed), true);
+    if (scenario === 'idle')
+      assert.deepEqual(wirePricing(vm.lastWire()), {
+        version: PAYMENT_TRANSACTION_PRICING.transactionVersion,
+        prices: [
+          BigInt(PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports),
+        ],
+      });
     const residual = await vm.balance(UPTO_PROGRAM.treasuryOwners.mainnet);
     assert.equal(
       (await vm.balance(vm.seller.address)) +

@@ -2,15 +2,16 @@ import { writeFile } from 'node:fs/promises';
 
 import { CHAT_COMMANDS } from '@gyblos/buyer/constants';
 import { FILE_MODES } from '@gyblos/config';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
 
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
-  sellerConfig,
   type CliE2eHost,
   type CliE2ePrice,
 } from './cli-e2e-host';
+import { cliE2eSellerConfig } from './cli-e2e-setup';
 import { CONTRACT_TEXT } from './engine-contract';
 
 type CliE2eSeller = Awaited<ReturnType<CliE2eHost['seller']>>;
@@ -81,7 +82,8 @@ export async function repriceSeller(
   await seller.current().stop();
   await writeFile(
     seller.env.GYBLOS_CONFIG!,
-    sellerConfig(
+    cliE2eSellerConfig(
+      SOLANA_NETWORKS.MAINNET,
       host.index.baseUrl,
       seller.engine.base,
       CLI_E2E_OFFERS.PAID,

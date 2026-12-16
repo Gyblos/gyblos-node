@@ -1,7 +1,7 @@
 // A seller's failed channel operation leaves one content-free local diagnostic: the operation and a
 // stable code, never the error text (which can hold transactions, addresses or RPC URLs).
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import {
   SELLER_CHANNEL_DIAGNOSTICS,
@@ -197,4 +197,90 @@ void test('a failed channel opening is recorded with its operation and stable co
       .map((record) => [record.operation, record.code, record.level]),
     [[BATCH_METHODS.OPEN, SESSION_CODES.FEE_PAYER_RENT, 'error']],
   );
+});
+
+async function failedSettlement(t: TestContext, errorMessage: string) {
+  const rig = await sessionRig();
+  t.after(rig.dispose);
+  await rig.open();
+  const factory = rig.sellerOptions.facilitator;
+  t.mock.method(
+    rig.sellerOptions,
+    'facilitator',
+    async (...args: Parameters<typeof factory>) => ({
+      ...(await factory(...args)),
+      settle: async () => ({
+        success: false,
+        network: rig.terms.network,
+        transaction: '',
+        errorReason: 'transaction_failed',
+        errorMessage,
+      }),
+    }),
+  );
+  await rig.restart();
+  let failure: unknown;
+  await rig
+    .seller()
+    .close()
+    .catch((error: unknown) => {
+      failure = error;
+    });
+  t.mock.restoreAll();
+  assert.ok(failure instanceof PaymentSessionError);
+  return failure;
+}
+
+void test('a failed settlement records its chain error kind and bounded numbers, never the message text', async (t) => {
+  const failure = await failedSettlement(
+    t,
+    'rpc https://rpc.example/?key=CANARY_7c1d failed: {"InstructionError":[3,{"Custom":6002}]}',
+  );
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const session = rig.seller();
+  t.mock.method(session, 'dispose', async () => {});
+  t.mock.method(session, 'open', async () => {
+    throw failure;
+  });
+  const records: DiagnosticRecord[] = [];
+  const { service, close } = await startSellerSessions({
+    buyerNodeId: rig.terms.buyerNodeId,
+    owner: rig.terms.owner,
+    nodeId: rig.terms.sellerNodeId,
+    description: rig.terms,
+    backend: {
+      inspect: async () => undefined,
+      create: async () => session,
+      renew: async () => {
+        throw new PaymentSessionError(SESSION_CODES.UNVERIFIED);
+      },
+    },
+    admit: async () => {},
+    offers: () => [offers.live],
+    now: rig.now,
+    diagnostics: (record) => records.push(record),
+  });
+  t.after(close);
+  const quote = await offers.quote(1);
+  await assert.rejects(
+    service.exchange(
+      parseBatchChannelRequest({
+        version: BATCH_CHANNEL.version,
+        requestId: '34'.repeat(16),
+        method: BATCH_METHODS.OPEN,
+        params: { quote, terms: rig.terms, payload: '{}' },
+      }),
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.UNAVAILABLE },
+  );
+  assert.equal(records.length, 1);
+  assert.equal(records[0]!.code, 'transaction_failed');
+  assert.equal(records[0]!.chainError, 'instruction_error');
+  assert.equal(records[0]!.instructionIndex, 3);
+  assert.equal(records[0]!.programError, 6002);
+  assert.doesNotMatch(JSON.stringify(records), /CANARY_7c1d|rpc\.example/);
 });

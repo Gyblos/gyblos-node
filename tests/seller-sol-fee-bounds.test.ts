@@ -29,7 +29,10 @@ import {
 } from '@x402/svm';
 
 import { DEVNET } from '@gyblos/config';
-import { PAYMENT_TRANSACTION_LIMITS } from '@gyblos/config/payment-fees';
+import {
+  PAYMENT_TRANSACTION_LIMITS,
+  PAYMENT_TRANSACTION_PRICING,
+} from '@gyblos/config/payment-fees';
 import {
   assertFeeWire,
   limitedFeePayer,
@@ -58,10 +61,11 @@ function transaction(
   signer: KeyPairSigner,
   instructions: readonly Instruction[],
   lifetime = SENDABLE_BLOCKHASH,
+  version: 0 | 1 = 0,
 ) {
   const compiled = compileTransaction(
     pipe(
-      createTransactionMessage({ version: 0 }),
+      createTransactionMessage({ version }),
       (message) => setTransactionMessageFeePayerSigner(signer, message),
       (message) =>
         setTransactionMessageLifetimeUsingBlockhash(
@@ -288,4 +292,48 @@ void test('the SDK pre-submission simulation is signed: its placeholder blockhas
       ),
     { code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS },
   );
+});
+
+void test('a version-1 message is refused before either seller signing API, whatever its budget', async () => {
+  const f = await fixture();
+  for (const [units, microLamports] of [
+    [200_000, 1n],
+    [400_000, 18_446_744_073_709_551_615n],
+  ] as const) {
+    const tx = transaction(
+      f.key,
+      [
+        limit(units),
+        price(microLamports),
+        { programAddress: address(MEMO_PROGRAM_ADDRESS) },
+      ],
+      SENDABLE_BLOCKHASH,
+      1,
+    );
+    const wire = getBase64EncodedWireTransaction(tx);
+    await assert.rejects(f.sdk.signTransaction(wire, f.key.address, DEVNET), {
+      code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS,
+    });
+    await assert.rejects(f.resolved.signTransactions([tx]), {
+      code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS,
+    });
+    assert.throws(() => assertFeeWire(wire, f.key.address), {
+      code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS,
+    });
+  }
+  assert.equal(f.messages(), 0);
+  assert.equal(f.transactions(), 0);
+});
+
+void test('seller-built transactions use version 0 and an explicit price within the fee ceiling', () => {
+  assert.deepEqual(PAYMENT_TRANSACTION_PRICING, {
+    computeUnitPriceMicroLamports: 5000,
+    earlierComputeUnitPricesMicroLamports: [1],
+    transactionVersion: 0,
+  });
+  for (const price of [
+    PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports,
+    ...PAYMENT_TRANSACTION_PRICING.earlierComputeUnitPricesMicroLamports,
+  ])
+    assert.ok(price <= PAYMENT_TRANSACTION_LIMITS.maxPriorityFeeMicroLamports);
 });

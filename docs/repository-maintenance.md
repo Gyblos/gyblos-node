@@ -139,8 +139,8 @@ Dependabot proposes weekly npm and GitHub Actions updates, grouping minor and
 patch versions. A proposal never authorizes an automatic merge.
 
 The locally patched `@x402/svm` needs a maintainer-led update. The patch and its
-upstream status are described next to its entry in `pnpm-workspace.yaml`. An
-automated upgrade can fail with `ERR_PNPM_UNUSED_PATCH` because it leaves the
+upstream status are described in [payments.md](payments.md#local-x402svm-patch).
+An automated upgrade can fail with `ERR_PNPM_UNUSED_PATCH` because it leaves the
 patch for the previous version unused. That is an update-generation failure, not
 a vulnerability or a broken install of the pinned version. Never delete the
 patch, allow unused patches or add an ignore rule to make that update succeed. A
