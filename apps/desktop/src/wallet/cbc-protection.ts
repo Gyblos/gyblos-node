@@ -2,8 +2,9 @@
 // This is a downgrade guard, not general authentication of deterministic CBC.
 import { createCipheriv, pbkdf2Sync, timingSafeEqual } from 'node:crypto';
 
-import { STORAGE_CBC } from './constants';
+import { STORAGE_CBC, WALLET_STORE_ERROR } from './constants';
 import type { WalletProtection } from './protection';
+import { WalletStoreError } from './store-error';
 
 function sameBytes(left: Buffer, right: Buffer) {
   return left.length === right.length && timingSafeEqual(left, right);
@@ -11,7 +12,7 @@ function sameBytes(left: Buffer, right: Buffer) {
 
 function checkPrefix(bytes: Buffer, prefix: string) {
   if (!bytes.subarray(0, STORAGE_CBC.PREFIX_BYTES).equals(Buffer.from(prefix)))
-    throw new Error('Unsupported protected wallet ciphertext.');
+    throw new WalletStoreError(WALLET_STORE_ERROR.CIPHERTEXT_UNSUPPORTED);
 }
 
 function rejectPublicKey(bytes: Buffer, prefix: string, text: string) {
@@ -34,7 +35,7 @@ function rejectPublicKey(bytes: Buffer, prefix: string, text: string) {
       cipher.final(),
     ]);
     if (sameBytes(bytes, weak))
-      throw new Error('Weak protected wallet ciphertext.');
+      throw new WalletStoreError(WALLET_STORE_ERROR.CIPHERTEXT_WEAK);
   }
 }
 
@@ -59,7 +60,7 @@ export function restrictCbcProtection(
       // The old decryptor accepts legacy fallback keys. Only its current
       // deterministic encryptor can establish that this is a current-key record.
       if (!sameBytes(bytes, await encrypt(text)))
-        throw new Error('Protected wallet key requires recovery.');
+        throw new WalletStoreError(WALLET_STORE_ERROR.CIPHERTEXT_NOT_CURRENT);
       return text;
     },
   };

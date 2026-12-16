@@ -12,6 +12,11 @@ const { default: standards } = await tsImport(
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
+const ONE_DECLARATION = {
+  selector: 'VariableDeclaration[declarations.length>1]',
+  message: 'Use one declaration per const or let.',
+};
+
 export default [
   {
     ignores: [
@@ -76,13 +81,7 @@ export default [
         'warn',
         { max: 80, skipBlankLines: true, skipComments: true },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'VariableDeclaration[declarations.length>1]',
-          message: 'Use one declaration per const or let.',
-        },
-      ],
+      'no-restricted-syntax': ['error', ONE_DECLARATION],
       'no-magic-numbers': [
         'warn',
         {
@@ -131,5 +130,19 @@ export default [
   {
     files: ['packages/config/src/versions.ts'],
     rules: { 'gyblos/version-pins': 'error' },
+  },
+  {
+    files: ['apps/desktop/src/wallet/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ONE_DECLARATION,
+        {
+          selector: "NewExpression[callee.name='Error']",
+          message:
+            'Fail with a WALLET_STORE_ERROR code (store-error.ts) or a sibling wallet catalog instead of a plain Error.',
+        },
+      ],
+    },
   },
 ];
