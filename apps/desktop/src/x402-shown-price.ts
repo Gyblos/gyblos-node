@@ -13,7 +13,8 @@ import { DesktopBuyerFailure } from './buyer-error';
 import { PaidSellerLimitError } from './x402-model';
 
 const SHOWN_PRICE_KEYS = ['inputAtomicPerMtok', 'outputAtomicPerMtok'];
-const SELECT_AGAIN = 'Select the seller again to confirm its price.';
+const SELECT_AGAIN =
+  'Pick the model again from the model menu to confirm its price.';
 
 function shownPrices(value: unknown): TokenPricesV2 {
   try {

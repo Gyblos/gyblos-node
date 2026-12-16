@@ -116,7 +116,7 @@ void test('a paid send without the rates the buyer saw is refused as untrusted i
   assert.equal(sent, 0);
   assert.match(
     result.error ?? '',
-    /Select the seller again to confirm its price/,
+    /Pick the model again from the model menu to confirm its price/,
   );
 });
 
@@ -134,7 +134,7 @@ void test('malformed rates from the renderer are refused as untrusted input', as
     assert.equal(sent, 0);
     assert.match(
       result.error ?? '',
-      /Select the seller again to confirm its price/,
+      /Pick the model again from the model menu to confirm its price/,
     );
   }
 });
