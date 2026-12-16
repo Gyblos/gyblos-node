@@ -51,6 +51,7 @@ if [[ ${EVENT:-} == pull_request && ${TARGET:-} == develop ]]; then
       'apps/node/**' \
       'packages/config/**' 'packages/runtime/**' 'packages/node/**' 'packages/transport-iroh/**' \
       'tooling/native-*' 'tooling/npm-*' \
+      'scripts/release-native.sh' 'scripts/publish-npm.sh' \
       && ! windows_source_changed; then
       windows_full=false
     fi

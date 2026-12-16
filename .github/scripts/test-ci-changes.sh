@@ -72,13 +72,22 @@ for path in .gitattributes tools/windows/manifest.txt; do
   expect pull_request develop refs/pull/1/merge "$prior" pull-request false true true
 done
 
-for path in .dockerignore compose.yaml NOTICE apps/desktop/resources/icon.png tests/support/desktop-packaging.ts tests/node-packaged.test.ts tests/npm-packages.test.ts scripts/release-native.sh install.sh; do
+for path in .dockerignore compose.yaml NOTICE apps/desktop/resources/icon.png tests/support/desktop-packaging.ts tests/node-packaged.test.ts tests/npm-packages.test.ts install.sh; do
   prior=$(git rev-parse HEAD)
   mkdir -p "$(dirname "$path")"
   touch "$path"
   git add .
   git commit -qm "outside the Windows package $path"
   expect pull_request develop refs/pull/1/merge "$prior" pull-request false true false
+done
+
+for path in scripts/release-native.sh scripts/publish-npm.sh; do
+  prior=$(git rev-parse HEAD)
+  mkdir -p "$(dirname "$path")"
+  touch "$path"
+  git add .
+  git commit -qm "win32 npm input $path"
+  expect pull_request develop refs/pull/1/merge "$prior" pull-request false true true
 done
 
 prior=$(git rev-parse HEAD)
