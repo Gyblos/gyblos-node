@@ -5,16 +5,16 @@ import { ArrowCircleUp, ArrowsClockwise, CaretRight, ChatCircle, Check, Copy, Do
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNEL_LIMIT, PREVIEW_CHANNEL_LIMIT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
-import { fundingAmount, type BuyerFunding } from '../funding/model';
+import { fundingAmount, usdcDigits, type BuyerFunding } from '../funding/model';
 import { fundingAllowed } from '../wallet/model';
 import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
@@ -25,11 +25,11 @@ import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
-import { BUTTON_VARIANT, PRIVATE_KEY, UI_VIEW } from './constants';
+import { BUTTON_VARIANT, MODEL_CATEGORY, PRIVATE_KEY, UI_VIEW } from './constants';
 import { similarFreeModel } from './market';
 import { Modal } from './Modal';
 import { usdPerMtok } from './model-price';
-import type { View } from './model-types';
+import type { CatalogModel, View } from './model-types';
 import { ServiceLogo } from './ServiceLogo';
 import { MotionPresence } from './Motion';
 import { TONE, type Tone } from './status-tone';
@@ -335,6 +335,16 @@ export function PreviewKitShowcase() {
           </span>
         </div>
       </Panel>
+      <Panel title={PREVIEW_COPY.channelLimitTitle}>
+        <PreviewChannelLimitContent
+          limitAtomic={String(2_500_000)}
+          committedAtomic={String(PREVIEW_CHANNEL_LIMIT.COMMITTED_ATOMIC)}
+          depositAtomic={String(PREVIEW_FUNDING.ATOMIC_PER_USDC)}
+        />
+      </Panel>
+      <Panel title={PREVIEW_COPY.channelOpeningTitle}>
+        <PreviewChannelLimitContent limitAtomic="0" committedAtomic="0" depositAtomic="0" opening />
+      </Panel>
       <Panel title="Tags">
         <div className="pk-row">
           <Tag tone={TONE.SUCCESS} pill>Free</Tag>
@@ -500,6 +510,13 @@ export const PREVIEW_COPY = {
   askReplacement: (seller: string, deposit: string) => 'Ask me is on. A new channel with ' + seller + ' for ' + deposit + ' USDC is needed to continue.',
   stopChannel: 'Stop is on: no new channels open. Requests use only your open channels and stop when they run out.',
   continueLimitHelp: 'Most USDC held in all open channels at once. Your wallet balance is also a limit.',
+  channelLimitTitle: 'Channel spending limit reached',
+  channelLimitStatus: 'Limit reached',
+  channelLimitNeeds: (deposit: string) => 'A new channel needs ' + deposit + ' free under the limit.',
+  channelLimitHelp: 'Your limit covers open channels too.',
+  channelLimitMinimum: (minimum: string) => 'Enter at least ' + minimum + '.',
+  channelOpeningTitle: 'A channel is still opening',
+  channelOpeningText: 'A previous channel is still opening. A new channel can open when it is ready.',
   exhaustedHelp: "Choose what happens when a seller's channel can't cover the next reply.",
   exhaustedTip: 'Continue opens a new channel with the same seller within the continue limit. Ask me asks before replacing a channel. Stop opens no new channels.',
   maxChannels: 'Most channels open at once',
@@ -1118,6 +1135,119 @@ export function PreviewChannelDialog({ seller, deposit, open, close, confirm }: 
       )}
     </MotionPresence>
   );
+}
+
+function parsePreviewUsdc(value: string) {
+  try {
+    return usdcToAtomic(value.trim());
+  } catch {
+    return null;
+  }
+}
+const previewUsdLabel = (atomic: bigint) => previewUsdcDigits(atomic) + ' USDC';
+
+export function PreviewChannelLimitContent({ limitAtomic, committedAtomic, depositAtomic, opening = false, onRaise, onReview, onCheck }: {
+  limitAtomic: string; committedAtomic: string; depositAtomic: string; opening?: boolean;
+  onRaise?(atomic: bigint): void; onReview?(): void; onCheck?(): void;
+}) {
+  const limit = BigInt(limitAtomic);
+  const committed = BigInt(committedAtomic);
+  const deposit = BigInt(depositAtomic);
+  const minimum = committed + deposit;
+  const free = limit > committed ? limit - committed : 0n;
+  const [value, setValue] = useState(() => previewUsdcDigits(minimum));
+  const parsed = parsePreviewUsdc(value);
+  const error = parsed === null ? 'Enter a valid USDC amount.' : parsed < minimum ? PREVIEW_COPY.channelLimitMinimum(previewUsdLabel(minimum)) : '';
+  if (opening)
+    return (
+      <>
+        <Notice tone={TONE.INFO}>{PREVIEW_COPY.channelOpeningText}</Notice>
+        <FormActions>
+          <Button type="button" onClick={onReview}>Review channels</Button>
+          <Button type="button" variant={BUTTON_VARIANT.PRIMARY} onClick={onCheck}>Check again</Button>
+        </FormActions>
+      </>
+    );
+  return (
+    <>
+      <DetailSummary
+        status={{ label: PREVIEW_COPY.channelLimitStatus, tone: TONE.WARNING }}
+        totals={[
+          { label: 'Limit', value: previewUsdLabel(limit) },
+          { label: 'In open channels', value: previewUsdLabel(committed) },
+          { label: 'Free under limit', value: previewUsdLabel(free) },
+        ]}
+      />
+      <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelLimitNeeds(previewUsdLabel(deposit))}</Notice>
+      <form
+        className="ui-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (parsed !== null && !error) onRaise?.(parsed);
+        }}
+      >
+        <AmountEditor
+          id="channel-limit-amount"
+          label="New limit · USDC"
+          value={value}
+          onChange={setValue}
+          unit="USDC"
+          presets={[]}
+          parse={parsePreviewUsdc}
+          format={previewUsdcDigits}
+          step={deposit}
+          error={error}
+          help={PREVIEW_COPY.channelLimitHelp}
+        />
+        <FormActions>
+          <Button type="button" onClick={onReview}>Review channels</Button>
+          <Button type="submit" variant={BUTTON_VARIANT.PRIMARY} disabled={parsed === null || !!error}>Raise limit</Button>
+        </FormActions>
+      </form>
+    </>
+  );
+}
+
+export function PreviewChannelLimitDialog({ depositAtomic, close, refresh }: { depositAtomic: string; close(): void; refresh(): void }) {
+  const limitAtomic = usePreviewSetting('continueAtomic');
+  const fixture = window.previewChannelLimit;
+  const opening = fixture?.state === PREVIEW_CHANNEL_LIMIT_STATE.OPENING;
+  return (
+    <Modal title={opening ? PREVIEW_COPY.channelOpeningTitle : PREVIEW_COPY.channelLimitTitle} close={close}>
+      <PreviewChannelLimitContent
+        limitAtomic={limitAtomic}
+        committedAtomic={String(fixture?.committedAtomic ?? PREVIEW_CHANNEL_LIMIT.COMMITTED_ATOMIC)}
+        depositAtomic={depositAtomic}
+        opening={opening}
+        onRaise={(atomic) => {
+          setPreviewSetting('continueAtomic', String(atomic));
+          void refresh();
+        }}
+        onReview={() => {
+          close();
+          window.previewNavigate?.(UI_VIEW.PAYMENTS);
+        }}
+        onCheck={() => void refresh()}
+      />
+    </Modal>
+  );
+}
+
+export function previewChannelLimitOffer(): CatalogModel | null {
+  const review = new URLSearchParams(location.search).get(PREVIEW_CHANNEL_LIMIT.QUERY);
+  if (review !== PREVIEW_CHANNEL_LIMIT.LIMIT && review !== PREVIEW_CHANNEL_LIMIT.OPENING) return null;
+  return {
+    id: 'qwen3-4b',
+    name: 'Qwen3 4B',
+    family: 'Qwen',
+    category: MODEL_CATEGORY.EVERYDAY,
+    context: '256K',
+    providers: 16,
+    free: false,
+    offerId: '83ce' + '0'.repeat(56) + 'a019',
+    input: 0.25,
+    output: 0.39,
+  };
 }
 
 export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { onResendDraft?(): void; onRefreshBalance?(): void }) {
