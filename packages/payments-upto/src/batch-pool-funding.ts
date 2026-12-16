@@ -23,6 +23,7 @@ export function returningSeller(row: BatchPoolEntry) {
     stored.archivedProof === true &&
     !stored.pending &&
     !stored.recoverable &&
+    stored.renewalLimitReached !== true &&
     stored.settledPartial !== true &&
     stored.retiredSellerNodeIds === undefined
   );
