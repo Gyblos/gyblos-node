@@ -139,6 +139,11 @@ void test('a conversation restored from its archive sends no offer and no rates 
     prices: LOW,
   };
   chat.start('Question', picked, [], 'restored-run', () => DEMO_AUTH.APPROVED);
+  const live = chat.getSnapshot().sessions[0]!.messages[1]!.model;
+  assert.deepEqual(
+    offerRequest(live, policy.policyId).offerId,
+    'synthetic-offer-1',
+  );
   const archive = projectChatArchive(chat.getSnapshot());
   assert.ok(archive);
   const restored = restoreChatArchive(archive);
