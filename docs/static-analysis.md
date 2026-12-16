@@ -100,11 +100,12 @@ code.
 
 ## Run it locally
 
-You do not need to: `pnpm check` and `pnpm desktop:build` are the ordinary
-contribution checks. To reproduce the scan, you need Docker with Linux
-containers, Git and GNU `timeout` (`gtimeout` from coreutils on macOS). Use a
-fresh disposable clone or worktree with no real ignored `.local` or `.env`
-state, then run from its root:
+You do not need to: `pnpm test:changed` while iterating and hosted CI on the
+pull request are the ordinary contribution checks, plus `pnpm desktop:build` for
+a desktop change. To reproduce the scan, you need Docker with Linux containers,
+Git and GNU `timeout` (`gtimeout` from coreutils on macOS). Use a fresh
+disposable clone or worktree with no real ignored `.local` or `.env` state, then
+run from its root:
 
 ```sh
 export GITHUB_WORKSPACE="$PWD"

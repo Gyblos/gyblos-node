@@ -1,13 +1,28 @@
 import { basename } from 'node:path';
 
-export type SuiteName = 'product' | 'lab' | 'tooling' | 'docs';
+import { TEST_SUITES, type TestSuite } from './test-suites';
 
-export const FALLBACK_PATTERNS = {
-  product: ['tests/*.test.ts', 'packages/*/test/**/*.test.ts'],
-  lab: ['tests/lab/**/*.test.ts'],
-  tooling: ['tooling/**/*.test.ts'],
-  docs: ['tests/docs-*.test.ts', 'apps/docs/test/*.test.ts'],
-} as const satisfies Record<SuiteName, readonly string[]>;
+export type SuiteName = Exclude<TestSuite, 'all'> | 'docs' | 'shell';
+
+export interface FallbackSuite {
+  patterns: readonly string[];
+  scripts?: readonly string[];
+}
+
+export const FALLBACK_SUITES: Record<SuiteName, FallbackSuite> = {
+  product: { patterns: TEST_SUITES.product },
+  lab: { patterns: TEST_SUITES.lab },
+  tooling: { patterns: ['tooling/**/*.test.ts'] },
+  docs: { patterns: ['tests/docs-*.test.ts'] },
+  shell: {
+    patterns: [],
+    scripts: [
+      '.github/scripts/test-ci-changes.sh',
+      '.github/scripts/test-ci-check-result.sh',
+      '.github/scripts/test-wait-windows-package.sh',
+    ],
+  },
+};
 
 export const TEST_FILE = /\.test\.ts$/;
 const SOURCE_EXTENSION = /\.(?:ts|tsx|mts|cts)$/;
@@ -16,6 +31,7 @@ const LAB_PATH = /^(?:lab|tests\/lab)\//;
 const DOCS_PATH = /^(?:docs|\.agents|\.claude|apps\/docs)\//;
 const TOOLING_PATH = /^(?:\.github|scripts|tooling|patches)\//;
 const DOCUMENT = /\.(?:md|mdx)$/;
+const SHELL = /\.sh$/;
 
 export interface Fallback {
   path: string;
@@ -59,6 +75,7 @@ export function packageEntry(path: string): string | undefined {
 
 export function fallbackSuite(path: string): SuiteName {
   if (LAB_PATH.test(path)) return 'lab';
+  if (SHELL.test(path)) return 'shell';
   if (DOCUMENT.test(path) || DOCS_PATH.test(path)) return 'docs';
   if (TOOLING_PATH.test(path) || !path.includes('/')) return 'tooling';
   if (basename(path) === 'package.json') return 'tooling';

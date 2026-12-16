@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { fallbackSuite, selectTests } from './test-changed';
+import { FALLBACK_SUITES, fallbackSuite, selectTests } from './test-changed';
+import { TEST_SUITES } from './test-suites';
 
 const INVENTORY = [
   'apps/docs/test/theme-script.test.ts',
@@ -100,6 +101,13 @@ void test('selects each covering test once across several changed files', () => 
   assert.deepEqual(selection.fallbacks, []);
 });
 
+void test('takes the product and lab patterns from the test suite catalog', () => {
+  assert.deepEqual(FALLBACK_SUITES.product.patterns, TEST_SUITES.product);
+  assert.deepEqual(FALLBACK_SUITES.lab.patterns, TEST_SUITES.lab);
+  assert.deepEqual(FALLBACK_SUITES.docs.patterns, ['tests/docs-*.test.ts']);
+  assert.ok((FALLBACK_SUITES.shell.scripts ?? []).length > 0);
+});
+
 void test('maps a suite for each repository area', () => {
   assert.equal(fallbackSuite('tests/support/fixtures.ts'), 'product');
   assert.equal(fallbackSuite('apps/node/src/bin.ts'), 'product');
@@ -108,10 +116,12 @@ void test('maps a suite for each repository area', () => {
     fallbackSuite('lab/harness/scripts/batch-channel-check.ts'),
     'lab',
   );
-  assert.equal(fallbackSuite('.github/workflows/ci.yml'), 'tooling');
-  assert.equal(fallbackSuite('scripts/publish.sh'), 'tooling');
-  assert.equal(fallbackSuite('install.sh'), 'tooling');
+
   assert.equal(fallbackSuite('docs/ci-tiers.md'), 'docs');
+  assert.equal(fallbackSuite('.github/scripts/ci-changes.sh'), 'shell');
+  assert.equal(fallbackSuite('scripts/publish.sh'), 'shell');
+  assert.equal(fallbackSuite('install.sh'), 'shell');
+  assert.equal(fallbackSuite('.github/workflows/ci.yml'), 'tooling');
   assert.equal(
     fallbackSuite('.agents/skills/gyblos-pr-workflow/SKILL.md'),
     'docs',

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -12,6 +18,12 @@ function fixture(context: { after: (callback: () => void) => void }) {
   const dir = mkdtempSync(join(tmpdir(), 'test-changed-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync('git', ['init', '-q'], { cwd: dir });
+  execFileSync('git', ['config', 'user.name', 'CI fixture'], { cwd: dir });
+  execFileSync('git', ['config', 'user.email', 'ci@example.invalid'], {
+    cwd: dir,
+  });
+  execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: dir });
+  execFileSync('git', ['config', 'core.hooksPath', '/dev/null'], { cwd: dir });
   const fixtures: [string, string][] = [
     ['packages/core/src/offers.ts', 'export const offers = 1;\n'],
     [
@@ -88,4 +100,44 @@ void test('reads the change set against an explicit base', (context) => {
     result.stdout,
     /tests\/offers\.test\.ts <- tests\/offers\.test\.ts/u,
   );
+});
+
+void test('counts a deleted source and runs the test that still covers it', (context) => {
+  const dir = fixture(context);
+  rmSync(join(dir, 'packages/core/src/offers.ts'));
+  const result = plan(dir);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /1 changed file\(s\)/u);
+  assert.match(
+    result.stdout,
+    /tests\/offers\.test\.ts <- packages\/core\/src\/offers\.ts/u,
+  );
+});
+
+void test('rejects an unknown argument instead of running nothing', (context) => {
+  const dir = fixture(context);
+  writeFileSync(
+    join(dir, 'packages/core/src/offers.ts'),
+    'export const offers = 3;\n',
+  );
+  const result = plan(dir, 'origin/develop');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /unexpected argument origin\/develop/u);
+  assert.doesNotMatch(result.stdout, /no changed files/u);
+});
+
+void test('refuses a base that git would read as an option', (context) => {
+  const dir = fixture(context);
+  const target = join(dir, 'written-by-git');
+  const result = plan(dir, '--base', `--output=${target}`);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--base needs a ref/u);
+  assert.equal(existsSync(target), false);
+});
+
+void test('fails on a base ref that does not exist', (context) => {
+  const dir = fixture(context);
+  const result = plan(dir, '--base', 'no-such-ref');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /no-such-ref/u);
 });

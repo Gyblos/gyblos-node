@@ -55,11 +55,13 @@ baseline, suppression, `any` or an unsafe cast.
 ## 4. Verify locally
 
 Run the focused test or check first; after changing a skill, that focused
-check includes `pnpm skills:check`. Before pushing, run `pnpm typecheck` and
-the suite your change lives in. Before handoff, run the authoritative local
-validation loop named in `AGENTS.md` (`pnpm check`) on the final head. Its
-exact composition is the `check` script in `package.json`; do not copy that
-composition here.
+check includes `pnpm skills:check`. While iterating, `pnpm test:changed` runs
+the tests covering the change. Before pushing, run `pnpm typecheck` and the
+suite your change lives in. Before handoff, the gate is hosted CI green on the
+exact head the founder approves (`AGENTS.md`); a full local `pnpm check` is
+optional for a normal pull request and still required for a stacked child pull
+request, which has no hosted run. Each CI job's coverage is in
+`docs/ci-tiers.md`.
 
 Report exact passed, failed, cancelled and skipped counts for product, lab and
 tooling suites separately in the handoff. If a runner, CI minute, Node version

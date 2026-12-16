@@ -115,20 +115,15 @@ belongs.
    when it crosses them.
 
 3. Before asking for merge approval, the gate is hosted CI green on the exact
-   head that gets approved. Each CI job's coverage is in
-   [CI tiers](docs/ci-tiers.md#what-each-job-runs), and the merge names that
-   head:
-
-   ```sh
-   gh pr merge <n> --merge --match-head-commit <SHA>
-   ```
-
-   A full local `pnpm check` is optional for a normal pull request, because CI
-   runs the same suites plus the desktop build and the Windows tests. Two
-   exceptions keep local checks: a stacked child pull request has no hosted run
-   and needs `pnpm check` on its exact head, and any check CI does not run stays
-   local. A missing or filtered check is never a pass. Both hosted and local
-   runs need no funded wallet, engine, Docker, Semgrep account or AI tool.
+   head that gets approved; each CI job's coverage is in
+   [CI tiers](docs/ci-tiers.md#what-each-job-runs). The maintainer merges that
+   head with `--match-head-commit`, so a later push cannot land on an earlier
+   approval. A full local `pnpm check` is optional for a normal pull request,
+   because CI runs the same suites plus the desktop build and the Windows tests.
+   Two exceptions keep local checks: a stacked child pull request has no hosted
+   run and needs `pnpm check` on its exact head, and any check CI does not run
+   stays local. A missing or filtered check is never a pass. Both hosted and
+   local runs need no funded wallet, engine, Docker, Semgrep account or AI tool.
 
 4. If you changed the desktop app, also run `pnpm desktop:build`.
 
