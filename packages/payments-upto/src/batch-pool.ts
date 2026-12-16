@@ -32,6 +32,7 @@ import {
 import {
   addRow,
   readoptRow,
+  rowlessDepositRefused,
   slotFor,
   withdrawLegacy,
 } from './batch-pool-slots';
@@ -89,6 +90,8 @@ export async function poolAllowsSellerDeposit(
     !returningSeller(existing)
   )
     return existing.stored?.empty === true;
+  if (!existing && (await rowlessDepositRefused(paths, sellerNodeId)))
+    return false;
   return covers(funds.availableAtomic, deposit);
 }
 export async function poolRenewalFits(

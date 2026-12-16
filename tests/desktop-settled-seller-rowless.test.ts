@@ -35,7 +35,11 @@ async function journalWithoutRow(t: TestContext, renewals: number) {
       terms,
       paths: child,
     });
-    const seller = await createBatchSeller({ ...a.sellerOptions, terms, observe });
+    const seller = await createBatchSeller({
+      ...a.sellerOptions,
+      terms,
+      observe,
+    });
     await seller.open(await buyer.open());
     const settlement = await seller.close();
     await buyer.reconcile(observe);
@@ -75,7 +79,12 @@ void test('a seller with a full journal and no pool row is refused by the preche
     code: SESSION_CODES.LIMIT,
   });
   assert.equal(
-    await poolAllowsSellerDeposit(fixture.paths, sellerNodeId, undefined, DEPOSIT),
+    await poolAllowsSellerDeposit(
+      fixture.paths,
+      sellerNodeId,
+      undefined,
+      DEPOSIT,
+    ),
     false,
   );
 });
@@ -90,7 +99,12 @@ void test('a seller with an open channel and no pool row is refused by the prech
   await b.seller().open(await buyer.open());
   await buyer.dispose();
   assert.equal(
-    await poolAllowsSellerDeposit(fixture.paths, sellerNodeId, undefined, DEPOSIT),
+    await poolAllowsSellerDeposit(
+      fixture.paths,
+      sellerNodeId,
+      undefined,
+      DEPOSIT,
+    ),
     false,
   );
 });
@@ -98,7 +112,12 @@ void test('a seller with an open channel and no pool row is refused by the prech
 void test('a seller with one settled generation and no pool row is still allowed a new deposit', async (t) => {
   const { fixture, sellerNodeId } = await journalWithoutRow(t, 0);
   assert.equal(
-    await poolAllowsSellerDeposit(fixture.paths, sellerNodeId, undefined, DEPOSIT),
+    await poolAllowsSellerDeposit(
+      fixture.paths,
+      sellerNodeId,
+      undefined,
+      DEPOSIT,
+    ),
     true,
   );
 });

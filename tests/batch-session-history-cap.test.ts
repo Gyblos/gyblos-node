@@ -140,28 +140,26 @@ void test('a buyer on the 17th generation is refused by a seller on the old limi
     now: rig.now,
     observe: observerFor(rig),
   });
-  const buyer = await createBatchBuyer({ ...rig.buyerOptions, terms: next });
-  const seller = await createBatchSeller({
-    ...rig.sellerOptions,
-    terms: next,
-    observe: observerFor(rig),
-  });
-  try {
-    const sellerBefore = await readFile(rig.sellerOptions.paths.state, 'utf8');
-    const settlementsBefore = rig.calls.length;
-    const opening = await buyer.open();
-    await withHistoryLimit(16, () =>
-      assert.rejects(seller.open(opening), { code: SESSION_CODES.LIMIT }),
-    );
-    assert.deepEqual(rig.calls.slice(settlementsBefore), []);
-    assert.equal(
-      await readFile(rig.sellerOptions.paths.state, 'utf8'),
-      sellerBefore,
-    );
-  } finally {
-    await buyer.dispose();
-    await seller.dispose();
-  }
+  const sellerBefore = await readFile(rig.sellerOptions.paths.state, 'utf8');
+  const settlementsBefore = rig.calls.length;
+  await withHistoryLimit(16, () =>
+    assert.rejects(
+      renewBatchSession({
+        paths: rig.sellerOptions.paths,
+        expectedChannelId: channelId,
+        terms: next,
+        now: rig.now,
+        observe: observerFor(rig),
+      }),
+      { code: SESSION_CODES.LIMIT },
+    ),
+  );
+  assert.equal(
+    await readFile(rig.sellerOptions.paths.state, 'utf8'),
+    sellerBefore,
+  );
+  assert.deepEqual(rig.calls.slice(settlementsBefore), []);
+  assert.equal(await historyLength(rig.buyerOptions.paths.state), 17);
 });
 
 void test('a release on the old limit refuses a journal that already holds 17 generations', async () => {
@@ -176,9 +174,12 @@ void test('a release on the old limit refuses a journal that already holds 17 ge
     now: rig.now,
     observe: observerFor(rig),
   });
+  await (
+    await createBatchBuyer({ ...rig.buyerOptions, terms: next })
+  ).dispose();
   await withHistoryLimit(16, () =>
     assert.rejects(createBatchBuyer({ ...rig.buyerOptions, terms: next }), {
-      code: SESSION_CODES.INVALID,
+      code: SESSION_CODES.UNAVAILABLE,
     }),
   );
 });

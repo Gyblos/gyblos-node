@@ -68,7 +68,6 @@ async function readRecord(paths: BatchPaths, generationChannelId?: string) {
       record: generationChannelId
         ? retiredBatchGeneration(record, generationChannelId)
         : record,
-      bytes: Buffer.byteLength(text),
     };
   } catch {
     return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -94,18 +93,19 @@ export async function inspectBatchSession(
 ): Promise<BatchStoredSession | undefined> {
   const read = await readState(paths);
   if (!read) return undefined;
-  const stored = storedBatchSession(read.record);
-  const unsettledRetired = (read.record.history ?? []).filter(
+  return storedBatchSession(read.record);
+}
+export function renewalCapacityReached(record: BatchRecord) {
+  const unsettledRetired = (record.history ?? []).filter(
     (entry) => entry.retired && entry.settlement === null,
   ).length;
-  if (
-    read.bytes +
-      BATCH_RENEWAL_STATE.settlementAndPreparationBytes +
+  return (
+    (record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory ||
+    Buffer.byteLength(JSON.stringify(record)) +
+      BATCH_RENEWAL_STATE.generationBytes +
       unsettledRetired * BATCH_RENEWAL_STATE.retiredWithdrawalBytes >
-    BATCH_SESSION_DEFAULTS.stateBytes
-  )
-    stored.renewalLimitReached = true;
-  return stored;
+      BATCH_SESSION_DEFAULTS.stateBytes
+  );
 }
 function settledPartial(
   record: BatchRecord | NonNullable<BatchRecord['history']>[number],
@@ -167,7 +167,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     record.settlement.chargedAtomic === record.cumulativeAtomic &&
     !recoverable;
   return {
-    ...((record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory && {
+    ...(renewalCapacityReached(record) && {
       renewalLimitReached: true as const,
     }),
     ...(partial && { settledPartial: true as const }),

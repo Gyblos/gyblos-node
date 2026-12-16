@@ -37,6 +37,29 @@ import type { BatchRecord } from './batch-session-types';
 export function unfundedReplaceable(record: BatchRecord) {
   return emptyPreparation(record) || replaceableOpening(record);
 }
+export function closedWithSettlement(record: BatchRecord) {
+  return record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+}
+export function adoptableSettlement(record: BatchRecord) {
+  return (
+    (closedWithSettlement(record) || unfundedReplaceable(record)) &&
+    batchRecordSettled(record)
+  );
+}
+export async function rowlessDepositRefused(
+  paths: BatchPoolPaths,
+  sellerNodeId: string,
+) {
+  const child = batchPoolChannelPaths(paths, sellerNodeId);
+  const record = await readBatchRecord(child);
+  if (!record) return false;
+  if ((record.history ?? []).some((entry) => entry.retired)) return true;
+  if (!adoptableSettlement(record)) return true;
+  return (
+    !emptyPreparation(record) &&
+    (await inspectBatchSession(child))?.renewalLimitReached === true
+  );
+}
 async function freeable(context: PoolContext, row: PoolRow) {
   if (
     row.legacy ||
@@ -135,11 +158,10 @@ export async function readoptRow(
   const paths = batchPoolChannelPaths(context.options.paths, id);
   const record = await readBatchRecord(paths);
   if (!record) return undefined;
-  const closed =
-    record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+  const closed = closedWithSettlement(record);
   if ((record.history ?? []).some((entry) => entry.retired))
     throw new UnsentChannelLimitError(id);
-  if (!(closed || unfundedReplaceable(record)) || !batchRecordSettled(record))
+  if (!adoptableSettlement(record))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (
     !sameBatchParties(record.terms, checked) ||
