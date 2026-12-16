@@ -121,7 +121,7 @@ Each Solana network has its own buyer home. Devnet keeps the profile directory
 itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,
 the mainnet discovery index and its own chat budget, channel journals and API
 keys. Conversations are shared. The selected network is saved in the profile as
-`desktop-network-v1.json` and defaults to devnet. Changing it is refused while
+`desktop-network-v1.json` and defaults to mainnet. Changing it is refused while
 the buyer is busy: a buyer request, an API key request, a settings change or a
 channel withdraw. Otherwise the app stops the idle buyer, saves the choice and
 starts the buyer services of the other network, or restarts itself if that swap
@@ -282,7 +282,7 @@ disabled with an "… is unavailable" title. Arrow keys move focus; Space or Ent
 selects. Network labels (system status, the composer, the chat budget) come from
 the selected network or the policy's network. **Add funds** takes its title and
 copy from the host's funding observation, not from the switch. On Mainnet it
-shows the balance against the pilot channel maximum
+shows the balance against the mainnet channel maximum
 (`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Billing → Overview** lists
 channels whose seller is gone under **Seller channels** from the
 `window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates

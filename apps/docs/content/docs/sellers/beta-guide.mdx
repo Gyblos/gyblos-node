@@ -1,6 +1,6 @@
 ---
 title: Seller quickstart
-description: Install a free seller with the official installer, register it and publish it.
+description: Install a free mainnet seller with the official installer, register it and publish it, or try it on devnet first.
 ---
 
 The installer sets up a free seller node that serves Qwen3 0.6B through Ollama, then walks you through
@@ -29,6 +29,10 @@ another folder). It writes `compose.yaml`, `config.toml` and a private `seller.e
 downloads `qwen3:0.6b`, creates the seller keys in a Docker volume, installs the tokenizer, runs
 `gyblos doctor` and starts the seller.
 
+With no network option, the installer sets up a **mainnet** seller, which earns real USDC and spends real
+SOL. It needs a dependable mainnet RPC ([Your own RPC](#own-rpc)). To try Gyblos first without real funds,
+see [Test without real funds (devnet)](#devnet).
+
 The installer pins one signed release of the seller image by version and digest, and its own Ollama
 engine by digest. With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or later
 installed, it prints `Verified the Gyblos release signature` before pulling. Without cosign, it says the
@@ -46,41 +50,31 @@ yourself or write each file by hand, see [Install without the script](/en/seller
 
 ### Mainnet seller [#mainnet-install]
 
-Any seller can install for [mainnet](/en/sellers/get-paid#mainnet-pilot) with
-`sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`). A new mainnet seller needs a new, empty folder — point `GYBLOS_DIR` (Docker)
-or `GYBLOS_HOME` (native) at one: the installer refuses to reuse or convert a home that is not already mainnet,
-and continues only in a home whose `config.toml` already says `network = "mainnet"`, so a failed install resumes
-there. The reverse is refused too: a plain devnet run on a mainnet home stops and tells you to pass
-`--network mainnet` (on Windows, `-Network mainnet`). It writes `network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC
-mint before any key exists, and it states that a dependable mainnet RPC is required: set `GYBLOS_RPC_URL` in the
-environment before the run (with Docker the installer writes it into the private `seller.env`, updating the
-saved value on a rerun; the packaged seller's setup reads it from the environment directly), and a rerun on a home
-that already has seller keys saves it as the seller's saved RPC with `gyblos seller rpc set` (a script reads
-`GYBLOS_RPC_URL`); or run
-`gyblos seller rpc set` on the installed seller — the
-public mainnet RPC is rate-limited. Registration, funding and every signing step stay interactive and explicit, with real SOL. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. Gyblos has not had an independent security audit.
+A new seller installs on [mainnet](/en/sellers/get-paid#mainnet) in a new, empty seller home: the
+installer's default folder, or one you name with `GYBLOS_DIR` (Docker) or `GYBLOS_HOME` (native). It writes
+`network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC mint before any key
+exists. A rerun continues in a home whose `config.toml` already says `network = "mainnet"`, so a failed install
+resumes there. `--network mainnet` (on Windows, `-Network mainnet`) is still accepted, and it never reuses or
+converts a devnet home: start mainnet in an empty folder. Without an option, a devnet home stays on
+[devnet](#devnet).
 
-### Your own devnet RPC, if you will charge [#own-rpc]
+The installer states that a dependable mainnet RPC is required, because the public mainnet RPC is
+rate-limited: set `GYBLOS_RPC_URL` in the environment before the run (with Docker the installer writes it into
+the private `seller.env`, updating the saved value on a rerun; the packaged seller's setup reads it from the
+environment directly), and a rerun on a home that already has seller keys saves it as the seller's saved RPC
+with `gyblos seller rpc set` (a script reads `GYBLOS_RPC_URL`); or run `gyblos seller rpc set` on the installed
+seller. Registration, funding and every signing step stay interactive and explicit, with real SOL. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. Gyblos has not had an independent security audit.
 
-A seller that charges sends channel transactions through its Solana RPC. The default, the public
-`https://api.devnet.solana.com`, needs no account and works for most sellers. It limits requests per IP
-address, though, so several services on one address can make channel openings fail (`gyblos logs` then
-shows `invalid_batch_settlement_svm_channel_state` or `PAYMENT_UNAVAILABLE`). Then use a dedicated devnet
-endpoint: set it on an [installed seller](#change-rpc), or set `GYBLOS_RPC_URL` before the **first** run of
-the installer (replace `DEVNET_RPC_URL` with your endpoint's URL):
+### Your own RPC [#own-rpc]
 
-- **Docker:** create the folder and a private `seller.env` with the URL, then run the installer in Docker
-  mode, which keeps both and stops if Docker cannot run (with `GYBLOS_DIR`, use that folder):
+A seller sends its registration and channel transactions through its Solana RPC. The public mainnet RPC,
+`https://api.mainnet-beta.solana.com`, limits requests, so use a mainnet endpoint from a provider you trust. Set
+it on an [installed seller](#change-rpc), or set `GYBLOS_RPC_URL` before the **first** run of the installer
+(replace `RPC_URL` with your endpoint's URL):
 
-  ```sh
-  mkdir -m 700 ~/gyblos-seller
-  (umask 077 && printf 'GYBLOS_RPC_URL=%s\n' 'DEVNET_RPC_URL' > ~/gyblos-seller/seller.env)
-  GYBLOS_MODE=docker sh install.sh
-  ```
-
-- **Native on macOS or Linux:** `GYBLOS_RPC_URL='DEVNET_RPC_URL' GYBLOS_MODE=native sh install.sh`
-  (without `GYBLOS_MODE=native`, a running Docker is chosen and the variable is not used).
-- **Windows:** in PowerShell, `$env:GYBLOS_RPC_URL='DEVNET_RPC_URL'` before running `install.ps1`.
+- **macOS or Linux:** `GYBLOS_RPC_URL='RPC_URL' sh install.sh`. A Docker seller keeps it in the private
+  `seller.env`; the native seller's setup reads it from the environment.
+- **Windows:** in PowerShell, `$env:GYBLOS_RPC_URL='RPC_URL'` before running `install.ps1`.
 
 The seller keeps the URL in its private role file. A URL with an API key is a secret: never put it in
 `config.toml`.
@@ -131,8 +125,8 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 It works like the native seller: it checks the download against the release's checksum, keeps the seller's
 files in `%USERPROFILE%\.gyblos` (readable only by your account), uses your own Ollama and runs the seller in
 the background while you are logged in. Open a new terminal afterwards to type `gyblos …`. Wherever these
-guides say `sh install.sh`, run `powershell -ExecutionPolicy Bypass -File install.ps1`; for mainnet,
-add `-Network mainnet`.
+guides say `sh install.sh`, run `powershell -ExecutionPolicy Bypass -File install.ps1`; for a devnet test
+seller, add `-Network devnet`.
 
 ### Save the public identity
 
@@ -143,14 +137,13 @@ The output is similar to the following:
 Seller identity (public; `docker compose exec seller gyblos seller register` enrolls it in discovery):
   nodeId  NODE_ID
   owner   OWNER_ADDRESS
-  fee payer  FEE_PAYER_ADDRESS  (pays channel transactions once an offer has a price; send it about 0.05 devnet SOL first)
+  fee payer  FEE_PAYER_ADDRESS  (pays channel transactions once an offer has a price; send it about 0.05 SOL first)
 ```
 
 These values are public and safe to share. Your seller starts **unlisted**: buyers cannot find it until you
 register and publish it. What each key does is in [Identity and backups](/en/sellers/identity#keys).
 
-Two of these addresses need devnet SOL, which is free test money from
-[faucet.solana.com](https://faucet.solana.com) (choose **devnet**):
+Two of these addresses need real SOL. Mainnet has no faucet, so send it from a wallet you control:
 
 | Address     | When                               | How much                                                                    |
 | ----------- | ---------------------------------- | --------------------------------------------------------------------------- |
@@ -158,18 +151,18 @@ Two of these addresses need devnet SOL, which is free test money from
 | `fee payer` | Before you set a price on an offer | About 0.05 SOL; it pays the payment token accounts and channel transactions |
 
 A free seller funds only the owner. The installer ends with the fee payer note, and `gyblos doctor --online`
-flags a low fee payer balance ([Get paid](/en/sellers/get-paid#fund-the-fee-payer)).
+flags a low fee payer balance ([Get paid](/en/sellers/get-paid#fund-the-fee-payer)). A devnet seller uses
+free devnet SOL instead ([devnet](#devnet)).
 
 ## 2. Register and publish [#finish-onboarding]
 
 In a terminal, the installer continues straight into registration and publishing, and asks before each
 step:
 
-1. **Register.** Run the registration step when asked. Registration costs the owner about 0.01 devnet
-   SOL once. Devnet SOL is free test money.
+1. **Register.** Run the registration step when asked. Registration costs the owner about 0.01 SOL once.
 2. **Fund the owner if asked.** If the owner has too little SOL, the command prints its address and how much
-   to send, then waits. Open [faucet.solana.com](https://faucet.solana.com), choose **devnet**, paste the
-   owner address and request about 0.02 SOL. The command continues on its own when the SOL arrives.
+   to send, then waits. Send about 0.02 SOL to the owner address. The command continues on its own when the SOL
+   arrives.
 3. **Confirm the registration.** Review the estimated cost and answer `y` to sign and submit it.
 4. **Publish.** Press Enter (or `y`) to list your offer in the discovery index.
 
@@ -206,6 +199,46 @@ On a native seller, run `gyblos seller status`. Its `Result:` line is one of the
 To confirm that the discovery index lists your seller, add `--online` (`gyblos seller status --online`). It
 reports `listed in the index` once the listing is live. Without `--online`, status prints a `Next:` line
 while a registration or publishing step is still missing.
+
+## Test without real funds (devnet) [#devnet]
+
+Devnet is Solana's test network. Its SOL and USDC have no market value, so you can try the whole seller path
+for free. Install a devnet seller in its own seller home:
+
+```sh
+sh install.sh --network devnet
+```
+
+On Windows, run `powershell -ExecutionPolicy Bypass -File install.ps1 -Network devnet`. The installer writes
+`network = "devnet"` in `config.toml` and sets up the seller keys with the devnet USDC mint. A home whose
+`config.toml` says `network = "devnet"` stays on devnet when you run the installer again without a network
+option, including `update`, `publish` and `unpublish`. Each seller home stays on one network: to sell on
+mainnet, install a new seller in an empty folder.
+
+Get devnet SOL free from [faucet.solana.com](https://faucet.solana.com) (choose **devnet**): about 0.02 SOL
+for the owner before registering, and about 0.05 SOL for the fee payer before you set a price. If the owner is
+short during registration, the command prints its address and waits; request the SOL and it continues.
+
+A devnet seller uses the public `https://api.devnet.solana.com` by default. It needs no account and works for
+most sellers, but it limits requests per IP address, so several services on one address can make channel
+openings fail (`gyblos logs` then shows `invalid_batch_settlement_svm_channel_state` or
+`PAYMENT_UNAVAILABLE`). Then use a dedicated devnet endpoint: set it on an [installed seller](#change-rpc), or
+set `GYBLOS_RPC_URL` before the **first** run of the installer (replace `DEVNET_RPC_URL` with your endpoint's
+URL):
+
+- **Docker:** create the folder and a private `seller.env` with the URL, then run the installer in Docker
+  mode, which keeps both and stops if Docker cannot run (with `GYBLOS_DIR`, use that folder):
+
+  ```sh
+  mkdir -m 700 ~/gyblos-seller
+  (umask 077 && printf 'GYBLOS_RPC_URL=%s\n' 'DEVNET_RPC_URL' > ~/gyblos-seller/seller.env)
+  GYBLOS_MODE=docker sh install.sh --network devnet
+  ```
+
+- **Native on macOS or Linux:**
+  `GYBLOS_RPC_URL='DEVNET_RPC_URL' GYBLOS_MODE=native sh install.sh --network devnet` (without
+  `GYBLOS_MODE=native`, a running Docker is chosen and the variable is not used).
+- **Windows:** in PowerShell, `$env:GYBLOS_RPC_URL='DEVNET_RPC_URL'` before running `install.ps1 -Network devnet`.
 
 ## If the installation stops [#installation-issues]
 

@@ -225,7 +225,7 @@ exigirlo con [`free.promo_required`](/es/reference/configuration).
 
 ## seller init [#opciones-de-init-para-un-checkout-nativo]
 
-`gyblos seller init` escribe un `config.toml` inicial con una oferta gratis en devnet. No instala Docker,
+`gyblos seller init` escribe un `config.toml` inicial para mainnet (`network = "mainnet"`) con una oferta gratis. No instala Docker,
 no crea llaves, no descarga modelos ni arranca un motor. El instalador escribe su propio `config.toml`, así
 que `seller init` solo hace falta desde el código fuente o en una instalación hecha a mano. En el vendedor
 Docker, edita el archivo del host: el contenedor monta la configuración en solo lectura.
@@ -315,9 +315,10 @@ vendedor Docker se sigue actualizando con `sh install.sh update` en el host.
 En Windows, ejecuta los mismos subcomandos con
 `powershell -ExecutionPolicy Bypass -File install.ps1 SUBCOMMAND`.
 
-Ambos instaladores aceptan la red como opción (por defecto devnet): `sh install.sh --network mainnet` en macOS
-y Linux, `install.ps1 -Network mainnet` en Windows; mira el
-[mainnet](/es/sellers/get-paid#piloto-de-mainnet).
+Ambos instaladores preparan un vendedor nuevo en [mainnet](/es/sellers/get-paid#mainnet) por defecto, y aceptan
+la red como opción: `sh install.sh --network devnet` en macOS y Linux, `install.ps1 -Network devnet` en Windows,
+instala un [vendedor de prueba en devnet](/es/sellers/beta-guide#devnet). `--network mainnet` también se acepta.
+Sin la opción, un hogar cuyo `config.toml` dice `network = "devnet"` sigue en devnet.
 
 El instalador lee estas variables opcionales:
 

@@ -71,12 +71,13 @@ prove identity.
 
 ## Network
 
-Setup prepares a devnet buyer by default. `pnpm buyer:init --network mainnet`
-prepares a buyer that pays on Solana mainnet. The network sets the request's
-network and asset (mainnet USDC on mainnet), the 8004 registry the buyer checks
-sellers in, the default discovery index (`https://discovery.gyblos.com/v1` on
-devnet, `https://discovery-mainnet.gyblos.com/v1` on mainnet) and the default
-RPC: `https://api.devnet.solana.com` on devnet and
+Setup prepares a buyer that pays on Solana mainnet by default.
+`pnpm buyer:init --network devnet` prepares a test buyer that pays on devnet.
+The network sets the request's network and asset (mainnet USDC on mainnet), the
+8004 registry the buyer checks sellers in, the default discovery index
+(`https://discovery.gyblos.com/v1` on devnet,
+`https://discovery-mainnet.gyblos.com/v1` on mainnet) and the default RPC:
+`https://api.devnet.solana.com` on devnet and
 `https://api.mainnet-beta.solana.com` on mainnet.
 
 A buyer home stays on one network, because its role's mint binds it: mainnet

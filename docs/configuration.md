@@ -481,11 +481,11 @@ channel transaction fees. See [payment sessions](payment-sessions.md).
 `@gyblos/config/chain`: the CAIP-2 network, USDC mint and default RPC (taken
 from `@x402/svm`), the genesis hash, the payment-channel program, the 8004
 identity registry and the Gyblos fee treasury. Without a file the network is
-`devnet`. Devnet is the default for buyers and the desktop app;
-`gyblos buyer init --network mainnet` and the desktop network switch select
-mainnet. `gyblos setup` takes a new role's default RPC from its mint: devnet
-USDC gets the devnet RPC and mainnet USDC the mainnet RPC (`GYBLOS_RPC_URL`
-overrides it).
+`devnet`. Mainnet is the default for `gyblos buyer init`, `gyblos seller init`,
+new installer seller homes and the desktop app; `--network devnet` and the
+desktop network switch select mainnet or devnet. `gyblos setup` takes a new
+role's default RPC from its mint: devnet USDC gets the devnet RPC and mainnet
+USDC the mainnet RPC (`GYBLOS_RPC_URL` overrides it).
 
 | Fact                 | `devnet`                                       | `mainnet`                                      |
 | -------------------- | ---------------------------------------------- | ---------------------------------------------- |
@@ -506,8 +506,8 @@ devnet. The payment-channel program's own treasury, which receives escrow
 surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
 `x402-upto-metered`).
 
-`network = "mainnet"` is for the mainnet launch, which opens on 2026-12-09 for
-open seller registration. On mainnet:
+`network = "mainnet"` is the live network, open since 2026-12-09 with open
+seller registration. On mainnet:
 
 - Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum
   for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is

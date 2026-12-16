@@ -1,6 +1,6 @@
 ---
 title: Cómo funciona Gyblos
-description: Vendedores, compradores, el índice de descubrimiento, los relays, las ofertas, los pagos en la red de prueba y los recibos, y cómo pasa una solicitud por ellos.
+description: Vendedores, compradores, el índice de descubrimiento, los relays, las ofertas, los pagos y los recibos, y cómo pasa una solicitud por ellos.
 ---
 
 Gyblos conecta a quienes ejecutan modelos de IA con quienes quieren usarlos, sin un servidor central en
@@ -25,7 +25,7 @@ Cada nodo tiene un **NodeId**, su identidad pública en la red. Un vendedor tien
 para que los compradores puedan comprobar con quién hablan.
 
 El **índice de descubrimiento** lista a los vendedores y sus ofertas. Cada red tiene el suyo:
-`discovery.gyblos.com` en devnet y `discovery-mainnet.gyblos.com` en mainnet. Un vendedor pasa por tres
+`discovery-mainnet.gyblos.com` en mainnet y `discovery.gyblos.com` en la red de prueba devnet. Un vendedor pasa por tres
 estados:
 
 1. **En marcha**: el nodo vendedor funciona. Todavía nadie puede encontrarlo.
@@ -67,14 +67,14 @@ configuración del comprador fija un **tope** (ceiling): nunca autoriza más que
    modelo, los tokens y los tiempos, sin el mensaje ni la respuesta. Una solicitud con precio suelta, sin
    sesión, no genera recibo.
 
-En devnet, los pagos usan **USDC de devnet**, que no tiene valor de mercado. El [mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real. Una **sesión de
+El [mainnet](/es/sellers/get-paid#mainnet) usa USDC real. En la red de prueba devnet, los pagos usan **USDC de devnet**, que no tiene valor de mercado. Una **sesión de
 pago** reutilizable, en la que un depósito paga muchas respuestas, funciona con vendedores que publican ofertas con precio. Consulta
 [Cobrar](/es/sellers/get-paid) para el lado del vendedor.
 
 ## Recibos y estadísticas de la red [#recibos]
 
 Las versiones publicadas suben los recibos firmados al **recolector de métricas** de Gyblos,
-`collector.gyblos.com` (`collector-mainnet.gyblos.com` para un vendedor o comprador en mainnet). Guarda en privado los datos individuales y solo publica estadísticas agregadas
+`collector-mainnet.gyblos.com` (`collector.gyblos.com` para un vendedor o comprador en devnet). Guarda en privado los datos individuales y solo publica estadísticas agregadas
 de la red. Consulta [Datos y privacidad](/es/reference/data-and-privacy) para saber qué envía cada rol.
 
 ## Lo que la red no garantiza [#limites]

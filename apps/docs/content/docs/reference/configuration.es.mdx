@@ -22,7 +22,7 @@ Este es el archivo que escribe el instalador: una oferta gratis, con la publicac
 version = 1
 
 [node]
-network = "devnet"
+network = "mainnet"
 
 [discovery]
 publish = false
@@ -50,8 +50,8 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 
 ## Reglas del archivo [#formato-y-valores-predeterminados]
 
-- `version = 1` y `[node] network` son obligatorios. Usa `"devnet"`. `"mainnet"` se acepta para el
-  [mainnet](/es/sellers/get-paid#piloto-de-mainnet), con registro abierto de vendedores. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.
+- `version = 1` y `[node] network` son obligatorios: `"mainnet"` para [mainnet](/es/sellers/get-paid#mainnet),
+  con registro abierto de vendedores, o `"devnet"` para la [red de prueba devnet](/es/sellers/get-paid#devnet). Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor.
 - Las claves desconocidas fallan. El archivo puede medir como máximo 64 KiB.
 - Las cantidades son enteros TOML, no decimales ni números entre comillas.
 
@@ -59,7 +59,7 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 
 | Clave                     | Tipo y valor por defecto                                                                                                                                |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `node.network`            | Obligatoria: `"devnet"` o `"mainnet"`                                                                                                                   |
+| `node.network`            | Obligatoria: `"mainnet"` o `"devnet"`                                                                                                                   |
 | `discovery.publish`       | Booleano; por defecto `false`. `true` lista el vendedor en el índice de descubrimiento cuando está registrado                                           |
 | `discovery.url`           | URL base HTTPS, o HTTP de loopback; por defecto, el índice de `node.network` (abajo)                                                                    |
 | `relays.urls`             | De 1 a 8 orígenes HTTPS; por defecto `["https://na1.relay.gyblos.com/", "https://na2.relay.gyblos.tech/"]`; sin ruta, query, credenciales ni duplicados |
@@ -72,8 +72,8 @@ motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configurac
 | `diagnostics.level`       | `debug`, `info`, `warn` o `error`; por defecto `warn`                                                                                                   |
 | `buyer.relay_only`        | Booleano; por defecto `false`. Un ajuste del comprador; el vendedor lo ignora                                                                           |
 
-El índice de descubrimiento por defecto depende de `node.network`: `https://discovery.gyblos.com/v1` en
-devnet y `https://discovery-mainnet.gyblos.com/v1` en mainnet.
+El índice de descubrimiento por defecto depende de `node.network`: `https://discovery-mainnet.gyblos.com/v1` en
+mainnet y `https://discovery.gyblos.com/v1` en devnet.
 
 El esquema también acepta `node.data_dir`, `node.rpc_url` y `node.payout_wallet`, pero el vendedor se niega a
 arrancar si alguna está en el archivo (`SELLER_SETTING_UNSUPPORTED`). El home del vendedor sale de
@@ -144,7 +144,7 @@ parcial rebaja una oferta de pago dentro de la quote firmada, así que los canal
 rebajadas sin configuración extra.
 
 Para cobrar por una oferta, cambia `free` por `price`: `price.input_per_mtok` y `price.output_per_mtok` son
-cadenas decimales en USDC de devnet por millón de tokens, con `price.currency = "USDC"`. Al menos una tarifa
+cadenas decimales en USDC por millón de tokens, con `price.currency = "USDC"`. Al menos una tarifa
 debe ser positiva. No escribas signo, exponente ni ceros a la izquierda, y usa como máximo cuatro dígitos
 enteros y seis decimales. Cualquier modelo puede tener precio: el comprador recuenta la familia Qwen3, y los demás
 cobran el uso que informa tu proveedor, dentro de límites por bytes que revisa el comprador. Lee [Cobrar](/es/sellers/get-paid) antes de

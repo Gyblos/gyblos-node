@@ -3,9 +3,8 @@ title: Cobra
 description: Pon precio a tu oferta, carga el pagador de comisiones y mira dónde llegan tus USDC.
 ---
 
-Un vendedor puede cobrar por su modelo en **mainnet** de Solana, en USDC reales. Devnet sigue disponible
-como red de prueba: sus USDC no tienen valor de mercado, pero usan el mismo camino de pago sin fondos
-reales. Consulta [Mainnet](#piloto-de-mainnet) para la red real.
+Un vendedor cobra por su modelo en [mainnet](#mainnet) de Solana, en USDC reales. Para probar el mismo camino
+de pago sin fondos reales, usa [devnet](#devnet).
 
 ## Qué puedes vender [#alcance-de-la-beta]
 
@@ -35,7 +34,7 @@ Los canales reutilizables admiten conversaciones con herramientas.
   **pagador de comisiones** (`fee payer`) paga los costes de las transacciones. Qué hace cada llave y cómo
   respaldarlas está en [Identidad y copias de seguridad](/es/sellers/identity#llaves).
 
-No necesitas USDC para vender. Los compradores te pagan en USDC de devnet.
+No necesitas USDC para vender. Los compradores te pagan en USDC.
 
 ## 1. Pon un precio [#pon-un-precio]
 
@@ -56,9 +55,9 @@ gratis o con precio, nunca las dos cosas. Tú fijas el precio neto; los comprado
 ## 2. Carga el pagador de comisiones [#carga-el-pagador-de-comisiones]
 
 Ejecuta `gyblos doctor` (vendedor Docker: `docker compose run --rm seller gyblos doctor`) y copia la dirección
-`fee payer`. Envíale unos 0,05 SOL de devnet desde [el faucet de devnet](https://faucet.solana.com).
+`fee payer`. Envíale unos 0,05 SOL. En mainnet es SOL real, y no hay faucet.
 
-El pagador de comisiones necesita SOL de devnet para las transacciones del canal. Con menos de 0,01 SOL,
+El pagador de comisiones necesita SOL para las transacciones del canal. Con menos de 0,01 SOL,
 `gyblos doctor --online` informa `FEE_PAYER_UNFUNDED`: un fallo si el saldo es cero y el arranque
 todavía debe crear cuentas de token de pago, y una advertencia en otro caso, salvo que el saldo no cubra la renta
 de un canal nuevo (`FEE_PAYER_RENT`, abajo).
@@ -71,7 +70,7 @@ elegir otro vendedor) hasta que el pagador de comisiones tenga SOL suficiente.
 
 Un canal que termina más de unos 10 minutos (1.500 slots) después de abrirse recupera su rent en la misma transacción. Uno que termina antes conserva unos 0,001 SOL de rent en su cuenta hasta que se recupera. El nodo vendedor envía esa recuperación por sí mismo, cada hora aproximadamente, una vez pasada la ventana. `gyblos doctor` y `gyblos seller status` muestran el total recuperado.
 
-Un vendedor que cobra necesita un RPC de devnet confiable: consulta [Tu propio RPC de devnet](/es/sellers/beta-guide#rpc-propio) antes de la primera instalación, o [cámbialo después](/es/sellers/beta-guide#cambiar-rpc).
+Un vendedor que cobra necesita un RPC de mainnet confiable: consulta [Tu propio RPC](/es/sellers/beta-guide#rpc-propio) antes de la primera instalación, o [cámbialo después](/es/sellers/beta-guide#cambiar-rpc).
 
 ## 3. Aplica y comprueba
 
@@ -87,9 +86,8 @@ El comprador abre un canal con tu vendedor. Cada respuesta se cobra según el us
 
 ## Mira lo que ganaste [#mira-lo-que-ganaste]
 
-Tus ganancias son el saldo de USDC de devnet de la dirección del **dueño**. Busca esa dirección en
-[Solana Explorer](https://explorer.solana.com/?cluster=devnet) con la red devnet seleccionada. Un pago puede
-tardar unos minutos en aparecer.
+Tus ganancias son el saldo de USDC de la dirección del **dueño**. Busca esa dirección en
+[Solana Explorer](https://explorer.solana.com). Un pago puede tardar unos minutos en aparecer.
 
 <span id="piloto-de-canal-reutilizable" aria-hidden="true" />
 
@@ -158,9 +156,11 @@ pago y tus llaves, y contacta con Gyblos si algo queda sin resolver.
 
 Después reemplaza `price = {...}` por `free = {...}` y aplica el cambio.
 
-## Mainnet [#piloto-de-mainnet]
+<span id="piloto-de-mainnet" aria-hidden="true" />
 
-Gyblos funciona en mainnet de Solana, con USDC y SOL reales. El registro de vendedores está abierto. Para probar sin fondos reales, mantén `network = "devnet"`.
+## Mainnet [#mainnet]
+
+Gyblos funciona en mainnet de Solana, con USDC y SOL reales. El registro de vendedores está abierto. Para probar sin fondos reales, usa [devnet](#devnet).
 
 Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Guarda en una billetera de mainnet solo lo que necesitas.
 
@@ -176,19 +176,19 @@ En mainnet, el vendedor funciona así:
   0,01 SOL, una sola vez. Muestra la estimación y pregunta antes de firmar. Se registra en el índice de descubrimiento de
   mainnet, el predeterminado en mainnet. Si `discovery.url` es el índice de devnet, o el vendedor no está configurado para
   USDC de mainnet, el comando lo rechaza con `REGISTER_NETWORK_MISMATCH` y no envía ni firma nada.
-- Las ofertas gratis funcionan como en devnet. Una oferta con precio necesita un precio mayor que cero; para vender sin
+- Las ofertas gratis funcionan igual en las dos redes. Una oferta con precio necesita un precio mayor que cero; para vender sin
   cobrar, publica la oferta como gratis.
 - El pagador de comisiones tiene SOL real.
 - El comprador y el vendedor rechazan, cada uno, un depósito
   mayor que 1 USDC o cualquier token que no sea USDC de mainnet.
 
-El instalador puede hacer esta configuración por ti: `sh install.sh --network mainnet` (en Windows,
-`powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) necesita un hogar de
-vendedor nuevo y vacío (rechaza un hogar que no sea ya de mainnet, y continúa en uno cuyo `config.toml` ya dice
-`network = "mainnet"`, así que una instalación fallida se reanuda ahí; una ejecución de devnet sobre un hogar de
-mainnet se rechaza y te dice que pases `--network mainnet` (en Windows, `-Network mainnet`)), escribe `network = "mainnet"` y configura
-llaves nuevas con el mint de USDC de mainnet de arriba antes de que exista cualquier llave, y avisa de que hace
-falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker el instalador
+El instalador hace esta configuración por ti. Sin opción de red, `sh install.sh` (en Windows,
+`powershell -ExecutionPolicy Bypass -File install.ps1`) instala un hogar de vendedor nuevo en mainnet: escribe
+`network = "mainnet"` y configura llaves nuevas con el mint de USDC de mainnet de arriba antes de que exista
+cualquier llave. Continúa en un hogar cuyo `config.toml` ya dice `network = "mainnet"`, así que una instalación
+fallida se reanuda ahí. `--network mainnet` (en Windows, `-Network mainnet`) se sigue aceptando y se niega a
+reutilizar o convertir un hogar de devnet, así que empieza mainnet en una carpeta vacía. El instalador avisa de
+que hace falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker el instalador
 lo escribe en el `seller.env` privado, actualizando el valor guardado al reanudar; la configuración del vendedor
 empaquetado lo lee directamente del entorno), y una reejecución en un hogar que ya tiene llaves de vendedor guarda
 ese valor como el RPC guardado del vendedor con `gyblos seller rpc set`, que en un script lee la variable; o ejecuta
@@ -197,6 +197,22 @@ firma siguen siendo interactivos y explícitos, con SOL real.
 
 Si el RPC responde como otra red, o un vendedor de mainnet está configurado con otro token, el vendedor se niega
 a vender con `SELLER_PAYMENT_NETWORK_MISMATCH` antes de crear cualquier cuenta.
+
+## Prueba sin fondos reales (devnet) [#devnet]
+
+Devnet usa el mismo camino de pago con USDC y SOL de devnet, que no tienen valor de mercado. Un vendedor de
+devnet:
+
+- dice `network = "devnet"` bajo `[node]` y tiene llaves para el mint de USDC de devnet. El instalador lo
+  prepara en su propio hogar de vendedor con `sh install.sh --network devnet` (en Windows, `-Network devnet`);
+  consulta [Prueba sin fondos reales](/es/sellers/beta-guide#devnet).
+- carga el pagador de comisiones con unos 0,05 SOL de devnet de [faucet.solana.com](https://faucet.solana.com)
+  (elige **devnet**).
+- usa por defecto el RPC público de devnet, que sirve para la mayoría de los vendedores.
+- recibe pagos en USDC de devnet de compradores de devnet.
+
+Sus ganancias se ven en [Solana Explorer](https://explorer.solana.com/?cluster=devnet) con la red devnet
+seleccionada.
 
 ## Siguientes pasos
 

@@ -2,8 +2,8 @@
 
 This is the engineering and self-hosting reference for running a seller node or
 a local buyer from a source checkout, and for how the installers and release
-packages work. Devnet is the default; sections name mainnet where behavior or
-setup differs.
+packages work. Mainnet is the default; devnet is the optional test network, and
+sections name it where behavior or setup differs.
 
 If you install a seller with the installer, Docker image or npm package, follow
 the public handbook instead:
@@ -151,19 +151,21 @@ leaves the moved config and the original backup for manual recovery.
 
 `pnpm node:setup --role <buyer|seller> --mint <mint>` creates the role
 directory, `role.json`, the Iroh node key (`node.key`) and the role's Solana
-keys with private permissions. The devnet USDC mint is:
+keys with private permissions. The USDC mints are:
 
 ```text
-4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+mainnet  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
+devnet   4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
 ```
 
-This is `DEVNET_USDC` in `packages/config/src/network.ts`; the installers use
-the same value (`install.sh` and `install.ps1`), and `pnpm buyer:init` uses it
-unless `--network mainnet`. Setup never overwrites existing keys. An existing
-role with a different role or mint stops with an error; a different mint needs
-its own `GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` as the role's `rpcUrl`
-when one is set; otherwise the default RPC follows the mint: mainnet USDC uses
-the mainnet RPC and other mints use the devnet RPC.
+These are `MAINNET_USDC` and `DEVNET_USDC` in `packages/config/src/network.ts`;
+the installers use the same values (`install.sh` and `install.ps1`), and
+`pnpm buyer:init` uses mainnet USDC unless `--network devnet`. Setup never
+overwrites existing keys. An existing role with a different role or mint stops
+with an error; a different mint needs its own `GYBLOS_HOME`. Setup records
+`GYBLOS_RPC_URL` as the role's `rpcUrl` when one is set; otherwise the default
+RPC follows the mint: mainnet USDC uses the mainnet RPC and other mints use the
+devnet RPC.
 
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
@@ -207,7 +209,7 @@ In another terminal, set up the seller and start it:
 
 ```sh
 OLLAMA_HOST=127.0.0.1:11435 ollama pull qwen3:0.6b
-pnpm node:setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+pnpm node:setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
 pnpm node:tokenizer
 pnpm gyblos seller init
 pnpm gyblos doctor
@@ -217,8 +219,12 @@ pnpm node:start
 1. `ollama pull` downloads the pinned model. `ollama list` must show ID
    `7df6b6e09427` for `qwen3:0.6b`; another digest makes doctor report
    `ENGINE_UNAVAILABLE`.
-2. `node:setup` creates the seller keys (see
-   [Roles and files](#roles-and-files)).
+2. `node:setup` creates the seller keys for mainnet USDC, matching the
+   `network = "mainnet"` that `seller init` writes (see
+   [Roles and files](#roles-and-files)). Set `GYBLOS_RPC_URL` to a dependable
+   mainnet RPC first; the public one is rate-limited. To test on devnet instead,
+   use the devnet mint here and set `network = "devnet"` in the written
+   `config.toml`.
 3. `node:tokenizer` downloads and verifies the pinned public tokenizer. Doctor
    reports it as `NOT_NEEDED` when every offer's usage is declared by its
    provider.
@@ -654,44 +660,46 @@ Subcommands: `sh install.sh` installs or updates, then on a terminal finishes
 onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
-`sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`)
-installs the mainnet seller instead (open seller registration and no independent
-security audit; see [Network](configuration.md#network)). Mainnet mode never
-reuses or converts a home that is not already mainnet: it refuses a devnet,
-foreign or partial home, and continues only in a home whose `config.toml`
-already says `network = "mainnet"`, so a failed install or an `update` resumes
-there; the reverse is refused too — a plain devnet run (including `update`) on a
-mainnet home stops and tells you to pass `--network mainnet` (on Windows,
-`-Network mainnet`). A new mainnet seller needs an empty folder (`GYBLOS_DIR`
-with Docker, `GYBLOS_HOME` with the packaged seller); with Docker the keys live
-in the `<folder>_gyblos` compose volume, so a reused folder name reuses its
-keys. The installer writes `network = "mainnet"` into `config.toml` and creates
-fresh seller keys with the mainnet USDC mint (`MAINNET_USDC` in
-`packages/config/src/network.ts`) before any key exists, and states that a
-dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the run's
-environment (with Docker the installer writes it into the private `seller.env`,
-updating the saved value on a rerun; the packaged seller's setup reads it from
-the environment directly), and a rerun on a home that already has seller keys
-saves it as the seller's RPC through `gyblos seller rpc set`, which reads the
-variable in scripts — or run `gyblos seller rpc set` on the installed seller.
-Registration, funding and every signing step stay interactive and explicit, with
-real SOL instead of the devnet faucet. `update` keeps the network of the install
-it updates. Without the flag, the install is devnet, unchanged.
+Without a network option, `sh install.sh` (on Windows, `install.ps1`) installs a
+new seller home on mainnet (open seller registration and no independent security
+audit; see [Network](configuration.md#network)). An existing home keeps its
+network: one whose `config.toml` does not say `network = "mainnet"`, or that has
+seller files but no `config.toml`, stays on devnet, including `update`,
+`publish` and `unpublish`. `--network devnet` (on Windows, `-Network devnet`)
+installs a devnet test seller; a devnet run on a mainnet home stops.
+`--network mainnet` is still accepted. Mainnet mode never reuses or converts a
+home that is not already mainnet: it refuses a devnet, foreign or partial home,
+and continues only in a home whose `config.toml` already says
+`network = "mainnet"`, so a failed install or an `update` resumes there. A new
+mainnet seller needs an empty folder (`GYBLOS_DIR` with Docker, `GYBLOS_HOME`
+with the packaged seller); with Docker the keys live in the `<folder>_gyblos`
+compose volume, so a reused folder name reuses its keys. The installer writes
+`network = "mainnet"` into `config.toml` and creates fresh seller keys with the
+mainnet USDC mint (`MAINNET_USDC` in `packages/config/src/network.ts`) before
+any key exists, and states that a dependable mainnet RPC is required — set
+`GYBLOS_RPC_URL` in the run's environment (with Docker the installer writes it
+into the private `seller.env`, updating the saved value on a rerun; the packaged
+seller's setup reads it from the environment directly), and a rerun on a home
+that already has seller keys saves it as the seller's RPC through
+`gyblos seller rpc set`, which reads the variable in scripts — or run
+`gyblos seller rpc set` on the installed seller. Registration, funding and every
+signing step stay interactive and explicit, with real SOL. `update` keeps the
+network of the install it updates.
 
 With Docker, it:
 
 - writes `compose.yaml` (this repository's, with the published image),
   `config.toml` (`examples/seller-docker.toml`) and `seller.env` into
   `~/gyblos-seller` (mode 0700; `GYBLOS_DIR` changes it);
-- pulls the images and the model, creates the seller keys with the devnet USDC
-  mint, downloads the tokenizer and runs `gyblos doctor`;
+- pulls the images and the model, creates the seller keys with the network's
+  USDC mint, downloads the tokenizer and runs `gyblos doctor`;
 - starts the seller only when doctor is `READY`.
 
 On a terminal, an unpublished seller then finishes onboarding, asking before
 each step: it runs `gyblos seller register` in the container, then asks to
 publish. A failed or declined step prints how to continue, and a rerun picks up
 where it stopped. With `GYBLOS_GUIDED=0`, or without a terminal, it prints the
-steps instead (fund the owner with devnet SOL, `gyblos seller register`,
+steps instead (fund the owner with SOL, `gyblos seller register`,
 `sh install.sh publish`). `GYBLOS_TERMINAL` names another answer source; tests
 use it.
 
@@ -853,11 +861,11 @@ script:
   check, and writes `config.toml` and `seller.env` there once, as UTF-8 without
   a byte order mark.
 
-`install.ps1 -Network mainnet` installs the mainnet launch seller with the same
-home checks, mainnet mint, RPC handling and resume rules as
-`install.sh --network mainnet` above (set `$env:GYBLOS_RPC_URL` before the run;
-a rerun on a home that already has seller keys saves it as the seller's RPC with
-`gyblos seller rpc set`).
+`install.ps1` follows the same network rules as `install.sh` above: mainnet for
+a new home, with the same home checks, mainnet mint, RPC handling and resume
+rules, and `-Network devnet` for a test seller (set `$env:GYBLOS_RPC_URL` before
+the run; a rerun on a home that already has seller keys saves it as the seller's
+RPC with `gyblos seller rpc set`).
 
 Ollama, the keys, the tokenizer, doctor, the
 [service](#running-the-seller-as-a-service), registering and `publish` work as
@@ -876,18 +884,20 @@ never runs on the user's Node; npm installs the pinned iroh binding as its
 dependency.
 
 Then run `gyblos seller init`,
-`gyblos setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`,
-`gyblos tokenizer`, `gyblos doctor` and `gyblos seller service install`, with
-the machine's own Ollama as in [Without Docker](#without-docker).
-`gyblos seller status` says to update with `gyblos seller update`, which runs
-`npm install -g gyblos@VERSION` and restarts the service on the new code (a
-service from an nvm-managed Node follows that Node version). On Windows it says
-to uninstall the service, run `npm install -g gyblos@latest` and install the
-service again, because Windows locks the running seller. On Linux and macOS, a
-service that still starts the seller through the removed `gyblos start` command
-or the retired pre-`bin.ts` checkout entry is flagged by `gyblos seller status`,
-and `gyblos seller service restart` refuses it, or a definition it cannot read,
-with `SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
+`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`
+(the mainnet mint that matches `seller init`; for devnet, the devnet mint and
+`network = "devnet"`), `gyblos tokenizer`, `gyblos doctor` and
+`gyblos seller service install`, with the machine's own Ollama as in
+[Without Docker](#without-docker). `gyblos seller status` says to update with
+`gyblos seller update`, which runs `npm install -g gyblos@VERSION` and restarts
+the service on the new code (a service from an nvm-managed Node follows that
+Node version). On Windows it says to uninstall the service, run
+`npm install -g gyblos@latest` and install the service again, because Windows
+locks the running seller. On Linux and macOS, a service that still starts the
+seller through the removed `gyblos start` command or the retired pre-`bin.ts`
+checkout entry is flagged by `gyblos seller status`, and
+`gyblos seller service restart` refuses it, or a definition it cannot read, with
+`SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
 `--memory` and `--cpu`). An npm update names the same reinstall path instead of
 restarting such a service. A checkout service left on the retired entry cannot
 start from the missing file when the service manager next starts it: launchd
@@ -985,8 +995,8 @@ pnpm buyer:init
 pnpm buyer:chat
 ```
 
-1. `buyer:init` creates the buyer identity with the devnet USDC mint (mainnet
-   USDC with `--network mainnet`) and saves `config.toml`. By default it accepts
+1. `buyer:init` creates the buyer identity with the mainnet USDC mint (devnet
+   USDC with `--network devnet`) and saves `config.toml`. By default it accepts
    free quotes from any seller registered in the index. See
    [buyer-init.md](buyer-init.md).
 2. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
@@ -1346,8 +1356,8 @@ price opens a payment channel, within the `config.toml` ceilings. A positive
 Payment preparation starts only when a positive quote wins.
 
 Paid execution runs on the network of the buyer role's mint: mainnet for a buyer
-set up with mainnet USDC (`buyer:init --network mainnet`), devnet otherwise. It
-needs:
+set up with mainnet USDC (the `buyer:init` default), devnet otherwise
+(`buyer:init --network devnet`). It needs:
 
 - a buyer role whose `rpcUrl` serves that network (checked by its genesis hash)
   and whose wallet holds its SOL and USDC. On devnet, get them from the
@@ -1608,14 +1618,14 @@ turns a successful answer into a failure. Each role keeps its receipts in
 hold signed metadata, not prompts, responses or keys.
 
 Release builds (`GYBLOS_VERSION` set) upload receipts to the metrics collector
-of the seller's network: `https://collector.gyblos.com/v1` on devnet,
-`https://collector-mainnet.gyblos.com/v1` on mainnet. There is no opt-out for
-receipts. They also send telemetry observations unless
-`GYBLOS_OBSERVATIONS=off`. A build without `GYBLOS_VERSION`, such as a checkout,
-uploads only when `GYBLOS_COLLECTOR_URL` is set. Receipts include the seller's
-owner address, and the collector sees the uploader's IP address. Construction,
-storage bounds and the upload cursor are in [receipts.md](receipts.md); the
-collector is described in [metrics-collector.md](metrics-collector.md).
+of the seller's network: `https://collector-mainnet.gyblos.com/v1` on mainnet,
+`https://collector.gyblos.com/v1` on devnet. There is no opt-out for receipts.
+They also send telemetry observations unless `GYBLOS_OBSERVATIONS=off`. A build
+without `GYBLOS_VERSION`, such as a checkout, uploads only when
+`GYBLOS_COLLECTOR_URL` is set. Receipts include the seller's owner address, and
+the collector sees the uploader's IP address. Construction, storage bounds and
+the upload cursor are in [receipts.md](receipts.md); the collector is described
+in [metrics-collector.md](metrics-collector.md).
 
 ## Other settings
 

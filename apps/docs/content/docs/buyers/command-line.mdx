@@ -39,7 +39,8 @@ a day, and `GYBLOS_UPDATE_CHECK=0` turns it off.
 gyblos buyer init
 ```
 
-It needs an interactive terminal. Press Enter at the first question to use any seller registered on the
+It sets up a buyer on Solana [mainnet](#mainnet); to test without real funds, set it up on
+[devnet](#devnet) instead. It needs an interactive terminal. Press Enter at the first question to use any seller registered on the
 network. Setup creates the buyer's identity and settings, then shows a summary and asks before saving. It
 starts with a zero maximum per response, so the buyer uses free offers only. It sends no payment and changes
 nothing that already exists. `gyblos buyer init --json` asks nothing: it saves the default answers for the
@@ -79,7 +80,7 @@ When a paid answer needs a deposit the wallet can't cover, nothing is sent and n
 prints the shortfall and your wallet's deposit address, and exits with code 3:
 
 ```text
-Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (devnet).
+Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (mainnet).
 Deposit USDC to: <your buyer wallet address>
 ```
 
@@ -107,23 +108,28 @@ without asking anything, and on mainnet `buyer withdraw --json` and `channels cl
 of asking, so pass `--yes` to sign. URL values keep only their origin, so a key in a provider path never
 reaches the document.
 
-## Use Solana mainnet [#mainnet]
+## Mainnet [#mainnet]
 
-```sh
-gyblos buyer init --network mainnet
-```
-
-The buyer uses Solana devnet unless you choose mainnet when you set it up. A buyer stays on the network it was
-set up for. To use both, give each one its own folder with `GYBLOS_HOME`, for example
-`GYBLOS_HOME=~/.gyblos-mainnet gyblos buyer init --network mainnet`, and set the same `GYBLOS_HOME` for every
-command you run with that buyer. Setup checks that the buyer's Solana RPC serves the network you chose; to use your
-own RPC, set `GYBLOS_RPC_URL` the first time you run setup in that folder.
+`gyblos buyer init` sets up the buyer on Solana mainnet (`--network mainnet` says the same). A buyer stays on
+the network it was set up for. Setup checks that the buyer's Solana RPC serves that network; to use your own
+RPC, set `GYBLOS_RPC_URL` the first time you run setup in that folder.
 
 On mainnet, paid answers spend real USDC from the buyer's wallet, and the wallet also needs a little SOL for
 network fees. Nothing funds the wallet for you, and
 there is no faucet.
 
 Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned. Keep only what you need in a mainnet wallet.
+
+## Test without real funds (devnet) [#devnet]
+
+```sh
+gyblos buyer init --network devnet
+```
+
+This sets up a test buyer on Solana devnet, which pays with devnet USDC that has no market value. To keep both
+a mainnet and a devnet buyer, give each one its own folder with `GYBLOS_HOME`, for example
+`GYBLOS_HOME=~/.gyblos-devnet gyblos buyer init --network devnet`, and set the same `GYBLOS_HOME` for every
+command you run with that buyer.
 
 ## Start the buyer [#start]
 

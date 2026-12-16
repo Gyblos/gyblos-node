@@ -11,8 +11,9 @@ they do.
 ## Prerequisites
 
 - A running seller ([Seller quickstart](/en/sellers/beta-guide)), with the keys the installer created.
-- About 0.02 devnet SOL on the owner address that `gyblos doctor` prints. Registration costs about 0.01 SOL
-  once; get it free from [the devnet faucet](https://faucet.solana.com). On mainnet, use real SOL and follow [Get paid](/en/sellers/get-paid#mainnet-pilot).
+- About 0.02 SOL on the owner address that `gyblos doctor` prints. Registration costs about 0.01 SOL once.
+  On [mainnet](/en/sellers/get-paid#mainnet) this is real SOL; a [devnet test seller](/en/sellers/beta-guide#devnet)
+  gets devnet SOL free from [the devnet faucet](https://faucet.solana.com).
 
 ## 1. Register [#register-the-identity-with-discovery]
 
@@ -32,9 +33,9 @@ On a native seller, run `gyblos seller register`. The command prints the index i
 <Callout type="warn" title="Check where you register">
   The command sends your public NodeId to `discovery.url` in `config.toml`, or
   to `GYBLOS_DISCOVERY_URL` if `seller.env` sets it. The default follows
-  `node.network`: `https://discovery.gyblos.com/v1` on devnet and
-  `https://discovery-mainnet.gyblos.com/v1` on mainnet. If you changed either,
-  make sure you trust that destination before you register.
+  `node.network`: `https://discovery-mainnet.gyblos.com/v1` on mainnet and
+  `https://discovery.gyblos.com/v1` on devnet. If you changed either, make sure
+  you trust that destination before you register.
 </Callout>
 
 ### Enrollment on Solana [#complete-solana-enrollment-if-requested]

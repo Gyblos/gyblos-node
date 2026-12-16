@@ -1,12 +1,13 @@
 # Known limitations
 
-Gyblos Node is experimental and not audited. Devnet remains the default. A
-mainnet launch opens on 2026-12-09 with open seller registration, and
-`gyblos buyer` and the desktop app can be set up for mainnet. Each payment
-channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the
-buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. This page
-lists what it does **not** do or has not proven. Use isolated, generated keys
-only; never import existing mainnet keys.
+Gyblos Node is experimental and not audited. It has run on Solana mainnet since
+2026-12-09, with open seller registration, and mainnet is the default;
+`gyblos buyer` and the desktop app can be set up for mainnet, their default, or
+for devnet, the optional test network. Each payment channel opens with 1 USDC.
+For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01
+USDC. Choosing a higher amount is planned. This page lists what it does **not**
+do or has not proven. Use isolated, generated keys only; never import existing
+mainnet keys.
 
 Each bullet states one limit and its effect. The linked page owns the details.
 
