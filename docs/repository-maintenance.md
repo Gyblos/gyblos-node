@@ -96,7 +96,8 @@ build and the Windows jobs) succeeded or was skipped.
   adds or changes a `.ts` or `.tsx` file under `tests/` or a package's `test/`
   directory; a deletion does not count. It is advisory like the body check.
   `pnpm pr-fix-gate:check` runs it by hand with `PR_TITLE`, `PR_BODY`, `PR_BASE`
-  and `PR_FILES` (the output of `git diff --name-status --no-renames`) set, and
+  and `PR_FILES` (the output of
+  `git -c core.quotePath=false diff --name-status --no-renames`) set, and
   reports not run when they are absent.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated

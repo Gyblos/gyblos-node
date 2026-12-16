@@ -47,7 +47,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          changed=$(git diff --name-status --no-renames "$BASE...$HEAD")
+          changed=$(git -c core.quotePath=false diff --name-status --no-renames "$BASE...$HEAD")
           {
             echo 'PR_FILES<<PR_FILES_END'
             printf '%s\n' "$changed"

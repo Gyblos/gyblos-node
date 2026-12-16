@@ -156,6 +156,19 @@ void test('fix gate: only a test file that this PR adds or changes counts', () =
   assert.equal(contract.exitCode, 0);
 });
 
+void test('fix gate: a non-ASCII payment source counts as payment code', () => {
+  const result = fixGateRun({
+    ...FIX_CONTEXT,
+    PR_FILES: 'A\tpackages/payments-upto/src/café.ts',
+  });
+  assert.equal(result.exitCode, 1);
+  const tested = fixGateRun({
+    ...FIX_CONTEXT,
+    PR_FILES: 'A\tpackages/payments-upto/src/café.ts\nA\ttests/café.test.ts',
+  });
+  assert.equal(tested.exitCode, 0);
+});
+
 void test('fix gate: the x402 channel package counts as payment code', () => {
   const result = fixGateRun({
     ...FIX_CONTEXT,
