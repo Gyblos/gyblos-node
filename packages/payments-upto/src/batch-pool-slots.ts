@@ -27,15 +27,39 @@ import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
   batchRecordSettled,
-  inspectBatchSession,
+  hasRetiredGeneration,
   legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
+  renewalLimitReached,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 
 export function unfundedReplaceable(record: BatchRecord) {
   return emptyPreparation(record) || replaceableOpening(record);
+}
+function closedWithSettlement(record: BatchRecord) {
+  return record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+}
+function adoptableSettlement(record: BatchRecord) {
+  return (
+    (closedWithSettlement(record) || unfundedReplaceable(record)) &&
+    batchRecordSettled(record)
+  );
+}
+export async function rowlessDepositRefused(
+  paths: BatchPoolPaths,
+  sellerNodeId: string,
+) {
+  const record = await readBatchRecord(
+    batchPoolChannelPaths(paths, sellerNodeId),
+  );
+  if (!record) return false;
+  return (
+    hasRetiredGeneration(record) ||
+    !adoptableSettlement(record) ||
+    (!emptyPreparation(record) && renewalLimitReached(record))
+  );
 }
 async function freeable(context: PoolContext, row: PoolRow) {
   if (
@@ -135,21 +159,16 @@ export async function readoptRow(
   const paths = batchPoolChannelPaths(context.options.paths, id);
   const record = await readBatchRecord(paths);
   if (!record) return undefined;
-  const closed =
-    record.state === SESSION_STATES.CLOSED && record.settlement !== null;
-  if ((record.history ?? []).some((entry) => entry.retired))
-    throw new UnsentChannelLimitError(id);
-  if (!(closed || unfundedReplaceable(record)) || !batchRecordSettled(record))
+  const closed = closedWithSettlement(record);
+  if (hasRetiredGeneration(record)) throw new UnsentChannelLimitError(id);
+  if (!adoptableSettlement(record))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (
     !sameBatchParties(record.terms, checked) ||
     checked.expiresAt <= record.terms.expiresAt
   )
     return sessionFail(SESSION_CODES.BINDING);
-  if (
-    !emptyPreparation(record) &&
-    (await inspectBatchSession(paths))?.renewalLimitReached
-  )
+  if (!emptyPreparation(record) && renewalLimitReached(record))
     throw new UnsentChannelLimitError(id);
   if (
     !covers(

@@ -4,10 +4,14 @@ import { test } from 'node:test';
 
 import { generateKeyPairSigner } from '@solana/kit';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import {
+  BATCH_RENEWAL_STATE,
   inspectBatchPool,
   openBatchBuyerPool,
+  poolAllowsSellerDeposit,
+  rowlessDepositRefused,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -214,7 +218,7 @@ void test('a returning seller over the history limit is refused before any catal
   const { f, id, old, returning } = await freedA(t);
   const closed = JSON.parse(old);
   const history = [];
-  for (let index = 0; index < 16; index++) {
+  for (let index = 0; index < BATCH_RENEWAL_STATE.maxHistory; index++) {
     const channelId = (await generateKeyPairSigner()).address;
     const generation = JSON.parse(old.replaceAll(closed.channelId, channelId));
     generation.terms.expiresAt = closed.terms.expiresAt - 100 + index;
@@ -224,6 +228,29 @@ void test('a returning seller over the history limit is refused before any catal
     f.paths,
     id,
     JSON.stringify({ ...closed, version: 3, history }),
+  );
+  const catalog = await readFile(f.paths.state, 'utf8');
+  const pool = await f.options.pool();
+  t.after(() => pool.dispose());
+  await assert.rejects(pool.allocate(returning), {
+    code: SESSION_CODES.LIMIT,
+  });
+  assert.equal(await readFile(f.paths.state, 'utf8'), catalog);
+});
+
+void test('a closed journal past the byte reserve refuses the row-less deposit and the returning allocation before any catalog change', async (t) => {
+  const { f, id, old, returning } = await freedA(t);
+  const record = JSON.parse(old);
+  record.pending.padding = 'x'.repeat(
+    BATCH_SESSION_DEFAULTS.stateBytes -
+      Math.floor(BATCH_RENEWAL_STATE.generationBytes / 2) -
+      Buffer.byteLength(old),
+  );
+  await writeJournal(f.paths, id, JSON.stringify(record));
+  assert.equal(await rowlessDepositRefused(f.paths, id), true);
+  assert.equal(
+    await poolAllowsSellerDeposit(f.paths, id, TOTAL, returning.depositAtomic),
+    false,
   );
   const catalog = await readFile(f.paths.state, 'utf8');
   const pool = await f.options.pool();

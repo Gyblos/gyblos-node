@@ -11,6 +11,7 @@ import {
   inspectBatchPool,
   poolAllowsSellerDeposit,
   poolFundingPending,
+  rowlessDepositRefused,
 } from '@gyblos/payments-upto/batch-session';
 import type {
   BuyerApiPolicy,
@@ -57,7 +58,14 @@ export async function switchingCredit(
   )
     return null;
   const cap = poolDepositLimit(policy);
-  if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) return null;
+  if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) {
+    const hasRow = entries.some(
+      (row) => row.terms.sellerNodeId === seller.nodeId,
+    );
+    return !hasRow && (await rowlessDepositRefused(paths, seller.nodeId))
+      ? { poolLimited: true as const }
+      : null;
+  }
   const allowed = await poolAllowsSellerDeposit(
     paths,
     seller.nodeId,
