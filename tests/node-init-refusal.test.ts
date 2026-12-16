@@ -38,6 +38,26 @@ void test('seller init: never writes through a symlink or over a directory, even
     assert.match(nested.stderr, /INIT_UNSAFE_PATH/);
   }));
 
+void test('seller init: --force does not change a devnet home to mainnet without --network, and says so in JSON', () =>
+  inDirectory(async (directory) => {
+    const path = join(directory, 'config.toml');
+    assert.equal((await run(directory, ['--network', 'devnet'])).code, 0);
+    const before = await readFile(path, 'utf8');
+    const refused = await run(directory, ['--force', '--json']);
+    assert.equal(refused.code, 1, refused.output);
+    assert.match(refused.stdout, /"code":\s*"INIT_NETWORK_CHANGE"/);
+    assert.equal(await readFile(path, 'utf8'), before);
+    assert.deepEqual(await readdir(directory), ['config.toml']);
+  }));
+
+void test('seller init: an unknown --network value is refused and writes nothing', () =>
+  inDirectory(async (directory) => {
+    const result = await run(directory, ['--network', 'testnet']);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /INIT_INVALID_NETWORK/);
+    assert.deepEqual(await readdir(directory), []);
+  }));
+
 void test('seller init: values node:start would refuse write nothing and print the reason', () =>
   inDirectory(async (directory) => {
     const remote = ['--model', 'x/y', '--context-tokens', '8192'];

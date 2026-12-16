@@ -1,8 +1,9 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 
 import { FILE_MODES, RUN_MODES, runMode } from '@gyblos/config';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { NodeError } from '@gyblos/node/errors';
 import { parseNodeConfig, type NodeConfig } from '@gyblos/node/node-config';
 import { nodeConfigPath } from '@gyblos/node/node-config-file';
@@ -36,6 +37,7 @@ export interface InitOptions {
   apiKeyEnv?: string;
   dailyCap?: string;
   perBuyerCap?: string;
+  network?: string;
   publish?: boolean;
   force: boolean;
 }
@@ -61,6 +63,9 @@ const HINTS: Readonly<Record<InitErrorCode, string>> = {
   [INIT_ERRORS.INVALID_ENGINE]: 'the engine is ollama, openai or anthropic',
   [INIT_ERRORS.INVALID_NUMBER]:
     'caps and context sizes are whole numbers above zero',
+  [INIT_ERRORS.INVALID_NETWORK]: 'the network is mainnet or devnet',
+  [INIT_ERRORS.NETWORK_CHANGE]:
+    'config.toml names another network; pass --network with the network it names to replace it, or use another config path (GYBLOS_CONFIG). Nothing was written.',
   [INIT_ERRORS.CONFIG_INVALID]:
     'node:start would refuse these values (docs/configuration.md#seller-startup); nothing was written',
   [INIT_ERRORS.FILE_EXISTS]:
@@ -297,6 +302,26 @@ function initSuccess(
   });
 }
 
+async function checkTargetNetwork(
+  options: InitOptions,
+  path: string,
+): Promise<SolanaNetwork> {
+  await checkTarget(path, options.force);
+  if (options.network !== undefined) {
+    const network = Object.values(SOLANA_NETWORKS).find(
+      (name) => name === options.network,
+    );
+    if (network === undefined)
+      throw new InitError(INIT_ERRORS.INVALID_NETWORK, '--network');
+    return network;
+  }
+  const text = await readFile(path, 'utf8').catch(() => undefined);
+  const existing = text === undefined ? undefined : parseNodeConfig(text);
+  if (existing?.ok && existing.config.node.network !== SOLANA_NETWORKS.MAINNET)
+    throw new InitError(INIT_ERRORS.NETWORK_CHANGE);
+  return SOLANA_NETWORKS.MAINNET;
+}
+
 export async function initCommand(
   options: InitOptions,
   output: InitOutput,
@@ -312,7 +337,7 @@ export async function initCommand(
   ) => initFailure(output, json, code, message, exit, detail);
   const { path, explicit } = nodeConfigPath(output.env, output.cwd);
   try {
-    await checkTarget(path, options.force);
+    const network = await checkTargetNetwork(options, path);
     let answers: InitAnswers;
     try {
       answers = await answersFrom(
@@ -328,7 +353,7 @@ export async function initCommand(
         EXIT.interrupted,
       );
     }
-    const text = initToml(answers);
+    const text = initToml(answers, network);
     const parsed = parseNodeConfig(text);
     if (!parsed.ok) {
       for (const issue of parsed.issues) write(issueLine(issue));

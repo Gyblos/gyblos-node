@@ -185,6 +185,11 @@ it never resets payment uncertainty or discovery replay history.
 - `BUYER_INIT_UNAVAILABLE`: unsafe local paths, another setup running, state
   that cannot be read, cancellation during setup, or an existing role with
   another mint. A different mint needs a separate `GYBLOS_HOME`.
+- `BUYER_INIT_NETWORK_CHANGE`: the home's `role.json` uses another network's
+  USDC mint. Nothing is saved. Run with `--network` set to the network the home
+  already uses (for a devnet home, `--network devnet`), or use a separate
+  `GYBLOS_HOME`. Without `--network` the default is mainnet, so the home is not
+  changed silently.
 - `BUYER_INIT_NETWORK_MISMATCH`: the role's RPC did not answer or serves another
   network than `--network`. Nothing is saved; point `rpcUrl` in `role.json` at
   an RPC of that network, or use a separate `GYBLOS_HOME`.

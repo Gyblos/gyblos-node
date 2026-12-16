@@ -14,7 +14,7 @@ import {
   BuyerInitError,
   buyerInitFields,
   buyerInitModelNeedsConfirmation,
-  checkBuyerInit,
+  checkBuyerHome,
   checkBuyerRpc,
   initializeBuyer,
   validateBuyerInitField,
@@ -219,6 +219,8 @@ const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
     'Existing settings were preserved. Edit the buyer config.toml to reconfigure; keep the buyer home, keys and journals.',
   [BUYER_INIT_CODES.UNAVAILABLE]:
     'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery. See docs/buyer-init.md.',
+  [BUYER_INIT_CODES.NETWORK_CHANGE]:
+    "This buyer home was set up on another network (its role.json uses that network's USDC mint). Run this command with --network set to that network, or use a separate GYBLOS_HOME. Nothing was saved.",
   [BUYER_INIT_CODES.NETWORK]:
     'The buyer RPC in role.json (GYBLOS_RPC_URL when the role was created) must answer and serve the network chosen with --network. The buyer settings were not saved; point rpcUrl in role.json at an RPC of that network, or use a separate GYBLOS_HOME. See docs/buyer-init.md.',
 };
@@ -347,7 +349,7 @@ export async function main(args: string[]) {
     process.exitCode = await buyerInitCommand(
       network,
       {
-        preflight: () => checkBuyerInit(process.env),
+        preflight: () => checkBuyerHome(process.env, network),
         initialize: terminalInitialize(network),
       },
       output,
@@ -367,7 +369,7 @@ export async function main(args: string[]) {
   try {
     await runBuyerInit(
       {
-        preflight: () => checkBuyerInit(process.env),
+        preflight: () => checkBuyerHome(process.env, network),
         read: async (question) => {
           try {
             return await input.question(question, {

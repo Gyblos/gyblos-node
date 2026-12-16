@@ -202,6 +202,18 @@ void test('seller init: a catalog id is pulled by its Ollama alias', () =>
     assert.match(result.stdout, /ollama pull qwen3:0\.6b\n/);
   }));
 
+void test('seller init: --network writes the chosen network, and --force replaces a devnet home only with it', () =>
+  inDirectory(async (directory) => {
+    const path = join(directory, 'config.toml');
+    const created = await run(directory, ['--network', 'devnet']);
+    assert.equal(created.code, 0, created.output);
+    assert.match(await readFile(path, 'utf8'), /^network = "devnet"$/m);
+    const replaced = await run(directory, ['--force', '--network', 'devnet']);
+    assert.equal(replaced.code, 0, replaced.output);
+    assert.match(await readFile(path, 'utf8'), /^network = "devnet"$/m);
+    await configOf(path);
+  }));
+
 void test('seller init: an existing file is kept without --force and replaced with it', () =>
   inDirectory(async (directory) => {
     const path = join(directory, 'config.toml');
