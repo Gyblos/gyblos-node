@@ -31,7 +31,7 @@ import {
   legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
-  renewalFull,
+  renewalLimitReached,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 
@@ -58,7 +58,7 @@ export async function rowlessDepositRefused(
   return (
     hasRetiredGeneration(record) ||
     !adoptableSettlement(record) ||
-    (!emptyPreparation(record) && renewalFull(record))
+    (!emptyPreparation(record) && renewalLimitReached(record))
   );
 }
 async function freeable(context: PoolContext, row: PoolRow) {
@@ -168,7 +168,7 @@ export async function readoptRow(
     checked.expiresAt <= record.terms.expiresAt
   )
     return sessionFail(SESSION_CODES.BINDING);
-  if (!emptyPreparation(record) && renewalFull(record))
+  if (!emptyPreparation(record) && renewalLimitReached(record))
     throw new UnsentChannelLimitError(id);
   if (
     !covers(

@@ -253,13 +253,13 @@ its 512 KiB bound. A renewal is refused when the journal already holds 32
 generations, or when the bound leaves less than 160 KiB for one worst-case
 generation, after 4 KiB for each unsettled retired generation. Before the buyer
 closes an open channel to renew it, that channel's own settlement counts 4 KiB
-more, so the buyer refuses the renewal before it closes the channel. A renewal
-of a channel the buyer already retired does not close it, so only the
-full-journal limit applies to it. A seller on beta.18 or earlier refuses a
-renewal past 16 generations before it takes a deposit. Those releases also
-refuse a journal with more than 16 closed generations, so going back to beta.18
-or earlier is not supported once a journal holds more than 16. Releases before
-beta.11 cannot read any renewed journal.
+more, so the buyer refuses the renewal before it closes the channel. The buyer
+therefore refuses a renewal that the closed journal would still admit, but only
+inside that 4 KiB band, and it refuses before anything is written or paid. A
+seller on beta.18 or earlier refuses a renewal past 16 generations before it
+takes a deposit. Those releases also refuse a journal with more than 16 closed
+generations, so going back to beta.18 or earlier is not supported once a journal
+holds more than 16. Releases before beta.11 cannot read any renewed journal.
 
 A channel closed with its refund credited, for example after `/settle` or after
 an expired channel was returned, doesn't end the seller. Under `"continue"` the
