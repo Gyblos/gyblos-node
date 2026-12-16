@@ -6,8 +6,8 @@ vault and without any AI tool. The short path:
 1. Pick an issue or propose a change.
 2. Fork the repository and create a worktree and branch from `develop`.
 3. Make a narrow change, with a failing test first for a behavior change.
-4. Run the checks that cover your change, then `pnpm check` on the final head
-   before asking for a merge, and report the counts.
+4. Run the checks that cover your change, let CI run the rest on the pull
+   request, and report the counts.
 5. Open a pull request into `develop`.
 
 [AGENTS.md](AGENTS.md) holds the repository rules: package ownership, checks,
@@ -97,33 +97,40 @@ belongs.
 
 ## Verify
 
-1. While you iterate, run the test files that cover the change, for example
-   `node --import tsx --test tests/<file>.test.ts`.
+1. While you iterate, run only the tests that cover the change:
+
+   ```sh
+   pnpm test:changed
+   pnpm test:changed --base origin/develop
+   ```
+
+   `pnpm test:changed` resolves the test files for the files you changed: the
+   test with the same name, the package's test directory for a package entry,
+   the tooling tests for tooling and configuration. When no test covers a file
+   it prints `no covering test found for <file> — falling back to <suite>` and
+   runs that suite instead of nothing. Add `pnpm typecheck` when a type moved.
 
 2. Before pushing, run `pnpm typecheck` and the suite your change lives in:
    `pnpm test` for product and package code, `pnpm test:lab` for the lab, both
    when it crosses them.
 
-3. Before asking for merge approval, run the full checks on the final head:
-
-   ```sh
-   pnpm check
-   ```
-
-   `pnpm check` runs typecheck, the Worker dry-run bundles (`pnpm workers:check`),
-   lint (including the tooling tests, skill check, import boundaries and
-   drizzle-kit's migration check), every product, standalone package and lab
-   test, and the docs site build and export tests. CI runs the same suite on
-   every pull request; this local run is what keeps the head a person approves
-   fully verified.
-   It needs no funded wallet, engine, Docker, Semgrep account or AI tool. It
-   exits with status 0 when everything passes.
+3. Before asking for merge approval, the gate is hosted CI green on the exact
+   head that gets approved; each CI job's coverage is in
+   [CI tiers](docs/ci-tiers.md#what-each-job-runs). The maintainer merges that
+   head with `--match-head-commit`, so a later push cannot land on an earlier
+   approval. A full local `pnpm check` is optional for a normal pull request,
+   because CI runs the same suites plus the desktop build and the Windows tests.
+   Two exceptions keep local checks: a stacked child pull request has no hosted
+   run and needs `pnpm check` on its exact head, and any check CI does not run
+   stays local. A missing or filtered check is never a pass. Both hosted and
+   local runs need no funded wallet, engine, Docker, Semgrep account or AI tool.
 
 4. If you changed the desktop app, also run `pnpm desktop:build`.
 
 5. Report the passed, failed, cancelled and skipped counts for product, lab and
-   tooling tests separately. Explain every skipped or unavailable check; a
-   skipped native case proves nothing on that host.
+   tooling tests separately, for the suites you ran or CI ran. Explain every
+   skipped or unavailable check; a skipped native case proves nothing on that
+   host.
 
 ## Submit
 

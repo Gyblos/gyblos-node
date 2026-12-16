@@ -32,6 +32,32 @@ runs its CLI end-to-end suite, without repeating the sharded suites. `develop`
 is the default branch, which is where the `schedule` trigger fires from, so the
 nightly runs on the merged tree once a day.
 
+## What each job runs
+
+Read from [ci.yml](../.github/workflows/ci.yml); the local scripts are the
+`scripts` in [package.json](../package.json).
+
+| Job               | Runs                                                                                                                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `changes`         | The change selector's own tests (`.github/scripts/test-ci-changes.sh`, `.github/scripts/test-wait-windows-package.sh`, `.github/scripts/test-ci-check-result.sh`) and the `tier`, `code`, `cli_e2e_only` and `windows_full` outputs from [ci-changes.sh](../.github/scripts/ci-changes.sh) |
+| `static`          | `pnpm typecheck`, `pnpm workers:check`, `pnpm exec eslint .`, `pnpm exec prettier . --check`, `pnpm typescript:check` and `pnpm skills:check`                                                                                                                                              |
+| `static-tools`    | `pnpm warnings:check`, `pnpm comments:check`, `pnpm tooling:test`, `pnpm statechart:check`, `pnpm boundaries`, `pnpm reachability:check`, `pnpm node-kit:check`, `pnpm cli-e2e:check`, `pnpm db:check`, `pnpm docs:build`, `pnpm docs:test` and `tests/docs-*.test.ts`                     |
+| `test`            | `pnpm test`, split over three shards: `tests/*.test.ts` and `packages/*/test/**/*.test.ts`                                                                                                                                                                                                 |
+| `lab`             | `pnpm test:lab`, split over three shards: `tests/lab/**/*.test.ts`, or only `tests/lab/cli-e2e-*.test.ts` when the change is docs-only or post-merge                                                                                                                                       |
+| `build`           | `pnpm desktop:build`, the six named `lab/tools/desktop-preview/*.test.ts` files, `pnpm build:native` for linux-x64 and the packaged seller's `--version`                                                                                                                                   |
+| `windows-package` | `pnpm build:native` and `pnpm build:npm` for win32-x64, when the diff can reach Windows                                                                                                                                                                                                    |
+| `windows`         | The Windows seller, service, installer and desktop tests from source, and the packaged-seller and installer tests when the diff can reach Windows                                                                                                                                          |
+| `check`           | No tests: one result over the eight jobs above, and the tier and package-attempt consistency rules                                                                                                                                                                                         |
+
+The pull-request jobs cover more than the local gate: `pnpm check` runs
+typecheck, `workers:check`, `lint` (both static jobs' checks), all product and
+lab tests and the docs build and export tests, while CI adds the desktop build,
+the desktop-preview tests, `pnpm build:native` with the packaged seller and the
+Windows jobs. A green `pnpm check` therefore never proved the hosted checks
+would pass. A local run still owns a stacked child pull request, which has no
+hosted run, and any check CI does not run. [AGENTS.md](../AGENTS.md#commands)
+holds the three tiers.
+
 ## Where each check runs
 
 | Check                                                                         | Pull request                                                                | Post-merge                | Nightly                    | Push to `main`                           |

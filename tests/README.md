@@ -12,6 +12,7 @@ plus opt-in acceptance runs that compose real processes over native transport.
 | `pnpm test:lab`     | Lab suites `tests/lab/**/*.test.ts`.                                                                                                             |
 | `pnpm test:all`     | Product, standalone package and lab tests.                                                                                                       |
 | `pnpm tooling:test` | Tests of the boundary checker and lint rules, `tooling/**/*.test.ts`.                                                                            |
+| `pnpm test:changed` | The tests covering the working tree, or `--base <ref>`; prints a fallback suite when no test covers a file.                                      |
 
 The three suites run twice the machine's available parallelism, capped at 16.
 Most files wait on child processes and sockets rather than compute, so keeping

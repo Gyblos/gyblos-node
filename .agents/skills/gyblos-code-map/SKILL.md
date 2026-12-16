@@ -104,11 +104,11 @@ Splitting by concern inside a package uses a filename prefix, as in
 6. Docs: one row in `docs/architecture.md`, a topical `docs/<name>.md` if it has
    a contract, and a README link. `AGENTS.md` describes adapters by the regex,
    so it changes only for a new adapter kind or layer.
-7. Run the tier of the validation loop the change needs: the files that cover
-   it while iterating, `pnpm typecheck` and its suite before pushing, and the
-   authoritative loop named in `AGENTS.md` (`pnpm check`) before merge. Its
-   exact composition is the `check` script in `package.json`; do not copy that
-   composition here. Report exact counts.
+7. Run the tier of the validation loop the change needs: `pnpm test:changed`
+   while iterating, `pnpm typecheck` and its suite before pushing, and hosted
+   CI green on the approved head before merge (`AGENTS.md`,
+   `docs/ci-tiers.md`). A full local `pnpm check` is optional for a normal pull
+   request and required for a stacked child pull request. Report exact counts.
 
 ## 4. When a check fails
 
