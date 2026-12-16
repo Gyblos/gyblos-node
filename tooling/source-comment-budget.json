@@ -404,7 +404,7 @@
   "apps/node/src/init-file.ts": 14,
   "apps/node/src/init.ts": 7,
   "apps/node/src/seller-home.ts": 6,
-  "apps/node/src/service-environment.ts": 11,
+  "apps/node/src/service-environment.ts": 2,
   "apps/node/src/service-restart.ts": 9,
   "apps/node/src/service.ts": 22,
   "apps/node/src/setup.ts": 5,

@@ -348,30 +348,9 @@ void test('root and unsupported platforms are refused; uninstall needs no option
     assert.equal(root.commands.length + windows.commands.length, 0);
   }));
 
-void test('seller.env on Windows: a byte order mark and CRLF lines are read, names are reserved whatever their case', () => {
-  assert.deepEqual(
-    parseEnvironmentFile(
-      '# relay\r\nGYBLOS_RELAY_TOKEN=abc\r\n\r\nOPENAI_API_KEY=k1\r\n',
-      true,
-    ),
-    { GYBLOS_RELAY_TOKEN: 'abc', OPENAI_API_KEY: 'k1' },
-  );
-  for (const line of [
-    'Path=C:/x',
-    'gyblos_home=x',
-    'node_options=--x',
-    'SystemRoot=x',
-    'PSModulePath=x',
-  ])
-    assert.throws(
-      () => parseEnvironmentFile(`${line}\r\n`, true),
-      (error: unknown) =>
-        error instanceof ServiceError &&
-        error.code === SERVICE_ERRORS.ENVIRONMENT_RESERVED,
-      line,
-    );
-  assert.throws(() => parseEnvironmentFile('A=b\r\n', false));
-  assert.deepEqual(parseEnvironmentFile('Path=x\n', false), { Path: 'x' });
+void test('seller.env: a carriage return is refused, and reserved names are matched exactly', () => {
+  assert.throws(() => parseEnvironmentFile('A=b\r\n'));
+  assert.deepEqual(parseEnvironmentFile('Path=x\n'), { Path: 'x' });
 });
 
 void test('a packaged Windows seller has no service: every service command is unsupported and writes no task', () =>
