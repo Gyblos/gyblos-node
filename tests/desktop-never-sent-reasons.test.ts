@@ -147,3 +147,14 @@ void test('the explanation for an absent or failed channel deposit does not clai
   assert.match(message, /did not go through, so no funds moved/);
   assert.doesNotMatch(message, /did not reach the chain/);
 });
+
+void test('a seller without enough SOL for a channel is told so in plain words, with no funds moved', () => {
+  const text = neverSentCopy(
+    neverSentFailure(SESSION_CODES.FEE_PAYER_RENT).failureReason,
+  );
+  assert.equal(
+    text,
+    'This seller does not have enough SOL to open a payment channel. This is not a problem with your wallet, and no funds moved. Choose another seller.',
+  );
+  assert.doesNotMatch(text ?? '', /fee payer|network rent/i);
+});

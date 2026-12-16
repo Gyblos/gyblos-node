@@ -45,7 +45,7 @@ const COPY: Record<NeverSentReason, string> = {
   [REASON.DEPOSIT_PENDING]:
     'The network has not confirmed the channel deposit yet. Your message was not sent. Wait a moment, then check status before sending again.',
   [REASON.FEE_PAYER_RENT]:
-    'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller.',
+    'This seller does not have enough SOL to open a payment channel. This is not a problem with your wallet, and no funds moved. Choose another seller.',
   [REASON.SELLER_UNAVAILABLE]:
     'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
   [REASON.SELLER_PRICE]:
