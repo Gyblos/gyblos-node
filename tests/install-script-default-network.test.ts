@@ -189,6 +189,49 @@ void test('docker: a relative GYBLOS_DIR checks the volume of the folder it name
   }
 });
 
+void test('docker: COMPOSE_PROJECT_NAME names the kept volume the installer checks', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    const folder = join(install.root, 'other');
+    mkdirSync(folder);
+    const refused = install.run(
+      {
+        GYBLOS_DIR: '.',
+        COMPOSE_PROJECT_NAME: 'project',
+        FAKE_VOLUME: 'project_gyblos',
+      },
+      [],
+      folder,
+    );
+    assert.equal(refused.status, 1, refused.output);
+    assert.match(refused.output, /project_gyblos/);
+    assert.throws(() => install.file('config.toml'));
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('docker: COMPOSE_PROJECT_NAME does not refuse an unrelated default volume', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    const folder = join(install.root, 'seller');
+    mkdirSync(folder);
+    const result = install.run(
+      {
+        GYBLOS_DIR: '.',
+        COMPOSE_PROJECT_NAME: 'seller-test',
+        FAKE_VOLUME: 'seller_gyblos',
+      },
+      ['--network', 'devnet'],
+      folder,
+    );
+    assert.doesNotMatch(result.output, /already holds seller keys/);
+    assert.equal(result.status, 0, result.output);
+  } finally {
+    await install.cleanup();
+  }
+});
+
 void test('docker: a config.toml whose network is not readable stops the install instead of guessing devnet', async () => {
   const install = await harness({ curl: true, copy: true });
   try {

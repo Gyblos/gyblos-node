@@ -1025,7 +1025,8 @@ resolve_network() {
       /*) ;;
       *) folder=$PWD/$folder ;;
     esac
-    volume="$(basename -- "$folder" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')_gyblos"
+    project=${COMPOSE_PROJECT_NAME:-$(basename -- "$folder")}
+    volume="$(printf '%s' "$project" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')_gyblos"
     ! docker volume inspect "$volume" >/dev/null 2>&1 ||
       die "The Docker volume $volume already holds seller keys, but $dir has no seller files, so they cannot be matched to a network. Restore that folder's files, or use a new folder (GYBLOS_DIR)."
   fi
