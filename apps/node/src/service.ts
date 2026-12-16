@@ -1,6 +1,3 @@
-// Renders the seller's background service for the account that installs it: a systemd user unit, a macOS
-// launch agent or a Windows scheduled task (service-windows.ts), plus the commands that enable and remove it. Pure text; never touches the file system,
-// runs a command or reads the environment file it names.
 import { join } from 'node:path';
 
 import { DIAGNOSTICS } from '@gyblos/config';

@@ -1,6 +1,3 @@
-// `gyblos seller service restart`: each platform restarts its installed service in place, waiting for the
-// stopped service to be gone within its own bound (Task Scheduler's wait, launchd's ExitTimeOut) and saying
-// how to start it again when that cannot be confirmed.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

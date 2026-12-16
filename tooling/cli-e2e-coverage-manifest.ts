@@ -101,7 +101,7 @@ export function cliWords(
 }
 
 const SERVICE_MANAGER =
-  'Registers the seller with the operating system service manager (systemd user unit, launchd agent or scheduled task), which the E2E harness does not run; tests/node-service-cli.test.ts, tests/node-service-restart.test.ts and the Windows service tests cover it.';
+  'Registers the seller with the operating system service manager (systemd user unit or launchd agent), which the E2E harness does not run; tests/node-service-cli.test.ts and tests/node-service-restart.test.ts cover it.';
 
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {

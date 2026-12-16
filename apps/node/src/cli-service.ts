@@ -1,8 +1,3 @@
-// `gyblos seller service install|uninstall|restart`: runs the seller in the background as the installing account,
-// under a systemd user unit (Linux), a launch agent (macOS) or a scheduled task with its supervisor
-// (Windows, packaged release only); never as root. Install first runs the offline
-// doctor with exactly the environment the service will have (seller.env, GYBLOS_HOME and GYBLOS_CONFIG), so
-// a unit that cannot start is never enabled. Prints paths and variable names, never a value from the file.
 import { spawn } from 'node:child_process';
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -265,9 +260,6 @@ async function uninstall(
   };
 }
 
-// Restarts the installed service from its own definition, so its config path and limits stay; a new
-// setting such as the role's RPC takes effect. Windows stops the seller gracefully over the supervisor's
-// pipe first, as uninstall does.
 async function restart(
   system: ServiceSystem,
   options: ServiceOptions,

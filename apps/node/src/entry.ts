@@ -1,8 +1,3 @@
-// Routes the one seller entry point (bin.ts) for every way the seller runs: `pnpm gyblos` from a checkout,
-// the seller image's entrypoint and the packaged release's launcher. `start` runs the daemon, `setup`
-// provisions the role, `tokenizer` prepares the pinned tokenizer, `service-run` supervises the daemon for
-// the Windows service and `--version` prints the release;
-// everything else is the `gyblos` command.
 import type { HomeRole } from '@gyblos/config/home';
 
 import { UPDATE } from './cli-update';

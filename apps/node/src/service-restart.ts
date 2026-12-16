@@ -1,7 +1,3 @@
-// Restarting in place waits for the stopped service to be gone before starting it again: Task Scheduler
-// ignores a run while the task still runs (MultipleInstancesPolicy IgnoreNew) and the supervisor answers the
-// stop before its process ends; launchd's bootout can return before the agent is torn down, and an
-// immediate bootstrap then fails, leaving it unloaded.
 import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
