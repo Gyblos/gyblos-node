@@ -88,7 +88,8 @@ export function createPreviewHost(search: string) {
   let authorized = ready;
   const limitQuery = query.get('limit');
   let limitAtomic = limitQuery === '0' ? '0' : '1000000';
-  let limited = limitQuery === 'set' || limitQuery === '0';
+  let limited =
+    limitQuery === 'set' || limitQuery === '0' || limitQuery === 'used';
   let generation = 0;
   let selectedHome = ready;
   let keys = exampleKeys(query.get('keys') === 'empty');
@@ -223,8 +224,10 @@ export function createPreviewHost(search: string) {
   const desktopUpdate = { run: async () => update };
   const desktopCatalog = previewDesktopCatalog(model, now);
 
-  const accountBudget = () =>
-    accountBudgetSnapshot(limitAtomic, records, limited);
+  const accountBudget = () => ({
+    ...accountBudgetSnapshot(limitAtomic, records, limited),
+    ...(limitQuery === 'used' && { spentAtomic: '2000000' }),
+  });
   function buyerState() {
     return parseX402Result({
       summary: {

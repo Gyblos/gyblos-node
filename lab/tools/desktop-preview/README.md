@@ -53,6 +53,22 @@ unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
 `reservation=pending` fixture shows the reserved amount, usage approval and
 settlement separately.
 
+The paid-seller channel limit notice opens on load with `review=channel-limit`.
+It uses `continue=2.5` (a 2.50 USDC continue limit) over the two open channels
+(2.00 USDC), so 0.50 USDC is free, under the 1 USDC deposit; `funding=ready`
+gives the wallet 2 USDC. **Raise limit** saves the limit and selects the seller;
+**Review channels** opens Billing. `review=channel-opening` shows the
+still-opening state instead, with its own short text.
+
+The composer bar above the message box shows Total, Available and In open
+channels in USDC, with the Billing labels. Available is the wallet balance: an
+open channel's deposit has already left the wallet, so nothing is subtracted,
+and Total is Available plus In open channels. The network stays in the title bar
+only. `funding=unknown` (balance not observed) and `channels=unknown` (channel
+holdings not observed) show Unknown in place of a figure, never 0. `limit=set`
+shows the percentage of a cap; with no cap the limit item is omitted.
+`limit=used` (2 USDC spent against a 1 USDC cap) shows Review payment.
+
 ## Approved brand assets
 
 The browser build applies the approved brand kit 3.0.0 terminal symbol and the
