@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -258,6 +258,14 @@ void test(
       await assert.rejects(lstat(join(workspace.root, 'config.toml')), {
         code: 'ENOENT',
       });
+
+      await rm(rolePath);
+      const control = await cliE2eRun(['seller', 'init', '--json'], {
+        cwd: workspace.root,
+        env: cliE2eEnvironment({}),
+      });
+      assert.equal(control.code, 0, control.stderr || control.stdout);
+      assert.equal(successNetwork(control.stdout), 'mainnet');
     } finally {
       await workspace.close();
     }

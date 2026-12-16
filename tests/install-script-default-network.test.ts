@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -289,6 +289,45 @@ void test('docker: an explicit devnet stops on a config.toml whose network is wr
     writeFileSync(join(install.directory, 'config.toml'), config);
     const result = install.run({}, ['--network', 'devnet']);
     assert.equal(result.status, 1, result.output);
+    assert.equal(install.file('config.toml'), config);
+    assert.ok(!install.calls().some((call) => call.includes('setup --role')));
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('docker: an explicit devnet stops on a config.toml it cannot read', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    mkdirSync(install.directory);
+    const config = 'version = 1\n\n[node]\nnetwork = "mainnet"\n';
+    const path = join(install.directory, 'config.toml');
+    writeFileSync(path, config);
+    chmodSync(path, 0o000);
+    const result = install.run({}, ['--network', 'devnet']);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /config\.toml cannot be read/);
+    assert.ok(!install.calls().some((call) => call.includes('setup --role')));
+    chmodSync(path, 0o600);
+    assert.equal(install.file('config.toml'), config);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('docker: an explicit devnet beside a mainnet seller role does not suggest --network mainnet', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    mkdirSync(join(install.directory, 'seller'), { recursive: true });
+    writeFileSync(
+      join(install.directory, 'seller', 'role.json'),
+      JSON.stringify({ role: 'seller', mint: MAINNET_USDC }) + '\n',
+    );
+    const config = 'version = 1\n\n[node]\nnetwork = "devnet"\n';
+    writeFileSync(join(install.directory, 'config.toml'), config);
+    const result = install.run({}, ['--network', 'devnet']);
+    assert.equal(result.status, 1, result.output);
+    assert.doesNotMatch(result.output, /--network mainnet/);
     assert.equal(install.file('config.toml'), config);
     assert.ok(!install.calls().some((call) => call.includes('setup --role')));
   } finally {

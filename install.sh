@@ -1011,6 +1011,9 @@ role_on_mainnet() {
 
 resolve_network() {
   kept=
+  if [ -e "$dir/config.toml" ] && { [ ! -f "$dir/config.toml" ] || [ ! -r "$dir/config.toml" ]; }; then
+    die "$dir/config.toml cannot be read as a file; fix its permissions, then run this script again. Nothing was changed."
+  fi
   if [ -e "$dir/config.toml" ]; then kept=$(config_network); fi
   if [ -e "$dir/config.toml" ] && [ -z "$kept" ] && grep -q network "$dir/config.toml"; then
     die "$dir/config.toml names its network in a form the installer does not read; set network = \"mainnet\" or network = \"devnet\" under [node], then run this script again. Nothing was changed."
@@ -1062,7 +1065,7 @@ check_home_network() {
   elif [ -e "$dir/config.toml" ] && [ "$(config_network)" = mainnet ]; then
     die "this seller home is a mainnet seller ($dir/config.toml says network = \"mainnet\"); run this script with --network mainnet to continue it."
   elif role_on_mainnet; then
-    die "this seller home is a mainnet seller (its seller/role.json uses the mainnet mint); run this script with --network mainnet to continue it."
+    die "this seller home has a mainnet seller (its seller/role.json uses the mainnet mint), so it is not continued on devnet. Nothing was changed; use an empty folder for a devnet seller."
   fi
 }
 
