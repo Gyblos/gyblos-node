@@ -155,16 +155,25 @@ export function sellerChannelStatus(funding: BuyerFunding | null) {
     description: 'Review the seller and deposit terms before sending.',
   };
 }
-function fundedRenewal(funding: BuyerFunding) {
+export function renewalShortfall(
+  funding: Pick<
+    BuyerFunding,
+    'balanceAtomic' | 'channelRemainingAtomic' | 'renewalDepositAtomic'
+  >,
+) {
   if (
     !funding.renewalDepositAtomic ||
     funding.channelRemainingAtomic === null ||
     funding.balanceAtomic === null
   )
     return undefined;
-  return BigInt(funding.balanceAtomic) +
-    BigInt(funding.channelRemainingAtomic) >=
-    BigInt(funding.renewalDepositAtomic)
+  const funds =
+    BigInt(funding.balanceAtomic) + BigInt(funding.channelRemainingAtomic);
+  const renewal = BigInt(funding.renewalDepositAtomic);
+  return funds >= renewal ? '0' : String(renewal - funds);
+}
+function fundedRenewal(funding: BuyerFunding) {
+  return renewalShortfall(funding) === '0'
     ? funding.renewalDepositAtomic
     : undefined;
 }
@@ -193,10 +202,10 @@ export function autoFundingAvailable(
   const capacity = observations.map((item) => {
     if (!item || item.payer !== policy.payer) return null;
     if (item.channelBlocker) return item.channelBlocker;
-    if (item.poolLimited) return FUNDING.channelLimit;
     const escrow = item.channelRemainingAtomic;
     if (escrow != null && BigInt(escrow) >= BigInt(policy.maxAtomic))
       return true;
+    if (item.poolLimited) return FUNDING.channelLimit;
     if (
       item.renewalDepositAtomic &&
       BigInt(item.renewalDepositAtomic) >= BigInt(policy.maxAtomic)

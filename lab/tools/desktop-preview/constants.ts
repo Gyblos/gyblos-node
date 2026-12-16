@@ -244,6 +244,7 @@ export const PREVIEW_FAILURE = {
   EXPIRED: 'expired-quote',
   CLOSED: 'closed-channel',
   BINDING: 'seller-changed',
+  PRICE_CHANGED: 'price-changed',
   OTHER_TURN: 'unbound-review',
   REVIEW_ERROR: 'review-error',
   INTERRUPTED: 'uncertain-turn',

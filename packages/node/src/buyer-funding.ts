@@ -1,4 +1,5 @@
 // Read-only desktop funding observations use the active buyer role, never the wallet selector.
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { chainForMint } from '@gyblos/config/chain';
 import { type HomeEnvironment } from '@gyblos/config/home';
 import {
@@ -7,13 +8,16 @@ import {
 } from '@gyblos/config/home-payments';
 import {
   finalizedRequestCharge,
+  inspectBatchPool,
   poolAllowsSellerDeposit,
+  poolFundingPending,
 } from '@gyblos/payments-upto/batch-session';
 import type {
   BuyerApiPolicy,
   BuyerSellerChoice,
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { loadRole } from './roles';
 import { poolDepositLimit } from './session-policy';
@@ -41,10 +45,23 @@ export async function switchingCredit(
   seller: BuyerSellerChoice,
 ) {
   if (!policy.depositAtomic) return null;
+  const paths = batchPoolPathsIn(environment);
+  const entries = await inspectBatchPool(paths);
+  if (entries.some(poolFundingPending)) return { poolLimited: true as const };
+  if (
+    entries.some(
+      (row) =>
+        row.terms.sellerNodeId === seller.nodeId &&
+        row.stored?.snapshot.state === SESSION_STATES.OPEN,
+    )
+  )
+    return null;
+  const cap = poolDepositLimit(policy);
+  if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) return null;
   const allowed = await poolAllowsSellerDeposit(
-    batchPoolPathsIn(environment),
+    paths,
     seller.nodeId,
-    poolDepositLimit(policy),
+    cap,
     policy.depositAtomic,
   );
   return allowed ? null : { poolLimited: true as const };

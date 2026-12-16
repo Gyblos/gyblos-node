@@ -1373,11 +1373,11 @@ set up with mainnet USDC (the `buyer:init` default), devnet otherwise
   `off`, `request.network` the role's network and `request.asset` the role's
   mint, with `request.max_usdc` the maximum charge for one response and
   `request.price_ceilings` the highest prices it accepts (protocol fee
-  included). A seller you confirm in the desktop app is paid at its confirmed
-  rates or lower for that request instead (a live quote of zero for both input
-  and output is answered free), and `request.max_usdc` still caps the charge. A
-  seller whose input or output rate rises above the confirmed rates is refused
-  before anything is sent.
+  included). A seller you pick in the desktop app is paid at its listed rates or
+  lower for that request instead (a live quote of zero for both input and output
+  is answered free), and `request.max_usdc` still caps the charge. A seller
+  whose input or output rate rises above the listed rates is refused before
+  anything is sent.
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
