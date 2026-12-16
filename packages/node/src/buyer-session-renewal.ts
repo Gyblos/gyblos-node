@@ -172,7 +172,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     verifyReplacementQuote(state, quote, terms);
   await verify(proposed);
   if (!stored || stored.pending) return sessionFail(SESSION_CODES.UNVERIFIED);
-  if (retired ? stored.admissionLimitReached : stored.renewalLimitReached)
+  if (retired ? stored.renewalGateReached : stored.renewalLimitReached)
     throw new UnsentChannelLimitError(quote.offer.nodeId);
   const replacement = () =>
     newSessionTerms(quote, options.policy, options.now());

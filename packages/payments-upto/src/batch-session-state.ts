@@ -31,7 +31,7 @@ export interface BatchStoredSession {
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
-  admissionLimitReached?: true;
+  renewalGateReached?: true;
   pending: boolean;
   recoverable: boolean;
   notCreated?: true;
@@ -109,14 +109,6 @@ export function renewalFull(record: BatchRecord, closingBytes = 0) {
       BATCH_SESSION_DEFAULTS.stateBytes
   );
 }
-export function renewalLimitReached(record: BatchRecord) {
-  return renewalFull(
-    record,
-    record.state === SESSION_STATES.CLOSED
-      ? 0
-      : BATCH_RENEWAL_STATE.closingBytes,
-  );
-}
 function settledPartial(
   record: BatchRecord | NonNullable<BatchRecord['history']>[number],
 ) {
@@ -176,11 +168,14 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     !!record.settlement?.transaction &&
     record.settlement.chargedAtomic === record.cumulativeAtomic &&
     !recoverable;
+  const gateFull = renewalFull(record);
+  const reserveFull =
+    gateFull ||
+    (record.state !== SESSION_STATES.CLOSED &&
+      renewalFull(record, BATCH_RENEWAL_STATE.closingBytes));
   return {
-    ...(renewalLimitReached(record) && {
-      renewalLimitReached: true as const,
-    }),
-    ...(renewalFull(record) && { admissionLimitReached: true as const }),
+    ...(reserveFull && { renewalLimitReached: true as const }),
+    ...(gateFull && { renewalGateReached: true as const }),
     ...(partial && { settledPartial: true as const }),
     ...(interruptedQuestions.length && { interruptedQuestions }),
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
