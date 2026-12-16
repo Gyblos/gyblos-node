@@ -6,6 +6,7 @@ import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
 import {
   OPENING_STATUS,
   SESSION_CODES,
+  type OpeningStatus,
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 
@@ -115,23 +116,10 @@ export async function recoverBuyerOpening<T>(
   });
   if (!first.replay) {
     if (first.confirm && evidence) {
-      const confirmation = AbortSignal.any([
-        signal,
-        AbortSignal.timeout(BATCH_SESSION_DEFAULTS.maxOpeningConfirmMs),
-      ]);
-      while (!confirmation.aborted) {
-        const status = await bounded(
-          evidence.status(confirmation),
-          confirmation,
-        ).catch(() => OPENING_STATUS.UNKNOWN);
-        if (status === OPENING_STATUS.PRESENT) return first.value;
-        if (status === OPENING_STATUS.ABSENT)
-          throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
-        progress.tick();
-        await delay(BATCH_SESSION_DEFAULTS.openingConfirmPollMs, undefined, {
-          signal: confirmation,
-        }).catch(() => undefined);
-      }
+      const status = await observeOpening(evidence, signal, progress);
+      if (status === OPENING_STATUS.PRESENT) return first.value;
+      if (status === OPENING_STATUS.ABSENT)
+        throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
       throw new UnsentOpeningError(SESSION_CODES.OPENING_PENDING, true);
     }
     return first.value;
@@ -161,4 +149,26 @@ export async function recoverBuyerOpening<T>(
     if (error instanceof UnsentOpeningError) throw error;
   }
   throw new UnsentOpeningError(SESSION_CODES.OPENING_PENDING);
+}
+async function observeOpening(
+  evidence: NonNullable<SessionBuyer['openingRecovery']>,
+  signal: AbortSignal,
+  progress: ReturnType<typeof openingProgress>,
+): Promise<OpeningStatus> {
+  const confirmation = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BATCH_SESSION_DEFAULTS.maxOpeningConfirmMs),
+  ]);
+  while (!confirmation.aborted) {
+    const status = await bounded(
+      evidence.status(confirmation),
+      confirmation,
+    ).catch(() => OPENING_STATUS.UNKNOWN);
+    if (status !== OPENING_STATUS.UNKNOWN) return status;
+    progress.tick();
+    await delay(BATCH_SESSION_DEFAULTS.openingConfirmPollMs, undefined, {
+      signal: confirmation,
+    }).catch(() => undefined);
+  }
+  return OPENING_STATUS.UNKNOWN;
 }

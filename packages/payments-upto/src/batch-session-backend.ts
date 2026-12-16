@@ -1,5 +1,5 @@
 // SDK construction for startup-owned single sessions; restoring never replaces a durable financial attempt.
-import type { KeyPairSigner } from '@solana/kit';
+import type { createSolanaRpc, KeyPairSigner } from '@solana/kit';
 import { toFacilitatorSvmSigner, type FacilitatorSvmSigner } from '@x402/svm';
 
 import { TIMEOUTS } from '@gyblos/config';
@@ -25,6 +25,7 @@ import {
 import { renewBatchSession } from './batch-session-renewal';
 import { createBatchSeller } from './batch-session-seller';
 import { inspectBatchSession } from './batch-session-state';
+import type { BatchStore } from './batch-session-store';
 import type {
   BatchBuyerBackend,
   BatchPaths,
@@ -57,6 +58,21 @@ async function compatible(options: Options, terms: PaymentSessionTerms) {
   if (existing && canonicalJson(existing.terms) !== canonicalJson(terms))
     return sessionFail(SESSION_CODES.BINDING);
   return existing;
+}
+async function openingStatusOf(
+  store: BatchStore,
+  current: ReturnType<typeof batchSessionObserver>,
+  rpc: ReturnType<typeof createSolanaRpc>,
+  signal: AbortSignal,
+) {
+  const record = store.read();
+  if (!record.opening) return OPENING_STATUS.UNKNOWN;
+  if (await current.opening(record.opening, signal))
+    return OPENING_STATUS.PRESENT;
+  signal.throwIfAborted();
+  return (await resolveAbsentBatchOpening(store, rpc, signal))
+    ? OPENING_STATUS.ABSENT
+    : OPENING_STATUS.UNKNOWN;
 }
 export function openBatchBuyerBackend(
   options: Options & { payer: KeyPairSigner },
@@ -100,16 +116,8 @@ export function openBatchBuyerBackend(
         paths: options.paths,
         payer: options.payer,
         now: options.now ?? Date.now,
-        openingStatus: async (store, signal) => {
-          const record = store.read();
-          if (!record.opening) return OPENING_STATUS.UNKNOWN;
-          if (await current.opening(record.opening, signal))
-            return OPENING_STATUS.PRESENT;
-          signal.throwIfAborted();
-          return (await resolveAbsentBatchOpening(store, rpc, signal))
-            ? OPENING_STATUS.ABSENT
-            : OPENING_STATUS.UNKNOWN;
-        },
+        openingStatus: (store, signal) =>
+          openingStatusOf(store, current, rpc, signal),
         hints: async () => {
           const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
           const block = await rpc
