@@ -43,29 +43,23 @@ import { PACKAGED_VERSION, sharedNativeBuild } from './support/packaged-seller';
 const run = promisify(execFile);
 const VERSION = PACKAGED_VERSION;
 
-void test('the npm pack step starts npm.cmd through a shell on Windows, where npm itself is not an executable', () => {
+void test('the npm pack step runs npm-cli.js through node on Windows, without a shell, where npm itself is not an executable', () => {
+  const node = 'C:\\hostedtoolcache\\node\\24.22.1\\x64\\node.exe';
   assert.deepEqual(
-    npmInvocation('win32', ['pack', '--pack-destination', 'C:\\out dir']),
+    npmInvocation('win32', ['pack', '--pack-destination', 'C:\\out dir'], node),
     {
-      file: 'npm.cmd',
-      args: ['pack', '--pack-destination', '"C:\\out dir"'],
-      shell: true,
+      file: node,
+      args: [
+        'C:\\hostedtoolcache\\node\\24.22.1\\x64\\node_modules\\npm\\bin\\npm-cli.js',
+        'pack',
+        '--pack-destination',
+        'C:\\out dir',
+      ],
     },
   );
   assert.deepEqual(
-    npmInvocation('linux', ['pack', '--pack-destination', 'out dir']),
-    {
-      file: 'npm',
-      args: ['pack', '--pack-destination', 'out dir'],
-      shell: false,
-    },
-  );
-});
-
-void test('npm arguments on Windows cannot carry shell metacharacters', () => {
-  assert.throws(
-    () => npmInvocation('win32', ['pack', 'a&b']),
-    /shell metacharacters/,
+    npmInvocation('linux', ['pack', '--pack-destination', 'out dir'], '/usr/bin/node'),
+    { file: 'npm', args: ['pack', '--pack-destination', 'out dir'] },
   );
 });
 
