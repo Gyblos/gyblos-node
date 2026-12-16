@@ -161,11 +161,12 @@ Pull requests also run [Semgrep Community Edition](docs/static-analysis.md).
 
 ## Review and merge
 
-Maintainers arrange three independent read-only reviews and decide whether to
-merge; you don't need to find reviewers. Answer review with focused follow-up
-commits instead of rewriting pushed history. Approval and merge are maintainer
-decisions, made with merge commits as `AGENTS.md` requires. Support is best
-effort, with no guaranteed response time.
+Maintainers arrange the independent read-only reviews that `AGENTS.md` scopes
+to the changed paths and decide whether to merge; you don't need to find
+reviewers. Answer review with focused follow-up commits instead of rewriting
+pushed history. Approval and merge are maintainer decisions, made with merge
+commits as `AGENTS.md` requires. Support is best effort, with no guaranteed
+response time.
 
 ## Using AI tools
 
