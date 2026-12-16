@@ -32,21 +32,15 @@ void test('Chromium single-hyphen switch aliases are refused too', () => {
   );
 });
 
-void test('whitespace-padded switches and Windows slash switches are refused', () => {
+void test('whitespace-padded switches are refused and slash arguments are not switches', () => {
   assert.equal(
     unexpectedSwitch([' --remote-debugging-port=9561']),
     '--remote-debugging-port=9561',
   );
   assert.equal(unexpectedSwitch(['\t--inspect=9333']), '--inspect=9333');
-  assert.equal(
-    unexpectedSwitch(['/remote-debugging-port=9222'], 'win32'),
-    '/remote-debugging-port=9222',
-  );
-  assert.equal(unexpectedSwitch(['/opt/Gyblos/gyblos-desktop'], 'linux'), null);
-  assert.equal(
-    unexpectedSwitch(['C:\\Gyblos\\gyblos-desktop.exe'], 'win32'),
-    null,
-  );
+  assert.equal(unexpectedSwitch(['/remote-debugging-port=9222']), null);
+  assert.equal(unexpectedSwitch(['/opt/Gyblos/gyblos-desktop']), null);
+  assert.equal(unexpectedSwitch(['C:\\Gyblos\\gyblos-desktop.exe']), null);
 });
 
 void test('the switches the app itself uses are accepted', () => {

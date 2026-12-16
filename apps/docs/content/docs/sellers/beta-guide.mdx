@@ -47,11 +47,11 @@ yourself or write each file by hand, see [Install without the script](/en/seller
 ### Mainnet seller [#mainnet-install]
 
 Any seller can install for [mainnet](/en/sellers/get-paid#mainnet-pilot) with
-`sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`). A new mainnet seller needs a new, empty folder — point `GYBLOS_DIR` (Docker)
+`sh install.sh --network mainnet`. A new mainnet seller needs a new, empty folder — point `GYBLOS_DIR` (Docker)
 or `GYBLOS_HOME` (native) at one: the installer refuses to reuse or convert a home that is not already mainnet,
 and continues only in a home whose `config.toml` already says `network = "mainnet"`, so a failed install resumes
 there. The reverse is refused too: a plain devnet run on a mainnet home stops and tells you to pass
-`--network mainnet` (on Windows, `-Network mainnet`). It writes `network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC
+`--network mainnet`. It writes `network = "mainnet"` in `config.toml` and creates fresh seller keys with the mainnet USDC
 mint before any key exists, and it states that a dependable mainnet RPC is required: set `GYBLOS_RPC_URL` in the
 environment before the run (with Docker the installer writes it into the private `seller.env`, updating the
 saved value on a rerun; the packaged seller's setup reads it from the environment directly), and a rerun on a home
@@ -80,7 +80,7 @@ the installer (replace `DEVNET_RPC_URL` with your endpoint's URL):
 
 - **Native on macOS or Linux:** `GYBLOS_RPC_URL='DEVNET_RPC_URL' GYBLOS_MODE=native sh install.sh`
   (without `GYBLOS_MODE=native`, a running Docker is chosen and the variable is not used).
-- **Windows:** in PowerShell, `$env:GYBLOS_RPC_URL='DEVNET_RPC_URL'` before running `install.ps1`.
+- **Windows:** in PowerShell, `$env:GYBLOS_RPC_URL='DEVNET_RPC_URL'` before the `gyblos setup` step of the npm install, which records it as the seller's RPC.
 
 The seller keeps the URL in its private role file. A URL with an API key is a secret: never put it in
 `config.toml`.
@@ -94,9 +94,9 @@ the seller's fee payer signs what this RPC asks it to. Then restart the seller:
 
 - **Docker:** in the seller folder, `docker compose exec seller gyblos seller rpc set`, then
   `docker compose restart seller`.
-- **Native on macOS, Linux or Windows:** `gyblos seller rpc set`, then `gyblos seller service restart`,
-  which keeps the background service's settings. If you run `gyblos seller start` yourself, stop it and run it
-  again.
+- **Native on macOS or Linux:** `gyblos seller rpc set`, then `gyblos seller service restart`,
+  which keeps the background service's settings.
+- **Windows:** `gyblos seller rpc set`, then stop `gyblos seller start` and run it again.
 
 On a terminal the command always asks for the URL. A script without one sets `GYBLOS_RPC_URL` instead.
 
@@ -121,18 +121,27 @@ Intel Macs use Docker. On a native seller you type `gyblos …` where these guid
 
 ### Windows [#windows]
 
-On Windows 10 or 11 (x64), run `install.ps1` in PowerShell instead:
+On Windows 10 or 11 (x64) there is no installer script. Install the seller with npm in PowerShell, then set it
+up with these commands:
 
 ```powershell
-irm https://github.com/Gyblos/gyblos-node/releases/latest/download/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File install.ps1
+npm install -g gyblos
+gyblos seller init
+gyblos setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+gyblos tokenizer
+gyblos doctor
 ```
 
-It works like the native seller: it checks the download against the release's checksum, keeps the seller's
-files in `%USERPROFILE%\.gyblos` (readable only by your account), uses your own Ollama and runs the seller in
-the background while you are logged in. Open a new terminal afterwards to type `gyblos …`. Wherever these
-guides say `sh install.sh`, run `powershell -ExecutionPolicy Bypass -File install.ps1`; for mainnet,
-add `-Network mainnet`.
+The seller uses your own Ollama for Windows and never installs it. Its files live in `%USERPROFILE%\.gyblos`.
+
+Windows runs the seller in the foreground: run `gyblos seller start` in a terminal you keep open. The seller
+runs only while that terminal stays open. There is no background service on Windows, so `gyblos seller service`
+is not available there. The `--network mainnet` option is part of `install.sh` only. To update, stop
+`gyblos`, run `npm install -g gyblos@latest` and start it again.
+
+If an earlier Windows installer set up this seller, a scheduled task `Gyblos\Seller-<id>` may still start it at logon. Find `<id>` with `schtasks /Query /FO LIST | findstr /i Gyblos`, run `schtasks /End /TN "Gyblos\Seller-<id>"` and `schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, then check that no `node.exe` runs `gyblos`: in PowerShell, run `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine` and look for `gyblos` in the output.
+
+To run on mainnet, use a new empty folder, because a folder keeps the mint it was set up with. Set `GYBLOS_HOME` to that folder, run `gyblos seller init`, change `network = "devnet"` to `network = "mainnet"` under `[node]` in `config.toml`, and then run `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. Then set a mainnet RPC with `gyblos seller rpc set`, and run the tokenizer and doctor commands above.
 
 ### Save the public identity
 

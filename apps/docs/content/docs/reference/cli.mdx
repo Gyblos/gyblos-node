@@ -225,31 +225,31 @@ create keys, download models or start an engine. The installer writes its own `c
 `seller init` only for a source checkout or a hand-made setup. For the Docker seller, edit the host file
 instead: the container mounts the configuration read-only.
 
-| Flag                                 | Meaning and default                                                                                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `--engine ollama\|openai\|anthropic` | Engine kind; default `ollama`                                                                                      |
-| `--url URL`                          | Default Ollama `http://127.0.0.1:11435`; OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com` |
-| `--model ID`                         | Default `qwen3:0.6b` for Ollama; required, or asked, for remote engines                                            |
-| `--upstream-model NAME`              | The engine's name for the model; defaults to the offered model                                                     |
-| `--context-tokens N`                 | Required, or asked, for OpenAI and Anthropic; omit for Ollama                                                      |
-| `--api-key-env NAME`                 | Name of the API key variable; defaults `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`                                     |
-| `--api-key-env none`                 | No API key, for OpenAI only                                                                                        |
-| `--daily-cap N`                      | Default `200000` tokens                                                                                            |
-| `--per-buyer-cap N`                  | Default `50000` tokens                                                                                             |
-| `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                     |
-| `--force`                            | Replace an existing regular file; never follows a symlink                                                          |
+| Flag                                 | Meaning and default                                                                                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--engine ollama\|openai\|anthropic` | Engine kind; default `ollama`                                                                                                                            |
+| `--url URL`                          | Default Ollama `http://127.0.0.1:11435` (`http://127.0.0.1:11434` on Windows); OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com` |
+| `--model ID`                         | Default `qwen3:0.6b` for Ollama; required, or asked, for remote engines                                                                                  |
+| `--upstream-model NAME`              | The engine's name for the model; defaults to the offered model                                                                                           |
+| `--context-tokens N`                 | Required, or asked, for OpenAI and Anthropic; omit for Ollama                                                                                            |
+| `--api-key-env NAME`                 | Name of the API key variable; defaults `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`                                                                           |
+| `--api-key-env none`                 | No API key, for OpenAI only                                                                                                                              |
+| `--daily-cap N`                      | Default `200000` tokens                                                                                                                                  |
+| `--per-buyer-cap N`                  | Default `50000` tokens                                                                                                                                   |
+| `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                                                           |
+| `--force`                            | Replace an existing regular file; never follows a symlink                                                                                                |
 
 On a terminal, and without `--json`, it asks for missing choices; a script gets the flags and defaults. Without `--force` it
 refuses to replace an existing file. It checks the settings with a placeholder credential, so it doesn't
-prove that your API key works. Its default Ollama port, `11435`, differs from the installers, which use
-`11434`.
+prove that your API key works. Its default Ollama port is `11435` on macOS and Linux, the seller's own Ollama, and
+`11434`, the Ollama app's port, on Windows.
 
 ## Background service [#native-background-services]
 
 `gyblos seller service install` runs a native seller in the background as the account that installs it:
-a user systemd unit on Linux, a launch agent on macOS, or a scheduled task at logon on Windows (packaged
-release only). Run it as the seller's account, never as root, and never inside the Docker container. The
-installer runs it for you.
+a user systemd unit on Linux or a launch agent on macOS. Windows has no background service, so these commands
+are for Linux and macOS only; on Windows they report `SERVICE_PLATFORM_UNSUPPORTED`. Run it as the seller's
+account, never as root, and never inside the Docker container. The installer runs it for you.
 
 - Before it installs, it runs `doctor` with the service's own environment and refuses a seller that
   could not start.
@@ -258,8 +258,7 @@ installer runs it for you.
 - `--memory` defaults to `2048M`, which is also the minimum. `--cpu` defaults to `100%`. Only Linux
   enforces these limits.
 - `--dry-run` shows what it would do without installing.
-- `uninstall` stops the seller and removes the service. It keeps keys and configuration. On Windows it
-  refuses to remove the task while the seller may still be running.
+- `uninstall` stops the seller and removes the service. It keeps keys and configuration.
 
 ## logs [#local-operational-logs]
 
@@ -305,12 +304,11 @@ Run the installer again from where you saved it:
 On a native seller, `gyblos seller update` downloads, checks and runs the latest installer for you; a Docker
 seller still updates with `sh install.sh update` on the host.
 
-On Windows, run the same subcommands with
-`powershell -ExecutionPolicy Bypass -File install.ps1 SUBCOMMAND`.
+Windows has no installer script, so these subcommands do not apply there; see the
+[seller guide](/en/sellers/beta-guide#windows) for installing and updating with npm.
 
-Both installers take the network as an option (default devnet): `sh install.sh --network mainnet` on macOS
-and Linux, `install.ps1 -Network mainnet` on Windows; see the
-[mainnet](/en/sellers/get-paid#mainnet-pilot).
+The installer takes the network as an option (default devnet): `sh install.sh --network mainnet` on macOS
+and Linux; see the [mainnet](/en/sellers/get-paid#mainnet-pilot).
 
 The installer reads these optional variables:
 
@@ -323,8 +321,6 @@ The installer reads these optional variables:
 | `GYBLOS_RELAY_TOKEN`       | Only for a relay that requires a token                                                                                            |
 | `GYBLOS_REQUIRE_SIGNATURE` | `1` also stops unless cosign verifies the seller image; `0` updates without the installer signature, which is required by default |
 | `GYBLOS_GUIDED=0`          | Print the steps to register and publish instead of asking                                                                         |
-| `GYBLOS_MODIFY_PATH=0`     | `install.ps1` only: don't add `gyblos` to your user `PATH`                                                                        |
-| `GYBLOS_RELEASE_URL`       | `install.ps1` only: where to download releases from; the checksum still applies                                                   |
 
 Both signature checks need cosign 3 or later to verify. Install it with `brew install cosign` on macOS,
 `scoop install cosign` on Windows (or the release binary saved as `cosign.exe` on your `PATH`),

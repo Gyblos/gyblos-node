@@ -1,7 +1,6 @@
 // Main-process agent actions reuse the buyer CLI's generators and atomic writer.
 // The renderer chooses a tool, never a file path, arbitrary configuration text or a secret.
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import { desktopAgentPaths } from '@gyblos/config/home-desktop';
 import {
@@ -24,7 +23,6 @@ export interface AgentSetupFiles {
   home: string;
   environment: Readonly<NodeJS.ProcessEnv>;
   profile: string;
-  powershell?: string;
   sink?: DiagnosticSink;
 }
 export class AgentKeyError extends Error {
@@ -35,21 +33,6 @@ export class AgentKeyError extends Error {
     this.name = 'AgentKeyError';
   }
 }
-export function desktopPowerShell(
-  environment: Readonly<NodeJS.ProcessEnv>,
-  platform: NodeJS.Platform = process.platform,
-) {
-  return platform === 'win32'
-    ? join(
-        environment.SystemRoot ?? 'C:\\Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
-      )
-    : undefined;
-}
-
 export async function connectAgent(
   tool: AgentTool,
   endpoint: AgentEndpoint,
@@ -65,10 +48,7 @@ export async function connectAgent(
     throw new AgentKeyError('KEY_FILE');
   const keyed = {
     ...endpoint,
-    keyFile: {
-      path: keyPath,
-      ...(files.powershell ? { powershell: files.powershell } : {}),
-    },
+    keyFile: { path: keyPath },
   };
   const written = await writeAgentKey(
     files.profile,

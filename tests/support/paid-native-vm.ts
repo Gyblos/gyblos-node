@@ -238,6 +238,13 @@ export async function nativeVm(
       const found = svm.getTransaction(asSignature(signature));
       assert.ok(found && !(found instanceof FailedTransactionMetadata));
     },
+    async getConfirmedTransaction(signature) {
+      if (confirmationLost)
+        throw new Error('Synthetic confirmation unavailable');
+      const found = history.transaction(asSignature(signature));
+      const status = history.status(asSignature(signature));
+      return found && status ? { ...found, slot: status.slot } : null;
+    },
   };
   const mintBytes = BigInt(getMintSize());
   if (!('keyPair' in mint))
@@ -356,13 +363,10 @@ export async function nativeVm(
       recentSlot: String(svm.getClock().slot),
     }),
     network,
-    atInclusion: (seconds: number) => {
-      inclusion = seconds;
-    },
-    loseConfirmation: (lost: boolean) => {
-      confirmationLost = lost;
-    },
+    atInclusion: (seconds: number) => void (inclusion = seconds),
+    loseConfirmation: (lost: boolean) => void (confirmationLost = lost),
     sends: () => wires.length,
+    lastWire: () => wires.at(-1),
     failureCode: () => (lastFailure ? nativeCode(lastFailure) : undefined),
     signatureSucceeded: (signature: string) => {
       const found = svm.getTransaction(asSignature(signature));

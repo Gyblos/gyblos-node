@@ -53,6 +53,7 @@ async function openedChannel(
   message: Uint8Array,
 ) {
   const compiled = getCompiledTransactionMessageDecoder().decode(message);
+  if (compiled.version === 1) return sessionFail(SESSION_CODES.BINDING);
   const accounts = compiled.staticAccounts;
   const encode = getAddressEncoder();
   const seeds = [

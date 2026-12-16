@@ -21,7 +21,8 @@ for (const language of ['en', 'es']) {
     assert.doesNotMatch(text, /Choose configuration folder|Choose GYBLOS_HOME/);
     assert.match(text, /gyblos-desktop-darwin-arm64\.dmg/);
     assert.doesNotMatch(text, /darwin-arm64\.zip|Gyblos-darwin-arm64/);
-    assert.match(text, /gyblos-desktop-win32-x64/);
+    assert.match(text, /gyblos-desktop-linux-x64\.deb/);
+    assert.doesNotMatch(text, /win32|Windows/);
     assert.match(text, /Gyblos Safe\s+Storage/);
     assert.match(text, /keychain|llavero/i);
     assert.match(text, /Stop\s+response/);

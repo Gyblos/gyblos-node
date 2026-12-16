@@ -102,6 +102,8 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: pnpm statechart:check
       - if: needs.changes.outputs.code == 'true'
+        run: pnpm adr:check
+      - if: needs.changes.outputs.code == 'true'
         run: pnpm boundaries
       - if: needs.changes.outputs.code == 'true'
         run: pnpm reachability:check
@@ -250,6 +252,10 @@ jobs:
           gyblos buyer --help
       - name: Windows CLI owner-only keys, buyer discovery storage and seller setup
         run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts
+      # The running seller on Windows: the real daemon over native loopback with a synthetic engine, its
+      # files, and the free transport. No network or devnet. The buyer-side lab acceptance joins once the
+      # buyer's own files work on Windows.
+      - run: node --import tsx --test tests/lab/seller-daemon-files.test.ts tests/free-execution-iroh.test.ts tests/iroh-transport.test.ts tests/node-startup-failure.test.ts
 
   # One result for the whole run: fails when any part failed or was cancelled; parts skipped for a
   # docs-only change count as passed.

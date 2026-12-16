@@ -1,6 +1,6 @@
 ---
 title: Desktop app
-description: Download the Gyblos app for macOS, Windows or Linux, chat with models that Gyblos sellers serve, and connect your own tools with an API key.
+description: Download the Gyblos app for macOS or Linux, chat with models that Gyblos sellers serve, and connect your own tools with an API key.
 ---
 
 The Gyblos desktop app lets you chat with models that sellers on the Gyblos network serve. Answers from
@@ -20,18 +20,16 @@ Get the file for your system from the
 | System                             | File                              |
 | ---------------------------------- | --------------------------------- |
 | macOS (Apple Silicon: M1 or newer) | `gyblos-desktop-darwin-arm64.dmg` |
-| Windows 10/11 (x64)                | `gyblos-desktop-win32-x64.zip`    |
 | Linux (Ubuntu, Debian; x64)        | `gyblos-desktop-linux-x64.deb`    |
 | Other Linux (x64)                  | `gyblos-desktop-linux-x64.tar.gz` |
 
-Each file is also published with the version in its name, such as `gyblos-desktop-<version>-win32-x64.zip`;
+Each file is also published with the version in its name, such as `gyblos-desktop-<version>-darwin-arm64.dmg`;
 both names are the same build. There is no build for Intel Macs. Each file has a `.sha256` file next to it. To check a download, put both
-in one folder and run `shasum -a 256 -c <file>.sha256` (macOS, Linux), or compare the output of
-`certutil -hashfile <file> SHA256` (Windows).
+in one folder and run `shasum -a 256 -c <file>.sha256` (macOS, Linux).
 
 ## Install and open the first time [#install]
 
-macOS and Windows ask once before the app opens the first time. After that it opens normally.
+macOS asks once before the app opens the first time. After that it opens normally.
 
 ### macOS [#macos]
 
@@ -47,12 +45,6 @@ macOS and Windows ask once before the app opens the first time. After that it op
 
 After an update, macOS may warn you again before the app opens. Opening the app never asks for
 "Gyblos Safe Storage": wallet access is a separate step, described in [Protected wallet](#protected-wallet).
-
-### Windows [#windows]
-
-1. Right-click the `.zip` and choose **Extract All**.
-2. Enter `gyblos-desktop-win32-x64` inside the extracted folder and open `gyblos-desktop.exe`.
-3. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**.
 
 ### Linux [#linux]
 
@@ -251,7 +243,6 @@ available, free chat still works. To unlock it yourself:
 3. Your system may then ask for access:
    - **macOS**: Keychain uses "Gyblos Safe Storage" to protect the wallet's encryption key. Enter your
      Mac password only in the macOS dialog, never in a Gyblos form.
-   - **Windows**: protection normally works through your Windows account, without a prompt.
    - **Linux**: GNOME Keyring or KWallet may ask to be unlocked. Without a supported secret store, the
      wallet stays unavailable; the app never stores its keys unprotected.
 
@@ -294,8 +285,7 @@ never asks for it.
 
 **Hide** or **Done** removes the key from the screen. The key goes to the clipboard only when you
 choose **Copy**, and the app clears it from the clipboard again after 30 seconds or when the dialog
-closes, so keep the dialog open until you have pasted it. On Windows it is also kept out of Clipboard
-History and Cloud Clipboard. The screen that ends the first setup also offers **Show private key**,
+closes, so keep the dialog open until you have pasted it. The screen that ends the first setup also offers **Show private key**,
 which is optional.
 
 ## Updates [#updates]
@@ -316,11 +306,10 @@ The app keeps your conversations, activity, local buyer settings and payment rec
 `gyblos-desktop` folder, and, once you set it up, its wallet in a `gyblos-wallet` folder, both in your
 system's application-data folder:
 
-| System  | Folder                          |
-| ------- | ------------------------------- |
-| macOS   | `~/Library/Application Support` |
-| Windows | `%APPDATA%`                     |
-| Linux   | `~/.config`                     |
+| System | Folder                          |
+| ------ | ------------------------------- |
+| macOS  | `~/Library/Application Support` |
+| Linux  | `~/.config`                     |
 
 Release builds also upload signed, content-free receipts and telemetry observations; see
 [Data and privacy](/en/reference/data-and-privacy).

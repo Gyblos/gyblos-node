@@ -79,10 +79,10 @@ installer built from it.
 - **`packages/x402-upto-metered`** keeps its own Apache 2.0 `LICENSE` and
   `NOTICE`.
 - **The local `@x402/svm` patch** modifies upstream Apache 2.0 code. Its
-  upstream version, what it changes and its upstream status are recorded next to
-  its entry in `pnpm-workspace.yaml`. Keep upstream attribution and identify the
-  Gyblos modification when you distribute patched code. No upstream acceptance
-  is implied.
+  upstream version, what it changes and its upstream status are recorded in
+  [payments.md](payments.md#local-x402svm-patch). Keep upstream attribution and
+  identify the Gyblos modification when you distribute patched code. No upstream
+  acceptance is implied.
 - **Explorer components** in `apps/explorer/components/board` are adapted from
   BoardUI's free components (MIT); its notice is kept in
   [LICENSE](../apps/explorer/components/board/LICENSE). The BoardUI files

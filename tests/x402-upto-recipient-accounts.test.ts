@@ -101,6 +101,12 @@ function chainDouble(state: Chain) {
             {
               accounts: null,
               loadedAccountsDataSize: null,
+              fee: null,
+              loadedAddresses: null,
+              postBalances: null,
+              postTokenBalances: null,
+              preBalances: null,
+              preTokenBalances: null,
               logs: null,
               replacementBlockhash: null,
               returnData: null,

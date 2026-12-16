@@ -29,7 +29,7 @@ money, and a remote engine may charge you even for a free offer.
 
 For the [desktop app](/en/buyers/desktop-app):
 
-- macOS on Apple Silicon (M1 or newer), Windows 10 or 11 (x64), or Linux (x64). There is no build for
+- macOS on Apple Silicon (M1 or newer) or Linux (x64). There is no build for
   Intel Macs.
 - Internet access to the discovery index, Solana and the Gyblos relays.
 
@@ -43,11 +43,11 @@ key and Base URL.
 - One of these install types. The installer uses Docker when your account can run it, and the native
   seller otherwise:
 
-| Install type  | Platforms                                           | You provide                                                        |
-| ------------- | --------------------------------------------------- | ------------------------------------------------------------------ |
-| Docker seller | Linux (x86-64 or ARM64) or macOS                    | Docker Engine with Compose **v2.17 or later**, or Docker Desktop   |
-| Native seller | macOS on Apple Silicon, Linux (x64 or arm64, glibc) | Your own [Ollama](https://ollama.com/download)                     |
-| Native seller | Windows 10 or 11 (x64), with `install.ps1`          | Your own [Ollama for Windows](https://ollama.com/download/windows) |
+| Install type  | Platforms                                                                   | You provide                                                        |
+| ------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Docker seller | Linux (x86-64 or ARM64) or macOS                                            | Docker Engine with Compose **v2.17 or later**, or Docker Desktop   |
+| Native seller | macOS on Apple Silicon, Linux (x64 or arm64, glibc)                         | Your own [Ollama](https://ollama.com/download)                     |
+| Native seller | Windows 10 or 11 (x64), with `npm install -g gyblos`; no background service | Your own [Ollama for Windows](https://ollama.com/download/windows) |
 
 Intel Macs and Linux with musl (Alpine) need Docker. On a Mac with Apple Silicon the native seller is
 faster, because Docker cannot use the GPU. See [Seller quickstart](/en/sellers/beta-guide) for each path.

@@ -228,7 +228,7 @@ void test('desktop wallet store classifies record shape and encoding faults', as
     await readFile(record, 'utf8'),
   );
   for (const invalid of [
-    { ...original, provider: WALLET_PROVIDER.WINDOWS },
+    { ...original, provider: 'windows-dpapi' },
     { ...original, ciphertext: 'AAAAA' },
   ]) {
     await writeFile(record, JSON.stringify(invalid), {

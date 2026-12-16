@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { runCli } from '@gyblos/node-app/cli';
+import type { ServiceSystem } from '@gyblos/node-app/cli-service';
 import { parseNodeConfig } from '@gyblos/node/node-config';
 import { resolveNodeConfig } from '@gyblos/node/node-config-resolve';
 
@@ -36,6 +37,7 @@ export async function run(
     answers?: string[];
     env?: Record<string, string>;
     cancelAt?: number;
+    service?: ServiceSystem;
   } = {},
 ): Promise<Run> {
   let stdout = '';
@@ -45,6 +47,7 @@ export async function run(
   const code = await runCli([...INIT, ...args], {
     env: options.env ?? {},
     cwd: directory,
+    service: options.service,
     stdout: (text) => {
       stdout += text;
     },

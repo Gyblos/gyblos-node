@@ -43,7 +43,6 @@ export const WALLET = {
 } as const;
 export const WALLET_PROVIDER = {
   MAC: 'macos-keychain',
-  WINDOWS: 'windows-dpapi',
   LINUX: 'linux-secret-store',
 } as const;
 export type WalletProvider =

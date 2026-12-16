@@ -33,4 +33,3 @@ running without a seller.
 
 - [Seller daemon startup refusal](../../apps/node/src/daemon.ts)
 - [Cross-platform service registration](../../apps/node/src/service.ts)
-- [Windows service supervisor](../../apps/node/src/service-run.ts)

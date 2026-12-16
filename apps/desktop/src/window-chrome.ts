@@ -48,10 +48,7 @@ export function windowChrome(
         y: WINDOW_CHROME.TRAFFIC_LIGHT_Y,
       },
     };
-  if (
-    platform === WINDOW_PLATFORM.WINDOWS ||
-    platform === WINDOW_PLATFORM.LINUX
-  )
+  if (platform === WINDOW_PLATFORM.LINUX)
     return {
       titleBarStyle: 'hidden',
       titleBarOverlay: {

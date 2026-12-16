@@ -57,8 +57,8 @@ is [apps/docs](../apps/docs/README.md).
 ## Desktop app
 
 - [Desktop app](desktop.md): building, running and packaging the Electron app.
-- [Desktop signing](desktop-signing.md): the Apple and Microsoft accounts,
-  certificates, secrets and variables that sign release packages.
+- [Desktop signing](desktop-signing.md): the Apple account, certificate, secrets
+  and variables that sign release packages.
 - [Desktop wallet backup](desktop-backup.md): the encrypted wallet backup
   format.
 

@@ -82,8 +82,10 @@ Turn publishing on from the folder where you saved the installer:
 sh install.sh publish
 ```
 
-On Windows, run `powershell -ExecutionPolicy Bypass -File install.ps1 publish`. If you installed in another
-folder, prefix the same `GYBLOS_DIR=…` (Docker) or `GYBLOS_HOME=…` (native) that you installed with.
+If you installed in another folder, prefix the same `GYBLOS_DIR=…` (Docker) or `GYBLOS_HOME=…` (native) that
+you installed with. On Windows there is no installer, so set `publish = true` in the `[discovery]` table of
+`%USERPROFILE%\.gyblos\config.toml`, as shown below for a Docker seller, then validate the file with
+`gyblos config validate` and restart `gyblos seller start`.
 
 Publishing sends no blockchain transaction and costs nothing. The installer sets `publish = true` in
 `config.toml`, validates the file and restarts the seller. If validation fails or you interrupt it, the file

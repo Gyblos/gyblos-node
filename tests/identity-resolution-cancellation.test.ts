@@ -68,6 +68,7 @@ void test('cancelled late genesis results cannot start later identity scans or r
     getProgramAccounts: base.getProgramAccounts,
     getMultipleAccounts: base.getMultipleAccounts,
     getGenesisHash: () => ({
+      ...base.getGenesisHash(),
       send: async () => {
         calls++;
         entered();
@@ -113,6 +114,7 @@ void test('elapsed registry deadline rejects a synchronous late genesis before a
   });
   const rpc = {
     getGenesisHash: () => ({
+      ...base.getGenesisHash(),
       send: async () => {
         const end = performance.now() + 40;
         while (performance.now() < end) {

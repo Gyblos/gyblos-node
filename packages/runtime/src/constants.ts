@@ -46,6 +46,8 @@ export const DIAGNOSTIC_FORMAT = {
   defaultRecords: 100,
   maxRecords: 1000,
   directoryEntryFactor: 4,
+  maxInstructionIndex: 255,
+  maxProgramError: 0xffff_ffff,
 } as const;
 export const DIAGNOSTIC_READ_ERROR = 'DIAGNOSTICS_UNAVAILABLE';
 

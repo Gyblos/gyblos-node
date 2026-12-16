@@ -1,9 +1,4 @@
-import {
-  INSTALLERS,
-  NODE_ENVIRONMENT,
-  RUN_MODES,
-  type RunMode,
-} from '@gyblos/config';
+import { NODE_ENVIRONMENT, RUN_MODES, type RunMode } from '@gyblos/config';
 import { ROLE_DIRECTORIES, type HomeRole } from '@gyblos/config/home';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { boundedText } from '@gyblos/core/engine-http';
@@ -35,7 +30,7 @@ export const UPDATE_COMMANDS: Readonly<Record<HomeRole, string>> = {
 };
 
 export const WINDOWS_NPM_STEPS =
-  'stop the seller with `gyblos seller service uninstall` if you installed the service, run `npm install -g gyblos@latest`, then `gyblos seller service install`';
+  'stop any running gyblos, run `npm install -g gyblos@latest`, then start it again';
 
 const NUMERIC = /^\d+$/;
 
@@ -115,7 +110,6 @@ export async function updateNotice(
   return updateAdvice(
     latest,
     current,
-    environment,
     mode,
     platform,
     network,
@@ -131,7 +125,6 @@ export function containerUpdate(network: SolanaNetwork | undefined) {
 export function updateAdvice(
   latest: string,
   current: string,
-  environment: Readonly<Record<string, string | undefined>>,
   mode: RunMode,
   platform: NodeJS.Platform,
   network: SolanaNetwork | undefined,
@@ -140,10 +133,6 @@ export function updateAdvice(
   let how = `run \`${UPDATE_COMMANDS[role]}\``;
   if (mode === RUN_MODES.SOURCE) how = 'install the new release';
   else if (mode === RUN_MODES.CONTAINER) how = containerUpdate(network);
-  else if (
-    environment[NODE_ENVIRONMENT.installedBy] === INSTALLERS.npm &&
-    platform === 'win32'
-  )
-    how = WINDOWS_NPM_STEPS;
+  else if (platform === 'win32') how = WINDOWS_NPM_STEPS;
   return `v${latest} is available (this ${role} runs v${current}); ${how}.`;
 }

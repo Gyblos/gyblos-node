@@ -197,24 +197,8 @@ function npmVersion(listed: string | undefined) {
   return typeof node === 'string' ? node : undefined;
 }
 
-function installerRun(
-  platform: NodeJS.Platform,
-  path: string,
-  network: SolanaNetwork | undefined,
-) {
+function installerRun(path: string, network: SolanaNetwork | undefined) {
   const mainnet = network === SOLANA_NETWORKS.MAINNET;
-  if (platform === 'win32')
-    return {
-      command: 'powershell.exe',
-      args: [
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-File',
-        path,
-        ...(mainnet ? ['-Network', 'mainnet'] : []),
-      ],
-    };
   return {
     command: 'sh',
     args: [path, ...(mainnet ? ['--network', 'mainnet'] : [])],
@@ -229,12 +213,12 @@ async function updatePackaged(
 ) {
   const homeEnvironment = homeEnvironmentOf(output);
   const home = homeLayout(homeEnvironment).root;
-  const link = packagedReleaseLink(homeEnvironment, system.platform);
+  const link = packagedReleaseLink(homeEnvironment);
   if (!(await installedRelease(link)))
     throw new UpdateRefused(
-      `no packaged seller in GYBLOS_HOME to update; ${UPDATE_COMMANDS.seller} updates the seller installed by install.sh or install.ps1.`,
+      `no packaged seller in GYBLOS_HOME to update; ${UPDATE_COMMANDS.seller} updates the seller installed by install.sh.`,
     );
-  const installer = system.platform === 'win32' ? 'install.ps1' : 'install.sh';
+  const installer = 'install.sh';
   const work = await mkdtemp(join(tmpdir(), 'gyblos-update-'));
   try {
     const body = await download(system, installer, work);
@@ -254,7 +238,7 @@ async function updatePackaged(
       [INSTALLER_ENVIRONMENT.guided]: ENVIRONMENT_SWITCH.off,
     };
     for (const name of RELEASE_ENVIRONMENT) delete installerEnvironment[name];
-    const run = installerRun(system.platform, path, await homeNetwork(output));
+    const run = installerRun(path, await homeNetwork(output));
     output.stdout(`Updating to v${latest}…\n`);
     if (
       (await system.run(run.command, run.args, installerEnvironment)) !==
@@ -344,7 +328,7 @@ export async function updateCommand(
       )}.`,
     );
   const npm = output.env[NODE_ENVIRONMENT.installedBy] === INSTALLERS.npm;
-  if (npm && system.platform === 'win32')
+  if (system.platform === 'win32')
     return fail(
       `Windows keeps a running gyblos locked, so npm cannot replace it from inside gyblos. Instead, ${WINDOWS_NPM_STEPS}.`,
     );

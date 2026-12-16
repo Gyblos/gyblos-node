@@ -7,7 +7,10 @@ import {
 } from '@x402/svm/batch-settlement/facilitator';
 
 import { UPTO_CHANNEL_SETTINGS } from '@gyblos/config';
-import { PAYMENT_TRANSACTION_LIMITS } from '@gyblos/config/payment-fees';
+import {
+  PAYMENT_TRANSACTION_LIMITS,
+  PAYMENT_TRANSACTION_PRICING,
+} from '@gyblos/config/payment-fees';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
 
@@ -38,6 +41,12 @@ export function batchFacilitatorFor(
       pendingSettlementStore: pending,
       channelStorage,
       maxIdleSecs: 0,
+      allowZeroChargeVoucher: true,
+      computeUnitPriceMicroLamports:
+        PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports,
+      facilitatorTransactionVersion:
+        PAYMENT_TRANSACTION_PRICING.transactionVersion,
+      transactionVersions: [PAYMENT_TRANSACTION_PRICING.transactionVersion],
     });
   };
 }

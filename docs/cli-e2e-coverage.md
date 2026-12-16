@@ -40,11 +40,11 @@ compares, looks up or holds it outside the table that owns it. See
 The check does not keep its own list. It derives the commands from the tables
 the CLI dispatches on:
 
-| Table                                                                                                                                                                                          | Commands it contributes                                                                                                                            |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENTRY_COMMANDS` (`apps/node/src/entry.ts`)                                                                                                                                                    | `setup`, `tokenizer`, `--version`, `service-run`, `seller start` and the `seller` and `buyer` groups, whose subcommands come from the tables below |
-| `CLI_COMMANDS`, `CONFIG_COMMANDS`, `SELLER_COMMANDS`, `SERVICE_COMMANDS`, `SELLER_PROMO_COMMANDS`, `VERIFY_COMMANDS`, `RPC_COMMANDS`, `BUYER_CHANNELS_COMMANDS` (`apps/node/src/constants.ts`) | `logs`, `doctor`, `config validate`, the seller subcommands, `seller rpc` with `set` and `reset`, `buyer channels` and `buyer channels close`      |
-| `BUYER_COMMANDS` (`packages/buyer/src/constants.ts`)                                                                                                                                           | every `buyer` command, `buyer start` included                                                                                                      |
+| Table                                                                                                                                                                                          | Commands it contributes                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENTRY_COMMANDS` (`apps/node/src/entry.ts`)                                                                                                                                                    | `setup`, `tokenizer`, `--version`, `seller start` and the `seller` and `buyer` groups, whose subcommands come from the tables below           |
+| `CLI_COMMANDS`, `CONFIG_COMMANDS`, `SELLER_COMMANDS`, `SERVICE_COMMANDS`, `SELLER_PROMO_COMMANDS`, `VERIFY_COMMANDS`, `RPC_COMMANDS`, `BUYER_CHANNELS_COMMANDS` (`apps/node/src/constants.ts`) | `logs`, `doctor`, `config validate`, the seller subcommands, `seller rpc` with `set` and `reset`, `buyer channels` and `buyer channels close` |
+| `BUYER_COMMANDS` (`packages/buyer/src/constants.ts`)                                                                                                                                           | every `buyer` command, `buyer start` included                                                                                                 |
 
 The function is `cliCommandPaths` in
 [tooling/cli-e2e-coverage.ts](../tooling/cli-e2e-coverage.ts). The tables are
@@ -272,8 +272,7 @@ reason.
 - `out-of-harness`: the local harness cannot run the command by design, because
   it needs the network, an operating-system service manager or a release
   artifact, or because it is a process entry point rather than a user command
-  (such as `service-run` or `--version`). The reason says where the command is
-  covered instead.
+  (such as `--version`). The reason says where the command is covered instead.
 
 ## Running it
 

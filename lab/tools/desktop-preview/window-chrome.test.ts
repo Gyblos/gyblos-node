@@ -52,7 +52,7 @@ async function previewProbe(
   )?.[1];
 }
 
-for (const platform of ['darwin', 'win32', 'linux', 'web'])
+for (const platform of ['darwin', 'linux', 'web'])
   for (const width of [1280, 900])
     for (const theme of ['dark', 'light'])
       void test(`the ${platform} title bar keeps history buttons clear of the rail at ${width} px in ${theme}`, async () => {

@@ -4,7 +4,9 @@
 // generic code and keep it as the cause).
 import {
   BATCH_SDK_DIAGNOSTIC_CODES,
+  BATCH_SETTLE_CHAIN_ERRORS,
   batchSdkDiagnosticCode,
+  batchSdkSettleDetail,
   OPENING_RELEASE_FAILED,
 } from '@gyblos/payments-upto/batch-session';
 import {
@@ -73,6 +75,7 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
       operation,
       phases: [CHANNEL.phase],
       codes: CODES,
+      chainErrors: Object.values(BATCH_SETTLE_CHAIN_ERRORS),
       sink,
     });
   // Runs one operation and records its failure; the error is rethrown unchanged.
@@ -99,6 +102,7 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
             ? DIAGNOSTIC_LEVELS.WARN
             : DIAGNOSTIC_LEVELS.ERROR,
           cause: diagnosticCause(error),
+          ...batchSdkSettleDetail(error),
         });
         // The opening's release was not written: a second record says why the channel stays blocked.
         for (const [marker, cleanup] of RELEASE_FAILURES)
