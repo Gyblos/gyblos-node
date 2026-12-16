@@ -11,6 +11,8 @@ import {
   autoFundingNotice,
   depositShortfall,
   fundingAmount,
+  pinnedFundingNotice,
+  type BuyerFunding,
 } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import { WalletBalanceNotice } from './BuyerFunding';
@@ -21,6 +23,7 @@ import {
   PAID_PICK_STEP,
   paidPickFunded,
   paidPickMaximum,
+  paidPickReady,
   paidPickShortfall,
   paidPickStep,
 } from './paid-pick';
@@ -34,6 +37,17 @@ interface SellerDialogProps {
   buyer: X402View;
   close(): void;
   confirm(policyId: string): void;
+}
+function pickReady(
+  available: ReturnType<typeof autoFundingAvailable>,
+  funding: BuyerFunding | undefined,
+  policy: Parameters<typeof pinnedFundingNotice>[1],
+  channels: Parameters<typeof pinnedFundingNotice>[2],
+) {
+  return paidPickReady(
+    available,
+    pinnedFundingNotice(funding ?? null, policy, channels),
+  );
 }
 export function PaidSellerDialog(
   props: SellerDialogProps & { addFunds(): void },
@@ -88,7 +102,7 @@ export function PaidSellerDialog(
   if (remaining === '0' && !funding?.renewalDepositAtomic)
     return <UsedChannelNotice close={props.close} refresh={refresh} />;
   const available = autoFundingAvailable(policy, [funding ?? null]);
-  if (paidPickFunded(available))
+  if (pickReady(available, funding, policy, props.buyer.state.channels))
     return <PaidPickReady policyId={policy.policyId} confirm={props.confirm} />;
   if (available === null)
     return (

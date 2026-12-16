@@ -6,6 +6,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { DEVNET } from '@gyblos/config/network';
 import {
   autoFundingAvailable,
+  pinnedFundingNotice,
   type BuyerFunding,
 } from '@gyblos/desktop/funding-model';
 import {
@@ -13,6 +14,7 @@ import {
   PAID_PICK_STEP,
   paidPickFunded,
   paidPickMaximum,
+  paidPickReady,
   paidPickStep,
 } from '@gyblos/desktop/paid-pick';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -95,6 +97,30 @@ void test('the chat reports no channel limit while the open channel covers the m
       ],
     ),
     true,
+  );
+});
+
+void test('a pick that needs a replacement channel is not ready while automatic channels are off', () => {
+  const payer = 'Buyer1111111111111111111111111111111111111';
+  const policy = {
+    payer,
+    depositAtomic: '1000000',
+    maxAtomic: '1000000',
+    automaticChannels: false,
+  };
+  const funding: BuyerFunding = {
+    network: DEVNET,
+    payer,
+    faucetAvailable: false,
+    balanceAtomic: '2000000',
+    channelRemainingAtomic: '0',
+    channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED,
+  };
+  const available = autoFundingAvailable(policy, [funding]);
+  assert.equal(available, SESSION_CODES.REPLACEMENT_REQUIRED);
+  assert.equal(
+    paidPickReady(available, pinnedFundingNotice(funding, policy)),
+    false,
   );
 });
 
