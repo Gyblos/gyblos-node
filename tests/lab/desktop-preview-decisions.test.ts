@@ -55,7 +55,7 @@ void test('preview spending limit starts unset and zero allows free models only'
   const host = await readFile(new URL('host.ts', preview), 'utf8');
   assert.match(
     host,
-    /let limited = limitQuery === 'set' \|\| limitQuery === '0' \|\| limitQuery === 'used';/,
+    /let limited =\s+limitQuery === 'set' \|\| limitQuery === '0' \|\| limitQuery === 'used';/,
   );
   assert.match(
     host,
