@@ -4,13 +4,18 @@ import { test } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { DEVNET } from '@gyblos/config/network';
-import { autoFundingAvailable } from '@gyblos/desktop/funding-model';
+import {
+  autoFundingAvailable,
+  type BuyerFunding,
+} from '@gyblos/desktop/funding-model';
 import {
   PAID_PICK_DEFAULT_MAXIMUM_ATOMIC,
   PAID_PICK_STEP,
+  paidPickFunded,
   paidPickMaximum,
   paidPickStep,
 } from '@gyblos/desktop/paid-pick';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 void test('a configured pick with a saved maximum is ready without a dialog', () => {
   assert.equal(
@@ -91,6 +96,58 @@ void test('the chat reports no channel limit while the open channel covers the m
     ),
     true,
   );
+});
+
+void test('a pick is ready only when chat would send with the same funds', () => {
+  const payer = 'Buyer1111111111111111111111111111111111111';
+  const policy = { payer, depositAtomic: '1000000', maxAtomic: '1000000' };
+  const observed = (fields: Partial<BuyerFunding>): BuyerFunding[] => [
+    {
+      network: DEVNET,
+      payer,
+      faucetAvailable: false,
+      balanceAtomic: null,
+      channelRemainingAtomic: null,
+      ...fields,
+    },
+  ];
+  assert.equal(
+    paidPickFunded(
+      autoFundingAvailable(
+        policy,
+        observed({ balanceAtomic: '0', channelRemainingAtomic: '10000' }),
+      ),
+    ),
+    false,
+  );
+  assert.equal(
+    paidPickFunded(
+      autoFundingAvailable(
+        policy,
+        observed({ balanceAtomic: '0', channelRemainingAtomic: '1000000' }),
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    paidPickFunded(
+      autoFundingAvailable(
+        policy,
+        observed({ balanceAtomic: '2000000', channelRemainingAtomic: null }),
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    paidPickFunded(
+      autoFundingAvailable(
+        policy,
+        observed({ balanceAtomic: null, channelRemainingAtomic: null }),
+      ),
+    ),
+    false,
+  );
+  assert.equal(paidPickFunded(SESSION_CODES.REPLACEMENT_REQUIRED), true);
 });
 
 void test('the paid seller dialog has no seller confirmation or per-response amount field', async () => {

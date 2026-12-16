@@ -6,13 +6,24 @@ import {
 } from '@gyblos/config/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { depositShortfall, fundingAmount } from '../funding/model';
+import {
+  autoFundingAvailable,
+  autoFundingNotice,
+  depositShortfall,
+  fundingAmount,
+} from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import { WalletBalanceNotice } from './BuyerFunding';
 import { BUTTON_VARIANT } from './constants';
 import { Modal } from './Modal';
 import type { CatalogModel } from './model-types';
-import { PAID_PICK_STEP, paidPickMaximum, paidPickStep } from './paid-pick';
+import {
+  PAID_PICK_STEP,
+  paidPickFunded,
+  paidPickMaximum,
+  paidPickShortfall,
+  paidPickStep,
+} from './paid-pick';
 import { ChannelReviewDetails } from './SellerChannelReview';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
@@ -76,9 +87,10 @@ export function PaidSellerDialog(
     );
   if (remaining === '0' && !funding?.renewalDepositAtomic)
     return <UsedChannelNotice close={props.close} refresh={refresh} />;
-  const hasEscrow = remaining != null && BigInt(remaining) > 0n;
-  const balance = funding?.balanceAtomic;
-  if (!hasEscrow && (loading || balance == null))
+  const available = autoFundingAvailable(policy, [funding ?? null]);
+  if (paidPickFunded(available))
+    return <PaidPickReady policyId={policy.policyId} confirm={props.confirm} />;
+  if (available === null)
     return (
       <WalletBalanceNotice
         close={props.close}
@@ -86,21 +98,26 @@ export function PaidSellerDialog(
         refresh={refresh}
       />
     );
-  const deposit =
-    funding?.renewalDepositAtomic ??
-    policy.depositAtomic ??
-    BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
-  const missing = balance == null ? null : depositShortfall(balance, deposit);
-  if (!hasEscrow && missing && missing !== '0' && balance != null)
+  const shortfall = paidPickShortfall(funding, policy.depositAtomic);
+  if (available === false && shortfall)
     return (
       <InsufficientBalanceNotice
-        balance={balance}
-        missing={missing}
+        {...shortfall}
         close={props.close}
         addFunds={props.addFunds}
       />
     );
-  return <PaidPickReady policyId={policy.policyId} confirm={props.confirm} />;
+  return (
+    <FundingNotice message={autoFundingNotice(available)} close={props.close} />
+  );
+}
+
+function FundingNotice({ message, close }: { message: string; close(): void }) {
+  return (
+    <Modal title="Channel funds" close={close}>
+      <p>{message}</p>
+    </Modal>
+  );
 }
 
 function InsufficientBalanceNotice({
