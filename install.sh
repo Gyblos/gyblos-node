@@ -1005,9 +1005,16 @@ validate_rpc_url() {
 }
 
 
+role_on_mainnet() {
+  [ -f "$dir/seller/role.json" ] && grep -q -F "$MAINNET_MINT" "$dir/seller/role.json"
+}
+
 resolve_network() {
   kept=
   if [ -e "$dir/config.toml" ]; then kept=$(config_network); fi
+  if [ -e "$dir/config.toml" ] && [ -z "$kept" ] && grep -q network "$dir/config.toml"; then
+    die "$dir/config.toml names its network in a form the installer does not read; set network = \"mainnet\" or network = \"devnet\" under [node], then run this script again. Nothing was changed."
+  fi
   existing_home
   if [ -z "$found" ] && [ "$mode" = docker ]; then
     if [ -d "$dir" ]; then folder=$(cd -- "$dir" && pwd); else folder=$dir; fi
@@ -1025,11 +1032,7 @@ resolve_network() {
   elif [ -e "$dir/config.toml" ]; then
     die "$dir/config.toml does not name a network (network = \"mainnet\" or \"devnet\" under [node]); fix it by hand, or pass --network. Nothing was changed."
   elif [ -n "$found" ]; then
-    if [ -f "$dir/seller/role.json" ] && grep -q -F "$MAINNET_MINT" "$dir/seller/role.json"; then
-      network=mainnet
-    else
-      network=devnet
-    fi
+    if role_on_mainnet; then network=mainnet; else network=devnet; fi
   else
     network=mainnet
   fi
@@ -1058,6 +1061,8 @@ check_home_network() {
     refuse_foreign_home
   elif [ -e "$dir/config.toml" ] && [ "$(config_network)" = mainnet ]; then
     die "this seller home is a mainnet seller ($dir/config.toml says network = \"mainnet\"); run this script with --network mainnet to continue it."
+  elif role_on_mainnet; then
+    die "this seller home is a mainnet seller (its seller/role.json uses the mainnet mint); run this script with --network mainnet to continue it."
   fi
 }
 

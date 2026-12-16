@@ -262,3 +262,36 @@ void test('docker: a home whose seller role uses the mainnet mint is not continu
     await install.cleanup();
   }
 });
+
+void test('docker: an explicit devnet does not write over a mainnet seller role that has no config.toml', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    mkdirSync(join(install.directory, 'seller'), { recursive: true });
+    writeFileSync(
+      join(install.directory, 'seller', 'role.json'),
+      JSON.stringify({ role: 'seller', mint: MAINNET_USDC }) + '\n',
+    );
+    const result = install.run({}, ['--network', 'devnet']);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /mainnet/);
+    assert.throws(() => install.file('config.toml'));
+    assert.ok(!install.calls().some((call) => call.includes('setup --role')));
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('docker: an explicit devnet stops on a config.toml whose network is written as a dotted key', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    mkdirSync(install.directory);
+    const config = 'version = 1\nnode.network = "mainnet"\n';
+    writeFileSync(join(install.directory, 'config.toml'), config);
+    const result = install.run({}, ['--network', 'devnet']);
+    assert.equal(result.status, 1, result.output);
+    assert.equal(install.file('config.toml'), config);
+    assert.ok(!install.calls().some((call) => call.includes('setup --role')));
+  } finally {
+    await install.cleanup();
+  }
+});

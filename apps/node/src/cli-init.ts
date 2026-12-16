@@ -2,12 +2,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 
-import {
-  FILE_MODES,
-  HOME_ENVIRONMENT,
-  RUN_MODES,
-  runMode,
-} from '@gyblos/config';
+import { FILE_MODES, RUN_MODES, runMode } from '@gyblos/config';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { NodeError } from '@gyblos/node/errors';
 import { parseNodeConfig, type NodeConfig } from '@gyblos/node/node-config';
@@ -328,11 +323,6 @@ async function configNetwork(path: string) {
 }
 
 async function sellerRoleNetwork(environment: InitOutput['env']) {
-  if (
-    environment[HOME_ENVIRONMENT.product] === undefined &&
-    runMode(environment) === RUN_MODES.SOURCE
-  )
-    return undefined;
   return roleNetwork(P2P_ROLES.SELLER, environment).catch(() => {
     throw new InitError(INIT_ERRORS.NETWORK_CHANGE);
   });

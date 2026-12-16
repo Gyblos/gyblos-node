@@ -293,7 +293,11 @@ void test('seller init: the script entry takes defaults without a terminal and s
         ['--import', 'tsx', 'apps/node/src/bin.ts', ...INIT, ...args],
         {
           cwd: REPOSITORY_ROOT,
-          env: { ...process.env, GYBLOS_CONFIG: path },
+          env: {
+            ...process.env,
+            GYBLOS_CONFIG: path,
+            GYBLOS_HOME: join(directory, 'no-home'),
+          },
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
         },
