@@ -1,16 +1,22 @@
 import type { TestContext } from 'node:test';
 
 import type { ListingGuard } from '@gyblos/buyer/confirmed-listing';
-import type { FreeBuyerDependencies } from '@gyblos/buyer/free-execution';
+import {
+  FreeSelectionFailure,
+  type FreeBuyerDependencies,
+} from '@gyblos/buyer/free-execution';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { refusals } from '@gyblos/buyer/session-retirement';
 import { routePorts } from '@gyblos/buyer/session-startup-ports';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { listingFitsBudget } from '@gyblos/core/seller-selection';
 import type { BuyerRouteSelection } from '@gyblos/node/buyer-routing';
 import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 
 import { batchConversation, CONVERSATION_INPUT } from './batch-conversation';
 import { selectionFixture } from './buyer-selection';
@@ -72,6 +78,7 @@ function refuseAboveQuery(
 ) {
   const above = (atomic: string, bound: string) =>
     BigInt(atomic) > BigInt(bound);
+  const maxAtomic = route.maxAtomic ?? request.maxAtomic;
   if (
     above(
       quote.offer.prices.inputAtomicPerMtok,
@@ -81,9 +88,13 @@ function refuseAboveQuery(
       quote.offer.prices.outputAtomicPerMtok,
       route.priceCeilings.outputAtomicPerMtok,
     ) ||
-    above(quote.offer.maxAtomic, route.maxAtomic ?? request.maxAtomic)
+    above(quote.offer.maxAtomic, maxAtomic) ||
+    !listingFitsBudget(quote.offer.prices, route.priceCeilings, maxAtomic)
   )
-    throw new Error('seller policy refused the offer above the query bounds');
+    throw new FreeSelectionFailure({
+      ok: false,
+      code: SELLER_SELECTION_CODES.PINNED_REJECTED,
+    });
 }
 
 export function portsFor(
@@ -96,16 +107,27 @@ export function portsFor(
     sellerPolicy?: boolean;
     listingGuard?: ListingGuard;
     sellers?: { nodeId: string; quote: Setup['second'] }[];
+    telemetry?: TelemetrySink;
+    rereadFails?: boolean;
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
   const rawSelect: RoutedPorts['select'] = async (excluded, _signal, route) => {
     routes.push(route);
+    if (options.rereadFails && routes.length > 1)
+      throw new FreeSelectionFailure({
+        ok: false,
+        code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+      });
     if (options.sellers !== undefined) {
       const next = options.sellers.find(
         (seller) => !excluded.has(seller.nodeId),
       );
-      if (next === undefined) throw new Error('no seller is left to offer');
+      if (next === undefined)
+        throw new FreeSelectionFailure({
+          ok: false,
+          code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+        });
       return next;
     }
     if (options.sellerPolicy !== false)
@@ -122,7 +144,17 @@ export function portsFor(
         },
       },
       role,
-      dependencies,
+      dependencies:
+        options.telemetry === undefined
+          ? dependencies
+          : {
+              ...dependencies,
+              telemetry: {
+                sink: options.telemetry,
+                buyerNodeId: role.buyer,
+                selection: request.selection,
+              },
+            },
     },
     manager,
     state,
