@@ -186,13 +186,33 @@ export async function adrSources(root: string): Promise<AdrSource[]> {
 }
 
 function cell(text: string): string {
-  let inCode = false;
   let out = '';
-  for (const character of text) {
-    if (character === '`') inCode = !inCode;
+  let inCode = false;
+  let index = 0;
+  while (index < text.length) {
+    const character = text[index];
+    if (character === '`') {
+      inCode = !inCode;
+      out += character;
+      index += 1;
+      continue;
+    }
+    if (character === '\\') {
+      let run = 0;
+      while (text[index + run] === '\\') run += 1;
+      if (text[index + run] === '|') {
+        const kept = inCode ? (run % 2 === 1 ? run : run + 1) : run * 2 + 1;
+        out += `${'\\'.repeat(kept)}|`;
+        index += run + 1;
+        continue;
+      }
+      out += '\\'.repeat(inCode ? run : run * 2);
+      index += run;
+      continue;
+    }
     if (character === '|') out += '\\|';
-    else if (character === '\\' && !inCode) out += '\\\\';
     else out += character;
+    index += 1;
   }
   return out;
 }

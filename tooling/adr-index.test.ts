@@ -52,6 +52,20 @@ async function fixture(sources: Record<string, string>): Promise<string> {
   return root;
 }
 
+function columns(row: string): number {
+  let total = 1;
+  let backslashes = 0;
+  for (const character of row) {
+    if (character === '\\') {
+      backslashes += 1;
+      continue;
+    }
+    if (character === '|' && backslashes % 2 === 0) total += 1;
+    backslashes = 0;
+  }
+  return total;
+}
+
 async function withFixture(
   sources: Record<string, string>,
   body: (root: string) => Promise<void>,
@@ -223,7 +237,7 @@ void test('adr index: a table cell escapes backslashes before pipes', async () =
   assert.ok(
     row.includes(String.raw`A backslash \\\| and a pipe \| in the title`),
   );
-  assert.equal(row.split(/(?<!\\)\|/).length, 6);
+  assert.equal(columns(row), 6);
 });
 
 void test('adr index: a linked record fails instead of being read through the link', async () => {
@@ -334,6 +348,23 @@ void test('adr index: a shorter fence inside a longer example does not hide the 
   );
 });
 
+void test('adr index: a backslash before a pipe inside a code span keeps one row', async () => {
+  const entries = adrEntries([
+    {
+      file: '0007-startup-refusal-exit.md',
+      document: RECORD.replace(
+        'Pin `v1.2.3` and exit nonzero on refusal. The daemon must not stay alive,\nsee `docs/decisions.md` for the rest.',
+        'Match `a\\|b` inside a code span.',
+      ),
+    },
+  ]);
+  const rendered = await renderAdrIndex(entries);
+  const row =
+    rendered.split('\n').find((line) => line.startsWith('| [0007]')) ?? '';
+  assert.ok(row.includes(String.raw`a\|b`));
+  assert.equal(columns(row), 6);
+});
+
 void test('adr index: a code span keeps a single backslash and escapes its pipe', async () => {
   const entries = adrEntries([
     {
@@ -356,5 +387,5 @@ void test('adr index: a code span keeps a single backslash and escapes its pipe'
         String.raw` as written.`,
     ),
   );
-  assert.equal(row.split(/(?<!\\)\|/).length, 6);
+  assert.equal(columns(row), 6);
 });
