@@ -29,6 +29,7 @@ interface Arguments {
 interface Plan {
   changes: Change[];
   selection: TestSelection;
+  files: string[];
   commands: string[][];
 }
 
@@ -128,9 +129,11 @@ function suiteTests(root: string, suite: SuiteName): string[] {
 function describe(changes: Change[]): string[] {
   return changes.flatMap((change) => {
     if (change.deleted && TEST_FILE.test(change.path)) return [];
-    return change.previous === undefined
-      ? [change.path]
-      : [change.path, change.previous];
+    const previous =
+      change.previous === undefined || TEST_FILE.test(change.previous)
+        ? []
+        : [change.previous];
+    return [change.path, ...previous];
   });
 }
 
@@ -158,12 +161,12 @@ function plan(root: string, git: Git, base: string): Plan {
   if (ordered.length > 0)
     commands.push([process.execPath, ...planArguments(), ...ordered]);
   for (const script of [...scripts].sort()) commands.push(['bash', script]);
-  return { changes, selection, commands };
+  return { changes, selection, files: ordered, commands };
 }
 
 function report(
   base: string,
-  { changes, selection, commands }: Plan,
+  { changes, selection, files, commands }: Plan,
   dryRun: boolean,
 ): void {
   console.log(
@@ -184,11 +187,10 @@ function report(
     console.log(
       'test:changed: the docs suite covers the instruction and link checks; the site export tests need pnpm docs:build && pnpm docs:test (CI runs them)',
     );
-  const files = selection.tests.length;
   console.log(
-    files === 0
+    files.length === 0
       ? 'test:changed: no test files to run.'
-      : `test:changed: ${files} test file(s), ${commands.length} command(s)`,
+      : `test:changed: ${files.length} test file(s), ${commands.length} command(s)`,
   );
   if (dryRun) for (const command of commands) console.log(command.join(' '));
 }
@@ -203,10 +205,11 @@ function run(): void {
       maxBuffer: GIT_OUTPUT_BYTES,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-  if (
-    git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]).trim() === ''
-  )
+  try {
+    git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]);
+  } catch {
     throw new Error(`${BASE_FLAG} ${base} is not a commit`);
+  }
   const initial = changesSince(git, base);
   if (initial.length === 0) {
     console.log(`test:changed: no changed files against ${base}.`);

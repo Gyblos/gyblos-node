@@ -31,6 +31,10 @@ function fixture(context: { after: (callback: () => void) => void }) {
       "import { test } from 'node:test';\nvoid test('fixture', () => {});\n",
     ],
     ['README.md', 'fixture\n'],
+    [
+      'tooling/thing.test.ts',
+      "import { test } from 'node:test';\nvoid test('fixture', () => {});\n",
+    ],
   ];
   for (const [path, text] of fixtures) {
     mkdirSync(join(dir, path, '..'), { recursive: true });
@@ -140,4 +144,29 @@ void test('fails on a base ref that does not exist', (context) => {
   const result = plan(dir, '--base', 'no-such-ref');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /no-such-ref/u);
+});
+
+void test('names the files it will run for a change covered only by a fallback suite', (context) => {
+  const dir = fixture(context);
+  writeFileSync(join(dir, 'package.json'), '{}\n');
+  const result = plan(dir);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /falling back to tooling suite/u);
+  assert.match(result.stdout, /test:changed: \d+ test file\(s\)/u);
+  assert.doesNotMatch(result.stdout, /no test files to run/u);
+});
+
+void test('never queues the old name of a renamed test file', (context) => {
+  const dir = fixture(context);
+  execFileSync(
+    'git',
+    ['mv', 'tests/offers.test.ts', 'tests/offers-core.test.ts'],
+    {
+      cwd: dir,
+    },
+  );
+  const result = plan(dir);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /tests\/offers-core\.test\.ts/u);
+  assert.doesNotMatch(result.stdout, /tests\/offers\.test\.ts/u);
 });
