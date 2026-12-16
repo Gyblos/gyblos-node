@@ -32,14 +32,14 @@ export async function checkComposerFunding(scenario: string) {
       'In open channels · USDC',
     ])
       if (!figure(label)) throw new Error('The composer lacks ' + label);
-    if (value('Available · USDC') !== '1.00')
-      throw new Error('Available is not 1.00: ' + value('Available · USDC'));
+    if (value('Available · USDC') !== '2.00')
+      throw new Error('Available is not 2.00: ' + value('Available · USDC'));
     if (value('In open channels · USDC') !== '1.00')
       throw new Error(
         'In open channels is not 1.00: ' + value('In open channels · USDC'),
       );
-    if (value('Total · USDC') !== '2.00')
-      throw new Error('Total is not 2.00: ' + value('Total · USDC'));
+    if (value('Total · USDC') !== '3.00')
+      throw new Error('Total is not 3.00: ' + value('Total · USDC'));
     if (barText().includes('Unknown'))
       throw new Error('Known figures show Unknown');
     if (barText().includes('No limit') || barText().includes('Chat limit'))
@@ -77,9 +77,11 @@ export async function checkComposerFunding(scenario: string) {
     funding.balance = async () => ({ ...settled, balanceAtomic: '3500000' });
     document.querySelector<HTMLElement>('.ui-model-trigger')?.click();
     await waitFor(
-      () => value('Total · USDC') === '3.50',
+      () => value('Available · USDC') === '3.50',
       'The composer ignores a refreshed buyer balance',
     );
+    if (value('Total · USDC') !== '4.50')
+      throw new Error('Total is not 4.50: ' + value('Total · USDC'));
     funding.balance = read;
     document.querySelector<HTMLElement>('.ui-model-trigger')?.click();
   } else {

@@ -209,3 +209,17 @@ void test('preview re-enabling testnet clears the hidden network flags', async (
   assert.doesNotMatch(showBranch, /params\.set\(PREVIEW_QUERY/);
   assert.doesNotMatch(hideBranch, /params\.delete\(PREVIEW_QUERY/);
 });
+
+void test('preview Available is the wallet balance, never reduced by open channels', async () => {
+  const kit = await view('PreviewKit.tsx.preview');
+  const payments = await view('Payments.tsx.preview');
+  assert.match(kit, /const available = balanceKnown \? balance : null;/);
+  assert.doesNotMatch(kit, /balance > held \? balance - held/);
+  assert.match(kit, /const atomic = usePreviewBalance\(\);/);
+  assert.doesNotMatch(kit, /usePreviewBalance\(\) - held/);
+  assert.match(
+    payments,
+    /value=\{usdcShort\(balance\)\} detail="Ready to use"/,
+  );
+  assert.doesNotMatch(payments, /balance > locked \? balance - locked/);
+});

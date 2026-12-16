@@ -888,8 +888,7 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
   return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED} busy={PREVIEW_BUSY_CHANNEL_STATES.has(channel.state)}>{tag.text}</Tag>;
 }
 function PreviewStatusBalance() {
-  const held = Number(previewHeldAtomic(usePreviewChannels()));
-  const atomic = Math.max(0, usePreviewBalance() - held);
+  const atomic = usePreviewBalance();
   const [checking, setChecking] = useState(false);
   const refresh = () => {
     if (checking) return;
@@ -1043,7 +1042,7 @@ export function PreviewComposerTab({
   const balanceKnown = funding?.balanceAtomic != null;
   const channelsKnown = new URLSearchParams(location.search).get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.UNKNOWN;
   const held = channelsKnown ? previewHeldAtomic(channels) : null;
-  const available = balanceKnown && held !== null ? (balance > held ? balance - held : 0n) : null;
+  const available = balanceKnown ? balance : null;
   const total = available !== null && held !== null ? available + held : null;
   const blocked = limited && limit > 0n && remaining === 0n;
   return (
