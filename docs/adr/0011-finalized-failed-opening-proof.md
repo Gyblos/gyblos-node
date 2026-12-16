@@ -1,4 +1,4 @@
-# ADR 0010: Prove an unfunded opening absent only from a finalized failed deposit
+# ADR 0011: Prove an unfunded opening absent only from a finalized failed deposit
 
 - Status: Proposed, until the trust root below is decided
 - Date: 2026-12-16

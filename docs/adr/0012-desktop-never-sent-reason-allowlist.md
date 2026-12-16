@@ -1,4 +1,4 @@
-# ADR 0011: Show desktop never-sent refusals by reason from an allowlist
+# ADR 0012: Show desktop never-sent refusals by reason from an allowlist
 
 - Status: Accepted
 - Date: 2026-12-16
