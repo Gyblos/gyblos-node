@@ -226,8 +226,8 @@ export function transformBrand(source: string, id: string, desktop: string) {
       replaceBetween(
         replaceOnce(
           source,
-          "import { useState } from 'react';",
-          "import { useState } from 'react';\nimport { PreviewChannelLimitDialog } from './PreviewKit';",
+          "import { useEffect, useRef, useState } from 'react';",
+          "import { useEffect, useRef, useState } from 'react';\nimport { PreviewChannelLimitDialog } from './PreviewKit';",
         ),
         'function MinimumDepositNotice({',
         'function UsedChannelNotice({',
