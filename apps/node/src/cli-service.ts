@@ -207,6 +207,7 @@ async function install(
       command: SERVICE_COMMANDS.INSTALL,
       path: plan.path,
       dryRun: true,
+      files: [],
       contents: plan.contents,
       commands: plan.enable.map((command) => command.join(' ')),
     };
