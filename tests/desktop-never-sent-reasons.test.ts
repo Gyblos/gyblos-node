@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
+import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
+import { CHAT_FAILURE, chatFailureReason } from '@gyblos/desktop/constants';
+import {
+  neverSentCopy,
+  NOT_SENT_REFERENCE,
+  NOT_SENT_TEXT,
+} from '@gyblos/desktop/never-sent';
+import { actionFailure } from '@gyblos/desktop/x402-failure';
+import { X402_ACTION } from '@gyblos/desktop/x402-model';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/payments/constants';
+
+import { policy } from './support/desktop-stream';
+
+const CATALOG_CODES: readonly string[] = [
+  ...Object.values(SESSION_CODES),
+  ...Object.values(BUYER_ROUTING_CODES),
+  ...Object.values(SELLER_SELECTION_CODES),
+  ...Object.values(PAID_BUYER_CODES),
+  ...Object.values(PAID_EXECUTION_CODES),
+  ...Object.values(FREE_EXECUTION_CODES),
+  ...Object.values(BUYER_KEY_CODES),
+  ...Object.values(PAYMENT_ERROR_CODES),
+  BUYER_API.TOKENIZER_UNAVAILABLE,
+  BUYER_API.CONTEXT_LENGTH_EXCEEDED,
+];
+
+function neverSentFailure(code: unknown): {
+  error?: string;
+  failureReason?: string;
+} {
+  return actionFailure(
+    X402_ACTION.SEND,
+    false,
+    desktopBuyerFailure({ code, [BUYER_API.NEVER_SENT_FIELD]: true }, policy),
+  );
+}
+
+void test('every never-sent catalog code gets a specific reason, not the generic one', () => {
+  const generic = CATALOG_CODES.filter(
+    (code) => neverSentFailure(code).failureReason === CHAT_FAILURE.NOT_SENT,
+  );
+  assert.deepEqual(generic, []);
+});
+
+void test('every never-sent catalog code is a reason, not an unrelated error', () => {
+  const unreasoned = CATALOG_CODES.filter(
+    (code) => neverSentFailure(code).failureReason === undefined,
+  );
+  assert.deepEqual(unreasoned, []);
+});
+
+void test('free buyer never-sent codes stay on the static reference and never show remote text', () => {
+  for (const code of Object.values(FREE_BUYER_CODES)) {
+    const failure = neverSentFailure(code);
+    assert.equal(failure.failureReason, CHAT_FAILURE.NOT_SENT, code);
+    assert.doesNotMatch(JSON.stringify(failure), /REMOTE|<b>/, code);
+  }
+});
+
+void test('a fee payer that cannot pay rent is shown as its own never-sent reason', () => {
+  const failure = neverSentFailure(SESSION_CODES.FEE_PAYER_RENT);
+  assert.notEqual(failure.failureReason, undefined);
+  assert.notEqual(failure.failureReason, CHAT_FAILURE.NOT_SENT);
+});
+
+void test('a code outside the catalogs shows the static not-sent reason and never the remote text', () => {
+  const remote = 'REMOTE <b>text</b> from the seller';
+  const failure = neverSentFailure(remote);
+  assert.equal(failure.failureReason, CHAT_FAILURE.NOT_SENT);
+  assert.doesNotMatch(JSON.stringify(failure), /REMOTE|<b>/);
+});
+
+void test('a remote code that is not marked never sent keeps the interrupted path', () => {
+  const failure: { error?: string; failureReason?: string } = actionFailure(
+    X402_ACTION.SEND,
+    false,
+    desktopBuyerFailure({ code: SESSION_CODES.OPENING_PENDING }, policy),
+  );
+  assert.equal(failure.failureReason, undefined);
+});
+
+void test('the payer lock keeps its wallet reason, not the generic one', () => {
+  const failure = neverSentFailure(PAID_BUYER_CODES.PAYER_LOCKED);
+  assert.notEqual(failure.failureReason, CHAT_FAILURE.NOT_SENT);
+  assert.notEqual(failure.failureReason, undefined);
+});
+
+void test('the key spend limit and the expired quote keep their reasons', () => {
+  assert.notEqual(
+    neverSentFailure(BUYER_KEY_CODES.LIMIT).failureReason,
+    CHAT_FAILURE.NOT_SENT,
+  );
+  assert.equal(
+    neverSentFailure(PAID_EXECUTION_CODES.EXPIRED).failureReason,
+    CHAT_FAILURE.QUOTE_EXPIRED,
+  );
+});
+
+void test('every mapped never-sent reason has specific copy', () => {
+  for (const code of CATALOG_CODES) {
+    const copy = neverSentCopy(neverSentFailure(code).failureReason);
+    if (!copy) continue;
+    assert.notEqual(copy, NOT_SENT_TEXT, code);
+  }
+});
+
+void test('the unmapped reference is static and reportable', () => {
+  assert.match(NOT_SENT_TEXT, new RegExp(NOT_SENT_REFERENCE));
+  assert.doesNotMatch(NOT_SENT_TEXT, /REMOTE|<b>/);
+});
+
+void test('a never-sent reason survives the chat archive round trip', () => {
+  for (const code of CATALOG_CODES) {
+    const reason = neverSentFailure(code).failureReason;
+    if (!neverSentCopy(reason)) continue;
+    assert.equal(chatFailureReason(reason), reason, code);
+  }
+});

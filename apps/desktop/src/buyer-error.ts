@@ -23,6 +23,13 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CHAT_FAILURE } from './constants';
+import {
+  NEVER_SENT_REASON,
+  neverSentReasonOf,
+  neverSentText,
+  NOT_SENT_TEXT,
+  type NeverSentReason,
+} from './never-sent';
 
 export class BuyerSessionRequired extends Error {
   constructor(
@@ -61,6 +68,7 @@ export class DesktopBuyerFailure extends Error {
     readonly code: BuyerCode,
     message: string,
     readonly neverSent = false,
+    readonly reason?: NeverSentReason,
   ) {
     super(message);
     this.name = 'DesktopBuyerFailure';
@@ -126,8 +134,9 @@ function walletFailure(row: Record<string, unknown>) {
   if (row.code === PAID_BUYER_CODES.PAYER_LOCKED)
     return new DesktopBuyerFailure(
       PAID_BUYER_CODES.PAYER_LOCKED,
-      'To pay, unlock your wallet in Billing, Details, and keep the wallet the local buyer pays from active. If it still fails, restart the app. Your message was not sent.',
+      neverSentText(NEVER_SENT_REASON.PAYER_LOCKED),
       true,
+      NEVER_SENT_REASON.PAYER_LOCKED,
     );
   if (row.code === PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE)
     return new DesktopBuyerFailure(
@@ -199,11 +208,32 @@ export function desktopBuyerFailure(
     ...Object.values(FREE_EXECUTION_CODES),
     ...Object.values(SELLER_SELECTION_CODES),
   ].find((code) => code === reportedCode);
-  return code
-    ? new DesktopBuyerFailure(
-        code,
-        explanation(code, row.reason, policy.maxAtomic === '0'),
-        row[BUYER_API.NEVER_SENT_FIELD] === true,
-      )
+  const neverSent = row[BUYER_API.NEVER_SENT_FIELD] === true;
+  const reasoned = neverSent
+    ? neverSentReasonFailure(code, reportedCode)
+    : undefined;
+  if (reasoned) return reasoned;
+  if (code)
+    return new DesktopBuyerFailure(
+      code,
+      explanation(code, row.reason, policy.maxAtomic === '0'),
+      neverSent,
+    );
+  return neverSent
+    ? new DesktopBuyerFailure(CHAT_FAILURE.NOT_SENT, NOT_SENT_TEXT, true)
     : new Error('Buyer did not complete the request');
+}
+
+function neverSentReasonFailure(
+  code: BuyerCode | undefined,
+  reportedCode: unknown,
+) {
+  const reason = neverSentReasonOf(reportedCode);
+  if (!reason) return undefined;
+  return new DesktopBuyerFailure(
+    code ?? CHAT_FAILURE.NOT_SENT,
+    neverSentText(reason),
+    true,
+    reason,
+  );
 }

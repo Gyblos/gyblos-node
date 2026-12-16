@@ -4,6 +4,7 @@ import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 
 import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
+import { neverSentCopy, NOT_SENT_TEXT } from '../never-sent';
 import { X402_ACTION } from '../x402-model';
 import { sellerReviewBlocker, type ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
@@ -26,7 +27,9 @@ function beforeSending(reason: ChatMessage['failureReason']) {
     case CHAT_FAILURE.STALE_OFFER:
       return 'Refresh the model list to verify the seller and its current price before sending.';
     case CHAT_FAILURE.NOT_SENT:
-      return 'The buyer stopped this question before sending it.';
+      return NOT_SENT_TEXT;
+    default:
+      return neverSentCopy(reason);
   }
 }
 
