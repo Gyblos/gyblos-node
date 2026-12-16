@@ -363,12 +363,8 @@ export async function nativeVm(
       recentSlot: String(svm.getClock().slot),
     }),
     network,
-    atInclusion: (seconds: number) => {
-      inclusion = seconds;
-    },
-    loseConfirmation: (lost: boolean) => {
-      confirmationLost = lost;
-    },
+    atInclusion: (seconds: number) => void (inclusion = seconds),
+    loseConfirmation: (lost: boolean) => void (confirmationLost = lost),
     sends: () => wires.length,
     lastWire: () => wires.at(-1),
     failureCode: () => (lastFailure ? nativeCode(lastFailure) : undefined),
