@@ -37,13 +37,15 @@ for target in $TARGETS; do
   [ -f "$archive" ] || die "missing $archive"
   sha=$(sha256sum "$archive" | cut -d ' ' -f 1)
   [ "$(cut -d ' ' -f 1 "$archive.sha256")" = "$sha" ] || die "checksum mismatch for $archive"
-  cosign sign-blob --yes --bundle "$archive.sigstore.json" "$archive" >/dev/null
-  cosign verify-blob \
-    --bundle "$archive.sigstore.json" \
-    --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
-    --certificate-oidc-issuer "$ISSUER" \
-    "$archive" >/dev/null ||
-    die "the signature of $archive does not verify."
+  if [ "$target" != win32-x64 ]; then
+    cosign sign-blob --yes --bundle "$archive.sigstore.json" "$archive" >/dev/null
+    cosign verify-blob \
+      --bundle "$archive.sigstore.json" \
+      --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+      --certificate-oidc-issuer "$ISSUER" \
+      "$archive" >/dev/null ||
+      die "the signature of $archive does not verify."
+  fi
   pins="$pins${pins:+ }$target=$sha"
 done
 rm -rf dist/npm

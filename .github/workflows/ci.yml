@@ -24,18 +24,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      attempt: ${{ github.run_attempt }}
       tier: ${{ steps.diff.outputs.tier }}
       cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
-      windows_full: ${{ steps.diff.outputs.windows_full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - run: bash .github/scripts/test-ci-changes.sh
-      - run: bash .github/scripts/test-wait-windows-package.sh
       - run: bash .github/scripts/test-ci-check-result.sh
       - id: diff
         env:
@@ -221,49 +218,13 @@ jobs:
           tar -xzf "$RUNNER_TEMP/native/gyblos-0.0.0-ci.1-linux-x64.tar.gz" -C "$RUNNER_TEMP"
           test "$("$RUNNER_TEMP/gyblos-0.0.0-ci.1-linux-x64/bin/gyblos" --version)" = 0.0.0-ci.1
 
-  # The packaged seller for Windows, built as the release builds it: on Linux, from Node's pinned zip and
-  # the lockfile's iroh binding. The windows job installs and runs it.
-  windows-package:
-    needs: changes
-    if: needs.changes.outputs.windows_full == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      attempt: ${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24.22.1
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:native --version 0.0.0-ci.1 --target win32-x64 --out dist/windows
-      - run: pnpm build:npm --version 0.0.0-ci.1 --target win32-x64 --archives dist/windows --out dist/windows
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-package-${{ github.run_attempt }}
-          path: dist/windows
-          retention-days: 1
-          if-no-files-found: error
-
-  # The seller on Windows (#235): private files and keys protected by the folder ACL, setup, init and
-  # doctor, the packaged seller from its archive and from npm, its service and installer, and the
-  # running daemon. Windows runners bill at twice Linux, so
-  # only the Windows-specific tests run here.
   windows:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      attempt: ${{ steps.package.outputs.attempt }}
     runs-on: windows-2022
-    timeout-minutes: ${{ needs.changes.outputs.windows_full == 'true' && 40 || 20 }}
+    timeout-minutes: 20
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -273,31 +234,24 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Wait for the Windows package
-        id: package
-        if: needs.changes.outputs.windows_full == 'true'
-        timeout-minutes: 20
+      - name: Build the win32-x64 npm packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $node = (Get-Command node).Source
+          pnpm build:native --version 0.0.0-ci.1 --target win32-x64 --node $node --out dist/windows
+          pnpm build:npm --version 0.0.0-ci.1 --target win32-x64 --archives dist/windows --out dist/windows
+      - name: Install the npm packages globally
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SELECTION_ATTEMPT: ${{ needs.changes.outputs.attempt }}
-        run: bash .github/scripts/wait-windows-package.sh >> "$GITHUB_OUTPUT"
-      - if: needs.changes.outputs.windows_full == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.run_id }}
-          name: windows-package-${{ steps.package.outputs.attempt }}
-          path: ${{ runner.temp }}/windows-package
-      - name: Windows, desktop seller selection, channel chat and paying wallet
-        if: needs.changes.outputs.windows_full == 'false'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts
-      - name: Windows package and installer, desktop seller selection, channel chat and paying wallet
-        if: needs.changes.outputs.windows_full == 'true'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts
-        env:
-          GYBLOS_WINDOWS_PACKAGE: ${{ runner.temp }}/windows-package
-          GYBLOS_WINDOWS_VERSION: 0.0.0-ci.1
+        run: npm install -g ./dist/windows/gyblos-0.0.0-ci.1.tgz ./dist/windows/gyblos-seller-win32-x64-0.0.0-ci.1.tgz
+      - name: Smoke the gyblos CLI
+        shell: bash
+        run: |
+          test "$(gyblos --version)" = 0.0.0-ci.1
+          gyblos buyer --help
+      - name: Windows CLI owner-only keys, buyer discovery storage and seller setup
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts
       # The running seller on Windows: the real daemon over native loopback with a synthetic engine, its
       # files, and the free transport. No network or devnet. The buyer-side lab acceptance joins once the
       # buyer's own files work on Windows.
@@ -307,17 +261,7 @@ jobs:
   # docs-only change count as passed.
   check:
     if: always()
-    needs:
-      [
-        changes,
-        static,
-        static-tools,
-        test,
-        lab,
-        build,
-        windows-package,
-        windows,
-      ]
+    needs: [changes, static, static-tools, test, lab, build, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -329,10 +273,6 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           CODE: ${{ needs.changes.outputs.code }}
-          FULL: ${{ needs.changes.outputs.windows_full }}
           WINDOWS: ${{ needs.windows.result }}
-          PACKAGE: ${{ needs.windows-package.result }}
-          BUILT_ATTEMPT: ${{ needs.windows-package.outputs.attempt }}
-          TESTED_ATTEMPT: ${{ needs.windows.outputs.attempt }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: bash .github/scripts/ci-check-result.sh

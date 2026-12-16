@@ -118,7 +118,7 @@ Checks run in three tiers: while you iterate, run the files that cover the chang
 
 ## Founder decisions
 
-- Windows, macOS and Linux get the same features. Close a platform gap (for example payment-folder permissions on Windows) instead of shipping less on one platform.
+- Windows gets the `gyblos` CLI from npm only (`npm install -g gyblos`); the desktop app and the seller installer and service are not shipped on Windows. macOS and Linux keep all their features.
 - Payment sessions default to a 1 USDC deposit and a 1-hour lifetime; both values live in `packages/config/src/batch-session.ts`.
 - Keep `telemetry-file` and `telemetry-otel` unless the founder approves removing them.
 
