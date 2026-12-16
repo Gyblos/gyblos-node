@@ -86,7 +86,7 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
   if (code === SESSION_CODES.OPENING_PENDING)
     return 'The network has not confirmed the channel deposit yet. Wait a moment and try again with the same seller. Your message has not been sent.';
   if (code === SESSION_CODES.OPENING_ABSENT)
-    return 'The deposit did not reach the chain. You can send your message again.';
+    return 'The channel deposit did not go through, so no funds moved. You can send your message again.';
   if (isChannelBlocker(code)) return channelBlockerMessage(code);
   if (code === SESSION_CODES.UNVERIFIED)
     return 'The local buyer could not verify this seller. Review the listing and buyer settings.';

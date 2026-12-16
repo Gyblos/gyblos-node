@@ -130,3 +130,20 @@ void test('a never-sent reason survives the chat archive round trip', () => {
     assert.equal(chatFailureReason(reason), reason, code);
   }
 });
+
+void test('an absent or failed channel deposit is described as not gone through, with no funds moved', () => {
+  const text = neverSentCopy(
+    neverSentFailure(SESSION_CODES.OPENING_ABSENT).failureReason,
+  );
+  assert.match(text ?? '', /did not go through, so no funds moved/);
+  assert.doesNotMatch(text ?? '', /did not reach the chain/);
+});
+
+void test('the explanation for an absent or failed channel deposit does not claim it never reached the chain', () => {
+  const message = desktopBuyerFailure(
+    { code: SESSION_CODES.OPENING_ABSENT },
+    policy,
+  ).message;
+  assert.match(message, /did not go through, so no funds moved/);
+  assert.doesNotMatch(message, /did not reach the chain/);
+});

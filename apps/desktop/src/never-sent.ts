@@ -41,7 +41,7 @@ export const NOT_SENT_TEXT = `${GENERIC_NOT_SENT} Report code ${NOT_SENT_REFEREN
 
 const COPY: Record<NeverSentReason, string> = {
   [REASON.DEPOSIT_ABSENT]:
-    'The deposit did not reach the chain. Your message was not sent.',
+    'The channel deposit did not go through, so no funds moved. Your message was not sent.',
   [REASON.DEPOSIT_PENDING]:
     'The network has not confirmed the channel deposit yet. Your message was not sent. Wait a moment, then check status before sending again.',
   [REASON.FEE_PAYER_RENT]:
