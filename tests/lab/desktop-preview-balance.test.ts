@@ -18,7 +18,11 @@ void test('preview composer shows an inline spinner while the buyer balance is c
   assert.match(kit, /<PreviewInlineSpinner \/>/);
   assert.match(kit, /aria-busy=\{checking\}/);
   assert.match(kit, /Checking balance…/);
-  assert.match(kit, /fundingAmount\(funding\.balanceAtomic\)/);
+  assert.match(kit, /const balanceKnown = funding\?\.balanceAtomic != null;/);
+  assert.match(
+    kit,
+    /const balance = BigInt\(funding\?\.balanceAtomic \?\? 0\);/,
+  );
   assert.match(
     kit,
     /<span className="sr-only">Balance · last checked · <\/span>/,
@@ -204,4 +208,18 @@ void test('preview re-enabling testnet clears the hidden network flags', async (
   );
   assert.doesNotMatch(showBranch, /params\.set\(PREVIEW_QUERY/);
   assert.doesNotMatch(hideBranch, /params\.delete\(PREVIEW_QUERY/);
+});
+
+void test('preview Available is the wallet balance, never reduced by open channels', async () => {
+  const kit = await view('PreviewKit.tsx.preview');
+  const payments = await view('Payments.tsx.preview');
+  assert.match(kit, /const available = balanceKnown \? balance : null;/);
+  assert.doesNotMatch(kit, /balance\s*-\s*held\b/);
+  assert.match(kit, /const atomic = usePreviewBalance\(\);/);
+  assert.doesNotMatch(kit, /usePreviewBalance\(\)\s*-/);
+  assert.match(
+    payments,
+    /value=\{usdcShort\(balance\)\} detail="Ready to use"/,
+  );
+  assert.doesNotMatch(payments, /balance\s*-\s*locked\b/);
 });

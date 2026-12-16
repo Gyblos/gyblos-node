@@ -111,6 +111,35 @@ void test('ask mode requires one explicit replacement authorization and reports 
   assert.equal(confirmed.renewalDepositAtomic, '10000');
 });
 
+void test('continue mode with the default no-cap authority renews an open channel that cannot cover one response, with its deposit', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  await rig.open();
+  for (let index = 1; index <= 25; index++) await rig.serve(index, '200');
+  const route = {
+    payer: rig.terms.buyer,
+    network: rig.terms.network,
+    mint: rig.terms.mint,
+    nodeId: rig.terms.sellerNodeId,
+    owner: rig.terms.owner,
+    maxAtomic: '5001',
+    renewalPolicy: {
+      depositAtomic: '10000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
+    },
+  };
+  const decided = await paidChannelEligibility(
+    { GYBLOS_HOME: rig.root },
+    route,
+    rig.now,
+    async () => SESSION_STATES.OPEN,
+    new AbortController().signal,
+  );
+  assert.equal(decided.blocker, null);
+  assert.equal(decided.renewalDepositAtomic, '10000');
+});
+
 void test('the continuation limit counts only live deposits and refuses a renewal that does not fit', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);

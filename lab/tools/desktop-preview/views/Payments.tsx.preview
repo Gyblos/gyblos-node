@@ -338,7 +338,6 @@ function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
   const { spent } = useSpending();
   const locked = previewHeldAtomic(channels);
   const live = previewLiveChannels(channels).length;
-  const free = balance > locked ? balance - locked : 0n;
   return (
     <section className="ui-section preview-spending" aria-label="Balance">
       <div className="ui-section-title">
@@ -349,7 +348,7 @@ function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
         </span>
       </div>
       <StatGrid>
-        <StatCard label="Available · USDC" help="USDC in your wallet that is not held in a channel. New channels are paid from here." value={usdcShort(free)} detail="Ready to use" icon={Wallet} />
+        <StatCard label="Available · USDC" help="USDC in your wallet that is not held in a channel. New channels are paid from here." value={usdcShort(balance)} detail="Ready to use" icon={Wallet} />
         <StatCard label="In open channels · USDC" help="Deposits held for sellers you are using. What you do not use comes back when the channel closes." value={usdcShort(locked)} detail={live === 1 ? '1 channel' : live + ' channels'} icon={Vault} />
         <StatCard label="Spent · USDC" help="USDC paid for chat replies and API key requests. Free models cost nothing." value={usdcShort(spent)} detail="Chat and API keys" icon={Receipt} />
       </StatGrid>

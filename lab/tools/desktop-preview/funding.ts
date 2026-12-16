@@ -8,6 +8,8 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
   PREVIEW,
+  PREVIEW_CHANNEL_LIMIT,
+  PREVIEW_CHANNEL_LIMIT_STATE,
   PREVIEW_CHANNELS,
   PREVIEW_CONTINUE,
   PREVIEW_EXHAUSTED,
@@ -169,7 +171,39 @@ export function previewShortWalletFixture(
   });
 }
 
+export function previewChannelLimitFixture(query: URLSearchParams) {
+  const review = query.get(PREVIEW_CHANNEL_LIMIT.QUERY);
+  const state =
+    review === PREVIEW_CHANNEL_LIMIT.LIMIT
+      ? PREVIEW_CHANNEL_LIMIT_STATE.LIMIT
+      : review === PREVIEW_CHANNEL_LIMIT.OPENING
+        ? PREVIEW_CHANNEL_LIMIT_STATE.OPENING
+        : null;
+  if (!state) return;
+  Object.assign(window, {
+    previewChannelLimit: {
+      state,
+      committedAtomic: PREVIEW_CHANNEL_LIMIT.COMMITTED_ATOMIC,
+    },
+  });
+}
+
+export function previewChannelLimited(query: URLSearchParams) {
+  const fixture = window.previewChannelLimit;
+  if (!fixture) return false;
+  if (fixture.state === PREVIEW_CHANNEL_LIMIT_STATE.OPENING) return true;
+  const limit = BigInt(
+    window.previewSettings?.continueAtomic ?? previewContinueAtomic(query),
+  );
+  const deposit = BigInt(
+    window.previewSettings?.channelDepositAtomic ??
+      previewChannelDepositAtomic(query),
+  );
+  return limit - BigInt(fixture.committedAtomic) < deposit;
+}
+
 export function previewFunding(payer: string) {
+  previewChannelLimitFixture(new URLSearchParams(location.search));
   return {
     balance: async () => {
       const query = new URLSearchParams(location.search);
@@ -182,11 +216,13 @@ export function previewFunding(payer: string) {
       return {
         network: previewMainnet() ? MAINNET : DEVNET,
         payer,
-        balanceAtomic: String(
-          window.previewFunds?.atomic ?? previewFundingAtomic(mode),
-        ),
+        balanceAtomic:
+          mode === PREVIEW_FUNDING.UNKNOWN
+            ? null
+            : String(window.previewFunds?.atomic ?? previewFundingAtomic(mode)),
         faucetAvailable: !previewMainnet(),
         channelRemainingAtomic: null,
+        ...(previewChannelLimited(query) && { poolLimited: true as const }),
       };
     },
     copyAddress: async (current: string) => {

@@ -149,15 +149,24 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ],
     ]);
     const funded = replaceEach(statusBar, [...funds.APP_FUNDS_REWRITES]);
-    return replaceOnce(
-      replaceOnce(
-        funded,
+    return replaceEach(funded, [
+      [
         '  const navigation = MAIN_NAV;\n',
         '  const navigation = MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
-      ),
-      'const [light, setLight] = useState(prefersLightTheme)',
-      "const [light, setLight] = useState(() => new URLSearchParams(location.search).get('theme') === 'light')",
-    );
+      ],
+      [
+        'const [light, setLight] = useState(prefersLightTheme)',
+        "const [light, setLight] = useState(() => new URLSearchParams(location.search).get('theme') === 'light')",
+      ],
+      [
+        "import type { CatalogModel as Model, View } from './ui/model-types';\n",
+        "import type { CatalogModel as Model, View } from './ui/model-types';\nimport { previewChannelLimitOffer } from './ui/PreviewKit';\n",
+      ],
+      [
+        '  const [paidModel, setPaidModel] = useState<Model | null>(null);\n',
+        '  const [paidModel, setPaidModel] = useState<Model | null>(() => previewChannelLimitOffer());\n',
+      ],
+    ]);
   }
   if (target === `${base}/src/ui/BuyerSidebar.tsx`) {
     const start = source.indexOf('export function BuyerSidebar(');
@@ -211,6 +220,39 @@ export function transformBrand(source: string, id: string, desktop: string) {
       source,
       'useState<string | null>(null)',
       `useState<string | null>(new URLSearchParams(location.search).get('review') === '${PREVIEW_RECOVERY.QUERY}' ? '${PREVIEW_RECOVERY.CHANNEL}' : null)`,
+    );
+  if (target === `${base}/src/ui/PaidSellerDialog.tsx`)
+    return replaceOnce(
+      replaceBetween(
+        replaceOnce(
+          source,
+          "import { useState } from 'react';",
+          "import { useState } from 'react';\nimport { PreviewChannelLimitDialog } from './PreviewKit';",
+        ),
+        'function MinimumDepositNotice({',
+        'function UsedChannelNotice({',
+        `function MinimumDepositNotice({
+  close,
+  deposit,
+  refresh,
+}: {
+  close: () => void;
+  deposit?: string;
+  refresh: () => void;
+}) {
+  return (
+    <PreviewChannelLimitDialog
+      close={close}
+      depositAtomic={deposit ?? BATCH_SESSION_DEFAULTS.minDepositAtomic}
+      refresh={refresh}
+    />
+  );
+}
+
+`,
+      ),
+      '      <MinimumDepositNotice\n        close={props.close}\n        deposit={policy.depositAtomic}\n      />',
+      '      <MinimumDepositNotice\n        close={props.close}\n        deposit={policy.depositAtomic}\n        refresh={refresh}\n      />',
     );
   if (target === `${base}/src/ui/BuyerFunding.tsx`)
     return replaceBetween(

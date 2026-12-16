@@ -162,13 +162,13 @@ Limits of the confirmed-price store:
 - The desktop app's Auto route follows the automatic-route rules, but it has no
   accept option and no drop notice: a rise is refused as
   `PAYMENT_SESSION_PRICE_CHANGED`, and a lower price is paid without a line.
-- The desktop app writes the seller you confirm to the same store without
-  waiting for its live check. That write replaces any stored price for the
-  seller and model without a comparison, and it is not covered by the
-  first-question rule. A confirmed rate above the seller's live price becomes
-  the ceiling the command line checks against, so a rise up to that rate is not
-  refused. A requote that finds a higher price under `--accept-price-change` is
-  refused by the existing requote rule, not by this store.
+- The desktop app writes the seller you pick to the same store without waiting
+  for its live check. That write replaces any stored price for the seller and
+  model without a comparison, and it is not covered by the first-question rule.
+  A confirmed rate above the seller's live price becomes the ceiling the command
+  line checks against, so a rise up to that rate is not refused. A requote that
+  finds a higher price under `--accept-price-change` is refused by the existing
+  requote rule, not by this store.
 - A complete read of the index proves only that the pages were read. An index
   that omits a seller's row is not detected, so a first price taken from a
   complete read is only as reliable as the index that served it.

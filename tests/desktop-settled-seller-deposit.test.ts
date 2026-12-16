@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { checkDesktopPool } from '@gyblos/buyer/session-requirements';
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
+import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   BATCH_RENEWAL_STATE,
@@ -13,6 +16,7 @@ import {
   poolAllowsSellerDeposit,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   PAYMENT_SESSION,
   SESSION_CODES,
@@ -249,6 +253,48 @@ void test('a settled seller is refused while another seller has a funding reques
       DEPOSIT,
     ),
     false,
+  );
+});
+
+void test('without a spending cap the desktop precheck refuses a new deposit while another seller has a funding request pending', async (t) => {
+  const { fixture, manager } = await paidPool(t, null);
+  await pay(t.signal, manager, fixture, 0);
+  await pay(t.signal, manager, fixture, 1);
+  await fixture.a.seller().close();
+  await checkDesktopPool(manager, () => false);
+  await assertArchivedA(fixture);
+  await manager.close();
+  await markUncertain(fixture, fixture.b.terms.sellerNodeId);
+  const policy = {
+    version: BUYER_API.VERSION,
+    policyId: 'fixture',
+    network: fixture.a.terms.network,
+    payer: fixture.a.terms.buyer,
+    mint: fixture.a.terms.mint,
+    model: 'qwen',
+    maxTokens: 256,
+    maxAtomic: '100',
+    depositAtomic: DEPOSIT,
+    renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
+  };
+  const seller = {
+    owner: fixture.a.terms.owner,
+    nodeId: fixture.a.terms.sellerNodeId,
+    modelId: policy.model,
+    variant: null,
+    quantization: null,
+    expiresAt: fixture.a.terms.expiresAt,
+    contextTokens: 1024,
+    inputAtomicPerMtok: '1',
+    outputAtomicPerMtok: '2',
+  };
+  assert.deepEqual(
+    await switchingCredit(
+      { GYBLOS_HOME: join(fixture.a.root, 'multi') },
+      policy,
+      seller,
+    ),
+    { poolLimited: true },
   );
 });
 
