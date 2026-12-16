@@ -15,7 +15,6 @@ export const BATCH_SESSION_DEFAULTS = {
   pollMs: 15 * 1000,
   expiredCheckMs: 60 * 1000,
   expiredWithdrawAfterMs: 10 * 60 * 1000,
-  openingRecheckMs: [0, 1000, 3000],
   operationMs: OPERATION_MS,
   sellerProofAttempts: 4,
   sellerProofAttemptMs: 3 * 1000,

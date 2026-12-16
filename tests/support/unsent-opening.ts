@@ -48,6 +48,7 @@ export async function neverLandedOpening(
   rig: Rig,
   now: number,
   held: BatchBuyerPool,
+  expire = true,
 ) {
   const env = { GYBLOS_HOME: rig.root };
   const terms = rig.terms;
@@ -73,10 +74,13 @@ export async function neverLandedOpening(
   } finally {
     await buyer.dispose();
   }
-  rig.vm.expire();
+  if (expire) rig.vm.expire();
 }
 
-export function withRpc(rpc: object, methods: Record<string, unknown>) {
+export function withRpc<T extends object>(
+  rpc: T,
+  methods: Record<string, unknown>,
+): T {
   return new Proxy(rpc, {
     get: (target, name) =>
       typeof name === 'string' && Object.hasOwn(methods, name)
@@ -149,7 +153,7 @@ export function reconciler(
   });
 }
 
-export async function unsentRig(t: TestContext) {
+export async function unsentRig(t: TestContext, expire = true) {
   const now = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async () =>
@@ -162,7 +166,7 @@ export async function unsentRig(t: TestContext) {
   t.after(() => rig.seller().dispose());
   const held = await heldPool(rig, now);
   t.after(() => held.dispose());
-  await neverLandedOpening(rig, now, held);
+  await neverLandedOpening(rig, now, held, expire);
   const records: Records = [];
   const released: string[] = [];
   const release: ReleaseOpening = async (sellerNodeId, channelId) => {

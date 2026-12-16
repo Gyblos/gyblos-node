@@ -14,6 +14,7 @@ import {
 
 import { resolveAbsentBatchOpening } from './batch-opening-absence';
 import { selfFundedOpeningFunds } from './batch-opening-funds';
+import { batchOpeningAbsent, isOpeningFailure } from './batch-opening-proof';
 import { requireVerifiedPayer } from './batch-sdk-diagnostics';
 import { createBatchBuyer } from './batch-session-buyer';
 import { openingFor, requirementsFor, termsFor } from './batch-session-checks';
@@ -34,7 +35,7 @@ import type {
 import { waitBatch } from './batch-session-wait';
 import { paymentTokenBalance } from './buyer-funding';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
-import { BATCH_OPENING_LIMITS } from './constants';
+import { BATCH_OPENING_FAILURE, BATCH_OPENING_LIMITS } from './constants';
 import { assertFeeWire, limitedFeePayer } from './fee-payer';
 import {
   rateLimitedFacilitatorRpc,
@@ -70,10 +71,16 @@ async function openingStatusOf(
   if (await current.opening(record.opening, signal))
     return OPENING_STATUS.PRESENT;
   signal.throwIfAborted();
-  return (await resolveAbsentBatchOpening(store, rpc, signal))
-    ? OPENING_STATUS.ABSENT
-    : OPENING_STATUS.UNKNOWN;
+  if (!(await resolveAbsentBatchOpening(store, rpc, signal)))
+    return OPENING_STATUS.UNKNOWN;
+  const proof = batchOpeningAbsent(store.read());
+  return proof &&
+    isOpeningFailure(proof) &&
+    proof.reason === BATCH_OPENING_FAILURE.FEE_PAYER_RENT
+    ? OPENING_STATUS.FEE_PAYER_RENT
+    : OPENING_STATUS.ABSENT;
 }
+
 export function openBatchBuyerBackend(
   options: Options & { payer: KeyPairSigner },
 ): BatchBuyerBackend {
