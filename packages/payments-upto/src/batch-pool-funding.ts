@@ -13,3 +13,18 @@ export function poolFundingPending(row: BatchPoolEntry) {
       row.stored.snapshot.state !== SESSION_STATES.CLOSED)
   );
 }
+export function returningSeller(row: BatchPoolEntry) {
+  const stored = row.stored;
+  return (
+    !row.legacy &&
+    row.requestId === null &&
+    !row.uncertain &&
+    stored?.snapshot.state === SESSION_STATES.CLOSED &&
+    stored.archivedProof === true &&
+    !stored.pending &&
+    !stored.recoverable &&
+    stored.renewalLimitReached !== true &&
+    stored.settledPartial !== true &&
+    stored.retiredSellerNodeIds === undefined
+  );
+}
