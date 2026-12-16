@@ -16,9 +16,31 @@ import {
 import { chainClient } from '@gyblos/lab-harness/batch-channel/chain';
 import { devnetKeys } from '@gyblos/lab-harness/batch-channel/devnet';
 
+import { DEVNET_E2E } from './cli-e2e-devnet-chain';
+
 const DEVNET = SOLANA_CHAINS[SOLANA_NETWORKS.DEVNET];
 const USDC_DECIMALS = 6;
 const FEE_RESERVE_LAMPORTS = 10_000_000n;
+
+export function devnetFundingNeeds(
+  facilitator: string,
+  buyer: string,
+): FundingNeed[] {
+  return [
+    {
+      label: 'seller facilitator',
+      owner: facilitator,
+      lamports: DEVNET_E2E.sellerLamports,
+      tokens: 0n,
+    },
+    {
+      label: 'buyer wallet',
+      owner: buyer,
+      lamports: DEVNET_E2E.buyerLamports,
+      tokens: DEVNET_E2E.buyerTokens,
+    },
+  ];
+}
 
 export type FundingNeed = {
   label: string;

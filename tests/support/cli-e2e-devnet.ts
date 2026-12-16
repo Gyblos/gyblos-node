@@ -32,6 +32,7 @@ import {
   redact,
   redactText,
 } from './cli-e2e-devnet-chain';
+import { devnetFundingNeeds } from './cli-e2e-devnet-funder';
 import {
   poolSummary,
   readRole,
@@ -157,20 +158,11 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
     assert.ok(buyer.role === P2P_ROLES.BUYER);
     assert.equal(buyer.mint, DEVNET.usdc);
 
-    await waitFunded(chain, rpcUrl, [
-      {
-        label: 'seller facilitator',
-        owner: seller.facilitator,
-        lamports: DEVNET_E2E.sellerLamports,
-        tokens: 0n,
-      },
-      {
-        label: 'buyer wallet',
-        owner: buyer.buyer,
-        lamports: DEVNET_E2E.buyerLamports,
-        tokens: DEVNET_E2E.buyerTokens,
-      },
-    ]);
+    await waitFunded(
+      chain,
+      rpcUrl,
+      devnetFundingNeeds(seller.facilitator, buyer.buyer),
+    );
 
     const sellerStatus = rolePathIn(
       sellerSpace.environment,
@@ -314,16 +306,19 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       String(DEVNET_E2E.charge),
       String(2n * DEVNET_E2E.charge),
     ]);
-    steps['open-and-charge'] = { cumulative: charges, pool: await channel() };
+    const opened = await channel();
+    steps['open-and-charge'] = { cumulative: charges, pool: opened };
 
     chain.mark('renewal');
     const renewed = await ask('synthetic devnet question after exhaustion');
     assert.equal(renewed.execution, 'paid', JSON.stringify(renewed));
-    assert.ok(renewed.payment?.continuation, JSON.stringify(renewed));
+    const replaced = await channel();
+    assert.notEqual(replaced[0]?.channel, opened[0]?.channel);
+    assert.equal(renewed.payment?.cumulativeAtomic, String(DEVNET_E2E.charge));
     steps.renewal = {
       cumulative: renewed.payment?.cumulativeAtomic,
       continuation: Boolean(renewed.payment?.continuation),
-      pool: await channel(),
+      pool: replaced,
     };
 
     chain.mark('close');
