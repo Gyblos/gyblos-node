@@ -296,24 +296,28 @@ void test('docker: an explicit devnet stops on a config.toml whose network is wr
   }
 });
 
-void test('docker: an explicit devnet stops on a config.toml it cannot read', async () => {
-  const install = await harness({ curl: true, copy: true });
-  try {
-    mkdirSync(install.directory);
-    const config = 'version = 1\n\n[node]\nnetwork = "mainnet"\n';
-    const path = join(install.directory, 'config.toml');
-    writeFileSync(path, config);
-    chmodSync(path, 0o000);
-    const result = install.run({}, ['--network', 'devnet']);
-    assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /config\.toml cannot be read/);
-    assert.ok(!install.calls().some((call) => call.includes('setup --role')));
-    chmodSync(path, 0o600);
-    assert.equal(install.file('config.toml'), config);
-  } finally {
-    await install.cleanup();
-  }
-});
+void test(
+  'docker: an explicit devnet stops on a config.toml it cannot read',
+  { skip: process.getuid?.() === 0 && 'root reads files with mode 000' },
+  async () => {
+    const install = await harness({ curl: true, copy: true });
+    try {
+      mkdirSync(install.directory);
+      const config = 'version = 1\n\n[node]\nnetwork = "mainnet"\n';
+      const path = join(install.directory, 'config.toml');
+      writeFileSync(path, config);
+      chmodSync(path, 0o000);
+      const result = install.run({}, ['--network', 'devnet']);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /config\.toml cannot be read/);
+      assert.ok(!install.calls().some((call) => call.includes('setup --role')));
+      chmodSync(path, 0o600);
+      assert.equal(install.file('config.toml'), config);
+    } finally {
+      await install.cleanup();
+    }
+  },
+);
 
 void test('docker: an explicit devnet beside a mainnet seller role does not suggest --network mainnet', async () => {
   const install = await harness({ curl: true, copy: true });
