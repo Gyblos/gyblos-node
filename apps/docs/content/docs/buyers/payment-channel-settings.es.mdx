@@ -40,16 +40,14 @@ La app de escritorio guarda los precios de cada listing que eliges como entradas
 ## Abrir canales automáticamente [#automatic]
 
 Una respuesta de pago necesita un canal financiado. De forma predeterminada, tu comprador lo abre
-automáticamente: tras confirmar un vendedor de pago en la app de escritorio, tu primer mensaje de pago abre el
-canal sin preguntar nada más, y el comprador también puede reemplazar un canal que se agotó. Si la apertura
+automáticamente: tras elegir un modelo de pago en la app de escritorio, tu primer mensaje de pago abre el canal sin preguntar nada más, con el depósito y la duración guardados, y el comprador también puede reemplazar un canal que se agotó. Si la apertura
 automática está desactivada, el comprador nunca abre ni reemplaza un canal por su cuenta: la petición se
-detiene con un rechazo de "canal necesario" hasta que elijas abrir un canal. La app de escritorio todavía no
-tiene un paso de confirmación, así que ahí vuelves a activar el interruptor; en la línea de comandos, ejecuta el
+detiene con un rechazo de "canal necesario" hasta que elijas abrir un canal. En la app de escritorio vuelves a activar el interruptor en Settings, porque la app no pide nada antes de abrir un canal; en la línea de comandos, ejecuta el
 comando sin `--no-auto-channel` y con `automatic` activado en `config.toml`.
 
 En la app de escritorio, abre **Settings → Payment channels** y usa el interruptor **Open payment channels
 automatically**. La app guarda el cambio en `config.toml` cuando terminan las peticiones pendientes y reinicia
-el comprador local, así que vuelve a confirmar tu vendedor de pago después.
+el comprador local, así que vuelve a elegir tu modelo de pago después.
 
 En la línea de comandos, agrega `--no-auto-channel` a `gyblos buyer chat`, `gyblos buyer start` o
 `gyblos buyer free` para ejecutar ese comando sin apertura automática. Esa opción reemplaza el valor del
@@ -62,8 +60,7 @@ El depósito no se gasta de antemano: tú apruebas el uso de
 cada respuesta y la parte no gastada vuelve a tu billetera cuando el canal se cierra.
 
 Un perfil de comprador nuevo usa 1 USDC: la configuración guiada (`gyblos buyer init`) escribe
-`deposit_usdc = "1"`. La app de escritorio muestra el depósito configurado cuando confirmas un vendedor de pago
-en el menú de modelos. Para cambiarlo, abre **Settings → Payment channels**, escribe un nuevo **Deposit per
+`deposit_usdc = "1"`. La app de escritorio abre cada canal con el depósito configurado cuando eliges un modelo de pago. Para cambiarlo, abre **Settings → Payment channels**, escribe un nuevo **Deposit per
 channel** entre 0.01 y 1 USDC y pulsa Enter o sal del campo. El campo queda desactivado mientras la apertura
 automática está apagada. Se rechaza un depósito mayor que tu límite de continuación o menor que tu
 máximo por respuesta, y también uno menor que el de un canal todavía abierto. Igual que el

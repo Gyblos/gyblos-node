@@ -274,6 +274,10 @@ for (const [settings, code, reason, automatic] of [
             action: X402_ACTION.SEND,
             id: 'synthetic-paid',
             offerId: 'confirmed',
+            shownPrices: {
+              inputAtomicPerMtok: '30',
+              outputAtomicPerMtok: '90',
+            },
             policyId: policy.policyId,
             prompt: 'synthetic',
           },

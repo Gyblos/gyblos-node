@@ -81,7 +81,7 @@
   "apps/desktop/src/ui/NetworkStatus.tsx": 2,
   "apps/desktop/src/ui/PageBody.tsx": 1,
   "apps/desktop/src/ui/Pagination.tsx": 1,
-  "apps/desktop/src/ui/PaidSellerDialog.tsx": 2,
+  "apps/desktop/src/ui/PaidSellerDialog.tsx": 0,
   "apps/desktop/src/ui/PaymentMethodSelector.tsx": 1,
   "apps/desktop/src/ui/ReasoningDropdown.tsx": 1,
   "apps/desktop/src/ui/ResponseMetrics.tsx": 1,

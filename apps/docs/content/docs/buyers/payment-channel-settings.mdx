@@ -38,16 +38,14 @@ The desktop app keeps the prices of each listing you choose as `[[confirmed_list
 
 ## Open channels automatically [#automatic]
 
-A paid answer needs a funded channel. By default your buyer opens one automatically: after you confirm a paid
-seller in the desktop app, your first paid message opens the channel with no extra prompt, and the buyer can
+A paid answer needs a funded channel. By default your buyer opens one automatically: after you pick a paid model in the desktop app, your first paid message opens the channel with no extra prompt, at the saved deposit and duration, and the buyer can
 also replace a channel that ran out. With automatic opening off, the buyer never opens or replaces a channel on
-its own: the request stops with a "channel needed" refusal until you choose to open a channel. The desktop app
-has no confirmation step yet, so there you turn the switch back on; with the command line, run the command
+its own: the request stops with a "channel needed" refusal until you choose to open a channel. In the desktop app you turn the switch back on in Settings, since the app asks nothing before it opens a channel; with the command line, run the command
 without `--no-auto-channel` and with `automatic` on in `config.toml`.
 
 In the desktop app, open **Settings → Payment channels** and use the **Open payment channels automatically**
 switch. The app saves the change in `config.toml` once pending requests finish, and restarts the local buyer, so
-confirm your paid seller again afterwards.
+pick your paid model again afterwards.
 
 With the command line, add `--no-auto-channel` to `gyblos buyer chat`, `gyblos buyer start` or
 `gyblos buyer free` to run that command without automatic opening. That flag overrides the file for one run:
@@ -59,8 +57,7 @@ Each channel with one seller holds one deposit. Each payment channel opens with 
 The deposit is not spent up front: you approve each answer's
 usage, and the unspent part returns to your wallet when the channel closes.
 
-A new buyer profile uses 1 USDC: guided setup (`gyblos buyer init`) writes `deposit_usdc = "1"`. The desktop app
-shows the configured deposit when you confirm a paid seller in the model menu. To change it, open **Settings →
+A new buyer profile uses 1 USDC: guided setup (`gyblos buyer init`) writes `deposit_usdc = "1"`. The desktop app opens each channel with the configured deposit when you pick a paid model. To change it, open **Settings →
 Payment channels** and enter a new **Deposit per channel** from 0.01 to 1 USDC, then press Enter or leave the
 field. The field is disabled while automatic opening is off. A deposit above your continuation limit or below
 your maximum per response is refused, and so is a deposit below that of a channel still open. Like the switch, the change restarts the local buyer.

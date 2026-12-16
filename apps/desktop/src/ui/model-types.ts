@@ -1,9 +1,11 @@
 // Shared illustrative model presentation types; no live discovery contract is implied.
 import type { CatalogModelId } from '@gyblos/protocol/constants';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 export type ChatModel = {
   id: string;
   offerId?: string;
+  prices?: TokenPricesV2;
   automatic?: true;
   catalogId?: CatalogModelId;
   name: string;

@@ -310,15 +310,7 @@ void test('Markdown export keeps a leading code fence on its own line', async ()
   }
 });
 
-void test('paid seller maximum names its currency and pending activity shows the Gyblos mark', async () => {
-  const seller = await readFile(
-    'apps/desktop/src/ui/PaidSellerDialog.tsx',
-    'utf8',
-  );
-  assert.match(
-    seller,
-    /htmlFor="paid-response-maximum">\s*Maximum per response<span className="sr-only"> \(USDC\)<\/span>/,
-  );
+void test('pending activity shows the Gyblos mark', async () => {
   const turn = await readFile('apps/desktop/src/ui/TurnActivity.tsx', 'utf8');
   assert.match(turn, /state === MESSAGE_STATE.PENDING && <SignalMark/);
 });
