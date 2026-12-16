@@ -155,16 +155,27 @@ export function sellerChannelStatus(funding: BuyerFunding | null) {
     description: 'Review the seller and deposit terms before sending.',
   };
 }
-function fundedRenewal(funding: BuyerFunding) {
+export function renewalShortfall(
+  funding: Pick<
+    BuyerFunding,
+    'balanceAtomic' | 'channelRemainingAtomic' | 'renewalDepositAtomic'
+  >,
+) {
   if (
     !funding.renewalDepositAtomic ||
     funding.channelRemainingAtomic === null ||
     funding.balanceAtomic === null
   )
     return undefined;
-  return BigInt(funding.balanceAtomic) +
-    BigInt(funding.channelRemainingAtomic) >=
-    BigInt(funding.renewalDepositAtomic)
+  return depositShortfall(
+    String(
+      BigInt(funding.balanceAtomic) + BigInt(funding.channelRemainingAtomic),
+    ),
+    funding.renewalDepositAtomic,
+  );
+}
+function fundedRenewal(funding: BuyerFunding) {
+  return renewalShortfall(funding) === '0'
     ? funding.renewalDepositAtomic
     : undefined;
 }

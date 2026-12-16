@@ -6,6 +6,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
   depositShortfall,
+  renewalShortfall,
   type autoFundingAvailable,
   type BuyerFunding,
 } from '../funding/model';
@@ -34,18 +35,22 @@ export function paidPickFunded(
 
 export function paidPickShortfall(
   funding:
-    | Pick<BuyerFunding, 'balanceAtomic' | 'renewalDepositAtomic'>
+    | Pick<
+        BuyerFunding,
+        'balanceAtomic' | 'channelRemainingAtomic' | 'renewalDepositAtomic'
+      >
     | null
     | undefined,
   depositAtomic: string | null | undefined,
 ) {
   const balance = funding?.balanceAtomic;
   if (balance == null) return null;
-  const deposit =
-    funding?.renewalDepositAtomic ??
-    depositAtomic ??
-    BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
-  const missing = depositShortfall(balance, deposit);
+  const missing =
+    (funding && renewalShortfall(funding)) ??
+    depositShortfall(
+      balance,
+      depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
+    );
   return missing !== '0' ? { balance, missing } : null;
 }
 
