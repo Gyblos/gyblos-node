@@ -8,7 +8,9 @@ import {
 } from '@gyblos/config/home-payments';
 import {
   finalizedRequestCharge,
+  inspectBatchPool,
   poolAllowsSellerDeposit,
+  poolFundingPending,
 } from '@gyblos/payments-upto/batch-session';
 import type {
   BuyerApiPolicy,
@@ -42,10 +44,14 @@ export async function switchingCredit(
   seller: BuyerSellerChoice,
 ) {
   if (!policy.depositAtomic) return null;
+  const paths = batchPoolPathsIn(environment);
   const cap = poolDepositLimit(policy);
-  if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) return null;
+  if (cap === undefined || cap === NO_SPENDING_CAP_ATOMIC) {
+    const pending = (await inspectBatchPool(paths)).some(poolFundingPending);
+    return pending ? { poolLimited: true as const } : null;
+  }
   const allowed = await poolAllowsSellerDeposit(
-    batchPoolPathsIn(environment),
+    paths,
     seller.nodeId,
     cap,
     policy.depositAtomic,
