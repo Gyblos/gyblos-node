@@ -73,6 +73,12 @@ void test('a channel still opening gets its own short notice, not the limit mess
   assert.equal(result.passed, 'yes');
 });
 
+void test('the limit notice and the composer show the same open-channel amount', async () => {
+  const result = await probe(LIMIT, "checkChannelLimit('consistent')");
+  assert.equal(result.error, undefined, result.error);
+  assert.equal(result.passed, 'yes');
+});
+
 void test('the design-system screen lists the limit notice in both states', async () => {
   const html = await rawPage({ screen: 'design-system' });
   assert.match(html, /Channel spending limit reached/);

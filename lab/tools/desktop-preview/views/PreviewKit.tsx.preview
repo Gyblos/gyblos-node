@@ -811,6 +811,10 @@ export type PreviewChannel = { id: string; seller: string; nodeId: string; model
 const previewChannel = (id: string, seller: string, model: string, usedAtomic: bigint, endsInMinutes: number, state: PreviewChannelState): PreviewChannel =>
   ({ id, seller, nodeId: seller.replace('…', '0'.repeat(56)), model, depositAtomic: 1_000_000n, usedAtomic, endsInMinutes, state });
 const OPEN_CHANNEL = previewChannel('c1', 'df01…a565', 'qwen3-0.6b', 250_000n, 42, PREVIEW_CHANNEL_STATE.OPEN);
+const CHANNEL_LIMIT_CHANNELS: readonly PreviewChannel[] = [
+  previewChannel('c1', 'df01…a565', 'qwen3-0.6b', 0n, 42, PREVIEW_CHANNEL_STATE.OPEN),
+  previewChannel('c2', '7ab1…61f0', 'llama-3.2-3b', 0n, 8, PREVIEW_CHANNEL_STATE.OPEN),
+];
 const PREVIEW_POOL_FIXTURES: Record<string, readonly PreviewChannel[]> = {
   [PREVIEW_POOL.EMPTY]: [],
   [PREVIEW_POOL.SEVERAL]: [
@@ -841,7 +845,8 @@ const PREVIEW_POOL_FIXTURES: Record<string, readonly PreviewChannel[]> = {
 let previewChannels: readonly PreviewChannel[] | undefined;
 const channelListeners = new Set<() => void>();
 function channelsState() {
-  previewChannels ??= PREVIEW_POOL_FIXTURES[new URLSearchParams(location.search).get(PREVIEW_POOL.QUERY) ?? ''] ?? [{ ...OPEN_CHANNEL, usedAtomic: 9n }];
+  const review = new URLSearchParams(location.search).get(PREVIEW_CHANNEL_LIMIT.QUERY);
+  previewChannels ??= PREVIEW_POOL_FIXTURES[new URLSearchParams(location.search).get(PREVIEW_POOL.QUERY) ?? ''] ?? (review === PREVIEW_CHANNEL_LIMIT.LIMIT || review === PREVIEW_CHANNEL_LIMIT.OPENING ? CHANNEL_LIMIT_CHANNELS : [{ ...OPEN_CHANNEL, usedAtomic: 9n }]);
   return previewChannels;
 }
 export function usePreviewChannels() {

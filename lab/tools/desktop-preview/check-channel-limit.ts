@@ -103,6 +103,26 @@ export async function checkChannelLimit(scenario: string) {
         ),
       'Review channels did not open Billing',
     );
+  } else if (scenario === 'consistent') {
+    await waitFor(
+      () => dialogText().includes('Channel spending limit reached'),
+      'The limit notice did not open',
+    );
+    const noticeHeld = /In open channels\D*([\d.]+)\s*USDC/.exec(
+      dialogText(),
+    )?.[1];
+    const composer =
+      document.querySelector('.pk-composer-tab')?.textContent ?? '';
+    const composerHeld = /In open channels · USDC\s*([\d.]+)/.exec(
+      composer,
+    )?.[1];
+    if (!noticeHeld || noticeHeld !== composerHeld)
+      throw new Error(
+        'The notice shows ' +
+          noticeHeld +
+          ' open-channel USDC and the composer shows ' +
+          composerHeld,
+      );
   } else {
     throw new Error('Unknown scenario: ' + scenario);
   }
