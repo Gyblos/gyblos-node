@@ -19,7 +19,10 @@ export function returningSeller(row: BatchPoolEntry) {
     !row.legacy &&
     row.requestId === null &&
     !row.uncertain &&
-    stored?.archivedProof === true &&
+    stored?.snapshot.state === SESSION_STATES.CLOSED &&
+    stored.archivedProof === true &&
+    !stored.pending &&
+    !stored.recoverable &&
     stored.settledPartial !== true &&
     stored.retiredSellerNodeIds === undefined
   );
