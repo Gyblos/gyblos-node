@@ -33,6 +33,7 @@ import { hostTarget, NATIVE } from '../tooling/native-build';
 import {
   buildNpmPackages,
   NPM,
+  npmInvocation,
   platformPackage,
   wrapperScript,
 } from '../tooling/npm-packages';
@@ -41,6 +42,28 @@ import { PACKAGED_VERSION, sharedNativeBuild } from './support/packaged-seller';
 
 const run = promisify(execFile);
 const VERSION = PACKAGED_VERSION;
+
+void test('the npm pack step starts npm.cmd through a shell on Windows, where npm itself is not an executable', () => {
+  assert.deepEqual(
+    npmInvocation('win32', ['pack', '--pack-destination', 'C:\\out dir']),
+    {
+      file: 'npm.cmd',
+      args: ['pack', '--pack-destination', '"C:\\out dir"'],
+      shell: true,
+    },
+  );
+  assert.deepEqual(
+    npmInvocation('linux', ['pack', '--pack-destination', 'out dir']),
+    { file: 'npm', args: ['pack', '--pack-destination', 'out dir'], shell: false },
+  );
+});
+
+void test('npm arguments on Windows cannot carry shell metacharacters', () => {
+  assert.throws(
+    () => npmInvocation('win32', ['pack', 'a&b']),
+    /shell metacharacters/,
+  );
+});
 
 void test(
   'npm packages: the wrapper runs this machine’s packaged seller from a global install',
