@@ -846,7 +846,7 @@ let previewChannels: readonly PreviewChannel[] | undefined;
 const channelListeners = new Set<() => void>();
 function channelsState() {
   const review = new URLSearchParams(location.search).get(PREVIEW_CHANNEL_LIMIT.QUERY);
-  previewChannels ??= PREVIEW_POOL_FIXTURES[new URLSearchParams(location.search).get(PREVIEW_POOL.QUERY) ?? ''] ?? (review === PREVIEW_CHANNEL_LIMIT.LIMIT || review === PREVIEW_CHANNEL_LIMIT.OPENING ? CHANNEL_LIMIT_CHANNELS : [{ ...OPEN_CHANNEL, usedAtomic: 9n }]);
+  previewChannels ??= review === PREVIEW_CHANNEL_LIMIT.LIMIT || review === PREVIEW_CHANNEL_LIMIT.OPENING ? CHANNEL_LIMIT_CHANNELS : PREVIEW_POOL_FIXTURES[new URLSearchParams(location.search).get(PREVIEW_POOL.QUERY) ?? ''] ?? [{ ...OPEN_CHANNEL, usedAtomic: 9n }];
   return previewChannels;
 }
 export function usePreviewChannels() {
