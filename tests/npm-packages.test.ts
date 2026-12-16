@@ -58,7 +58,11 @@ void test('the npm pack step runs npm-cli.js through node on Windows, without a 
     },
   );
   assert.deepEqual(
-    npmInvocation('linux', ['pack', '--pack-destination', 'out dir'], '/usr/bin/node'),
+    npmInvocation(
+      'linux',
+      ['pack', '--pack-destination', 'out dir'],
+      '/usr/bin/node',
+    ),
     { file: 'npm', args: ['pack', '--pack-destination', 'out dir'] },
   );
 });

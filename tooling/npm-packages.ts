@@ -5,7 +5,7 @@
 // node_modules, so the iroh binding is a pinned dependency that npm installs instead.
 import { execFile } from 'node:child_process';
 import { chmod, copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import { promisify } from 'node:util';
 
 import {
@@ -42,17 +42,21 @@ export const platformPackage = (target: NativeTarget) =>
 export function npmInvocation(
   platform: NodeJS.Platform,
   args: readonly string[],
+  nodeExecPath: string,
 ) {
-  if (platform !== 'win32')
-    return { file: 'npm', args: [...args], shell: false };
-  if (args.some((arg) => /["%&|<>^\r\n]/.test(arg)))
-    throw new Error(
-      'npm arguments on Windows cannot contain shell metacharacters.',
-    );
+  if (platform !== 'win32') return { file: 'npm', args: [...args] };
   return {
-    file: 'npm.cmd',
-    args: args.map((arg) => (/\s/.test(arg) ? `"${arg}"` : arg)),
-    shell: true,
+    file: nodeExecPath,
+    args: [
+      win32.join(
+        win32.dirname(nodeExecPath),
+        'node_modules',
+        'npm',
+        'bin',
+        'npm-cli.js',
+      ),
+      ...args,
+    ],
   };
 }
 
@@ -234,16 +238,12 @@ export async function buildNpmPackages(build: NpmBuild) {
   );
   const tarballs = [];
   for (const directory of directories) {
-    const npm = npmInvocation(process.platform, [
-      'pack',
-      '--json',
-      '--pack-destination',
-      options.out,
-    ]);
-    const { stdout } = await run(npm.file, npm.args, {
-      cwd: directory,
-      shell: npm.shell,
-    });
+    const npm = npmInvocation(
+      process.platform,
+      ['pack', '--json', '--pack-destination', options.out],
+      process.execPath,
+    );
+    const { stdout } = await run(npm.file, npm.args, { cwd: directory });
     const [packed] = JSON.parse(stdout) as { filename: string }[];
     tarballs.push(join(options.out, packed!.filename));
     await rm(directory, { recursive: true, force: true });
