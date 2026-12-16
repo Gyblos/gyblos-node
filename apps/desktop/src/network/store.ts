@@ -22,7 +22,10 @@ import { DESKTOP_NETWORK, desktopNetworkName } from './model';
 const exists = (path: string) =>
   access(path).then(
     () => true,
-    () => false,
+    (error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw error;
+    },
   );
 
 async function unsavedNetwork(profile: string): Promise<SolanaNetwork> {
