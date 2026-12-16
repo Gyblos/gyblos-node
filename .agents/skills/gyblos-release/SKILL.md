@@ -39,9 +39,9 @@ outrank this summary.
 - `scripts/release-image.sh` owns seller image building, pushing and signing.
 - `scripts/release-native.sh` owns packaged seller archives, signatures and
   the npm package input.
-- `scripts/publish-installer.sh` owns pinned Unix and Windows installers, the
-  GitHub release and `latest`/`beta` movement, with `scripts/pin-installer.sh`
-  and `scripts/pin-installer-windows.sh` as its pinning helpers.
+- `scripts/publish-installer.sh` owns the pinned Unix installer, the GitHub
+  release and `latest`/`beta` movement, with `scripts/pin-installer.sh` as its
+  pinning helper.
 - `scripts/semver-newer.ts` owns release version precedence checks.
 - `scripts/publish-npm.sh` owns npm package publication and dist-tag choice
   when the workflow's opt-in `NPM_PUBLISH` variable enables that job.
