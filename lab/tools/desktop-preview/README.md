@@ -60,6 +60,14 @@ gives the wallet 2 USDC. **Raise limit** saves the limit and continues to
 Confirm seller; **Review channels** opens Billing. `review=channel-opening`
 shows the still-opening state instead, with its own short text.
 
+The composer bar above the message box shows Total, Available and In open
+channels in USDC, with the Billing labels; Available is the balance not held in
+a channel, as on Billing. The network stays in the title bar only.
+`funding=unknown` (balance not observed) and `channels=unknown` (channel
+holdings not observed) show Unknown in place of a figure, never 0. `limit=set`
+shows the percentage of a cap; with no cap the limit item is omitted.
+`limit=used` (2 USDC spent against a 1 USDC cap) shows Review payment.
+
 ## Approved brand assets
 
 The browser build applies the approved brand kit 3.0.0 terminal symbol and the

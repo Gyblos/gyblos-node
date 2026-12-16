@@ -1,0 +1,75 @@
+export async function checkComposerFunding(scenario: string) {
+  const maxAttempts = 200;
+  const pollMs = 40;
+  async function waitFor<T>(
+    read: () => T | null | undefined | false,
+    reason: string,
+  ): Promise<T> {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const value = read();
+      if (value) return value;
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+    throw new Error(reason);
+  }
+  const bar = () => document.querySelector<HTMLElement>('.pk-composer-tab');
+  const barText = () => bar()?.textContent ?? '';
+  const figure = (label: string) =>
+    Array.from(
+      document.querySelectorAll<HTMLElement>('.pk-composer-tab .pk-tab-item'),
+    ).find((el) => el.textContent.includes(label));
+  const value = (label: string) =>
+    figure(label)?.querySelector('[data-value]')?.textContent?.trim() ?? null;
+
+  await waitFor(() => bar() && barText().includes('USDC'), 'No composer bar');
+  if (/Testnet|Mainnet/.test(barText()))
+    throw new Error('The composer repeats the network');
+
+  if (scenario === 'known') {
+    for (const label of [
+      'Total · USDC',
+      'Available · USDC',
+      'In open channels · USDC',
+    ])
+      if (!figure(label)) throw new Error('The composer lacks ' + label);
+    if (value('Available · USDC') !== '1.00')
+      throw new Error('Available is not 1.00: ' + value('Available · USDC'));
+    if (value('In open channels · USDC') !== '1.00')
+      throw new Error(
+        'In open channels is not 1.00: ' + value('In open channels · USDC'),
+      );
+    if (value('Total · USDC') !== '2.00')
+      throw new Error('Total is not 2.00: ' + value('Total · USDC'));
+    if (barText().includes('Unknown'))
+      throw new Error('Known figures show Unknown');
+    if (barText().includes('No limit') || barText().includes('Chat limit'))
+      throw new Error('No cap still shows a limit item');
+  } else if (scenario === 'limit') {
+    await waitFor(
+      () => barText().includes('% of limit'),
+      'A set cap shows no limit item',
+    );
+    if (barText().includes('Review payment'))
+      throw new Error('A cap with room left shows Review payment');
+  } else if (scenario === 'blocked') {
+    await waitFor(
+      () => barText().includes('Review payment'),
+      'A used-up cap does not show Review payment',
+    );
+    if (barText().includes('% of limit'))
+      throw new Error('A used-up cap still shows the percentage');
+  } else if (scenario === 'unknown') {
+    for (const label of [
+      'Total · USDC',
+      'Available · USDC',
+      'In open channels · USDC',
+    ])
+      if (value(label) !== 'Unknown')
+        throw new Error(label + ' is not shown as Unknown');
+    if (/\b0\.00\b/.test(barText()))
+      throw new Error('An unknown part is shown as 0');
+  } else {
+    throw new Error('Unknown scenario: ' + scenario);
+  }
+  document.documentElement.dataset.probePassed = 'yes';
+}

@@ -20,6 +20,7 @@ export const PREVIEW_FUNDING = {
   CHECKING: 'checking',
   UNDER: 'under',
   CAP: 'cap',
+  UNKNOWN: 'unknown',
   READY_ATOMIC: 2_000_000,
   UNDER_ATOMIC: 400_000,
   ATOMIC_PER_USDC: 1_000_000,
@@ -103,6 +104,7 @@ export const PREVIEW_CHANNELS = {
   QUERY: 'channels',
   OFF: 'off',
   DEPOSIT: 'deposit',
+  UNKNOWN: 'unknown',
 } as const;
 
 export const PREVIEW_REPORT_BUG = {
