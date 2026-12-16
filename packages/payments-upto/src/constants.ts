@@ -84,6 +84,7 @@ export const BATCH_RENEWAL_STATE = {
   version: 3,
   maxHistory: 64,
   generationBytes: 160 * 1024,
+  closingBytes: 4096,
   retiredWithdrawalBytes: 4096,
 } as const;
 export const BATCH_SCAN_STATE = {

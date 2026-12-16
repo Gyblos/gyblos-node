@@ -7,6 +7,7 @@ import {
   BATCH_RENEWAL_STATE,
   createBatchBuyer,
   createBatchSeller,
+  inspectBatchSession,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import {
@@ -117,6 +118,29 @@ void test('a renewal refuses when the closed journal leaves no room for one wors
     { code: SESSION_CODES.LIMIT },
   );
   assert.equal(await readFile(rig.buyerOptions.paths.state, 'utf8'), padded);
+});
+
+void test('an open channel whose settlement would take it past the byte reserve is flagged before it closes', async () => {
+  const rig = await freshRig();
+  const buyer = await createBatchBuyer({
+    ...rig.buyerOptions,
+    terms: rig.terms,
+  });
+  await buyer.open();
+  await buyer.dispose();
+  const open = await readFile(rig.buyerOptions.paths.state, 'utf8');
+  const record = JSON.parse(open);
+  record.pending.padding = 'x'.repeat(
+    BATCH_SESSION_DEFAULTS.stateBytes -
+      BATCH_RENEWAL_STATE.generationBytes -
+      BATCH_RENEWAL_STATE.closingBytes / 2 -
+      Buffer.byteLength(open),
+  );
+  await writeFile(rig.buyerOptions.paths.state, JSON.stringify(record));
+  assert.equal(
+    (await inspectBatchSession(rig.buyerOptions.paths))?.renewalLimitReached,
+    true,
+  );
 });
 
 void test('the 17th generation renews on the buyer and on the seller at the current limit', async () => {
