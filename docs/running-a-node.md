@@ -850,16 +850,17 @@ runs `gyblos`: in PowerShell, run
 `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine`
 and look for `gyblos` in the output.
 
-To run the Windows seller on mainnet, use a new empty folder, because a folder
-keeps the mint it was set up with. Set `GYBLOS_HOME` to that folder, run
-`gyblos seller init`, change `network = "devnet"` to `network = "mainnet"` under
-`[node]` in `config.toml`, and then run
-`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`,
-set a mainnet RPC with `gyblos seller rpc set`, and run the tokenizer and doctor
-steps above.
+`gyblos seller init` writes `network = "mainnet"`, so these steps set up a
+mainnet Windows seller; set a mainnet RPC with `gyblos seller rpc set` before
+registering. For a devnet test seller, use a new empty folder, because a folder
+keeps the mint it was set up with: set `GYBLOS_HOME` to that folder, run
+`gyblos seller init`, change `network = "mainnet"` to `network = "devnet"` under
+`[node]` in `config.toml`, and run
+`gyblos setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`
+instead.
 
 Ollama, the keys, the tokenizer, doctor, registering and `publish` work as in
-[Without Docker](#without-docker). The `--network mainnet` option is part of
+[Without Docker](#without-docker). The `--network` option is part of
 `install.sh` only; the Windows npm install does not take it. Updates are
 described in the npm package section.
 

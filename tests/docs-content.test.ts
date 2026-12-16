@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
-import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
+import { FREE_OUTPUT_TOKENS, MAINNET_USDC } from '@gyblos/config';
 import { STATUS_RESULTS } from '@gyblos/node-app/constants';
 import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -716,5 +716,19 @@ void test('docs drift: instruction files carry the same corpus as docs/, plus ro
   assert.match(
     issues[0]?.message ?? '',
     /vectors\/control-v2\.json.*repository root/,
+  );
+});
+
+void test('docs: the Windows npm steps set up the mint that seller init writes', async () => {
+  for (const page of ['beta-guide.mdx', 'beta-guide.es.mdx']) {
+    const text = await read(`apps/docs/content/docs/sellers/${page}`);
+    const block = text.slice(text.indexOf('```powershell'));
+    const steps = block.slice(0, block.indexOf('```', 3));
+    assert.ok(steps.includes('gyblos seller init'), page);
+    assert.ok(steps.includes(`--mint ${MAINNET_USDC}`), page);
+  }
+  const node = (await read('docs/running-a-node.md')).replace(/\s+/g, ' ');
+  assert.ok(
+    !node.includes('change `network = "devnet"` to `network = "mainnet"`'),
   );
 });

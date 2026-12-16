@@ -1014,7 +1014,7 @@ resolve_network() {
     existing_home
     if [ -n "$found" ]; then network=devnet; else network=mainnet; fi
     if [ -z "$found" ] && [ "$mode" = docker ]; then
-      volume="$(basename -- "$dir" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')_gyblos"
+      volume="$(basename -- "$dir" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')_gyblos"
       ! docker volume inspect "$volume" >/dev/null 2>&1 ||
         die "The Docker volume $volume already holds seller keys, but $dir has no seller files. Rerun with --network devnet or --network mainnet to match those keys, or use a new folder."
     fi
