@@ -1,26 +1,10 @@
-import { clipboard, ClipboardItem } from 'electron';
+import { clipboard } from 'electron';
 
-import { createSecretClipboard, secretClipboardItem } from './secret-clipboard';
-
-function windowsItem(text: string) {
-  const types: Record<string, string | Blob> = {};
-  for (const [mime, value] of Object.entries(secretClipboardItem(text)))
-    types[mime] = typeof value === 'string' ? value : new Blob([value]);
-  return new ClipboardItem(types);
-}
-
-async function writeSecretText(text: string) {
-  if (process.platform !== 'win32') return clipboard.writeText(text);
-  try {
-    await clipboard.write([windowsItem(text)]);
-  } catch {
-    await clipboard.writeText(text);
-  }
-}
+import { createSecretClipboard } from './secret-clipboard';
 
 const secretClipboard = createSecretClipboard(
   {
-    write: writeSecretText,
+    write: async (text) => clipboard.writeText(text),
     readText: () => clipboard.readText(),
     clear: () => clipboard.clear(),
   },

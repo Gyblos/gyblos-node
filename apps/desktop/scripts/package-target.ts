@@ -37,10 +37,7 @@ export const packagedBinary = (packaged: string, target: DesktopTarget) =>
         'MacOS',
         DESKTOP_PACKAGE.executable,
       )
-    : join(
-        packaged,
-        `${DESKTOP_PACKAGE.executable}${target.platform === 'win32' ? '.exe' : ''}`,
-      );
+    : join(packaged, DESKTOP_PACKAGE.executable);
 
 export const packagedImage = (packages: string, target: DesktopTarget) =>
   `${packagedApp(packages, target)}.dmg`;

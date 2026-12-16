@@ -2,10 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import {
-  createSecretClipboard,
-  secretClipboardItem,
-} from '@gyblos/desktop/secret-clipboard';
+import { createSecretClipboard } from '@gyblos/desktop/secret-clipboard';
 import { createUsdcApiHandlers } from '@gyblos/desktop/usdc-api-handlers';
 import {
   parseUsdcApiState,
@@ -185,19 +182,6 @@ void test('a failed secret write keeps the timer of the secret already on the cl
   await delay(0);
   assert.equal(state.clears, 1);
   assert.equal(state.text, '');
-});
-
-void test('the Windows item carries the plain text plus three excluded DWORD formats', () => {
-  const item = secretClipboardItem(SECRET);
-  assert.equal(item['text/plain'], SECRET);
-  const formats = Object.keys(item).filter((type) => type !== 'text/plain');
-  assert.deepEqual(formats, [
-    'electron application/osclipboard;format="CanIncludeInClipboardHistory"',
-    'electron application/osclipboard;format="CanUploadToCloudClipboard"',
-    'electron application/osclipboard;format="ExcludeClipboardContentFromMonitorProcessing"',
-  ]);
-  for (const format of formats)
-    assert.deepEqual(item[format], new Uint8Array(4));
 });
 
 void test('a copy that lands while an earlier release is reading survives it', async () => {

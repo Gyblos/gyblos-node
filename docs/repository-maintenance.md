@@ -93,13 +93,12 @@ build and the Windows jobs) succeeded or was skipped.
   [tooling/security-review/README.md](../tooling/security-review/README.md).
 - **Desktop packages** builds, smokes and, for a release, attaches the desktop
   app on a manual dispatch or a release only. Its signing jobs run in the
-  protected `desktop-signing` environment and sign the macOS and Windows
-  packages when the secrets and variables in
-  [desktop-signing.md](desktop-signing.md) exist; otherwise it builds them
-  unsigned.
+  protected `desktop-signing` environment and sign the macOS package when the
+  secrets and variables in [desktop-signing.md](desktop-signing.md) exist;
+  otherwise it builds them unsigned.
 - **Desktop platforms** runs the broader wallet and backup-exchange checks on
-  macOS, Windows and Linux. Run it before distributing the desktop app and after
-  wallet, backup or restore changes.
+  macOS and Linux. Run it before distributing the desktop app and after wallet,
+  backup or restore changes.
 
 ### Stacked pull requests
 

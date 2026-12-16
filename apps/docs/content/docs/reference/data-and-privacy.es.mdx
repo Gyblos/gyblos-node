@@ -35,7 +35,7 @@ definas `GYBLOS_COLLECTOR_URL`.
   confirmar **Show key** en el diálogo del sistema, y la copia solo cuando eliges **Copy**.
 - **Credenciales.** Una API key de motor va solo a su propio proveedor. Un token de relay va solo a un
   relay que lo exija. Ninguna se sube a Gyblos. Cuando creas una API key de Gyblos, la app de escritorio la
-  guarda en un archivo de key privado en su carpeta de datos que solo tu cuenta puede leer (en Windows, también pueden abrirlo SYSTEM y Administrators). Si el guardado falla, la app muestra un aviso hasta que el archivo se guarde; un reinicio, un cambio a otra red o un cambio a un comprador que usa otro token USDC borra el aviso y descarta la key sin guardar; cualquier otro cambio de comprador solo lo oculta. Cada herramienta
+  guarda en un archivo de key privado en su carpeta de datos que solo tu cuenta puede leer. Si el guardado falla, la app muestra un aviso hasta que el archivo se guarde; un reinicio, un cambio a otra red o un cambio a un comprador que usa otro token USDC borra el aviso y descarta la key sin guardar; cualquier otro cambio de comprador solo lo oculta. Cada herramienta
   de código conectada tiene su propia copia; la configuración de la herramienta apunta a esa copia y nunca
   contiene la key, y revocar la key borra los archivos. El comprador guarda un digest de cada API key de Gyblos
   y sus últimos cuatro caracteres para mostrarla, nunca la key completa.
@@ -192,13 +192,6 @@ Para desactivar las observaciones, define `GYBLOS_OBSERVATIONS=off` en el entorn
 
   ```sh
   GYBLOS_OBSERVATIONS=off gyblos-desktop
-  ```
-
-  En Windows, en PowerShell, desde la carpeta extraída `gyblos-desktop-win32-x64`:
-
-  ```powershell
-  $env:GYBLOS_OBSERVATIONS = 'off'
-  .\gyblos-desktop.exe
   ```
 
   El ajuste vale solo para ese arranque.
@@ -439,7 +432,7 @@ desde la que te conectas.
 Si ejecutaste `gyblos seller verify github`, la carpeta `seller/` del vendedor (en el volumen o en `~/.gyblos`)
 también guarda `github-verification.json` hasta que canceles.
 
-La carpeta de datos de aplicaciones es `~/Library/Application Support` en macOS, `%APPDATA%` en Windows y
+La carpeta de datos de aplicaciones es `~/Library/Application Support` en macOS y
 `~/.config` en Linux.
 
 <Callout type="warn" title="Borrar estas carpetas borra llaves">

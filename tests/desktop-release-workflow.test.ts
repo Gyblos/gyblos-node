@@ -21,11 +21,6 @@ const DESKTOP_SIGNING_SECRETS = [
   'APPLE_API_KEY',
   'APPLE_API_KEY_ID',
   'APPLE_API_ISSUER_ID',
-  'WINDOWS_SIGNING_STOREPASS',
-  'WINDOWS_SIGNING_KEYPASS',
-  'AZURE_TENANT_ID',
-  'AZURE_CLIENT_ID',
-  'AZURE_CLIENT_SECRET',
 ];
 
 void test('the desktop app is packaged after the release exists and signs only when a release runs it', () => {
@@ -41,15 +36,12 @@ void test('the desktop app is packaged after the release exists and signs only w
   assert.doesNotMatch(desktop, /\n {2}pull_request:/);
   assert.match(
     desktop,
-    /publish:\n(?: {4}.*\n)*? {4}needs: \[linux, smoke-macos, smoke-windows\]\n/,
+    /publish:\n(?: {4}.*\n)*? {4}needs: \[linux, smoke-macos\]\n/,
   );
-  for (const job of ['sign-macos', 'sign-windows'])
-    assert.match(
-      desktop,
-      new RegExp(
-        `\\n {2}${job}:\\n(?: {4}.*\\n)*? {4}needs: \\[macos, linux\\]\\n`,
-      ),
-    );
+  assert.match(
+    desktop,
+    /\n {2}sign-macos:\n(?: {4}.*\n)*? {4}needs: \[macos, linux\]\n/,
+  );
   assert.match(
     desktop,
     /perl -e 'alarm 120; exec @ARGV' \.\/Gyblos\.app\/Contents\/MacOS\/gyblos-desktop --smoke/,
@@ -59,11 +51,6 @@ void test('the desktop app is packaged after the release exists and signs only w
     /if: env\.SIGNING == 'true'\n {8}run: spctl --assess --type execute app\/Gyblos-darwin-arm64\/Gyblos\.app\n/,
   );
   assert.match(desktop, /timeout 120 xvfb-run -a gyblos-desktop --smoke/);
-  assert.match(
-    desktop,
-    /Start-Process -FilePath \$exe\.FullName -ArgumentList '--smoke' -Wait -PassThru/,
-  );
-  assert.match(desktop, /if \(\$run\.ExitCode -ne 0\) \{ throw/);
   assert.doesNotMatch(desktop, /--no-sandbox/);
   assert.deepEqual(
     new Set(
@@ -73,7 +60,7 @@ void test('the desktop app is packaged after the release exists and signs only w
   );
   assert.deepEqual(
     [...desktop.matchAll(/^ {4}environment: (.+)$/gm)].map((match) => match[1]),
-    ['desktop-signing', 'desktop-signing'],
+    ['desktop-signing'],
   );
   assert.doesNotMatch(desktop, /id-token/);
   assert.ok(
@@ -85,20 +72,17 @@ void test('the desktop app is packaged after the release exists and signs only w
     (match) => match[1],
   );
   assert.deepEqual(
-    gates.slice(0, 2).map((gate) => gate?.startsWith('${{ (')),
-    [true, true],
+    gates.slice(0, 1).map((gate) => gate?.startsWith('${{ (')),
+    [true],
   );
-  assert.deepEqual(gates.slice(2), [
-    '${{ needs.sign-macos.outputs.signed }}',
-    '${{ needs.sign-windows.outputs.signed }}',
-  ]);
+  assert.deepEqual(gates.slice(1), ['${{ needs.sign-macos.outputs.signed }}']);
   const publish = workflowJobs(desktop).get('publish') ?? '';
   assert.doesNotMatch(publish, /pattern:/);
   assert.deepEqual(
     [...publish.matchAll(/^ {10}name: (desktop-[a-z0-9-]+)$/gm)].map(
       (match) => match[1],
     ),
-    ['desktop-linux-x64', 'desktop-win32-x64', 'desktop-darwin-arm64'],
+    ['desktop-linux-x64', 'desktop-darwin-arm64'],
   );
   for (const line of desktop.split('\n').filter((text) => SECRET.test(text)))
     assert.match(
@@ -156,8 +140,8 @@ void test('jobs that can reach the signing secrets run no dependency install scr
     /^ {6}- uses: (?:actions\/checkout|pnpm\/action-setup|actions\/setup-node|actions\/download-artifact|actions\/upload-artifact)@[0-9a-f]{40}(?: # v[\d.]+)?$/;
   const allowed = [
     /^pnpm install --frozen-lockfile --ignore-scripts$/,
-    /^node --import tsx scripts\/sign\.ts --target (?:darwin-arm64|win32-x64)$/,
-    /^node --import tsx scripts\/package\.ts --target (?:darwin-arm64|win32-x64) --archive-only$/,
+    /^node --import tsx scripts\/sign\.ts --target darwin-arm64$/,
+    /^node --import tsx scripts\/package\.ts --target darwin-arm64 --archive-only$/,
   ];
   for (const [name, job] of signing) {
     const commands = runCommands(job).filter((command) => tools.test(command));
@@ -187,7 +171,7 @@ void test('jobs that can reach the signing secrets run no dependency install scr
   }
   assert.deepEqual(
     signing.map(([name]) => name),
-    ['sign-macos', 'sign-windows'],
+    ['sign-macos'],
   );
 });
 
@@ -199,11 +183,6 @@ void test(
     const run = promisify(execFile);
     for (const { job, target, app } of [
       { job: 'sign-macos', target: 'darwin-arm64', app: 'Gyblos-darwin-arm64' },
-      {
-        job: 'sign-windows',
-        target: 'win32-x64',
-        app: 'gyblos-desktop-win32-x64',
-      },
     ]) {
       const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-unpack-'));
       try {
@@ -248,7 +227,7 @@ void test('no desktop job runs dependency install scripts, and the unsigned pack
       .filter((command) => /\bpnpm install\b/.test(command))
       .map((command) => `${name}: ${command}`),
   );
-  assert.equal(installs.length, 4);
+  assert.equal(installs.length, 3);
   for (const install of installs)
     assert.match(
       install,
@@ -260,12 +239,7 @@ void test('no desktop job runs dependency install scripts, and the unsigned pack
   ];
   assert.deepEqual(
     unsigned.map((match) => match[1]),
-    [
-      'unsigned-darwin-arm64',
-      'unsigned-win32-x64',
-      'unsigned-darwin-arm64',
-      'unsigned-win32-x64',
-    ],
+    ['unsigned-darwin-arm64', 'unsigned-darwin-arm64'],
   );
   for (const [upload] of unsigned.filter(([text]) => /path: apps/.test(text)))
     assert.match(upload, /retention-days: 30\n/);
@@ -284,42 +258,21 @@ void test('each signing secret reaches only the step that uses it, and the keych
   assert.match(mac[removal] ?? '', /if: always\(\) && env\.SIGNING == 'true'/);
   assert.match(mac[removal] ?? '', /security delete-keychain/);
   assert.equal(names.indexOf('Archive'), removal + 1);
-  const windows = steps(jobs.get('sign-windows') ?? '');
-  const jsign = windows.find((step) => stepName(step) === 'Install jsign');
-  assert.match(jsign ?? '', /sha256sum --strict -c -/);
-  assert.ok(
-    windows.indexOf(jsign ?? '') < windows.map(stepName).indexOf('Sign'),
-  );
   for (const name of ['macos', 'linux'])
     assert.doesNotMatch(jobs.get(name) ?? '', /environment:|secrets\./, name);
 });
 
 void test('any part of a platform signing setup turns signing on, so a partial one fails instead of shipping unsigned', () => {
   const desktop = read('.github/workflows/desktop-packages.yml');
-  const [mac = '', windows = ''] = [
-    ...desktop.matchAll(/^ {6}SIGNING: (.+)$/gm),
-  ].map((match) => match[1]);
+  const [mac = ''] = [...desktop.matchAll(/^ {6}SIGNING: (.+)$/gm)].map(
+    (match) => match[1],
+  );
   const anyOf = (gate: string) =>
     /^\$\{\{ \((.+)\) \}\}$/.exec(gate)?.[1]?.split(' || ').sort();
   const set = (names: string[]) => names.map((name) => `${name} != ''`).sort();
   assert.deepEqual(
     anyOf(mac),
-    set(
-      DESKTOP_SIGNING_SECRETS.filter((secret) =>
-        /^(MACOS|APPLE)_/.test(secret),
-      ).map((name) => `secrets.${name}`),
-    ),
-  );
-  assert.deepEqual(
-    anyOf(windows),
-    set([
-      ...['STORETYPE', 'KEYSTORE', 'ALIAS'].map(
-        (name) => `vars.WINDOWS_SIGNING_${name}`,
-      ),
-      ...DESKTOP_SIGNING_SECRETS.filter((secret) =>
-        /^(WINDOWS|AZURE)_/.test(secret),
-      ).map((name) => `secrets.${name}`),
-    ]),
+    set(DESKTOP_SIGNING_SECRETS.map((name) => `secrets.${name}`)),
   );
 });
 

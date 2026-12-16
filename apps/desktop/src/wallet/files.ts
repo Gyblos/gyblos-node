@@ -24,9 +24,6 @@ export function alreadyExists(error: unknown) {
 }
 
 export async function syncWalletDirectory(path: string) {
-  // Windows does not support this POSIX directory flush. Do not claim equivalent
-  // sudden-power-loss durability there; ordinary restart is independently tested.
-  if (process.platform === 'win32') return;
   const directory = await open(
     path,
     constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
@@ -45,10 +42,9 @@ function privateMetadata(metadata: Stats, directory: boolean) {
   )
     throw new WalletStoreError(WALLET_STORE_ERROR.STORAGE_INVALID);
   if (
-    process.platform !== 'win32' &&
-    ((metadata.mode & WALLET.PERMISSION_MASK) !==
+    (metadata.mode & WALLET.PERMISSION_MASK) !==
       (directory ? WALLET.PRIVATE_DIRECTORY : WALLET.PRIVATE_FILE) ||
-      metadata.uid !== process.getuid?.())
+    metadata.uid !== process.getuid?.()
   )
     throw new WalletStoreError(WALLET_STORE_ERROR.STORAGE_PERMISSIONS);
 }
