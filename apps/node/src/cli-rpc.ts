@@ -37,6 +37,8 @@ const RESTART =
   'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; background service, `gyblos seller service restart`, which keeps its settings; otherwise stop `gyblos seller start` and run it again.\n';
 const FOREGROUND_RESTART =
   'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; otherwise stop `gyblos seller start` and run it again.\n';
+const restartAdvice = (platform: NodeJS.Platform | undefined) =>
+  (platform ?? process.platform) === 'win32' ? FOREGROUND_RESTART : RESTART;
 const NO_SELLER =
   'gyblos seller rpc: no seller is set up in this home; run setup first.\n';
 const UNWRITABLE =
@@ -145,11 +147,9 @@ async function save(
       },
     };
   }
-  const restart =
-    (context.platform ?? process.platform) === 'win32'
-      ? FOREGROUND_RESTART
-      : RESTART;
-  context.stdout(`Saved: this seller now uses ${urlOrigin(url)}.\n${restart}`);
+  context.stdout(
+    `Saved: this seller now uses ${urlOrigin(url)}.\n${restartAdvice(context.platform)}`,
+  );
   return {
     exit: EXIT.ok,
     data: {
