@@ -996,7 +996,25 @@ export function useSpending() {
   return { keys, spent, limit, limited, freeOnly: limited && limit === 0n, remaining: limit > spent ? limit - spent : 0n };
 }
 
-/** Context tab attached above the composer: network, balance and limit, or the funds-needed notice. */
+function ComposerFigure({ label, value, checking, checkingText, balance = false }: {
+  label: string; value: bigint | null; checking: boolean; checkingText: string; balance?: boolean;
+}) {
+  return (
+    <span className="pk-tab-item" aria-live={balance ? 'polite' : undefined} aria-busy={checking}>
+      {balance && <span className="sr-only">Balance · last checked · </span>}
+      {label}{' '}
+      {checking ? (
+        <>
+          <PreviewInlineSpinner />
+          {checkingText}
+        </>
+      ) : (
+        <strong data-value>{value === null ? 'Unknown' : previewUsdcDigits(value)}</strong>
+      )}
+    </span>
+  );
+}
+
 export function PreviewComposerTab({
   funds,
   funding,
@@ -1012,11 +1030,17 @@ export function PreviewComposerTab({
   checking?: boolean;
   refreshFunding?(): void;
 }) {
-  const atomic = usePreviewBalance();
-  const { spent, limit, limited, freeOnly } = useSpending();
+  const balance = BigInt(usePreviewBalance());
+  const { spent, limit, limited, freeOnly, remaining } = useSpending();
   const percent = limited && limit > 0n ? Math.min(100, Number((spent * 100n) / limit)) : 0;
-  const network = usePreviewNetwork();
+  const channels = usePreviewChannels();
   const free = funds.free;
+  const balanceKnown = funding?.balanceAtomic != null;
+  const channelsKnown = new URLSearchParams(location.search).get(PREVIEW_CHANNELS.QUERY) !== PREVIEW_CHANNELS.UNKNOWN;
+  const held = channelsKnown ? previewHeldAtomic(channels) : null;
+  const available = balanceKnown && held !== null ? (balance > held ? balance - held : 0n) : null;
+  const total = available !== null && held !== null ? available + held : null;
+  const blocked = limited && limit > 0n && remaining === 0n;
   return (
     <>
       <div className="pk-composer-tab" data-warning={funds.blocked || funds.fallback || undefined}>
@@ -1045,34 +1069,25 @@ export function PreviewComposerTab({
           </>
         ) : (
           <>
-            <span className="pk-tab-item" data-network={network.toLowerCase()}>
-              <span className="pk-dot" aria-hidden="true" />
-              {network}
-            </span>
-            <span className="pk-tab-item" aria-live="polite" aria-busy={checking}>
-              <Wallet size={14} aria-hidden="true" />
-              {checking ? (
-                <>
-                  <PreviewInlineSpinner />
-                  Checking balance…
-                </>
-              ) : (
-                <>
-                  <span className="sr-only">Balance · last checked · </span>
-                  {funding?.balanceAtomic == null
-                    ? previewUsdc(atomic)
-                    : fundingAmount(funding.balanceAtomic)}
-                </>
-              )}
-            </span>
-            <span className="pk-tab-item pk-tab-limit" title="Spending limit used">
-              <span
-                className="pk-ring"
-                aria-hidden="true"
-                style={{ background: `conic-gradient(var(--ink) ${percent * 3.6}deg, var(--line) 0deg)` }}
-              />
-              {!limited ? 'No limit' : freeOnly ? 'Free models only' : percent + '% of limit'}
-            </span>
+            <ComposerFigure label="Total · USDC" value={total} checking={checking} checkingText="Checking…" />
+            <ComposerFigure label="Available · USDC" value={available} checking={checking} checkingText="Checking balance…" balance />
+            <ComposerFigure label="In open channels · USDC" value={held} checking={checking} checkingText="Checking…" />
+            {limited && (
+              <span className="pk-tab-item pk-tab-limit" title="Spending limit used">
+                {blocked ? (
+                  'Review payment'
+                ) : (
+                  <>
+                    <span
+                      className="pk-ring"
+                      aria-hidden="true"
+                      style={{ background: `conic-gradient(var(--ink) ${percent * 3.6}deg, var(--line) 0deg)` }}
+                    />
+                    {freeOnly ? 'Free models only' : percent + '% of limit'}
+                  </>
+                )}
+              </span>
+            )}
           </>
         )}
       </div>

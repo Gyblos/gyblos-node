@@ -216,9 +216,10 @@ export function previewFunding(payer: string) {
       return {
         network: previewMainnet() ? MAINNET : DEVNET,
         payer,
-        balanceAtomic: String(
-          window.previewFunds?.atomic ?? previewFundingAtomic(mode),
-        ),
+        balanceAtomic:
+          mode === PREVIEW_FUNDING.UNKNOWN
+            ? null
+            : String(window.previewFunds?.atomic ?? previewFundingAtomic(mode)),
         faucetAvailable: !previewMainnet(),
         channelRemainingAtomic: null,
         ...(previewChannelLimited(query) && { poolLimited: true as const }),

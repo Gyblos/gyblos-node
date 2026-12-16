@@ -135,7 +135,8 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 - `Notice`: one toned line that must stay visible, such as a pinned seller being
   replaced or an answer coming from the free-model fallback.
   The composer context tab keeps its own warning layout, because it is attached
-  to the composer and carries its actions inline.
+  to the composer and carries its actions inline. Its figures use the Billing
+  overview labels and show Unknown, never 0, for a part that is not observed.
 - `Switch`: `role="switch"` button for account-wide settings (the buyer
   `config.toml`); the row beside it carries the label and help.
 - `CodeBlock`: language label (SHELL, JSON, TOML, TypeScript, Python, Text), line numbers, optional file
