@@ -9,6 +9,7 @@ import {
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import { CHAT_FAILURE, chatFailureReason } from '@gyblos/desktop/constants';
 import {
+  NEVER_SENT_REASON,
   neverSentCopy,
   NOT_SENT_REFERENCE,
   NOT_SENT_TEXT,
@@ -73,8 +74,7 @@ void test('free buyer never-sent codes stay on the static reference and never sh
 
 void test('a fee payer that cannot pay rent is shown as its own never-sent reason', () => {
   const failure = neverSentFailure(SESSION_CODES.FEE_PAYER_RENT);
-  assert.notEqual(failure.failureReason, undefined);
-  assert.notEqual(failure.failureReason, CHAT_FAILURE.NOT_SENT);
+  assert.equal(failure.failureReason, NEVER_SENT_REASON.FEE_PAYER_RENT);
 });
 
 void test('a code outside the catalogs shows the static not-sent reason and never the remote text', () => {

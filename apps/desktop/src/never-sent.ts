@@ -190,3 +190,7 @@ export function neverSentText(reason: NeverSentReason) {
 export function isNotSentReason(reason: unknown) {
   return reason === NEVER_SENT_REASON.NOT_SENT || isNeverSentReason(reason);
 }
+
+export function isSellerRefusal(reason: unknown) {
+  return reason === REASON.FEE_PAYER_RENT;
+}

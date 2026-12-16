@@ -4,7 +4,7 @@ import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 
 import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
-import { neverSentCopy, NOT_SENT_TEXT } from '../never-sent';
+import { isSellerRefusal, neverSentCopy, NOT_SENT_TEXT } from '../never-sent';
 import { X402_ACTION } from '../x402-model';
 import { sellerReviewBlocker, type ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
@@ -164,6 +164,10 @@ function RecoverableTurn({
             onClick={seller ? onSellers : onReview}
           >
             {seller ? 'Review sellers' : 'Review in Billing'}
+          </Button>
+        ) : isSellerRefusal(reason) ? (
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onSellers}>
+            Review sellers
           </Button>
         ) : declined || stopped || (free && !shared) ? (
           <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onEdit}>
