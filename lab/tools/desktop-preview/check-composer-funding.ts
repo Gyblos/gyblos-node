@@ -68,6 +68,20 @@ export async function checkComposerFunding(scenario: string) {
         throw new Error(label + ' is not shown as Unknown');
     if (/\b0\.00\b/.test(barText()))
       throw new Error('An unknown part is shown as 0');
+  } else if (scenario === 'observation') {
+    const funding = window.desktopFunding;
+    if (!funding) throw new Error('Missing funding bridge');
+    const read = funding.balance;
+    const settled = await read();
+    if (!settled) throw new Error('Missing funding observation');
+    funding.balance = async () => ({ ...settled, balanceAtomic: '3500000' });
+    document.querySelector<HTMLElement>('.ui-model-trigger')?.click();
+    await waitFor(
+      () => value('Total · USDC') === '3.50',
+      'The composer ignores a refreshed buyer balance',
+    );
+    funding.balance = read;
+    document.querySelector<HTMLElement>('.ui-model-trigger')?.click();
   } else {
     throw new Error('Unknown scenario: ' + scenario);
   }

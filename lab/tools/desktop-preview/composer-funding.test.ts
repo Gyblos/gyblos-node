@@ -57,6 +57,12 @@ void test('a used-up cap shows Review payment instead of the percentage', async 
   assert.equal(result.passed, 'yes');
 });
 
+void test('the composer shows a refreshed buyer balance', async () => {
+  const result = await probe(KNOWN, "checkComposerFunding('observation')");
+  assert.equal(result.error, undefined, result.error);
+  assert.equal(result.passed, 'yes');
+});
+
 void test('unknown balance and channel holdings are shown as Unknown, never as 0', async () => {
   const result = await probe(UNKNOWN, "checkComposerFunding('unknown')");
   assert.equal(result.error, undefined, result.error);
