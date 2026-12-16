@@ -6,6 +6,7 @@ import { generateKeyPairSigner } from '@solana/kit';
 
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import {
+  BATCH_RENEWAL_STATE,
   inspectBatchPool,
   openBatchBuyerPool,
 } from '@gyblos/payments-upto/batch-session';
@@ -214,7 +215,7 @@ void test('a returning seller over the history limit is refused before any catal
   const { f, id, old, returning } = await freedA(t);
   const closed = JSON.parse(old);
   const history = [];
-  for (let index = 0; index < 16; index++) {
+  for (let index = 0; index < BATCH_RENEWAL_STATE.maxHistory; index++) {
     const channelId = (await generateKeyPairSigner()).address;
     const generation = JSON.parse(old.replaceAll(closed.channelId, channelId));
     generation.terms.expiresAt = closed.terms.expiresAt - 100 + index;
