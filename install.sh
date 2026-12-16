@@ -444,7 +444,7 @@ seller_typed() {
 # Single-quoted for pasting (paths with spaces); with GYBLOS_DIR when it is not the default.
 quoted() { printf "'%s'" "$1"; }
 publish_command() {
-  if [ "$network" = mainnet ]; then net_args=' --network mainnet'; else net_args=; fi
+  net_args=" --network $network"
   if [ "$mode" = native ]; then
     printf '%s%ssh %s%s%s' "$(native_mode_env)" "$(native_env)" "$(quoted "$self")" "$net_args" "${1:+ $1}"
   elif [ "$dir" = "$HOME/gyblos-seller" ]; then
@@ -672,11 +672,7 @@ update_installer() {
   fi
   cp "$work/install.sh" "$destination.update.$$"
   mv -f "$destination.update.$$" "$destination"
-  if [ "$network" = mainnet ]; then
-    GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination" --network mainnet
-  else
-    GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination"
-  fi
+  GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination" --network "$network"
 }
 
 # The packaged seller for this machine: its target and the checksum this installer pins for it.
@@ -969,6 +965,16 @@ config_network() {
     '
 }
 
+existing_home() {
+  found=
+  for marker in compose.yaml seller.env seller/role.json seller/node.key seller/owner.json seller/authorizer.json seller/facilitator.json; do
+    if [ -e "$dir/$marker" ]; then
+      found=$dir/$marker
+      break
+    fi
+  done
+}
+
 refuse_foreign_home() {
   if [ "$mode" = native ]; then home_var=GYBLOS_HOME; else home_var=GYBLOS_DIR; fi
   if [ -e "$dir/config.toml" ]; then
@@ -978,13 +984,7 @@ refuse_foreign_home() {
     fi
     die "mainnet mode only continues in a seller home whose config.toml says network = \"mainnet\"; $dir/config.toml does not. Start the mainnet seller in an empty folder ($home_var)."
   fi
-  found=
-  for marker in compose.yaml seller.env app seller/role.json seller/node.key seller/owner.json seller/authorizer.json seller/facilitator.json; do
-    if [ -e "$dir/$marker" ]; then
-      found=$dir/$marker
-      break
-    fi
-  done
+  existing_home
   [ -z "$found" ] ||
     die "mainnet mode does not reuse or convert an existing seller home ($found). Start the mainnet seller in an empty folder ($home_var)."
 }
@@ -1005,6 +1005,35 @@ validate_rpc_url() {
 }
 
 
+resolve_network() {
+  [ -z "$network" ] || return 0
+  if [ -e "$dir/config.toml" ]; then
+    network=$(config_network)
+    [ "$network" = mainnet ] || network=devnet
+  else
+    existing_home
+    if [ -n "$found" ]; then network=devnet; else network=mainnet; fi
+    if [ -z "$found" ] && [ "$mode" = docker ]; then
+      volume="$(basename -- "$dir" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')_gyblos"
+      ! docker volume inspect "$volume" >/dev/null 2>&1 ||
+        die "The Docker volume $volume already holds seller keys, but $dir has no seller files. Rerun with --network devnet or --network mainnet to match those keys, or use a new folder."
+    fi
+  fi
+  if [ "$network" = devnet ]; then
+    say 'Continuing the existing devnet seller home (devnet is the test network; a mainnet seller starts in an empty folder).'
+  fi
+}
+
+network_values() {
+  if [ "$network" = mainnet ]; then
+    mint=$MAINNET_MINT
+    sol='real SOL'
+  else
+    mint=$MINT
+    sol='devnet SOL'
+  fi
+}
+
 check_home_network() {
   if [ "$network" = mainnet ]; then
     refuse_foreign_home
@@ -1017,6 +1046,7 @@ install() {
   check_home_network
   if [ "$network" = mainnet ]; then
     validate_rpc_url
+    say 'This sets up a mainnet seller: real SOL and USDC. For a test seller, run this script with --network devnet.'
     say 'Mainnet install: a dependable mainnet RPC is required.'
     say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
     say "  Set GYBLOS_RPC_URL in this run's environment: with Docker it is written into the private seller.env"
@@ -1096,21 +1126,21 @@ main() {
   charge_note
 }
 
-network=devnet
+network=
 network_seen=0
 resumed=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --network)
       [ "$#" -ge 2 ] ||
-        die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
+        die 'Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]'
       [ "$network_seen" = 0 ] ||
-        die "Repeated --network. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]"
+        die "Repeated --network. Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]"
       network_seen=1
       case "$2" in
         devnet | mainnet) network=$2 ;;
         *)
-          die "Unknown network '$2'. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]"
+          die "Unknown network '$2'. Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]"
           ;;
       esac
       shift 2
@@ -1118,34 +1148,32 @@ while [ "$#" -gt 0 ]; do
     *) break ;;
   esac
 done
-if [ "$network" = mainnet ]; then
-  mint=$MAINNET_MINT
-  sol='real SOL'
-else
-  mint=$MINT
-  sol='devnet SOL'
-fi
-
 case "${1:-}" in
   '')
     choose_mode
+    resolve_network
+    network_values
     install
     ;;
   publish | unpublish)
     [ "$#" -eq 1 ] ||
-      die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
+      die 'Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]'
     choose_mode
+    resolve_network
+    network_values
     trap cleanup EXIT
     trap 'exit 130' INT TERM HUP
     if [ "$1" = publish ]; then set_publish true; else set_publish false; fi
     ;;
   update)
     [ "$#" -eq 1 ] ||
-      die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
+      die 'Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]'
     choose_mode
+    resolve_network
+    network_values
     trap cleanup EXIT
     trap 'exit 130' INT TERM HUP
     update_installer
     ;;
-  *) die "Unknown command '$1'. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]" ;;
+  *) die "Unknown command '$1'. Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]" ;;
 esac

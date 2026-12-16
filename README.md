@@ -6,9 +6,10 @@ independent GPU sellers.
 [Website](https://gyblos.tech) · [Docs](https://docs.gyblos.com/en) ·
 [Telegram](https://t.me/gyblos) · [X](https://x.com/gyblos)
 
-**Beta.** Devnet is the default test network. Mainnet is open to sellers from
-2026-12-09. Each payment channel holds at most 1 USDC. Use unique, minimally
-funded keys. See the [known limitations](docs/limitations.md).
+Live on Solana mainnet since 2026-12-09, with real USDC and open seller
+registration; devnet is an optional test network. Gyblos has not had an
+independent security audit. Each payment channel holds at most 1 USDC. Use
+unique, minimally funded keys. See the [known limitations](docs/limitations.md).
 
 ## Get started
 

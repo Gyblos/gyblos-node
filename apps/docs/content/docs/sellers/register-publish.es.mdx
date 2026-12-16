@@ -11,8 +11,10 @@ mismo o para entender qué hacen.
 ## Requisitos previos
 
 - Un vendedor en marcha ([Inicio rápido para vendedores](/es/sellers/beta-guide)), con las llaves que creó el instalador.
-- Unos 0,02 SOL de devnet en la dirección del dueño (`owner`) que muestra `gyblos doctor`. El registro cuesta
-  unos 0,01 SOL una sola vez; consíguelos gratis en [el faucet de devnet](https://faucet.solana.com). En mainnet usa SOL real y sigue [Cobra](/es/sellers/get-paid#piloto-de-mainnet).
+- Unos 0,02 SOL en la dirección del dueño (`owner`) que muestra `gyblos doctor`. El registro cuesta unos
+  0,01 SOL una sola vez. En [mainnet](/es/sellers/get-paid#mainnet) es SOL real; un
+  [vendedor de prueba en devnet](/es/sellers/beta-guide#devnet) consigue SOL de devnet gratis en
+  [el faucet de devnet](https://faucet.solana.com).
 
 ## 1. Registra [#registra-la-identidad-en-descubrimiento]
 
@@ -32,8 +34,8 @@ En un vendedor nativo, ejecuta `gyblos seller register`. El comando indica el í
 <Callout type="warn" title="Comprueba dónde te registras">
   El comando envía tu NodeId público a `discovery.url` de `config.toml`, o a
   `GYBLOS_DISCOVERY_URL` si `seller.env` la define. El valor predeterminado
-  depende de `node.network`: `https://discovery.gyblos.com/v1` en devnet y
-  `https://discovery-mainnet.gyblos.com/v1` en mainnet. Si cambiaste alguno de
+  depende de `node.network`: `https://discovery-mainnet.gyblos.com/v1` en
+  mainnet y `https://discovery.gyblos.com/v1` en devnet. Si cambiaste alguno de
   los dos, asegúrate de que confías en ese destino antes de registrarte.
 </Callout>
 

@@ -18,7 +18,7 @@ const VALIDATE =
 const RECREATE = 'compose up -d --force-recreate seller';
 
 void test('after installing it prints the steps to start selling, with the owner to fund', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     const result = install.run({
       GYBLOS_RELAY_TOKEN: FAKE_SECRET,
@@ -59,7 +59,7 @@ void test('after installing it prints the steps to start selling, with the owner
     // The harness installs outside ~/gyblos-seller, so the command names the directory.
     assert.ok(
       steps.includes(
-        `GYBLOS_DIR='${install.directory}' sh '${SCRIPT}' publish`,
+        `GYBLOS_DIR='${install.directory}' sh '${SCRIPT}' --network devnet publish`,
       ),
     );
     // Once publishing is on (here with CRLF line endings and a comment), a rerun only says how to check.
@@ -84,7 +84,7 @@ void test('after installing it prints the steps to start selling, with the owner
 });
 
 void test('publish and unpublish flip publish in config.toml, validate it and recreate the seller', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     assert.equal(install.run({ GYBLOS_RELAY_TOKEN: FAKE_SECRET }).status, 0);
     const written = install.file('config.toml');
@@ -128,7 +128,7 @@ void test('publish and unpublish flip publish in config.toml, validate it and re
 });
 
 void test('publish restores config.toml when the change does not validate, and refuses what it cannot change', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     const missing = install.run({}, ['publish']);
     assert.equal(missing.status, 1);
@@ -167,7 +167,7 @@ void test('publish restores config.toml when the change does not validate, and r
       assert.equal(usage.status, 1, args.join(' '));
       assert.match(
         usage.stderr,
-        /Usage: sh install\.sh \[--network devnet\|mainnet\] \[publish\|unpublish\|update\]/,
+        /Usage: sh install\.sh \[--network mainnet\|devnet\] \[publish\|unpublish\|update\]/,
         args.join(' '),
       );
     }

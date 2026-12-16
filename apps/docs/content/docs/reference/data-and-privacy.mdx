@@ -9,19 +9,19 @@ what is optional.
 
 ## At a glance [#at-a-glance]
 
-| What                                      | Goes to                                                                                                      | When                                                                                    | Turn it off                                                                               |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Your prompts and the answers              | The seller that serves the request, and its engine provider                                                  | Every request                                                                           | No. A seller has to read a prompt to answer it                                            |
-| [Signed receipts](#receipts)              | The metrics collector, `collector.gyblos.com` (`collector-mainnet.gyblos.com` for a mainnet seller or buyer) | Release builds, about once a minute                                                     | No                                                                                        |
-| [Telemetry observations](#observations)   | The metrics collector                                                                                        | Release builds, with the receipts                                                       | Yes: `GYBLOS_OBSERVATIONS=off`                                                            |
-| [Public seller records](#discovery)       | The discovery index of your network                                                                          | While a seller is listed; the network list and the price history longer                 | Partly: set `publish = false`                                                             |
-| [Registration](#discovery)                | The discovery index and the seller's Solana network                                                          | Once, when you run `gyblos seller register`                                             | You choose whether to register                                                            |
-| [GitHub verification](#github)            | The discovery index, which then reads your gist on GitHub                                                    | Only when you run `gyblos seller verify github`; the index rechecks about every 6 hours | You choose whether to verify; `--cancel` removes it                                       |
-| [Seller name](#seller-name)               | The discovery index                                                                                          | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
-| [Update checks](#update-checks)           | The GitHub API                                                                                               | Desktop app: at start and every 5 minutes. Seller and buyer: at most daily              | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
-| [Explorer time zone](#explorer-time-zone) | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Written automatically on your first visit; kept for one year                            | Yes: block cookies for `explorer.gyblos.com`; times then show in UTC                      |
-| [Explorer network](#explorer-network)     | A cookie in your browser, read by `explorer.gyblos.com`                                                      | Only when you choose a network in the explorer or open a link that names one; one year  | Yes: block cookies for `explorer.gyblos.com`; the explorer then shows its default network |
-| [Network metadata](#network)              | Relays, peers, the index, the collector and the Solana RPC                                                   | Every connection                                                                        | Partly: [relay-only mode](/en/reference/configuration)                                    |
+| What                                      | Goes to                                                                                                     | When                                                                                    | Turn it off                                                                               |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Your prompts and the answers              | The seller that serves the request, and its engine provider                                                 | Every request                                                                           | No. A seller has to read a prompt to answer it                                            |
+| [Signed receipts](#receipts)              | The metrics collector, `collector-mainnet.gyblos.com` (`collector.gyblos.com` for a devnet seller or buyer) | Release builds, about once a minute                                                     | No                                                                                        |
+| [Telemetry observations](#observations)   | The metrics collector                                                                                       | Release builds, with the receipts                                                       | Yes: `GYBLOS_OBSERVATIONS=off`                                                            |
+| [Public seller records](#discovery)       | The discovery index of your network                                                                         | While a seller is listed; the network list and the price history longer                 | Partly: set `publish = false`                                                             |
+| [Registration](#discovery)                | The discovery index and the seller's Solana network                                                         | Once, when you run `gyblos seller register`                                             | You choose whether to register                                                            |
+| [GitHub verification](#github)            | The discovery index, which then reads your gist on GitHub                                                   | Only when you run `gyblos seller verify github`; the index rechecks about every 6 hours | You choose whether to verify; `--cancel` removes it                                       |
+| [Seller name](#seller-name)               | The discovery index                                                                                         | Only when you run `gyblos seller name`                                                  | You choose whether to set one; `--clear` removes it                                       |
+| [Update checks](#update-checks)           | The GitHub API                                                                                              | Desktop app: at start and every 5 minutes. Seller and buyer: at most daily              | Yes: `GYBLOS_UPDATE_CHECK=0`                                                              |
+| [Explorer time zone](#explorer-time-zone) | A cookie in your browser, read by `explorer.gyblos.com`                                                     | Written automatically on your first visit; kept for one year                            | Yes: block cookies for `explorer.gyblos.com`; times then show in UTC                      |
+| [Explorer network](#explorer-network)     | A cookie in your browser, read by `explorer.gyblos.com`                                                     | Only when you choose a network in the explorer or open a link that names one; one year  | Yes: block cookies for `explorer.gyblos.com`; the explorer then shows its default network |
+| [Network metadata](#network)              | Relays, peers, the index, the collector and the Solana RPC                                                  | Every connection                                                                        | Partly: [relay-only mode](/en/reference/configuration)                                    |
 
 A development build from a source checkout uploads no receipts or observations unless you set
 `GYBLOS_COLLECTOR_URL`.
@@ -107,8 +107,8 @@ Each upload also names the uploader's role, client kind (`seller-node`, `buyer-c
 `buyer-desktop`), release version, operating system and processor architecture.
 
 **Who uploads.** Release builds of the Docker seller, the native seller, the desktop app and the command-line buyer (`gyblos buyer`) upload
-receipts to `https://collector.gyblos.com/v1`. A seller or buyer on mainnet uploads to
-`https://collector-mainnet.gyblos.com/v1` instead. Receipts have no opt-out.
+receipts to `https://collector-mainnet.gyblos.com/v1`. A seller or buyer on devnet uploads to
+`https://collector.gyblos.com/v1` instead. Receipts have no opt-out.
 
 **How.** The node sends up to 50 receipts every minute. A failed upload keeps them pending on your
 machine and retries later, waiting up to one hour between attempts. When the app, the seller or a command
@@ -195,8 +195,8 @@ files under the role's `telemetry/` folder and sends nothing. It is off by defau
 
 ## Discovery index and registration [#discovery]
 
-Each network has its own discovery index: `discovery.gyblos.com` on devnet and
-`discovery-mainnet.gyblos.com` on mainnet. A seller uses the index of its `node.network`, and a buyer the
+Each network has its own discovery index: `discovery-mainnet.gyblos.com` on mainnet and
+`discovery.gyblos.com` on devnet. A seller uses the index of its `node.network`, and a buyer the
 index of the network it pays on.
 
 A listed seller publishes signed public records to the discovery index: its NodeId, its owner address,
@@ -307,17 +307,17 @@ someone, and keep it from being set again until the operator allows it; the comm
 ## Solana [#solana]
 
 Registration and payments are public Solana transactions: anyone can see the addresses and amounts on
-a Solana explorer. On devnet they move tokens with no market value. On mainnet (the desktop app's
-Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a mainnet seller)
-they are public mainnet transactions that move real USDC and SOL.
+a Solana explorer. On mainnet (the desktop app's Mainnet, [`gyblos buyer init`](/en/buyers/command-line#mainnet), or a mainnet seller)
+they are public mainnet transactions that move real USDC and SOL. On the devnet test network they move tokens
+with no market value.
 
 Buyers and the desktop app also read the 8004 agent registry of their network through a Solana RPC to
-check each seller's identity: by default `https://api.devnet.solana.com` on devnet, and
-`https://api.mainnet-beta.solana.com` for a mainnet buyer, which reads the mainnet registry. The RPC
+check each seller's identity: by default `https://api.mainnet-beta.solana.com` for a mainnet buyer, which
+reads the mainnet registry, and `https://api.devnet.solana.com` on devnet. The RPC
 provider sees those requests and your IP address.
 
-Each network has its own metrics collector, which reads only that network's chain: `collector.gyblos.com`
-for devnet and `collector-mainnet.gyblos.com` for mainnet. The mainnet collector indexes and lists the
+Each network has its own metrics collector, which reads only that network's chain:
+`collector-mainnet.gyblos.com` for mainnet and `collector.gyblos.com` for devnet. The mainnet collector indexes and lists the
 real-value mainnet transactions of Gyblos channels the same way as below, including the lookup of the
 channels of any recipient address. Each collector refuses receipts paid on the other network.
 
@@ -369,8 +369,7 @@ When you choose a network with the **Network** selector in the explorer's header
 link that names one with `?network=devnet` or `?network=mainnet` (as the desktop app's links do), the
 explorer stores the cookie `gyblos_network` with `devnet` or `mainnet`. The cookie lasts one year. The explorer server reads
 it only to choose which network's discovery index and metrics collector it shows and does not keep it. It
-has no identifier and is not used for analytics. Without it, the explorer shows its default network:
-mainnet once mainnet is open in the explorer, devnet before that.
+has no identifier and is not used for analytics. Without it, the explorer shows mainnet.
 
 ## Desktop links [#desktop-links]
 

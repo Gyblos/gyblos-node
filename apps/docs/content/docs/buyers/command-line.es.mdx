@@ -40,7 +40,8 @@ stderr; la consulta se hace como mucho una vez al día y `GYBLOS_UPDATE_CHECK=0`
 gyblos buyer init
 ```
 
-Necesita una terminal interactiva. Pulsa Enter en la primera pregunta para usar cualquier vendedor registrado en
+Prepara un comprador en [mainnet](#mainnet) de Solana; para probar sin fondos reales, prepáralo en
+[devnet](#devnet). Necesita una terminal interactiva. Pulsa Enter en la primera pregunta para usar cualquier vendedor registrado en
 la red. La configuración crea la identidad y los ajustes del comprador, muestra un resumen y pregunta antes de
 guardar. Empieza con un máximo por respuesta de cero, así que el comprador solo usa ofertas gratuitas. No envía
 ningún pago ni cambia nada que ya exista. `gyblos buyer init --json` no pregunta nada: guarda las respuestas por
@@ -82,7 +83,7 @@ Cuando una respuesta de pago necesita un depósito que la billetera no puede cub
 cobra nada. El chat muestra el faltante y la dirección de depósito de tu billetera, y termina con el código 3:
 
 ```text
-Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (devnet).
+Not enough USDC to open a channel: need 1.00 USDC, you have 0.20 USDC (mainnet).
 Deposit USDC to: <your buyer wallet address>
 ```
 
@@ -111,23 +112,29 @@ defecto sin preguntar nada, y en mainnet `buyer withdraw --json` y `channels clo
 lugar de preguntar, así que pasa `--yes` para firmar. Los valores de URL conservan solo su origen, así que
 una llave en la ruta de un proveedor nunca llega al documento.
 
-## Usa Solana mainnet [#mainnet]
+## Mainnet [#mainnet]
 
-```sh
-gyblos buyer init --network mainnet
-```
-
-El comprador usa Solana devnet salvo que elijas mainnet al configurarlo. Un comprador se queda en la red con la
-que lo configuraste. Para usar las dos, dale a cada uno su propia carpeta con `GYBLOS_HOME`, por ejemplo
-`GYBLOS_HOME=~/.gyblos-mainnet gyblos buyer init --network mainnet`, y usa el mismo `GYBLOS_HOME` en cada
-comando que ejecutes con ese comprador. La configuración comprueba que el RPC de Solana del comprador sirva la red que
-elegiste; para usar tu propio RPC, define `GYBLOS_RPC_URL` la primera vez que ejecutes la configuración en esa carpeta.
+`gyblos buyer init` prepara el comprador en mainnet de Solana (`--network mainnet` hace lo mismo). Un comprador
+se queda en la red con la que lo configuraste. La configuración comprueba que el RPC de Solana del comprador sirva
+esa red; para usar tu propio RPC, define `GYBLOS_RPC_URL` la primera vez que ejecutes la configuración en esa
+carpeta.
 
 En mainnet, las respuestas de pago gastan USDC real de la billetera del comprador, y la billetera también necesita
 un poco de SOL para las comisiones de la red.
 Nada financia la billetera por ti y no hay faucet.
 
 Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Guarda en una billetera de mainnet solo lo que necesitas.
+
+## Prueba sin fondos reales (devnet) [#devnet]
+
+```sh
+gyblos buyer init --network devnet
+```
+
+Esto prepara un comprador de prueba en devnet de Solana, que paga con USDC de devnet sin valor de mercado. Para
+tener a la vez un comprador de mainnet y uno de devnet, dale a cada uno su propia carpeta con `GYBLOS_HOME`, por
+ejemplo `GYBLOS_HOME=~/.gyblos-devnet gyblos buyer init --network devnet`, y usa el mismo `GYBLOS_HOME` en cada
+comando que ejecutes con ese comprador.
 
 ## Inicia el comprador [#start]
 

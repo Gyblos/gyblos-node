@@ -220,7 +220,7 @@ the owner that signed it, and each one binds to the first buyer node that uses i
 
 ## seller init [#init-flags-for-a-native-checkout]
 
-`gyblos seller init` writes a starting `config.toml` with one free devnet offer. It doesn't install Docker,
+`gyblos seller init` writes a starting `config.toml` for mainnet (`network = "mainnet"`) with one free offer. It doesn't install Docker,
 create keys, download models or start an engine. The installer writes its own `config.toml`, so you need
 `seller init` only for a source checkout or a hand-made setup. For the Docker seller, edit the host file
 instead: the container mounts the configuration read-only.
@@ -307,8 +307,10 @@ seller still updates with `sh install.sh update` on the host.
 Windows has no installer script, so these subcommands do not apply there; see the
 [seller guide](/en/sellers/beta-guide#windows) for installing and updating with npm.
 
-The installer takes the network as an option (default devnet): `sh install.sh --network mainnet` on macOS
-and Linux; see the [mainnet](/en/sellers/get-paid#mainnet-pilot).
+The installer sets up a new seller on [mainnet](/en/sellers/get-paid#mainnet) by default, and takes the
+network as an option: `sh install.sh --network devnet` on macOS and Linux installs a
+[devnet test seller](/en/sellers/beta-guide#devnet). `--network mainnet` is also accepted.
+Without the option, a home whose `config.toml` says `network = "devnet"` stays on devnet.
 
 The installer reads these optional variables:
 

@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
-import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
+import { FREE_OUTPUT_TOKENS, MAINNET_USDC } from '@gyblos/config';
 import { STATUS_RESULTS } from '@gyblos/node-app/constants';
 import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -217,7 +217,9 @@ void test('the manual install page matches what install.sh writes and runs', asy
     'GYBLOS_IMAGE_PLACEHOLDER',
     'ghcr.io/gyblos/seller:VERSION@sha256:DIGEST',
   );
-  const toml = between("<<'TOML'\n", '\nTOML\n');
+  const toml = between("<<'TOML'\n", '\nTOML\n')
+    .replace('network = "devnet"', 'network = "mainnet"')
+    .replace('devnet SOL', 'real SOL');
   const value = (name: string) =>
     installer.match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1];
   for (const page of ['manual-install.mdx', 'manual-install.es.mdx']) {
@@ -234,7 +236,10 @@ void test('the manual install page matches what install.sh writes and runs', asy
       text.includes(`ollama pull ${value('MODEL')}\n`),
       `${page}: model`,
     );
-    assert.ok(text.includes(`--mint ${value('MINT')}\n`), `${page}: mint`);
+    assert.ok(
+      text.includes(`--mint ${value('MAINNET_MINT')}\n`),
+      `${page}: mint`,
+    );
     const identity = /^RELEASE_IDENTITY='([^']+)'$/m.exec(installer)?.[1];
     assert.ok(identity && text.includes(`'${identity}'`), `${page}: identity`);
   }
@@ -392,9 +397,7 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   assert.ok(!payments.includes('the desktop app stays on devnet'));
   assert.ok(!configuration.includes('the desktop app stay on devnet for now'));
   assert.ok(payments.includes('the desktop network switch selects mainnet'));
-  assert.ok(
-    configuration.includes('the desktop network switch select mainnet'),
-  );
+  assert.ok(configuration.includes('the desktop Testnet switch select devnet'));
   const howItWorks = (
     await readFile(join(CONTENT, 'getting-started/how-it-works.mdx'), 'utf8')
   ).replace(/\s+/g, ' ');
@@ -405,12 +408,12 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   assert.ok(!howItWorksEs.includes('todos los pagos usan **USDC de devnet**'));
   assert.ok(
     howItWorks.includes(
-      'The [mainnet](/en/sellers/get-paid#mainnet-pilot) uses real USDC.',
+      'The [mainnet](/en/sellers/get-paid#mainnet) uses real USDC.',
     ),
   );
   assert.ok(
     howItWorksEs.includes(
-      'El [mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real.',
+      'El [mainnet](/es/sellers/get-paid#mainnet) usa USDC real.',
     ),
   );
   assert.ok(howItWorks.includes('8004 agent registry** on Solana,'));
@@ -463,7 +466,7 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   assert.ok(!running.includes('Everything here runs on Solana devnet.'));
   assert.ok(
     running.includes(
-      'Devnet is the default; sections name mainnet where behavior or setup differs.',
+      'Mainnet is the default; devnet is the optional test network, and sections name it where behavior or setup differs.',
     ),
   );
   assert.ok(!running.includes('Product roles use devnet USDC as the mint'));
@@ -481,12 +484,12 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   ).replace(/\s+/g, ' ');
   assert.ok(
     beta.includes(
-      'Buyers choose **Mainnet** in the desktop app or use [`gyblos buyer init --network mainnet`]',
+      'The desktop app opens on **Mainnet**, and [`gyblos buyer init`](/en/buyers/command-line) sets up a mainnet buyer.',
     ),
   );
   assert.ok(
     betaEs.includes(
-      'Los compradores eligen **Mainnet** en la app de escritorio o usan [`gyblos buyer init --network mainnet`]',
+      'La app de escritorio abre en **Mainnet**, y [`gyblos buyer init`](/es/buyers/command-line) prepara un comprador de mainnet.',
     ),
   );
 
@@ -498,12 +501,12 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   ).replace(/\s+/g, ' ');
   assert.ok(
     privacy.includes(
-      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a mainnet seller) they are public mainnet transactions that move real USDC and SOL.",
+      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init`](/en/buyers/command-line#mainnet), or a mainnet seller) they are public mainnet transactions that move real USDC and SOL.",
     ),
   );
   assert.ok(
     privacyEs.includes(
-      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
+      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init`](/es/buyers/command-line#mainnet) o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
     ),
   );
 });
@@ -713,5 +716,19 @@ void test('docs drift: instruction files carry the same corpus as docs/, plus ro
   assert.match(
     issues[0]?.message ?? '',
     /vectors\/control-v2\.json.*repository root/,
+  );
+});
+
+void test('docs: the Windows npm steps set up the mint that seller init writes', async () => {
+  for (const page of ['beta-guide.mdx', 'beta-guide.es.mdx']) {
+    const text = await read(`apps/docs/content/docs/sellers/${page}`);
+    const block = text.slice(text.indexOf('```powershell'));
+    const steps = block.slice(0, block.indexOf('```', 3));
+    assert.ok(steps.includes('gyblos seller init'), page);
+    assert.ok(steps.includes(`--mint ${MAINNET_USDC}`), page);
+  }
+  const node = (await read('docs/running-a-node.md')).replace(/\s+/g, ' ');
+  assert.ok(
+    !node.includes('change `network = "devnet"` to `network = "mainnet"`'),
   );
 });

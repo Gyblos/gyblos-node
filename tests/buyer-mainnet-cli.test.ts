@@ -28,31 +28,27 @@ import { answers, owner, sellerNodeId } from './support/buyer-init';
 const MAINNET_CHAIN = solanaChain(SOLANA_NETWORKS.MAINNET);
 const DEVNET_CHAIN = solanaChain(SOLANA_NETWORKS.DEVNET);
 
-void test('mainnet init names the network, real USDC and the 1 USDC channel cap', async () => {
+void test('buyer init defaults to mainnet and names the network, real USDC and the 1 USDC channel cap', async () => {
   let received: BuyerInitAnswers | undefined;
   let output = '';
-  await runBuyerInit(
-    {
-      preflight: async () => ({
-        path: '/synthetic/buyer/config.toml',
-        exists: false,
-      }),
-      read: async (question) => {
-        if (question.startsWith('Seller NodeId')) return sellerNodeId;
-        if (question.startsWith('Seller owner')) return owner;
-        if (question.startsWith('Save')) return 'yes';
-        return '';
-      },
-      write: (text) => {
-        output += text;
-      },
-      initialize: async (input) => {
-        received = input;
-      },
+  await runBuyerInit({
+    preflight: async () => ({
+      path: '/synthetic/buyer/config.toml',
+      exists: false,
+    }),
+    read: async (question) => {
+      if (question.startsWith('Seller NodeId')) return sellerNodeId;
+      if (question.startsWith('Seller owner')) return owner;
+      if (question.startsWith('Save')) return 'yes';
+      return '';
     },
-    undefined,
-    SOLANA_NETWORKS.MAINNET,
-  );
+    write: (text) => {
+      output += text;
+    },
+    initialize: async (input) => {
+      received = input;
+    },
+  });
   assert.ok(received);
   assert.equal(received.rpcUrl, MAINNET_CHAIN.rpcUrl);
   assert.equal(
