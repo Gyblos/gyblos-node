@@ -20,6 +20,7 @@ export const PREVIEW_FUNDING = {
   CHECKING: 'checking',
   UNDER: 'under',
   CAP: 'cap',
+  UNKNOWN: 'unknown',
   READY_ATOMIC: 2_000_000,
   UNDER_ATOMIC: 400_000,
   ATOMIC_PER_USDC: 1_000_000,
@@ -103,6 +104,7 @@ export const PREVIEW_CHANNELS = {
   QUERY: 'channels',
   OFF: 'off',
   DEPOSIT: 'deposit',
+  UNKNOWN: 'unknown',
 } as const;
 
 export const PREVIEW_REPORT_BUG = {
@@ -182,9 +184,24 @@ export interface PreviewExhausted {
   state: (typeof PREVIEW_EXHAUSTED_STATE)[keyof typeof PREVIEW_EXHAUSTED_STATE];
   seller: string;
 }
+export const PREVIEW_CHANNEL_LIMIT = {
+  QUERY: 'review',
+  LIMIT: 'channel-limit',
+  OPENING: 'channel-opening',
+  COMMITTED_ATOMIC: 2 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
+} as const;
+export const PREVIEW_CHANNEL_LIMIT_STATE = {
+  LIMIT: 'limit',
+  OPENING: 'opening',
+} as const;
+export interface PreviewChannelLimit {
+  state: (typeof PREVIEW_CHANNEL_LIMIT_STATE)[keyof typeof PREVIEW_CHANNEL_LIMIT_STATE];
+  committedAtomic: number;
+}
 declare global {
   interface Window {
     previewExhausted?: PreviewExhausted;
+    previewChannelLimit?: PreviewChannelLimit;
   }
 }
 
