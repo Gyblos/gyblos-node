@@ -249,6 +249,8 @@ jobs:
         run: |
           test "$(gyblos --version)" = 0.0.0-ci.1
           gyblos buyer --help
+      - name: Windows CLI owner-only keys and buyer discovery storage
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts
 
   # One result for the whole run: fails when any part failed or was cancelled; parts skipped for a
   # docs-only change count as passed.
