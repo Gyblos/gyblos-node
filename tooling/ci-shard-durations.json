@@ -888,7 +888,6 @@
   "tests/transport-wire.test.ts": 434988500,
   "tests/windows-acl.test.ts": 360133000,
   "tests/windows-install.test.ts": 201165000,
-  "tests/windows-package.test.ts": 188170500,
   "tests/windows-seller.test.ts": 363848500,
   "tests/windows-service.test.ts": 3822738000,
   "tests/windows-task.test.ts": 384053000,
