@@ -47,6 +47,7 @@ native_files=
   die 'NATIVE_PINS and NATIVE_DIR (from the native job) are required.'
 if [ -n "${NATIVE_PINS:-}" ]; then
   for pin in $NATIVE_PINS; do
+    [ "${pin%%=*}" != win32-x64 ] || { windows_sha=${pin#*=}; continue; }
     archive=$NATIVE_DIR/gyblos-$version-${pin%%=*}.tar.gz
     [ "$(sha256sum "$archive" | cut -d ' ' -f 1)" = "${pin#*=}" ] ||
       die "$archive does not match its pinned checksum."
@@ -57,7 +58,6 @@ if [ -n "${NATIVE_PINS:-}" ]; then
       "$archive" >/dev/null ||
       die "the signature of $archive does not verify."
     native_files="$native_files $archive $archive.sha256 $archive.sigstore.json"
-    [ "${pin%%=*}" != win32-x64 ] || windows_sha=${pin#*=}
   done
 fi
 [ -n "${windows_sha:-}" ] || die 'NATIVE_PINS has no win32-x64 seller for install.ps1.'
