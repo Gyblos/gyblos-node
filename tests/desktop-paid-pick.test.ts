@@ -14,7 +14,6 @@ import {
   PAID_PICK_STEP,
   paidPickFunded,
   paidPickMaximum,
-  paidPickReady,
   paidPickStep,
 } from '@gyblos/desktop/paid-pick';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -100,7 +99,7 @@ void test('the chat reports no channel limit while the open channel covers the m
   );
 });
 
-void test('a pick that needs a replacement channel is not ready while automatic channels are off', () => {
+void test('a funded pick that needs a replacement channel is refused by chat when automatic channels are off', () => {
   const payer = 'Buyer1111111111111111111111111111111111111';
   const policy = {
     payer,
@@ -118,10 +117,8 @@ void test('a pick that needs a replacement channel is not ready while automatic 
   };
   const available = autoFundingAvailable(policy, [funding]);
   assert.equal(available, SESSION_CODES.REPLACEMENT_REQUIRED);
-  assert.equal(
-    paidPickReady(available, pinnedFundingNotice(funding, policy)),
-    false,
-  );
+  assert.equal(paidPickFunded(available), true);
+  assert.equal(typeof pinnedFundingNotice(funding, policy), 'string');
 });
 
 void test('a pick is ready only when chat would send with the same funds', () => {

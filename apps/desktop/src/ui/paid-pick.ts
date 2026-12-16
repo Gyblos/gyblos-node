@@ -26,13 +26,6 @@ export function paidPickMaximum(maxAtomic: string, depositAtomic: string) {
   return BigInt(maximum) > BigInt(depositAtomic) ? depositAtomic : maximum;
 }
 
-export function paidPickReady(
-  available: ReturnType<typeof autoFundingAvailable>,
-  chatNotice: string | undefined,
-) {
-  return paidPickFunded(available) && chatNotice === undefined;
-}
-
 export function paidPickFunded(
   available: ReturnType<typeof autoFundingAvailable>,
 ): available is true | typeof SESSION_CODES.REPLACEMENT_REQUIRED {
