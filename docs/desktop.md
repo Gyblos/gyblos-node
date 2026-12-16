@@ -178,8 +178,9 @@ from that environment are passed to the managed buyer.
 
 1. Choose a paid offer in **Models**. The app sends without a seller
    confirmation, with the saved channel deposit and duration and the maximum per
-   response (1 USDC when none is saved). The confirmed rates apply to that
-   seller even above your price limits; the maximum per response still applies.
+   response (1 USDC when none is saved, or the channel deposit when that is
+   smaller). The listed rates apply to that seller even above your price
+   limits; the maximum per response still applies.
    If the seller raises its rates above the listed price, the request is refused
    before anything is sent (`PAYMENT_SESSION_PRICE_CHANGED`), and Chat offers
    **Review sellers**; the model list then shows the new rates. A lower rate is
