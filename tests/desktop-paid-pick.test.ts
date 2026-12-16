@@ -14,6 +14,7 @@ import {
   PAID_PICK_STEP,
   paidPickFunded,
   paidPickMaximum,
+  paidPickShortfall,
   paidPickStep,
 } from '@gyblos/desktop/paid-pick';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -171,6 +172,44 @@ void test('a pick is ready only when chat would send with the same funds', () =>
     false,
   );
   assert.equal(paidPickFunded(SESSION_CODES.REPLACEMENT_REQUIRED), true);
+});
+
+void test('a renewal counts the open channel escrow, so the amount asked is what the buyer still lacks', () => {
+  const payer = 'Buyer1111111111111111111111111111111111111';
+  const policy = { payer, depositAtomic: '1000000', maxAtomic: '1000000' };
+  const funding: BuyerFunding = {
+    network: DEVNET,
+    payer,
+    faucetAvailable: false,
+    balanceAtomic: '100000',
+    channelId: 'channel-1',
+    channelRemainingAtomic: '800000',
+    renewalDepositAtomic: '1000000',
+  };
+  assert.equal(autoFundingAvailable(policy, [funding]), false);
+  assert.deepEqual(paidPickShortfall(funding, policy.depositAtomic), {
+    balance: '100000',
+    missing: '100000',
+  });
+  assert.equal(
+    autoFundingAvailable(policy, [{ ...funding, balanceAtomic: '200000' }]),
+    true,
+  );
+});
+
+void test('without a renewal the open channel escrow is not counted toward the amount asked', () => {
+  const funding: BuyerFunding = {
+    network: DEVNET,
+    payer: 'Buyer1111111111111111111111111111111111111',
+    faucetAvailable: false,
+    balanceAtomic: '100000',
+    channelId: 'channel-1',
+    channelRemainingAtomic: '800000',
+  };
+  assert.deepEqual(paidPickShortfall(funding, '1000000'), {
+    balance: '100000',
+    missing: '900000',
+  });
 });
 
 void test('the paid seller dialog has no seller confirmation or per-response amount field', async () => {
