@@ -44,8 +44,9 @@ volumes as a troubleshooting step.
 ## Keep your identity when you stop [#preserve-identity-when-stopping]
 
 Stop a Docker seller with `docker compose stop seller`. `docker compose down` also keeps the volumes, but
-`docker compose down -v` deletes them with the keys. On a native seller,
-`gyblos seller service uninstall` stops the seller and keeps its files.
+`docker compose down -v` deletes them with the keys. On a native seller on macOS or Linux,
+`gyblos seller service uninstall` stops the seller and keeps its files; on Windows, Ctrl+C stops it and keeps
+its files.
 
 ## Back up the keys [#back-up-keys]
 

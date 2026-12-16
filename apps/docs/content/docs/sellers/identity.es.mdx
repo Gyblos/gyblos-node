@@ -43,8 +43,9 @@ instalado. Nunca la muevas ni borres sus volúmenes para resolver un problema.
 ## Conserva tu identidad al detener [#conserva-la-identidad-al-detener]
 
 Detén un vendedor Docker con `docker compose stop seller`. `docker compose down` también conserva los volúmenes,
-pero `docker compose down -v` los borra junto con las llaves. En un vendedor nativo,
-`gyblos seller service uninstall` detiene el vendedor y conserva sus archivos.
+pero `docker compose down -v` los borra junto con las llaves. En un vendedor nativo en macOS o Linux,
+`gyblos seller service uninstall` detiene el vendedor y conserva sus archivos; en Windows, Ctrl+C lo detiene y
+conserva sus archivos.
 
 ## Respalda las llaves [#respalda-las-llaves]
 

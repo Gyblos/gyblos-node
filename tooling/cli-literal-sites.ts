@@ -43,22 +43,6 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
       'The second word of the seller service argv in SERVICE.start, copied from ENTRY_COMMANDS.START for the same cycle reason.',
   },
   {
-    path: 'apps/node/src/constants.ts',
-    value: 'service-run',
-    holder: 'SERVICE',
-    lines: ["run: 'service-run',"],
-    reason:
-      'The Windows task argument for the supervisor in SERVICE.run, copied from ENTRY_COMMANDS.SERVICE_RUN for the same cycle reason.',
-  },
-  {
-    path: 'apps/node/src/constants.ts',
-    value: 'stop',
-    holder: 'SERVICE',
-    lines: ["stopRequest: 'stop',"],
-    reason:
-      'The named-pipe request word of the Windows supervisor in SERVICE.stopRequest: a protocol word, not a command.',
-  },
-  {
     path: 'apps/node/src/cli-next.ts',
     value: 'off',
     holder: 'LISTING',

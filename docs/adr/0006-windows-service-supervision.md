@@ -1,6 +1,7 @@
 # ADR 0006: Supervise the Windows seller service in a per-home child process
 
-- Status: Accepted
+- Status: Superseded: the Windows seller service was removed on 2026-12-15
+  (issue #1318); Windows runs the seller in the foreground from `gyblos`
 - Date: 2026-12-09
 - Owners: Gyblos maintainers
 
@@ -104,8 +105,5 @@ not change that supervision contract.
 
 ## References
 
-- [Windows service supervisor](../../apps/node/src/service-run.ts)
-- [Windows service pipe state](../../apps/node/src/service-pipe.ts)
-- [Windows service registration](../../apps/node/src/service-windows.ts)
 - [Private process locks](../../packages/runtime/src/private-file.ts)
 - [Seller daemon startup](../../apps/node/src/daemon.ts)

@@ -4,11 +4,9 @@ import { homedir, tmpdir } from 'node:os';
 import { resolve, sep } from 'node:path';
 
 import { NODE_ENVIRONMENT, RUN_MODES, runMode } from '@gyblos/config';
-import { userSid } from '@gyblos/runtime/windows-acl';
 
 import { EXIT } from './constants';
-import { launchAgentLoaded, windowsTaskState } from './service-restart';
-import { stopWindowsService } from './service-run';
+import { launchAgentLoaded } from './service-restart';
 
 export interface ServiceSystem {
   platform: NodeJS.Platform;
@@ -21,9 +19,6 @@ export interface ServiceSystem {
     argv: readonly string[],
     options?: { quiet?: boolean },
   ) => Promise<number>;
-  windowsUser: () => Promise<string>;
-  stopWindowsService: typeof stopWindowsService;
-  windowsTaskState: typeof windowsTaskState;
   launchAgentLoaded: (target: string) => Promise<boolean>;
 }
 
@@ -52,9 +47,6 @@ export function defaultServiceSystem(
       ? { launcher: environment[NODE_ENVIRONMENT.launcher] ?? '' }
       : {}),
     run: runCommand,
-    windowsUser: () => userSid(),
-    stopWindowsService,
-    windowsTaskState,
     launchAgentLoaded,
   };
 }
