@@ -14,16 +14,16 @@ here.
 
 Contributors provide a bounded change, a reproduction and exact validation.
 Maintainers triage issues, publish the decisions contributors need, arrange the
-three independent reviews that `AGENTS.md` requires, and obtain the founder's
-explicit approval before merging. Merge with merge commits. CI, an assistant or
-an open PR never implies approval.
+independent reviews that `AGENTS.md` scopes to the touched paths, and obtain the
+founder's explicit approval before merging. Merge with merge commits. CI, an
+assistant or an open PR never implies approval.
 
-`CODEOWNERS` routes review to the maintainer. It does not replace the three
-reviews. With one maintainer, branches require a PR and successful checks, not a
-second human approval; revisit required review counts when another maintainer
-joins. Grant the minimum permissions needed, review access before increasing it
-and require MFA for accounts with sensitive access. Never share an account or
-token for review.
+`CODEOWNERS` routes review to the maintainer. It does not replace those reviews.
+With one maintainer, branches require a PR and successful checks, not a second
+human approval; revisit required review counts when another maintainer joins.
+Grant the minimum permissions needed, review access before increasing it and
+require MFA for accounts with sensitive access. Never share an account or token
+for review.
 
 Issues provide general support and design discussion. Maintain labels for bugs,
 documentation, proposals, help wanted and good first issues. Label a task for
@@ -83,16 +83,21 @@ build and the Windows jobs) succeeded or was skipped.
   unavailable advisory service fails the check. Triage applicability before
   changing dependencies, and never hide a result with a forced bulk upgrade.
 - **PR body** checks that a pull request description links the issue it resolves
-  (`Closes #N` or `Part of #N`) or states that no issue exists. It is advisory
-  until the founder promotes it to a required check context.
+  (`Closes #N` or `Part of #N`) or states that no issue exists, and that it
+  records one independent review verdict per reviewer on the current head, three
+  for a PR touching `packages/payments-*` or `packages/protocol`; a release PR
+  into `main` normally diffs those packages and so carries the three verdicts.
+  It reports the review depth as not run rather than passing when it cannot read
+  the changed files or the head. It is advisory until the founder promotes it to
+  a required check context.
 - **Fix gate** checks that a pull request marked as a fix — a title starting
   with `fix(` or `fix:`, or a `Fix` heading in the body — and changing a file
   under `packages/payments-*/src/` or `packages/x402-upto-metered/src/` also
   adds or changes a `.ts` or `.tsx` file under `tests/` or a package's `test/`
   directory; a deletion does not count. It is advisory like the body check.
   `pnpm pr-fix-gate:check` runs it by hand with `PR_TITLE`, `PR_BODY`, `PR_BASE`
-  and `PR_FILES` (the output of `git diff --name-status`) set, and reports not
-  run when they are absent.
+  and `PR_FILES` (the output of `git diff --name-status --no-renames`) set, and
+  reports not run when they are absent.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.
@@ -101,20 +106,19 @@ build and the Windows jobs) succeeded or was skipped.
   [tooling/security-review/README.md](../tooling/security-review/README.md).
 - **Desktop packages** builds, smokes and, for a release, attaches the desktop
   app on a manual dispatch or a release only. Its signing jobs run in the
-  protected `desktop-signing` environment and sign the macOS and Windows
-  packages when the secrets and variables in
-  [desktop-signing.md](desktop-signing.md) exist; otherwise it builds them
-  unsigned.
+  protected `desktop-signing` environment and sign the macOS package when the
+  secrets and variables in [desktop-signing.md](desktop-signing.md) exist;
+  otherwise it builds them unsigned.
 - **Desktop platforms** runs the broader wallet and backup-exchange checks on
-  macOS, Windows and Linux. Run it before distributing the desktop app and after
-  wallet, backup or restore changes.
+  macOS and Linux. Run it before distributing the desktop app and after wallet,
+  backup or restore changes.
 
 ### Stacked pull requests
 
 A stacked child PR (based on another branch) intentionally runs none of the
-required workflows. It still needs exact-head local checks, three independent
-reviews and separate founder approval. Merge a stack top-down into each base,
-then merge the bottom PR into `develop` only after its checks pass on the
+required workflows. It still needs exact-head local checks, the reviews its
+paths require and separate founder approval. Merge a stack top-down into each
+base, then merge the bottom PR into `develop` only after its checks pass on the
 current combined head. A missing or filtered check is not a passing check.
 
 The branch filter reduces runs; it does not promise a single run. Opening,

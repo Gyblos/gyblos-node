@@ -1,34 +1,26 @@
-import { DESKTOP, WINDOW_PLATFORM } from './constants';
+import { DESKTOP } from './constants';
 
 const SWITCH_PREFIXES = ['-', '--'];
-const WINDOWS_SWITCH_PREFIX = '/';
 const MAX_ECHO = 80;
 const PROCESS_SERIAL = /^-psn_[0-9_]+$/;
 
 export const DESKTOP_SWITCHES = [DESKTOP.SMOKE_FLAG] as const;
 
-function isSwitch(argument: string, platform: string) {
-  const prefixes =
-    platform === WINDOW_PLATFORM.WINDOWS
-      ? [...SWITCH_PREFIXES, WINDOWS_SWITCH_PREFIX]
-      : SWITCH_PREFIXES;
-  return prefixes.some(
+function isSwitch(argument: string) {
+  return SWITCH_PREFIXES.some(
     (prefix) =>
       argument.startsWith(prefix) &&
       argument.slice(prefix.length).replace(/^-+/, '').length > 0,
   );
 }
 
-export function unexpectedSwitch(
-  argv: readonly string[],
-  platform: string = process.platform,
-): string | null {
+export function unexpectedSwitch(argv: readonly string[]): string | null {
   return (
     argv
       .map((argument) => argument.trim())
       .filter(
         (argument) =>
-          isSwitch(argument, platform) &&
+          isSwitch(argument) &&
           !DESKTOP_SWITCHES.some((allowed) => allowed === argument) &&
           !PROCESS_SERIAL.test(argument),
       )[0] ?? null

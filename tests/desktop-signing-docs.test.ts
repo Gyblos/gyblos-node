@@ -21,7 +21,9 @@ void test('the Spanish signing guide names the same secrets, variables and links
   );
   const workflow = read('.github/workflows/desktop-packages.yml');
   for (const name of names(english).filter((name) =>
-    /^(MACOS|APPLE|WINDOWS|AZURE)_/.test(name),
+    /^(MACOS|APPLE)_/.test(name),
   ))
     assert.ok(workflow.includes(name), name);
+  for (const text of [english, spanish, workflow])
+    assert.doesNotMatch(text, /WINDOWS_|AZURE_|Authenticode|jsign/);
 });

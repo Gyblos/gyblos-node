@@ -13,16 +13,6 @@ export type SecretClipboardClock = {
   cancel(handle: unknown): void;
 };
 
-export function secretClipboardItem(text: string) {
-  const data: Record<string, string | Uint8Array<ArrayBuffer>> = {
-    'text/plain': text,
-  };
-  for (const format of SECRET_CLIPBOARD.WINDOWS_FORMATS)
-    data[`electron application/osclipboard;format="${format}"`] =
-      new Uint8Array(SECRET_CLIPBOARD.ZERO_DWORD_BYTES);
-  return data;
-}
-
 function digest(text: string) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }

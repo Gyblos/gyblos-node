@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { DESKTOP_PACKAGE, type DesktopTarget } from './constants';
 import { macDiskImage } from './package-image';
-import { macSigning, windowsSigning } from './package-signing';
+import { macSigning } from './package-signing';
 import { chosenTarget, packagedApp, packagedImage } from './package-target';
 
 async function signMac(
@@ -69,19 +69,9 @@ async function signMac(
   }
 }
 
-function signWindows(target: DesktopTarget, packaged: string) {
-  const sign = windowsSigning(process.env);
-  if (!sign)
-    throw new Error(
-      `Set the GYBLOS_WINDOWS_SIGN_* settings to sign ${target.name}.`,
-    );
-  sign(join(packaged, `${DESKTOP_PACKAGE.executable}.exe`));
-}
-
 const target = chosenTarget();
 const packages = resolve('dist/packages');
 const packaged = packagedApp(packages, target);
 if (target.platform === 'darwin')
   await signMac(target, packaged, packagedImage(packages, target));
-else if (target.platform === 'win32') signWindows(target, packaged);
 else throw new Error(`${target.name} packages are not signed.`);

@@ -3,8 +3,5 @@
   "brokenLinks": [
     "docs/adr/0002-observation-upload-default.md ../local-telemetry.md"
   ],
-  "unresolvedPaths": [
-    "docs/desktop.md scripts/package.ts",
-    "docs/desktop.md scripts/sign.ts"
-  ]
+  "unresolvedPaths": []
 }

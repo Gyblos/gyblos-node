@@ -217,7 +217,6 @@ if (target.platform === 'linux') {
   outputs.push(archive);
   if (hasDpkgDeb()) outputs.push(await debian(packaged));
 } else {
-  // -y keeps the macOS framework symlinks; Windows archives have none.
   const archive = join(release, `${base}.zip`);
   const temporary = await mkdtemp(join(release, '.zip-'));
   try {

@@ -21,9 +21,8 @@ export async function readVerification(root: string) {
   const metadata = await lstat(path);
   if (
     metadata.nlink !== 1 ||
-    (process.platform !== 'win32' &&
-      ((metadata.mode & WALLET.PERMISSION_MASK) !== WALLET.PRIVATE_FILE ||
-        metadata.uid !== process.getuid?.()))
+    (metadata.mode & WALLET.PERMISSION_MASK) !== WALLET.PRIVATE_FILE ||
+    metadata.uid !== process.getuid?.()
   )
     throw new BackupError(BACKUP_ERROR.INVALID_FILE);
   return readBackupFile(path);

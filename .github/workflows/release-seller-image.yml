@@ -114,7 +114,6 @@ jobs:
           NATIVE_DIR: dist/native
         run: sh scripts/publish-installer.sh "$PINNED"
 
-  # The desktop app for macOS, Windows and Linux, attached to the release `publish` created.
   desktop:
     needs: publish
     uses: ./.github/workflows/desktop-packages.yml
@@ -126,11 +125,6 @@ jobs:
       APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
       APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
       APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-      WINDOWS_SIGNING_STOREPASS: ${{ secrets.WINDOWS_SIGNING_STOREPASS }}
-      WINDOWS_SIGNING_KEYPASS: ${{ secrets.WINDOWS_SIGNING_KEYPASS }}
-      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
     permissions:
       contents: write
 
