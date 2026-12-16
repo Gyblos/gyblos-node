@@ -83,7 +83,6 @@ void test('each tool settings file references the key file the way that tool rea
   const paths = desktopAgentPaths(f.files.profile);
   const keyFile = (tool: (typeof AGENT_TOOLS)[keyof typeof AGENT_TOOLS]) => ({
     path: paths.key(tool, f.id),
-    ...(f.files.powershell ? { powershell: f.files.powershell } : {}),
   });
   const write = async (tool: (typeof AGENT_TOOLS)[keyof typeof AGENT_TOOLS]) =>
     (await f.run(USDC_API_ACTION.WRITE_AGENT, tool)).setup!;

@@ -110,7 +110,6 @@ attaches the desktop files a few minutes after the release appears.
 | System | File |
 | --- | --- |
 | macOS, Apple Silicon (M1 or newer) | \`gyblos-desktop-$version-darwin-arm64.dmg\` |
-| Windows 10/11, x64 | \`gyblos-desktop-$version-win32-x64.zip\` |
 | Ubuntu or Debian, x64 | \`gyblos-desktop-$version-linux-x64.deb\` |
 | Other Linux, x64 | \`gyblos-desktop-$version-linux-x64.tar.gz\` |
 
@@ -133,8 +132,6 @@ attaches the desktop files a few minutes after the release appears.
 - Seller image: \`cosign verify $reference --certificate-identity $identity --certificate-oidc-issuer $ISSUER\`
 - Desktop app on macOS: \`spctl --assess --type execute -vv Gyblos.app\` prints
   \`source=Notarized Developer ID\` for a signed build.
-- Desktop app on Windows, in PowerShell: \`Get-AuthenticodeSignature .\\gyblos-desktop.exe\` prints
-  \`Valid\` and the publisher for a signed build.
 EOF
 files="$out/install.sh $out/install.sh.sha256 $out/install.sh.sigstore.json$native_files"
 if [ -z "$existing" ]; then

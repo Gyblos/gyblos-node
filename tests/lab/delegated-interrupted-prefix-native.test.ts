@@ -169,14 +169,6 @@ for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
           async () => (await status()).blocked,
           AbortSignal.timeout(10000),
         );
-      if (scenario === 'live')
-        await acceptanceWait(
-          async () =>
-            (await inspectBatchPool(batchPoolPathsIn(process.env))).every(
-              (row) => row.requestId === null && !row.uncertain,
-            ),
-          AbortSignal.timeout(10000),
-        );
       const stored = await inspectBatchSession(
         batchSessionPathsIn(process.env, P2P_ROLES.SELLER),
       );
@@ -347,6 +339,11 @@ for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
         assert.equal(
           host.finance.calls.filter((call) => call === 'deposit').length,
           2,
+        );
+        const pool = await inspectBatchPool(batchPoolPathsIn(process.env));
+        assert.deepEqual(
+          pool.filter((row) => row.requestId !== null || row.uncertain),
+          [],
         );
         return;
       }

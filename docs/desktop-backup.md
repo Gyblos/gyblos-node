@@ -186,8 +186,7 @@ The app revalidates the record on the first approved access after a restart and
 after each wallet operation. Opening a page or polling status never touches the
 protected store. Missing, malformed, oversized, altered, wrong-wallet,
 unsupported-version or inaccessible metadata means unverified. Invalid metadata
-is kept until a successful check replaces it. POSIX storage must be private;
-Windows does not enforce equivalent permissions.
+is kept until a successful check replaces it. POSIX storage must be private.
 
 Saving a file or restoring a wallet does not create this record, and a failed
 check does not erase an earlier valid one. A rename already started at quit may
@@ -198,14 +197,14 @@ once; it does not prove that a usable backup still exists.
 
 The manual `Desktop platforms` workflow
 (`.github/workflows/desktop-platforms.yml`) creates fresh unfunded encrypted-key
-fixtures on macOS, Windows and Linux. Each system reads all three, reconstructs
-the same address, stores it in a fresh injected synthetic store, and reads it
-back with a new wallet service. Only encrypted disposable fixtures and public
-expected addresses are uploaded, with one-day retention. No real keys, user
-passwords or operational state take part.
+fixtures on macOS and Linux. Each system reads both, reconstructs the same
+address, stores it in a fresh injected synthetic store, and reads it back with a
+new wallet service. Only encrypted disposable fixtures and public expected
+addresses are uploaded, with one-day retention. No real keys, user passwords or
+operational state take part.
 
 This proves the bytes are portable and the identity survives. It does not prove
-real Keychain, DPAPI or Linux secret-store behavior, or an operational restore.
+real Keychain or Linux secret-store behavior, or an operational restore.
 
 ## Limits
 

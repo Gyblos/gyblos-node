@@ -14,7 +14,7 @@ import {
   recordApiKeyPayment,
   type reserveApiKey,
 } from './api-key-execution';
-import { guardedSelect } from './confirmed-listing';
+import { guardedAffordableSelect, guardedSelect } from './confirmed-listing';
 import { observeBuyerExecution } from './execution-observation';
 import { selectWinner } from './free-selection';
 import type { ChatPayment, ChatResult } from './free-sse';
@@ -29,7 +29,6 @@ import {
 import { paidRequote, requotedPaidAttempt, settleAnswer } from './paid-attempt';
 import { pinnedSelection } from './pinned-selection';
 import {
-  affordableRouteSelect,
   automaticPoolRoute,
   delegatedFreeResends,
   openDiscoveryRequest,
@@ -311,14 +310,15 @@ export function routePorts(
     retries,
     model?.explicitFree === true,
   );
-  const guarded = guardedSelect(select, dependencies.listingGuard);
   const routeSelect = fittingSelect(
     config.discovery?.paidAuto && !model?.sellerChoice
-      ? guardedSelect(
-          affordableRouteSelect(select, manager, paidInput),
+      ? guardedAffordableSelect(
+          select,
+          manager,
+          paidInput,
           dependencies.listingGuard,
         )
-      : guarded,
+      : guardedSelect(select, dependencies.listingGuard),
     input,
     onUnfit,
     parseBuyerRoutingPolicy(config.routing),
@@ -330,7 +330,7 @@ export function routePorts(
     select: routeSelect,
     free: (winner, current, sending) =>
       freeExecution(winner, current, freeAttemptSending(model, sending)),
-    paid: paidRoute(dependencies, paidInput, guarded),
+    paid: paidRoute(dependencies, paidInput, select),
   });
 }
 
@@ -350,7 +350,7 @@ function paidRoute(
     retries,
     long,
   } = dependencies;
-  const quoteSelect = pinnedRouteSelect(dependencies, select);
+  const guarded = guardedSelect(select, dependencies.listingGuard);
   return (winner, current, sending, progress) =>
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
@@ -387,11 +387,12 @@ function paidRoute(
           ),
         winner,
         paidRequote(
-          quoteSelect,
+          pinnedRouteSelect(dependencies, guarded),
           current,
           Boolean(model?.sellerChoice),
           manager.unresolved,
           context.diagnostics,
+          select,
         ),
         context.diagnostics,
       );

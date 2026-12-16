@@ -98,12 +98,7 @@ const githubRelease = (version: string) => {
     ),
     'install.sh',
   ].flatMap((name) => [name, `${name}.sha256`, `${name}.sigstore.json`]);
-  const desktop = [
-    'darwin-arm64.zip',
-    'linux-x64.deb',
-    'linux-x64.tar.gz',
-    'win32-x64.zip',
-  ]
+  const desktop = ['darwin-arm64.zip', 'linux-x64.deb', 'linux-x64.tar.gz']
     .flatMap((file) => [
       `gyblos-desktop-${version}-${file}`,
       `gyblos-desktop-${file}`,
@@ -141,7 +136,7 @@ const githubRelease = (version: string) => {
     })),
     tarball_url: `${releases.replace('/releases', '/tarball')}/v${version}`,
     zipball_url: `${releases.replace('/releases', '/zipball')}/v${version}`,
-    body: 'Release notes. '.repeat(1100),
+    body: 'Release notes. '.repeat(1500),
   };
 };
 const sized = (bytes: number, unit = 'x') => {
