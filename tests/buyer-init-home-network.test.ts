@@ -3,11 +3,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import test from 'node:test';
 
-import {
-  type HomeEnvironment,
-  ROLE_FILES,
-  rolePathIn,
-} from '@gyblos/config';
+import { ROLE_FILES, rolePathIn, type HomeEnvironment } from '@gyblos/config';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   buyerHomeNetwork,
