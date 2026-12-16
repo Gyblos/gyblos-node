@@ -16,6 +16,7 @@ export const CLI_E2E_PRICES = {
   HIGH: { input: '100', output: '200' },
 } as const;
 export type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];
+export const CLI_E2E_CONTEXT_TOKENS = 32768;
 
 export function cliE2eSellerConfig(
   network: SolanaNetwork,
@@ -34,7 +35,7 @@ export function cliE2eSellerConfig(
     '[[offers]]',
     `model = "${CLI_E2E_MODEL}"`,
     'reasoning = ["off"]',
-    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = 32768 }`,
+    `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS} }`,
     offer === CLI_E2E_OFFERS.FREE
       ? 'free = { daily_token_cap = 10000, per_buyer_cap = 1000 }'
       : `price = { input_per_mtok = "${price.input}", output_per_mtok = "${price.output}", currency = "USDC" }`,

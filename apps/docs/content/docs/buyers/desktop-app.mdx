@@ -149,11 +149,11 @@ Free answers need no funding or transaction. Paid answers are paid from the acti
 [protected wallet](#protected-wallet). Its key is stored encrypted and reaches the local buyer only in
 memory, after you unlock the wallet. The local buyer's network identity is separate and holds no funds.
 
-Unlock the wallet each time you open the app before you pay. While it is locked, Chat and your connected
+The app unlocks the wallet when it opens, once you finish the wallet setup steps in this app. If it stays locked, unlock it before you pay. While it is locked, Chat and your connected
 tools can't pay, and your message isn't sent. On Linux, paying needs GNOME Keyring or KWallet, like the
 wallet itself.
 
-To chat with a paid seller, set a positive maximum per response. Open the model menu in Chat to see free and paid network offers. Choose a seller and confirm its prices, the maximum per response, the configured channel deposit and duration. You can also set a total chat budget under **Billing → Limits → Manage chat budget**. Each API key keeps its own required spending limit. If the outcome of a paid request is uncertain, the app blocks new messages until you review it in
+To chat with a paid seller, set a positive maximum per response. Open the model menu in Chat to see free and paid network offers. Choose a seller and confirm its prices, the maximum per response, the configured channel deposit and duration. The confirmed prices apply to that seller even above your price limits; the maximum per response still applies. If the seller raises its rates after you confirm, the request is refused before anything is sent, and the app offers **Review sellers**. Confirm the seller again to see its new rates. A lower rate is paid at that lower rate. If both rates drop to zero, the answer is free and nothing is charged. You can also set a total chat budget under **Billing → Limits → Manage chat budget**. Each API key keeps its own required spending limit. If the outcome of a paid request is uncertain, the app blocks new messages until you review it in
 **Billing → Limits → Manage chat budget**. Stopping a response doesn't prove that no charge occurred.
 For the channel settings behind paid answers (automatic opening, the deposit per channel, and what happens when
 a channel runs out), see [Payment channel settings](/en/buyers/payment-channel-settings).
@@ -237,7 +237,13 @@ using it. A saved code reaches the buyer the next time it starts.
 ## Protected wallet [#protected-wallet]
 
 You set up the wallet the first time the app opens ([Set up your wallet and save your recovery file](#first-open)).
-After that it starts locked each time, and free chat doesn't need it unlocked. To unlock it:
+After that, the app unlocks it by itself each time it starts, without the explanation below, once you finish the wallet setup steps in this app, unless a plaintext key from an earlier version can still be read in the app's folder (see the note on earlier versions below). Your system may
+still ask for access; on macOS, choose **Always Allow** in the Keychain dialog to stop the prompt from coming
+back. On macOS, any password goes only into the system dialog, never a Gyblos form. Free chat never needs
+the wallet.
+
+If the wallet stays locked, for example because you cancelled the system prompt or secure storage isn't
+available, free chat still works. To unlock it yourself:
 
 1. In **Billing → Overview**, choose **Details** on the **USDC wallet** row, then **Set up or unlock wallet**. The row shows the balance of the wallet that pays.
 2. Gyblos explains what happens next before it touches your system's secure storage. Choose **Continue**
@@ -265,10 +271,10 @@ payment, it keeps paying from that wallet: to pay, keep that wallet active. Once
 restarted while another wallet is active, it can't pay.
 
 If you used an earlier version, its buyer kept a key in an unprotected file in `gyblos-desktop`. The
-first unlock adds that key, and the funds at its address, to your protected wallets as another wallet,
-then deletes the file. That key becomes your active wallet, so the local buyer keeps paying from the
+first approved unlock adds that key, and the funds at its address, to your protected wallets as another
+wallet, then deletes the file. While the file can still be read, the wallet stays locked at startup. That key becomes your active wallet, so the local buyer keeps paying from the
 same address. Save a recovery file of it before you add funds. If the app
-can't read or move the file, it leaves it in place and tries again at the next unlock. After this move, an
+can't read or move the file, it leaves it in place and tries again at the next approved unlock. After this move, an
 earlier version of the app can't pay from that key.
 
 ### Show your private key [#private-key]

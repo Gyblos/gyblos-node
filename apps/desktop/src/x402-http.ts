@@ -64,6 +64,8 @@ export function sellerFields(choice?: DesktopSellerChoice) {
   return choice && { [BUYER_API.SELLER_CHOICE_FIELD]: choice };
 }
 
+export class BuyerResponseTooLarge extends Error {}
+
 export async function readJson(response: Response, allowError = false) {
   if ((!response.ok && !allowError) || !response.body)
     throw new Error('Buyer did not complete the request');
@@ -76,7 +78,7 @@ export async function readJson(response: Response, allowError = false) {
       if (next.done) break;
       size += next.value.byteLength;
       if (size > DESKTOP_X402.MAX_RESPONSE)
-        throw new Error('Buyer response is too large');
+        throw new BuyerResponseTooLarge('Buyer response is too large');
       chunks.push(next.value);
     }
   } finally {
@@ -222,18 +224,13 @@ export function validateChoice(
   choice: BuyerSellerChoice | typeof BUYER_API.AUTO | undefined,
   policy: BuyerApiPolicy,
   current: Awaited<ReturnType<X402Budget['summary']>>,
-  model = policy.model,
 ) {
   if (choice) {
     if (choice === BUYER_API.AUTO && !policy.paidAuto)
       throw new PaidSellerLimitError('Enable paid Auto in Billing first.');
     if (typeof choice === 'object' && choice.expiresAt <= Date.now())
       throw new StaleSellerOffer('Seller listing expired');
-    const notice = paidSellerLimitNotice(
-      policy,
-      current,
-      typeof choice === 'object' ? choice.modelId : model,
-    );
+    const notice = paidSellerLimitNotice(policy, current);
     if (notice) throw new PaidSellerLimitError(notice);
   }
 }

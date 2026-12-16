@@ -16,6 +16,7 @@ export const UPTO_U64_MAX = (1n << 64n) - 1n;
 // The payment-channels program's channel account, as the SDK decodes it.
 export const UPTO_CHANNEL_ACCOUNT = {
   statuses: { OPEN: 0, SEALED: 1, CLOSING: 2, DISTRIBUTED: 3 },
+  openSlotWindow: 1_500,
   // Signature statuses that count as landed.
   landedStatuses: ['confirmed', 'finalized'],
 } as const;
@@ -40,7 +41,7 @@ export const UPTO_PROGRAM = {
   // The associated token program's CreateIdempotent: a no-op when the account already exists.
   createTokenAccountIdempotent: 1,
   eventAuthoritySeed: 'event_authority',
-  discriminators: { REQUEST_CLOSE: 5, SEAL: 6, DISTRIBUTE: 7 },
+  discriminators: { REQUEST_CLOSE: 5, SEAL: 6, DISTRIBUTE: 7, RECLAIM: 9 },
   // Where each network's program binary sends the payouts it redirects.
   treasuryOwners: {
     devnet: '4zTeC5mVqWLruDexgU2mV66p9t5vCA9JyiZqdGDUspap',

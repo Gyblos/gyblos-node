@@ -34,6 +34,7 @@ export const CONVERSATION_INPUT: FreeExecutionBuildInput = {
 export async function batchConversation(
   override?: ChatTokenizer,
   telemetry?: import('@gyblos/node/batch-seller').SellerBatchSessionOptions['telemetry'],
+  perConnection = false,
 ) {
   const rig = await sessionRig({
     depositAtomic: '10000',
@@ -88,7 +89,7 @@ export async function batchConversation(
       },
     },
     rig.terms,
-    Boolean(meter.stablePrefix),
+    perConnection ? 'alpn' : Boolean(meter.stablePrefix),
   );
   let financial = rig.buyer;
   let constructions = 0;

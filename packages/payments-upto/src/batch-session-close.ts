@@ -111,6 +111,8 @@ export async function tickBatch(context: BatchSellerContext) {
     options.now() - state.lastActivity >=
     (options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs);
   const requests = Object.values(state.requests);
+  const retained =
+    requests.length + Object.keys(state.releasedRequests ?? {}).length;
   const unsigned = requests.some(
     (request) =>
       !request.accepted &&
@@ -130,7 +132,7 @@ export async function tickBatch(context: BatchSellerContext) {
     state.state === SESSION_STATES.CLOSING ||
     options.now() >= options.terms.expiresAt ||
     BigInt(state.cumulativeAtomic) >= BigInt(options.terms.depositAtomic) ||
-    (requests.length >= BATCH_SESSION_DEFAULTS.maxRequests &&
+    (retained >= BATCH_SESSION_DEFAULTS.maxRequests &&
       !generating &&
       !unsigned) ||
     (await waitBatch(options.closing(state.channelId), options.operationMs)) ||

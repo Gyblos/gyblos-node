@@ -174,8 +174,14 @@ from that environment are passed to the managed buyer.
 ### Pay for answers
 
 1. Choose a paid seller in **Models** and confirm the rates, maximum per
-   response, channel deposit and duration. You can set an optional total Chat
-   budget in **Billing → Limits → Manage chat budget**.
+   response, channel deposit and duration. The confirmed rates apply to that
+   seller even above your price limits; the maximum per response still applies.
+   If the seller raises its rates after you confirm, the request is refused
+   before anything is sent (`PAYMENT_SESSION_PRICE_CHANGED`), and Chat offers
+   **Review sellers**. Confirm the seller again to see its new rates. A lower
+   rate is paid at that lower rate. If both rates drop to zero, the answer is
+   free and nothing is charged. You can set an optional total Chat budget in
+   **Billing → Limits → Manage chat budget**.
 2. Write in **Chat**. Each message runs a real buyer execution. Each request
    reserves the configured maximum before it is sent, so the remaining budget
    must cover that maximum.
@@ -231,19 +237,18 @@ channel, still blocks before sending, because the buyer refuses those with a
 channel limit rather than a wallet shortfall.
 
 The same section holds **When a channel runs out**, one choice of **Continue
-with the same seller** (default, with a **Continue limit** of 5 USDC that must
-cover one deposit and counts only live channels), **Ask me** or **Stop: only use
-my open channels** (needs an open channel). The buyer utility process writes it
-with `set-when-exhausted` and the app reads it back with `channel-settings`
-after each managed connect; **Billing → Limits** shows it read-only. Below it,
-**Most channels open at once** (1 to 16, default 5) is written with
-`set-max-channels` into `max_channels` and restarts the idle buyer the same way.
-In Chat, an answer that continued on a new channel shows the deposit and the
-seller label. A never-sent refusal follows the current choice: Stop offers
-**Change setting**; Ask me offers **Open a channel**, whose dialog resends the
-question with a one-time replacement confirmation for the seller of the stored
-channel; the continue limit offers **Raise limit** or **Ask me**. These turns
-have no response details.
+with the same seller** (default, with no **Continue limit**: your wallet balance
+is the limit), **Ask me** or **Stop: only use my open channels** (needs an open
+channel). The buyer utility process writes it with `set-when-exhausted` and the
+app reads it back with `channel-settings` after each managed connect; **Billing
+→ Limits** shows it read-only. Below it, **Most channels open at once** (1 to
+16, default 5) is written with `set-max-channels` into `max_channels` and
+restarts the idle buyer the same way. In Chat, an answer that continued on a new
+channel shows the deposit and the seller label. A never-sent refusal follows the
+current choice: Stop offers **Change setting**; Ask me offers **Open a
+channel**, whose dialog resends the question with a one-time replacement
+confirmation for the seller of the stored channel; the continue limit offers
+**Raise limit** or **Ask me**. These turns have no response details.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
@@ -256,9 +261,12 @@ check.
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
 recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
-other eligible models, it checks the provider's declared usage against
-byte-based bounds. Finishing does not submit a deferred aggregate payment or
-prove a refund.
+other models, it refuses a declared input count above its byte-based bound and,
+for output, checks the count against twice its own estimate of the delivered
+text; an output count above that is paid within the request's limits, and the
+buyer stops choosing that seller for later paid requests until it restarts or
+the bounded list releases it. Its free offers stay available. Finishing does not
+submit a deferred aggregate payment or prove a refund.
 
 The title bar's **Payment network** switch reads and changes the network through
 the `window.desktopNetwork` bridge (`network-model.ts`), held by one
@@ -390,31 +398,47 @@ uploaded.
 ## Protected local wallet
 
 The app creates its private data folder and starts the buyer without asking for
-a folder and without touching protected custody. The wallet starts **locked**:
-no address, backup-verification claim or balance is exposed. Passive status,
-opening **Billing** and quitting with an unused wallet never consult OS
-encryption.
+a folder and without touching protected custody. Until an unlock succeeds, the
+wallet is **locked**: no address, backup-verification claim or balance is
+exposed. Passive status, opening **Billing** and quitting with an unused wallet
+never consult OS encryption.
 
-Custody starts only on request:
+**Automatic unlock.** When a protected wallet already exists and this app has
+finished its onboarding for it, the app unlocks it once at startup, without the
+native explanation below, and the wallet view updates when that finishes. A
+wallet with no onboarding marker stays locked at startup; unlock it from Billing
+as before. A plaintext key file from an earlier version holds startup only while
+it can be read. The OS may still prompt; on macOS, choosing **Always Allow** for
+"Gyblos Safe Storage" stops later prompts. On macOS, any password goes only into
+the system dialog, never a Gyblos form. Startup never creates a wallet, never
+removes or replaces interrupted or empty custody, and reads nothing when no
+wallet record exists, so the wallet stays locked. If the OS denies access or
+secure storage is unavailable, the wallet stays locked, free chat keeps working,
+the attempt is not repeated, and the manual unlock below still asks.
+
+Creating a wallet and every explicit unlock need a user action:
 
 1. In **Billing → Overview**, choose **Details** on the **USDC wallet** row,
    then **Set up or unlock wallet**. The row shows the paying wallet's balance.
 2. A native explanation appears before any secure-storage availability check,
    encryption or decryption. **Continue** permits access; **Cancel** keeps free
-   chat running with the wallet locked.
+   chat running with the wallet locked. The automatic startup unlock shows no
+   explanation.
 3. The OS may then prompt. On macOS, any "Gyblos Safe Storage" password goes
    only into the system dialog, never a Gyblos form. Windows normally uses the
    account's DPAPI without a prompt. Linux may ask to unlock GNOME Keyring or
    KWallet.
 
-Denied or unavailable access is not retried until another explicit action.
+Denied or unavailable access, at startup or in an explicit attempt, is not
+retried until another explicit action. An explicit attempt asks for the
+explanation first, even when it overlaps a denied startup unlock.
 
 Approved access creates an Ed25519 wallet only when its dedicated directory is
 absent or empty. Existing state is read without creating another identity; a
 missing original inside a retained wallet library never generates a replacement.
-The active address and backup-verification metadata are checked again on
-approved access in each new process and after each wallet operation, never by
-background polling.
+The active address and backup-verification metadata are checked again on each
+unlock in each new process, automatic or approved, and after each wallet
+operation, never by background polling.
 
 - The original wallet lives under
   `app.getPath('appData')/gyblos-wallet/wallet-v1`. Restored wallets get
@@ -509,8 +533,9 @@ Durability:
 - POSIX directories and files are owner-only and flushed. Windows relies on the
   user profile and DPAPI, without equivalent power-loss guarantees.
 - Explicit unlocking is shared, and an orderly quit waits only for wallet work
-  already started. After approval, an unresponsive OS secret-store prompt can
-  delay quitting; an unused wallet never does.
+  already started. After approval, or while the startup unlock waits on the OS,
+  an unresponsive OS secret-store prompt can delay quitting; an unused wallet
+  never does.
 - Plaintext is briefly present in main-process memory, and JavaScript strings
   cannot be reliably zeroed. The active key pair stays in the buyer utility's
   memory until it exits. This is not a Secure Enclave wallet.
@@ -520,15 +545,18 @@ Durability:
 The key that pays sellers is the active protected wallet's key. There is one
 key, one address and one backup.
 
-- **Delivery.** After an approved unlock, a wallet selection or restore, and
-  every managed buyer start, the host decrypts the active key and posts it as a
-  64-byte key pair over the buyer utility's private parent port
-  (`BUYER_SIDECAR.PAYER`), but only when the buyer reports the active address as
-  its payer. The buyer (`@gyblos/node/buyer-payer`) keeps it in memory after
-  checking it against the `buyer` address in its `role.json`. Without it, every
-  paid request stops before quote checks with `PAID_BUYER_PAYER_LOCKED` and is
-  reported as never sent. Free chat needs no key, and passive status never
-  decrypts.
+- **Delivery.** After an unlock (automatic at startup or approved), a wallet
+  selection or restore, and every managed buyer start, the host decrypts the
+  active key and posts it as a 64-byte key pair over the buyer utility's private
+  parent port (`BUYER_SIDECAR.PAYER`), but only when the buyer reports the
+  active address as its payer. The key follows whichever comes last, the unlock
+  or the buyer's connection, so a buyer that starts before the startup unlock
+  still receives it. The buyer (`@gyblos/node/buyer-payer`) keeps it in memory
+  after checking it against the `buyer` address in its `role.json`. Without it,
+  every paid request stops before quote checks with `PAID_BUYER_PAYER_LOCKED`
+  and is reported as never sent. A request that reaches the buyer in the gap
+  before its key arrives takes the same path, so send it again. Free chat needs
+  no key, and passive status never decrypts.
 - **New buyer homes.** The buyer utility creates its role with
   `keylessBuyerRole`: the key file that role setup has just generated is deleted
   at once and never used for payment, so `role.json` names a placeholder address
@@ -536,16 +564,23 @@ key, one address and one backup.
 - **Migration.** A home from an earlier version keeps a plaintext
   `buyer/buyer.json`. On approved unlock the host reads it with the role-key
   file checks and adds it to the wallet library as another wallet, creating a
-  fresh `wallet-v1` first when none exists. A plaintext key never becomes the
+  fresh `wallet-v1` first when none exists. The automatic startup unlock never
+  moves it: while that file exists and can be read, the wallet stays locked at
+  startup until an approved unlock moves it. A plaintext key never becomes the
   original wallet. When the buyer's `role.json` names that key, as it does in
   every home an earlier version created, the moved key becomes the active
   wallet, so the paying address and its funds do not change. `buyer.json` is
   deleted only after the protected copy reads back with the same address and,
   when `role.json` names it, after it becomes the active wallet. A key file or
   `role.json` that cannot be read, a failed import, a failed selection or a
-  failed deletion leaves the file in place without hiding the wallet's status;
-  the next unlock tries again, and an address already in the library is not
-  imported twice. These failures write no diagnostic record.
+  failed deletion leaves the file in place and writes no diagnostic record.
+  While the file remains readable, the wallet stays locked at startup, and each
+  approved unlock of a locked wallet tries the move again. A key file that
+  cannot be read does not hold startup: the wallet unlocks and the key is not
+  moved. While the file exists, the buyer cannot be rebound to the active
+  wallet, so paid requests from the address in `role.json` fail unless that
+  address is the active wallet. Free chat keeps working. An address already in
+  the library is not imported twice.
 - **Binding.** The buyer pays from the address in its `role.json`. When that is
   not the active address, the host runs the buyer utility with
   `set-payer <address>` while the managed buyer is stopped, then restarts it.
@@ -575,8 +610,8 @@ key, one address and one backup.
   path is still the directory the attempt created. A claim that holds a record
   or another file, no longer matches that directory, or cannot be removed
   reports recovery. Approved unlock also removes an empty `wallet-v1` directory
-  left by an earlier version and runs setup again. A directory holding any file
-  is never removed.
+  left by an earlier version and runs setup again; the automatic startup unlock
+  leaves that directory alone. A directory holding any file is never removed.
 - **Folders.** Deleting `gyblos-desktop` removes conversations, buyer settings,
   API keys and payment records, including open channel state, but not the paying
   key. The next buyer home binds to the active wallet. Deleting `gyblos-wallet`
@@ -715,9 +750,9 @@ pnpm desktop:package -- --target win32-x64
   should install the `.deb`, which makes `chrome-sandbox` setuid root, rather
   than pass `--no-sandbox`.
 
-`.github/workflows/desktop-packages.yml` runs by hand, on pull requests that
-change `apps/desktop/scripts/` or the workflow, and from
-`release-seller-image.yml`, which passes the tag. Its jobs:
+`.github/workflows/desktop-packages.yml` runs by hand and from
+`release-seller-image.yml`, which passes the tag; it has no pull-request
+trigger. Its jobs:
 
 - `macos` and `linux` install dependencies, build and package all three targets
   unsigned. They have no environment and no secrets. `linux` installs the `.deb`
@@ -744,16 +779,16 @@ change `apps/desktop/scripts/` or the workflow, and from
 Every job that installs dependencies uses
 `pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
 script runs in this workflow. The signing jobs keep the code that runs near the
-secrets small. Outside pull requests they run in the protected `desktop-signing`
-environment and sign when its secrets and variables exist; pull requests and
-forks never sign. They build nothing, and run only `scripts/sign.ts` and
-`scripts/package.ts --archive-only`, which does not load the Electron packager.
-Each secret reaches only the step that uses it: the macOS certificate and API
-key reach the step that imports them into a temporary keychain, and the signing
-settings reach the signing step. Nothing is written to `$GITHUB_ENV`. The
-keychain and the notarization key are removed right after signing, even when it
-fails, before the archives are written. The Windows job checks the `jsign`
-package against its SHA-256 before installing it.
+secrets small. They run in the protected `desktop-signing` environment and sign
+when its secrets and variables exist; with no pull-request trigger, a fork
+cannot run this workflow at all. They build nothing, and run only
+`scripts/sign.ts` and `scripts/package.ts --archive-only`, which does not load
+the Electron packager. Each secret reaches only the step that uses it: the macOS
+certificate and API key reach the step that imports them into a temporary
+keychain, and the signing settings reach the signing step. Nothing is written to
+`$GITHUB_ENV`. The keychain and the notarization key are removed right after
+signing, even when it fails, before the archives are written. The Windows job
+checks the `jsign` package against its SHA-256 before installing it.
 `tests/desktop-release-workflow.test.ts` fails if any job installs with
 lifecycle scripts, or if a job that can reach the signing secrets runs any other
 `pnpm`, `npm` or `node` command, uses another action, writes `$GITHUB_ENV` or

@@ -8,12 +8,14 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  schedule:
+    - cron: '17 3 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -23,6 +25,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       attempt: ${{ github.run_attempt }}
+      tier: ${{ steps.diff.outputs.tier }}
+      cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
       windows_full: ${{ steps.diff.outputs.windows_full }}
     steps:
@@ -35,14 +39,15 @@ jobs:
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
           TARGET: ${{ github.base_ref }}
         run: bash .github/scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
 
-  # Formatting, the docs site and the tests that read its pages; every run.
-  docs:
+  static:
+    needs: changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,58 +61,30 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm comments:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm typecheck
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm workers:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm lint
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
-      - run: pnpm typescript:check
-      - run: pnpm exec prettier --check .
+      - if: needs.changes.outputs.code != 'true'
+        run: |
+          pnpm comments:check
+          pnpm typescript:check
+          pnpm exec prettier --check .
+          pnpm cli-e2e:check
+        env:
+          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
       - run: pnpm docs:build
       - run: pnpm docs:test
       - run: node --import tsx --test "tests/docs-*.test.ts"
 
-  cli-coverage:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24.22.1
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm cli-e2e:check
-
-  static:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      # Version comes from the packageManager field in package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          # The packaged seller's runtime (tooling/native-build.ts); its build test reuses this Node.
-          node-version: 24.22.1
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm workers:check
-      - run: pnpm lint
-        env:
-          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
-
   # `pnpm test` split by file; the patterns match its script in package.json.
   test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -133,10 +110,12 @@ jobs:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      LAB_PATTERN: ${{ needs.changes.outputs.cli_e2e_only == 'true' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,22 +128,31 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Select this shard's files
+        id: selection
+        run: |
+          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/3 "$LAB_PATTERN")
+          case "$selected" in
+            *tests/lab/cli-e2e-*) echo 'cli_e2e=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.selection.outputs.cli_e2e == 'true'
         with:
           persist-credentials: false
           ref: a936f8403199fc1e317010b9b3bf75ca5d324aaf
           path: legacy-buyer
-      - run: |
+      - if: steps.selection.outputs.cli_e2e == 'true'
+        run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/2 "$LAB_PATTERN"
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/3 "$LAB_PATTERN"
         env:
           CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
-          LAB_PATTERN: ${{ needs.changes.outputs.code == 'false' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
 
   build:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -222,7 +210,7 @@ jobs:
   # only the Windows-specific tests run here.
   windows:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     permissions:
       contents: read
       actions: read
@@ -261,7 +249,7 @@ jobs:
         run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
       - name: Windows package and installer, desktop seller selection, channel chat and paying wallet
         if: needs.changes.outputs.windows_full == 'true'
-        run: node --import tsx --test tests/windows-install.test.ts tests/windows-install-mainnet.test.ts tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/windows-task.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
+        run: node --import tsx --test tests/windows-install.test.ts tests/windows-install-mainnet-network.test.ts tests/windows-install-mainnet-home.test.ts tests/windows-install-mainnet-service.test.ts tests/windows-install-mainnet-update.test.ts tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/windows-task.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
         env:
           GYBLOS_WINDOWS_PACKAGE: ${{ runner.temp }}/windows-package
           GYBLOS_WINDOWS_VERSION: 0.0.0-ci.1
@@ -274,22 +262,14 @@ jobs:
   # docs-only change count as passed.
   check:
     if: always()
-    needs:
-      [
-        changes,
-        docs,
-        cli-coverage,
-        static,
-        test,
-        lab,
-        build,
-        windows-package,
-        windows,
-      ]
+    needs: [changes, static, test, lab, build, windows-package, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - env:
+          TIER: ${{ needs.changes.outputs.tier }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.windows_full }}
           WINDOWS: ${{ needs.windows.result }}
@@ -298,12 +278,19 @@ jobs:
           TESTED_ATTEMPT: ${{ needs.windows.outputs.attempt }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
+          if [[ "$TIER" == post-merge && ( "$EVENT" != push || "$REF" != refs/heads/develop ) ]]; then
+            echo "The post-merge tier runs only from a push to develop."
+            exit 1
+          fi
           if [[ "$FULL" == true && ( -z "$BUILT_ATTEMPT" || "$BUILT_ATTEMPT" != "$TESTED_ATTEMPT" ) ]]; then
             echo "Windows must test the current package. Re-run all jobs."
             exit 1
           fi
-          case "$CODE/$FULL/$WINDOWS/$PACKAGE" in
-            true/true/success/success | true/false/success/skipped | false/false/skipped/skipped) ;;
+          case "$CODE/$FULL/$WINDOWS/$PACKAGE/$TIER" in
+            true/true/success/success/pull-request | true/true/success/success/full | \
+            true/false/success/skipped/pull-request | true/false/success/skipped/full | \
+            false/false/skipped/skipped/pull-request | false/false/skipped/skipped/full | \
+            true/false/skipped/skipped/post-merge) ;;
             *) echo "Unexpected Windows check results"; exit 1 ;;
           esac
           for result in $RESULTS; do

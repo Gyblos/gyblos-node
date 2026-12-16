@@ -15,6 +15,7 @@
     "./engine-tools": "./src/engine-tools.ts",
     "./control-admission": "./src/control-admission.ts",
     "./seller-selection": "./src/seller-selection.ts",
+    "./price-guard": "./src/price-guard.ts",
     "./pricing-v2": "./src/pricing-v2.ts",
     "./free-admission": "./src/free-admission.ts",
     "./promo-codes": "./src/promo-codes.ts",
@@ -25,8 +26,8 @@
     "./receipt-collector": "./src/receipt-collector.ts",
     "./mainnet-pilot": "./src/mainnet-pilot.ts",
     "./buyer-routing": "./src/buyer-routing.ts",
-    "./auto-policy": "./src/auto-policy.ts",
-    "./session-input": "./src/session-input.ts"
+    "./session-input": "./src/session-input.ts",
+    "./rent-reclaim": "./src/rent-reclaim.ts"
   },
   "dependencies": {
     "@gyblos/config": "workspace:*",

@@ -187,6 +187,16 @@ void test('a failed channel opening is recorded with its operation and stable co
   );
   for (const [failure, cleanup] of [records.slice(4, 6), records.slice(6, 8)])
     assert.equal(cleanup!.correlationId, failure!.correlationId);
+  t.mock.method(session, 'open', async () => {
+    throw new PaymentSessionError(SESSION_CODES.FEE_PAYER_RENT);
+  });
+  await assert.rejects(open(), { code: SESSION_CODES.FEE_PAYER_RENT });
+  assert.deepEqual(
+    records
+      .slice(8)
+      .map((record) => [record.operation, record.code, record.level]),
+    [[BATCH_METHODS.OPEN, SESSION_CODES.FEE_PAYER_RENT, 'error']],
+  );
 });
 
 async function failedSettlement(t: TestContext, errorMessage: string) {

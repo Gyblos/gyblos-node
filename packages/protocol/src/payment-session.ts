@@ -94,9 +94,15 @@ export interface SessionSeller {
   snapshot(): SessionSnapshot;
   dispose(): Promise<void>;
 }
+export interface SellerProof {
+  channelId: string;
+  cumulativeAtomic: string;
+}
 export interface SessionBuyer {
   releaseDeclined?(channelId: string, request: SessionRequest): Promise<void>;
-  releaseAbandoned?(): Promise<boolean>;
+  releaseAbandoned?(
+    confirm: (proof: SellerProof) => Promise<boolean>,
+  ): Promise<boolean>;
   openingRecovery?: {
     claim(): Promise<boolean>;
     pending(): boolean;

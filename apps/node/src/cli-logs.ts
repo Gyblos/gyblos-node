@@ -16,6 +16,7 @@ import {
 } from '@gyblos/runtime/diagnostics';
 import { onShutdown } from '@gyblos/runtime/process';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import type { CliContext } from './cli-context';
 import { LOG_ERRORS } from './cli-failure';
 import { jsonRequested } from './cli-json';
@@ -24,7 +25,7 @@ import {
   successDocument,
   writeResultLine,
 } from './cli-result';
-import { CLI_FAILURE_CODES, EXIT, LOG_ROLES } from './constants';
+import { EXIT, LOG_ROLES } from './constants';
 
 const USAGE =
   'Usage: gyblos logs [--role buyer|seller|lab] [--follow] [--json] [--level debug|info|warn|error] [--component <name>] [--operation <name>] [--correlation-id <id>] [--limit <1..1000>]\n';

@@ -11,6 +11,7 @@ import {
   inspectBatchSession,
   openBatchBuyerPool,
   renewBatchSession,
+  retiredLegacyTotal,
   type BatchPoolOptions,
 } from '@gyblos/payments-upto/batch-session';
 import {
@@ -123,6 +124,7 @@ export async function multisellerSession(
         withdrawDelaySeconds: 900,
       },
       inspect: () => inspectBatchPool(paths),
+      retiredTotals: () => retiredLegacyTotal(paths),
       pool,
       now: a.now,
       meter: offers[0]!.meter,

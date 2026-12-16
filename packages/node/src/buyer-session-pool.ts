@@ -40,13 +40,14 @@ import {
 } from './buyer-pool-admission';
 import { startExpiryCheck, type ExpiryOptions } from './buyer-pool-expiry';
 import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
-import { closeSeller, summarizePool } from './buyer-pool-summary';
+import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
-import { bounded, disposeWhenReady } from './operation';
+import { withOpeningPorts } from './opening-ports';
+import { bounded } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<
@@ -58,7 +59,7 @@ type Options<Remote extends BatchDestination> = Omit<
   withdrawExpired?: ExpiryOptions['withdrawExpired'];
   operationMs?: number;
 };
-interface State<Remote extends BatchDestination> {
+export interface PoolState<Remote extends BatchDestination> {
   options: Options<Remote>;
   lifetime: AbortController;
   pool?: Promise<BatchBuyerPool>;
@@ -68,7 +69,7 @@ interface State<Remote extends BatchDestination> {
   operationMs: number;
   expiry?: ReturnType<typeof startExpiryCheck>;
 }
-function catalog<Remote extends BatchDestination>(state: State<Remote>) {
+function catalog<Remote extends BatchDestination>(state: PoolState<Remote>) {
   if (!state.pool) {
     const current = state.options.pool();
     state.pool = current;
@@ -79,7 +80,7 @@ function catalog<Remote extends BatchDestination>(state: State<Remote>) {
   return bounded(state.pool, state.lifetime.signal);
 }
 function manager<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   entry: BatchPoolEntry,
   preparation?: PreparedChannel,
 ) {
@@ -108,7 +109,7 @@ function manager<Remote extends BatchDestination>(
   return found;
 }
 async function unresolved<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
 ) {
   const revision = state.admission.revision();
   if (await state.options.unresolved()) {
@@ -137,11 +138,13 @@ async function unresolved<Remote extends BatchDestination>(
       continue;
     }
     if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
-      try {
+      if (state.admission.touched(entry)) return state.admission.block(true);
+      await state.admission.recover(async () => {
         await bounded(manager(state, entry).unresolved(), signal);
-      } catch {
-        /* Original intent remains; only financial recovery or finality can clear it. */
-      }
+        if (entry.legacy && !entry.stored?.pending)
+          await bounded(manager(state, entry).reconcile(signal), signal);
+      });
+      /* Original intent remains; only financial recovery or finality can clear it. */
       if (!(await pool.resolve(entry.terms.sellerNodeId))) pending = true;
       if (
         (await pool.list()).find(
@@ -155,15 +158,15 @@ async function unresolved<Remote extends BatchDestination>(
   return state.admission.block(pending, revision);
 }
 function poolTerms<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
 ) {
   return state.admission.serial(async () => {
-    if (await unresolved(state)) return sessionFail(SESSION_CODES.UNVERIFIED);
+    if (await unresolved(state)) return sessionFail(state.admission.reason());
     signal.throwIfAborted();
     const pool = await catalog(state);
-    const existing = await sellerRow(pool, quote.offer.nodeId, state.managers);
+    const existing = await sellerRow(pool, quote, state);
     const stored = existing?.stored;
     const retired =
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
@@ -213,7 +216,7 @@ function poolTerms<Remote extends BatchDestination>(
   }, signal);
 }
 async function execute<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
@@ -247,7 +250,7 @@ async function execute<Remote extends BatchDestination>(
       )
     : undefined;
   const entry = await state.admission.serial(async () => {
-    if (await unresolved(state)) return sessionFail(SESSION_CODES.UNVERIFIED);
+    if (await unresolved(state)) return sessionFail(state.admission.reason());
     signal.throwIfAborted();
     await verifyUnsentPoolQuote(
       quote,
@@ -273,22 +276,22 @@ async function execute<Remote extends BatchDestination>(
   return result;
 }
 function maintained<Remote extends BatchDestination, T>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   signal: AbortSignal,
   run: (ports: Parameters<typeof summarizePool>[0]) => Promise<T>,
 ) {
   const ports: Parameters<typeof summarizePool>[0] = {
-    inspect: state.options.inspect,
+    ...state.options,
     pool: () => catalog(state),
     host: (entry) => manager(state, entry),
+    touch: state.admission.touch,
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
-    closeMs: BATCH_SESSION_DEFAULTS.closeMs,
   };
   return state.admission.maintain(() => run(ports), signal);
 }
 async function run<Remote extends BatchDestination>(
-  state: State<Remote>,
+  state: PoolState<Remote>,
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
@@ -337,19 +340,10 @@ async function run<Remote extends BatchDestination>(
     }),
   );
 }
-async function close<Remote extends BatchDestination>(state: State<Remote>) {
-  state.expiry?.stop();
-  state.lifetime.abort();
-  await state.admission.drain();
-  await Promise.allSettled(
-    [...state.managers.values()].map((host) => host.close()),
-  );
-  await disposeWhenReady(state.pool);
-}
 export function createBuyerSessionPool<Remote extends BatchDestination>(
   options: Options<Remote>,
 ) {
-  const state: State<Remote> = {
+  const state: PoolState<Remote> = {
     options,
     lifetime: new AbortController(),
     managers: new Map(),
@@ -371,7 +365,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     },
     state.lifetime.signal,
   );
-  return {
+  return withOpeningPorts(state.managers, () => catalog(state), {
     returnExpired: state.expiry.run,
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (
@@ -393,6 +387,6 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
       maintained(state, signal, (ports) => closeSeller(ports, nodeId, signal)),
-    close: () => (state.closing ??= close(state)),
-  };
+    close: () => (state.closing ??= closePool(state)),
+  });
 }

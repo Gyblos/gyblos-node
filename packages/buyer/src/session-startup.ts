@@ -3,10 +3,13 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { ownedChat, paidChatMode } from './chat-owned';
+import { listingGuardFor } from './confirmed-listing';
 import { PAID_BUYER_HTTP_MS } from './constants';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
+import { recordChosenListing } from './listing-record';
 import { routedRequest } from './model-routes';
+import { withOpeningActivity } from './opening-activity';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
@@ -17,6 +20,7 @@ import {
 } from './session-requirements';
 import * as retiring from './session-retirement';
 import { routeScope, sessionRouter } from './session-routing';
+import { choiceCeilings } from './session-seller-choice';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
@@ -32,10 +36,18 @@ function sessionExecutor(
   return async (input, signal, onDelta, model, permission) => {
     const config = context.prepared.config;
     const request = routedRequest(config.request, model);
-    if (model?.sellerChoice && !permission && request.maxAtomic !== '0')
+    if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
       await manager.prepareChoice(model.sellerChoice.expiresAt, signal);
+      recordChosenListing(options.recordListing, model.sellerChoice);
+    }
     const retries = delegatedFreeResends(
       Boolean(permission && context.dependencies.resendAfterSend),
+    );
+    const listingGuard = listingGuardFor(
+      options,
+      config.pinnedNodeId,
+      request.maxAtomic,
+      model?.sellerChoice,
     );
     const select = sessionSelection(
       context,
@@ -64,9 +76,17 @@ function sessionExecutor(
       retries,
       long,
       select,
+      listingGuard,
     });
     const routed = await router
-      .execute(ports, signal, routeScope(request))
+      .execute(
+        ports,
+        signal,
+        routeScope(
+          request,
+          choiceCeilings(options.desktopChosenPrices, model?.sellerChoice),
+        ),
+      )
       .catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
   };
@@ -82,7 +102,14 @@ export async function startSessionQuoteRuntime(
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
-  const manager = makeManager(context, options, policy, state);
+  const manager = makeManager(
+    context,
+    withOpeningActivity(state, options),
+    policy,
+    state,
+  );
+  state.releaseOpening = manager.resolveOpening;
+  state.releaseHeldOpening = manager.releaseHeldOpening;
   const router = sessionRouter(context, manager.unresolved);
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
     if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
@@ -99,6 +126,9 @@ export async function startSessionQuoteRuntime(
   );
   return {
     confirmKeyCharge: manager.confirmKeyCharge,
+    bindKeysBlocked: (blocked: () => Promise<boolean>) => {
+      state.keysBlocked = blocked;
+    },
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
     closeChannel: (nodeId, signal) =>

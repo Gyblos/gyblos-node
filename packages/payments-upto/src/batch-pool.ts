@@ -20,6 +20,7 @@ import {
   replacePoolEntry,
   type PoolContext,
 } from './batch-pool-authority';
+import { poolFundingPending } from './batch-pool-funding';
 import {
   budget,
   covers,
@@ -28,16 +29,22 @@ import {
   poolLive,
   returnedRow,
 } from './batch-pool-live';
-import { addRow, readoptRow, slotFor } from './batch-pool-slots';
 import {
+  addRow,
+  readoptRow,
+  slotFor,
+  withdrawLegacy,
+} from './batch-pool-slots';
+import {
+  listedIn,
   openPoolStore,
   poolChild,
   poolPaths,
   readPool,
+  retiredLegacy as retired,
 } from './batch-pool-store';
 import type {
   BatchBuyerPool,
-  BatchPoolEntry,
   BatchPoolOptions,
   PoolRow,
 } from './batch-pool-types';
@@ -59,16 +66,6 @@ export async function inspectBatchPool(
       const stored = storedBatchSession(await poolChild(paths, row));
       return { ...row, stored };
     }),
-  );
-}
-export function poolFundingPending(row: BatchPoolEntry) {
-  return (
-    !row.stored ||
-    row.uncertain ||
-    row.requestId !== null ||
-    row.stored.pending ||
-    (row.stored.recoverable &&
-      row.stored.snapshot.state !== SESSION_STATES.CLOSED)
   );
 }
 export async function poolAllowsSellerDeposit(
@@ -205,10 +202,14 @@ async function resolve(
   context: PoolContext,
   id: string,
   unsentRequestId?: string,
+  expectedChannelId?: string,
 ) {
   const { options, store, rowFor } = context;
+  if (!listedIn(store.read().entries, id)) return true;
   const row = rowFor(id);
   const record = await poolChild(options.paths, row);
+  if (expectedChannelId !== undefined && record.channelId !== expectedChannelId)
+    return false;
   const notCreated = batchOpeningAbsent(record) !== undefined;
   const closed =
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
@@ -352,8 +353,10 @@ export async function openBatchBuyerPool(
           row.uncertain = true;
         });
       }),
-    resolve: (id, unsentRequestId) =>
-      exclusive(() => resolve(context, id, unsentRequestId)),
+    resolve: (id, unsentRequestId, expectedChannelId) =>
+      exclusive(() => resolve(context, id, unsentRequestId, expectedChannelId)),
+    withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
+    retiredLegacy: (id) => exclusive(() => retired(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),

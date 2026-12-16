@@ -5,7 +5,7 @@ import {
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { returnableSeller } from '@gyblos/node/buyer-pool-return';
+import { ownJournal, returnableSeller } from '@gyblos/node/buyer-pool-return';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { bounded } from '@gyblos/node/operation';
 import {
@@ -175,13 +175,20 @@ function remainingChannel(
     channelId: snapshot.channelId ?? undefined,
   };
 }
+function settledLegacy(
+  stored: BatchStoredSession,
+  matching: Awaited<ReturnType<typeof inspectBatchPool>>[number] | undefined,
+) {
+  return stored.settled === true && matching?.legacy === true;
+}
 function closedChannel(
   stored: BatchStoredSession,
   matching: Awaited<ReturnType<typeof inspectBatchPool>>[number] | undefined,
   selection: Selection,
 ) {
   const policy = selection.renewalPolicy;
-  if (!stored.archivedProof) return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+  if (!stored.archivedProof && !settledLegacy(stored, matching))
+    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
   if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
     return unavailable(SESSION_CODES.CLOSED);
   return unavailable(
@@ -310,9 +317,9 @@ export async function paidChannelEligibility(
       matching && !matching.legacy
         ? batchPoolChannelPaths(pool, selection.nodeId)
         : pool.legacy;
-    const stored = entries.length
-      ? matching?.stored
-      : await bounded(inspectBatchSession(paths), signal);
+    const stored = matching
+      ? matching.stored
+      : await ownJournal(paths, selection.nodeId, signal);
     if (entries.some((row) => blocksPoolRequest(row, selection)))
       return unavailable(
         retiredClosure(selection, stored)
@@ -353,7 +360,10 @@ export async function paidChannelEligibility(
         selection.replacementConfirmed === true,
         await renewalFits(pool, selection),
       );
-    if (stored.pending || stored.recoverable)
+    if (
+      (stored.pending || stored.recoverable) &&
+      !settledLegacy(stored, matching)
+    )
       return unavailable(SESSION_CODES.STATUS_UNKNOWN);
     if (snapshot.state === SESSION_STATES.CLOSED)
       return closedChannel(stored, matching, selection);

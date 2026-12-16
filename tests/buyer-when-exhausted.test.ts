@@ -10,6 +10,7 @@ import {
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
@@ -32,7 +33,7 @@ import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, role } from './support/buyer-init';
 import { multisellerLoopback } from './support/multiseller-session';
 
-void test('an omitted when_exhausted means continue with the default 5 USDC authority without rewriting the file', async () => {
+void test('an omitted when_exhausted means continue with the default no-cap authority without rewriting the file', async () => {
   const base = buildBuyerInit(answers());
   const text = serializeBuyerConfigDocument(base)
     .replace(/^when_exhausted = .*\n/m, '')
@@ -42,7 +43,7 @@ void test('an omitted when_exhausted means continue with the default 5 USDC auth
   assert.deepEqual(parsed.session, {
     ...base.session,
     whenExhausted: 'continue',
-    renewalBudgetAtomic: '5000000',
+    renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
   });
   assert.equal(text.includes('continue_budget_usdc'), false);
 });

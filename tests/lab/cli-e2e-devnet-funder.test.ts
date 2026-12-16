@@ -18,7 +18,7 @@ const BUYER = {
 };
 
 async function withFakeRpc(
-  answer: (method: string) => unknown,
+  answer: (method: string) => Record<string, unknown>,
   run: (url: string, methods: string[]) => Promise<void>,
 ) {
   const methods: string[] = [];

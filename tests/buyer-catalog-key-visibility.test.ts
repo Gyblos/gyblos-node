@@ -98,10 +98,10 @@ void test('a key whose limit is 0 lists only the models it can get free', async 
   }
 });
 
-void test('a paid key and the owner list paid-only models only where Paid Auto may pay for them', async () => {
+void test('a paid key and the owner list every paid-only model with Paid Auto on', async () => {
   const f = await serve(true);
   try {
-    const expected = ['qwen3-0.6b', 'qwen3:0.6b'];
+    const expected = ['llama', 'qwen3-0.6b', 'qwen3:0.6b'];
     assert.deepEqual(await listed(f.host.url, f.paid.secret), expected);
     assert.deepEqual(await listed(f.host.url, OWNER), expected);
   } finally {
@@ -122,12 +122,13 @@ void test('a free key that names a paid-only model is refused as an unknown mode
   }
 });
 
-void test('a paid key is refused a paid-only model that Paid Auto may not pay for', async () => {
+void test('a paid key reaches a paid-only model, because Paid Auto may pay for any model', async () => {
   const f = await serve(true);
   try {
-    const refused = await ask(f.host.url, f.paid.secret, 'llama');
-    assert.equal(refused.status, 404);
-    assert.equal(f.seen.length, 0);
+    const offered = await ask(f.host.url, f.paid.secret, 'llama');
+    assert.notEqual(offered.status, 404);
+    assert.equal(f.seen.length, 1);
+    assert.notEqual(f.seen[0]?.freeOnly, true);
   } finally {
     await f.host.close();
   }

@@ -30,6 +30,7 @@ export async function batchLoopback(
   route?: RouteProbe,
 ) {
   const sockets = new Set<Socket>();
+  const serverSockets = new Set<Socket>();
   const running = new Set<Promise<void>>();
   let connections = 0;
   // Iroh admits one data connection per buyer whichever batch protocol it asks for
@@ -53,7 +54,11 @@ export async function batchLoopback(
       peer(socket.remotePort!).resolve(connection);
       socket.once('close', () => connection.abort());
       sockets.add(socket);
-      socket.once('close', () => sockets.delete(socket));
+      serverSockets.add(socket);
+      socket.once('close', () => {
+        sockets.delete(socket);
+        serverSockets.delete(socket);
+      });
       const task = serveBatchChannelStream(
         socketStream(socket),
         route ? routedBatchService(service, route) : service,
@@ -157,6 +162,9 @@ export async function batchLoopback(
     destination,
     connections: () => connections,
     settled: () => Promise.allSettled([...running]),
+    reset() {
+      for (const socket of serverSockets) socket.resetAndDestroy();
+    },
     async close() {
       for (const socket of sockets) socket.destroy();
       await Promise.all(

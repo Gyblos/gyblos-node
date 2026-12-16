@@ -27,6 +27,7 @@ export interface BatchStoredSession {
   terms: PaymentSessionTerms;
   snapshot: SessionSnapshot;
   archivedProof?: true;
+  settled?: true;
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
@@ -177,6 +178,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       openingPending: true as const,
     }),
     ...(archivedProof ? { archivedProof: true as const } : {}),
+    ...(record.state === SESSION_STATES.CLOSED &&
+      record.settlement !== null && { settled: true as const }),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
@@ -240,5 +243,31 @@ export function batchSessionTerminal(stored: BatchStoredSession | undefined) {
     (stored.notCreated === true ||
       stored.released === true ||
       stored.snapshot.state === SESSION_STATES.CLOSED)
+  );
+}
+function withdrawalAndRetirementClear(record: BatchRecord) {
+  return (
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
+    !(record.history ?? []).some((entry) => entry.retired)
+  );
+}
+export function batchRecordSettled(record: BatchRecord) {
+  const stored = storedBatchSession(record);
+  return (
+    !stored.pending &&
+    !stored.recoverable &&
+    withdrawalAndRetirementClear(record)
+  );
+}
+export function legacyWithdrawable(record: BatchRecord) {
+  const stored = storedBatchSession(record);
+  return (
+    stored.archivedProof === true &&
+    batchRecordSettled(record) &&
+    stored.interruptedQuestions === undefined &&
+    [record, ...(record.history ?? [])].every((generation) =>
+      Object.values(generation.requests).every((request) => request.accepted),
+    )
   );
 }

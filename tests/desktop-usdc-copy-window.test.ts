@@ -7,7 +7,7 @@ import {
   USDC_API_ACTION,
 } from '@gyblos/desktop/usdc-api-model';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_ACTION } from '@gyblos/protocol/buyer-api-keys';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -24,7 +24,7 @@ async function openKeyHost() {
     scope,
   });
   const policy: BuyerApiPolicy = {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000002',
     model: 'synthetic-model',
     maxTokens: 128,

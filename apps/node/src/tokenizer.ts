@@ -1,8 +1,9 @@
 // Prepares the pinned public recount tokenizer for either role; never starts an engine or reads role keys.
 import { prepareModelTokenizer } from '@gyblos/node/artifacts';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { failureDocument, successDocument, writeResult } from './cli-result';
-import { CLI_FAILURE_CODES, CLI_JSON_FLAG } from './constants';
+import { CLI_JSON_FLAG } from './constants';
 
 export async function main(
   args: readonly string[] = [],

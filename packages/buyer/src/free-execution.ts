@@ -21,6 +21,7 @@ import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import type { IndexListing } from './confirmed-listing';
 import { FREE_BUYER, FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat';
 import type { RouteContext } from './free-context';
@@ -63,6 +64,8 @@ export interface FreeWinner {
   quote: SignedOfferV2;
   // How to reach a seller found only in the index (open discovery); configured sellers are looked up.
   seller?: StaticControlSeller;
+  listed?: readonly IndexListing[];
+  indexPartial?: boolean;
 }
 
 export interface FreeBuyerDependencies {

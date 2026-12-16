@@ -24,7 +24,7 @@ export interface OpeningConfirmation {
   confirmMs?: number;
 }
 
-const depositMayBeSent = (store: BatchStore, opening: BatchOpening) =>
+export const depositMayBeSent = (store: BatchStore, opening: BatchOpening) =>
   depositSettlementsRunning(store) ||
   pendingNamesChannel(store.read().pending, opening.voucher!.channelId);
 

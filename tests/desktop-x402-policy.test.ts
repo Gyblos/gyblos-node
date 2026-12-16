@@ -7,12 +7,12 @@ import { getBase58Decoder } from '@solana/kit';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import { devnetClient } from './support/desktop-network';
 
 const policy: BuyerApiPolicy = {
-  version: 1,
+  version: BUYER_API.VERSION,
   policyId: '00000000-0000-4000-8000-000000000001',
   model: 'model-a',
   maxTokens: 128,

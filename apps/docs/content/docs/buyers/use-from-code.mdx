@@ -22,15 +22,14 @@ Auto lets your buyer pick a seller for you. By default it uses free offers only.
 - the most one answer may cost, in USDC (**Most per answer**);
 - the highest input price and the highest output price, in USDC per million tokens (**Highest input price** and **Highest output price**).
 
-Then choose **Save**. Saving restarts the buyer for a few seconds. While a paid chat session is open, the section is read-only: choose **Finish session** first. The switch works only when your buyer finds sellers on its own (open discovery); otherwise it stays off and explains why. You can change it only for the buyer the app manages: for a buyer you connected separately, the section is read-only and shows **Managed by your buyer**. In chat, open the model and select **Auto**. For now, paid Auto in chat covers `qwen3-0.6b` only;
-for other models Auto still uses free offers only. From the model menu you can pick a specific paid seller whether or not paid Auto is on, but only for models whose token counts can be verified; a paid seller for any other model is refused.
+Then choose **Save**. Saving restarts the buyer for a few seconds. While a paid chat session is open, the section is read-only: choose **Finish session** first. The switch works only when your buyer finds sellers on its own (open discovery); otherwise it stays off and explains why. You can change it only for the buyer the app manages: for a buyer you connected separately, the section is read-only and shows **Managed by your buyer**. In chat, open the model and select **Auto**. Paid Auto covers any model in the catalog: each answer is charged on the usage the buyer recounts for Qwen3 models, or on the usage the seller declares for other models, within your limits. From the model menu you can pick a specific paid seller whether or not paid Auto is on.
 When you select Auto in Chat, the app checks the listed input and output prices against your saved limits before counting a seller’s channel funds. If the catalog is partial, Chat checks more listings for that model. You can retry with your draft intact if it still cannot verify a seller within your limits.
 If a later page fails, the desktop app can write a local diagnostic code without the model, seller, or search details.
 
 These limits apply to chat and to every API key on this buyer, so your coding tools follow them too. The maximum
 per response is the buyer's limit for every paid answer, not only Auto's, and it stays when you turn paid offers
 off. Auto asks verified sellers for signed offers. The remaining budget of each API key still applies, and a key
-with a limit of `0` can only use free offers. By default the buyer continues with the same seller up to 5 USDC held in open channels; a closed channel whose refund is back stops counting. To change that limit or what happens when a channel runs out, let the app-managed buyer finish its current requests and open **Settings → Payment channels**. If a paid Chat budget is active, choose **Billing → Limits → Manage chat budget → Finish session** first. Under **When a channel runs out**, keep **Continue with the same seller** and set its **Continue limit**, or choose **Ask me** or **Stop: only use my open channels** (see [Payment channel settings](/en/buyers/payment-channel-settings)). Your tools can't confirm a replacement under **Ask me**, so they stop instead of opening one; they can still use the funded channel’s available balance. With continuation on, OpenCode and API clients can keep using the same seller when a channel has too little escrow for the next response. The buyer verifies settlement and opens one replacement within the per-deposit cap, the continue limit and the key’s limit. Token prices may change within your approved input and output ceilings. If the budget runs out or a payment needs review, the tool receives an error. An owner-authorized Auto seller switch opens a channel with the new seller within your wallet balance, the continue limit and the most channels open at once; the previous channel stays available. To return Auto to free offers only, turn off **Use paid models**
+with a limit of `0` can only use free offers. By default the buyer continues with the same seller and has no continue limit, so your wallet balance is the limit. To set a limit or change what happens when a channel runs out, let the app-managed buyer finish its current requests and open **Settings → Payment channels**. If a paid Chat budget is active, choose **Billing → Limits → Manage chat budget → Finish session** first. Under **When a channel runs out**, keep **Continue with the same seller** and set its **Continue limit**, or choose **Ask me** or **Stop: only use my open channels** (see [Payment channel settings](/en/buyers/payment-channel-settings)). Your tools can't confirm a replacement under **Ask me**, so they stop instead of opening one; they can still use the funded channel’s available balance. With continuation on, OpenCode and API clients can keep using the same seller when a channel has too little escrow for the next response. The buyer verifies settlement and opens one replacement within the per-deposit cap, the continue limit and the key’s limit. Token prices may change within your approved input and output ceilings. If the budget runs out or a payment needs review, the tool receives an error. An owner-authorized Auto seller switch opens a channel with the new seller within your wallet balance, the continue limit and the most channels open at once; the previous channel stays available. To return Auto to free offers only, turn off **Use paid models**
 and choose **Save**.
 
 ## Prerequisites [#before-you-start]
@@ -41,8 +40,8 @@ and choose **Save**.
   [enable paid offers and set a positive maximum per response](#automatic-seller-selection); the managed
   buyer sets up the required payment-channel policy. A positive key limit alone does not enable paid
   offers. Free models need no wallet.
-- For priced models: the app's wallet unlocked since the app last started. Until you unlock it in
-  **Billing**, paid requests from your tools fail before anything is sent.
+- For priced models: the app unlocks its wallet when it starts, unless a plaintext key from an earlier version is still in the app's folder. If it stays locked, unlock it in
+  **Billing**. Until the wallet is unlocked, paid requests from your tools fail before anything is sent.
 
 ## Create an API key [#create-an-api-key]
 
@@ -143,11 +142,19 @@ before the first words of the answer. If your tool or code sets its own time lim
 that turned long requests off refuse them before any payment. Your buyer then tries another seller; if none
 accepts, the answer explains why.
 
-When the seller's model is recounted with its public tokenizer, as most Ollama models are, the answer arrives in
-parts and your buyer pays each part before it gets the next. It pays the last part before receiving it, at the
-count the seller states, and then checks that count and the content. If they don't match, the request fails and
-that part stays paid, within the request's spending limit. For these models, your app and the seller need the same
-release to pay in parts.
+When the seller's model is one of the catalog's Qwen3 models, recounted with its public tokenizer, and the request
+cannot call tools, the answer arrives in parts and your buyer pays each part before it gets the next. It pays the
+last part before receiving it only when the claimed increase over already certified output is within the protocol
+bound; a larger uncertified ending fails before payment. Within that bound, it pays at the count the seller
+states, and then checks that count and the content. If they don't match, the request fails and that part stays
+paid, within the request's spending limit. For these models, your app and the seller need the same release to pay
+in parts.
+
+A priced request that offers callable tools instead runs as one whole answer: the seller generates it, your buyer
+verifies the complete result, and only then signs. For a recounted model, the buyer recounts that result; for
+provider-reported usage, it checks the count against byte bounds. This also applies when the model answers with
+text only, because the answer's shape is unknowable before generation. Tool choice `none` can still use payment
+in parts.
 
 ## Use the key in your own code [#use-the-key]
 
@@ -215,17 +222,17 @@ console.log(message.content[0].text);
 
 ## What works [#what-works-today]
 
-| Feature                                                              | Status                                   |
-| -------------------------------------------------------------------- | ---------------------------------------- |
-| Whole conversations: system message, history, new message            | Yes, up to 1024 messages                 |
-| OpenAI `POST /v1/chat/completions` and Anthropic `POST /v1/messages` | Yes, whole answers and streaming         |
-| OpenAI `POST /v1/responses` (Codex CLI)                              | Yes, whole answers and streaming         |
-| `GET /v1/models`                                                     | Yes, every model the app can use         |
-| Free offers                                                          | Yes                                      |
-| Priced offers (USDC on the selected network)                         | Yes, within the key's spend limit        |
-| Tools (function calling), both formats, whole answers and streaming  | Yes, on free offers; see [Tools](#tools) |
-| Cursor agent mode                                                    | No: it calls from Cursor's cloud         |
-| Images, structured output, several answers per request               | No: refused with a 400 error             |
+| Feature                                                              | Status                                    |
+| -------------------------------------------------------------------- | ----------------------------------------- |
+| Whole conversations: system message, history, new message            | Yes, up to 1024 messages                  |
+| OpenAI `POST /v1/chat/completions` and Anthropic `POST /v1/messages` | Yes, whole answers and streaming          |
+| OpenAI `POST /v1/responses` (Codex CLI)                              | Yes, whole answers and streaming          |
+| `GET /v1/models`                                                     | Yes, every model the app can use          |
+| Free offers                                                          | Yes                                       |
+| Priced offers (USDC on the selected network)                         | Yes, within the key's spend limit         |
+| Tools (function calling), both formats, whole answers and streaming  | Yes, free and priced; see [Tools](#tools) |
+| Cursor agent mode                                                    | No: it calls from Cursor's cloud          |
+| Images, structured output, several answers per request               | No: refused with a 400 error              |
 
 By default, a seller serves each buyer up to **30 answers per minute** and an answer is at most **4096
 tokens**. A free offer may allow up to 32,768; a payment channel answer never exceeds 4,096. A longer
@@ -236,6 +243,9 @@ before it contacts a seller, because the signed request can't carry those constr
 that require them don't work. In every client, turn off HTTP and stream retries.
 
 ## Tools [#tools]
+
+Priced tool requests are answered whole: the buyer verifies the complete result before paying. This includes
+long priced requests on a recounted Qwen3 model.
 
 Send `tools` as each API defines them. When the model wants a tool, the answer ends with
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) and carries the call. Your program
@@ -292,7 +302,7 @@ console.log(second.choices[0].message.content);
 
 With the Anthropic SDK, send `tools` with `input_schema`, read the `tool_use` blocks and answer with
 `tool_result` blocks, as with Anthropic. Gyblos asks only sellers that serve tools; if none does, it
-answers 503 and says so. Tools work on free offers only.
+answers 503 and says so. Tools work on free and priced offers.
 
 ## Switch models [#switch-models]
 
@@ -304,12 +314,13 @@ the new seller has nothing cached. A name the app can't use gets a 404 that list
 
 What happens when a seller fails depends on how far the answer got:
 
-| When the seller fails                                                 | What happens                                                                                                                                                    |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Before any text reached your tool                                     | Gyblos sends the request to another seller of the same model, at most three in total, within 180 seconds                                                        |
-| After text reached your tool                                          | The request ends with an error; the answer is not restarted elsewhere                                                                                           |
-| The seller answers busy before any text was sent                      | Gyblos tries another seller of the same model; with none, it asks the same seller again every 2 seconds until your request is cancelled or reaches its deadline |
-| The seller itself answers with an error (daily limit, engine failure) | The request ends with that error                                                                                                                                |
+| When the seller fails                                                  | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before any text reached your tool                                      | Gyblos sends the request to another seller of the same model, at most three in total, within 180 seconds                                                                                                                                                                                                                                                                                                                                                               |
+| After text reached your tool                                           | The request ends with an error; the answer is not restarted elsewhere                                                                                                                                                                                                                                                                                                                                                                                                  |
+| The seller answers busy before any text was sent                       | Gyblos tries another seller of the same model; with none, it asks the same seller again every 2 seconds until your request is cancelled or reaches its deadline                                                                                                                                                                                                                                                                                                        |
+| The seller itself answers with an error (daily limit, engine failure)  | The request ends with that error                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| The seller reports more than twice Gyblos's own estimate of its answer | The answer is delivered and billed within your limits. Gyblos stops choosing that seller for later paid requests, and its free offers stay available, until your buyer restarts or sixteen other overbilled sellers have since been stopped. Paid requests go to another seller of the same model. A paid request pinned to that seller is refused, unless your buyer lets a pinned request move to another seller. If no other seller is available, the request fails |
 
 When your agent sends several requests together, the buyer can hold four at a time. Requests wait for an execution slot within their original deadline. Cancelling a queued request removes it before the buyer contacts a seller. A full queue returns HTTP 429. If a seller is renewing its catalog, the buyer can wait for the renewal during the same request.
 

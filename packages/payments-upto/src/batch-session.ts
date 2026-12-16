@@ -24,6 +24,14 @@ export {
 } from './batch-seller-registry';
 export { renewBatchSession } from './batch-session-renewal';
 export {
+  proveUnsentBatchOpening,
+  type UnsentOpeningFlights,
+} from './batch-opening-absence';
+export {
+  openingFundsRequirement,
+  rpcOpeningFunds,
+} from './batch-opening-funds';
+export {
   recoverBatchBuyer,
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
@@ -41,9 +49,10 @@ export {
   openBatchBuyerPool,
   inspectBatchPool,
   poolAllowsSellerDeposit,
-  poolFundingPending,
   poolRenewalFits,
 } from './batch-pool';
+export { poolFundingPending } from './batch-pool-funding';
+export { retiredLegacyTotal } from './batch-pool-slots';
 export type {
   BatchBuyerPool,
   BatchPoolEntry,

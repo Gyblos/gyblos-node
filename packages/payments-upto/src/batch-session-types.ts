@@ -93,6 +93,7 @@ interface BatchFinancialRecord {
     string,
     SessionRequest & { bill: SessionBill | null; accepted: boolean }
   >;
+  releasedRequests?: Record<string, string>;
   lastActivity: number;
   closing: BatchFacilitatorPayload | null;
   settlement: SessionSettlement | null;
@@ -155,6 +156,7 @@ export interface BatchSellerOptions extends BatchCommonOptions {
   closing: (channelId: string) => Promise<boolean>;
   // Created for an opening: a released session takes its slot back now, before the opening is stored.
   reclaimReleasedSlot?: boolean;
+  openingFunds?: () => Promise<void>;
   idleMs?: number;
   minSettlementAtomic?: string;
   pollMs?: number;

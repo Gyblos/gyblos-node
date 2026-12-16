@@ -4,6 +4,7 @@ import { chainForMint } from '@gyblos/config/chain';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
+import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerPayer } from '@gyblos/node/buyer-payer';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
@@ -33,13 +34,16 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
+import type { PriceDrop } from './confirmed-listing';
 import {
   FREE_BUYER_STARTUP,
   PAID_BUYER,
   PAID_BUYER_HTTP_MS,
 } from './constants';
 import { refuse } from './free-startup';
+import type { ListingPrior } from './listing-record';
 import { paidToken } from './paid-token';
+import type { ConfirmedListing } from './selection-config';
 import type { SellerFailureReporter } from './seller-failures';
 import { unsentSessionPreflight } from './session-errors';
 
@@ -102,6 +106,14 @@ export interface BuyerStartupOptions {
   channelClock?: () => number;
   observeChannel?: import('./channel-observer').ObserveChannel;
   desktopChosenPrices?: boolean;
+  recordListing?: (
+    listing: ConfirmedListing,
+    prior?: ListingPrior,
+  ) => Promise<unknown>;
+  readListings?: () => Promise<readonly ConfirmedListing[]>;
+  acceptPriceChange?: boolean;
+  onPriceDrop?: (drop: PriceDrop) => void;
+  onOpeningProgress?: (progress: OpeningProgress) => void;
   preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (

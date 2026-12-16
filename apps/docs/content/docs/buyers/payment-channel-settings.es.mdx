@@ -8,12 +8,12 @@ API (consulta el [glosario](/es/getting-started/glossary)). Esta página explica
 usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlos: en la
 [app de escritorio](/es/buyers/desktop-app) o con el [comando `gyblos`](/es/buyers/command-line).
 
-| Configuración                                               | Predeterminado                  | App de escritorio                                                              | Línea de comandos                                                   |
-| ----------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Abrir canales automáticamente (`automatic`)                 | Activado                        | **Settings → Payment channels → Open payment channels automatically**          | `--no-auto-channel` en `chat`, `start` y `free`                     |
-| Depósito por canal (`deposit_usdc`)                         | 1 USDC                          | **Settings → Payment channels → Deposit per channel** (de 0.01 a 1 USDC)       | Fijo en 1 USDC para perfiles nuevos                                 |
-| Cuando un canal se agota: continuar / preguntar / detenerse | Continuar hasta 5 USDC abiertos | **Settings → Payment channels → When a channel runs out** y **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
-| Máximo de canales abiertos a la vez (`max_channels`)        | 5                               | Aún no está en la app                                                          | `gyblos buyer max-channels <1-16>`                                  |
+| Configuración                                               | Predeterminado                       | App de escritorio                                                              | Línea de comandos                                                   |
+| ----------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Abrir canales automáticamente (`automatic`)                 | Activado                             | **Settings → Payment channels → Open payment channels automatically**          | `--no-auto-channel` en `chat`, `start` y `free`                     |
+| Depósito por canal (`deposit_usdc`)                         | 1 USDC                               | **Settings → Payment channels → Deposit per channel** (de 0.01 a 1 USDC)       | Fijo en 1 USDC para perfiles nuevos                                 |
+| Cuando un canal se agota: continuar / preguntar / detenerse | Continuar sin límite de continuación | **Settings → Payment channels → When a channel runs out** y **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
+| Máximo de canales abiertos a la vez (`max_channels`)        | 5                                    | Aún no está en la app                                                          | `gyblos buyer max-channels <1-16>`                                  |
 
 ## Dónde viven estas opciones [#config-file]
 
@@ -30,10 +30,12 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` solo. Cuando falta la clave, el comprador la trata como `"continue"` con un límite de 5 USDC sin reescribir el archivo. Los montos son cadenas
+`when_exhausted` registra qué ocurre cuando un canal se agota: `"continue"` con `continue_budget_usdc`, `"ask"` solo, o `"stop"` solo. Cuando falta la clave, el comprador la trata como `"continue"` sin límite de continuación, así que el saldo de tu billetera es el límite, sin reescribir el archivo. Los montos son cadenas
 decimales en USDC. Cada comando y cada cambio en la app
 reescriben el archivo completo, así que edítalo solo con el comprador detenido y espera perder los comentarios
 que agregues a mano.
+
+La app de escritorio guarda los precios de cada listing que eliges como entradas `[[confirmed_listings]]` del mismo archivo, una por vendedor y modelo. Si eliges el mismo listing otra vez, sus precios se reemplazan. La línea de comandos (`gyblos buyer chat` y `start`) y la ruta automática de la app de escritorio registran en esas mismas entradas el primer precio que revisan para cada vendedor y modelo. La línea de comandos reemplaza un precio guardado solo con `--accept-price-change`, y la ruta automática nunca lo reemplaza: un precio más alto se rechaza. Una escritura que encuentra su entrada cambiada desde que la pregunta la leyó se rechaza. El archivo guarda como máximo 256.
 
 ## Abrir canales automáticamente [#automatic]
 
@@ -69,7 +71,7 @@ interruptor, el cambio reinicia el comprador local.
 
 ## Cuando un canal se agota [#runs-out]
 
-Un perfil nuevo sigue con el mismo vendedor de forma predeterminada, hasta 5 USDC. El límite cuenta lo que está abierto, no lo que gastaste: el depósito completo de cada canal que todavía no se cerró y devolvió, entre vendedores, más el depósito completo del canal siguiente. Un canal cerrado cuyo reembolso ya volvió deja de contar. Un `config.toml` antiguo sin la clave `when_exhausted` usa el mismo valor predeterminado cuando el comprador lo lee; el archivo no se reescribe solo para agregarlo.
+Un perfil nuevo sigue con el mismo vendedor de forma predeterminada, sin límite de continuación: el saldo de tu billetera es el límite. Cuando fijas uno, cuenta lo que está abierto, no lo que gastaste: el depósito completo de cada canal que todavía no se cerró y devolvió, entre vendedores, más el depósito completo del canal siguiente. Un canal cerrado cuyo reembolso ya volvió deja de contar. Un `config.toml` sin la clave `when_exhausted`, por ejemplo uno que escribiste a mano, ahora continúa sin límite de continuación cuando el comprador lo lee; el archivo no se reescribe solo para agregarlo. Al migrar una configuración JSON antigua, el valor predeterminado se escribe en el nuevo `config.toml`. Una clave `when_exhausted` que escribiste tú se conserva tal cual.
 
 En la app de escritorio, abre **Settings → Payment channels** y elige una opción en **When a channel runs out**:
 **Continue with the same seller**, **Ask me** o **Stop: only use my open channels**. Con **Continue with the
@@ -94,7 +96,7 @@ gyblos buyer when-exhausted stop
 
 Un vendedor cuyo canal se cerró, con `/settle` o después de vencer y devolver su depósito, no se pierde: con `continue` la siguiente solicitud a ese vendedor abre un canal nuevo, `ask` espera tu confirmación y `stop` rechaza la solicitud antes de cualquier depósito.
 
-Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Cada modo se aplica a todos los canales de tu comprador, uno por vendedor. El saldo de tu billetera, el límite de continuación y `max_channels` ahora limitan los depósitos entre vendedores. Si un `config.toml` de una versión anterior todavía tiene `total_deposit_usdc`, la app de escritorio quita esa línea por sí sola al iniciar, y no necesitas hacer nada. `gyblos buyer` se niega a iniciar con un mensaje para quitar esa línea. Ejecutar cualquier comando de ajustes del comprador (`gyblos buyer when-exhausted`, `max-channels`, `auto` o `code`) reescribe el archivo sin ella. El comando imprime `Removed the retired total_deposit_usdc setting.` y que el límite de continuación (`continue_budget_usdc`, 5 USDC por defecto) ahora limita los depósitos abiertos. Si tu total anterior era menor que ese límite, tu comprador ahora puede mantener más en canales abiertos; ejecuta `gyblos buyer when-exhausted continue <total USDC>` con tu total anterior para conservar el tope más bajo.
+Cambiar el comportamiento nunca fija silenciosamente un canal abierto. Cada modo se aplica a todos los canales de tu comprador, uno por vendedor. El saldo de tu billetera, el límite de continuación y `max_channels` ahora limitan los depósitos entre vendedores. Si un `config.toml` de una versión anterior todavía tiene `total_deposit_usdc`, la app de escritorio quita esa línea por sí sola al iniciar, y no necesitas hacer nada. `gyblos buyer` se niega a iniciar con un mensaje para quitar esa línea. Ejecutar cualquier comando de ajustes del comprador (`gyblos buyer when-exhausted`, `max-channels`, `auto` o `code`) reescribe el archivo sin ella. El comando imprime `Removed the retired total_deposit_usdc setting.` y que el límite de continuación (`continue_budget_usdc`) ahora limita los depósitos abiertos. Sin límite de continuación, tu comprador puede mantener hasta el saldo de tu billetera en canales abiertos; ejecuta `gyblos buyer when-exhausted continue <total USDC>` con tu total anterior para conservar el tope anterior.
 
 ## Máximo de canales abiertos a la vez [#max-channels]
 

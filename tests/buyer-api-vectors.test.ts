@@ -24,7 +24,7 @@ const readVector = async () =>
   JSON.parse(
     await readFile(
       new URL(
-        import.meta.resolve('@gyblos/protocol/vectors/buyer-api-v1.json'),
+        import.meta.resolve('@gyblos/protocol/vectors/buyer-api-v2.json'),
       ),
       'utf8',
     ),
@@ -89,12 +89,10 @@ void test('buyer API frames parse with the shared local contracts', async () => 
     parseBuyerApiPolicy(bodies.get('status')).version,
     BUYER_API.VERSION,
   );
-  assert.deepEqual(bodies.get('chat-stale-policy'), {
-    error: {
-      code: BUYER_API.POLICY_CHANGED_CODE,
-      [BUYER_API.NEVER_SENT_FIELD]: true,
-    },
-  });
+  assert.equal(
+    (bodies.get('chat-stale-policy') as { object: string }).object,
+    'chat.completion',
+  );
   assert.deepEqual(bodies.get('api-keys-invalid'), {
     error: { code: BUYER_KEY_CODES.INVALID },
   });

@@ -10,7 +10,7 @@
 
 Dependency direction is protocol → core → inference/adapters → node → buyer → apps; config and runtime are shared support above protocol, and worker is independent support that only the Worker apps import. Package table: [docs/architecture.md](docs/architecture.md). `pnpm boundaries` enforces the direction and independence rules below.
 
-- `packages/protocol`: wire contracts, canonical JSON, signing domains and golden vectors (`vectors/`). It owns v2 public records, control, offers and reusable payment channels; the seller composes payment sessions for priced offers ([limitations](docs/limitations.md)). It also owns plugin ports (`Engine`, `PaymentClient` and `PaymentServer`), payment binding and shared catalogs. No SDKs.
+- `packages/protocol`: wire contracts, canonical JSON, signing domains and golden vectors (`packages/protocol/vectors/`). It owns v2 public records, control, offers and reusable payment channels; the seller composes payment sessions for priced offers ([limitations](docs/limitations.md)). It also owns plugin ports (`Engine`, `PaymentClient` and `PaymentServer`), payment binding and shared catalogs. No SDKs.
 - `packages/core`: pure policy (metering, offer trust `offers`, `control-admission`, `control-quotes`, `seller-selection*`). No SDKs, filesystem, or clock/random of its own.
 - Adapters (plugins) are the packages matching `payments-*`, `identity`, `engine-*`, `transport-*`, `discovery-*`, `telemetry-*` (`tooling/boundaries/config.ts`). Each implements a port and is composed in `node`; they never import each other, `node` or apps. Inference knows no wallets; payment code knows no engines.
 - Standalone packages (`STANDALONE_NAMES` in `tooling/boundaries/config.ts`) are meant to leave the monorepo under their own license: they import no workspace, app, lab or test code, keep tests in `packages/<name>/test/`, and only `payments-*` adapters (plus tests and tooling) may import them.
@@ -116,7 +116,7 @@ Checks run in three tiers: while you iterate, run the files that cover the chang
 ## Founder decisions
 
 - Windows, macOS and Linux get the same features. Close a platform gap (for example payment-folder permissions on Windows) instead of shipping less on one platform.
-- Payment sessions default to a 1 USDC deposit (`1000000` atomic) and a 1-hour lifetime (`3600000` ms).
+- Payment sessions default to a 1 USDC deposit and a 1-hour lifetime; both values live in `packages/config/src/batch-session.ts`.
 - Keep `telemetry-file` and `telemetry-otel` unless the founder approves removing them.
 
 ## Public decisions and internal vault

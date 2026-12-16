@@ -17,6 +17,7 @@ import {
   x402Id,
   type X402Summary,
 } from './x402-model';
+import { storedSummary } from './x402-stored';
 
 interface Files {
   read(): Promise<string | undefined>;
@@ -134,7 +135,7 @@ export class X402Budget {
       (saved.pending !== null && !x402Id(saved.pending))
     )
       throw new Error('Spending record unavailable');
-    const summary = parseX402Summary(saved.summary);
+    const summary = parseX402Summary(storedSummary(saved.summary));
     if (Boolean(saved.pending) !== summary.blocked)
       throw new Error('Spending record unavailable');
     if (
@@ -305,7 +306,7 @@ export class X402Budget {
             sessionId: current.sessionId,
             at: Date.now(),
             policy: current.policy,
-            ...(selectedModel && { selectedModel }),
+            ...(selectedModel && !result.free && { selectedModel }),
             ...result,
           },
         ],

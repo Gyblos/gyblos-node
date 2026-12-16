@@ -11,7 +11,8 @@ lifetime spending limit. Two credentials are involved:
 
 You create and manage keys in the [desktop app](desktop.md). Keep the app and
 its local buyer running while a client uses a key. Paid requests also need the
-desktop wallet unlocked since the app started; until then they fail with
+desktop wallet unlocked since the app started. The app unlocks an existing
+wallet at startup; if it stays locked, paid requests fail with
 `PAID_BUYER_PAYER_LOCKED` before anything is sent. Keys are bound to the paying
 wallet, so the local buyer keeps that wallet once a key has spent (see
 [Paying wallet](desktop.md#paying-wallet)).
@@ -192,6 +193,17 @@ afterwards.
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
+
+The review covers the whole key ledger, not one key. While the ledger requires
+review, the buyer API does not probe pending channel openings for absence.
+Explicit recovery (the withdraw command) still runs that proof on them. Channel
+close refuses a channel that is still opening, so it does not run the proof on
+one. Every chat request that reaches execution is refused with
+`BUYER_KEY_NEEDS_REVIEW` before seller selection, including a request pinned to
+one seller and a request that does not use a key. A request rejected by
+validation or admission first gets its own error instead. The model list and
+token count routes are not chat requests and are not refused with
+`BUYER_KEY_NEEDS_REVIEW`.
 
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop

@@ -17,10 +17,14 @@ export const BATCH_SESSION_DEFAULTS = {
   expiredWithdrawAfterMs: 10 * 60 * 1000,
   openingRecheckMs: [0, 1000, 3000],
   operationMs: OPERATION_MS,
+  sellerProofAttempts: 4,
+  sellerProofAttemptMs: 3 * 1000,
+  sellerProofRetryMs: 1000,
   // After this seller sent a deposit, how long it keeps looking for the channel a slow RPC has not
   // shown yet, and how often, before answering unavailable.
   openingConfirmMs: OPENING_CONFIRM_MS,
   openingConfirmPollMs: 2 * 1000,
+  openingProgressMs: 5 * 1000,
   // How long a buyer waits for OPEN: the seller's whole opening window and a margin for the transport.
   // Dropping the connection earlier loses the reply to an opening the seller still completes.
   openMs:
@@ -60,9 +64,10 @@ export function channelDepositInRange(atomic: bigint) {
 }
 export const BUYER_DEPOSIT_MINIMUM_HINT = `Set channels.deposit_usdc to at least "${BATCH_SESSION_DEFAULTS.minDepositUsdc}" to open a payment channel.`;
 
+export const NO_SPENDING_CAP_ATOMIC = '18446744073709551615';
 // Written by guided buyer setup. The separate request ceiling still controls spending.
 export const BUYER_SESSION_DEFAULT_POLICY = {
   depositAtomic: BATCH_SESSION_DEFAULTS.maxDepositAtomic,
-  renewalBudgetAtomic: '5000000',
+  renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
   lifetimeMs: 3_600_000,
 } as const;

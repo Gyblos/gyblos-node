@@ -55,6 +55,7 @@ export class X402Client {
     readonly budget: X402Budget,
     private readonly request: typeof fetch = fetch,
     private readonly network: SolanaNetwork,
+    private readonly sink?: import('@gyblos/runtime/diagnostics').DiagnosticSink,
   ) {}
   managed() {
     return this.connection?.managed === true;
@@ -145,6 +146,7 @@ export class X402Client {
       seller,
       this.request,
       () => !this.closed && connection === this.connection,
+      this.sink,
     );
   }
   manageApiKeys(command?: BuyerApiKeyCommand) {
@@ -267,7 +269,7 @@ export class X402Client {
         'Buyer policy changed. Finish the previous budget before authorizing another.',
       );
     const seller = typeof choice === 'object' ? choice : undefined;
-    validateChoice(choice, connection.policy, current, route?.modelId);
+    validateChoice(choice, connection.policy, current);
     await waitForPaidBuyer(
       connection,
       this.request,
@@ -366,7 +368,7 @@ export class X402Client {
     if (
       choice &&
       choice !== OFFER_PRICING_KINDS.FREE &&
-      !(choice === BUYER_API.AUTO && reply.free) &&
+      !reply.free &&
       !reply.sessionApproval
     )
       throw new Error('Missing channel approval');

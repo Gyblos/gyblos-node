@@ -6,6 +6,8 @@ import { batchSessionPathsIn } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
+import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
@@ -19,6 +21,7 @@ import {
   market,
   none,
   POOL,
+  prices,
   retire,
   run,
   SINGLE,

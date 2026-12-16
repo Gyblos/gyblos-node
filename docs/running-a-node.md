@@ -1011,11 +1011,13 @@ with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
 `auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
 its own. `sellers` lists the configured and discovered sellers (`--model`,
 `--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
-`--no-auto-channel` (`chat` also `--json`, one result document per turn). The
-packaged release runs the same commands as `gyblos buyer <command>`, with its
-home in `~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help`
-does not, because that script already passes `start`. Client setup, formats,
-tools, coding agents and errors are in
+`--no-auto-channel` (`chat` also `--json`, one result document per turn; with
+`chat` and `start` also take `--accept-price-change` to accept a seller's price
+rise, see [payment sessions](payment-sessions.md)). The packaged release runs
+the same commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
+`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
+that script already passes `start`. Client setup, formats, tools, coding agents
+and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
@@ -1121,13 +1123,12 @@ combined with `[[models]]`) serves up to 64 models the discovery index lists
 with an available seller, instead of a fixed list. A key whose spending limit is
 `0` (Free only) sees only the free ones. When `paid_auto` is on and `max_usdc`
 is above `0`, the owner and a key with a limit above `0` also see the paid-only
-models that `paid_auto` can verify today. A catalog name the caller cannot see
-gets the same 404 as an unknown one. `buyer agent` lists the owner's view: the
-free models and, when `paid_auto` is on and `max_usdc` is above `0`, the
-paid-only models that `paid_auto` can verify today. A paid-only model it lists
-works only in a tool whose key has a limit above `0`; a free key gets the same
-404 as an unknown name. It stops with an error when the catalog cannot be read
-or lists no model. Each model is named by its id, with `:variant` and
+models. A catalog name the caller cannot see gets the same 404 as an unknown
+one. `buyer agent` lists the owner's view: the free models and, when `paid_auto`
+is on and `max_usdc` is above `0`, the paid-only models. A paid-only model it
+lists works only in a tool whose key has a limit above `0`; a free key gets the
+same 404 as an unknown name. It stops with an error when the catalog cannot be
+read or lists no model. Each model is named by its id, with `:variant` and
 `@quantization` added when the seller sets them; a name that two different
 selections produce is left out. The list is read from the index at most once
 every 30 seconds, with at most 4 model reads at a time, and a read that does not
@@ -1153,12 +1154,30 @@ optional `promo_code`. Root keys come before the first table, so
 `continue_budget_usdc` (automatic same-seller replacement while the deposits of
 channels still open stay within that limit), `"ask"` alone (one owner
 confirmation per replacement), or `"stop"` alone (only channels already open; no
-new deposit). An omitted key means `"continue"` with a 5 USDC limit when the
-file is read, without rewriting the file. The command-line buyer refuses to
-start from a `[channels]` table that still sets `total_deposit_usdc` or
-`channel_id`, with a message to remove that line; any buyer settings command
-rewrites the file without it, and the desktop app removes it by itself when it
-starts the buyer. `routing` optionally configures busy-seller handling.
+new deposit). An omitted key means `"continue"` with no continue limit (your
+wallet balance is the limit) when the file is read, without rewriting the file.
+The command-line buyer refuses to start from a `[channels]` table that still
+sets `total_deposit_usdc` or `channel_id`, with a message to remove that line;
+any buyer settings command rewrites the file without it, and the desktop app
+removes it by itself when it starts the buyer. `routing` optionally configures
+busy-seller handling.
+
+The desktop app also records the prices of each listing you choose. When it
+prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`
+entry per owner, seller and model, with `owner`, `node_id`, `model_id`,
+`input_usdc_per_mtok` and `output_usdc_per_mtok`. Choosing the same listing
+again replaces its prices. The file keeps at most 256 entries: the desktop app
+does not record a new listing once the file is full. The buyer refuses a file
+that lists the same owner, seller and model twice. The command-line buyer
+(`chat` and `start`) and the desktop app's Auto route write these entries too.
+Without `--accept-price-change`, the first price of a seller and model is
+written before its question is sent; with it, the first price and any accepted
+rise are written after the question is sent. A write names the row it replaces,
+and the file refuses it when that row has changed since the question read it, so
+two questions that start together cannot both record a price: the refused one is
+not sent, or, after it was sent, is not recorded. A full file refuses a
+question. An index read that stopped before its last page refuses a first
+question unless `--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
@@ -1341,7 +1360,11 @@ needs:
   `off`, `request.network` the role's network and `request.asset` the role's
   mint, with `request.max_usdc` the maximum charge for one response and
   `request.price_ceilings` the highest prices it accepts (protocol fee
-  included).
+  included). A seller you confirm in the desktop app is paid at its confirmed
+  rates or lower for that request instead (a live quote of zero for both input
+  and output is answered free), and `request.max_usdc` still caps the charge. A
+  seller whose input or output rate rises above the confirmed rates is refused
+  before anything is sent.
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 the pinned public tokenizer (`pnpm buyer:setup`). Other models can use

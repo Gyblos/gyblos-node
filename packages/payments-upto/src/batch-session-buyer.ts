@@ -11,6 +11,7 @@ import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
+  type SellerProof,
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockBuyer } from '@gyblos/protocol/session-blocks';
@@ -32,7 +33,11 @@ import {
 } from './batch-session-common';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions } from './batch-session-types';
-import { BATCH_BUYER_CHECKPOINTS } from './constants';
+import {
+  BATCH_BLOCK_STATE,
+  BATCH_BUYER_CHECKPOINTS,
+  BATCH_RENEWAL_STATE,
+} from './constants';
 
 export async function createBatchBuyer(
   input: BatchBuyerOptions,
@@ -48,7 +53,8 @@ export async function createBatchBuyer(
   return {
     releaseDeclined: (channel, request) =>
       exclusive(() => releaseDeclined(store, channel, request)),
-    releaseAbandoned: () => exclusive(() => releaseAbandoned(store)),
+    releaseAbandoned: (confirm) =>
+      exclusive(() => releaseAbandoned(store, confirm)),
     openingRecovery: openingRecovery(options, store, exclusive),
     usesBlocks: () => store.read().blocks !== undefined,
     pendingBlockRequest: () => pendingBlockRequest(store),
@@ -64,7 +70,8 @@ export async function createBatchBuyer(
       exclusive(() => acknowledgeBuyerBlock(options, store, intent)),
     recoverBlockApproval: () =>
       exclusive(() => recoverBuyerBlock(options, store)),
-    open: (check) => exclusive(() => openBuyer(options, store, check)),
+    open: (check, blocks) =>
+      exclusive(() => openBuyer(options, store, check, false, blocks)),
     begin: (request) => exclusive(() => reserve(store, request, options.now())),
     approve: (inputBill, verifiedAtomic) =>
       exclusive(() => approveBuyer(options, store, inputBill, verifiedAtomic)),
@@ -136,6 +143,7 @@ export async function openBuyer(
   store: BatchStore,
   check?: () => void,
   recovering = false,
+  blocks = false,
 ) {
   const beforeSign = () => {
     check?.();
@@ -172,10 +180,17 @@ export async function openBuyer(
     batchOpeningSigner(options.payer, store, beforeSign, recovering),
   );
   await store.update((state) => {
+    if (blocks && Object.keys(state.requests).length !== 0)
+      sessionFail(SESSION_CODES.BINDING);
     state.channelId = built.channelId;
     state.opening = built.payload;
     state.voucher = built.payload.voucher ?? null;
     state.state = SESSION_STATES.OPEN;
+    if (blocks) {
+      if (state.version !== BATCH_RENEWAL_STATE.version)
+        state.version = BATCH_BLOCK_STATE.version;
+      state.blocks ??= {};
+    }
     delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_TRANSACTION];
     delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_VOUCHER];
   });
@@ -291,7 +306,10 @@ function releaseDeclined(
   });
 }
 
-async function releaseAbandoned(store: BatchStore) {
+async function releaseAbandoned(
+  store: BatchStore,
+  confirm: (proof: SellerProof) => Promise<boolean>,
+) {
   const state = store.read();
   const abandoned = Object.values(state.requests).find(
     (request) =>
@@ -301,6 +319,13 @@ async function releaseAbandoned(store: BatchStore) {
       !state.blocks?.[request.requestId]?.accepted,
   );
   if (!abandoned || state.state !== SESSION_STATES.OPEN) return false;
+  if (
+    !(await confirm({
+      channelId: state.channelId,
+      cumulativeAtomic: state.cumulativeAtomic,
+    }))
+  )
+    return false;
   const { requestId, requestDigest, maxAtomic } = abandoned;
   return releaseDeclined(store, state.channelId, {
     requestId,

@@ -29,9 +29,10 @@ import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serializ
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { nodeKeySigner, parseRoleConfig } from '@gyblos/node/roles';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { cliE2eAsk } from './cli-e2e-ask';
 import { cliE2eChain } from './cli-e2e-chain';
 import { cliE2eClock } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
@@ -42,7 +43,6 @@ import {
   cliE2eStart,
   type CliE2eProcess,
 } from './cli-e2e-process';
-import { cliE2eReply } from './cli-e2e-reply';
 import {
   CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
@@ -52,11 +52,12 @@ import {
   type CliE2eOffer,
   type CliE2ePrice,
 } from './cli-e2e-setup';
-import { cliE2eUntil as until } from './cli-e2e-wait';
+import { cliE2eRunReady, cliE2eUntil as until } from './cli-e2e-wait';
 import { contractCompletion, startFakeOpenAi } from './fake-openai';
 import { httpMultiIndex } from './http-multiseller-index';
 
 export {
+  CLI_E2E_CONTEXT_TOKENS,
   CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -93,6 +94,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
   async function seller(
     offer: CliE2eOffer = CLI_E2E_OFFERS.PAID,
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
+    feePayerLamports: bigint = CLI_E2E.sellerLamports,
   ) {
     const engine = await startFakeOpenAi(contractCompletion('ok'));
     engines.push(engine);
@@ -124,7 +126,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
     assert.equal(role.rpcUrl, chain.url);
-    await chain.fund(role.facilitator, CLI_E2E.sellerLamports, 0n);
+    await chain.fund(role.facilitator, feePayerLamports, 0n);
     index.allow(role.nodeId);
     await registry.bind(
       {
@@ -153,23 +155,18 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       ROLE_FILES.status,
     );
     let running: CliE2eProcess | undefined;
+    let starts = 0;
     const start = async () => {
+      const runId = String(++starts);
       const started = track(
-        cliE2eStart(['seller', 'start'], { cwd: home.root, env }),
+        cliE2eStart(['seller', 'start'], {
+          cwd: home.root,
+          env: { ...env, GYBLOS_P2P_RUN_ID: runId },
+        }),
       );
       running = started;
       await until(
-        async () => {
-          const status: unknown = JSON.parse(
-            await readFile(statusPath, 'utf8'),
-          );
-          return typeof status === 'object' &&
-            status !== null &&
-            'status' in status &&
-            status.status === 'ready'
-            ? true
-            : undefined;
-        },
+        cliE2eRunReady(statusPath, runId),
         () => started.finished()?.stderr,
         'seller start',
       );
@@ -205,6 +202,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
   async function buyer(
     sellers: readonly Seller[],
     adjust: (config: BuyerSelectionConfig) => void = () => {},
+    options: { desktopChosenPrices?: boolean; usdcAtomic?: bigint } = {},
   ) {
     const home = await workspace();
     const env = cliE2eEnvironment({
@@ -214,6 +212,8 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.clock]: clock.path,
+      [CLI_E2E_ENV.desktopChosenPrices]:
+        options.desktopChosenPrices === true ? '1' : '0',
       ...extra,
     });
     const first = sellers[0]!;
@@ -241,7 +241,8 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     );
     assert.ok(role.role === P2P_ROLES.BUYER);
     assert.equal(role.mint, MAINNET_USDC);
-    await chain.fund(role.buyer, CLI_E2E.buyerLamports, CLI_E2E.buyerTokens);
+    const tokens = options.usdcAtomic ?? CLI_E2E.buyerTokens;
+    await chain.fund(role.buyer, CLI_E2E.buyerLamports, tokens);
     const configPath = rolePathIn(
       home.environment,
       P2P_ROLES.BUYER,
@@ -271,7 +272,12 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       ).trim();
     const start = async (args: readonly string[] = [], root?: string) => {
       const started = track(
-        cliE2eStart(['buyer', 'start', ...args], { cwd: home.root, env, root }),
+        cliE2eStart(['buyer', 'start', ...args], {
+          cwd: home.root,
+          env,
+          root,
+          desktop: options.desktopChosenPrices !== undefined,
+        }),
       );
       running = started;
       await until(
@@ -289,26 +295,14 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
       );
       return started;
     };
-    const ask = async (content: string) => {
-      const response = await fetch(url + '/v1/chat/completions', {
-        method: 'POST',
-        signal: AbortSignal.timeout(CLI_E2E.stepMs),
-        headers: {
-          authorization: `${PAID_BUYER.authScheme} ${await token()}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: CLI_E2E_MODEL,
-          messages: [{ role: 'user', content }],
-          max_tokens: 16,
-          stream: false,
-        }),
-      });
-      return cliE2eReply({
-        status: response.status,
-        text: await response.text(),
-      });
-    };
+    const ask = async (content: string, choice?: BuyerSellerChoice) =>
+      cliE2eAsk(
+        url,
+        `${PAID_BUYER.authScheme} ${await token()}`,
+        CLI_E2E_MODEL,
+        content,
+        choice,
+      );
     return {
       home,
       role,

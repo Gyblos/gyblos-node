@@ -1,7 +1,10 @@
 // A failed OPEN can be recovered without re-signing the deposit or replaying inference.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
+import type { OpeningProgress } from '@gyblos/node/batch-buyer';
+import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -142,6 +145,95 @@ for (const presigned of [false, true])
     assert.deepEqual(f.rig.calls, ['deposit']);
   });
 
+void test('an acknowledged opening reports progress while the deposit is not yet visible', async (t) => {
+  let reads = 0;
+  const events: OpeningProgress[] = [];
+  const f = await batchPrepareFixture(
+    async () => (++reads > 1 ? OPENING_STATUS.PRESENT : OPENING_STATUS.UNKNOWN),
+    undefined,
+    undefined,
+    (progress) => events.push(progress),
+  );
+  t.after(f.close);
+  const result = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(result.text, 'ok!');
+  assert.equal(f.offers.generations(), 1);
+  const [event] = events;
+  assert.equal(events.length, 1);
+  assert.equal(event?.phase, OPENING_PROGRESS_PHASES.OPENING);
+  assert.ok((event?.elapsedMs ?? -1) >= 0);
+});
+
+void test(
+  'an acknowledged opening keeps waiting for the deposit past the old 30 second window',
+  { timeout: 60_000 },
+  async (t) => {
+    let started = 0;
+    const f = await batchPrepareFixture(async () =>
+      Date.now() - started > 31_000
+        ? OPENING_STATUS.PRESENT
+        : OPENING_STATUS.UNKNOWN,
+    );
+    t.after(f.close);
+    started = Date.now();
+    const result = await f.buyer.execute(
+      await f.offers.quote(1),
+      f.offers.input,
+    );
+    assert.equal(result.text, 'ok!');
+    assert.equal(f.offers.generations(), 1);
+  },
+);
+
+void test('a delayed OPEN reports progress before the deposit is seen', async (t) => {
+  const events: OpeningProgress[] = [];
+  const f = await batchPrepareFixture(
+    async () => OPENING_STATUS.PRESENT,
+    undefined,
+    undefined,
+    (progress) => events.push(progress),
+  );
+  t.after(f.close);
+  let reportedBeforeReply = 0;
+  f.intercept(async (...args) => {
+    if (args[0].method === BATCH_METHODS.OPEN) {
+      await delay(150);
+      reportedBeforeReply = events.length;
+    }
+    return f.service.exchange(...args);
+  });
+  const result = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(result.text, 'ok!');
+  assert.ok(
+    reportedBeforeReply >= 1,
+    'no progress was reported while OPEN waited',
+  );
+  assert.equal(events[0]?.phase, OPENING_PROGRESS_PHASES.OPENING);
+});
+
+void test('a throwing progress sink does not change the opening', async (t) => {
+  let calls = 0;
+  let opens = 0;
+  const f = await batchPrepareFixture(
+    async () => (opens > 0 ? OPENING_STATUS.PRESENT : OPENING_STATUS.ABSENT),
+    undefined,
+    undefined,
+    () => {
+      calls++;
+      throw new Error('sink failure');
+    },
+  );
+  t.after(f.close);
+  f.intercept(async (...args) => {
+    if (args[0].method === BATCH_METHODS.OPEN) opens++;
+    return f.service.exchange(...args);
+  });
+  const result = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(result.text, 'ok!');
+  assert.ok(calls >= 1, 'the sink was never called');
+  assert.equal(opens, 1, 'the sink failure changed the OPEN requests');
+});
+
 void test('a seller acknowledgement alone cannot authorize inference for an absent deposit', async (t) => {
   const f = await batchPrepareFixture(async () => OPENING_STATUS.ABSENT);
   t.after(f.close);
@@ -151,4 +243,29 @@ void test('a seller acknowledgement alone cannot authorize inference for an abse
   );
   assert.equal(f.offers.generations(), 0);
   assert.deepEqual(f.rig.calls, ['deposit']);
+});
+
+void test('a remote refusal for the fee payer is final: the opening is neither replayed nor polled on chain', async (t) => {
+  let polled = 0;
+  const f = await batchPrepareFixture(async () => {
+    polled++;
+    return OPENING_STATUS.ABSENT;
+  });
+  t.after(f.close);
+  let opens = 0;
+  f.intercept(async (...args) => {
+    const [request] = args;
+    if (request.method === BATCH_METHODS.OPEN) {
+      opens++;
+      throw new BatchChannelError(SESSION_CODES.FEE_PAYER_RENT, true);
+    }
+    return f.service.exchange(...args);
+  });
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(1), f.offers.input),
+    { code: SESSION_CODES.FEE_PAYER_RENT },
+  );
+  assert.equal(opens, 1);
+  assert.equal(polled, 0);
+  assert.equal(f.offers.generations(), 0);
 });

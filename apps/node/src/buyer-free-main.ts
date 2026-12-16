@@ -21,6 +21,8 @@ import { shutdownSignal } from '@gyblos/runtime';
 import type { RelayConfigurationCode } from '@gyblos/transport-iroh/constants';
 import { RelayConfigurationError } from '@gyblos/transport-iroh/relays';
 
+import { listingOptions } from './buyer-listing-options';
+
 const BUYER_DOCS = 'docs/running-a-node.md "Free v2 buyer endpoint"';
 // Next steps by reason; static text only, never a path from the environment.
 const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
@@ -126,12 +128,13 @@ function parseFreeArgs(argv: readonly string[] | undefined) {
       options: {
         seller: { type: 'string' },
         'no-auto-channel': { type: 'boolean', default: false },
+        'accept-price-change': { type: 'boolean', default: false },
       },
       allowPositionals: false,
     });
   } catch {
     console.error(
-      'Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel]\n',
+      'Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change]\n',
     );
     process.exitCode = 1;
     return undefined;
@@ -152,6 +155,7 @@ export async function main(
         ? { pinnedNodeId: parsed.values.seller }
         : {}),
       ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
+      ...listingOptions(parsed.values, (line) => console.error(line)),
     });
   } catch (error) {
     console.error(startupMessage(error));

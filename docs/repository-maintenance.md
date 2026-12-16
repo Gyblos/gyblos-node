@@ -47,23 +47,27 @@ pushes, force pushes and branch deletion are blocked.
 
 ## Workflows
 
-| Workflow (file)                                   | Runs on                                                 | Required |
-| ------------------------------------------------- | ------------------------------------------------------- | -------- |
-| CI (`ci.yml`)                                     | PRs into and pushes to `develop` and `main`             | yes      |
-| Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`             | yes      |
-| Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`             | yes      |
-| AI review request, state and security review      | Release PRs into `main`, when enabled                   | no       |
-| AI security baseline (`ai-security-baseline.yml`) | Manual                                                  | no       |
-| Desktop packages (`desktop-packages.yml`)         | Manual, PRs that change desktop packaging, release tags | no       |
-| Desktop platforms (`desktop-platforms.yml`)       | Manual                                                  | no       |
-| Release seller image (`release-seller-image.yml`) | Release tags                                            | no       |
-| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push   | no       |
+| Workflow (file)                                   | Runs on                                                | Required |
+| ------------------------------------------------- | ------------------------------------------------------ | -------- |
+| CI (`ci.yml`)                                     | PRs into `develop` and `main`, pushes to both, nightly | yes      |
+| Security (`security.yml`)                         | PRs into and pushes to `develop` and `main`            | yes      |
+| Static analysis (`semgrep.yml`)                   | PRs into and pushes to `develop` and `main`            | yes      |
+| AI security review (`ai-security-review.yml`)     | None: its request trigger was removed                  | no       |
+| AI security baseline (`ai-security-baseline.yml`) | Manual                                                 | no       |
+| Desktop packages (`desktop-packages.yml`)         | Manual and release tags                                | no       |
+| Desktop platforms (`desktop-platforms.yml`)       | Manual                                                 | no       |
+| Release seller image (`release-seller-image.yml`) | Release tags                                           | no       |
+| PR body (`pr-body.yml`)                           | PRs into `develop` and `main`, on open, edit and push  | no       |
 
 The required check contexts are `CI / check`, `Security / Secrets`,
 `Security / Dependencies` and `Static analysis / Semgrep CE`. `CI / check`
-passes only when every CI part (docs, static checks, tests, lab, build and the
-Windows jobs) succeeded or was skipped.
+passes only when every CI part (static checks and the docs site, tests, lab,
+build and the Windows jobs) succeeded or was skipped.
 
+- **CI** is split into tiers: a pull request runs the merge gate, a push to
+  `develop` runs typecheck, lint and the CLI end-to-end suite, and a nightly
+  scheduled run repeats the full matrix. [CI tiers](ci-tiers.md) lists every
+  check and the tier that runs it.
 - **CI** runs Linux checks plus targeted Windows checks. On the full Windows
   path, Linux builds the package while Windows installs dependencies and runs
   its desktop tests. A Windows-only rerun uses the same run's latest package
@@ -88,10 +92,11 @@ Windows jobs) succeeded or was skipped.
   PRs and manual baselines; see
   [tooling/security-review/README.md](../tooling/security-review/README.md).
 - **Desktop packages** builds, smokes and, for a release, attaches the desktop
-  app. Outside pull requests its signing jobs run in the protected
-  `desktop-signing` environment and sign the macOS and Windows packages when the
-  secrets and variables in [desktop-signing.md](desktop-signing.md) exist;
-  otherwise it builds them unsigned.
+  app on a manual dispatch or a release only. Its signing jobs run in the
+  protected `desktop-signing` environment and sign the macOS and Windows
+  packages when the secrets and variables in
+  [desktop-signing.md](desktop-signing.md) exist; otherwise it builds them
+  unsigned.
 - **Desktop platforms** runs the broader wallet and backup-exchange checks on
   macOS, Windows and Linux. Run it before distributing the desktop app and after
   wallet, backup or restore changes.
@@ -117,8 +122,7 @@ workflows without authorization.
   GitHub-hosted runners, with no secrets, write tokens or persistent
   credentials.
 - Pin third-party actions by commit SHA.
-- Never use `pull_request_target` to run PR code. `ai-review-state.yml` uses it
-  only to clear labels without checking out the PR; see
+- Never use `pull_request_target` to run PR code; see
   [tooling/security-review/README.md](../tooling/security-review/README.md).
 - The Semgrep CE scanner runs with read permissions, without network access or
   credentials, and never builds or runs product source. Do not add secrets or

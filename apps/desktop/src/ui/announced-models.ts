@@ -1,5 +1,4 @@
 // Each paid listing shows that seller’s price per million tokens. Selection requires confirmation.
-import { autoMayPayFor } from '@gyblos/core/auto-policy';
 import {
   CATALOG_STATE,
   sellerLabel,
@@ -85,8 +84,5 @@ export function automaticOffersAvailable(
   offers: readonly Pick<ModelOption, 'name' | 'free'>[],
   paidAuto: boolean,
 ) {
-  return offers.some(
-    (item) =>
-      item.name === name && (item.free || autoMayPayFor(name, paidAuto)),
-  );
+  return offers.some((item) => item.name === name && (item.free || paidAuto));
 }

@@ -8,7 +8,6 @@ import {
 } from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import manifest from '../package.json';
 import { WINDOW_CHROME } from './constants';
@@ -309,17 +308,15 @@ export function DesktopApp() {
     const listing = offers[0];
     if (!listing) return;
     const attempt = ++autoAttempt.current;
-    const paid =
-      name === MODEL_IDS.QWEN3_0_6B &&
-      policy.paidAuto &&
-      policy.maxAtomic !== '0';
+    const paid = policy.paidAuto && policy.maxAtomic !== '0';
+    const payableOnly = !paid && offers.some((item) => !item.free);
     if (!automaticOffersAvailable(name, offers, !!paid)) {
       setToast(
-        name === MODEL_IDS.QWEN3_0_6B
+        payableOnly
           ? 'Only paid offers are listed. Enable paid Auto in Billing.'
           : 'No free offers are listed for this model.',
       );
-      if (name === MODEL_IDS.QWEN3_0_6B) navigate(UI_VIEW.PAYMENTS);
+      if (payableOnly) navigate(UI_VIEW.PAYMENTS);
       return;
     }
     let partial = false;

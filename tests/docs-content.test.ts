@@ -16,6 +16,11 @@ import {
   STACK_PIN_OWNERS,
   stackPinIssues,
 } from '../tooling/docs-drift';
+import {
+  INSTRUCTION_SOURCES,
+  instructionPathIssues,
+} from '../tooling/docs-paths';
+import { DOC_SOURCES } from '../tooling/docs-repository';
 
 const ROOT = join(import.meta.dirname, '..');
 const CONTENT = join(ROOT, 'apps/docs/content/docs');
@@ -649,7 +654,7 @@ void test('docs drift: quoted commands, variables, routes and flags name the cod
   assert.match(issues[3]?.message ?? '', /--missing.*flag/);
 });
 
-void test('docs drift: docs/*.md keep their version, command, variable, route and flag owners', async () => {
+void test('docs drift: docs/ and instruction files keep their version, command, variable, route, path and flag owners', async () => {
   const report = await checkDocsDrift(ROOT);
   assert.deepEqual(
     report.issues.map(
@@ -659,5 +664,54 @@ void test('docs drift: docs/*.md keep their version, command, variable, route an
   );
   assert.equal(report.pins, STACK_PIN_OWNERS.length);
   assert.ok(report.docs >= 30);
+  assert.ok(report.instructions >= 12);
   assert.ok(report.tokens > 1000);
+});
+
+void test('docs drift: instruction files carry the same corpus as docs/, plus root-relative paths', () => {
+  assert.ok(INSTRUCTION_SOURCES.test('AGENTS.md'));
+  assert.ok(INSTRUCTION_SOURCES.test('tests/README.md'));
+  assert.ok(
+    INSTRUCTION_SOURCES.test('.agents/skills/gyblos-code-map/SKILL.md'),
+  );
+  assert.ok(!INSTRUCTION_SOURCES.test('docs/architecture.md'));
+  assert.ok(DOC_SOURCES.test('tests/README.md'));
+  const tree = {
+    files: new Set([
+      'AGENTS.md',
+      'docs/README.md',
+      'packages/protocol/vectors/control-v2.json',
+    ]),
+    directories: new Set([
+      'docs/',
+      'packages/',
+      'packages/protocol/',
+      'packages/protocol/vectors/',
+    ]),
+  };
+  const document = [
+    'Contract: `packages/protocol/vectors/control-v2.json`.',
+    'Catalog: `packages/protocol/vectors/`.',
+    'Runtime state stays in `.local/roles/`.',
+    'Maintainer notes live in `Repos/gyblos-payments.md`.',
+  ].join('\n');
+  assert.deepEqual(instructionPathIssues(document, 'AGENTS.md', tree), []);
+  const planted = [
+    'Contract: `vectors/control-v2.json`.',
+    'Catalog: `vectors/`.',
+    'Missing: `docs/absent.md`.',
+    'Gone: `vectors/missing-v9.json`.',
+    'Package: `packages/absent-package`.',
+    'Relative: `components/board`.',
+    'Outside: `missing/entry.ts`.',
+  ].join('\n');
+  const issues = instructionPathIssues(planted, 'AGENTS.md', tree);
+  assert.deepEqual(
+    issues.map((issue) => issue.line),
+    [1, 2, 3, 4, 5],
+  );
+  assert.match(
+    issues[0]?.message ?? '',
+    /vectors\/control-v2\.json.*repository root/,
+  );
 });

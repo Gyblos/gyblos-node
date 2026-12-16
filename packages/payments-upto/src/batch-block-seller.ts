@@ -129,6 +129,8 @@ export async function releaseUnbilledSeller(
       progress?.pending
     )
       return;
+    state.releasedRequests ??= {};
+    state.releasedRequests[request.requestId] = request.requestDigest;
     delete state.requests[requestId];
     if (state.blocks) delete state.blocks[requestId];
     released = true;

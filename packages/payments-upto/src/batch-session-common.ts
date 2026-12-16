@@ -86,15 +86,21 @@ export async function reserve(
   const request = requestFor(input);
   await store.update((state) => {
     active(state, now);
+    const released = state.releasedRequests ?? {};
     if (
       Object.hasOwn(state.requests, request.requestId) ||
       Object.values(state.requests).some(
         (previous) => previous.requestDigest === request.requestDigest,
+      ) ||
+      Object.hasOwn(released, request.requestId) ||
+      Object.values(released).some(
+        (previous) => previous === request.requestDigest,
       )
     )
       sessionFail(SESSION_CODES.BINDING);
     if (
-      Object.keys(state.requests).length >= BATCH_SESSION_DEFAULTS.maxRequests
+      Object.keys(state.requests).length + Object.keys(released).length >=
+      BATCH_SESSION_DEFAULTS.maxRequests
     )
       sessionFail(SESSION_CODES.LIMIT);
     // Stage one is sequential; reservations remain separate records for future concurrency.

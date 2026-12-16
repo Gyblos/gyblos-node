@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { CLI_E2E } from './cli-e2e-constants';
@@ -19,4 +20,18 @@ export async function cliE2eUntil<T>(
     if (Date.now() > deadline) assert.fail(`Timed out waiting: ${description}`);
     await delay(CLI_E2E.pollMs);
   }
+}
+
+export function cliE2eRunReady(statusPath: string, runId: string) {
+  return async () => {
+    const status: unknown = JSON.parse(await readFile(statusPath, 'utf8'));
+    return typeof status === 'object' &&
+      status !== null &&
+      'status' in status &&
+      status.status === 'ready' &&
+      'runId' in status &&
+      status.runId === runId
+      ? true
+      : undefined;
+  };
 }

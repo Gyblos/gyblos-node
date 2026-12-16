@@ -3,8 +3,8 @@
 Every `gyblos` command, seller and buyer, has an end-to-end test or a reviewed
 exception. `pnpm cli-e2e:check` enforces this, and also that command words reach
 the CLI through their named tables. It runs in seconds, without the end-to-end
-suites, locally and in the `cli-coverage` job of
-[.github/workflows/ci.yml](../.github/workflows/ci.yml).
+suites, locally and in `pnpm lint`, which the `static` job of
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs.
 
 The check is a static guard. It reads the sources and the test files; it does
 not run them. The lab suites run the commands. [Limits](#limits) lists what the
@@ -305,18 +305,20 @@ cases when the native transport is unavailable. The migration cases also need
 
 ## Where it runs in CI
 
-- The `cli-coverage` job in
-  [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs
-  `pnpm cli-e2e:check` on every pull request into `develop` or `main`, and on
-  pushes to them. It has no path filter, and the `check` job requires it. Which
-  branches require `check` is set by the branch rulesets.
-- The `static` job runs `pnpm lint`, which includes the check, except for a pull
-  request into `develop` that changes only `apps/docs`.
-- The two Linux `lab` shards run `tests/lab/**/*.test.ts`. For a docs-site-only
-  pull request into `develop`, they run just `tests/lab/cli-e2e-*.test.ts`. Both
-  shards install the pinned single-slot buyer and set `CLI_E2E_LEGACY_ROOT`.
-  [The shard runner](../tooling/ci-shards-cli.ts) prints counts for each CLI E2E
-  file and fails if Node reports a skipped or TODO case in one of them.
+- The `static` job in [.github/workflows/ci.yml](../.github/workflows/ci.yml)
+  runs `pnpm lint`, which includes the check, on every pull request into
+  `develop` or `main`, and on pushes to them. For a pull request that changes
+  only `apps/docs` the job runs `pnpm cli-e2e:check` by itself. The `check` job
+  requires `static`. Which branches require `check` is set by the branch
+  rulesets.
+- The three Linux `lab` shards run `tests/lab/**/*.test.ts`. For a
+  docs-site-only pull request into `develop` and for a push to `develop`, they
+  run just `tests/lab/cli-e2e-*.test.ts`. A shard checks out and installs the
+  pinned single-slot buyer only when its own selection includes a
+  `tests/lab/cli-e2e-*.test.ts` case, and every shard sets
+  `CLI_E2E_LEGACY_ROOT`. [The shard runner](../tooling/ci-shards-cli.ts) prints
+  counts for each CLI E2E file and fails if Node reports a skipped or TODO case
+  in one of them.
 
 ## Limits
 
