@@ -5,6 +5,7 @@ import { checkDesktopPool } from '@gyblos/buyer/session-requirements';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
+  BATCH_RENEWAL_STATE,
   createBatchBuyer,
   createBatchSeller,
   inspectBatchPool,
@@ -88,7 +89,7 @@ async function fullHistoryA(t: TestContext) {
     (entry) => entry.terms.sellerNodeId === sellerNodeId,
   )!.stored!.snapshot.channelId;
   let terms = fixture.a.terms;
-  for (let index = 0; index < 16; index++) {
+  for (let index = 0; index < BATCH_RENEWAL_STATE.maxHistory; index++) {
     terms = { ...terms, expiresAt: terms.expiresAt + 1 };
     await renewBatchSession({
       paths: fixture.a.sellerOptions.paths,
