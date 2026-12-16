@@ -833,6 +833,20 @@ background service on Windows: `gyblos seller service` (install, uninstall and
 restart) is supported on Linux and macOS only, and reports
 `SERVICE_PLATFORM_UNSUPPORTED` on Windows.
 
+A Windows seller installed with the earlier installer may still have the
+scheduled task `Gyblos\Seller-<id>`, which starts it at logon. Find `<id>` with
+`schtasks /Query /FO LIST | findstr /i Gyblos`, run
+`schtasks /End /TN "Gyblos\Seller-<id>"` and
+`schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, then check with `tasklist` that
+no `gyblos` process is still running.
+
+To run the Windows seller on mainnet, use a new empty folder, because a folder
+keeps the mint it was set up with. Set `GYBLOS_HOME` to that folder, run
+`gyblos seller init`, change `network = "devnet"` to `network = "mainnet"` under
+`[node]` in `config.toml`, and then run
+`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`.
+The tokenizer and doctor steps are the same as above.
+
 Ollama, the keys, the tokenizer, doctor, registering and `publish` work as in
 [Without Docker](#without-docker). The `--network mainnet` option is part of
 `install.sh` only; the Windows npm install does not take it. Updates are

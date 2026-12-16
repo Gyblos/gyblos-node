@@ -139,6 +139,10 @@ runs only while that terminal stays open. There is no background service on Wind
 is not available there. The `--network mainnet` option is part of `install.sh` only. To update, stop
 `gyblos`, run `npm install -g gyblos@latest` and start it again.
 
+If an earlier Windows installer set up this seller, a scheduled task `Gyblos\Seller-<id>` may still start it at logon. Find `<id>` with `schtasks /Query /FO LIST | findstr /i Gyblos`, run `schtasks /End /TN "Gyblos\Seller-<id>"` and `schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, then check with `tasklist` that no `gyblos` process is still running.
+
+To run on mainnet, use a new empty folder, because a folder keeps the mint it was set up with. Set `GYBLOS_HOME` to that folder, run `gyblos seller init`, change `network = "devnet"` to `network = "mainnet"` under `[node]` in `config.toml`, and then run `gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. Then run the tokenizer and doctor commands above.
+
 ### Save the public identity
 
 When the seller starts, the installer prints `The seller is running` and the public identity from doctor.
