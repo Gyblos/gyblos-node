@@ -232,6 +232,47 @@ void test('docker: COMPOSE_PROJECT_NAME does not refuse an unrelated default vol
   }
 });
 
+void test('docker: a COMPOSE_PROJECT_NAME in the folder .env names the kept volume the installer checks', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    const folder = join(install.root, 'envdir');
+    mkdirSync(folder);
+    writeFileSync(join(folder, '.env'), 'COMPOSE_PROJECT_NAME=envproj\n');
+    const refused = install.run(
+      { GYBLOS_DIR: '.', FAKE_VOLUME: 'envproj_gyblos' },
+      [],
+      folder,
+    );
+    assert.equal(refused.status, 1, refused.output);
+    assert.match(refused.output, /envproj_gyblos/);
+    assert.throws(() => install.file('config.toml'));
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('docker: a COMPOSE_PROJECT_NAME set empty in the shell overrides the folder .env', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    const folder = join(install.root, 'envdir');
+    mkdirSync(folder);
+    writeFileSync(join(folder, '.env'), 'COMPOSE_PROJECT_NAME=envproj\n');
+    const refused = install.run(
+      {
+        GYBLOS_DIR: '.',
+        COMPOSE_PROJECT_NAME: '',
+        FAKE_VOLUME: 'envproj_gyblos',
+      },
+      [],
+      folder,
+    );
+    assert.equal(refused.status, 0, refused.output);
+    assert.doesNotMatch(refused.output, /already holds seller keys/);
+  } finally {
+    await install.cleanup();
+  }
+});
+
 void test('docker: a config.toml whose network is not readable stops the install instead of guessing devnet', async () => {
   const install = await harness({ curl: true, copy: true });
   try {
