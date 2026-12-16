@@ -12,6 +12,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
+  SESSION_STATES,
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
@@ -118,14 +119,20 @@ void test('a renewal refuses when the closed journal leaves no room for one wors
   assert.equal(await readFile(rig.buyerOptions.paths.state, 'utf8'), padded);
 });
 
-void test('an open channel whose settlement would take it past the byte reserve is flagged before it closes', async () => {
+void test('an open channel whose settlement would take it past the byte reserve is refused by the buyer before it closes', async () => {
   const rig = await freshRig();
   const buyer = await createBatchBuyer({
     ...rig.buyerOptions,
     terms: rig.terms,
   });
-  await buyer.open();
+  const seller = await createBatchSeller({
+    ...rig.sellerOptions,
+    terms: rig.terms,
+    observe: observerFor(rig),
+  });
+  await seller.open(await buyer.open());
   await buyer.dispose();
+  await seller.dispose();
   const open = await readFile(rig.buyerOptions.paths.state, 'utf8');
   const record = JSON.parse(open);
   record.pending.padding = 'x'.repeat(
@@ -135,10 +142,10 @@ void test('an open channel whose settlement would take it past the byte reserve 
       Buffer.byteLength(open),
   );
   await writeFile(rig.buyerOptions.paths.state, JSON.stringify(record));
-  assert.equal(
-    (await inspectBatchSession(rig.buyerOptions.paths))?.renewalLimitReached,
-    true,
-  );
+  const stored = await inspectBatchSession(rig.buyerOptions.paths);
+  assert.equal(stored?.snapshot.state, SESSION_STATES.OPEN);
+  assert.equal(stored?.settleLimitReached, true);
+  assert.equal(stored?.renewalLimitReached, undefined);
 });
 
 void test('the 17th generation renews on the buyer and on the seller at the current limit', async () => {
