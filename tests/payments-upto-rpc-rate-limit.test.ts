@@ -235,6 +235,19 @@ void test("the SDK's facilitator signer uses the client and rides out a 429", as
   assert.equal(server.calls(), 2);
 });
 
+void test("the SDK signer's confirmed-transaction read uses the client and rides out a 429", async (t) => {
+  const server = await limitedOnce(t, null);
+  const signer = toFacilitatorSvmSigner(
+    await generateKeyPairSigner(),
+    rateLimitedFacilitatorRpc(server.url),
+  );
+  assert.equal(
+    await signer.getConfirmedTransaction!('1'.repeat(64), DEVNET),
+    null,
+  );
+  assert.equal(server.calls(), 2);
+});
+
 void test("the seller's genesis read rides out a 429", async (t) => {
   const server = await limitedOnce(t, DEVNET_GENESIS);
   assert.equal(await readGenesis(server.url), DEVNET_GENESIS);

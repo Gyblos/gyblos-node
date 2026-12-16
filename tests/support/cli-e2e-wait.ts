@@ -8,8 +8,9 @@ export async function cliE2eUntil<T>(
   read: () => Promise<T | undefined>,
   failed: () => string | undefined,
   description: string,
+  timeoutMs: number = CLI_E2E.readyMs,
 ) {
-  const deadline = Date.now() + CLI_E2E.readyMs;
+  const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await read().catch(() => undefined);
     if (value !== undefined) return value;

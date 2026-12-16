@@ -149,7 +149,7 @@
     "remark-parse": "11.0.0",
     "unified": "11.0.5",
     "@phosphor-icons/react": "2.1.10",
-    "@solana/kit": "5.1.0",
+    "@solana/kit": "8.6.0",
     "@gyblos/discovery-http": "workspace:*",
     "@gyblos/runtime": "workspace:*"
   },

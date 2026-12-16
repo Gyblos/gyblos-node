@@ -24,8 +24,27 @@ function integer(value: unknown): value is number {
 function uuid(value: unknown): value is string {
   return typeof value === 'string' && UUID.test(value);
 }
-function optionalInteger(value: unknown) {
-  return value === undefined || integer(value);
+function optionalInteger(
+  value: unknown,
+  max = Number.MAX_SAFE_INTEGER,
+): value is number | undefined {
+  return value === undefined || (integer(value) && value <= max);
+}
+function chainFields(field: (name: string) => unknown) {
+  const chainError = field('chainError');
+  const instructionIndex = field('instructionIndex');
+  const programError = field('programError');
+  if (
+    (chainError !== undefined && !token(chainError)) ||
+    !optionalInteger(instructionIndex, DIAGNOSTIC_FORMAT.maxInstructionIndex) ||
+    !optionalInteger(programError, DIAGNOSTIC_FORMAT.maxProgramError)
+  )
+    throw new TypeError('invalid chain fields');
+  return {
+    ...(chainError === undefined ? {} : { chainError }),
+    ...(instructionIndex === undefined ? {} : { instructionIndex }),
+    ...(programError === undefined ? {} : { programError }),
+  };
 }
 export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
   try {
@@ -102,6 +121,7 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
         : { signal: signal as NodeJS.Signals | null }),
       ...(stdoutBytes === undefined ? {} : { stdoutBytes }),
       ...(stderrBytes === undefined ? {} : { stderrBytes }),
+      ...chainFields(field),
     };
   } catch {
     return undefined;
