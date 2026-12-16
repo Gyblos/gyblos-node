@@ -967,7 +967,7 @@ config_network() {
 
 existing_home() {
   found=
-  for marker in compose.yaml seller.env app seller/role.json seller/node.key seller/owner.json seller/authorizer.json seller/facilitator.json; do
+  for marker in compose.yaml seller.env seller/role.json seller/node.key seller/owner.json seller/authorizer.json seller/facilitator.json; do
     if [ -e "$dir/$marker" ]; then
       found=$dir/$marker
       break
@@ -1041,6 +1041,7 @@ install() {
   check_home_network
   if [ "$network" = mainnet ]; then
     validate_rpc_url
+    say 'This sets up a mainnet seller: real SOL and USDC. For a test seller, run this script with --network devnet.'
     say 'Mainnet install: a dependable mainnet RPC is required.'
     say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
     say "  Set GYBLOS_RPC_URL in this run's environment: with Docker it is written into the private seller.env"

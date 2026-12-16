@@ -397,9 +397,7 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   assert.ok(!payments.includes('the desktop app stays on devnet'));
   assert.ok(!configuration.includes('the desktop app stay on devnet for now'));
   assert.ok(payments.includes('the desktop network switch selects mainnet'));
-  assert.ok(
-    configuration.includes('the desktop network switch select mainnet'),
-  );
+  assert.ok(configuration.includes('the desktop Testnet switch select devnet'));
   const howItWorks = (
     await readFile(join(CONTENT, 'getting-started/how-it-works.mdx'), 'utf8')
   ).replace(/\s+/g, ' ');

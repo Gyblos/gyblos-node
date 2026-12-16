@@ -1,4 +1,15 @@
-import { desktopNetworkPaths } from '@gyblos/config/home-desktop';
+import { access } from 'node:fs/promises';
+
+import {
+  HOME_ENVIRONMENT,
+  ROLE_DIRECTORIES,
+  ROLE_FILES,
+  rolePathIn,
+} from '@gyblos/config/home';
+import {
+  desktopNetworkPaths,
+  desktopX402Paths,
+} from '@gyblos/config/home-desktop';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import {
   readPrivateFile,
@@ -8,16 +19,38 @@ import {
 import { parseDesktopNetwork } from '../network-model';
 import { DESKTOP_NETWORK, desktopNetworkName } from './model';
 
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
+async function unsavedNetwork(profile: string): Promise<SolanaNetwork> {
+  const devnetBuyer = await Promise.all([
+    exists(
+      rolePathIn(
+        { [HOME_ENVIRONMENT.product]: profile },
+        ROLE_DIRECTORIES.buyer,
+        ROLE_FILES.buyerConfig,
+      ),
+    ),
+    exists(desktopX402Paths(profile).state),
+  ]);
+  return devnetBuyer.includes(true)
+    ? SOLANA_NETWORKS.DEVNET
+    : SOLANA_NETWORKS.MAINNET;
+}
+
 export function desktopNetworkStore(profile: string) {
   const path = desktopNetworkPaths(profile).state;
   return {
     async read(): Promise<SolanaNetwork> {
       try {
         const text = await readPrivateFile(path, DESKTOP_NETWORK.MAX_BYTES);
-        const value: unknown = text === undefined ? null : JSON.parse(text);
-        return parseDesktopNetwork(value) ?? SOLANA_NETWORKS.MAINNET;
+        if (text === undefined) return await unsavedNetwork(profile);
+        return parseDesktopNetwork(JSON.parse(text)) ?? SOLANA_NETWORKS.DEVNET;
       } catch {
-        return SOLANA_NETWORKS.MAINNET;
+        return SOLANA_NETWORKS.DEVNET;
       }
     },
     async write(network: SolanaNetwork) {

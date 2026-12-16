@@ -71,7 +71,7 @@ void test(
       );
 
       const script = await pinned(root, server.sha, server.ollamaUrl);
-      const first = await installer(script);
+      const first = await installer(script, '-Network', 'devnet');
       assert.equal(first.code, 0, first.output);
       assert.ok(!first.output.includes(TOKEN));
       assert.match(first.output, new RegExp(`owner\\s+${OWNER}`));

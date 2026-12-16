@@ -110,3 +110,34 @@ void test('docker: with no --network a home with seller files but no config.toml
     await install.cleanup();
   }
 });
+
+void test('native: a fresh install that failed before writing config.toml installs on mainnet when rerun', async () => {
+  const install = await nativeHarness();
+  try {
+    const failed = install.run({ FAKE_CURL_EXIT: '22' });
+    assert.equal(failed.status, 1, failed.output);
+    const again = install.run();
+    assert.equal(again.status, 0, again.output);
+    assert.doesNotMatch(again.output, /existing devnet seller home/);
+    assert.match(
+      readFileSync(join(install.home, 'config.toml'), 'utf8'),
+      /^network = "mainnet"$/m,
+    );
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('docker: publish and update with no --network keep a devnet home on devnet', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    assert.equal(install.run({}, ['--network', 'devnet']).status, 0);
+    const publish = install.run({}, ['publish']);
+    assert.equal(publish.status, 0, publish.output);
+    assert.match(publish.output, /Continuing the existing devnet seller home/);
+    assert.match(install.file('config.toml'), /^network = "devnet"$/m);
+    assert.match(install.file('config.toml'), /^publish = true$/m);
+  } finally {
+    await install.cleanup();
+  }
+});

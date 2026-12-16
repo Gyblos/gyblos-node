@@ -84,7 +84,7 @@ void test(
         /GYBLOS_RPC_URL/,
       );
 
-      const refused = await t.run({});
+      const refused = await t.run({}, '-Network', 'devnet');
       assert.equal(refused.code, 1, refused.output);
       assert.match(refused.output, /-Network mainnet/);
       assert.match(refused.output, /mainnet seller/);

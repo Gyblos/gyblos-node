@@ -543,6 +543,7 @@ function Main {
   Check-HomeNetwork
   if ($Net -eq 'mainnet') {
     Validate-RpcUrl
+    Say 'This sets up a mainnet seller: real SOL and USDC. For a test seller, run this script with -Network devnet.'
     Say 'Mainnet install: a dependable mainnet RPC is required.'
     Say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
     Say '  Set `$env:GYBLOS_RPC_URL for this run; setup reads it from the environment, and a rerun on a home'

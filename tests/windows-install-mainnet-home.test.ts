@@ -18,9 +18,9 @@ void test(
       const bad = await t.run({}, '-Network', 'testnet');
       assert.equal(bad.code, 1, bad.output);
       assert.match(bad.output, /Unknown network 'testnet'\./);
-      assert.match(bad.output, /-Network devnet\|mainnet/);
+      assert.match(bad.output, /-Network mainnet\|devnet/);
 
-      assert.equal((await t.run({})).code, 0);
+      assert.equal((await t.run({}, '-Network', 'devnet')).code, 0);
       const mainnetOnDevnet = await t.run({}, '-Network', 'mainnet');
       assert.equal(mainnetOnDevnet.code, 1, mainnetOnDevnet.output);
       assert.match(mainnetOnDevnet.output, /only continues in a seller home/);

@@ -482,10 +482,13 @@ channel transaction fees. See [payment sessions](payment-sessions.md).
 from `@x402/svm`), the genesis hash, the payment-channel program, the 8004
 identity registry and the Gyblos fee treasury. Without a file the network is
 `devnet`. Mainnet is the default for `gyblos buyer init`, `gyblos seller init`,
-new installer seller homes and the desktop app; `--network devnet` and the
-desktop network switch select mainnet or devnet. `gyblos setup` takes a new
-role's default RPC from its mint: devnet USDC gets the devnet RPC and mainnet
-USDC the mainnet RPC (`GYBLOS_RPC_URL` overrides it).
+new installer seller homes and a new desktop profile.
+`gyblos buyer init --network devnet`, the installers' `--network devnet` /
+`-Network devnet` and the desktop Testnet switch select devnet;
+`gyblos seller init` always writes mainnet, so edit `node.network` for a devnet
+seller. `gyblos setup` takes a new role's default RPC from its mint: devnet USDC
+gets the devnet RPC and mainnet USDC the mainnet RPC (`GYBLOS_RPC_URL` overrides
+it).
 
 | Fact                 | `devnet`                                       | `mainnet`                                      |
 | -------------------- | ---------------------------------------------- | ---------------------------------------------- |

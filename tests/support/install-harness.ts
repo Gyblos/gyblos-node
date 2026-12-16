@@ -15,6 +15,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { SolanaNetwork } from '@gyblos/config/network';
+
 import { REPOSITORY_ROOT } from './node-config-fixtures';
 
 export const SCRIPT = join(REPOSITORY_ROOT, 'install.sh');
@@ -114,7 +116,7 @@ export async function harness(
     cosign?: boolean;
     curl?: boolean;
     copy?: boolean;
-    network?: 'devnet' | 'mainnet';
+    network?: SolanaNetwork;
   } = {},
 ) {
   const withNetwork = (args: string[]) =>

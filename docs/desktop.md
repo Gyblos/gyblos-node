@@ -112,10 +112,13 @@ Chat pays through a local x402 buyer.
 
 The app starts its own buyer when it launches. On first start it creates a
 dedicated buyer home in the app's profile directory with the shared buyer
-initializer (`@gyblos/node/buyer-init`) and a devnet USDC buyer role. A new
-configuration uses free models only. The buyer runs the same buyer package the
-CLI runs, from its own utility process (`apps/buyer/src/desktop-worker.ts`,
-staged as `buyer-service.cjs`); the renderer never imports another app.
+initializer (`@gyblos/node/buyer-init`) and a buyer role for the selected
+network. A new profile opens on mainnet (buyer home in `<profile>/mainnet`); a
+profile with an existing devnet buyer and no saved network stays on devnet, and
+an unreadable network file falls back to devnet. A new configuration uses free
+models only. The buyer runs the same buyer package the CLI runs, from its own
+utility process (`apps/buyer/src/desktop-worker.ts`, staged as
+`buyer-service.cjs`); the renderer never imports another app.
 
 Each Solana network has its own buyer home. Devnet keeps the profile directory
 itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,

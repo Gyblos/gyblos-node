@@ -91,8 +91,10 @@ void test('the selected network persists privately and anything unreadable falls
   assert.equal(await store.read(), SOLANA_NETWORKS.MAINNET);
   await store.write(SOLANA_NETWORKS.DEVNET);
   assert.equal(await store.read(), SOLANA_NETWORKS.DEVNET);
-  await writeFile(desktopNetworkPaths(profile).state, '{"network":"testnet"}');
+  await store.write(SOLANA_NETWORKS.MAINNET);
   assert.equal(await store.read(), SOLANA_NETWORKS.MAINNET);
+  await writeFile(desktopNetworkPaths(profile).state, '{"network":"testnet"}');
+  assert.equal(await store.read(), SOLANA_NETWORKS.DEVNET);
   assert.equal(desktopNetworkName('mainnet'), SOLANA_NETWORKS.MAINNET);
   assert.equal(desktopNetworkName(MAINNET), null);
   assert.equal(
