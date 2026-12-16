@@ -1035,7 +1035,7 @@ export function PreviewComposerTab({
   checking?: boolean;
   refreshFunding?(): void;
 }) {
-  const balance = BigInt(usePreviewBalance());
+  const balance = BigInt(funding?.balanceAtomic ?? 0);
   const { spent, limit, limited, freeOnly, remaining } = useSpending();
   const percent = limited && limit > 0n ? Math.min(100, Number((spent * 100n) / limit)) : 0;
   const channels = usePreviewChannels();
