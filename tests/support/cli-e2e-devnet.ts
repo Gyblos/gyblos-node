@@ -313,6 +313,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
     const renewed = await ask('synthetic devnet question after exhaustion');
     assert.equal(renewed.execution, 'paid', JSON.stringify(renewed));
     const replaced = await channel();
+    assert.ok(replaced[0]?.channel);
     assert.notEqual(replaced[0]?.channel, opened[0]?.channel);
     assert.equal(renewed.payment?.cumulativeAtomic, String(DEVNET_E2E.charge));
     steps.renewal = {
