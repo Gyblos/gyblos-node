@@ -54,7 +54,7 @@ unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
 settlement separately.
 
 The paid-seller channel limit notice opens on load with `review=channel-limit`.
-It uses `continue=2.5` (a 2.50 USDC spending limit) over the two open channels
+It uses `continue=2.5` (a 2.50 USDC continue limit) over the two open channels
 (2.00 USDC), so 0.50 USDC is free, under the 1 USDC deposit; `funding=ready`
 gives the wallet 2 USDC. **Raise limit** saves the limit and continues to
 Confirm seller; **Review channels** opens Billing. `review=channel-opening`

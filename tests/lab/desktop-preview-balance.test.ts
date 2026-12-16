@@ -19,6 +19,7 @@ void test('preview composer shows an inline spinner while the buyer balance is c
   assert.match(kit, /aria-busy=\{checking\}/);
   assert.match(kit, /Checking balance…/);
   assert.match(kit, /const balanceKnown = funding\?\.balanceAtomic != null;/);
+  assert.match(kit, /const balance = BigInt\(usePreviewBalance\(\)\);/);
   assert.match(
     kit,
     /<span className="sr-only">Balance · last checked · <\/span>/,
