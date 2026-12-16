@@ -2,10 +2,12 @@ import { createPrivateKey } from 'node:crypto';
 
 import { KEY_LIMITS } from '@gyblos/config';
 
+import { WALLET_STORE_ERROR } from './constants';
 import { walletAddress } from './key';
+import { WalletStoreError } from './store-error';
 
 function invalid() {
-  return new Error('Invalid local wallet.');
+  return new WalletStoreError(WALLET_STORE_ERROR.SECRET_INVALID);
 }
 
 export function walletKeyPair(secret: string) {
