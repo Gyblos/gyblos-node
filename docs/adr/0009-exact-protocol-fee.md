@@ -194,4 +194,4 @@ payment, devnet or mainnet transaction.
 - Current channel-distribution observation in
   `packages/payments-upto/src/batch-session-observer.ts`
 - Deposit construction in `packages/payments-upto/src/batch-opening-build.ts`
-  and the x402 split-approval patch in `patches/@x402__svm@2.28.0.patch`
+  and the x402 split-approval patch in `patches/@x402__svm@2.34.0.patch`

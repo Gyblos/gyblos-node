@@ -36,6 +36,7 @@ jobs:
           fetch-depth: 0
       - run: bash .github/scripts/test-ci-changes.sh
       - run: bash .github/scripts/test-wait-windows-package.sh
+      - run: bash .github/scripts/test-ci-check-result.sh
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
@@ -66,14 +67,58 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: pnpm workers:check
       - if: needs.changes.outputs.code == 'true'
-        run: pnpm lint
+        run: pnpm exec eslint .
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm exec prettier . --check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm typescript:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm skills:check
+      - if: needs.changes.outputs.code != 'true'
+        run: |
+          pnpm typescript:check
+          pnpm exec prettier --check .
+
+  static-tools:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm warnings:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm comments:check
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm tooling:test
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm statechart:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm adr:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm boundaries
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm reachability:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm node-kit:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm cli-e2e:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm db:check
       - if: needs.changes.outputs.code != 'true'
         run: |
           pnpm comments:check
-          pnpm typescript:check
-          pnpm exec prettier --check .
           pnpm cli-e2e:check
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
@@ -246,10 +291,10 @@ jobs:
           path: ${{ runner.temp }}/windows-package
       - name: Windows, desktop seller selection, channel chat and paying wallet
         if: needs.changes.outputs.windows_full == 'false'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts
       - name: Windows package and installer, desktop seller selection, channel chat and paying wallet
         if: needs.changes.outputs.windows_full == 'true'
-        run: node --import tsx --test tests/windows-install.test.ts tests/windows-install-mainnet-network.test.ts tests/windows-install-mainnet-home.test.ts tests/windows-install-mainnet-service.test.ts tests/windows-install-mainnet-update.test.ts tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/windows-task.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts
         env:
           GYBLOS_WINDOWS_PACKAGE: ${{ runner.temp }}/windows-package
           GYBLOS_WINDOWS_VERSION: 0.0.0-ci.1
@@ -262,10 +307,23 @@ jobs:
   # docs-only change count as passed.
   check:
     if: always()
-    needs: [changes, static, test, lab, build, windows-package, windows]
+    needs:
+      [
+        changes,
+        static,
+        static-tools,
+        test,
+        lab,
+        build,
+        windows-package,
+        windows,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - env:
           TIER: ${{ needs.changes.outputs.tier }}
           EVENT: ${{ github.event_name }}
@@ -277,25 +335,4 @@ jobs:
           BUILT_ATTEMPT: ${{ needs.windows-package.outputs.attempt }}
           TESTED_ATTEMPT: ${{ needs.windows.outputs.attempt }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          if [[ "$TIER" == post-merge && ( "$EVENT" != push || "$REF" != refs/heads/develop ) ]]; then
-            echo "The post-merge tier runs only from a push to develop."
-            exit 1
-          fi
-          if [[ "$FULL" == true && ( -z "$BUILT_ATTEMPT" || "$BUILT_ATTEMPT" != "$TESTED_ATTEMPT" ) ]]; then
-            echo "Windows must test the current package. Re-run all jobs."
-            exit 1
-          fi
-          case "$CODE/$FULL/$WINDOWS/$PACKAGE/$TIER" in
-            true/true/success/success/pull-request | true/true/success/success/full | \
-            true/false/success/skipped/pull-request | true/false/success/skipped/full | \
-            false/false/skipped/skipped/pull-request | false/false/skipped/skipped/full | \
-            true/false/skipped/skipped/post-merge) ;;
-            *) echo "Unexpected Windows check results"; exit 1 ;;
-          esac
-          for result in $RESULTS; do
-            case "$result" in
-              success | skipped) ;;
-              *) echo "A CI part ended with: $result"; exit 1 ;;
-            esac
-          done
+        run: bash .github/scripts/ci-check-result.sh

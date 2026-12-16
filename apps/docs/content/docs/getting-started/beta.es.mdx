@@ -31,7 +31,7 @@ oferta sea gratuita.
 
 Para la [app de escritorio](/es/buyers/desktop-app):
 
-- macOS en Apple Silicon (M1 o posterior), Windows 10 u 11 (x64) o Linux (x64). No hay versión para Mac
+- macOS en Apple Silicon (M1 o posterior) o Linux (x64). No hay versión para Mac
   con Intel.
 - Acceso a internet hacia el índice de descubrimiento, Solana y los relays de Gyblos.
 
@@ -45,11 +45,11 @@ API key y la Base URL.
 - Uno de estos tipos de instalación. El instalador usa Docker si tu cuenta puede ejecutarlo y, si no, el
   vendedor nativo:
 
-| Tipo de instalación | Plataformas                                        | Qué pones tú                                                         |
-| ------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
-| Vendedor Docker     | Linux (x86-64 o ARM64) o macOS                     | Docker Engine con Compose **v2.17 o posterior**, o Docker Desktop    |
-| Vendedor nativo     | macOS en Apple Silicon, Linux (x64 o arm64, glibc) | Tu propio [Ollama](https://ollama.com/download)                      |
-| Vendedor nativo     | Windows 10 u 11 (x64), con `install.ps1`           | Tu propio [Ollama para Windows](https://ollama.com/download/windows) |
+| Tipo de instalación | Plataformas                                                                       | Qué pones tú                                                         |
+| ------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Vendedor Docker     | Linux (x86-64 o ARM64) o macOS                                                    | Docker Engine con Compose **v2.17 o posterior**, o Docker Desktop    |
+| Vendedor nativo     | macOS en Apple Silicon, Linux (x64 o arm64, glibc)                                | Tu propio [Ollama](https://ollama.com/download)                      |
+| Vendedor nativo     | Windows 10 u 11 (x64), con `npm install -g gyblos`; sin servicio en segundo plano | Tu propio [Ollama para Windows](https://ollama.com/download/windows) |
 
 Los Mac con Intel y Linux con musl (Alpine) necesitan Docker. En un Mac con Apple Silicon el vendedor
 nativo es más rápido, porque Docker no puede usar la GPU. Consulta la guía [Inicio rápido para vendedores](/es/sellers/beta-guide)

@@ -97,14 +97,11 @@ void test('the reminder stays silent when the check fails and never throws', () 
     assert.deepEqual(lines, []);
   }));
 
-void test('the installers verify the same release signature identity the update command checks', async () => {
+void test('the installer verifies the same release signature identity the update command checks', async () => {
   const script = await readFile('install.sh', 'utf8');
-  const powershell = await readFile('install.ps1', 'utf8');
   assert.ok(script.includes(`RELEASE_IDENTITY='${UPDATE.signatureIdentity}'`));
   assert.ok(script.includes(`RELEASE_ISSUER=${UPDATE.signatureIssuer}`));
   assert.ok(script.includes(`RELEASE_DOWNLOAD=${UPDATE.downloadUrl}`));
-  assert.ok(powershell.includes(UPDATE.signatureIdentity));
-  assert.ok(powershell.includes(UPDATE.signatureIssuer));
 });
 
 void test('the seller daemon writes the update notice to its log from the daily check', () =>

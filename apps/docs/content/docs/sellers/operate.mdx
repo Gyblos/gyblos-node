@@ -5,17 +5,21 @@ description: Check health, apply configuration changes, stop, update and read th
 
 Every task on this page keeps your seller keys. Run Docker commands from the installation folder,
 `~/gyblos-seller` unless you set `GYBLOS_DIR`. Run installer commands from the folder where you saved
-`install.sh`; on Windows, use `powershell -ExecutionPolicy Bypass -File install.ps1` in its place.
+`install.sh`. Windows has no installer script: the seller is installed and updated with npm, as the
+[seller guide](/en/sellers/beta-guide#windows) describes.
 
-| Task            | Docker seller                                     | Native seller (macOS, Linux, Windows) |
-| --------------- | ------------------------------------------------- | ------------------------------------- |
-| Status          | `docker compose exec seller gyblos seller status` | `gyblos seller status`                |
-| Diagnose        | `docker compose run --rm seller gyblos doctor`    | `gyblos doctor`                       |
-| Stop            | `docker compose stop seller`                      | `gyblos seller service uninstall`     |
-| Start again     | `docker compose up -d`                            | `sh install.sh`                       |
-| Apply a change  | `docker compose up -d --force-recreate seller`    | `sh install.sh`                       |
-| Update          | `sh install.sh update` (on the host)              | `gyblos seller update`                |
-| Follow the logs | `docker compose logs -f seller`                   | See [logs](#inspect-logs-privately)   |
+| Task            | Docker seller                                     | Native seller (macOS or Linux)      |
+| --------------- | ------------------------------------------------- | ----------------------------------- |
+| Status          | `docker compose exec seller gyblos seller status` | `gyblos seller status`              |
+| Diagnose        | `docker compose run --rm seller gyblos doctor`    | `gyblos doctor`                     |
+| Stop            | `docker compose stop seller`                      | `gyblos seller service uninstall`   |
+| Start again     | `docker compose up -d`                            | `sh install.sh`                     |
+| Apply a change  | `docker compose up -d --force-recreate seller`    | `sh install.sh`                     |
+| Update          | `sh install.sh update` (on the host)              | `gyblos seller update`              |
+| Follow the logs | `docker compose logs -f seller`                   | See [logs](#inspect-logs-privately) |
+
+On Windows the native seller runs in the foreground, with no background service: start it with
+`gyblos seller start` in a terminal you keep open, and stop it with Ctrl+C in that terminal.
 
 ## Check health and activity [#check-health-and-activity]
 
@@ -53,8 +57,8 @@ docker compose stop seller
 The index withdraws the seller within two minutes; Ollama keeps running. Start the services again with
 `docker compose up -d`.
 
-On a native seller, `gyblos seller service uninstall` stops the seller and removes its background service;
-your keys and files stay. Run the installer again to start it.
+On a native seller on macOS or Linux, `gyblos seller service uninstall` stops the seller and removes its
+background service; your keys and files stay. Run the installer again to start it.
 
 <Callout type="error" title="Never add -v to a stop">
   `docker compose down` removes the containers and keeps the volumes, but
@@ -80,8 +84,9 @@ Validation prints `OK` followed by the effective settings. If it reports an issu
 recreate. A plain `docker compose restart` does not load a changed `seller.env`; always recreate.
 
 On a native seller, validate with `gyblos config validate --config ~/.gyblos/config.toml` (Windows:
-`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`), then run the installer again. It
-keeps your files and keys, runs doctor and restarts the service with the new settings.
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`). On macOS or Linux, then run the
+installer again: it keeps your files and keys, runs doctor and restarts the service with the new settings. On
+Windows, stop `gyblos seller start` and start it again.
 
 Startup checks more than validation does, such as whether the engine can serve the offer. If the seller does
 not reach `RUNNING`, look up the reported code in [troubleshooting](/en/help/troubleshooting).
@@ -100,14 +105,14 @@ gyblos seller update
 
 It keeps the same home, `config.toml`, `seller.env`, keys and network, and ends with `Updated to vVERSION`:
 
-- **Installed with `install.sh` or `install.ps1`:** it downloads the latest installer, checks it as described
+- **Installed with `install.sh`:** it downloads the latest installer, checks it as described
   below, and runs it for the same `GYBLOS_HOME`. The installer installs the new release beside the old one,
   reinstalls the background service and checks it with `gyblos doctor`.
 - **Installed with npm on macOS or Linux:** it runs `npm install -g gyblos@VERSION` and restarts the
   background service if you installed one.
 - **Installed with npm on Windows:** Windows keeps the running `gyblos` locked, so it prints the steps instead:
-  `gyblos seller service uninstall` if you installed the service, `npm install -g gyblos@latest`, then
-  `gyblos seller service install`.
+  stop `gyblos` (Ctrl+C in its terminal), run `npm install -g gyblos@latest`, then start `gyblos seller start`
+  again.
 
 A Docker seller is updated from the host, because its container cannot replace its own image (inside the
 container, `gyblos seller update` prints this command). Run it where you saved the installer, with the same
@@ -144,7 +149,7 @@ keep restarting to clear a lock or get past a refusal.
 
 The seller now starts with `gyblos seller start`; `gyblos start` no longer exists. The installer reinstalls
 the background service on every update, so it already uses the new command. If you installed the native
-seller another way (for example with `npm install -g gyblos`) and `gyblos seller status` says the service was
+seller another way on macOS or Linux (for example with `npm install -g gyblos`) and `gyblos seller status` says the service was
 installed by an older release, or `gyblos seller service restart` stops with `SERVICE_OUTDATED`, reinstall the
 service:
 
@@ -164,12 +169,12 @@ seller still has some unsettled, keep beta.11 running until they settle, then up
 
 ## Read the logs privately [#inspect-logs-privately]
 
-| Install type   | Command                                                    |
-| -------------- | ---------------------------------------------------------- |
-| Docker seller  | `docker compose logs -f seller`                            |
-| macOS native   | `tail -f ~/.gyblos/service.log`                            |
-| Linux native   | `journalctl --user -u gyblos-seller -f`                    |
-| Windows native | `Get-Content -Wait "$env:USERPROFILE\.gyblos\service.log"` |
+| Install type   | Command                                       |
+| -------------- | --------------------------------------------- |
+| Docker seller  | `docker compose logs -f seller`               |
+| macOS native   | `tail -f ~/.gyblos/service.log`               |
+| Linux native   | `journalctl --user -u gyblos-seller -f`       |
+| Windows native | the terminal where `gyblos seller start` runs |
 
 Ctrl+C stops following the logs, not the seller. Logs can contain private details: read them yourself and
 share only the error code, never raw logs, buyer messages or provider URLs. If Ollama restarted and a Docker

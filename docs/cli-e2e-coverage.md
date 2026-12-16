@@ -3,8 +3,8 @@
 Every `gyblos` command, seller and buyer, has an end-to-end test or a reviewed
 exception. `pnpm cli-e2e:check` enforces this, and also that command words reach
 the CLI through their named tables. It runs in seconds, without the end-to-end
-suites, locally and in `pnpm lint`, which the `static` job of
-[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs.
+suites, locally through `pnpm lint` and in CI by the `static-tools` job of
+[.github/workflows/ci.yml](../.github/workflows/ci.yml).
 
 The check is a static guard. It reads the sources and the test files; it does
 not run them. The lab suites run the commands. [Limits](#limits) lists what the
@@ -40,11 +40,11 @@ compares, looks up or holds it outside the table that owns it. See
 The check does not keep its own list. It derives the commands from the tables
 the CLI dispatches on:
 
-| Table                                                                                                                                                                                          | Commands it contributes                                                                                                                            |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENTRY_COMMANDS` (`apps/node/src/entry.ts`)                                                                                                                                                    | `setup`, `tokenizer`, `--version`, `service-run`, `seller start` and the `seller` and `buyer` groups, whose subcommands come from the tables below |
-| `CLI_COMMANDS`, `CONFIG_COMMANDS`, `SELLER_COMMANDS`, `SERVICE_COMMANDS`, `SELLER_PROMO_COMMANDS`, `VERIFY_COMMANDS`, `RPC_COMMANDS`, `BUYER_CHANNELS_COMMANDS` (`apps/node/src/constants.ts`) | `logs`, `doctor`, `config validate`, the seller subcommands, `seller rpc` with `set` and `reset`, `buyer channels` and `buyer channels close`      |
-| `BUYER_COMMANDS` (`packages/buyer/src/constants.ts`)                                                                                                                                           | every `buyer` command, `buyer start` included                                                                                                      |
+| Table                                                                                                                                                                                          | Commands it contributes                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENTRY_COMMANDS` (`apps/node/src/entry.ts`)                                                                                                                                                    | `setup`, `tokenizer`, `--version`, `seller start` and the `seller` and `buyer` groups, whose subcommands come from the tables below           |
+| `CLI_COMMANDS`, `CONFIG_COMMANDS`, `SELLER_COMMANDS`, `SERVICE_COMMANDS`, `SELLER_PROMO_COMMANDS`, `VERIFY_COMMANDS`, `RPC_COMMANDS`, `BUYER_CHANNELS_COMMANDS` (`apps/node/src/constants.ts`) | `logs`, `doctor`, `config validate`, the seller subcommands, `seller rpc` with `set` and `reset`, `buyer channels` and `buyer channels close` |
+| `BUYER_COMMANDS` (`packages/buyer/src/constants.ts`)                                                                                                                                           | every `buyer` command, `buyer start` included                                                                                                 |
 
 The function is `cliCommandPaths` in
 [tooling/cli-e2e-coverage.ts](../tooling/cli-e2e-coverage.ts). The tables are
@@ -272,8 +272,7 @@ reason.
 - `out-of-harness`: the local harness cannot run the command by design, because
   it needs the network, an operating-system service manager or a release
   artifact, or because it is a process entry point rather than a user command
-  (such as `service-run` or `--version`). The reason says where the command is
-  covered instead.
+  (such as `--version`). The reason says where the command is covered instead.
 
 ## Running it
 
@@ -305,12 +304,12 @@ cases when the native transport is unavailable. The migration cases also need
 
 ## Where it runs in CI
 
-- The `static` job in [.github/workflows/ci.yml](../.github/workflows/ci.yml)
-  runs `pnpm lint`, which includes the check, on every pull request into
-  `develop` or `main`, and on pushes to them. For a pull request that changes
-  only `apps/docs` the job runs `pnpm cli-e2e:check` by itself. The `check` job
-  requires `static`. Which branches require `check` is set by the branch
-  rulesets.
+- The `static-tools` job in
+  [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs
+  `pnpm cli-e2e:check` on every pull request into `develop` or `main`, and on
+  pushes to them; it is one member of the `pnpm lint` check that the `static`
+  and `static-tools` jobs split. The `check` job requires both. Which branches
+  require `check` is set by the branch rulesets.
 - The three Linux `lab` shards run `tests/lab/**/*.test.ts`. For a
   docs-site-only pull request into `develop` and for a push to `develop`, they
   run just `tests/lab/cli-e2e-*.test.ts`. A shard checks out and installs the

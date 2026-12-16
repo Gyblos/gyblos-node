@@ -53,10 +53,11 @@ void test('x402 SDK parses nonempty authorization and extension records', () => 
   assert.equal(parsePaymentPayload({ ...value, payload: null }).success, false);
 });
 
-void test('the offline payment contract resolves the pinned mixed x402 versions', () => {
+void test('the offline payment contract resolves the pinned x402 versions', () => {
   const rootRequire = createRequire(import.meta.url);
   const svmDirectory = packageDirectory('@x402/svm', rootRequire);
   const svmRequire = createRequire(join(svmDirectory, 'package.json'));
-  assert.equal(packageVersion('@x402/svm', rootRequire), '2.28.0');
-  assert.equal(packageVersion('@x402/core', svmRequire), '2.29.0');
+  assert.equal(packageVersion('@x402/svm', rootRequire), '2.34.0');
+  assert.equal(packageVersion('@x402/core', svmRequire), '2.34.0');
+  assert.equal(packageVersion('@x402/core', rootRequire), '2.34.0');
 });

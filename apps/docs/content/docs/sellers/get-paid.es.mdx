@@ -182,13 +182,12 @@ En mainnet, el vendedor funciona así:
 - El comprador y el vendedor rechazan, cada uno, un depósito
   mayor que 1 USDC o cualquier token que no sea USDC de mainnet.
 
-El instalador hace esta configuración por ti. Sin opción de red, `sh install.sh` (en Windows,
-`powershell -ExecutionPolicy Bypass -File install.ps1`) instala un hogar de vendedor nuevo en mainnet: escribe
-`network = "mainnet"` y configura llaves nuevas con el mint de USDC de mainnet de arriba antes de que exista
-cualquier llave. Continúa en un hogar cuyo `config.toml` ya dice `network = "mainnet"`, así que una instalación
-fallida se reanuda ahí. `--network mainnet` (en Windows, `-Network mainnet`) se sigue aceptando y se niega a
-reutilizar o convertir un hogar de devnet, así que empieza mainnet en una carpeta vacía. El instalador avisa de
-que hace falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker el instalador
+El instalador hace esta configuración por ti. Sin opción de red, `sh install.sh` instala un hogar de vendedor
+nuevo en mainnet: escribe `network = "mainnet"` y configura llaves nuevas con el mint de USDC de mainnet de
+arriba antes de que exista cualquier llave. Continúa en un hogar cuyo `config.toml` ya dice
+`network = "mainnet"`, así que una instalación fallida se reanuda ahí. `--network mainnet` se sigue aceptando y
+se niega a reutilizar o convertir un hogar de devnet, así que empieza mainnet en una carpeta vacía. El
+instalador avisa de que hace falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker el instalador
 lo escribe en el `seller.env` privado, actualizando el valor guardado al reanudar; la configuración del vendedor
 empaquetado lo lee directamente del entorno), y una reejecución en un hogar que ya tiene llaves de vendedor guarda
 ese valor como el RPC guardado del vendedor con `gyblos seller rpc set`, que en un script lee la variable; o ejecuta
@@ -204,7 +203,7 @@ Devnet usa el mismo camino de pago con USDC y SOL de devnet, que no tienen valor
 devnet:
 
 - dice `network = "devnet"` bajo `[node]` y tiene llaves para el mint de USDC de devnet. El instalador lo
-  prepara en su propio hogar de vendedor con `sh install.sh --network devnet` (en Windows, `-Network devnet`);
+  prepara en su propio hogar de vendedor con `sh install.sh --network devnet`;
   consulta [Prueba sin fondos reales](/es/sellers/beta-guide#devnet).
 - carga el pagador de comisiones con unos 0,05 SOL de devnet de [faucet.solana.com](https://faucet.solana.com)
   (elige **devnet**).

@@ -184,7 +184,7 @@ void test('every bundled copy of the patched splits helper is the same code', as
   const entry = createRequire(import.meta.url).resolve('@x402/svm');
   const dist = dirname(dirname(entry));
   const files = [
-    'esm/chunk-FVK5QHJM.mjs',
+    'esm/chunk-NDVPTJOR.mjs',
     'esm/batch-settlement/server/index.mjs',
     'esm/batch-settlement/facilitator/index.mjs',
     'cjs/batch-settlement/client/index.js',

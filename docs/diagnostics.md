@@ -131,12 +131,16 @@ unreadable file falls back to the defaults and never stops a withdraw.
   refused result records nothing. The records hold no channel id, seller id or
   error text, and a diagnostics failure never changes the withdrawal.
 - **Buyer paid re-quote.** Component `buyer-paid`, operation `requote`. When a
-  re-quote of a paid answer fails, it records one diagnostic: in phase `select`
-  when asking the same seller for a new quote fails, and in phase `attempt` when
-  the re-quoted attempt fails. The code is the session, paid-execution, protocol
-  or fixed diagnostic code of that error; the error text is never recorded. A
-  diagnostics failure never changes the outcome. A new quote refused after it is
-  received (another seller or kind, a higher maximum or price) is not recorded.
+  re-quote of a paid answer fails, it records one diagnostic per failed step: in
+  phase `select` when asking the same seller for a new quote fails, in phase
+  `reread` when the price re-read that follows a refused re-quote fails (the
+  `select` record is kept), and in phase `attempt` when the re-quoted attempt
+  fails. An abort during the `select` or `reread` step is not recorded, while an
+  abort of the re-quoted attempt is. The code is the session, paid-execution,
+  protocol or fixed diagnostic code of that error; the error text is never
+  recorded. A diagnostics failure never changes the outcome. A new quote refused
+  after it is received (another seller or kind, a higher maximum or price) is
+  not recorded.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
   pool opening that was sent and is still pending, or whose absence is already
@@ -348,7 +352,13 @@ A record holds:
   (`source` for source runs) and level;
 - component, operation, phase, canonical code, outcome, cause category and
   monotonic elapsed milliseconds;
-- optionally, scenario, child exit code, signal and output byte counts.
+- optionally, scenario, child exit code, signal and output byte counts;
+- for a failed seller settlement, optionally a chain error kind from a closed
+  list (`instruction_error`, `insufficient_funds_for_fee`,
+  `blockhash_not_found`, `blockhash_expired`, `account_not_found`,
+  `insufficient_funds`, `other`), the failing instruction index (0 to 255) and
+  the custom program error number (0 to 4294967295). The SDK's settle message is
+  read only to choose these values and is never stored.
 
 IDs are generated locally, never taken from client headers, receipt digests or
 identities. Records never hold prompts, responses, model names, payloads,

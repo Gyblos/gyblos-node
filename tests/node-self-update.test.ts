@@ -19,10 +19,8 @@ import {
   fake,
   KEY,
   LATEST,
-  localAppData,
   released,
   switchCurrent,
-  windowsProgram,
   withHome,
 } from './support/self-update-fixture';
 
@@ -44,17 +42,20 @@ void test('the update notice names the one update command for every install it c
       : updateAdvice(
           LATEST,
           CURRENT,
-          { GYBLOS_VERSION: CURRENT, ...environment },
           RUN_MODES.PACKAGED,
           platform,
           undefined,
           role,
         );
-  for (const platform of ['linux', 'darwin', 'win32'] as const)
+  for (const platform of ['linux', 'darwin'] as const)
     assert.equal(
       await notice({}, platform),
       `v${LATEST} is available (this seller runs v${CURRENT}); run \`gyblos seller update\`.`,
     );
+  assert.equal(
+    await notice({}, 'win32'),
+    `v${LATEST} is available (this seller runs v${CURRENT}); ${WINDOWS_NPM_STEPS}.`,
+  );
   for (const platform of ['linux', 'darwin'] as const)
     assert.equal(
       await notice({ GYBLOS_INSTALLED_BY: 'npm' }, platform, 'buyer'),
@@ -122,46 +123,20 @@ void test('seller update runs the checked latest installer for the same home and
     { mainnet: true },
   ));
 
-void test('seller update on Windows runs the checked install.ps1 for the same home', () =>
-  withHome(
-    async (home, output) => {
-      const update = fake({
-        platform: 'win32',
-        onRun: switchCurrent(windowsProgram(home)),
-      });
-      const code = await updateCommand(
-        'seller',
-        [],
-        {
-          env: released(home, {
-            LOCALAPPDATA: localAppData(home),
-            GYBLOS_REQUIRE_SIGNATURE: '0',
-          }),
-          cwd: home,
-          ...output,
-        },
-        update.system,
-      );
-      assert.equal(code, 0, output.err.join(''));
-      assert.equal(update.runs.length, 1);
-      const [install] = update.runs;
-      assert.equal(install!.command, 'powershell.exe');
-      assert.deepEqual(install!.args.slice(0, 4), [
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-File',
-      ]);
-      assert.match(install!.args[4]!, /install\.ps1$/);
-      assert.equal(install!.args.length, 5);
-      assert.equal(install!.env.GYBLOS_HOME, home);
-      assert.match(
-        output.out.join(''),
-        /cosign is not installed, so the installer signature was not checked/,
-      );
-    },
-    { windows: true },
-  ));
+void test('seller update on Windows runs no installer and names the npm update, packaged or npm', () =>
+  withHome(async (home, output) => {
+    const update = fake({ platform: 'win32' });
+    const code = await updateCommand(
+      'seller',
+      [],
+      { env: released(home, {}), cwd: home, ...output },
+      update.system,
+    );
+    assert.equal(code, 1);
+    assert.match(output.err.join(''), /npm install -g gyblos@latest/);
+    assert.doesNotMatch(output.err.join(''), /service/);
+    assert.deepEqual(update.runs, []);
+  }));
 
 void test('seller update changes nothing when the installer fails its checksum, its signature is required but unchecked, or no packaged seller is installed', async () => {
   for (const [options, env, reason] of [
@@ -347,8 +322,9 @@ void test('update only explains the steps where it cannot replace itself: a chec
     [
       { GYBLOS_INSTALLED_BY: 'npm' },
       'win32',
-      /gyblos seller service uninstall.*npm install -g gyblos@latest.*gyblos seller service install/s,
+      /Windows keeps a running gyblos locked.*npm install -g gyblos@latest/s,
     ],
+    [{}, 'win32', /npm install -g gyblos@latest/],
   ] as const)
     await withHome(
       async (home, output) => {
@@ -361,6 +337,7 @@ void test('update only explains the steps where it cannot replace itself: a chec
         );
         assert.equal(code, 1);
         assert.match(output.err.join(''), expected);
+        assert.doesNotMatch(output.err.join(''), /service/);
         assert.deepEqual(update.runs, []);
       },
       { mainnet: true },

@@ -86,6 +86,15 @@ function human(record: DiagnosticRecord) {
     (record.exitCode === undefined
       ? ''
       : ` exit=${record.exitCode} signal=${record.signal ?? 'none'} stdoutBytes=${record.stdoutBytes} stderrBytes=${record.stderrBytes}`) +
+    (record.chainError === undefined
+      ? ''
+      : ` chainError=${record.chainError}`) +
+    (record.instructionIndex === undefined
+      ? ''
+      : ` instruction=${record.instructionIndex}`) +
+    (record.programError === undefined
+      ? ''
+      : ` programError=${record.programError}`) +
     '\n'
   );
 }

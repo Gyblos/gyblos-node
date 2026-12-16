@@ -46,6 +46,7 @@ interface InitOutput {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   json?: boolean;
+  platform?: NodeJS.Platform;
 }
 
 // Typed for "no API key" (a local OpenAI-compatible server such as LM Studio).
@@ -183,6 +184,7 @@ async function freeAnswers(options: InitOptions, prompt: Prompt | undefined) {
 async function answersFrom(
   options: InitOptions,
   prompt: Prompt | undefined,
+  platform: NodeJS.Platform,
 ): Promise<InitAnswers> {
   const engine = await ask(
     prompt,
@@ -194,8 +196,12 @@ async function answersFrom(
   if (!isEngine(engine))
     throw new InitError(INIT_ERRORS.INVALID_ENGINE, '--engine');
   const local = engine === ENGINE_KINDS.OLLAMA;
+  const ollamaUrl =
+    platform === 'win32'
+      ? INIT_DEFAULTS.ollamaUrlWindows
+      : INIT_DEFAULTS.ollamaUrl;
   const defaultUrl = local
-    ? INIT_DEFAULTS.ollamaUrl
+    ? ollamaUrl
     : engine === ENGINE_KINDS.OPENAI
       ? INIT_DEFAULTS.openaiUrl
       : INIT_DEFAULTS.anthropicUrl;
@@ -233,7 +239,7 @@ function startupRefusal(config: NodeConfig, answers: InitAnswers) {
   }
 }
 
-function nextSteps(answers: InitAnswers) {
+function nextSteps(answers: InitAnswers, platform: NodeJS.Platform) {
   const steps: string[] = [];
   if (answers.apiKeyEnv)
     steps.push(
@@ -244,7 +250,9 @@ function nextSteps(answers: InitAnswers) {
       `Pull the model into that Ollama: OLLAMA_HOST=${new URL(answers.url).host} ollama pull ${ollamaTag(answers.model)}`,
     );
   steps.push(
-    'Run `gyblos doctor`, then `gyblos seller start` or `gyblos seller service install`.',
+    platform === 'win32'
+      ? 'Run `gyblos doctor`, then `gyblos seller start`.'
+      : 'Run `gyblos doctor`, then `gyblos seller start` or `gyblos seller service install`.',
   );
   return steps;
 }
@@ -307,7 +315,11 @@ export async function initCommand(
     await checkTarget(path, options.force);
     let answers: InitAnswers;
     try {
-      answers = await answersFrom(options, prompt);
+      answers = await answersFrom(
+        options,
+        prompt,
+        output.platform ?? process.platform,
+      );
     } catch (error) {
       if (error instanceof InitError) throw error;
       return fail(
@@ -349,7 +361,7 @@ export async function initCommand(
       if (created && WINDOWS) await restrictDirectory(dirname(path));
     }
     await writeConfigFile(path, text, options.force);
-    const steps = nextSteps(answers);
+    const steps = nextSteps(answers, output.platform ?? process.platform);
     if (json) {
       initSuccess(output, path, parsed.config.version, answers, steps);
       return EXIT.ok;

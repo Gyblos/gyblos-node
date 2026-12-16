@@ -107,6 +107,7 @@ function runInit(values: CommandValues, context: CliContext) {
       stdout: context.stdout,
       stderr: context.stderr,
       json: values.json === true,
+      platform: context.service?.platform,
     },
     context.prompt,
   );
@@ -205,7 +206,10 @@ function usageFailure(context: CliContext, json: boolean) {
 function sellerRoute(args: readonly string[], context: CliContext) {
   if (args[0] !== ENTRY_COMMANDS.SELLER) return undefined;
   if (args[1] === SELLER_COMMANDS.RPC)
-    return rpcCommand(args.slice(2), context);
+    return rpcCommand(args.slice(2), {
+      ...context,
+      platform: context.service?.platform,
+    });
   if (args[1] === SELLER_COMMANDS.VERIFY)
     return verifyCommand(args.slice(2), context);
   if (args[1] === SELLER_COMMANDS.NAME)

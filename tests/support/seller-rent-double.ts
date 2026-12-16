@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+
 import {
   address,
   generateKeyPairSigner,
@@ -91,6 +93,7 @@ function reclaimsIn(wire: string) {
   const message = getCompiledTransactionMessageDecoder().decode(
     decode(wire).messageBytes,
   );
+  assert.ok(message.version !== 1);
   const channels = message.instructions
     .filter(
       (instruction) =>

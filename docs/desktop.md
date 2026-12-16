@@ -1,7 +1,7 @@
 # Desktop app
 
-`apps/desktop` is the Gyblos desktop app: an Electron buyer for macOS, Windows
-and Linux. It chats with network sellers through a local buyer, manages
+`apps/desktop` is the Gyblos desktop app: an Electron buyer for macOS and Linux.
+It chats with network sellers through a local buyer, manages
 [buyer API keys](buyer-api-keys.md) for coding agents, and keeps a protected
 local wallet. This page is for developers working on the app. The public
 [desktop app guide](https://docs.gyblos.com/en/buyers/desktop-app) covers
@@ -428,9 +428,8 @@ Creating a wallet and every explicit unlock need a user action:
    chat running with the wallet locked. The automatic startup unlock shows no
    explanation.
 3. The OS may then prompt. On macOS, any "Gyblos Safe Storage" password goes
-   only into the system dialog, never a Gyblos form. Windows normally uses the
-   account's DPAPI without a prompt. Linux may ask to unlock GNOME Keyring or
-   KWallet.
+   only into the system dialog, never a Gyblos form. Linux may ask to unlock
+   GNOME Keyring or KWallet.
 
 Denied or unavailable access, at startup or in an explicit attempt, is not
 retried until another explicit action. An explicit attempt asks for the
@@ -463,11 +462,10 @@ operation, never by background polling.
   drops it on **Hide** or close. **Copy** sends the shown key back to a second
   action-only host call, which writes it to the clipboard only if it equals the
   wallet's key, because the renderer has no clipboard permission. The same
-  clearing path covers API key secrets. Both secret copies carry the system
-  formats that keep them out of Clipboard History and Cloud Clipboard on
-  Windows, and the host clears the clipboard 30 seconds later and, for a wallet
-  key, when the reveal closes, only while it still holds the copied secret.
-  Public address and URL copies are ordinary clipboard writes.
+  clearing path covers API key secrets. The host clears the clipboard 30 seconds
+  later and, for a wallet key, when the reveal closes, only while it still holds
+  the copied secret. Public address and URL copies are ordinary clipboard
+  writes.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
@@ -495,9 +493,9 @@ locked existing wallet, so the first step covers both. The gate ends when:
 The ready screen shows the host-built label of the saved file and the wallet
 address. **Learn more** in the footer opens the public first-open guide through
 a host-owned action. Copy stays short: each step title has a **?** tooltip with
-the details, such as the system keychain (macOS Keychain, the Windows account,
-GNOME Keyring or KWallet) that encrypts the wallet key so Gyblos can pay without
-asking for a password each time.
+the details, such as the system keychain (macOS Keychain, GNOME Keyring or
+KWallet) that encrypts the wallet key so Gyblos can pay without asking for a
+password each time.
 
 The marker is a non-secret file, `desktop-onboarding-v1.json`, in the persistent
 desktop profile, read and written by the host. Renderer storage is not used: its
@@ -519,7 +517,6 @@ Backup, verification and restore are described in
 | Platform | Protection and limits                                                                                                                                                                          |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | macOS    | Electron asynchronous `safeStorage` backed by Keychain. Continuity across distributed updates needs consistent code signing                                                                    |
-| Windows  | Asynchronous `safeStorage` backed by DPAPI. This protects against other users, not other processes in the same account                                                                         |
 | Linux    | Electron 45 synchronous `safeStorage`, restricted to the `gnome_libsecret` or KWallet backends. Missing, `basic_text` and unrecognized backends block creation; there is no plaintext fallback |
 
 Linux uses the synchronous encryptor because it can identify the backend;
@@ -533,12 +530,10 @@ Durability:
 - Existing, interrupted, corrupt or inaccessible wallet data is never silently
   replaced, and importing a backup does not repair it. It is kept for
   inspection.
-- POSIX directories and files are owner-only and flushed. Windows relies on the
-  user profile and DPAPI, without equivalent power-loss guarantees.
-- Explicit unlocking is shared, and an orderly quit waits only for wallet work
-  already started. After approval, or while the startup unlock waits on the OS,
-  an unresponsive OS secret-store prompt can delay quitting; an unused wallet
-  never does.
+- POSIX directories and files are owner-only and flushed.- Explicit unlocking is
+  shared, and an orderly quit waits only for wallet work already started. After
+  approval, or while the startup unlock waits on the OS, an unresponsive OS
+  secret-store prompt can delay quitting; an unused wallet never does.
 - Plaintext is briefly present in main-process memory, and JavaScript strings
   cannot be reliably zeroed. The active key pair stays in the buyer utility's
   memory until it exits. This is not a Secure Enclave wallet.
@@ -673,32 +668,28 @@ under `apps/desktop/dist/release/`:
 | Target         | Archive                           | Built on   |
 | -------------- | --------------------------------- | ---------- |
 | `darwin-arm64` | `.zip` and `.dmg` of `Gyblos.app` | macOS only |
-| `win32-x64`    | `.zip`                            | any OS     |
 | `linux-x64`    | `.tar.gz`, and `.deb` (dpkg-deb)  | any OS     |
 
 Each archive is named with the version
-(`gyblos-desktop-<version>-win32-x64.zip`) and copied under a version-less name
-(`gyblos-desktop-win32-x64.zip`), each with its own `.sha256`. Both names hold
+(`gyblos-desktop-<version>-linux-x64.deb`) and copied under a version-less name
+(`gyblos-desktop-linux-x64.deb`), each with its own `.sha256`. Both names hold
 the same bytes; the app's update check reads the versioned names.
 
-```sh
-pnpm desktop:package                       # this machine's target
-pnpm desktop:package -- --target win32-x64
-```
+````sh
+pnpm desktop:package                       # this machine's target```
 
 - Packaging stages compiled assets and the target's pinned Iroh binding; it
   copies no repository or operational directories. To build for another OS, add
   that platform to pnpm `supportedArchitectures` so its binding installs.
 - No macOS x64 Iroh binding exists, so there is no Intel Mac package.
 - Packaging never signs. The macOS app is sealed ad hoc, so Gatekeeper offers to
-  open an app from an unidentified developer instead of reporting it damaged,
-  and the Windows executable is unsigned.
+  open an app from an unidentified developer instead of reporting it damaged.
 - Signing is a separate step on the app already in `dist/packages/`. In
   `apps/desktop`, `node --import tsx scripts/sign.ts --target <target>` signs it
   in place, then
   `node --import tsx scripts/package.ts --target <target> --archive-only` writes
   the archives, version-less copies and `.sha256` files from the signed app
-  without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
+  without packaging again. Only `darwin-arm64` is signed.
 - The `.dmg` holds `Gyblos.app` and an `Applications` shortcut, so a user drags
   the app there. A packaged copy launched from the image, an App Translocation
   path or another folder also offers to move itself to `/Applications`
@@ -717,9 +708,6 @@ pnpm desktop:package -- --target win32-x64
   which V8 needs), notarizes it with `notarytool` and staples the ticket through
   `@electron/notarize`. It then checks the app with `codesign`, `spctl` and
   `stapler`.
-- With the three `GYBLOS_WINDOWS_SIGN_*` settings (store type, keystore and
-  alias), `scripts/sign.ts` has `jsign` sign `gyblos-desktop.exe` with an RFC
-  3161 timestamp. Its DLLs and the Iroh binding stay unsigned.
 - `scripts/sign.ts` fails without a platform's signing settings, and a partial
   configuration fails instead of producing an unsigned package.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
@@ -736,13 +724,13 @@ pnpm desktop:package -- --target win32-x64
   (`OnlyLoadAppFromAsar`), validates that archive's embedded digest
   (`EnableEmbeddedAsarIntegrityValidation`), and grants no extra `file:`
   privileges to the renderer (`GrantFileProtocolExtraPrivileges` off). The
-  digest is written by the packager on macOS and Windows; Electron does not
+  digest is written by the packager on macOS; Electron does not
   enforce it on Linux.
 - The packaged executable accepts `--smoke` and needs no installed Node or
   workspace links. In a packaged build any other switch, such as
   `--remote-debugging-port`, `--inspect` or `--no-sandbox`, is refused with a
   message naming it before a window opens. That includes Chromium's
-  single-hyphen spellings, and on Windows its `/switch` form; whitespace around
+  single-hyphen spellings; whitespace around
   an argument is trimmed the way Chromium trims it. The one exception is the
   macOS process serial (`-psn_0_12345`) Finder passes when it opens the app from
   the bundle; it is not a Chromium switch and refusing it would break that
@@ -757,27 +745,25 @@ pnpm desktop:package -- --target win32-x64
 `release-seller-image.yml`, which passes the tag; it has no pull-request
 trigger. Its jobs:
 
-- `macos` and `linux` install dependencies, build and package all three targets
-  unsigned. They have no environment and no secrets. `linux` installs the `.deb`
-  with apt and starts it with `--smoke`; its Linux packages are final. The
-  unsigned macOS and Windows archives go to the signing jobs as `unsigned-*`
-  artifacts kept for 30 days, the longest GitHub waits for an environment
-  approval.
-- `sign-macos` and `sign-windows` start together once both packaging jobs
-  finish, so they wait for the `desktop-signing` approval at the same time and
-  one approval normally covers both. A failed macOS package job therefore also
-  holds back Windows signing. They unpack those archives, sign the app when
-  signing is set up, and write the final archives with `--archive-only`.
-- `smoke-macos` and `smoke-windows` unpack the final archive on its own OS,
-  check its signature when signing is on (`spctl` on macOS, Authenticode on
-  Windows) and start it with `--smoke`. `smoke-macos` also mounts the `.dmg`,
+- `macos` and `linux` install dependencies and package their target. They have
+  no environment and no secrets. `macos` builds `darwin-arm64` unsigned; its
+  archive goes to the signing job as the `unsigned-darwin-arm64` artifact, kept
+  for 30 days, the longest GitHub waits for an environment approval. `linux`
+  builds `linux-x64`, installs the `.deb` with apt and starts it with `--smoke`;
+  its Linux packages are final.
+- `sign-macos` starts once both packaging jobs finish, so it waits for the
+  `desktop-signing` approval. It unpacks the unsigned macOS archive, signs the
+  app when signing is set up, and writes the final archive with
+  `--archive-only`.
+- `smoke-macos` unpacks the final archive on macOS, checks its signature when
+  signing is on (`spctl`) and starts it with `--smoke`. It also mounts the `.dmg`,
   checks its `Applications` shortcut, verifies the image and its app with
   `codesign`, `spctl` and `stapler` when signing is on, and starts the app from
   the mounted image with `--smoke`. They have no secrets.
-- For a release, `publish` downloads the three `desktop-*` artifacts by name,
-  the signed ones last, checks every `.sha256` and that each versioned archive
-  has a byte-identical version-less copy, then attaches both to that GitHub
-  release.
+- For a release, `publish` downloads the `desktop-linux-x64` and
+  `desktop-darwin-arm64` artifacts by name, the signed macOS one last, checks
+  every `.sha256` and that each versioned archive has a byte-identical
+  version-less copy, then attaches all of them to that GitHub release.
 
 Every job that installs dependencies uses
 `pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
@@ -790,8 +776,7 @@ the Electron packager. Each secret reaches only the step that uses it: the macOS
 certificate and API key reach the step that imports them into a temporary
 keychain, and the signing settings reach the signing step. Nothing is written to
 `$GITHUB_ENV`. The keychain and the notarization key are removed right after
-signing, even when it fails, before the archives are written. The Windows job
-checks the `jsign` package against its SHA-256 before installing it.
+signing, even when it fails, before the archives are written.
 `tests/desktop-release-workflow.test.ts` fails if any job installs with
 lifecycle scripts, or if a job that can reach the signing secrets runs any other
 `pnpm`, `npm` or `node` command, uses another action, writes `$GITHUB_ENV` or
@@ -807,7 +792,6 @@ secrets and variables. A release has these files:
 | ------------------------------------------- | --------------------------------- |
 | `gyblos-desktop-<version>-darwin-arm64.dmg` | `gyblos-desktop-darwin-arm64.dmg` |
 | `gyblos-desktop-<version>-darwin-arm64.zip` | `gyblos-desktop-darwin-arm64.zip` |
-| `gyblos-desktop-<version>-win32-x64.zip`    | `gyblos-desktop-win32-x64.zip`    |
 | `gyblos-desktop-<version>-linux-x64.tar.gz` | `gyblos-desktop-linux-x64.tar.gz` |
 | `gyblos-desktop-<version>-linux-x64.deb`    | `gyblos-desktop-linux-x64.deb`    |
 
@@ -823,17 +807,18 @@ packages first; its signing jobs then wait for any approval the
 finishes, or if it fails, those links fail and running apps show no update
 notice, because the notice needs the latest release to carry the app's build.
 Approve it promptly and re-run it if it fails. The app installs an update only
-when the buyer presses Update, and until signing is set up Windows SmartScreen
-and macOS Gatekeeper ask once before the first start.
+when the buyer presses Update, and until signing is set up macOS Gatekeeper
+asks once before the first start.
 
 ## Limits
 
 - Offline wallet tests use disposable keys and fake OS encryption. They do not
-  prove native Keychain, DPAPI or Linux secret-store behavior, cross-platform
+  prove native Keychain or Linux secret-store behavior, cross-platform
   recovery or signed-update continuity. The manual `desktop-platforms.yml`
   workflow covers the backup exchange between systems.
 - Utility process start and stop have deadlines that request termination. A
   forced exit is never a clean stop, and there is no hard bound if the OS
   refuses to terminate a process.
-- Process-crash recovery, Windows directory fsync and power-loss recovery of the
+- Process-crash recovery and power-loss recovery of the
   wallet library are not established.
+````

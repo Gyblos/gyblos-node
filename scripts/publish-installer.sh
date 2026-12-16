@@ -57,15 +57,11 @@ if [ -n "${NATIVE_PINS:-}" ]; then
       "$archive" >/dev/null ||
       die "the signature of $archive does not verify."
     native_files="$native_files $archive $archive.sha256 $archive.sigstore.json"
-    [ "${pin%%=*}" != win32-x64 ] || windows_sha=${pin#*=}
   done
 fi
-[ -n "${windows_sha:-}" ] || die 'NATIVE_PINS has no win32-x64 seller for install.ps1.'
 cp install.sh "$out/install.sh"
 sh scripts/pin-installer.sh "$reference" "$out/install.sh" >/dev/null
-cp install.ps1 "$out/install.ps1"
-sh scripts/pin-installer-windows.sh "$version" "$windows_sha" "$out/install.ps1" >/dev/null
-for installer in install.sh install.ps1; do
+for installer in install.sh; do
   (cd "$out" && sha256sum "$installer" >"$installer.sha256")
   cosign sign-blob --yes --bundle "$out/$installer.sigstore.json" "$out/$installer" >/dev/null
   cosign verify-blob \
@@ -114,19 +110,17 @@ attaches the desktop files a few minutes after the release appears.
 | System | File |
 | --- | --- |
 | macOS, Apple Silicon (M1 or newer) | \`gyblos-desktop-$version-darwin-arm64.dmg\` |
-| Windows 10/11, x64 | \`gyblos-desktop-$version-win32-x64.zip\` |
 | Ubuntu or Debian, x64 | \`gyblos-desktop-$version-linux-x64.deb\` |
 | Other Linux, x64 | \`gyblos-desktop-$version-linux-x64.tar.gz\` |
 
 ## Seller node
 
 - Install or update: \`curl -fsSL https://gyblos.com/install.sh -o install.sh && sh install.sh\`
-  (gyblos.com serves the installer of the latest release). On Windows, in PowerShell:
-  \`irm $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/install.ps1 -OutFile install.ps1; powershell -ExecutionPolicy Bypass -File install.ps1\`
+  (gyblos.com serves the installer of the latest release).
 - \`install.sh\` installs the image \`$reference\`, or without Docker the packaged seller
   \`gyblos-$version-<target>.tar.gz\` (macOS arm64, Linux x64 and arm64), pinned by checksum.
-- \`install.ps1\` installs \`gyblos-$version-win32-x64.tar.gz\` on Windows x64; the same seller is on npm
-  for every platform.
+- Windows: \`npm install -g gyblos\`; the same seller is on npm for every platform.
+- Windows seller service: the Windows installer and its service are removed. A Windows seller runs from the \`gyblos\` CLI in the foreground (\`gyblos seller start\`). If you set up an earlier Windows seller, end and delete its scheduled task \`Gyblos\Seller-<id>\`: find \`<id>\` with \`schtasks /Query /FO LIST | findstr /i Gyblos\`, then run \`schtasks /End /TN "Gyblos\Seller-<id>"\` and \`schtasks /Delete /TN "Gyblos\Seller-<id>" /F\`. Check that no \`node.exe\` runs \`gyblos\`: in PowerShell, run \`Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine\` and look for \`gyblos\` in the output.
 
 ## Verify a download
 
@@ -139,10 +133,8 @@ attaches the desktop files a few minutes after the release appears.
 - Seller image: \`cosign verify $reference --certificate-identity $identity --certificate-oidc-issuer $ISSUER\`
 - Desktop app on macOS: \`spctl --assess --type execute -vv Gyblos.app\` prints
   \`source=Notarized Developer ID\` for a signed build.
-- Desktop app on Windows, in PowerShell: \`Get-AuthenticodeSignature .\\gyblos-desktop.exe\` prints
-  \`Valid\` and the publisher for a signed build.
 EOF
-files="$out/install.sh $out/install.sh.sha256 $out/install.sh.sigstore.json $out/install.ps1 $out/install.ps1.sha256 $out/install.ps1.sigstore.json$native_files"
+files="$out/install.sh $out/install.sh.sha256 $out/install.sh.sigstore.json$native_files"
 if [ -z "$existing" ]; then
   # shellcheck disable=SC2086 # paths without spaces
   gh release create "$tag" $files \

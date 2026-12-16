@@ -187,7 +187,7 @@ void test(
   },
 );
 
-void test('npm installs are updated with npm, Windows installs with install.ps1, and a service never runs from the npx cache', async () => {
+void test('npm installs and Windows installs are both updated with npm, and a service never runs from the npx cache', async () => {
   const environment = {
     GYBLOS_VERSION: '0.1.0-beta.5',
     GYBLOS_INSTALLED_BY: 'npm',
@@ -215,11 +215,11 @@ void test('npm installs are updated with npm, Windows installs with install.ps1,
       RUN_MODES.PACKAGED,
       'win32',
     )) ?? '',
-    /run `gyblos seller update`/,
+    /npm install -g gyblos@latest/,
   );
   assert.match(
     (await updateNotice(environment, newer, RUN_MODES.PACKAGED, 'win32')) ?? '',
-    /gyblos seller service uninstall.*npm install -g gyblos@latest/,
+    /npm install -g gyblos@latest/,
   );
   const npx = defaultServiceSystem({
     GYBLOS_PACKAGED: '1',

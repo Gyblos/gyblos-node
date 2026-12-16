@@ -35,7 +35,7 @@ A development build from a source checkout uploads no receipts or observations u
   it only when you choose **Copy**.
 - **Credentials.** An engine API key goes only to its own provider. A relay token goes only to a relay
   that requires one. Neither is uploaded to Gyblos. When you create a Gyblos API key, the desktop app saves
-  it in a private key file in its data folder that only your account can read (on Windows, SYSTEM and Administrators can open it too). If the save fails, the app shows a notice until the file is saved; a restart, a switch to another network, or a switch to a buyer that uses another USDC token clears the notice and discards the unsaved key; any other switch of buyer only hides it. Each connected coding
+  it in a private key file in its data folder that only your account can read. If the save fails, the app shows a notice until the file is saved; a restart, a switch to another network, or a switch to a buyer that uses another USDC token clears the notice and discards the unsaved key; any other switch of buyer only hides it. Each connected coding
   tool gets its own copy; the tool's settings point to that copy and never contain the key, and revoking the
   key deletes the files. The buyer stores a digest of each Gyblos API key and its last four characters for
   display, never the full key.
@@ -184,13 +184,6 @@ To turn observations off, set `GYBLOS_OBSERVATIONS=off` in the environment of th
 
   ```sh
   GYBLOS_OBSERVATIONS=off gyblos-desktop
-  ```
-
-  On Windows, in PowerShell, from the extracted `gyblos-desktop-win32-x64` folder:
-
-  ```powershell
-  $env:GYBLOS_OBSERVATIONS = 'off'
-  .\gyblos-desktop.exe
   ```
 
   The setting applies to that launch only.
@@ -411,16 +404,16 @@ index, the metrics collector and the Solana RPC see the IP address you connect f
 
 ## Where data stays on your machine [#local-data]
 
-| Install       | Location                                                                     | Contents                                                                                                                                                                                                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                                                                                                                                                        |
-| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Windows), `service-pipe` and `service-supervisor.lock` (Windows service state; successful cleanup withdraws them, and a crash or cleanup failure can leave them until the next start), and `seller/` with keys, registration, receipts and payments |
-| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer (including the models used on each payment channel and when it closed) and the key files of your API keys and connected coding tools; the wallet, once you set it up, protected by the system's key store                                       |
+| Install       | Location                                                                     | Contents                                                                                                                                                                                                                                                            |
+| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker seller | `~/gyblos-seller` and the Docker volume `gyblos` (mounted at `/data`)        | `config.toml` and `seller.env` in the folder. Keys, registration state, receipts and payment records in the volume                                                                                                                                                  |
+| Native seller | `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                               | `config.toml`, `seller.env`, `service.log` (macOS and Linux), and `seller/` with keys, registration, receipts and payments                                                                                                                                          |
+| Desktop app   | `gyblos-desktop` and `gyblos-wallet` in the system's application-data folder | Conversations, activity, the Chat budget, the local buyer (including the models used on each payment channel and when it closed) and the key files of your API keys and connected coding tools; the wallet, once you set it up, protected by the system's key store |
 
 If you ran `gyblos seller verify github`, the seller's `seller/` folder (in the volume or in `~/.gyblos`)
 also holds `github-verification.json` until you cancel.
 
-The application-data folder is `~/Library/Application Support` on macOS, `%APPDATA%` on Windows and
+The application-data folder is `~/Library/Application Support` on macOS and
 `~/.config` on Linux.
 
 <Callout type="warn" title="Deleting these folders deletes keys">

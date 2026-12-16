@@ -28,6 +28,7 @@ printf '%s\\n' "$*" >>"$FAKE_DOCKER_LOG"
 case "$*" in
   'compose version --short') printf '%s\\n' "\${FAKE_COMPOSE_VERSION:-2.29.1}" ;;
   info) exit "\${FAKE_DOCKER_INFO_EXIT:-0}" ;;
+  'volume inspect '*) [ "$3" = "\${FAKE_VOLUME:-}" ]; exit $? ;;
   'compose run --rm seller gyblos doctor')
     [ -z "\${FAKE_DOCTOR_OUTPUT:-}" ] || printf '%s\\n' "$FAKE_DOCTOR_OUTPUT"
     exit "\${FAKE_DOCTOR_EXIT:-0}" ;;

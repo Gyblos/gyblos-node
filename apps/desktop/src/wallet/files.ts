@@ -11,8 +11,9 @@ import {
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { WALLET, WALLET_RESTORE_ERROR } from './constants';
+import { WALLET, WALLET_RESTORE_ERROR, WALLET_STORE_ERROR } from './constants';
 import { WalletRestoreError } from './restore-error';
+import { WalletStoreError } from './store-error';
 
 export function isMissing(error: unknown) {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -23,9 +24,6 @@ export function alreadyExists(error: unknown) {
 }
 
 export async function syncWalletDirectory(path: string) {
-  // Windows does not support this POSIX directory flush. Do not claim equivalent
-  // sudden-power-loss durability there; ordinary restart is independently tested.
-  if (process.platform === 'win32') return;
   const directory = await open(
     path,
     constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
@@ -42,14 +40,13 @@ function privateMetadata(metadata: Stats, directory: boolean) {
     metadata.isSymbolicLink() ||
     (directory ? !metadata.isDirectory() : !metadata.isFile())
   )
-    throw new Error('Invalid wallet storage.');
+    throw new WalletStoreError(WALLET_STORE_ERROR.STORAGE_INVALID);
   if (
-    process.platform !== 'win32' &&
-    ((metadata.mode & WALLET.PERMISSION_MASK) !==
+    (metadata.mode & WALLET.PERMISSION_MASK) !==
       (directory ? WALLET.PRIVATE_DIRECTORY : WALLET.PRIVATE_FILE) ||
-      metadata.uid !== process.getuid?.())
+    metadata.uid !== process.getuid?.()
   )
-    throw new Error('Invalid wallet storage permissions.');
+    throw new WalletStoreError(WALLET_STORE_ERROR.STORAGE_PERMISSIONS);
 }
 
 export async function checkWalletRoot(root: string) {
@@ -79,11 +76,11 @@ export async function readWalletRecord(directory: string) {
     const metadata = await file.stat();
     privateMetadata(metadata, false);
     if (metadata.size > WALLET.MAX_RECORD_BYTES || metadata.size === 0)
-      throw new Error('Invalid wallet record size.');
+      throw new WalletStoreError(WALLET_STORE_ERROR.RECORD_SIZE);
     const bytes = Buffer.alloc(WALLET.MAX_RECORD_BYTES + 1);
     const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
     if (bytesRead !== metadata.size)
-      throw new Error('Invalid wallet record size.');
+      throw new WalletStoreError(WALLET_STORE_ERROR.RECORD_SIZE);
     const value: unknown = JSON.parse(
       bytes.subarray(0, bytesRead).toString('utf8'),
     );
@@ -112,15 +109,13 @@ export async function discardUnpublishedWallet(
   reserved: Stats,
 ) {
   const current = await lstat(directory);
-  if (
-    current.isSymbolicLink() ||
-    !current.isDirectory() ||
-    current.dev !== reserved.dev ||
-    current.ino !== reserved.ino
-  )
-    throw new Error('Invalid wallet storage.');
+  if (current.isSymbolicLink() || !current.isDirectory())
+    throw new WalletStoreError(WALLET_STORE_ERROR.STORAGE_INVALID);
+  if (current.dev !== reserved.dev || current.ino !== reserved.ino)
+    throw new WalletStoreError(WALLET_STORE_ERROR.STORAGE_REPLACED);
   for (const name of await readdir(directory))
-    if (name !== WALLET.STAGING) throw new Error('Invalid wallet storage.');
+    if (name !== WALLET.STAGING)
+      throw new WalletStoreError(WALLET_STORE_ERROR.STORAGE_UNEXPECTED);
   await rm(join(directory, WALLET.STAGING), { force: true });
   await rmdir(directory);
 }

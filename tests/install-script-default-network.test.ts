@@ -141,3 +141,20 @@ void test('docker: publish and update with no --network keep a devnet home on de
     await install.cleanup();
   }
 });
+
+void test('docker: with no --network a kept seller volume and no host files stops without writing a config', async () => {
+  const install = await harness({ curl: true, copy: true });
+  try {
+    const env = { FAKE_VOLUME: 'seller_gyblos' };
+    const refused = install.run(env);
+    assert.equal(refused.status, 1, refused.output);
+    assert.match(refused.output, /seller_gyblos/);
+    assert.match(refused.output, /--network devnet/);
+    assert.throws(() => install.file('config.toml'));
+    const devnet = install.run(env, ['--network', 'devnet']);
+    assert.equal(devnet.status, 0, devnet.output);
+    assert.match(install.file('config.toml'), /^network = "devnet"$/m);
+  } finally {
+    await install.cleanup();
+  }
+});

@@ -115,7 +115,29 @@ reuses that address for now (`MAINNET_GYBLOS_TREASURY`, see
 - The lab gates use their own test token instead; see
   [lab/README.md](../lab/README.md).
 - The x402 SDK versions and the local `@x402/svm` patch are pinned in
-  `package.json` and `pnpm-workspace.yaml`, which also explains the patch.
+  `package.json` and `pnpm-workspace.yaml`.
+
+### Local `@x402/svm` patch
+
+[`patches/@x402__svm@2.34.0.patch`](../patches/@x402__svm@2.34.0.patch) changes
+`@x402/svm` 2.34.0 in the `batch-settlement` scheme only. Defaults and the
+program stay unchanged; each part applies only when Gyblos opts in:
+
+- **Batch splits.** A channel may commit `extra.splits` at open, with the
+  client's explicit `approveSplits`, so the protocol fee is split on chain. The
+  facilitator derives, checks and records that distribution, and rent cleanup
+  distributes by it. Upstream status: proposed in x402-foundation/x402#4166.
+- **Zero first charge.** Reusable client-signed sessions open with a zero first
+  charge and a zero voucher (`allowZeroFirstCharge`). Upstream status: not yet
+  proposed. Related upstream issue x402-foundation/x402#4022 and draft PR
+  x402-foundation/x402#4601 cover an EVM top-up of an existing channel, not this
+  opening.
+- **Zero-charge voucher check.** The facilitator accepts the current voucher at
+  the settled watermark with a zero charge (`allowZeroChargeVoucher`). Upstream
+  status: not yet proposed.
+
+Remove each part when an `@x402/svm` release Gyblos can adopt supports it, and
+remove the patch when no part remains.
 
 ## SOL and network fees
 

@@ -10,6 +10,7 @@ import test from 'node:test';
 import { DEVNET_GENESIS, DEVNET_RPC_URL } from '@gyblos/config';
 
 import { runCli } from '../apps/node/src/cli';
+import type { ServiceSystem } from '../apps/node/src/cli-service';
 import { snapshot } from './support/doctor-fixture';
 import { withHome, type Home } from './support/status-fixture';
 
@@ -23,6 +24,7 @@ async function rpc(
     env?: Record<string, string>;
     prompt?: (question: string) => Promise<string>;
     genesis?: (url: string) => Promise<string>;
+    service?: ServiceSystem;
   } = {},
 ) {
   const asked: string[] = [];
@@ -31,6 +33,7 @@ async function rpc(
   const code = await runCli(['seller', 'rpc', ...args], {
     env: { GYBLOS_HOME: home.home, ...options.env },
     cwd: home.root,
+    service: options.service,
     stdout: (text) => {
       stdout += text;
     },
@@ -252,6 +255,23 @@ void test('seller rpc: restart advice keeps the installed service, never uninsta
     assert.equal(result.code, 0, result.stderr);
     assert.equal(/uninstall/.test(result.stdout), false, result.stdout);
     assert.match(result.stdout, /gyblos seller service restart/);
+  }));
+
+void test('seller rpc on Windows: restart advice names only the foreground seller, because services are not supported there', () =>
+  withHome(async (home) => {
+    const windows: ServiceSystem = {
+      platform: 'win32',
+      uid: undefined,
+      accountHome: home.root,
+      nodePath: process.execPath,
+      repository: home.root,
+      run: () => Promise.resolve(0),
+      launchAgentLoaded: () => Promise.resolve(false),
+    };
+    const result = await rpc(home, ['reset'], { service: windows });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /gyblos seller start/);
+    assert.doesNotMatch(result.stdout, /seller service/);
   }));
 
 void test('seller rpc: only rpcUrl changes in role.json; a legacy buyer field is kept as written', () =>

@@ -1,6 +1,6 @@
 ---
 title: App de escritorio
-description: Descarga la app de Gyblos para macOS, Windows o Linux, chatea con modelos que sirven los vendedores de Gyblos y conecta tus propias herramientas con una API key.
+description: Descarga la app de Gyblos para macOS o Linux, chatea con modelos que sirven los vendedores de Gyblos y conecta tus propias herramientas con una API key.
 ---
 
 La app de escritorio de Gyblos te permite chatear con modelos que sirven los vendedores de la red Gyblos.
@@ -21,18 +21,16 @@ Descarga el archivo para tu sistema desde la
 | Sistema                               | Archivo                           |
 | ------------------------------------- | --------------------------------- |
 | macOS (Apple Silicon: M1 o más nuevo) | `gyblos-desktop-darwin-arm64.dmg` |
-| Windows 10/11 (x64)                   | `gyblos-desktop-win32-x64.zip`    |
 | Linux (Ubuntu, Debian; x64)           | `gyblos-desktop-linux-x64.deb`    |
 | Otro Linux (x64)                      | `gyblos-desktop-linux-x64.tar.gz` |
 
-Cada archivo también se publica con la versión en el nombre, por ejemplo `gyblos-desktop-<version>-win32-x64.zip`;
+Cada archivo también se publica con la versión en el nombre, por ejemplo `gyblos-desktop-<version>-darwin-arm64.dmg`;
 los dos nombres son la misma compilación. No hay versión para Mac con Intel. Cada archivo tiene al lado un archivo `.sha256`. Para comprobar una
-descarga, pon ambos en una carpeta y ejecuta `shasum -a 256 -c <file>.sha256` (macOS, Linux), o compara la
-salida de `certutil -hashfile <file> SHA256` (Windows).
+descarga, pon ambos en una carpeta y ejecuta `shasum -a 256 -c <file>.sha256` (macOS, Linux).
 
 ## Instala y ábrela por primera vez [#instalar]
 
-macOS y Windows preguntan una vez antes de abrir la app por primera vez. Después se abre con normalidad.
+macOS pregunta una vez antes de abrir la app por primera vez. Después se abre con normalidad.
 
 ### macOS [#macos]
 
@@ -50,13 +48,6 @@ macOS y Windows preguntan una vez antes de abrir la app por primera vez. Despué
 Después de una actualización, macOS puede volver a avisarte antes de abrir la app. Abrir la app nunca pide
 "Gyblos Safe Storage": el acceso a la billetera es un paso aparte, descrito en
 [Billetera protegida](#billetera-protegida).
-
-### Windows [#windows]
-
-1. Haz clic derecho en el `.zip` y elige **Extraer todo**.
-2. Entra en `gyblos-desktop-win32-x64` dentro de la carpeta extraída y abre `gyblos-desktop.exe`.
-3. Si Windows muestra "Windows protegió su PC", elige **Más información** y luego **Ejecutar de todas
-   formas**.
 
 ### Linux [#linux]
 
@@ -266,7 +257,6 @@ seguro no está disponible, el chat gratis sigue funcionando. Para desbloquearla
 3. Después tu sistema puede pedirte acceso:
    - **macOS**: el llavero usa "Gyblos Safe Storage" para proteger la llave de cifrado de la billetera.
      Escribe la contraseña de tu Mac solo en el diálogo de macOS, nunca en un formulario de Gyblos.
-   - **Windows**: la protección normalmente funciona con tu cuenta de Windows, sin preguntar.
    - **Linux**: GNOME Keyring o KWallet puede pedirte desbloquearlo. Sin un almacén de secretos compatible,
      la billetera queda no disponible; la app nunca guarda sus llaves sin protección.
 
@@ -313,8 +303,7 @@ billetera, y Gyblos nunca te la pide.
 
 **Hide** o **Done** quitan la llave de la pantalla. La llave solo va al portapapeles cuando eliges
 **Copy**, y la app la borra del portapapeles a los 30 segundos o al cerrar el diálogo, así que deja el
-diálogo abierto hasta haberla pegado. En Windows tampoco aparece en el Historial del portapapeles ni en
-Cloud Clipboard. La pantalla que cierra la primera configuración también ofrece **Show private key**,
+diálogo abierto hasta haberla pegado. La pantalla que cierra la primera configuración también ofrece **Show private key**,
 que es opcional.
 
 ## Actualizaciones [#actualizaciones]
@@ -339,7 +328,6 @@ dentro de la carpeta de datos de aplicaciones del sistema:
 | Sistema | Carpeta                         |
 | ------- | ------------------------------- |
 | macOS   | `~/Library/Application Support` |
-| Windows | `%APPDATA%`                     |
 | Linux   | `~/.config`                     |
 
 Las versiones publicadas también suben recibos firmados sin contenido y observaciones de telemetría;

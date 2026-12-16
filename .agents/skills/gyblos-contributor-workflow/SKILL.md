@@ -69,8 +69,8 @@ it as passing.
 ## 5. Review and hand off
 
 Review the staged diff for scope, secrets, `.local/` paths, generated files,
-symlinks, imports, tests and documentation. A substantive PR still requires
-the three independent read-only reviews defined by `AGENTS.md`; reviewers do
+symlinks, imports, tests and documentation. A PR still requires the independent
+read-only reviews that `AGENTS.md` scopes to its paths; reviewers do
 not edit, commit, push or merge.
 
 Hand off using this compact report:

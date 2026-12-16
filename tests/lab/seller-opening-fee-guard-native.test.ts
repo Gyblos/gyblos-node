@@ -16,6 +16,7 @@ import {
 } from '@x402/svm';
 
 import { batchSessionPathsIn, PROTOCOL_FEE } from '@gyblos/config';
+import { PAYMENT_TRANSACTION_PRICING } from '@gyblos/config/payment-fees';
 import {
   inspectBatchSession,
   openBatchBuyerBackend,
@@ -31,6 +32,7 @@ import {
 
 import { nativeVm } from '../support/paid-native-vm';
 import { sessionNativeRpc } from '../support/session-native-rpc';
+import { wirePricing } from '../support/wire-pricing';
 
 void test('a seller whose fee payer carries the product guard opens a genuine channel', async (t) => {
   let now = 1800000000000;
@@ -79,6 +81,10 @@ void test('a seller whose fee payer carries the product guard opens a genuine ch
   await seller.open(payload);
   assert.ok(vm.sends() > before, 'the deposit was submitted');
   assert.equal(await vm.balance(terms.buyer), 99000n, 'the deposit landed');
+  assert.deepEqual(wirePricing(vm.lastWire()), {
+    version: PAYMENT_TRANSACTION_PRICING.transactionVersion,
+    prices: [BigInt(PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports)],
+  });
 });
 
 void test('a deposit the seller cannot simulate fails with the SDK error kept as the cause', async (t) => {

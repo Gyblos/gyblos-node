@@ -26,7 +26,6 @@ import {
   type ProcessLock,
 } from '@gyblos/runtime/private-file';
 
-import { desktopPowerShell } from './agent-setup-host';
 import { closeThroughBuyer } from './channels/close';
 import { CHANNEL_CLOSE_LIMITS } from './channels/constants';
 import { registerFunding } from './funding/host';
@@ -372,7 +371,6 @@ export function registerDesktopX402(
     home: homedir(),
     environment,
     profile: app.getPath('userData'),
-    powershell: desktopPowerShell(process.env),
     sink,
   });
   ipcMain.handle(USDC_API.CHANNEL, (event, ...args: unknown[]) =>

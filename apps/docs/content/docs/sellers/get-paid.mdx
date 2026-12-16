@@ -173,12 +173,11 @@ On mainnet, the seller works like this:
 - The buyer and the seller each refuse a deposit above 1 USDC, or any
   token other than mainnet USDC.
 
-The installer runs this setup for you. With no network option, `sh install.sh` (on Windows,
-`powershell -ExecutionPolicy Bypass -File install.ps1`) installs a new seller home on mainnet: it writes
-`network = "mainnet"` and sets up fresh keys with the mainnet USDC mint above before any key exists. It
-continues in a home whose `config.toml` already says `network = "mainnet"`, so a failed install resumes there.
-`--network mainnet` (on Windows, `-Network mainnet`) is still accepted and refuses to reuse or convert a devnet
-home, so start mainnet in an empty folder. The installer states that a dependable mainnet RPC is required:
+The installer runs this setup for you. With no network option, `sh install.sh` installs a new seller home on
+mainnet: it writes `network = "mainnet"` and sets up fresh keys with the mainnet USDC mint above before any key
+exists. It continues in a home whose `config.toml` already says `network = "mainnet"`, so a failed install
+resumes there. `--network mainnet` is still accepted and refuses to reuse or convert a devnet home, so start
+mainnet in an empty folder. The installer states that a dependable mainnet RPC is required:
 set `GYBLOS_RPC_URL` in the environment for the run (with Docker the installer writes it into the private
 `seller.env`, updating the saved value on a rerun; the packaged seller's setup reads it from the environment
 directly), and a rerun on a home that already has seller keys saves it as the seller's saved RPC with
@@ -193,7 +192,7 @@ sell with `SELLER_PAYMENT_NETWORK_MISMATCH` before it creates any account.
 Devnet uses the same payment path with devnet USDC and devnet SOL, which have no market value. A devnet seller:
 
 - says `network = "devnet"` under `[node]` and has keys for the devnet USDC mint. The installer sets this up in
-  its own seller home with `sh install.sh --network devnet` (on Windows, `-Network devnet`); see
+  its own seller home with `sh install.sh --network devnet`; see
   [Test without real funds](/en/sellers/beta-guide#devnet).
 - funds the fee payer with about 0.05 devnet SOL from [faucet.solana.com](https://faucet.solana.com) (choose
   **devnet**).
