@@ -20,7 +20,7 @@ import {
   replacePoolEntry,
   type PoolContext,
 } from './batch-pool-authority';
-import { poolFundingPending } from './batch-pool-funding';
+import { poolFundingPending, returningSeller } from './batch-pool-funding';
 import {
   budget,
   covers,
@@ -85,7 +85,8 @@ export async function poolAllowsSellerDeposit(
   if (
     existing &&
     !existing.stored?.notCreated &&
-    !existing.stored?.openingReturned
+    !existing.stored?.openingReturned &&
+    !returningSeller(existing)
   )
     return existing.stored?.empty === true;
   return covers(funds.availableAtomic, deposit);
