@@ -129,13 +129,15 @@ app's data. \`gyblos buyer init\` creates a new, empty wallet.
   on a Windows seller set up with beta.18's \`install.ps1\` stops with \`could not download install.ps1 from the
   latest release; try again later\`, retrying does not help: later releases do not attach \`install.ps1\`. Install
   with \`npm install -g gyblos\` instead. If your seller used a custom \`GYBLOS_HOME\`, set the same folder before you
-  run \`gyblos seller start\`. Remove the old scheduled task (next item) before you start the npm seller.
+  run \`gyblos seller start\`. The foreground \`gyblos seller start\` does not read \`seller.env\`, so set each variable
+  in \`seller.env\` (for example an API key) in the same PowerShell window first: \`\$env:NAME = 'value'\`. Remove the
+  old scheduled task (next item) before you start the npm seller.
 - Windows seller service: the Windows installer and its service are removed. A Windows seller runs from the \`gyblos\` CLI in the foreground (\`gyblos seller start\`). If you set up an earlier Windows seller, end and delete its scheduled task \`Gyblos\Seller-<id>\`: find \`<id>\` with \`schtasks /Query /FO LIST | findstr /i Gyblos\`, then run \`schtasks /End /TN "Gyblos\Seller-<id>"\` and \`schtasks /Delete /TN "Gyblos\Seller-<id>" /F\`. Check that no \`node.exe\` runs \`gyblos\`: in PowerShell, run \`Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine\` and look for \`gyblos\` in the output.
 
 ## CLI changes for scripts
 
 - \`--json\` writes a result document: \`{"ok": true, "version": 1, "data": ...}\`, or \`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}\` on failure, with an optional \`detail\`. This covers every command that lists \`--json\`, including \`buyer sellers\`, \`buyer channels\`, \`buyer chat\` and \`seller promo list\`. \`logs --json\` writes one document per record instead.
-- On mainnet, \`buyer withdraw --json\` needs \`--yes\`. \`buyer channels close <seller id prefix> --json\` needs it only when the seller does not settle and the buyer closes on chain. Without it, they refuse.
+- On mainnet, \`buyer withdraw --json\` needs \`--yes\`. \`buyer channels close <seller id prefix> --json\` needs it only when the seller does not settle and the buyer closes on chain. Without it in those cases, the \`--json\` command refuses.
 - New homes default to mainnet, where beta.18 defaulted to devnet: \`buyer init\` and \`seller init\` use mainnet unless you pass \`--network devnet\`, which is for tests.
 
 Seller and installer flags and exit codes are in the [CLI reference](https://docs.gyblos.com/en/reference/cli); buyer commands are on the [buyer command line page](https://docs.gyblos.com/en/buyers/command-line).

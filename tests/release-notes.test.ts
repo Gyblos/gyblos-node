@@ -35,10 +35,15 @@ void test('the beta.19 notes keep a beta.18 Windows home, state the wallet and C
   );
   assert.match(
     notes,
-    /GYBLOS_HOME/,
+    /custom \\`GYBLOS_HOME\\`/,
     'Windows seller migration keeps a custom GYBLOS_HOME',
   );
   assert.match(notes, /later releases do not attach/, 'retry reason');
+  assert.match(
+    notes,
+    /foreground \\`gyblos seller start\\` does not read/,
+    'foreground start does not read seller.env, so API keys must be exported',
+  );
   assert.match(
     notes,
     /does not see the desktop app's wallet/,
