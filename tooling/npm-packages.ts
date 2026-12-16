@@ -39,6 +39,23 @@ export const NPM = {
 export const platformPackage = (target: NativeTarget) =>
   `${NPM.scope}/seller-${target}`;
 
+export function npmInvocation(
+  platform: NodeJS.Platform,
+  args: readonly string[],
+) {
+  if (platform !== 'win32')
+    return { file: 'npm', args: [...args], shell: false };
+  if (args.some((arg) => /["%&|<>^\r\n]/.test(arg)))
+    throw new Error(
+      'npm arguments on Windows cannot contain shell metacharacters.',
+    );
+  return {
+    file: 'npm.cmd',
+    args: args.map((arg) => (/\s/.test(arg) ? `"${arg}"` : arg)),
+    shell: true,
+  };
+}
+
 // The wrapper npm links as `gyblos`. It runs on the user's Node only to find and start this machine's
 // packaged seller. Ctrl-C at a terminal reaches the seller from the terminal itself; any other stop signal
 // (a process manager, `timeout`) is passed on, and the seller's own exit or signal is the wrapper's. On
@@ -217,11 +234,16 @@ export async function buildNpmPackages(build: NpmBuild) {
   );
   const tarballs = [];
   for (const directory of directories) {
-    const { stdout } = await run(
-      'npm',
-      ['pack', '--json', '--pack-destination', options.out],
-      { cwd: directory },
-    );
+    const npm = npmInvocation(process.platform, [
+      'pack',
+      '--json',
+      '--pack-destination',
+      options.out,
+    ]);
+    const { stdout } = await run(npm.file, npm.args, {
+      cwd: directory,
+      shell: npm.shell,
+    });
     const [packed] = JSON.parse(stdout) as { filename: string }[];
     tarballs.push(join(options.out, packed!.filename));
     await rm(directory, { recursive: true, force: true });

@@ -54,7 +54,11 @@ void test('the npm pack step starts npm.cmd through a shell on Windows, where np
   );
   assert.deepEqual(
     npmInvocation('linux', ['pack', '--pack-destination', 'out dir']),
-    { file: 'npm', args: ['pack', '--pack-destination', 'out dir'], shell: false },
+    {
+      file: 'npm',
+      args: ['pack', '--pack-destination', 'out dir'],
+      shell: false,
+    },
   );
 });
 
