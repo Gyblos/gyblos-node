@@ -193,10 +193,10 @@ export function autoFundingAvailable(
   const capacity = observations.map((item) => {
     if (!item || item.payer !== policy.payer) return null;
     if (item.channelBlocker) return item.channelBlocker;
-    if (item.poolLimited) return FUNDING.channelLimit;
     const escrow = item.channelRemainingAtomic;
     if (escrow != null && BigInt(escrow) >= BigInt(policy.maxAtomic))
       return true;
+    if (item.poolLimited) return FUNDING.channelLimit;
     if (
       item.renewalDepositAtomic &&
       BigInt(item.renewalDepositAtomic) >= BigInt(policy.maxAtomic)

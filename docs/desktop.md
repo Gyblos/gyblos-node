@@ -176,15 +176,16 @@ from that environment are passed to the managed buyer.
 
 ### Pay for answers
 
-1. Choose a paid seller in **Models** and confirm the rates, maximum per
-   response, channel deposit and duration. The confirmed rates apply to that
+1. Choose a paid offer in **Models**. The app sends without a seller
+   confirmation, with the saved channel deposit and duration and the maximum per
+   response (1 USDC when none is saved). The confirmed rates apply to that
    seller even above your price limits; the maximum per response still applies.
-   If the seller raises its rates after you confirm, the request is refused
+   If the seller raises its rates above the listed price, the request is refused
    before anything is sent (`PAYMENT_SESSION_PRICE_CHANGED`), and Chat offers
-   **Review sellers**. Confirm the seller again to see its new rates. A lower
-   rate is paid at that lower rate. If both rates drop to zero, the answer is
-   free and nothing is charged. You can set an optional total Chat budget in
-   **Billing → Limits → Manage chat budget**.
+   **Review sellers**; the model list then shows the new rates. A lower rate is
+   paid at that lower rate. If both rates drop to zero, the answer is free and
+   nothing is charged. You can set an optional total Chat budget in **Billing →
+   Limits → Manage chat budget**.
 2. Write in **Chat**. Each message runs a real buyer execution. Each request
    reserves the configured maximum before it is sent, so the remaining budget
    must cover that maximum.
