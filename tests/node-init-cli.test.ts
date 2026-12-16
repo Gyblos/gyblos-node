@@ -7,8 +7,27 @@ import { lstat, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import type { ServiceSystem } from '@gyblos/node-app/cli-service';
+
 import { configOf, inDirectory, INIT, run } from './support/init-fixture';
 import { FAKE_SECRET, REPOSITORY_ROOT } from './support/node-config-fixtures';
+
+void test('seller init on Windows: the next step is the foreground seller, because services are not supported there', () =>
+  inDirectory(async (directory) => {
+    const windows: ServiceSystem = {
+      platform: 'win32',
+      uid: undefined,
+      accountHome: directory,
+      nodePath: process.execPath,
+      repository: directory,
+      run: () => Promise.resolve(0),
+      launchAgentLoaded: () => Promise.resolve(false),
+    };
+    const result = await run(directory, [], { service: windows });
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.stdout, /gyblos seller start/);
+    assert.doesNotMatch(result.stdout, /seller service/);
+  }));
 
 void test('seller init: without a terminal it writes the default free Ollama offer that node:start reads', () =>
   inDirectory(async (directory) => {

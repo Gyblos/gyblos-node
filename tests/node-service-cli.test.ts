@@ -233,6 +233,23 @@ void test('a dry run prints the unit and commands and changes nothing', () =>
     await assert.rejects(stat(join(run.root, 'account')));
   }));
 
+void test('a JSON dry run lists its files, none on macOS and Linux, and changes nothing', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const { system, commands } = fakeSystem(run);
+    const result = await service(
+      run,
+      ['install', '--dry-run', '--json'],
+      system,
+    );
+    assert.equal(result.code, 0, result.output);
+    const document = JSON.parse(result.output) as {
+      data: { files?: unknown };
+    };
+    assert.deepEqual(document.data.files, []);
+    assert.deepEqual(commands, []);
+  }));
+
 void test('install writes the user unit once and enables it; uninstall stops and removes it', () =>
   scenario({ free: true }, async (run) => {
     await readySeller(run);
@@ -366,7 +383,8 @@ void test('a packaged Windows seller has no service: every service command is un
       const result = await service(run, [command], packaged.system);
       assert.equal(result.code, 1, command);
       assert.match(result.output, /SERVICE_PLATFORM_UNSUPPORTED/);
-      assert.doesNotMatch(result.output, /Windows/);
+      assert.match(result.output, /npm install -g gyblos/);
+      assert.match(result.output, /gyblos seller start/);
     }
     assert.deepEqual(packaged.commands, []);
   }));
