@@ -52,7 +52,7 @@ export {
   poolRenewalFits,
 } from './batch-pool';
 export { poolFundingPending } from './batch-pool-funding';
-export { retiredLegacyTotal } from './batch-pool-slots';
+export { retiredLegacyTotal, rowlessDepositRefused } from './batch-pool-slots';
 export type {
   BatchBuyerPool,
   BatchPoolEntry,
@@ -65,6 +65,7 @@ export {
 } from './batch-sdk-diagnostics';
 export {
   BATCH_CHANNEL_STATUS,
+  BATCH_RENEWAL_STATE,
   BATCH_SDK_DIAGNOSTIC_CODES,
   BATCH_SETTLE_CHAIN_ERRORS,
   OPENING_RELEASE_FAILED,
