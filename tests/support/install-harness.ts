@@ -156,7 +156,11 @@ export async function harness(
     FAKE_RELEASE_DIR: release,
     ...env,
   });
-  const run = (env: Record<string, string> = {}, args: string[] = []) => {
+  const run = (
+    env: Record<string, string> = {},
+    args: string[] = [],
+    cwd?: string,
+  ) => {
     const options: SpawnSyncOptionsWithStringEncoding & { detached: boolean } =
       {
         encoding: 'utf8',
@@ -165,6 +169,7 @@ export async function harness(
         // options type omits it.
         detached: true,
         env: baseEnv(env),
+        cwd,
       };
     const result = spawnSync('sh', [script, ...withNetwork(args)], options);
     return { ...result, output: result.stdout + result.stderr };

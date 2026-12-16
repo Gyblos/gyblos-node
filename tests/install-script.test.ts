@@ -58,6 +58,7 @@ void test('installs from the repository compose file and example with the publis
     const model = /^model = "(.+)"$/m.exec(example)?.[1];
     assert.ok(model);
     assert.deepEqual(install.calls(), [
+      'volume inspect seller_gyblos',
       'info',
       'compose version --short',
       'compose pull',

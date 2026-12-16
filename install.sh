@@ -1006,22 +1006,37 @@ validate_rpc_url() {
 
 
 resolve_network() {
+  kept=
+  if [ -e "$dir/config.toml" ]; then kept=$(config_network); fi
+  existing_home
+  if [ -z "$found" ] && [ "$mode" = docker ]; then
+    if [ -d "$dir" ]; then folder=$(cd -- "$dir" && pwd); else folder=$dir; fi
+    case "$folder" in
+      /*) ;;
+      *) folder=$PWD/$folder ;;
+    esac
+    volume="$(basename -- "$folder" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')_gyblos"
+    ! docker volume inspect "$volume" >/dev/null 2>&1 ||
+      die "The Docker volume $volume already holds seller keys, but $dir has no seller files, so they cannot be matched to a network. Restore that folder's files, or use a new folder (GYBLOS_DIR)."
+  fi
   [ -z "$network" ] || return 0
-  if [ -e "$dir/config.toml" ]; then
-    network=$(config_network)
-    [ "$network" = mainnet ] || network=devnet
+  if [ -n "$kept" ]; then
+    network=$kept
+  elif [ -e "$dir/config.toml" ]; then
+    die "$dir/config.toml does not name a network (network = \"mainnet\" or \"devnet\" under [node]); fix it by hand, or pass --network. Nothing was changed."
+  elif [ -n "$found" ]; then
+    network=devnet
   else
-    existing_home
-    if [ -n "$found" ]; then network=devnet; else network=mainnet; fi
-    if [ -z "$found" ] && [ "$mode" = docker ]; then
-      volume="$(basename -- "$dir" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')_gyblos"
-      ! docker volume inspect "$volume" >/dev/null 2>&1 ||
-        die "The Docker volume $volume already holds seller keys, but $dir has no seller files. Rerun with --network devnet or --network mainnet to match those keys, or use a new folder."
-    fi
+    network=mainnet
   fi
   if [ "$network" = devnet ]; then
     say 'Continuing the existing devnet seller home (devnet is the test network; a mainnet seller starts in an empty folder).'
   fi
+}
+
+check_publish_network() {
+  [ "$network_seen" = 1 ] && [ -n "$kept" ] && [ "$network" != "$kept" ] || return 0
+  die "this seller home is a $kept seller (config.toml says network = \"$kept\"); run this script with --network $kept $1."
 }
 
 network_values() {
@@ -1160,6 +1175,7 @@ case "${1:-}" in
       die 'Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]'
     choose_mode
     resolve_network
+    check_publish_network "$1"
     network_values
     trap cleanup EXIT
     trap 'exit 130' INT TERM HUP
