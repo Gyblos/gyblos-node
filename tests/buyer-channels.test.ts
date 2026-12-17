@@ -105,7 +105,11 @@ void test('an uncertain request whose first payment is not recorded yet keeps it
       [
         {
           ...unaccepted,
-          stored: { ...unaccepted.stored!, openingPending: true },
+          stored: {
+            ...unaccepted.stored!,
+            openingPending: true,
+            snapshot: { ...unaccepted.stored!.snapshot, cumulativeAtomic: '0' },
+          },
         },
       ],
       0,
