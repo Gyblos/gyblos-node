@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { poolRefusalOf } from '@gyblos/desktop/funding-model';
-import { POOL_NOTICE, poolNotice } from '@gyblos/desktop/paid-pick';
+import {
+  channelLimitView,
+  POOL_NOTICE,
+  poolNotice,
+} from '@gyblos/desktop/paid-pick';
 import { BUYER_POOL_REFUSAL } from '@gyblos/node/constants';
 
 const DEPOSIT = '20000';
@@ -15,8 +19,15 @@ void test('a partly used channel shows the limit with its full committed deposit
     committedAtomic: DEPOSIT,
     depositAtomic: DEPOSIT,
   });
-  assert.equal(notice.kind, POOL_NOTICE.LIMIT);
-  assert.equal(notice.view?.minimumAtomic, '40000');
+  assert.equal(notice, POOL_NOTICE.LIMIT);
+  assert.equal(
+    channelLimitView({
+      limitAtomic: '39000',
+      committedAtomic: DEPOSIT,
+      depositAtomic: DEPOSIT,
+    }).minimumAtomic,
+    '40000',
+  );
 });
 
 void test('a locked retired generation counts in the committed deposit of the limit notice', () => {
@@ -27,8 +38,15 @@ void test('a locked retired generation counts in the committed deposit of the li
     committedAtomic: '30000',
     depositAtomic: DEPOSIT,
   });
-  assert.equal(notice.kind, POOL_NOTICE.LIMIT);
-  assert.equal(notice.view?.minimumAtomic, '50000');
+  assert.equal(notice, POOL_NOTICE.LIMIT);
+  assert.equal(
+    channelLimitView({
+      limitAtomic: '45000',
+      committedAtomic: '30000',
+      depositAtomic: DEPOSIT,
+    }).minimumAtomic,
+    '50000',
+  );
 });
 
 void test('a limit already at the offered minimum does not show the limit notice again', () => {
@@ -39,7 +57,7 @@ void test('a limit already at the offered minimum does not show the limit notice
     committedAtomic: DEPOSIT,
     depositAtomic: DEPOSIT,
   });
-  assert.notEqual(notice.kind, POOL_NOTICE.LIMIT);
+  assert.notEqual(notice, POOL_NOTICE.LIMIT);
 });
 
 void test('without a limit a request in progress with another seller is pending, never the limit', () => {
@@ -50,8 +68,7 @@ void test('without a limit a request in progress with another seller is pending,
     committedAtomic: undefined,
     depositAtomic: DEPOSIT,
   });
-  assert.equal(notice.kind, POOL_NOTICE.PENDING);
-  assert.equal(notice.view, null);
+  assert.equal(notice, POOL_NOTICE.PENDING);
 });
 
 void test('a pending request with a channel really opening shows the opening notice', () => {
@@ -62,7 +79,7 @@ void test('a pending request with a channel really opening shows the opening not
     committedAtomic: undefined,
     depositAtomic: DEPOSIT,
   });
-  assert.equal(notice.kind, POOL_NOTICE.OPENING);
+  assert.equal(notice, POOL_NOTICE.OPENING);
 });
 
 void test('an own channel that is not closed is the seller channel notice, even with a limit set', () => {
@@ -73,8 +90,7 @@ void test('an own channel that is not closed is the seller channel notice, even 
     committedAtomic: DEPOSIT,
     depositAtomic: DEPOSIT,
   });
-  assert.equal(notice.kind, POOL_NOTICE.SELLER_CHANNEL);
-  assert.equal(notice.view, null);
+  assert.equal(notice, POOL_NOTICE.SELLER_CHANNEL);
 });
 
 void test('a missing reason falls to the neutral notice, never to the limit, even with a limit set', () => {
@@ -85,7 +101,7 @@ void test('a missing reason falls to the neutral notice, never to the limit, eve
     committedAtomic: DEPOSIT,
     depositAtomic: DEPOSIT,
   });
-  assert.equal(notice.kind, POOL_NOTICE.NEUTRAL);
+  assert.equal(notice, POOL_NOTICE.NEUTRAL);
 });
 
 void test('a limit reason without a committed amount falls to the neutral notice', () => {
@@ -96,7 +112,7 @@ void test('a limit reason without a committed amount falls to the neutral notice
     committedAtomic: undefined,
     depositAtomic: DEPOSIT,
   });
-  assert.equal(notice.kind, POOL_NOTICE.NEUTRAL);
+  assert.equal(notice, POOL_NOTICE.NEUTRAL);
 });
 
 void test('the host accepts only the closed pool reasons and drops anything else', () => {

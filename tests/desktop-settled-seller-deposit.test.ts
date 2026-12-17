@@ -14,7 +14,7 @@ import {
   createBatchSeller,
   inspectBatchPool,
   openBatchBuyerPool,
-  poolAllowsSellerDeposit,
+  poolSellerDeposit,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -29,6 +29,12 @@ type Fixture = Awaited<ReturnType<typeof multisellerLoopback>>;
 type Manager = ReturnType<typeof createBuyerSessionPool>;
 
 const DEPOSIT = '10000';
+
+async function poolAllowsSellerDeposit(
+  ...args: Parameters<typeof poolSellerDeposit>
+) {
+  return (await poolSellerDeposit(...args)).allowed;
+}
 
 async function paidPool(t: TestContext, total: string | null) {
   const fixture = await multisellerLoopback(total);

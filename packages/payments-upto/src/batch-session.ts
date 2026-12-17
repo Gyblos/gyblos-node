@@ -51,7 +51,6 @@ export {
   poolRenewalFits,
 } from './batch-pool';
 export {
-  poolAllowsSellerDeposit,
   poolSellerDeposit,
   type PoolSellerDeposit,
 } from './batch-pool-deposit';

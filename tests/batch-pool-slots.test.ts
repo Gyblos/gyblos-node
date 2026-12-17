@@ -10,7 +10,7 @@ import {
   BATCH_RENEWAL_STATE,
   inspectBatchPool,
   openBatchBuyerPool,
-  poolAllowsSellerDeposit,
+  poolSellerDeposit,
   rowlessDepositRefused,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -23,6 +23,12 @@ import {
   writeCatalog,
   writeJournal,
 } from './support/pool-slots';
+
+async function poolAllowsSellerDeposit(
+  ...args: Parameters<typeof poolSellerDeposit>
+) {
+  return (await poolSellerDeposit(...args)).allowed;
+}
 
 const TOTAL = '200000';
 const fresh = (index: number) => index.toString(16).padStart(64, 'c');

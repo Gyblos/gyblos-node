@@ -11,7 +11,7 @@ import {
   BATCH_RENEWAL_STATE,
   createBatchBuyer,
   createBatchSeller,
-  poolAllowsSellerDeposit,
+  poolSellerDeposit,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -21,6 +21,12 @@ import { batchOfferFixture } from './support/batch-iroh-offer';
 import { multisellerLoopback } from './support/multiseller-session';
 
 const DEPOSIT = '10000';
+
+async function poolAllowsSellerDeposit(
+  ...args: Parameters<typeof poolSellerDeposit>
+) {
+  return (await poolSellerDeposit(...args)).allowed;
+}
 
 async function journalWithoutRow(t: TestContext, renewals: number) {
   const fixture = await multisellerLoopback(null);

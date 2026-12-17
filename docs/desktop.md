@@ -100,16 +100,17 @@ channels have spent), what is free under the limit and the minimum limit for one
 more channel. **Raise limit** runs `configure-when-exhausted` with the continue
 limit only after the user clicks it, checks that the saved value is the one
 requested, and then continues to the seller. **A channel is still opening**
-opens when a pool channel is opening and the pool refuses the pick. **An earlier
-request is not finished** opens when the refusal is a request still funding,
-confirming or uncertain and no channel is opening. **This seller can't open a
-new channel yet** opens when this seller's last channel is not finished or its
-history is full; choose another seller. A refusal with no known reason opens **A
-new channel can't open yet**. None of these mentions a limit unless the continue
-limit notice opens, so with no limit set the app never says **Channel spending
-limit reached**. **Review channels** opens **Billing → Channels** from each
-notice; **Check again** only reads the channel list and funding observation and
-never retries a deposit, clears a journal or releases a pool entry.
+opens when the pool refuses the pick because a request is still funding,
+confirming or uncertain and a pool channel is opening. **An earlier request is
+not finished** opens for the same refusal when no channel is opening. **This
+seller can't open a new channel yet** opens when this seller's last channel is
+not finished or its history is full; choose another seller. A refusal with no
+known reason opens **A new channel can't open yet**. None of these mentions a
+limit unless the continue limit notice opens, so with no limit set the app never
+says **Channel spending limit reached**. **Review channels** opens **Billing →
+Channels** from each notice; **Check again** only reads the channel list and
+funding observation and never retries a deposit, clears a journal or releases a
+pool entry.
 
 ## Run locally
 

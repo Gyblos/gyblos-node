@@ -117,10 +117,6 @@ export const POOL_NOTICE = {
   NEUTRAL: 'neutral',
 } as const;
 export type PoolNoticeKind = (typeof POOL_NOTICE)[keyof typeof POOL_NOTICE];
-export interface PoolNotice {
-  kind: PoolNoticeKind;
-  view: ReturnType<typeof channelLimitView> | null;
-}
 export function poolNotice({
   refusal,
   opening,
@@ -133,21 +129,18 @@ export function poolNotice({
   limitAtomic: string | undefined;
   committedAtomic: string | undefined;
   depositAtomic: string;
-}): PoolNotice {
+}): PoolNoticeKind {
   if (refusal === BUYER_POOL_REFUSAL.SELLER_CHANNEL)
-    return { kind: POOL_NOTICE.SELLER_CHANNEL, view: null };
+    return POOL_NOTICE.SELLER_CHANNEL;
   if (refusal === BUYER_POOL_REFUSAL.PENDING)
-    return {
-      kind: opening ? POOL_NOTICE.OPENING : POOL_NOTICE.PENDING,
-      view: null,
-    };
-  if (refusal === BUYER_POOL_REFUSAL.LIMIT && limitAtomic && committedAtomic) {
-    const view = channelLimitView({
-      limitAtomic,
-      committedAtomic,
-      depositAtomic,
-    });
-    if (view.missingAtomic !== '0') return { kind: POOL_NOTICE.LIMIT, view };
-  }
-  return { kind: POOL_NOTICE.NEUTRAL, view: null };
+    return opening ? POOL_NOTICE.OPENING : POOL_NOTICE.PENDING;
+  if (
+    refusal === BUYER_POOL_REFUSAL.LIMIT &&
+    limitAtomic &&
+    committedAtomic &&
+    channelLimitView({ limitAtomic, committedAtomic, depositAtomic })
+      .missingAtomic !== '0'
+  )
+    return POOL_NOTICE.LIMIT;
+  return POOL_NOTICE.NEUTRAL;
 }

@@ -4,13 +4,14 @@ import { budget, covers, poolLive } from './batch-pool-live';
 import { rowlessDepositRefused } from './batch-pool-slots';
 import type { BatchPoolOptions } from './batch-pool-types';
 
-export interface PoolSellerDeposit {
-  allowed: boolean;
-  pending: boolean;
-  sellerChannel: boolean;
-  limit: boolean;
-  committedAtomic?: string;
-}
+export type PoolSellerDeposit =
+  | { allowed: false; pending: true; sellerChannel: false }
+  | {
+      allowed: boolean;
+      pending: false;
+      sellerChannel: boolean;
+      committedAtomic: string;
+    };
 export async function poolSellerDeposit(
   paths: BatchPoolOptions['paths'],
   sellerNodeId: string,
@@ -19,12 +20,7 @@ export async function poolSellerDeposit(
 ): Promise<PoolSellerDeposit> {
   const entries = await inspectBatchPool(paths);
   if (entries.some(poolFundingPending))
-    return {
-      allowed: false,
-      pending: true,
-      sellerChannel: false,
-      limit: false,
-    };
+    return { allowed: false, pending: true, sellerChannel: false };
   const funds = budget(entries, total, await poolLive(paths, entries));
   const overCommitted =
     total !== undefined && BigInt(funds.committedAtomic) > BigInt(total);
@@ -38,22 +34,14 @@ export async function poolSellerDeposit(
     !returningSeller(existing);
   const sellerChannel = existing
     ? ownRowBlocks && existing.stored?.empty !== true
-    : await rowlessDepositRefused(paths, sellerNodeId);
-  const limit =
-    overCommitted || (!ownRowBlocks && !covers(funds.availableAtomic, deposit));
+    : !overCommitted && (await rowlessDepositRefused(paths, sellerNodeId));
   return {
-    allowed: !sellerChannel && !limit,
+    allowed:
+      !sellerChannel &&
+      !overCommitted &&
+      (ownRowBlocks || covers(funds.availableAtomic, deposit)),
     pending: false,
     sellerChannel,
-    limit,
     committedAtomic: funds.committedAtomic,
   };
-}
-export async function poolAllowsSellerDeposit(
-  paths: BatchPoolOptions['paths'],
-  sellerNodeId: string,
-  total: string | undefined,
-  deposit: string,
-) {
-  return (await poolSellerDeposit(paths, sellerNodeId, total, deposit)).allowed;
 }

@@ -55,7 +55,6 @@ function poolLimitOf(check: PoolSellerDeposit): BuyerPoolLimit {
       poolLimited: true,
       poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL,
     };
-  if (check.committedAtomic === undefined) return { poolLimited: true };
   return {
     poolLimited: true,
     poolRefusal: BUYER_POOL_REFUSAL.LIMIT,

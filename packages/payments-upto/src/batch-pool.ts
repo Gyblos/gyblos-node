@@ -20,7 +20,6 @@ import {
   replacePoolEntry,
   type PoolContext,
 } from './batch-pool-authority';
-import { poolFundingPending, returningSeller } from './batch-pool-funding';
 import {
   budget,
   covers,
@@ -32,7 +31,6 @@ import {
 import {
   addRow,
   readoptRow,
-  rowlessDepositRefused,
   slotFor,
   withdrawLegacy,
 } from './batch-pool-slots';

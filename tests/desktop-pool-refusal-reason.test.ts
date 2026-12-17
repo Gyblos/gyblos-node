@@ -1,19 +1,27 @@
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
-import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import {
+  batchPoolChannelPaths,
+  batchPoolPathsIn,
+} from '@gyblos/config/home-payments';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { BUYER_POOL_REFUSAL } from '@gyblos/node/constants';
-import {
-  poolAllowsSellerDeposit,
-  poolSellerDeposit,
-} from '@gyblos/payments-upto/batch-session';
+import { poolSellerDeposit } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
 import { sessionRig } from './support/batch-session';
 
 const OTHER_NODE_ID = '56'.repeat(32);
+
+async function poolAllowsSellerDeposit(
+  ...args: Parameters<typeof poolSellerDeposit>
+) {
+  return (await poolSellerDeposit(...args)).allowed;
+}
 
 async function rigFor(t: TestContext, depositAtomic: string) {
   const rig = await sessionRig({ depositAtomic });
@@ -73,7 +81,6 @@ void test('one pool read gives the decision, the reason and the committed deposi
       allowed: false,
       pending: false,
       sellerChannel: false,
-      limit: true,
       committedAtomic: '20000',
     },
   );
@@ -109,7 +116,6 @@ void test('an own channel that is not closed is refused as the seller channel, n
       allowed: false,
       pending: false,
       sellerChannel: true,
-      limit: false,
       committedAtomic: '20000',
     },
   );
@@ -120,6 +126,25 @@ void test('an own channel that is not closed is refused as the seller channel, n
       seller,
     ),
     null,
+  );
+});
+
+void test('an over-committed pool refuses a seller with no record without reading that seller state', async (t) => {
+  const { rig, environment, other } = await rigFor(t, '20000');
+  await rig.open();
+  await rig.serve(1, '40');
+  const paths = batchPoolPathsIn(environment);
+  const { state } = batchPoolChannelPaths(paths, other.nodeId);
+  await mkdir(dirname(state), { recursive: true });
+  await writeFile(state, '{not a record');
+  assert.deepEqual(
+    await poolSellerDeposit(paths, other.nodeId, '10000', '20000'),
+    {
+      allowed: false,
+      pending: false,
+      sellerChannel: false,
+      committedAtomic: '20000',
+    },
   );
 });
 

@@ -78,7 +78,7 @@ export function PoolNoticeStep({
     committedAtomic,
     depositAtomic,
   });
-  if (notice.kind === POOL_NOTICE.LIMIT && limitAtomic && committedAtomic)
+  if (notice === POOL_NOTICE.LIMIT && limitAtomic && committedAtomic)
     return (
       <ChannelLimitDialog
         buyer={props.buyer}
@@ -91,11 +91,11 @@ export function PoolNoticeStep({
         confirm={props.confirm}
       />
     );
-  if (notice.kind === POOL_NOTICE.SELLER_CHANNEL)
+  if (notice === POOL_NOTICE.SELLER_CHANNEL)
     return <SellerChannelNotice close={props.close} review={props.review} />;
   const kind =
-    notice.kind === POOL_NOTICE.PENDING || notice.kind === POOL_NOTICE.OPENING
-      ? notice.kind
+    notice === POOL_NOTICE.PENDING || notice === POOL_NOTICE.OPENING
+      ? notice
       : POOL_NOTICE.NEUTRAL;
   return (
     <ChannelWaitNotice

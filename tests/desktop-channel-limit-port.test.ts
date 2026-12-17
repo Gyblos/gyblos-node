@@ -37,7 +37,7 @@ void test('the limit notice opens only when the pool refuses for a limit the use
   );
   assert.match(
     notice,
-    /notice\.kind === POOL_NOTICE\.LIMIT && limitAtomic && committedAtomic/,
+    /notice === POOL_NOTICE\.LIMIT && limitAtomic && committedAtomic/,
   );
   assert.doesNotMatch(notice, /MinimumDepositNotice|heldAtomic/);
   const dialog = await read('apps/desktop/src/ui/PaidSellerDialog.tsx');
