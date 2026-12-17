@@ -13,6 +13,7 @@ import {
 
 const LISTED_MODEL = 'qwen3:0.6b';
 const REFRESH_CLOCK = DISCOVERY_NOW + NETWORK_CATALOG.REFRESH_MS + 1_000;
+const LOOKED_MODEL = 'qwen3:1.7b';
 
 void test('a failed browse refresh keeps the last listed models and their offers until signed expiry', async () => {
   const free = await pricedSeller(LISTED_MODEL, '0');
@@ -220,4 +221,132 @@ void test('a failed browse refresh that keeps listings emits one content-free di
     !records[0]?.text.includes(canary) &&
       !records[0]?.text.includes(LISTED_MODEL),
   );
+});
+
+void test('a model lookup in flight does not empty the browse list', async () => {
+  const free = await pricedSeller(LISTED_MODEL, '0');
+  const looked = await pricedSeller(LOOKED_MODEL, '0');
+  let clock = DISCOVERY_NOW;
+  let gate: Promise<void> = Promise.resolve();
+  const session = devnetCatalogSession(
+    async (url) => {
+      const target = new URL(url);
+      if (target.pathname.endsWith('/models'))
+        return jsonResponse(200, {
+          models: [{ id: LISTED_MODEL, sellers: 1 }],
+          generatedAt: clock,
+        });
+      if (target.searchParams.get('model') === LISTED_MODEL)
+        return jsonResponse(200, sellersBody([free.signed]));
+      await gate;
+      return jsonResponse(200, sellersBody([looked.signed]));
+    },
+    () => clock,
+    new AbortController().signal,
+  );
+  await session.browse();
+  const known = session.summary();
+  assert.equal(known.state, CATALOG_STATE.READY);
+  let release: () => void = () => {};
+  gate = new Promise<void>((resolve) => {
+    release = () => resolve();
+  });
+  const pending = session.lookup(LOOKED_MODEL);
+  assert.deepEqual(session.summary().models, known.models);
+  assert.deepEqual((await session.browse()).models, known.models);
+  release();
+  assert.equal((await pending).query, LOOKED_MODEL);
+});
+
+void test('a finished model lookup does not replace the browse list', async () => {
+  const free = await pricedSeller(LISTED_MODEL, '0');
+  const looked = await pricedSeller(LOOKED_MODEL, '0');
+  const session = devnetCatalogSession(
+    async (url) => {
+      const target = new URL(url);
+      if (target.pathname.endsWith('/models'))
+        return jsonResponse(200, {
+          models: [{ id: LISTED_MODEL, sellers: 1 }],
+          generatedAt: DISCOVERY_NOW,
+        });
+      return jsonResponse(
+        200,
+        sellersBody([
+          target.searchParams.get('model') === LISTED_MODEL
+            ? free.signed
+            : looked.signed,
+        ]),
+      );
+    },
+    () => DISCOVERY_NOW,
+    new AbortController().signal,
+  );
+  await session.browse();
+  const known = session.summary();
+  const found = await session.lookup(LOOKED_MODEL);
+  assert.equal(found.models[0]?.modelId, LOOKED_MODEL);
+  assert.deepEqual(session.summary().models, known.models);
+  assert.deepEqual((await session.browse()).models, known.models);
+});
+
+void test('a failed browse after a model lookup keeps the browse listings', async () => {
+  const free = await pricedSeller(LISTED_MODEL, '0');
+  const looked = await pricedSeller(LOOKED_MODEL, '0');
+  let clock = DISCOVERY_NOW;
+  let indexUp = true;
+  const session = devnetCatalogSession(
+    async (url) => {
+      const target = new URL(url);
+      if (target.pathname.endsWith('/models'))
+        return indexUp
+          ? jsonResponse(200, {
+              models: [{ id: LISTED_MODEL, sellers: 1 }],
+              generatedAt: clock,
+            })
+          : jsonResponse(503, { error: 'unavailable' });
+      return jsonResponse(
+        200,
+        sellersBody([
+          target.searchParams.get('model') === LISTED_MODEL
+            ? free.signed
+            : looked.signed,
+        ]),
+      );
+    },
+    () => clock,
+    new AbortController().signal,
+  );
+  await session.browse();
+  const known = session.summary();
+  await session.lookup(LOOKED_MODEL);
+  clock = REFRESH_CLOCK;
+  indexUp = false;
+  const after = await session.browse();
+  assert.equal(after.state, CATALOG_STATE.READY);
+  assert.deepEqual(after.models, known.models);
+});
+
+void test('a failed browse refresh with no listings to keep still emits one content-free diagnostic even if the sink fails', async () => {
+  const canary = 'synthetic private endpoint';
+  const records: { code: string; phase: string; text: string }[] = [];
+  const session = devnetCatalogSession(
+    async () => jsonResponse(503, { error: 'unavailable' }),
+    () => DISCOVERY_NOW,
+    new AbortController().signal,
+    (record) => {
+      records.push({
+        code: record.code,
+        phase: record.phase,
+        text: JSON.stringify(record),
+      });
+      throw new Error(canary);
+    },
+  );
+  const failed = await session.browse();
+  assert.equal(failed.state, CATALOG_STATE.ERROR);
+  assert.deepEqual(failed.models, []);
+  assert.equal(records.length, 1);
+  assert.equal(records[0]?.code, 'CATALOG_REFRESH_FAILED');
+  assert.equal(records[0]?.phase, 'refresh');
+  assert.ok(!records[0]?.text.includes(canary));
 });

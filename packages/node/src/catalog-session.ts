@@ -110,7 +110,6 @@ function createCatalogView(
   function keepsListings(model: string, next: NetworkCatalog | null) {
     return (
       model === '' &&
-      snapshot.query === '' &&
       (next === null || next.state !== CATALOG_STATE.READY) &&
       expireListings(snapshot, now()).models.length > 0
     );
@@ -146,8 +145,8 @@ function createCatalogView(
         );
         if (!closed && sequence === current) {
           kept = keepsListings(model, loaded);
-          if (kept) refreshFailed(loaded.state === CATALOG_STATE.ERROR);
-          else {
+          refreshFailed(model === '' && loaded.state === CATALOG_STATE.ERROR);
+          if (!kept) {
             choices = offers;
             sellers = listed;
             snapshot = loaded;
@@ -156,8 +155,8 @@ function createCatalogView(
       } catch {
         if (!closed && sequence === current) {
           kept = keepsListings(model, null);
-          if (kept) refreshFailed(true);
-          else snapshot = emptyCatalog(CATALOG_STATE.ERROR, model);
+          refreshFailed(model === '');
+          if (!kept) snapshot = emptyCatalog(CATALOG_STATE.ERROR, model);
         }
       } finally {
         if (pending?.controller === controller) pending = null;
@@ -244,11 +243,12 @@ export function createCatalogSession(
   sink: DiagnosticSink | undefined,
   network: SolanaNetwork,
 ) {
-  const visible = createCatalogView(fetch, now, signal, network, sink);
+  const browse = createCatalogView(fetch, now, signal, network, sink);
+  const manual = createCatalogView(fetch, now, signal, network, sink);
   const renewal = createCatalogView(fetch, now, signal, network, sink);
   let auto: ReturnType<typeof createCatalogView> | undefined;
   const listed = {
-    visible: new Map<string, string>(),
+    manual: new Map<string, string>(),
     auto: new Map<string, string>(),
   };
   const renew = renewalReader(renewal, now);
@@ -260,13 +260,13 @@ export function createCatalogSession(
     return catalog;
   };
   return {
-    ...visible,
+    ...browse,
     lookup(model: string, automatic = false) {
       if (!automatic)
-        return visible
+        return manual
           .lookup(model)
           .then((found) =>
-            found.query === model ? remember(listed.visible, found) : found,
+            found.query === model ? remember(listed.manual, found) : found,
           );
       auto ??= createCatalogView(fetch, now, signal, network, sink);
       return auto
@@ -275,9 +275,10 @@ export function createCatalogSession(
           found.query === model ? remember(listed.auto, found) : found,
         );
     },
-    resolve: (id: string) => visible.resolve(id) ?? auto?.resolve(id),
+    resolve: (id: string) =>
+      browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
     async refresh(id: string) {
-      const query = listed.visible.get(id) ?? listed.auto.get(id);
+      const query = listed.manual.get(id) ?? listed.auto.get(id);
       return query === undefined ? undefined : renew(query, id);
     },
   };
