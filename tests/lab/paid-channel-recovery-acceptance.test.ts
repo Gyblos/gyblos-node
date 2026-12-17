@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
-import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -267,12 +266,7 @@ void test(
     const snapshot = await keysSnapshot(host, first.owner);
     assert.equal(snapshot.blocked, true);
     assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
-    const bound = questionMaximumAtomic(
-      PAID_ACCEPTANCE.inputTokens,
-      4096,
-      { inputAtomicPerMtok: '1040000', outputAtomicPerMtok: '2433600' },
-      PAID_ACCEPTANCE.maxAtomic,
-    );
+    const bound = '9974';
     assert.ok(BigInt(bound) <= BigInt(PAID_ACCEPTANCE.maxAtomic));
     assert.equal(
       snapshot.keys.filter((key) => key.reservedAtomic === bound).length,
