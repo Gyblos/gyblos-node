@@ -161,7 +161,7 @@ void test(
       );
       await cliE2eUntil(
         async () => {
-          await host.advance(STEP_MS);
+          host.chain.sync();
           return (await buyer.balance()) === 0n ? true : undefined;
         },
         () => buyer.current().stderr() || undefined,
