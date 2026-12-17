@@ -1,4 +1,4 @@
-# ADR 0013: Check unsent openings at buyer start and count only deposits with a recorded first payment
+# ADR 0013: Check unsent openings at buyer start and keep pending deposits out of the held total
 
 - Status: Accepted
 - Date: 2026-12-16
@@ -23,10 +23,11 @@ counted the same way. The absence proof from
   If a request was begun after that read, the release is refused; the absence
   checkpoint stays, and the normal resolution handles the request later.
 - The desktop counts a channel in **In open channels** and **Total** only when
-  its deposit is not pending. A deposit is pending while its opening is marked
-  sent and no payment is recorded on the channel. The mark clears when the first
-  payment request on the channel is recorded, which happens after the deposit is
-  confirmed on chain. Such a channel stays listed with its state.
+  its deposit is not pending. A deposit is pending while its opening is in
+  progress (marked sent, or not yet journaled) and no payment is recorded on the
+  channel. The mark clears when the first payment request on the channel is
+  recorded, which happens after the deposit is confirmed on chain. Such a
+  channel stays listed with its state.
 - `gyblos buyer channels --json` rows carry `depositPending`, so the desktop and
   the command line use the same fact.
 
