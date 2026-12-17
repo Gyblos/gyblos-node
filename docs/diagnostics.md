@@ -144,8 +144,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
   pool opening that was sent and is still pending, or whose absence is recorded
-  while its request is still held, it probes whether the opening provably never
-  landed. At level `debug`, a proven absence records one `success` with
+  while its request is still held, and no request on it is active, it probes
+  whether the opening provably never landed. It skips a seller the buyer has
+  retired. At level `debug`, a proven absence records one `success` with
   `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is released through the
   pool the buyer already holds, once per released opening however many checks
   waited on it. A probe that cannot prove absence and throws records one
