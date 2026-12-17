@@ -49,6 +49,7 @@ import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 import type { PriceDrop } from './confirmed-listing';
 import {
   FREE_BUYER_STARTUP,
+  isFreeAtomic,
   PAID_BUYER,
   PAID_BUYER_HTTP_MS,
 } from './constants';
@@ -276,7 +277,10 @@ export function pickMaximumAtomic(
   >,
   listing?: TokenPricesV2,
 ) {
-  if (request.maxAtomic === '0' || request.reasoning !== REASONING_LEVELS.OFF)
+  if (
+    isFreeAtomic(request.maxAtomic) ||
+    request.reasoning !== REASONING_LEVELS.OFF
+  )
     return request.maxAtomic;
   const prices = listing
     ? {

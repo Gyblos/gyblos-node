@@ -1,5 +1,5 @@
-import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 // How one selection is set up: the policy for this request and route, and the sellers discovery confirms.
+import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { discoverBuyerSellers, type DiscoverOptions } from './discovery';
