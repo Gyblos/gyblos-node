@@ -17,9 +17,9 @@ bound where the tokenizer is not pinned) plus the output the paid path serves
 (at most 4096 tokens), at the seller's listing prices, never above the
 configured maximum. A request with reasoning, or an input that cannot be counted
 in time, keeps the configured maximum. When a candidate needs the count, it is
-awaited before the quote race starts, within a fixed bound. The picker and the desktop judge a
-channel by the smallest such question, at the chosen listing's prices or at the
-saved ceilings when no listing is known.
+awaited before the quote race starts, within a fixed bound. The picker and the
+desktop judge a channel by the smallest such question, at the chosen listing's
+prices or at the saved ceilings when no listing is known.
 
 ## Consequences
 

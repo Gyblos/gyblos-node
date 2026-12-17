@@ -216,9 +216,10 @@ maximum. A request with reasoning, or whose input cannot be counted in time,
 reserves the configured maximum. While a pinned tokenizer loads for the first
 time, the answer waits for it, up to a fixed limit. A channel whose remaining
 deposit covers the reserve serves the question without a new deposit; otherwise
-the `when_exhausted` rules below apply. The desktop picker checks the smallest such
-amount (one input token and the configured output, capped at 4096) at the chosen
-seller's listing prices, or at the saved ceilings when no listing is known.
+the `when_exhausted` rules below apply. The desktop picker checks the smallest
+such amount (one input token and the configured output, capped at 4096) at the
+chosen seller's listing prices, or at the saved ceilings when no listing is
+known.
 
 `when_exhausted` has three modes. An omitted key means `"continue"` with a 5
 USDC continuation limit; reading the file applies that default in memory without
