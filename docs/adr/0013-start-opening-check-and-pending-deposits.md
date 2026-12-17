@@ -23,17 +23,18 @@ counted the same way. The absence proof from
   If a request was begun after that read, the release is refused; the absence
   checkpoint stays, and the normal resolution handles the request later.
 - The desktop counts a channel in **In open channels** and **Total** only when
-  its deposit is not pending. A deposit is pending while the opening has no
-  accepted payment on the channel. Such a channel stays listed with its state.
+  its deposit is not pending. A deposit is pending until the buyer records the
+  first payment on the channel, which happens after the seller confirms the
+  deposit. Such a channel stays listed with its state.
 - `gyblos buyer channels --json` rows carry `depositPending`, so the desktop and
   the command line use the same fact.
 
 ## Consequences
 
-- A confirmed deposit whose first payment is not accepted yet is not counted
-  until the seller accepts a payment on it. The buyer does not read the chain
-  when it lists channels, so it cannot tell a landed deposit from a missing one
-  there. The held figure can read low for that window.
+- A pending deposit is not counted until the first payment on it is recorded,
+  which happens after the seller confirms the deposit. The buyer does not read
+  the chain when it lists channels, so it cannot tell a landed deposit from a
+  missing one there. The held figure can read low for that window.
 - The start pass runs the accepted release without user action, so the open
   follow-up in ADR 0011 stays a release gate.
 - `depositPending` is a new additive field in the local channel listing.

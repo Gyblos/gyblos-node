@@ -354,7 +354,7 @@ void test('an opening whose deposit is not confirmed on chain stays listed but i
   );
 });
 
-void test('an uncertain request whose first payment is not accepted is not held, while an accepted channel with an uncertain request still is', () => {
+void test('an uncertain request whose first payment is not recorded is not held, while a channel whose first payment is recorded still is', () => {
   const pending = row({
     state: BUYER_CHANNEL_STATES.UNCERTAIN,
     depositPending: true,

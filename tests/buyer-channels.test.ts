@@ -95,7 +95,7 @@ void test('an open channel well before its end is open and returns its unused de
 
 const REQUEST = 'ab'.repeat(16);
 
-void test('an uncertain request whose first payment is not accepted yet keeps its deposit pending', () => {
+void test('an uncertain request whose first payment is not recorded yet keeps its deposit pending', () => {
   const unaccepted = entry(SESSION_STATES.OPEN, {
     uncertain: true,
     requestId: REQUEST,
@@ -115,7 +115,7 @@ void test('an uncertain request whose first payment is not accepted yet keeps it
   assert.equal(row.depositPending, true);
 });
 
-void test('an uncertain request on a channel whose opening was accepted keeps its deposit counted', () => {
+void test('an uncertain request on a channel whose first payment is recorded keeps its deposit counted', () => {
   const accepted = entry(SESSION_STATES.OPEN, {
     uncertain: true,
     requestId: REQUEST,
