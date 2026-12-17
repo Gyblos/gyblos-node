@@ -109,6 +109,29 @@ void test('starting the buyer checks an opening with no request left in the back
   assert.equal(released, true);
 });
 
+void test('starting the buyer does not probe an opening whose request is still held in the pool', async (t) => {
+  const rig = await unsentRig(t, false);
+  const seller = rig.rig.terms.sellerNodeId;
+  const deposit = await landedDeposit(rig);
+  await rig.held.dispose();
+  const answer = failedDepositAnswers(deposit, RENT_FAILURE);
+  t.mock.method(
+    globalThis,
+    'fetch',
+    (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      answer(String(input), init ?? {}),
+  );
+  withHome(t, rig.rig.root);
+  const runtime = await quoteBuyerExecution({})(startContext(rig.rig));
+  t.after(() => runtime.close());
+  const released = await until(
+    async () =>
+      (await openingState(rig.rig.root, seller))?.stored?.notCreated === true,
+    1_500,
+  );
+  assert.equal(released, false);
+});
+
 void test('a stalled RPC does not delay the buyer start', async (t) => {
   const rig = await unsentRig(t, false);
   const seller = rig.rig.terms.sellerNodeId;
