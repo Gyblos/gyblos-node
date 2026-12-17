@@ -51,7 +51,7 @@ void test('an opening channel does not block a pick that existing escrow already
       maxAtomic: '1000000',
       poolLimited: true,
       opening: true,
-      channelRemainingAtomic: '1000000',
+      covered: true,
     }),
     PAID_PICK_STEP.READY,
   );
@@ -149,23 +149,22 @@ void test('a limit on a seller whose open channel covers the maximum does not st
       configured: true,
       maxAtomic: '1000000',
       poolLimited: true,
-      channelRemainingAtomic: '1000000',
+      covered: true,
     }),
     PAID_PICK_STEP.READY,
   );
 });
 
-void test('a limit with no open funds for the maximum stops the pick', () => {
-  for (const channelRemainingAtomic of [null, '0', '500000'])
-    assert.equal(
-      paidPickStep({
-        configured: true,
-        maxAtomic: '1000000',
-        poolLimited: true,
-        channelRemainingAtomic,
-      }),
-      PAID_PICK_STEP.LIMIT,
-    );
+void test('a limit without a verdict that the open channel covers the next question stops the pick', () => {
+  assert.equal(
+    paidPickStep({
+      configured: true,
+      maxAtomic: '1000000',
+      poolLimited: true,
+      covered: false,
+    }),
+    PAID_PICK_STEP.LIMIT,
+  );
 });
 
 void test('the chat reports no channel limit while the open channel covers the maximum', () => {
@@ -227,7 +226,11 @@ void test('a pick is ready only when chat would send with the same funds', () =>
     paidPickFunded(
       autoFundingAvailable(
         policy,
-        observed({ balanceAtomic: '0', channelRemainingAtomic: '10000' }),
+        observed({
+          balanceAtomic: '0',
+          channelRemainingAtomic: '10000',
+          renewalDepositAtomic: '1000000',
+        }),
       ),
     ),
     false,

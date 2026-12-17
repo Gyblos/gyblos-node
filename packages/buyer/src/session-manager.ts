@@ -59,6 +59,7 @@ import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
 import {
   createSessionPreflight,
+  pickMaximumAtomic,
   prepareChosenMeter,
   questionBoundFor,
   sessionChains,
@@ -221,7 +222,7 @@ function pickerChannel(
         payer: context.role.buyer,
         network: config.request.network,
         mint: config.request.asset,
-        maxAtomic: config.request.maxAtomic,
+        maxAtomic: pickMaximumAtomic(config.request, choice),
         renewalPolicy: config.session,
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,

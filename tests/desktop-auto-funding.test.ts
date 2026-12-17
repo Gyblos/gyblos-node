@@ -157,7 +157,11 @@ void test('a confirmed pinned seller requires spendable escrow or a verified and
   for (const funding of [
     { ...wallet, balanceAtomic: null },
     { ...wallet, poolLimited: true as const },
-    { ...wallet, channelRemainingAtomic: '9999' },
+    {
+      ...wallet,
+      channelRemainingAtomic: '9999',
+      channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED,
+    },
   ])
     assert.ok(pinnedFundingNotice(funding, policy));
   assert.equal(pinnedFundingNotice(wallet, policy), undefined);

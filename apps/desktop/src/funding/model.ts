@@ -199,6 +199,19 @@ type FundingPolicy = {
   maxAtomic: string;
   automaticChannels?: boolean;
 };
+export function channelCovered(
+  funding: Pick<
+    BuyerFunding,
+    'channelBlocker' | 'channelRemainingAtomic' | 'renewalDepositAtomic'
+  >,
+) {
+  return (
+    !funding.channelBlocker &&
+    !funding.renewalDepositAtomic &&
+    funding.channelRemainingAtomic != null &&
+    BigInt(funding.channelRemainingAtomic) > 0n
+  );
+}
 export function autoFundingAvailable(
   policy: FundingPolicy,
   observations: readonly (BuyerFunding | null)[],
@@ -209,8 +222,7 @@ export function autoFundingAvailable(
     if (!item || item.payer !== policy.payer) return null;
     if (item.channelBlocker) return item.channelBlocker;
     const escrow = item.channelRemainingAtomic;
-    if (escrow != null && BigInt(escrow) >= BigInt(policy.maxAtomic))
-      return true;
+    if (channelCovered(item)) return true;
     if (item.poolLimited) return FUNDING.channelLimit;
     if (
       item.renewalDepositAtomic &&

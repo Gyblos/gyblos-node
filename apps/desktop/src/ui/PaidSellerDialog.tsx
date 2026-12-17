@@ -6,6 +6,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
   autoFundingAvailable,
   autoFundingNotice,
+  channelCovered,
   depositShortfall,
   fundingAmount,
   pinnedFundingNotice,
@@ -78,7 +79,7 @@ export function PaidSellerDialog(
     maxAtomic: policy.maxAtomic,
     poolLimited: funding?.poolLimited,
     opening: pool.opening,
-    channelRemainingAtomic: funding?.channelRemainingAtomic,
+    covered: funding ? channelCovered(funding) : false,
   });
   if (step === PAID_PICK_STEP.OPENING || step === PAID_PICK_STEP.LIMIT)
     return (

@@ -1,6 +1,7 @@
 // Prerequisites for the buyer's authenticated channel host and verified session quotes.
 import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
+import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
@@ -15,6 +16,7 @@ import {
 } from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
+import { bounded } from '@gyblos/node/operation';
 import { rolePath, type RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
 import {
@@ -29,7 +31,10 @@ import {
   P2P_ROLES,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
-import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type {
+  SignedOfferV2,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 import type { ChatTokenizer, RecountTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
@@ -148,20 +153,13 @@ function supportsChat(meter: RecountTokenizer): meter is ChatTokenizer {
   return 'chat' in meter && typeof meter.chat === 'function';
 }
 
-export type SessionMeter = (() => Promise<ChatTokenizer>) & {
-  loaded?: () => ChatTokenizer | undefined;
-};
 // One verified meter per buyer process. A paid desktop policy starts preparation without delaying
 // the listener or unrelated free requests. The first paid preflight shares any download in progress.
-export function sessionMeter(
-  maxAtomic: string,
-  options: BuyerStartupOptions,
-): SessionMeter {
+export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
   const load =
     options.meter ??
     (options.preparePaidTokenizer ? ensureModelTokenizer : tokenizer);
   let ready: Promise<ChatTokenizer> | undefined;
-  let loaded: ChatTokenizer | undefined;
   const get = () => {
     ready ??= Promise.resolve()
       .then(load)
@@ -172,7 +170,6 @@ export function sessionMeter(
       .then((meter) => {
         if (!supportsChat(meter))
           return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
-        loaded = meter;
         return meter;
       })
       .catch((error: unknown) => {
@@ -183,13 +180,13 @@ export function sessionMeter(
   };
   if (options.preparePaidTokenizer && maxAtomic !== '0')
     void get().catch(() => {});
-  return Object.assign(get, { loaded: () => loaded });
+  return get;
 }
 
 // A seller chosen in the desktop is known to be paid. Load before asking it for a short-lived quote.
 export async function prepareChosenMeter(
   expiresAt: number,
-  load: SessionMeter,
+  load: ReturnType<typeof sessionMeter>,
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
@@ -208,7 +205,7 @@ const NO_METER = {
 };
 
 export function createSessionPreflight(
-  load: SessionMeter,
+  load: ReturnType<typeof sessionMeter>,
   policy: BuyerSessionPolicy,
   peer: () => string,
   payer?: BuyerPayer,
@@ -252,15 +249,36 @@ export async function checkDesktopPool(
   if (await manager.unresolved()) return sessionFail(SESSION_CODES.UNVERIFIED);
 }
 
-export function questionBoundFor(load: SessionMeter) {
+export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
   return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
     maxTokens: input.maxTokens,
     inputTokens: async () => {
       if (!usesPinnedTokenizer(modelId))
         return DECLARED_METER.chat(input.messages, input.tools);
-      const meter = load.loaded?.();
+      const meter = await bounded(
+        load(),
+        AbortSignal.timeout(PAID_BUYER_HTTP_MS),
+      ).catch(() => undefined);
       if (!meter) return sessionFail();
       return meter.chat(input.messages, input.tools, input.toolChoice);
     },
   });
+}
+
+export function pickMaximumAtomic(
+  request: Pick<
+    SellerRequest,
+    'maxAtomic' | 'maxTokens' | 'reasoning' | 'priceCeilings'
+  >,
+  listing?: TokenPricesV2,
+) {
+  if (request.maxAtomic === '0' || request.reasoning !== REASONING_LEVELS.OFF)
+    return request.maxAtomic;
+  const prices = listing
+    ? {
+        inputAtomicPerMtok: listing.inputAtomicPerMtok,
+        outputAtomicPerMtok: listing.outputAtomicPerMtok,
+      }
+    : request.priceCeilings;
+  return questionMaximumAtomic(0, request.maxTokens, prices, request.maxAtomic);
 }
