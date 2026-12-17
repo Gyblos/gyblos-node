@@ -68,11 +68,24 @@ export async function prepareSellerChannel(
     { pinnedNodeId: target.nodeId },
   );
   if (choice) verifyChosenOffer(choice, winner);
+  return prepareWinner(
+    manager,
+    state,
+    { ...winner, ...(chosen && { seller: chosen.seller }) },
+    prepared.config.request.maxAtomic,
+    signal,
+  );
+}
+
+export async function prepareWinner(
+  manager: Pick<ReturnType<typeof makeManager>, 'checkChannel' | 'prepare'>,
+  state: SessionState,
+  winner: Parameters<SessionState['selections']['set']>[1],
+  maxAtomic: string,
+  signal: AbortSignal,
+) {
   const id = winner.quote.offer.requestId;
-  state.selections.set(id, {
-    ...winner,
-    ...(chosen && { seller: chosen.seller }),
-  });
+  state.selections.set(id, winner);
   try {
     return await manager.prepare(winner.quote, signal);
   } finally {
