@@ -29,10 +29,12 @@ export async function disproveArchivedAbsence(
   if (!account) return sessionFail(SESSION_CODES.UNVERIFIED);
   const candidate = structuredClone(record);
   delete candidate.pending[BATCH_BUYER_CHECKPOINTS.OPENING_ABSENT];
+  delete candidate.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
   if (!recoverableRetiredGeneration(candidate))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   signal?.throwIfAborted();
   await store.update((state) => {
     delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_ABSENT];
+    delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
   }, true);
 }
