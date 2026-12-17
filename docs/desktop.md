@@ -88,16 +88,17 @@ open channels · USDC** from one calculation with Billing: `composerFigures` in
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and refreshes while paid chat is active and idle. Total is Available plus In
 open channels; an unknown figure reads "Unknown", never 0. If the chat has a
-spending limit, the bar shows the percent of it that is spent, and "Free models
-only" at a zero limit. "Review payment" appears whenever an unfinished payment
-needs review, with or without a limit. With no spending limit the bar shows no
-percent item. A pick the pool refuses opens one notice, and the pool's reason
-decides which one. **Channel spending limit reached** (`ChannelLimitNotice.tsx`)
-opens only when the continue limit you set does not cover the new deposit. It
-shows the limit, **Deposits in channels** (the full deposit of each open channel
-plus any locked deposit of a retired channel that the pool still counts; the
-bar's **In open channels** subtracts what the channels have spent), what is free
-under the limit and the minimum limit for one more channel. **Raise limit** runs
+spending limit and the bar is not showing "Review payment", the bar shows the
+percent of it that is spent, and "Free models only" at a zero limit. "Review
+payment" appears whenever an unfinished payment needs review, with or without a
+limit. With no spending limit the bar shows no percent item. A pick the pool
+refuses opens one notice, and the pool's reason decides which one. **Channel
+spending limit reached** (`ChannelLimitNotice.tsx`) opens only when the continue
+limit you set does not cover the new deposit. It shows the limit, **Deposits in
+channels** (the full deposit of each open channel plus any locked deposit of a
+retired channel that the pool still counts; the bar's **In open channels**
+subtracts what the channels have spent), what is free under the limit and the
+minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller. **A channel is still opening** opens when the pool refuses the pick
