@@ -251,7 +251,7 @@ void test('an archived first channel that the seller already closed is recovered
   assert.equal(rig.financial.vm.sends(), 2);
 });
 
-void test('after an archived first channel is recovered and settled, the buyer cannot renew with that seller, another seller stays open, and the current channel answers while its deposit lasts', async (t) => {
+void test('after an archived first channel is recovered and settled, a same-seller renewal from a signed current channel is refused, another seller stays open, and the current channel answers while its deposit lasts', async (t) => {
   const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
   await rig.financial.restart();
   await rig.financial.seller().close();
