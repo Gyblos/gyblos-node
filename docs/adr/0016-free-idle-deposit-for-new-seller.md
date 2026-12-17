@@ -35,11 +35,13 @@ balance.
   nothing is closed.
 - The close is the existing cooperative close, bounded by its existing deadline.
   Each refund counts once, from its settlement. If a planned close refunds less
-  than its estimate, or a later close fails, the buyer may observe and close
-  further idle channels, outside the checked plan. The question can then be
-  refused after closes that already ran.
-- The planned closes start only when their estimated refunds reach the floor.
-  Otherwise nothing is closed and the opening is refused as before.
+  than its estimate, the buyer may observe and close the next idle channels in
+  the same order, including ones beyond the checked plan, and the question is
+  refused if the floor is still not reached. If a close fails, the question is
+  refused after the closes that already ran.
+- The planned closes start only when the wallet balance plus their estimated
+  refunds reaches the floor. Otherwise nothing is closed and the opening is
+  refused as before.
 - If an observation or a close fails or does not return in time, the question is
   not sent. It is refused as never sent with `PAID_BUYER_BALANCE_FREEING` (HTTP
   429). The question does not retry the close, and no journal or lock is
