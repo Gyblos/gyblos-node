@@ -8,8 +8,9 @@
 
 A channel opening whose deposit never landed stayed counted in **In open
 channels** and **Total**, and blocked its seller once its terms expired. The
-absence proof of [ADR 0011](0011-finalized-failed-opening-proof.md) skipped it
-because no request was left.
+absence proof of [ADR 0011](0011-finalized-failed-opening-proof.md) ran only
+when a seller was picked or Check status ran, so the opening stayed counted
+until then.
 
 ## Decision
 
