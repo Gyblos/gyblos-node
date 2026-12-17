@@ -138,3 +138,33 @@ void test('a seller that never answers before the window closes is cooled down',
     await run.wire.close();
   }
 });
+
+void test('counting a question input does not spend the quote window', async () => {
+  const run = await selectionFixture();
+  try {
+    const { windowMs: _default, ...dependencies } = run.dependencies;
+    // The tokenizer answers only after the whole quote window has closed.
+    const question = {
+      maxTokens: 64,
+      inputTokens: async () => {
+        await delay(3 * BUYER_SELECTION.minWindowMs);
+        return 5;
+      },
+    };
+    assert.equal(
+      (
+        await selectVerifiedBuyerQuote(
+          {
+            ...run.config,
+            quoteWindowMs: BUYER_SELECTION.minWindowMs,
+            question,
+          },
+          { ...dependencies, stats: new Map(), connect: async () => run.client },
+        )
+      ).ok,
+      true,
+    );
+  } finally {
+    await run.wire.close();
+  }
+});
