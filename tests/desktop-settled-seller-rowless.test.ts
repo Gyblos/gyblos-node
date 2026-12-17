@@ -6,11 +6,12 @@ import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { BUYER_POOL_REFUSAL } from '@gyblos/node/constants';
 import {
   BATCH_RENEWAL_STATE,
   createBatchBuyer,
   createBatchSeller,
-  poolAllowsSellerDeposit,
+  poolSellerDeposit,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -20,6 +21,12 @@ import { batchOfferFixture } from './support/batch-iroh-offer';
 import { multisellerLoopback } from './support/multiseller-session';
 
 const DEPOSIT = '10000';
+
+async function poolAllowsSellerDeposit(
+  ...args: Parameters<typeof poolSellerDeposit>
+) {
+  return (await poolSellerDeposit(...args)).allowed;
+}
 
 async function journalWithoutRow(t: TestContext, renewals: number) {
   const fixture = await multisellerLoopback(null);
@@ -105,7 +112,7 @@ void test('without a spending cap a seller with a full journal and no pool row i
       policy,
       seller,
     ),
-    { poolLimited: true },
+    { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL },
   );
 });
 

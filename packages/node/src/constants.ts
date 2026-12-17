@@ -508,6 +508,13 @@ export const BUYER_CHANNEL_STATES = {
 } as const;
 export type BuyerChannelState =
   (typeof BUYER_CHANNEL_STATES)[keyof typeof BUYER_CHANNEL_STATES];
+export const BUYER_POOL_REFUSAL = {
+  PENDING: 'pending',
+  SELLER_CHANNEL: 'seller-channel',
+  LIMIT: 'limit',
+} as const;
+export type BuyerPoolRefusal =
+  (typeof BUYER_POOL_REFUSAL)[keyof typeof BUYER_POOL_REFUSAL];
 export const BUYER_CHANNEL_CAUSES = {
   UNCERTAIN_REQUEST: 'uncertain-request',
   SESSION_CLOSED: 'session-closed',

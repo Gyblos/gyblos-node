@@ -20,7 +20,6 @@ import {
   replacePoolEntry,
   type PoolContext,
 } from './batch-pool-authority';
-import { poolFundingPending, returningSeller } from './batch-pool-funding';
 import {
   budget,
   covers,
@@ -32,7 +31,6 @@ import {
 import {
   addRow,
   readoptRow,
-  rowlessDepositRefused,
   slotFor,
   withdrawLegacy,
 } from './batch-pool-slots';
@@ -68,31 +66,6 @@ export async function inspectBatchPool(
       return { ...row, stored };
     }),
   );
-}
-export async function poolAllowsSellerDeposit(
-  paths: BatchPoolOptions['paths'],
-  sellerNodeId: string,
-  total: string | undefined,
-  deposit: string,
-) {
-  const entries = await inspectBatchPool(paths);
-  if (entries.some(poolFundingPending)) return false;
-  const funds = budget(entries, total, await poolLive(paths, entries));
-  if (total !== undefined && BigInt(funds.committedAtomic) > BigInt(total))
-    return false;
-  const existing = entries.find(
-    (row) => row.terms.sellerNodeId === sellerNodeId,
-  );
-  if (
-    existing &&
-    !existing.stored?.notCreated &&
-    !existing.stored?.openingReturned &&
-    !returningSeller(existing)
-  )
-    return existing.stored?.empty === true;
-  if (!existing && (await rowlessDepositRefused(paths, sellerNodeId)))
-    return false;
-  return covers(funds.availableAtomic, deposit);
 }
 export async function poolRenewalFits(
   paths: BatchPoolOptions['paths'],

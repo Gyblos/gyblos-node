@@ -15,6 +15,7 @@ import {
   sellerResponseLimit,
 } from '@gyblos/desktop/funding-model';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
+import { BUYER_POOL_REFUSAL } from '@gyblos/node/constants';
 import { openBatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import {
   BUYER_API,
@@ -310,7 +311,11 @@ void test('another seller needs a full deposit of shared authority even when the
     },
     { ...seller, nodeId: '56'.repeat(32) },
   );
-  assert.deepEqual(credit, { poolLimited: true });
+  assert.deepEqual(credit, {
+    poolLimited: true,
+    poolRefusal: BUYER_POOL_REFUSAL.LIMIT,
+    poolCommittedAtomic: '10000',
+  });
   assert.equal(
     autoFundingAvailable(
       { ...policy, depositAtomic: rig.terms.depositAtomic },
@@ -367,7 +372,7 @@ void test('a settled and spent channel of the same pooled seller cannot authoriz
       { ...policy, depositAtomic: '10000', renewalBudgetAtomic: '10000' },
       seller,
     ),
-    { poolLimited: true },
+    { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL },
   );
 });
 
@@ -382,5 +387,5 @@ void test('the continuation limit bounds every open deposit when another seller 
       other,
     );
   assert.equal(await read('5000000'), null);
-  assert.deepEqual(await read('30000'), { poolLimited: true });
+  assert.equal((await read('30000'))?.poolLimited, true);
 });

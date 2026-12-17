@@ -81,7 +81,7 @@ export async function checkChannelLimit(scenario: string) {
         () => !dialog() && document.body.textContent.includes('Model selected'),
         'Raising the limit did not continue to the seller',
       );
-      if (window.previewSettings?.continueAtomic !== '3000000')
+      if (window.previewContinueLimit !== '3000000')
         throw new Error('The raised limit was not saved');
     }
   } else if (scenario === 'review') {
@@ -108,7 +108,7 @@ export async function checkChannelLimit(scenario: string) {
       () => dialogText().includes('Channel spending limit reached'),
       'The limit notice did not open',
     );
-    const noticeHeld = /In open channels\D*([\d.]+)\s*USDC/.exec(
+    const noticeDeposits = /Deposits in channels\D*([\d.]+)\s*USDC/.exec(
       dialogText(),
     )?.[1];
     const composer =
@@ -116,12 +116,13 @@ export async function checkChannelLimit(scenario: string) {
     const composerHeld = /In open channels · USDC\s*([\d.]+)/.exec(
       composer,
     )?.[1];
-    if (!noticeHeld || noticeHeld !== composerHeld)
+    if (noticeDeposits !== '2.00' || composerHeld !== '1.60')
       throw new Error(
         'The notice shows ' +
-          noticeHeld +
-          ' open-channel USDC and the composer shows ' +
-          composerHeld,
+          noticeDeposits +
+          ' in deposits and the composer shows ' +
+          composerHeld +
+          ' open-channel USDC; expected 2.00 and 1.60',
       );
   } else {
     throw new Error('Unknown scenario: ' + scenario);

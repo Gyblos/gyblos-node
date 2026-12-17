@@ -30,7 +30,10 @@ interface FundingPorts {
   switching?(
     policy: BuyerApiPolicy,
     seller: BuyerSellerChoice,
-  ): Promise<Pick<BuyerFunding, 'poolLimited'> | null>;
+  ): Promise<Pick<
+    BuyerFunding,
+    'poolLimited' | 'poolRefusal' | 'poolCommittedAtomic'
+  > | null>;
   remaining(
     policy: BuyerApiPolicy,
     seller: BuyerSellerChoice,

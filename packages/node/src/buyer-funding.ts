@@ -9,9 +9,10 @@ import {
 import {
   finalizedRequestCharge,
   inspectBatchPool,
-  poolAllowsSellerDeposit,
   poolFundingPending,
+  poolSellerDeposit,
   rowlessDepositRefused,
+  type PoolSellerDeposit,
 } from '@gyblos/payments-upto/batch-session';
 import type {
   BuyerApiPolicy,
@@ -20,6 +21,7 @@ import type {
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
+import { BUYER_POOL_REFUSAL, type BuyerPoolRefusal } from './constants';
 import { loadRole } from './roles';
 import { poolDepositLimit } from './session-policy';
 
@@ -40,15 +42,35 @@ export async function localFundingRole(
     ? role
     : null;
 }
+export interface BuyerPoolLimit {
+  poolLimited: true;
+  poolRefusal?: BuyerPoolRefusal;
+  poolCommittedAtomic?: string;
+}
+function poolLimitOf(check: PoolSellerDeposit): BuyerPoolLimit {
+  if (check.pending)
+    return { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING };
+  if (check.sellerChannel)
+    return {
+      poolLimited: true,
+      poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL,
+    };
+  return {
+    poolLimited: true,
+    poolRefusal: BUYER_POOL_REFUSAL.LIMIT,
+    poolCommittedAtomic: check.committedAtomic,
+  };
+}
 export async function switchingCredit(
   environment: HomeEnvironment,
   policy: BuyerApiPolicy,
   seller: BuyerSellerChoice,
-) {
+): Promise<BuyerPoolLimit | null> {
   if (!policy.depositAtomic) return null;
   const paths = batchPoolPathsIn(environment);
   const entries = await inspectBatchPool(paths);
-  if (entries.some(poolFundingPending)) return { poolLimited: true as const };
+  if (entries.some(poolFundingPending))
+    return { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING };
   if (
     entries.some(
       (row) =>
@@ -63,16 +85,19 @@ export async function switchingCredit(
       (row) => row.terms.sellerNodeId === seller.nodeId,
     );
     return !hasRow && (await rowlessDepositRefused(paths, seller.nodeId))
-      ? { poolLimited: true as const }
+      ? {
+          poolLimited: true,
+          poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL,
+        }
       : null;
   }
-  const allowed = await poolAllowsSellerDeposit(
+  const check = await poolSellerDeposit(
     paths,
     seller.nodeId,
     cap,
     policy.depositAtomic,
   );
-  return allowed ? null : { poolLimited: true as const };
+  return check.allowed ? null : poolLimitOf(check);
 }
 
 export async function reviewDesktopCharge(

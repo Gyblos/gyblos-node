@@ -48,9 +48,12 @@ export type {
 export {
   openBatchBuyerPool,
   inspectBatchPool,
-  poolAllowsSellerDeposit,
   poolRenewalFits,
 } from './batch-pool';
+export {
+  poolSellerDeposit,
+  type PoolSellerDeposit,
+} from './batch-pool-deposit';
 export { poolFundingPending } from './batch-pool-funding';
 export { retiredLegacyTotal, rowlessDepositRefused } from './batch-pool-slots';
 export type {

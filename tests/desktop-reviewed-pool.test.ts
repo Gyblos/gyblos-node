@@ -9,13 +9,19 @@ import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   openBatchBuyerPool,
-  poolAllowsSellerDeposit,
+  poolSellerDeposit,
 } from '@gyblos/payments-upto/batch-session';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { sessionRig } from './support/batch-session';
 import { devnetClient } from './support/desktop-network';
 import { multisellerLoopback } from './support/multiseller-session';
+
+async function poolAllowsSellerDeposit(
+  ...args: Parameters<typeof poolSellerDeposit>
+) {
+  return (await poolSellerDeposit(...args)).allowed;
+}
 
 void test('review reconciles a settled interrupted pool row before selecting the next paid seller', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });

@@ -29,6 +29,7 @@ import {
   type X402Record,
 } from '@gyblos/desktop/x402-model';
 import { AGENT_TOOLS } from '@gyblos/node/agent-setup-constants';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 
@@ -45,9 +46,13 @@ import {
 import { PREVIEW, PREVIEW_FAILURE } from './constants';
 import { exampleKeys } from './example-keys';
 import {
+  previewChannelBudgetAtomic,
+  previewChannelLimitReviewed,
+  previewChannelsBridge,
   previewExhaustedFixture,
   previewExhaustedSendGate,
   previewFunding,
+  previewMaxChannels,
   previewShortWalletFixture,
   previewShortWalletSendGate,
 } from './funding';
@@ -92,6 +97,9 @@ export function createPreviewHost(search: string) {
     limitQuery === 'set' || limitQuery === '0' || limitQuery === 'used';
   let generation = 0;
   let selectedHome = ready;
+  let continueAtomic: string | null = previewChannelLimitReviewed(query)
+    ? previewChannelBudgetAtomic(query)
+    : null;
   let keys = exampleKeys(query.get('keys') === 'empty');
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
@@ -237,10 +245,18 @@ export function createPreviewHost(search: string) {
         policy: connected ? policy : null,
         sessionId: authorized ? sessionId : null,
         limitAtomic,
+        spentAtomic: accountBudget().spentAtomic,
         records: authorized ? records : [],
       },
       policy: connected ? policy : null,
       homeSelected: selectedHome,
+      ...(continueAtomic !== null && {
+        channels: {
+          whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+          continueBudgetAtomic: continueAtomic,
+          maxChannels: previewMaxChannels(query),
+        },
+      }),
     });
   }
   const desktopX402 = {
@@ -262,6 +278,16 @@ export function createPreviewHost(search: string) {
         policy.policyId = crypto.randomUUID();
         active = false;
         connected = true;
+      }
+      if (request.action === X402_ACTION.CONFIGURE_WHEN_EXHAUSTED) {
+        const setting = read(request.setting);
+        if (
+          setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
+          typeof setting.budgetAtomic === 'string'
+        ) {
+          continueAtomic = setting.budgetAtomic;
+          Object.assign(window, { previewContinueLimit: continueAtomic });
+        }
       }
       if (request.action === X402_ACTION.AUTHORIZE) {
         if (!connected || typeof request.limitAtomic !== 'string')
@@ -392,7 +418,8 @@ export function createPreviewHost(search: string) {
   };
 
   return {
-    desktopFunding: previewFunding(payer),
+    desktopFunding: previewFunding(payer, () => continueAtomic),
+    desktopChannels: previewChannelsBridge(),
     desktopNetwork: previewNetwork(),
     desktopOnboarding: previewOnboarding(query),
     desktopRecovery: previewRecovery(),

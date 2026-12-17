@@ -40,6 +40,7 @@
     "./status-balance": "./src/ui/status-balance.ts",
     "./paid-models": "./src/ui/paid-models.ts",
     "./paid-pick": "./src/ui/paid-pick.ts",
+    "./composer-funding": "./src/ui/composer-funding.ts",
     "./chat-send": "./src/ui/chat-send.ts",
     "./ui-constants": "./src/ui/constants.ts",
     "./buyer-funding-refresh": "./src/ui/buyer-funding-refresh.ts",

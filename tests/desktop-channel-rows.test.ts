@@ -17,6 +17,8 @@ import {
   channelSummary,
   channelTag,
   channelView,
+  hasOpeningChannel,
+  openChannelsAtomic,
   sellerFingerprintHex,
   visibleChannels,
 } from '@gyblos/desktop/channel-rows';
@@ -305,4 +307,36 @@ void test('each refused close reads with its own reason and the approved text st
   assert.equal(failed(SESSION_CODES.UNAVAILABLE), CHANNEL_COPY.closeFailed);
   assert.equal(channelCloseMessage(null), CHANNEL_COPY.closeFailed);
   for (const text of texts) assert.doesNotMatch(text, /gyblos |`/);
+});
+
+void test('the open-channel amount is the same sum Billing shows, without closed channels', () => {
+  const rows = [
+    row({ depositAtomic: '2000000', usedAtomic: '500000' }),
+    row({
+      channelId: '',
+      state: BUYER_CHANNEL_STATES.OPENING,
+      depositAtomic: '1000000',
+      usedAtomic: '0',
+    }),
+    row({
+      state: BUYER_CHANNEL_STATES.CLOSED,
+      depositAtomic: '9000000',
+      usedAtomic: '0',
+      closedAt: NOW,
+    }),
+  ];
+  assert.equal(openChannelsAtomic(rows), 2500000n);
+  assert.equal(channelHoldings(rows).held, '2.50');
+});
+
+void test('an opening channel is pending in the pool; a channel that is only open is not', () => {
+  assert.equal(
+    hasOpeningChannel([row(), row({ state: BUYER_CHANNEL_STATES.OPENING })]),
+    true,
+  );
+  assert.equal(
+    hasOpeningChannel([row(), row({ state: BUYER_CHANNEL_STATES.CLOSED })]),
+    false,
+  );
+  assert.equal(hasOpeningChannel([]), false);
 });
