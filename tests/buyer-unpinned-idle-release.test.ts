@@ -54,7 +54,7 @@ void test('an unpinned request frees an idle deposit only when no seller holds a
     .refusals(state, POOL, async () => [], none)
     .route(freeingSeller(state, ports, freed));
   assert.equal((await run(routed))?.result, 'A');
-  assert.deepEqual(paid, ['A', 'A']);
+  assert.deepEqual(paid, ['A']);
   assert.deepEqual(freed, ['A']);
 });
 
@@ -66,6 +66,36 @@ void test('a pinned request frees an idle deposit for its seller on the first at
     .refusals(state, { session: {} }, async () => ['C'], none)
     .route(freeingSeller(state, ports, freed));
   assert.equal((await run(routed, 'A'))?.result, 'A');
+  assert.deepEqual(paid, ['A']);
+  assert.deepEqual(freed, ['A']);
+});
+
+void test('an unpinned request whose open-channel fallback finds no seller keeps the refusal and never retries the same quote', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports, paid } = await market(['A', 'B'], {
+    refused: [],
+    failures: new Set(['C']),
+  });
+  const freed: string[] = [];
+  const routed = retiring
+    .refusals(state, POOL, async () => ['C'], none)
+    .route(freeingSeller(state, ports, freed));
+  await assert.rejects(
+    run(routed),
+    (error) => error instanceof InsufficientWalletBalanceError,
+  );
+  assert.deepEqual(paid, ['A']);
+  assert.deepEqual(freed, []);
+});
+
+void test('a request for a seller the user chose frees an idle deposit on the first attempt', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports, paid } = await market(['A', 'C'], { refused: [] });
+  const freed: string[] = [];
+  const routed = retiring
+    .refusals(state, { ...POOL, chosen: true }, async () => ['C'], none)
+    .route(freeingSeller(state, ports, freed));
+  assert.equal((await run(routed))?.result, 'A');
   assert.deepEqual(paid, ['A']);
   assert.deepEqual(freed, ['A']);
 });
