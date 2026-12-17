@@ -14,9 +14,9 @@ function freeable(error: unknown) {
   );
 }
 export function idleFreeing(state: Sparing) {
-  return (sellerNodeId: string) => {
-    if (!state.sparing?.has(sellerNodeId)) return true;
-    state.sparing.set(sellerNodeId, true);
+  return (requestId: string) => {
+    if (!state.sparing?.has(requestId)) return true;
+    state.sparing.set(requestId, true);
     return false;
   };
 }
@@ -31,13 +31,14 @@ export function spareIdle<T>(
       if (policy()?.pinnedNodeId === winner.nodeId)
         return ports.paid(winner, ...rest);
       const sparing = (state.sparing ??= new Map());
-      sparing.set(winner.nodeId, false);
+      const requestId = winner.quote.offer.requestId;
+      sparing.set(requestId, false);
       try {
         return await ports.paid(winner, ...rest);
       } catch (error) {
-        if (!sparing.get(winner.nodeId) || !freeable(error)) throw error;
+        if (!sparing.get(requestId) || !freeable(error)) throw error;
       } finally {
-        sparing.delete(winner.nodeId);
+        sparing.delete(requestId);
       }
       return ports.paid(winner, ...rest);
     },

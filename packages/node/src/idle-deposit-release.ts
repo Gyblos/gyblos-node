@@ -98,7 +98,7 @@ export function openingWithRelease<Remote extends BatchDestination>(
     quote,
     signal,
     mayFreeIdleDeposits(state.options.policy) &&
-      state.options.freeIdle?.(quote.offer.nodeId) !== false
+      state.options.freeIdle?.(quote.offer.requestId) !== false
       ? releaser(state, pool, quote, signal, ports)
       : undefined,
   );

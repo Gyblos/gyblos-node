@@ -27,7 +27,7 @@ function freeingSeller(
     paid: async (...args: Parameters<typeof ports.paid>) => {
       const result = await ports.paid(...args);
       if (result !== 'A') return result;
-      if (!(pool.freeIdle?.('A') ?? true)) throw shortWallet();
+      if (!pool.freeIdle(args[0].quote.offer.requestId)) throw shortWallet();
       freed.push('A');
       return result;
     },
