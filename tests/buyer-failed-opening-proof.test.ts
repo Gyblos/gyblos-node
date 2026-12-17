@@ -4,35 +4,27 @@ import { test } from 'node:test';
 
 import { getBase58Decoder } from '@solana/kit';
 
-import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import { proveUnsentBatchOpening } from '@gyblos/payments-upto/batch-session';
-import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
+import {
+  OPENING_STATUS,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 
 import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
 import {
   channelPaths,
   eligibility,
+  landedDeposit,
   OFFLINE_RPC_URL,
+  RENT_FAILURE,
+  REQUEST_ID,
+  rpcAnswering,
   SYNTHETIC_SIGNATURE,
   unsentRig,
   withRpc,
 } from './support/unsent-opening';
 
-const RENT_FAILURE = { InsufficientFundsForRent: { account_index: 0 } };
 const OTHER_SIGNATURE = getBase58Decoder().decode(new Uint8Array(64).fill(9));
-
-async function landedDeposit(rig: Awaited<ReturnType<typeof unsentRig>>) {
-  const journal = JSON.parse(
-    await readFile(channelPaths(rig.rig).state, 'utf8'),
-  );
-  const bytes = Buffer.from(journal.opening.deposit.transaction, 'base64');
-  assert.equal(bytes[0], 2);
-  bytes.fill(7, 1, 65);
-  return {
-    slot: BigInt(journal.hints.slot),
-    wire: bytes.toString('base64'),
-  };
-}
 
 function chainRpc(
   deposit: { slot: bigint; wire: string },
@@ -195,49 +187,6 @@ const OTHER_ACCOUNT_FAILURE = {
   InsufficientFundsForRent: { account_index: 1 },
 };
 
-function answersOver(methods: Record<string, unknown>) {
-  return async (_url: string, init: RequestInit) => {
-    const request = JSON.parse(String(init.body)) as {
-      id: string;
-      method: string;
-    };
-    const body = Object.hasOwn(methods, request.method)
-      ? { jsonrpc: '2.0', id: request.id, result: methods[request.method] }
-      : {
-          jsonrpc: '2.0',
-          id: request.id,
-          error: { code: -32601, message: 'not answered by this test' },
-        };
-    return new Response(JSON.stringify(body), {
-      headers: { 'content-type': 'application/json' },
-    });
-  };
-}
-
-function rpcAnswering(deposit: { slot: bigint; wire: string }, err: unknown) {
-  return createBuyerObservationRpc(
-    OFFLINE_RPC_URL,
-    answersOver({
-      getSignaturesForAddress: [
-        {
-          signature: SYNTHETIC_SIGNATURE,
-          slot: Number(deposit.slot),
-          err,
-          memo: null,
-          blockTime: null,
-          confirmationStatus: 'finalized',
-        },
-      ],
-      getTransaction: {
-        slot: Number(deposit.slot),
-        blockTime: null,
-        transaction: [deposit.wire, 'base64'],
-        meta: { err, preTokenBalances: [], postTokenBalances: [] },
-      },
-    }),
-  );
-}
-
 async function storedOpeningProof(rig: Awaited<ReturnType<typeof unsentRig>>) {
   const journal = JSON.parse(
     await readFile(channelPaths(rig.rig).state, 'utf8'),
@@ -284,4 +233,54 @@ void test('a finalized failure from another account than the fee payer, read thr
   );
   assert.equal(rig.released.length, 1);
   assert.equal((await storedOpeningProof(rig)).reason, 'failed');
+});
+
+void test('an expired opening with no request left, whose deposit never landed, is proven absent when its seller is picked again', async (t) => {
+  const rig = await unsentRig(t, true);
+  const seller = rig.rig.terms.sellerNodeId;
+  assert.equal(await rig.held.resolve(seller, REQUEST_ID), true);
+  const row = (await rig.held.list()).find(
+    (entry) => entry.terms.sellerNodeId === seller,
+  );
+  assert.equal(row?.requestId, null);
+  assert.equal(row?.uncertain, false);
+  assert.equal(row?.stored?.openingPending, true);
+  const picked = await eligibility(
+    rig.rig,
+    rig.rig.terms.expiresAt + 1,
+    rig.local.rpc,
+    rig.records,
+    rig.release,
+  );
+  assert.equal(rig.released.length, 1);
+  assert.equal(picked.blocker, null);
+});
+
+async function landDeposit(rig: Awaited<ReturnType<typeof unsentRig>>) {
+  const journal = JSON.parse(
+    await readFile(channelPaths(rig.rig).state, 'utf8'),
+  );
+  const signed = await rig.rig.vm.signer.signTransaction(
+    journal.opening.deposit.transaction,
+    rig.rig.vm.feePayer.address,
+    rig.rig.vm.network,
+  );
+  await rig.rig.vm.signer.sendTransaction(signed, rig.rig.vm.network);
+}
+
+void test('an expired opening whose deposit landed is not released by the absent-opening proof', async (t) => {
+  const rig = await unsentRig(t, false);
+  const seller = rig.rig.terms.sellerNodeId;
+  await landDeposit(rig);
+  assert.equal(await rig.held.resolve(seller, REQUEST_ID), true);
+  rig.rig.vm.expire();
+  const picked = await eligibility(
+    rig.rig,
+    rig.rig.terms.expiresAt + 1,
+    rig.local.rpc,
+    rig.records,
+    rig.release,
+  );
+  assert.equal(rig.released.length, 0);
+  assert.equal(picked.blocker, SESSION_CODES.EXPIRED);
 });

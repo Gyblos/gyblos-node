@@ -20,6 +20,7 @@ const ROW = {
   state: BUYER_CHANNEL_STATES.RETURNING,
   usedAtomic: '250000',
   depositAtomic: '1000000',
+  depositPending: false,
   expiresAt: 10_000_000,
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,
@@ -42,6 +43,7 @@ void test('the channel list parses every listed state and refuses anything malfo
     ...ROW,
     channelId: '',
     state: BUYER_CHANNEL_STATES.OPENING,
+    depositPending: true,
   };
   assert.deepEqual(
     parseDesktopChannels({ channels: [opening], solLamports: null }),

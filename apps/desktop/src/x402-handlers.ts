@@ -154,9 +154,7 @@ async function selectedOffer(
     return OFFER_PRICING_KINDS.FREE;
   }
   if (!input.offerId && policy && policy.maxAtomic !== '0')
-    throw new PaidSellerLimitError(
-      'Select a seller and confirm its prices before sending.',
-    );
+    throw new PaidSellerLimitError('Select a seller before sending.');
   const selected =
     typeof input.offerId === 'string'
       ? await resolveOffer?.(input.offerId)

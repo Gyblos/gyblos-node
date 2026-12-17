@@ -122,6 +122,7 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     ],
     'buyer when-exhausted': ['tests/lab/cli-e2e-pool-exhausted.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
+    'buyer channels': ['tests/lab/cli-e2e-channel-close.test.ts'],
     'buyer channels close': ['tests/lab/cli-e2e-channel-close.test.ts'],
     'buyer agent': [
       'tests/lab/cli-e2e-agent-setup.test.ts',
@@ -229,11 +230,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: PENDING,
       reason:
         'Follow-up: an E2E case that lists sellers with model, price and status.',
-    },
-    'buyer channels': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that lists payment channels; the close subcommand has its own coverage.',
     },
     'buyer auto': {
       kind: PENDING,

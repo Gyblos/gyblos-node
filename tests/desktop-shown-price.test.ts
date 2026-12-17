@@ -67,6 +67,39 @@ async function sendAfterPick(
   return { sent, result };
 }
 
+async function sendWithoutPick() {
+  const ledger = budget();
+  const client = devnetClient(ledger);
+  client.policy = () => policy;
+  client.send = async () => {
+    throw new Error('synthetic stop after the send boundary');
+  };
+  const frame = {};
+  const handle = createX402Handlers(
+    client,
+    ledger,
+    { contents: frame, mainFrame: () => frame, destroyed: () => false },
+    async () => {},
+    undefined,
+    undefined,
+    undefined,
+    () => liveChoice('30', '90'),
+  );
+  return handle({ sender: frame, senderFrame: frame }, [
+    {
+      action: X402_ACTION.SEND,
+      id: randomUUID(),
+      prompt: 'synthetic question',
+      policyId: policy.policyId,
+    },
+  ]);
+}
+
+void test('a paid send with no seller picked asks for a seller before sending', async () => {
+  const result = await sendWithoutPick();
+  assert.equal(result.error, 'Select a seller before sending.');
+});
+
 const shown = (inputAtomicPerMtok: string, outputAtomicPerMtok: string) => ({
   inputAtomicPerMtok,
   outputAtomicPerMtok,

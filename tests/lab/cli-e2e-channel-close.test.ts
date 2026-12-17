@@ -39,6 +39,11 @@ void test(
     const host = await cliE2eHost();
     try {
       const { buyer, funded, prefix } = await openedChannel(host);
+      const listing = await buyer.run(['buyer', 'channels', '--json']);
+      assert.equal(listing.code, 0, listing.stderr);
+      const [channelRow] = JSON.parse(listing.stdout).data.channels;
+      assert.equal(channelRow.state, 'open');
+      assert.equal(channelRow.depositPending, false);
       const closed = await buyer.run(['buyer', 'channels', 'close', prefix]);
       assert.equal(closed.code, 0, closed.stdout + closed.stderr);
       assert.equal(

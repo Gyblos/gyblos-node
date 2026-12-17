@@ -1,10 +1,17 @@
 // Activates the shared session manager for explicit buyer policy; free quotes never build financial services.
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import {
+  credentialGateFor,
+  openingReconcilerFor,
+  reportOpeningFailure,
+} from './channel-observer';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
-import { PAID_BUYER_HTTP_MS } from './constants';
+import { BUYER_OPENING_RECONCILE, PAID_BUYER_HTTP_MS } from './constants';
 import { withQuestion } from './free-route';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
@@ -96,6 +103,49 @@ function sessionExecutor(
     return { ...routed.result, execution: routed.kind };
   };
 }
+
+async function checkOpeningsAtStart(
+  context: Context,
+  state: SessionState,
+  lifetime: AbortSignal,
+) {
+  const reconcile = openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
+  const pool = batchPoolPathsIn(process.env);
+  const entries = await inspectBatchPool(pool, { includeLegacy: true });
+  return reconcile(
+    pool,
+    entries.filter((row) => row.requestId === null),
+    {
+      keysBlocked: credentialGateFor(state),
+      activeRequest: state.activeRequest,
+    },
+    AbortSignal.any([
+      lifetime,
+      AbortSignal.timeout(BUYER_OPENING_RECONCILE.budgetMs),
+    ]),
+  );
+}
+
+function startKeyGate(context: Context, state: SessionState) {
+  const lifetime = new AbortController();
+  return {
+    bind: (blocked: () => Promise<boolean>) => {
+      state.keysBlocked = blocked;
+      const report = reportOpeningFailure(context.diagnostics);
+      void checkOpeningsAtStart(context, state, lifetime.signal).catch(
+        (error: unknown) => {
+          if (!lifetime.signal.aborted) report(error);
+        },
+      );
+    },
+    stop: () => lifetime.abort(),
+  };
+}
+
 export async function startSessionQuoteRuntime(
   context: Context,
   options: BuyerStartupOptions,
@@ -107,6 +157,7 @@ export async function startSessionQuoteRuntime(
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
+  const keyGate = startKeyGate(context, state);
   const manager = makeManager(
     context,
     withOpeningActivity(state, options),
@@ -131,9 +182,7 @@ export async function startSessionQuoteRuntime(
   );
   return {
     confirmKeyCharge: manager.confirmKeyCharge,
-    bindKeysBlocked: (blocked: () => Promise<boolean>) => {
-      state.keysBlocked = blocked;
-    },
+    bindKeysBlocked: keyGate.bind,
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
     closeChannel: (nodeId, signal) =>
@@ -171,6 +220,7 @@ export async function startSessionQuoteRuntime(
       inspect(() => manager.reconcile(signal)),
     drain: router.close,
     close: async () => {
+      keyGate.stop();
       await router.close();
       await manager.close();
     },

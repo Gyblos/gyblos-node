@@ -76,11 +76,13 @@ and request.
 **Billing → Overview** reads the same list (one `useChannels` poll in
 `Payments.tsx`, shared with the Channels tab and running only while Overview or
 Channels is open). **In open channels** and the **Open channels** row sum
-deposit minus used over every channel that is not closed (`channelHoldings` in
-`channel-rows.ts`). **Available** is the wallet's USDC balance as the status bar
-shows it, without subtracting that sum: a channel deposit has already left the
-wallet. Until the first list arrives both read "Checking channels…"; if the list
-call fails before any list has arrived, they read "Not available yet".
+deposit minus used over every channel that is not closed and whose deposit is
+not pending (`openChannelsAtomic` in `channel-rows.ts`); a channel whose deposit
+is still pending stays listed, but its deposit is not counted. A released
+opening leaves the list. **Available** is the wallet's USDC balance as the
+status bar shows it, without subtracting that sum: a channel deposit has already
+left the wallet. Until the first list arrives both read "Checking channels…"; if
+the list call fails before any list has arrived, they read "Not available yet".
 
 **The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
 open channels · USDC** from one calculation with Billing: `composerFigures` in

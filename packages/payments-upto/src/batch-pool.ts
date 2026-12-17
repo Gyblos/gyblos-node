@@ -180,10 +180,13 @@ async function resolve(
   id: string,
   unsentRequestId?: string,
   expectedChannelId?: string,
+  expectedRequestId?: string | null,
 ) {
   const { options, store, rowFor } = context;
   if (!listedIn(store.read().entries, id)) return true;
   const row = rowFor(id);
+  if (expectedRequestId !== undefined && row.requestId !== expectedRequestId)
+    return false;
   const record = await poolChild(options.paths, row);
   if (expectedChannelId !== undefined && record.channelId !== expectedChannelId)
     return false;
@@ -330,8 +333,16 @@ export async function openBatchBuyerPool(
           row.uncertain = true;
         });
       }),
-    resolve: (id, unsentRequestId, expectedChannelId) =>
-      exclusive(() => resolve(context, id, unsentRequestId, expectedChannelId)),
+    resolve: (id, unsentRequestId, expectedChannelId, expectedRequestId) =>
+      exclusive(() =>
+        resolve(
+          context,
+          id,
+          unsentRequestId,
+          expectedChannelId,
+          expectedRequestId,
+        ),
+      ),
     withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
     retiredLegacy: (id) => exclusive(() => retired(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),

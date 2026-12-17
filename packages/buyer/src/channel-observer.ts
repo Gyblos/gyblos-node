@@ -56,13 +56,15 @@ export type ReconcileOpening = (
 export type ReleaseOpening = (
   sellerNodeId: string,
   channelId: string,
+  requestId: string | null,
 ) => Promise<boolean>;
 
 function releaseOpeningVia(holder: {
   releaseOpening?: ReleaseOpening;
 }): ReleaseOpening {
-  return async (sellerNodeId, channelId) =>
-    (await holder.releaseOpening?.(sellerNodeId, channelId)) === true;
+  return async (sellerNodeId, channelId, requestId) =>
+    (await holder.releaseOpening?.(sellerNodeId, channelId, requestId)) ===
+    true;
 }
 
 export type ReleaseHeld = (
@@ -86,6 +88,15 @@ function unsentOpeningFlights(holder: {
   return holder.unsentOpenings;
 }
 
+function unrequestedOpening(row: BatchPoolEntry): boolean {
+  return (
+    row.requestId === null &&
+    !row.uncertain &&
+    row.stored?.openingPending === true &&
+    row.stored.notCreated !== true
+  );
+}
+
 function openingProbeable(
   row: BatchPoolEntry,
   selection: OpeningProbeSelection,
@@ -94,7 +105,7 @@ function openingProbeable(
   const seller = row.terms.sellerNodeId;
   return (
     row.stored !== undefined &&
-    poolFundingPending(row) &&
+    (poolFundingPending(row) || unrequestedOpening(row)) &&
     (row.stored.openingPending === true || row.stored.notCreated === true) &&
     !(
       row.requestId !== null &&
@@ -148,6 +159,7 @@ async function probeRow(
           const released = await options.release(
             row.terms.sellerNodeId,
             channelId,
+            row.requestId,
           );
           if (released)
             diagnostics.start().report({
@@ -173,19 +185,43 @@ async function probeRow(
   }
 }
 
-export function reconcileOpeningAt(
-  options: ReconcileOptions,
-): ReconcileOpening {
+function openingDiagnostics(sink: DiagnosticSink | undefined) {
   const { component, operation, phases, codes } =
     BUYER_OPENING_RECONCILE_DIAGNOSTICS;
-  const diagnostics = createDiagnostics({
+  return createDiagnostics({
     component,
     operation,
     phases: Object.values(phases),
     codes,
     level: DIAGNOSTIC_LEVELS.DEBUG,
-    sink: options.diagnostics,
+    sink,
   });
+}
+
+function openingFailure(
+  diagnostics: ReturnType<typeof openingDiagnostics>,
+  error: unknown,
+) {
+  diagnostics.start().report({
+    phase: BUYER_OPENING_RECONCILE_DIAGNOSTICS.phases.RECONCILE,
+    code:
+      error instanceof PaymentSessionError
+        ? error.code
+        : errorDiagnostic(error),
+    outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
+    cause: diagnosticCause(error),
+  });
+}
+
+export function reportOpeningFailure(sink: DiagnosticSink | undefined) {
+  const diagnostics = openingDiagnostics(sink);
+  return (error: unknown) => openingFailure(diagnostics, error);
+}
+
+export function reconcileOpeningAt(
+  options: ReconcileOptions,
+): ReconcileOpening {
+  const diagnostics = openingDiagnostics(options.diagnostics);
   const reconcileDiagnosed = (
     pool: BatchPoolPaths,
     row: BatchPoolEntry,
@@ -194,16 +230,7 @@ export function reconcileOpeningAt(
   ) =>
     probeRow(options, diagnostics, pool, row, signal, keysBlocked).catch(
       (error: unknown) => {
-        if (!signal.aborted)
-          diagnostics.start().report({
-            phase: phases.RECONCILE,
-            code:
-              error instanceof PaymentSessionError
-                ? error.code
-                : errorDiagnostic(error),
-            outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
-            cause: diagnosticCause(error),
-          });
+        if (!signal.aborted) openingFailure(diagnostics, error);
         throw error;
       },
     );
