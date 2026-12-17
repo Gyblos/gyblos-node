@@ -68,9 +68,11 @@ export async function checkComposerFunding(scenario: string) {
       'Total · USDC',
       'Available · USDC',
       'In open channels · USDC',
-    ])
+    ]) {
+      await waitFor(() => value(label) !== null, label + ' never settles');
       if (value(label) !== 'Unknown')
         throw new Error(label + ' is not shown as Unknown');
+    }
     if (/\b0\.00\b/.test(barText()))
       throw new Error('An unknown part is shown as 0');
   } else if (scenario === 'observation') {
@@ -143,6 +145,14 @@ export async function checkComposerFunding(scenario: string) {
     await waitFor(() => allBusy('true'), 'The balance never enters checking');
     if (layout() !== loaded)
       throw new Error('The composer shifts while the balance loads');
+    for (const label of labels) {
+      const item = figure(label);
+      if (
+        !item?.querySelector('.pk-value-placeholder') ||
+        item.querySelector('[data-value]')
+      )
+        throw new Error(label + ' is not a placeholder while it loads');
+    }
     if (!release) throw new Error('Missing balance release');
     release(settled);
     funding.balance = read;
@@ -161,6 +171,16 @@ export async function checkComposerFunding(scenario: string) {
     if (layout() !== loaded) throw new Error('Unknown shifts the composer');
     funding.balance = read;
     await toggle();
+  } else if (scenario === 'unconfigured') {
+    await waitFor(
+      () =>
+        ['Total · USDC', 'Available · USDC', 'In open channels · USDC'].every(
+          (label) => value(label) === 'Unknown',
+        ),
+      'A settled unconfigured buyer never shows Unknown',
+    );
+    if (document.querySelector('.pk-value-placeholder'))
+      throw new Error('A settled unconfigured buyer keeps a placeholder');
   } else {
     throw new Error('Unknown scenario: ' + scenario);
   }

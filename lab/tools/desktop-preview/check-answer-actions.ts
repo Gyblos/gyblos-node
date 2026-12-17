@@ -3,6 +3,8 @@ export async function checkAnswerActions(scenario: string) {
   const pollMs = 40;
   const inputSettleMs = 50;
   const controlPx = 28;
+  const expectedModel = 'qwen3-0.6b';
+  const disabledOpacity = '0.4';
   async function waitFor<T>(
     read: () => T | null | undefined | false,
     reason: string,
@@ -63,8 +65,13 @@ export async function checkAnswerActions(scenario: string) {
       if (!label) throw new Error('An answer lacks its model label');
       if (!label.querySelector('.model-mark'))
         throw new Error('The model label lacks its lab mark');
-      if (!label.textContent.trim())
-        throw new Error('The model label is empty');
+      const name = label
+        .querySelector<HTMLElement>('.pk-answer-model-name')
+        ?.textContent.trim();
+      if (name !== expectedModel)
+        throw new Error(
+          'An answer names ' + name + ' instead of ' + expectedModel,
+        );
     }
   } else if (scenario === 'size') {
     for (const answer of list)
@@ -78,6 +85,16 @@ export async function checkAnswerActions(scenario: string) {
             'An answer action is ' + box.width + ' by ' + box.height + ' px',
           );
       }
+  } else if (scenario === 'disabled') {
+    const target = latest.querySelector<HTMLButtonElement>(
+      '.answer-actions .ui-icon-button',
+    );
+    if (!target) throw new Error('Missing a latest answer action');
+    target.disabled = true;
+    await waitFor(
+      () => opacity(target) === disabledOpacity,
+      'A disabled answer action on the latest answer looks enabled',
+    );
   } else if (scenario === 'reveal') {
     for (const answer of earlier)
       for (const action of actions(answer))

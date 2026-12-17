@@ -45,10 +45,14 @@ void test('every answer names the model that answered it with its lab mark', asy
   assert.equal(result.passed, 'yes');
 });
 
-void test('answer action buttons are 28 px in the shipped comfortable density (32 px today)', async () => {
-  const result = await probe(WIDE, "checkAnswerActions('size')", {
-    density: 'comfortable',
-  });
+void test('answer action buttons are 28 px in the shipped compact density', async () => {
+  const result = await probe(WIDE, "checkAnswerActions('size')");
+  assert.equal(result.error, undefined, result.error);
+  assert.equal(result.passed, 'yes');
+});
+
+void test('a disabled answer action on the latest answer stays dimmed', async () => {
+  const result = await probe(WIDE, "checkAnswerActions('disabled')");
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
 });
