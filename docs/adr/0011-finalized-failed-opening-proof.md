@@ -1,4 +1,4 @@
-# ADR 0011: Prove an unfunded opening absent only from a finalized failed deposit
+# ADR 0011: Prove an unfunded opening absent from a finalized failed deposit
 
 - Status: Accepted
 - Date: 2026-12-16
@@ -31,10 +31,9 @@ already on chain.
 
 ## Consequences
 
-- An unfunded opening that the buyer has not finalized keeps waiting. On a first
-  charge only the deposit is sent before the wait. The user message is not sent
-  during the wait, and if the window closes without a final proof the request is
-  refused as pending and the message is still not sent.
+- An unfunded opening that the buyer has not finalized keeps waiting. The user
+  message is not sent during the wait, and if the window closes without a final
+  proof the request is refused as pending and the message is still not sent.
 - The proof needs one signatures query for the buyer per check, with a limit
   of 100. If the buyer has more finalized signatures since the blockhash slot
   than that, the failure cannot be proven from the first page and the opening
