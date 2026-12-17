@@ -13,12 +13,9 @@ such an opening absent. This decision runs it at buyer start as well.
 
 ## Decision
 
-- The buyer runs the ADR 0011 absence proof for openings that are marked sent.
-  At start, it covers only openings with no request left. When that seller is
-  picked, it covers openings whose request is not active: marked ones, and
-  recorded-absent ones that still hold a request. It skips a seller the buyer
-  has retired. A failure is recorded and does not change admission, payment or
-  deadlines.
+- The buyer runs the ADR 0011 absence proof when it starts and when that seller
+  is picked, under the gates in `packages/buyer/src/channel-observer.ts`. A
+  failure is recorded and does not change admission, payment or deadlines.
 - A release is refused if a request began after the entry was read.
 - A deposit is counted only when it is no longer pending. The local listing
   carries this as `depositPending`.
