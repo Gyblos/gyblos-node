@@ -149,6 +149,26 @@ function startKeyGate(context: Context, state: SessionState) {
   };
 }
 
+function sessionChat(
+  context: Context,
+  policy: NonNullable<Context['prepared']['config']['session']>,
+  token: Awaited<ReturnType<typeof endpointToken>>,
+  settle: () => ReturnType<ReturnType<typeof makeManager>['settle']>,
+) {
+  const { prepared, role } = context;
+  return (url: string) => ({
+    ...ownedChat(
+      prepared.config.request.selection.modelId,
+      prepared.config.request.maxTokens,
+      prepared.config.request.maxAtomic,
+      url,
+      token,
+      { ...policy, settle },
+    ),
+    ...paidChatMode(role.mint),
+  });
+}
+
 export async function startSessionQuoteRuntime(
   context: Context,
   options: BuyerStartupOptions,
@@ -202,23 +222,9 @@ export async function startSessionQuoteRuntime(
     requestMs: PAID_BUYER_HTTP_MS,
     classify: classifyPaidError,
     execute,
-    chat: (url) => ({
-      ...ownedChat(
-        prepared.config.request.selection.modelId,
-        prepared.config.request.maxTokens,
-        prepared.config.request.maxAtomic,
-        url,
-        token,
-        {
-          ...policy,
-          settle: () =>
-            inspect(() =>
-              manager.settle(AbortSignal.timeout(PAID_BUYER_HTTP_MS)),
-            ),
-        },
-      ),
-      ...paidChatMode(role.mint),
-    }),
+    chat: sessionChat(context, policy, token, () =>
+      inspect(() => manager.settle(AbortSignal.timeout(PAID_BUYER_HTTP_MS))),
+    ),
     inspect: (_digest, signal = AbortSignal.timeout(PAID_BUYER_HTTP_MS)) =>
       inspect(() => manager.reconcile(signal)),
     drain: router.close,

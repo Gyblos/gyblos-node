@@ -1,0 +1,94 @@
+import type {
+  BatchBuyerPool,
+  BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
+import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
+
+import type { PreparedChannel } from './buyer-channel-prepare';
+import {
+  createPoolAdmissions,
+  poolChannelBackend,
+} from './buyer-pool-admission';
+import type { ExpiryOptions, startExpiryCheck } from './buyer-pool-expiry';
+import type { summarizePool } from './buyer-pool-summary';
+import {
+  createBuyerSessionManager,
+  type BuyerSessionOptions,
+} from './buyer-session';
+import { bounded } from './operation';
+
+export type Options<Remote extends BatchDestination> = Omit<
+  BuyerSessionOptions<Remote>,
+  'inspect' | 'backend'
+> & {
+  inspect(): Promise<BatchPoolEntry[]>;
+  pool(): Promise<BatchBuyerPool>;
+  withdrawExpired?: ExpiryOptions['withdrawExpired'];
+  operationMs?: number;
+};
+export interface PoolState<Remote extends BatchDestination> {
+  options: Options<Remote>;
+  lifetime: AbortController;
+  pool?: Promise<BatchBuyerPool>;
+  managers: Map<string, ReturnType<typeof createBuyerSessionManager<Remote>>>;
+  admission: ReturnType<typeof createPoolAdmissions>;
+  closing?: Promise<void>;
+  operationMs: number;
+  expiry?: ReturnType<typeof startExpiryCheck>;
+}
+export function catalog<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+) {
+  if (!state.pool) {
+    const current = state.options.pool();
+    state.pool = current;
+    void current.catch(() => {
+      if (state.pool === current) state.pool = undefined;
+    });
+  }
+  return bounded(state.pool, state.lifetime.signal);
+}
+export function manager<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  entry: BatchPoolEntry,
+  preparation?: PreparedChannel,
+) {
+  const id = entry.terms.sellerNodeId;
+  let found = state.managers.get(id);
+  if (!found) {
+    found = createBuyerSessionManager({
+      ...state.options,
+      authorizeRequest: undefined,
+      preparation,
+      transport: {
+        ...state.options.transport,
+        beforeExecute: (request) => {
+          state.admission.beforeExecute(id);
+          state.options.transport?.beforeExecute?.(request);
+        },
+      },
+      inspect: async () =>
+        (await (await catalog(state)).list()).find(
+          (entry) => entry.terms.sellerNodeId === id,
+        )?.stored,
+      backend: async () => poolChannelBackend(await catalog(state), id),
+    });
+    state.managers.set(id, found);
+  }
+  return found;
+}
+export function maintained<Remote extends BatchDestination, T>(
+  state: PoolState<Remote>,
+  signal: AbortSignal,
+  run: (ports: Parameters<typeof summarizePool>[0]) => Promise<T>,
+) {
+  const ports: Parameters<typeof summarizePool>[0] = {
+    ...state.options,
+    pool: () => catalog(state),
+    host: (entry) => manager(state, entry),
+    touch: state.admission.touch,
+    lifetime: state.lifetime.signal,
+    operationMs: state.operationMs,
+  };
+  return state.admission.maintain(() => run(ports), signal);
+}

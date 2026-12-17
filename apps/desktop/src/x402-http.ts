@@ -208,6 +208,37 @@ export function buyerEndpoint(input: unknown) {
   return url;
 }
 
+export function buyerToken(token: unknown) {
+  if (
+    typeof token !== 'string' ||
+    token.length < DESKTOP_X402.MIN_TOKEN_LENGTH ||
+    token.length > DESKTOP_X402.MAX_TOKEN_LENGTH ||
+    /[\s\r\n]/.test(token)
+  )
+    throw new Error('Enter the local buyer API key');
+  return token;
+}
+
+export function assertBuyerOwner(
+  connection: { url: URL; token: string; policy: BuyerApiPolicy } | null,
+  owner: { url: string; token: string } | undefined,
+  policyId?: string,
+) {
+  if (
+    connection &&
+    (!owner ||
+      connection.token !== owner.token ||
+      connection.url.href !== owner.url)
+  )
+    throw new PaidSellerLimitError(
+      'Only the buyer managed by this app can be configured here.',
+    );
+  if (connection?.policy.policyId !== policyId)
+    throw new PaidSellerLimitError(
+      'The buyer changed. Select the seller again.',
+    );
+}
+
 export function assertFreeBudget(
   current: Awaited<ReturnType<X402Budget['summary']>>,
   id: string,
