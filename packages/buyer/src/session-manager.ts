@@ -60,6 +60,7 @@ import { keyProof } from './session-key-proof';
 import {
   createSessionPreflight,
   prepareChosenMeter,
+  questionBoundFor,
   sessionChains,
   sessionMeter,
   type BuyerStartupOptions,
@@ -383,9 +384,8 @@ export function makeManager(
       manager.reconcile,
     ),
     previousSeller: () => previousSeller(policy, Date.now),
-    preparePaidChat: async () => {
-      await loadMeter();
-    },
+    questionFor: questionBoundFor(loadMeter),
+    preparePaidChat: () => loadMeter().then(() => undefined),
     prepareChoice: (expiresAt: number, signal: AbortSignal) =>
       prepareChosenMeter(expiresAt, loadMeter, signal),
     async preflight(...args: Parameters<typeof check>) {

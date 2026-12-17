@@ -7,12 +7,14 @@ import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerPayer } from '@gyblos/node/buyer-payer';
+import type { QuestionBound } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   buyerExpiredWithdraw,
   buyerSessionPoolChain,
 } from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { rolePath, type RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
 import {
@@ -29,6 +31,7 @@ import {
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer, RecountTokenizer } from '@gyblos/protocol/engine';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
@@ -145,13 +148,20 @@ function supportsChat(meter: RecountTokenizer): meter is ChatTokenizer {
   return 'chat' in meter && typeof meter.chat === 'function';
 }
 
+export type SessionMeter = (() => Promise<ChatTokenizer>) & {
+  loaded?: () => ChatTokenizer | undefined;
+};
 // One verified meter per buyer process. A paid desktop policy starts preparation without delaying
 // the listener or unrelated free requests. The first paid preflight shares any download in progress.
-export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
+export function sessionMeter(
+  maxAtomic: string,
+  options: BuyerStartupOptions,
+): SessionMeter {
   const load =
     options.meter ??
     (options.preparePaidTokenizer ? ensureModelTokenizer : tokenizer);
   let ready: Promise<ChatTokenizer> | undefined;
+  let loaded: ChatTokenizer | undefined;
   const get = () => {
     ready ??= Promise.resolve()
       .then(load)
@@ -162,6 +172,7 @@ export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
       .then((meter) => {
         if (!supportsChat(meter))
           return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+        loaded = meter;
         return meter;
       })
       .catch((error: unknown) => {
@@ -172,13 +183,13 @@ export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
   };
   if (options.preparePaidTokenizer && maxAtomic !== '0')
     void get().catch(() => {});
-  return get;
+  return Object.assign(get, { loaded: () => loaded });
 }
 
 // A seller chosen in the desktop is known to be paid. Load before asking it for a short-lived quote.
 export async function prepareChosenMeter(
   expiresAt: number,
-  load: ReturnType<typeof sessionMeter>,
+  load: SessionMeter,
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
@@ -197,7 +208,7 @@ const NO_METER = {
 };
 
 export function createSessionPreflight(
-  load: ReturnType<typeof sessionMeter>,
+  load: SessionMeter,
   policy: BuyerSessionPolicy,
   peer: () => string,
   payer?: BuyerPayer,
@@ -239,4 +250,17 @@ export async function checkDesktopPool(
   if (busy()) return sessionFail(SESSION_CODES.BUSY);
   await manager.reconcile(AbortSignal.timeout(PAID_BUYER_HTTP_MS));
   if (await manager.unresolved()) return sessionFail(SESSION_CODES.UNVERIFIED);
+}
+
+export function questionBoundFor(load: SessionMeter) {
+  return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
+    maxTokens: input.maxTokens,
+    inputTokens: async () => {
+      if (!usesPinnedTokenizer(modelId))
+        return DECLARED_METER.chat(input.messages, input.tools);
+      const meter = load.loaded?.();
+      if (!meter) return sessionFail();
+      return meter.chat(input.messages, input.tools, input.toolChoice);
+    },
+  });
 }

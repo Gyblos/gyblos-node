@@ -1,7 +1,8 @@
 // The quote race of one selection: each candidate asked for a signed quote on the connection its
 // snapshot came from, or on a new one starting from a remembered catalog; stats and failures recorded.
+import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import { CONTROL_CODES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
 import {
@@ -250,6 +251,23 @@ async function candidateClient(
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }
+async function questionCeiling(
+  config: BuyerSelectionConfig,
+  candidate: SellerCandidate,
+  ceiling: string,
+) {
+  const question = config.question;
+  if (!question || candidate.reasoning !== REASONING_LEVELS.OFF) return ceiling;
+  const inputTokens = await question.inputTokens().catch(() => undefined);
+  if (inputTokens === undefined) return ceiling;
+  const { inputAtomicPerMtok, outputAtomicPerMtok } = candidate.listing.pricing;
+  return questionMaximumAtomic(
+    inputTokens,
+    question.maxTokens,
+    { inputAtomicPerMtok, outputAtomicPerMtok },
+    ceiling,
+  );
+}
 async function requestCandidate(
   candidate: SellerCandidate,
   race: RaceState,
@@ -284,7 +302,9 @@ async function requestCandidate(
         selection: request.selection,
         reasoning: candidate.reasoning,
         maxTokens: request.maxTokens,
-        maxAtomic: candidate.free ? '0' : request.maxAtomic,
+        maxAtomic: candidate.free
+          ? '0'
+          : await questionCeiling(config, candidate, request.maxAtomic),
         priceCeilings: request.priceCeilings,
         network: request.network,
         asset: request.asset,

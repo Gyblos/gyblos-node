@@ -139,7 +139,7 @@ export function sessionSelection(
         excluded,
         current,
         { ...policy, priceCeilings: ceilings },
-        { pinnedNodeId: choice.nodeId },
+        { pinnedNodeId: choice.nodeId, question: route.question },
       ).then((winner) => {
         verifyChosenOffer(choice, winner);
         return { ...winner, seller: chosen.seller };

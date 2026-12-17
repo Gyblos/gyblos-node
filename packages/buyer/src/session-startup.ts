@@ -5,6 +5,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
 import { PAID_BUYER_HTTP_MS } from './constants';
+import { withQuestion } from './free-route';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { recordChosenListing } from './listing-record';
@@ -49,7 +50,7 @@ function sessionExecutor(
       request.maxAtomic,
       model?.sellerChoice,
     );
-    const select = sessionSelection(
+    const sessionPort = sessionSelection(
       context,
       options,
       buyer,
@@ -58,6 +59,10 @@ function sessionExecutor(
       permission,
       manager.previousSeller,
       model?.sellerChoice,
+    );
+    const select = withQuestion(
+      sessionPort,
+      manager.questionFor(input, request.selection.modelId),
     );
     let unfit = false;
     const long = retiring.refusals(state, config);

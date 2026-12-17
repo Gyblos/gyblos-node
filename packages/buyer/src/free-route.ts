@@ -1,9 +1,10 @@
+import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 // How one selection is set up: the policy for this request and route, and the sellers discovery confirms.
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { discoverBuyerSellers, type DiscoverOptions } from './discovery';
 import type { PreparedSelection } from './free-selection';
-import type { BuyerSelectionConfig } from './selection-config';
+import type { BuyerSelectionConfig, QuestionBound } from './selection-config';
 
 // Resolve configured sellers and opt-in index candidates through the verified discovery path.
 export async function withDiscovered(
@@ -36,6 +37,7 @@ export function routedPolicy(
       : {}),
     ...(route?.previousSeller ? { previousSeller: route.previousSeller } : {}),
     ...(route?.warmSeller ? { warmSeller: route.warmSeller } : {}),
+    ...(route?.question ? { question: route.question } : {}),
     request,
     sellers: policy.sellers.filter((seller) => !excluded.has(seller.nodeId)),
   };
@@ -47,4 +49,17 @@ export interface SelectionRoute {
   warmSeller?: string;
   // Admit identity-verified sellers from the index.
   open?: true;
+  question?: QuestionBound | undefined;
+}
+
+export function withQuestion<T>(
+  select: BuyerRoutePorts<T>['select'],
+  question: QuestionBound,
+): BuyerRoutePorts<T>['select'] {
+  return (excluded, signal, route) =>
+    select(
+      excluded,
+      signal,
+      route.maxAtomic === undefined ? { ...route, question } : route,
+    );
 }

@@ -210,6 +210,11 @@ closing the old channel. It then verifies the final charge and refund. Missing
 or uncertain proof blocks replacement. Replacement never replays a failed
 inference or changes the seller or payment roles.
 
+The next quote reserves the most that question can cost: its input plus the
+largest output, at the seller's prices, never more than the configured maximum.
+A channel whose remaining deposit covers that amount serves the question without
+a new deposit; otherwise it is replaced.
+
 `when_exhausted` has three modes. An omitted key means `"continue"` with a 5
 USDC continuation limit; reading the file applies that default in memory without
 rewriting the file or replacing values the owner set. New profiles write the
