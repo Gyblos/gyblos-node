@@ -15,6 +15,7 @@ import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_STATES,
   type SessionState,
+  UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
 const NOW = 1_000_000;
@@ -309,7 +310,7 @@ void test('a question refused while idle channels free their deposit is never se
   assert.equal(view?.neverSent, true);
 });
 
-void test('a close that fails or does not return records its diagnostic code, without the error text', async () => {
+void test('a close that fails or does not return records its diagnostic code', async () => {
   const codes: string[] = [];
   await assert.rejects(
     freeIdleDeposits({
@@ -341,6 +342,77 @@ void test('a close that fails or does not return records its diagnostic code, wi
     'IDLE_DEPOSIT_CLOSE_FAILED',
     'IDLE_DEPOSIT_CLOSE_UNSETTLED',
   ]);
+});
+
+void test('a channel the seller already settled is not closed, and a remainder that cannot cover the floor closes nothing', async () => {
+  const closed: string[] = [];
+  const available = await freeIdleDeposits({
+    sellerNodeId: OPENING,
+    candidates: [
+      row('seller-settled', { lastActivity: 1 }),
+      row('seller-open', { lastActivity: 2, cumulative: '985000' }),
+    ],
+    available: 0n,
+    target: 20_000n,
+    observe: async (entry) => entry.terms.sellerNodeId === 'seller-settled',
+    close: async (entry) => {
+      closed.push(entry.terms.sellerNodeId);
+      return { refundedAtomic: '15000' };
+    },
+    signal: new AbortController().signal,
+  });
+  assert.equal(available, 0n);
+  assert.deepEqual(closed, []);
+});
+
+void test('a seller whose observation fails refuses the question before any channel closes', async () => {
+  const closed: string[] = [];
+  const codes: string[] = [];
+  await assert.rejects(
+    freeIdleDeposits({
+      sellerNodeId: OPENING,
+      candidates: [row('seller-a', { lastActivity: 1 })],
+      available: 0n,
+      target: 20_000n,
+      observe: async () => {
+        throw new Error('synthetic observe failure');
+      },
+      close: async (entry) => {
+        closed.push(entry.terms.sellerNodeId);
+        return { refundedAtomic: '999272' };
+      },
+      report: (code) => codes.push(code),
+      signal: new AbortController().signal,
+    }),
+    UnsentBalanceFreeingError,
+  );
+  assert.deepEqual(closed, []);
+  assert.deepEqual(codes, ['IDLE_DEPOSIT_CLOSE_FAILED']);
+});
+
+void test('the channel and continue limit checks see the planned closes before any channel closes', async () => {
+  const closed: string[] = [];
+  const planned: string[][] = [];
+  await assert.rejects(
+    freeIdleDeposits({
+      sellerNodeId: OPENING,
+      candidates: [row('seller-a', { lastActivity: 1 })],
+      available: 0n,
+      target: 20_000n,
+      check: async (plan) => {
+        planned.push(plan.map((entry) => entry.terms.sellerNodeId));
+        throw new UnsentChannelLimitError(OPENING);
+      },
+      close: async (entry) => {
+        closed.push(entry.terms.sellerNodeId);
+        return { refundedAtomic: '999272' };
+      },
+      signal: new AbortController().signal,
+    }),
+    UnsentChannelLimitError,
+  );
+  assert.deepEqual(planned, [['seller-a']]);
+  assert.deepEqual(closed, []);
 });
 
 void test('a retired channel is never chosen to free a deposit', () => {

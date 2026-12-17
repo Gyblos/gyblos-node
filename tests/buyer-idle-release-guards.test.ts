@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import {
   checkFreeingLimits,
-  closeIdleCandidate,
+  observeIdle,
 } from '@gyblos/node/buyer-pool-release';
 import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
 import {
@@ -89,7 +89,7 @@ void test('channels are freed only when the new channel fits the continue limit 
         list: async () => freed,
         budget: async () => ({
           committedAtomic: '1000000',
-          availableAtomic: '0',
+          availableAtomic: '1000000',
         }),
       },
       freed,
@@ -111,41 +111,45 @@ void test('channels are freed only when the new channel fits the continue limit 
   );
 });
 
-void test('a channel the seller already settled is counted at zero and is not closed again', async () => {
-  const closed: string[] = [];
-  const resolved: string[] = [];
-  const freed = await closeIdleCandidate(
+void test('a channel the seller already settled is resolved inside the seller touch and reported as settled', async () => {
+  const order: string[] = [];
+  let inTouch = false;
+  const settled = await observeIdle(
     {
-      touch: (_sellerNodeId, work) => work(),
-      observe: async () => ({
-        chargedAtomic: '1000',
-        refundedAtomic: '999000',
-      }),
-      resolve: async (sellerNodeId) => {
-        resolved.push(sellerNodeId);
-        return true;
+      touch: async (sellerNodeId, work) => {
+        order.push(`touch:${sellerNodeId}`);
+        inTouch = true;
+        try {
+          return await work();
+        } finally {
+          inTouch = false;
+        }
       },
-      close: async (candidate) => {
-        closed.push(candidate.terms.sellerNodeId);
-        return { refundedAtomic: '1' };
+      observe: async () => ({ refundedAtomic: '999000' }),
+      resolve: async (candidate) => {
+        order.push(`resolve:${candidate.terms.sellerNodeId}:${inTouch}`);
+        return true;
       },
     },
     entry('seller-a'),
   );
-  assert.deepEqual(freed, { refundedAtomic: '0' });
-  assert.deepEqual(closed, []);
-  assert.deepEqual(resolved, ['seller-a']);
+  assert.equal(settled, true);
+  assert.deepEqual(order, ['touch:seller-a', 'resolve:seller-a:true']);
 });
 
-void test('a channel the seller has not settled is closed and its refund counts', async () => {
-  const freed = await closeIdleCandidate(
+void test('a channel the seller has not settled is not resolved', async () => {
+  const resolved: string[] = [];
+  const settled = await observeIdle(
     {
       touch: (_sellerNodeId, work) => work(),
       observe: async () => undefined,
-      resolve: async () => true,
-      close: async () => ({ refundedAtomic: '999000' }),
+      resolve: async (candidate) => {
+        resolved.push(candidate.terms.sellerNodeId);
+        return true;
+      },
     },
     entry('seller-a'),
   );
-  assert.deepEqual(freed, { refundedAtomic: '999000' });
+  assert.equal(settled, false);
+  assert.deepEqual(resolved, []);
 });
