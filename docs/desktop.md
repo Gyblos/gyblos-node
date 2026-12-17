@@ -88,32 +88,32 @@ open channels · USDC** from one calculation with Billing: `composerFigures` in
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and refreshes while paid chat is active and idle. Total is Available plus In
 open channels; an unknown figure reads "Unknown", never 0. If the chat has a
-spending limit, the bar shows the percent of it that is spent, "Free models
-only" at a zero limit, or "Review payment" when an unfinished payment needs
-review; with no limit it shows no limit item. A pick the pool refuses opens one
-notice, and the pool's reason decides which one. **Channel spending limit
-reached** (`ChannelLimitNotice.tsx`) opens only when the continue limit you set
-does not cover the new deposit. It shows the limit, **Deposits in channels**
-(the full deposit of each open channel plus any locked deposit of a retired
-channel that the pool still counts; the bar's **In open channels** subtracts
-what the channels have spent), what is free under the limit and the minimum
-limit for one more channel. **Raise limit** runs `configure-when-exhausted` with
-the continue limit only after the user clicks it, checks that the saved value is
-the one requested, and then continues to the seller. **A channel is still
-opening** opens when the pool refuses the pick because a request is still
-funding, confirming or uncertain and a pool channel is opening. **An earlier
-request is not finished** opens for the same refusal when no channel is opening.
-**This seller can't open a new channel yet** opens when this seller's last
-channel is not finished or its history is full; choose another seller. When the
-pool is over its limit and this seller has no channel in the pool, the limit
-notice opens first; after you raise the limit, this notice opens only if this
-seller's saved history still refuses a new channel. A refusal with no known
-reason opens **A new channel can't open yet**. None of these mentions a limit
-unless the continue limit notice opens, so with no limit set the app never says
-**Channel spending limit reached**. **Review channels** opens **Billing →
-Channels** from each notice; **Check again** only reads the channel list and
-funding observation and never retries a deposit, clears a journal or releases a
-pool entry.
+spending limit, the bar shows the percent of it that is spent, and "Free models
+only" at a zero limit. "Review payment" appears whenever an unfinished payment
+needs review, with or without a limit. With no spending limit the bar shows no
+percent item. A pick the pool refuses opens one notice, and the pool's reason
+decides which one. **Channel spending limit reached** (`ChannelLimitNotice.tsx`)
+opens only when the continue limit you set does not cover the new deposit. It
+shows the limit, **Deposits in channels** (the full deposit of each open channel
+plus any locked deposit of a retired channel that the pool still counts; the
+bar's **In open channels** subtracts what the channels have spent), what is free
+under the limit and the minimum limit for one more channel. **Raise limit** runs
+`configure-when-exhausted` with the continue limit only after the user clicks
+it, checks that the saved value is the one requested, and then continues to the
+seller. **A channel is still opening** opens when the pool refuses the pick
+because a request is still funding, confirming or uncertain and a pool channel
+is opening. **An earlier request is not finished** opens for the same refusal
+when no channel is opening. **This seller can't open a new channel yet** opens
+when this seller's last channel is not finished or its history is full; choose
+another seller. When the pool is over its limit and this seller has no channel
+in the pool, the limit notice opens first; after you raise the limit, this
+notice opens only if this seller's saved history still refuses a new channel. A
+refusal with no known reason opens **A new channel can't open yet**. None of
+these mentions a limit unless the continue limit notice opens, so with no limit
+set the app never says **Channel spending limit reached**. **Review channels**
+opens **Billing → Channels** from each notice; **Check again** only reads the
+channel list and funding observation and never retries a deposit, clears a
+journal or releases a pool entry.
 
 ## Run locally
 
