@@ -5,8 +5,8 @@ import { DEVNET } from '@gyblos/config/network';
 import {
   shortWalletNotice,
   shortWalletRefreshed,
-  shortWalletStatus,
 } from '@gyblos/desktop/funding-model';
+import { shortWalletStatus } from '@gyblos/desktop/funding-short-wallet';
 
 void test('a short-wallet turn opens a channel with any balance at the minimum deposit or more', () => {
   const deposit = '1000000';

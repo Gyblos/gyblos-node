@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 
-import { shortWalletNotice, shortWalletRefreshed } from '../funding/model';
+import { shortWalletStatus } from '../funding/short-wallet';
 import { fundingAllowed } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
 import { Notice } from './Notice';
@@ -85,15 +85,15 @@ export function ShortWalletTurn({
   const required =
     policy.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
   const balance = funding?.balanceAtomic ?? null;
-  const enough = balance !== null && BigInt(balance) >= BigInt(required);
+  const status =
+    balance === null || !funding
+      ? null
+      : shortWalletStatus(balance, required, funding.network);
+  const enough = status?.enough === true;
   return (
     <>
       <Notice tone={enough ? TONE.SUCCESS : TONE.DANGER}>
-        {balance === null || !funding
-          ? SHORT_WALLET
-          : enough
-            ? shortWalletRefreshed(balance, funding.network)
-            : shortWalletNotice(required, balance, funding.network)}
+        {status?.text ?? SHORT_WALLET}
       </Notice>
       <div className="answer-actions">
         {!enough && <CopyAddressButton payer={policy.payer} />}

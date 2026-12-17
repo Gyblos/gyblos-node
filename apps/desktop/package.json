@@ -6,6 +6,7 @@
   "main": "dist/main.cjs",
   "exports": {
     "./funding-model": "./src/funding/model.ts",
+    "./funding-short-wallet": "./src/funding/short-wallet.ts",
     "./funding-constants": "./src/funding/constants.ts",
     "./channels-model": "./src/channels-model.ts",
     "./channels-constants": "./src/channels/constants.ts",
