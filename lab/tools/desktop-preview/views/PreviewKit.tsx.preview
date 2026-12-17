@@ -1078,7 +1078,14 @@ export function PreviewChannelDialog({ seller, deposit, open, close, confirm }: 
 
 export function previewChannelLimitOffer(): CatalogModel | null {
   const review = new URLSearchParams(location.search).get(PREVIEW_CHANNEL_LIMIT.QUERY);
-  if (review !== PREVIEW_CHANNEL_LIMIT.LIMIT && review !== PREVIEW_CHANNEL_LIMIT.OPENING) return null;
+  if (
+    review !== PREVIEW_CHANNEL_LIMIT.LIMIT &&
+    review !== PREVIEW_CHANNEL_LIMIT.OPENING &&
+    review !== PREVIEW_CHANNEL_LIMIT.PENDING &&
+    review !== PREVIEW_CHANNEL_LIMIT.SELLER_CHANNEL &&
+    review !== PREVIEW_CHANNEL_LIMIT.NEUTRAL
+  )
+    return null;
   return {
     id: 'qwen3-4b',
     name: 'Qwen3 4B',

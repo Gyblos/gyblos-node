@@ -55,10 +55,15 @@ settlement separately.
 
 The paid-seller channel limit notice opens on load with `review=channel-limit`.
 It uses `continue=2.5` (a 2.50 USDC continue limit) over the two open channels
-(2.00 USDC), so 0.50 USDC is free, under the 1 USDC deposit; `funding=ready`
-gives the wallet 2 USDC. **Raise limit** saves the limit and selects the seller;
-**Review channels** opens Billing. `review=channel-opening` shows the
-still-opening state instead, with its own short text.
+(2.00 USDC of deposits, one of them 0.40 USDC spent), so 0.50 USDC is free,
+under the 1 USDC deposit; the notice shows **Deposits in channels** 2.00 USDC
+while the composer shows In open channels 1.60 USDC. `funding=ready` gives the
+wallet 2 USDC. **Raise limit** saves the limit and selects the seller; **Review
+channels** opens Billing. `review=channel-opening` shows the still-opening state
+instead, with its own short text. `review=channel-pending` (no limit needed)
+shows **An earlier request is not finished**; `review=channel-seller` shows
+**This seller can't open a new channel yet**; `review=channel-neutral` shows the
+neutral **A new channel can't open yet** with no reason from the pool.
 
 The composer bar above the message box is the shipped `ComposerFunding`: Total,
 Available and In open channels in USDC, with the Billing labels. Available is
