@@ -115,12 +115,13 @@ function createCatalogView(
     );
   }
   function refreshFailed(failed: boolean) {
-    if (failed)
-      diagnostics.start().report({
-        phase: CATALOG_REFRESH_DIAGNOSTICS.phase,
-        code: CATALOG_REFRESH_DIAGNOSTICS.code,
-        level: DIAGNOSTIC_LEVELS.WARN,
-      });
+    if (!failed) return;
+    nextRefresh = now() + NETWORK_CATALOG.RETRY_MS;
+    diagnostics.start().report({
+      phase: CATALOG_REFRESH_DIAGNOSTICS.phase,
+      code: CATALOG_REFRESH_DIAGNOSTICS.code,
+      level: DIAGNOSTIC_LEVELS.WARN,
+    });
   }
   async function load(model: string) {
     if (closed) return emptyCatalog(CATALOG_STATE.ERROR);
