@@ -50,10 +50,11 @@ balance.
 - A failed or unsettled close records a diagnostic with the code
   `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`. It never
   records the error text.
-- An unpinned request first tries its chosen seller without freeing. If the
-  wallet is short, it moves to a seller with a usable open channel; only when
-  none takes it does the buyer retry the chosen seller once with freeing. A
-  pinned request frees for its seller on the first attempt.
+- An unpinned request frees idle channels for its chosen seller only when no
+  other seller holds a usable open channel; otherwise a short wallet refuses and
+  the request moves to such a seller. The buyer never retries the same quote,
+  because a retry would repeat its authorization. A pinned request, or one for a
+  seller the user chose, frees on its first attempt.
 - Stop mode, ask mode and automatic opening off never close a channel for an
   opening.
 
@@ -73,5 +74,5 @@ balance.
   used channel. A seller that never closes costs each such question one close
   wait, until it settles or the channel expires. Skipping that channel for one
   question is the follow-up option; it is not implemented here.
-- An unpinned request closes an idle channel only when no seller with a usable
-  open channel can take it, so automatic routing does not churn channels.
+- An unpinned request closes an idle channel only when no other seller holds a
+  usable open channel, so automatic routing does not churn channels.

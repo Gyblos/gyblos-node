@@ -382,21 +382,21 @@ its refund credited, a third seller can open.
 When the wallet cannot reach the opening floor for a new deposit, and
 `when_exhausted` is `continue` with `automatic` on, the buyer first observes its
 idle channels, least recently used first. For an unpinned request this runs only
-after no seller with a usable open channel can take it. A channel the seller
-already settled counts as zero, because its refund is already in the wallet. The
-buyer then closes only as many of the others as the opening needs to reach the
-opening floor, not the full deposit. If the wallet balance plus their estimated
-refunds cannot reach the floor, none is closed. A refund can come in below its
-estimate; then the buyer may close further idle channels, and the question is
-refused if the floor is still not reached. If a close fails, the question is
-refused after earlier closes ran. An idle channel has no request, reservation,
-uncertain payment or pending state and is not opening or closing; the seller
-being opened is never closed. The `max_channels` and continue-limit checks run
-before any close. If an observation or a close fails or does not return in time,
-the question is not sent and is refused with HTTP 429
-`PAID_BUYER_BALANCE_FREEING` and `gyblos_never_sent: true`. The idle channel may
-still be closing, and its refund returns to the wallet when the seller settles
-it. Send the question again later.
+when no other seller holds a usable open channel. A channel the seller already
+settled counts as zero, because its refund is already in the wallet. The buyer
+then closes only as many of the others as the opening needs to reach the opening
+floor, not the full deposit. If the wallet balance plus their estimated refunds
+cannot reach the floor, none is closed. A refund can come in below its estimate;
+then the buyer may close further idle channels, and the question is refused if
+the floor is still not reached. If a close fails, the question is refused after
+earlier closes ran. An idle channel has no request, reservation, uncertain
+payment or pending state and is not opening or closing; the seller being opened
+is never closed. The `max_channels` and continue-limit checks run before any
+close. If an observation or a close fails or does not return in time, the
+question is not sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING`
+and `gyblos_never_sent: true`. The idle channel may still be closing, and its
+refund returns to the wallet when the seller settles it. Send the question again
+later.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
@@ -464,11 +464,11 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
   limit or `max_channels` is reached (`PAYMENT_SESSION_LIMIT`), an unpinned
   request moves to another seller that already holds a usable open channel under
-  the same price limit. In `continue` mode with automatic channels on, when the
-  wallet was short and no such seller exists, the buyer retries the chosen
-  seller once, freeing idle channels for it (see Multiple sellers). A pinned
-  request frees idle channels on its first attempt. Otherwise the refusal
-  stands.
+  the same price limit. In `continue` mode with automatic channels on, a short
+  wallet frees idle channels for the chosen seller (see Multiple sellers) only
+  when no other seller holds a usable open channel; a request pinned to a seller
+  or to a seller the user chose always may. If the move finds no seller, the
+  refusal stands and the chosen seller is not tried again.
 - The committed amount is the full deposit of every live channel (open, idle,
   expired, opening or uncertain) plus the full deposit of every retired channel
   whose final settlement isn't recorded yet. A channel closed with its refund
