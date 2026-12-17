@@ -59,3 +59,10 @@ already on chain.
 - Residual risk accepted with this decision: an endpoint that lies can release
   the entry while the first deposit, which may have succeeded, stays locked
   until its channel closes. The checks above still reject inconsistent answers.
+- Spending limit: a deposit proven absent counts zero against the spending limit
+  (`holdsNoDeposit`, `liveAtomic`), and a replacement is checked only for its
+  new deposit. If the endpoint lies and the buyer has set a limit, each false
+  answer can let the outlay exceed that limit by one deposit. The
+  blockhash-expiry path already had this effect.
+- Copy: "no funds moved" and "does not have enough SOL" are read from the
+  configured RPC endpoint, so that copy is only as reliable as the endpoint.
