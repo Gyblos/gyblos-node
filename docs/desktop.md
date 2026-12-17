@@ -104,8 +104,10 @@ opens when the pool refuses the pick because a request is still funding,
 confirming or uncertain and a pool channel is opening. **An earlier request is
 not finished** opens for the same refusal when no channel is opening. **This
 seller can't open a new channel yet** opens when this seller's last channel is
-not finished or its history is full; choose another seller. A refusal with no
-known reason opens **A new channel can't open yet**. None of these mentions a
+not finished or its history is full; choose another seller. When the pool is
+over its limit and this seller has no channel in the pool, the limit notice
+opens first, and this notice follows after you raise the limit. A refusal with
+no known reason opens **A new channel can't open yet**. None of these mentions a
 limit unless the continue limit notice opens, so with no limit set the app never
 says **Channel spending limit reached**. **Review channels** opens **Billing →
 Channels** from each notice; **Check again** only reads the channel list and
