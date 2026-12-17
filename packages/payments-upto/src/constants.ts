@@ -204,6 +204,17 @@ export const SELLER_RENT_DIAGNOSTICS = {
   },
 } as const;
 
+export const ARCHIVED_ABSENCE_PHASES = {
+  ACCOUNT: 'account',
+} as const;
+export const ARCHIVED_ABSENCE_DIAGNOSTICS = {
+  component: 'batch-archived-absence',
+  operation: 'recover',
+  codes: {
+    accountUnreadable: 'ARCHIVED_ACCOUNT_UNREADABLE',
+  },
+} as const;
+
 export const BATCH_OPENING_FAILURE = {
   FEE_PAYER_RENT: OPENING_STATUS.FEE_PAYER_RENT,
   FAILED: 'failed',

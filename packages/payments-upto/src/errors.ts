@@ -9,7 +9,7 @@ import {
   type SessionCode,
 } from '@gyblos/protocol/payment-session';
 
-import type { WithdrawPhase } from './constants';
+import { WITHDRAW_PHASES, type WithdrawPhase } from './constants';
 
 export class BatchRecoveryError extends PaymentSessionError {
   constructor(
@@ -19,6 +19,12 @@ export class BatchRecoveryError extends PaymentSessionError {
   ) {
     super(code, options);
     this.name = 'BatchRecoveryError';
+  }
+}
+export class BatchRecoveryUncheckedError extends BatchRecoveryError {
+  constructor(cause: unknown) {
+    super(WITHDRAW_PHASES.OPENING, SESSION_CODES.UNAVAILABLE, { cause });
+    this.name = 'BatchRecoveryUncheckedError';
   }
 }
 export function recoveryFail(phase: WithdrawPhase, code: SessionCode): never {

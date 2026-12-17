@@ -58,15 +58,20 @@ already on chain.
   trust root for both paths, the failed-deposit proof and the blockhash-expiry
   absence. Release does not wait for a second endpoint.
 - Residual risk accepted with this decision: an endpoint that gives a false
-  answer can release the entry while the first deposit has landed. The buyer may
-  then have no way on its own to close that channel or recover its deposit, and
-  getting the unspent deposit back may depend on the seller closing the channel.
-  A deposit proven absent counts zero against the spending limit
-  (`holdsNoDeposit`, `liveAtomic`), so while that channel stays open the outlay
-  can exceed a limit the buyer set, by each deposit wrongly proven absent. The
-  buyer's journal keeps the opening data. The blockhash-expiry path has the same
-  limits. Recovery is tracked in issue #1350 and must be fixed before the next
-  release. The checks above still reject inconsistent answers.
+  answer can release the entry while the first deposit has landed. That deposit
+  then counts zero against the spending limit (`holdsNoDeposit`, `liveAtomic`),
+  so the outlay can exceed a limit the buyer set, by each deposit wrongly proven
+  absent. The blockhash-expiry path has the same risk.
+- Once a new channel has archived a released entry, `gyblos buyer withdraw`
+  reads that channel's account again. If the finalized account matches the
+  opening stored in the journal, the deposit is recovered through the existing
+  retired-channel path. Otherwise the absence proof stays. The checks above
+  still reject inconsistent answers.
+- Not covered by that recovery: the desktop app, a released entry that is still
+  the current channel, an entry with no stored opening, and an endpoint that
+  falsely reports a matching account, which leaves the entry retired and counted
+  as locked. Renewal with that seller can also be refused after a recovery.
+  Issue #1352 tracks these.
 - Copy: "no funds moved", "does not have enough SOL" and "not a problem with
   your wallet" are read from the configured RPC endpoint, so that copy is only
   as reliable as the endpoint.
