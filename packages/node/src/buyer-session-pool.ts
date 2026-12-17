@@ -28,7 +28,6 @@ import {
   verifyUnsentPoolQuote,
   type PreparedChannel,
 } from './buyer-channel-prepare';
-import { openingTerms } from './buyer-opening-deposit';
 import {
   allocateFunded,
   checkPoolBudget,
@@ -49,7 +48,11 @@ import {
 } from './buyer-session';
 import { withOpeningPorts } from './opening-ports';
 import { bounded } from './operation';
-import { newSessionTerms, replacementConfigured } from './session-policy';
+import {
+  newSessionTerms,
+  openingTerms,
+  replacementConfigured,
+} from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<
   BuyerSessionOptions<Remote>,
@@ -66,7 +69,6 @@ export interface PoolState<Remote extends BatchDestination> {
   pool?: Promise<BatchBuyerPool>;
   managers: Map<string, ReturnType<typeof createBuyerSessionManager<Remote>>>;
   admission: ReturnType<typeof createPoolAdmissions>;
-  reserved: Map<string, bigint>;
   closing?: Promise<void>;
   operationMs: number;
   expiry?: ReturnType<typeof startExpiryCheck>;
@@ -191,7 +193,7 @@ function poolTerms<Remote extends BatchDestination>(
       replacementConfigured(state.options.policy);
     const proposed =
       fresh && !renewing
-        ? await openingTerms(state.reserved, pool, state.options, quote, signal)
+        ? await openingTerms(state, pool, quote, signal)
         : newSessionTerms(quote, state.options.policy, state.options.now());
     const terms = fresh ? proposed : existing.terms;
     const quoted = renewing ? proposed : terms;
@@ -264,7 +266,7 @@ async function execute<Remote extends BatchDestination>(
     );
     const pool = await countedPool(state.options, catalog(state), terms, fresh);
     const entry = await authority.start(() => allocateFunded(pool, terms));
-    state.reserved.delete(terms.sellerNodeId);
+    state.admission.reserved.delete(terms.sellerNodeId);
     signal.throwIfAborted();
     await pool.begin(terms.sellerNodeId, quote.offer.requestId);
     lease.registered = true;
@@ -340,7 +342,7 @@ async function run<Remote extends BatchDestination>(
         }
         throw error;
       } finally {
-        state.reserved.delete(id);
+        state.admission.reserved.delete(id);
         state.admission.leave(id, lease);
       }
     }),
@@ -354,7 +356,6 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     lifetime: new AbortController(),
     managers: new Map(),
     admission: createPoolAdmissions(),
-    reserved: new Map(),
     operationMs: controlInteger(
       options.operationMs ?? BATCH_SESSION_DEFAULTS.operationMs,
       1,
