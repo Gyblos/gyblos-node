@@ -146,7 +146,7 @@ void test('counting a question input does not spend the quote window', async () 
     const question = {
       maxTokens: 64,
       inputTokens: async () => {
-        await delay(3 * BUYER_SELECTION.minWindowMs);
+        await delay(1500);
         return 5;
       },
     };
@@ -155,10 +155,14 @@ void test('counting a question input does not spend the quote window', async () 
         await selectVerifiedBuyerQuote(
           {
             ...run.config,
-            quoteWindowMs: BUYER_SELECTION.minWindowMs,
+            quoteWindowMs: 500,
             question,
           },
-          { ...dependencies, stats: new Map(), connect: async () => run.client },
+          {
+            ...dependencies,
+            stats: new Map(),
+            connect: async () => run.client,
+          },
         )
       ).ok,
       true,
