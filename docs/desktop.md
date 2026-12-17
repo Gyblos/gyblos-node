@@ -82,6 +82,26 @@ shows it, without subtracting that sum: a channel deposit has already left the
 wallet. Until the first list arrives both read "Checking channels…"; if the list
 call fails before any list has arrived, they read "Not available yet".
 
+**The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
+open channels · USDC** from one calculation with Billing: `composerFigures` in
+`composer-funding.ts` takes the wallet balance from the funding observation and
+the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
+and refreshes while paid chat is active and idle. Total is Available plus In
+open channels; an unknown figure reads "Unknown", never 0. With a continue limit
+the bar shows the percent of it that open channels use, "Free models only" at a
+zero limit, or "Review payment" when an unfinished payment needs review; with no
+limit it shows no limit item. A pick whose new channel does not fit under the
+continue limit opens **Channel spending limit reached**
+(`ChannelLimitNotice.tsx`) with the limit, the open-channel amount, what is free
+under it and the minimum limit for one more channel. **Raise limit** runs
+`configure-when-exhausted` with the continue limit only after the user clicks
+it, checks that the saved value is the one requested, and then continues to the
+seller; **Review channels** opens **Billing → Channels**. While a pool channel
+is still opening, the pick shows **A channel is still opening** instead
+(`BUYER_CHANNEL_STATES.OPENING` from the channel list, not the limit flag);
+**Check again** only reads the channel list and funding observation and never
+retries a deposit, clears a journal or releases a pool entry.
+
 ## Run locally
 
 ### Prerequisites
