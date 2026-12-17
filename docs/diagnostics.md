@@ -154,9 +154,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   no mapping applies). A refused release records nothing and keeps spending
   blocked. A probe stopped by an abort or by the pass budget records nothing.
   The same probe runs in the background when the buyer starts, for each pool
-  opening with no request left, with the same records; a start pass that cannot
-  read the pool records one `failure` for the same phase. The records hold no
-  channel id, seller id, signature, address or error text.
+  opening that is marked sent or recorded absent and has no request left, with
+  the same records; a start pass that cannot read the pool records one `failure`
+  for the same phase. The records hold no channel id, seller id, signature,
+  address or error text.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
