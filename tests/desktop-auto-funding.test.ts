@@ -243,3 +243,24 @@ void test('a replacement the buyer requires is still asked for when the open cha
     SESSION_CODES.REPLACEMENT_REQUIRED,
   );
 });
+
+void test('a wallet below the default deposit opens a new channel with its balance once it covers the minimum deposit', async () => {
+  const { openingShortfall, pinnedFundingNotice } =
+    await import('@gyblos/desktop/funding-model');
+  const policy = { payer, maxAtomic: '10000', depositAtomic: '1000000' };
+  const wallet = {
+    payer,
+    network: DEVNET,
+    balanceAtomic: '999171',
+    channelRemainingAtomic: null,
+    faucetAvailable: true,
+  };
+  assert.equal(autoFundingAvailable(policy, [wallet]), true);
+  assert.equal(pinnedFundingNotice(wallet, policy), undefined);
+  assert.equal(
+    autoFundingAvailable(policy, [{ ...wallet, balanceAtomic: '9999' }]),
+    false,
+  );
+  assert.equal(openingShortfall('999171', '1000000'), '0');
+  assert.equal(openingShortfall('9999', '1000000'), '990001');
+});
