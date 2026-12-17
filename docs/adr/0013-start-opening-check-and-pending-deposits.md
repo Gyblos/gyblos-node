@@ -6,48 +6,23 @@
 
 ## Context
 
-A buyer opening whose deposit never landed kept its deposit in **In open
-channels** and **Total** until a seller was picked again or **Check status**
-proved the opening absent. An uncertain first request on such an opening was
-counted the same way. The absence proof from
-[ADR 0011](0011-finalized-failed-opening-proof.md) ran only at those moments.
+A channel opening whose deposit never landed stayed counted in **In open
+channels** and **Total**, and blocked its seller once its terms expired. The
+absence proof of [ADR 0011](0011-finalized-failed-opening-proof.md) skipped it
+because no request was left.
 
 ## Decision
 
-- When the buyer starts, desktop and `gyblos buyer` alike, it runs the existing
-  absence proof in the background for each pool opening with no request left.
-  The pass is not awaited, its errors are recorded and not thrown, and it stops
-  when the buyer closes. It does not change admission, payment, retry or
-  deadlines.
-- A release from that proof keeps the request the entry held when it was read.
-  If a request was begun after that read, the release is refused; the absence
-  checkpoint stays, and the normal resolution handles the request later.
-- The desktop counts a channel in **In open channels** and **Total** only when
-  its deposit is not pending. A deposit is pending while its opening is in
-  progress (marked sent, its journal still shows the session opening, or its
-  pool row is being renewed or replaced) and no payment is recorded on the
-  channel. The mark clears when the first payment request on the channel is
-  recorded, which happens after the deposit is confirmed on chain. Such a
-  channel stays listed with its state.
-- `gyblos buyer channels --json` rows carry `depositPending`, so the desktop and
-  the command line use the same fact.
+- The buyer runs the ADR 0011 absence proof for openings with no request left:
+  in the background when it starts, and when that seller is picked. A failure is
+  recorded and does not change admission, payment or deadlines.
+- A release is refused if a request began after the entry was read.
+- A deposit is counted only when it is no longer pending. The local listing
+  carries this as `depositPending`.
 
 ## Consequences
 
-- A pending deposit is not counted until the first payment request on it is
-  recorded, which happens after the deposit is confirmed on chain. The buyer
-  does not read the chain when it lists channels, so it cannot tell a landed
-  deposit from a missing one there. The held figure can read low for that
-  window.
-- An opening built on this machine but not yet marked sent is not pending, so it
-  is counted, and its row stays listed as open or uncertain. The start pass and
-  the reconciler do not probe it, because they require the mark. A paid request
-  is refused while the row is unmarked, so nothing marks or sends it. The
-  explicit withdraw path can prove it absent once its blockhash has expired;
-  that expired case is not verified. This is a known limit and needs a
-  follow-up.
-- An opening whose deposit landed but whose channel expired before its first
-  request began stays pending, and the absence proof does not release it.
-- The start pass applies the same absence proof and release as a pick, without
-  user action. The open follow-up in ADR 0011 stays a release gate.
-- `depositPending` is a new additive field in the local channel listing.
+- The buyer does not read the chain to list channels, so the held figure can
+  read low for a short time while a channel opens.
+- Some unfinished openings are not covered by this check and stay listed. Issue
+  #1359 tracks them.
