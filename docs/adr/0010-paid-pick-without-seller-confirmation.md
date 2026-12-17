@@ -37,8 +37,8 @@ lower or equal price.
 - A seller that raises its price above the listed price is refused before
   anything is sent (`PRICE_CHANGED`), as today; a lower or equal price is paid
   at that price. For a pick, the price rise is the only price question the buyer
-  is asked. An automatic route's first quote from a seller with no prior price
-  has no earlier price to compare with.
+  is asked. An automatic route's first quote from a seller with no stored or
+  listed price has no earlier price to compare with.
 - A listed rate applies even above the buyer's price limits; the per-response
   maximum still applies.
 
