@@ -107,10 +107,10 @@ void test(
         assert.equal(reply.execution, 'paid', JSON.stringify(reply));
       const pool = await buyer.pool();
       assert.equal(pool.length, 2);
-      assert.deepEqual(
-        pool.map((entry) => entry.terms.depositAtomic).sort(),
-        ['500000', ONE_USDC],
-      );
+      assert.deepEqual(pool.map((entry) => entry.terms.depositAtomic).sort(), [
+        ONE_USDC,
+        '500000',
+      ]);
       assert.equal(await buyer.balance(), 0n);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);

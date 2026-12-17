@@ -60,6 +60,10 @@ export interface BatchBuyerPool {
     terms: PaymentSessionTerms,
     signal: AbortSignal,
   ): Promise<string | null>;
+  spendableBalance?(
+    terms: PaymentSessionTerms,
+    signal: AbortSignal,
+  ): Promise<string | null>;
   dispose(): Promise<void>;
 }
 

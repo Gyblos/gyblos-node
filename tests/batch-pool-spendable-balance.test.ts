@@ -16,8 +16,8 @@ void test('a new channel can spend the wallet balance less the deposits still op
   t.after(f.close);
   const pool = await f.options.pool();
   const signal = new AbortController().signal;
-  assert.equal(await pool.spendableBalance(f.b.terms, signal), '1500000');
+  assert.equal(await pool.spendableBalance?.(f.b.terms, signal), '1500000');
   await pool.allocate(f.a.terms);
-  assert.equal(await pool.spendableBalance(f.b.terms, signal), '500000');
+  assert.equal(await pool.spendableBalance?.(f.b.terms, signal), '500000');
   assert.equal((await inspectBatchPool(f.paths)).length, 1);
 });

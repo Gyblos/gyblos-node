@@ -163,6 +163,19 @@ export function newSessionTerms(
   return sessionTerms(quote, policy, now);
 }
 
+export function openingDepositAtomic(
+  depositAtomic: string,
+  spendableAtomic: string,
+  questionAtomic: string,
+): string | null {
+  const spendable = BigInt(spendableAtomic);
+  if (spendable >= BigInt(depositAtomic)) return depositAtomic;
+  return spendable >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) &&
+    spendable >= BigInt(questionAtomic)
+    ? String(spendable)
+    : null;
+}
+
 function positiveTotal(value: unknown) {
   const total = controlAtomic(value);
   if (total === '0') return sessionFail();

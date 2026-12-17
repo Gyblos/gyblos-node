@@ -103,6 +103,15 @@ async function inFlightAtomic(context: PoolContext, sellerNodeId: string) {
   }
   return String(total);
 }
+export async function spendableAtomic(
+  context: PoolContext,
+  sellerNodeId: string,
+  balance: string,
+) {
+  const free =
+    BigInt(balance) - BigInt(await inFlightAtomic(context, sellerNodeId));
+  return String(free > 0n ? free : 0n);
+}
 export async function fundDeposit(
   context: PoolContext,
   terms: PaymentSessionTerms,

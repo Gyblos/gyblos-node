@@ -231,7 +231,7 @@ export function autoFundingAvailable(
       return item.balanceAtomic === null ? null : Boolean(fundedRenewal(item));
     if (escrow != null) return FUNDING.channelLimit;
     if (item.balanceAtomic === null) return null;
-    return BigInt(item.balanceAtomic) >= BigInt(deposit);
+    return channelOpensWith(item.balanceAtomic, deposit);
   });
   if (capacity.includes(true)) return true;
   const blocker = capacity.find(isPaidChannelBlocker);
@@ -281,6 +281,18 @@ export function depositShortfall(balanceAtomic: string, depositAtomic: string) {
   const difference =
     BigInt(controlAtomic(depositAtomic)) - BigInt(controlAtomic(balanceAtomic));
   return difference > 0n ? String(difference) : '0';
+}
+export function channelOpensWith(balanceAtomic: string, depositAtomic: string) {
+  const balance = BigInt(balanceAtomic);
+  return (
+    balance >= BigInt(depositAtomic) ||
+    balance >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)
+  );
+}
+export function openingShortfall(balanceAtomic: string, depositAtomic: string) {
+  return channelOpensWith(balanceAtomic, depositAtomic)
+    ? '0'
+    : depositShortfall(balanceAtomic, depositAtomic);
 }
 export function poolRefusalOf(value: unknown): BuyerPoolRefusal | undefined {
   return Object.values(BUYER_POOL_REFUSAL).find((reason) => reason === value);

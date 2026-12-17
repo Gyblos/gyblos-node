@@ -20,6 +20,7 @@ import { cliE2eHost, type CliE2eHost } from '../support/cli-e2e-host';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
+const BELOW_MINIMUM_DEPOSIT = 9_999n;
 const CASE_MS = 2 * CLI_E2E.caseMs;
 const UNPINNED_REQUESTS = 12;
 
@@ -209,7 +210,8 @@ async function cappedPool(host: CliE2eHost, wallet: boolean) {
         renewalBudgetAtomic: String(2n * DEPOSIT),
       };
   });
-  if (wallet) await burnDownTo(host, buyer, 2n * DEPOSIT + DEPOSIT / 2n);
+  if (wallet)
+    await burnDownTo(host, buyer, 2n * DEPOSIT + BELOW_MINIMUM_DEPOSIT);
   const funded = await buyer.balance();
   await openPinned(host, buyer, sellers[0]!);
   await openPinned(host, buyer, sellers[1]!);
