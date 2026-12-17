@@ -31,9 +31,10 @@ already on chain.
 
 ## Consequences
 
-- An unfunded opening that the buyer has not finalized keeps waiting. The
-  question is not sent during the wait, and if the window closes without a final
-  proof it is refused as pending and still not sent.
+- An unfunded opening that the buyer has not finalized keeps waiting. On a first
+  charge only the deposit is sent before the wait. The user message is not sent
+  during the wait, and if the window closes without a final proof the request is
+  refused as pending and the message is still not sent.
 - The proof needs one signatures query for the buyer per check, with a limit
   of 100. If the buyer has more finalized signatures since the blockhash slot
   than that, the failure cannot be proven from the first page and the opening
@@ -59,14 +60,14 @@ already on chain.
   absence. Release does not wait for a second endpoint.
 - Residual risk accepted with this decision: an endpoint that gives a false
   answer can release the entry while the first deposit has landed. The buyer may
-  then have no way to close that channel or recover its deposit, and getting the
-  unspent deposit back may depend on the seller closing the channel. A deposit
-  proven absent counts zero against the spending limit (`holdsNoDeposit`,
-  `liveAtomic`), so while that channel stays open the outlay can exceed a limit
-  the buyer set, by each deposit wrongly proven absent. The buyer's journal
-  keeps the opening data. The blockhash-expiry path has the same limits.
-  Recovery is tracked in issue #1350 and must be fixed before the next release.
-  The checks above still reject inconsistent answers.
+  then have no way on its own to close that channel or recover its deposit, and
+  getting the unspent deposit back may depend on the seller closing the channel.
+  A deposit proven absent counts zero against the spending limit
+  (`holdsNoDeposit`, `liveAtomic`), so while that channel stays open the outlay
+  can exceed a limit the buyer set, by each deposit wrongly proven absent. The
+  buyer's journal keeps the opening data. The blockhash-expiry path has the same
+  limits. Recovery is tracked in issue #1350 and must be fixed before the next
+  release. The checks above still reject inconsistent answers.
 - Copy: "no funds moved", "does not have enough SOL" and "not a problem with
   your wallet" are read from the configured RPC endpoint, so that copy is only
   as reliable as the endpoint.
