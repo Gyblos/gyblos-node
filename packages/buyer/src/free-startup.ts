@@ -13,7 +13,7 @@ import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
-import { loadRole, nodeSecret, type RoleConfig } from '@gyblos/node/roles';
+import type { RoleConfig } from '@gyblos/node/roles';
 import {
   createLocalTelemetry,
   loadLocalTelemetry,
@@ -25,14 +25,9 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
-import { loadBuyerSelectionConfig } from './buyer-config-file';
 import { catalogSettingsFor } from './catalog-routes';
 import { ownedChat, type OwnedChat } from './chat-owned';
-import {
-  BUYER_SELECTION_CODES,
-  FREE_BUYER_STARTUP,
-  type FreeBuyerStartupReason,
-} from './constants';
+import { FREE_BUYER_STARTUP } from './constants';
 import { configuredBuyerAccess } from './desktop-api';
 import { executeBuyerFree, type FreeBuyerDependencies } from './free-execution';
 import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
@@ -40,16 +35,16 @@ import { buyerReceipts } from './free-receipt-runtime';
 import { freeBuyerDependencies } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { RoutedModel } from './model-routes';
-import { BuyerSelectionError } from './selection-config';
-import {
-  mergeSelectionOverrides,
-  selectionStateReason,
-  unknownPinnedSeller,
-  type SelectionOverrides,
-} from './selection-overrides';
-import { prepareConfiguredBuyerSelection } from './selection-runtime';
+import type { SelectionOverrides } from './selection-overrides';
 import type { SellerFailureReporter } from './seller-failures';
 import { withBuyerDiagnostics } from './startup-diagnostics';
+import {
+  buyerNodeSecret,
+  buyerRole,
+  buyerSelection,
+  listenOrRefuse,
+  refuse,
+} from './startup-refusal';
 
 // A host composition seam: transports, admission and quote verification remain in existing modules.
 export type BuyerExecutionFactory = (context: {
@@ -96,75 +91,19 @@ export type BuyerExecutionFactory = (context: {
 }>;
 
 // A startup refusal with a static reason; it never carries paths or file contents.
-export class FreeBuyerStartupError extends Error {
-  constructor(readonly reason: FreeBuyerStartupReason) {
-    super(reason);
-    this.name = 'FreeBuyerStartupError';
-  }
-}
-export const refuse = (reason: FreeBuyerStartupReason): never => {
-  throw new FreeBuyerStartupError(reason);
-};
-
-export async function buyerRole() {
-  try {
-    return await loadRole(P2P_ROLES.BUYER);
-  } catch (error) {
-    return refuse(
-      (error as NodeJS.ErrnoException).code === 'ENOENT'
-        ? FREE_BUYER_STARTUP.ROLE_MISSING
-        : FREE_BUYER_STARTUP.ROLE_INVALID,
-    );
-  }
-}
-async function selectionConfig() {
-  try {
-    return await loadBuyerSelectionConfig(process.env);
-  } catch (error) {
-    if (
-      error instanceof BuyerSelectionError &&
-      (error.code === BUYER_SELECTION_CODES.SESSION_REQUIRED ||
-        error.code === BUYER_SELECTION_CODES.DEPOSIT_MINIMUM ||
-        error.code === BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED ||
-        error.code === BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED)
-    )
-      return refuse(error.code);
-    return refuse(FREE_BUYER_STARTUP.SELECTION_INVALID);
-  }
-}
-export async function buyerSelection(overrides?: SelectionOverrides) {
-  const config =
-    (await selectionConfig()) ?? refuse(FREE_BUYER_STARTUP.SELECTION_MISSING);
-  const merged = mergeSelectionOverrides(config, overrides);
-  if (unknownPinnedSeller(merged, overrides))
-    return refuse(FREE_BUYER_STARTUP.SELLER_UNKNOWN);
-  try {
-    return await prepareConfiguredBuyerSelection(process.env, merged);
-  } catch (error) {
-    return refuse(selectionStateReason(error));
-  }
-}
+export {
+  buyerNodeSecret,
+  buyerRole,
+  buyerSelection,
+  FreeBuyerStartupError,
+  listenOrRefuse,
+  refuse,
+} from './startup-refusal';
 function freeChat(
   request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
   url: string,
 ) {
   return ownedChat(request.selection.modelId, request.maxTokens, '0', url);
-}
-export async function listenOrRefuse<T>(listen: () => Promise<T>) {
-  try {
-    return await listen();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE')
-      refuse(FREE_BUYER_STARTUP.PORT_IN_USE);
-    throw error;
-  }
-}
-export async function buyerNodeSecret() {
-  try {
-    return await nodeSecret(P2P_ROLES.BUYER);
-  } catch {
-    return refuse(FREE_BUYER_STARTUP.NODE_KEY);
-  }
 }
 
 // Stop admission and bound draining before the endpoint closes; only then release payment journals.

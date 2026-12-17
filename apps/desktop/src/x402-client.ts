@@ -20,9 +20,11 @@ import { requestBuyerApiKeys } from './usdc-api-client';
 import { X402Budget } from './x402-budget';
 import { DesktopChatRequest } from './x402-chat-request';
 import {
+  assertBuyerOwner,
   assertFreeBudget,
   buyerConnection,
   buyerEndpoint,
+  buyerToken,
   policyForRoute,
   policyForSeller,
   readJson,
@@ -74,19 +76,7 @@ export class X402Client {
       throw new PaidSellerLimitError(
         'Wait for the current buyer request to finish.',
       );
-    if (
-      this.connection &&
-      (!owner ||
-        this.connection.token !== owner.token ||
-        this.connection.url.href !== owner.url)
-    )
-      throw new PaidSellerLimitError(
-        'Only the buyer managed by this app can be configured here.',
-      );
-    if (this.connection?.policy.policyId !== policyId)
-      throw new PaidSellerLimitError(
-        'The buyer changed. Select the seller again.',
-      );
+    assertBuyerOwner(this.connection, owner, policyId);
   }
   disconnectForPolicyChange(
     owner: { url: string; token: string } | undefined,
@@ -104,24 +94,18 @@ export class X402Client {
     if (this.busy || this.closed || this.keyRequests.size > 0)
       throw new Error('Wait for the current response');
     const url = buyerEndpoint(input);
-    if (
-      typeof token !== 'string' ||
-      token.length < DESKTOP_X402.MIN_TOKEN_LENGTH ||
-      token.length > DESKTOP_X402.MAX_TOKEN_LENGTH ||
-      /[\s\r\n]/.test(token)
-    )
-      throw new Error('Enter the local buyer API key');
+    const key = buyerToken(token);
     this.busy = true;
     try {
       const response = await this.request(new URL(BUYER_API.STATUS_PATH, url), {
-        headers: { authorization: 'Bearer ' + token },
+        headers: { authorization: 'Bearer ' + key },
         redirect: 'error',
         signal: AbortSignal.timeout(DESKTOP_X402.STATUS_MS),
       });
       this.connection = await buyerConnection(
         response,
         url,
-        token,
+        key,
         managed,
         this.network,
       );

@@ -18,7 +18,6 @@ import { verifyUnsentPoolQuote } from './buyer-channel-prepare';
 import { UnsentBalanceFreeingError } from './buyer-paid-error';
 import { checkChannelCount } from './buyer-pool-admission';
 import { closeSeller, type summarizePool } from './buyer-pool-summary';
-import type { PoolState } from './buyer-session-pool';
 import { BUYER_IDLE_DEPOSIT_DIAGNOSTICS } from './constants';
 import {
   mayFreeIdleDeposits,
@@ -27,6 +26,7 @@ import {
   poolDepositLimit,
   type BuyerSessionPolicy,
 } from './session-policy';
+import type { PoolState } from './session-pool-state';
 
 type SummaryPorts = Parameters<typeof summarizePool>[0];
 type IdleCode =

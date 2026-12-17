@@ -1,7 +1,6 @@
 // Activates the shared session manager for explicit buyer policy; free quotes never build financial services.
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
@@ -22,7 +21,7 @@ import { withOpeningActivity } from './opening-activity';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
-import { preparationReason, prepareSellerChannel } from './session-prepare';
+import { startChannelPreparation } from './session-prepare';
 import {
   checkDesktopPool,
   endpointToken,
@@ -151,6 +150,26 @@ function startKeyGate(context: Context, state: SessionState) {
   };
 }
 
+function sessionChat(
+  context: Context,
+  policy: NonNullable<Context['prepared']['config']['session']>,
+  token: Awaited<ReturnType<typeof endpointToken>>,
+  settle: () => ReturnType<ReturnType<typeof makeManager>['settle']>,
+) {
+  const { prepared, role } = context;
+  return (url: string) => ({
+    ...ownedChat(
+      prepared.config.request.selection.modelId,
+      prepared.config.request.maxTokens,
+      prepared.config.request.maxAtomic,
+      url,
+      token,
+      { ...policy, settle },
+    ),
+    ...paidChatMode(role.mint),
+  });
+}
+
 export async function startSessionQuoteRuntime(
   context: Context,
   options: BuyerStartupOptions,
@@ -171,19 +190,7 @@ export async function startSessionQuoteRuntime(
   );
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
-  const preparing = new AbortController();
-  const pinned = prepared.config.pinnedNodeId;
-  if (options.prepareChannel === true && pinned !== undefined)
-    void prepareSellerChannel(
-      context,
-      options,
-      manager,
-      state,
-      { nodeId: pinned },
-      preparing.signal,
-    ).catch((error: unknown) =>
-      options.onPreparationFailure?.(preparationReason(error)),
-    );
+  const preparing = startChannelPreparation(context, options, manager, state);
   const router = sessionRouter(context, manager.unresolved);
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
     if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
@@ -213,42 +220,20 @@ export async function startSessionQuoteRuntime(
       options.preparePaidTokenizer && prepared.config.request.maxAtomic !== '0'
         ? manager.preparePaidChat
         : undefined,
-    prepareChannel: (choice: BuyerSellerChoice, signal: AbortSignal) =>
-      prepareSellerChannel(
-        context,
-        options,
-        manager,
-        state,
-        { nodeId: choice.nodeId, choice },
-        signal,
-      ).then(() => undefined),
+    prepareChannel: preparing.prepareChannel,
     token,
     requestMs: PAID_BUYER_HTTP_MS,
     classify: classifyPaidError,
     execute,
-    chat: (url) => ({
-      ...ownedChat(
-        prepared.config.request.selection.modelId,
-        prepared.config.request.maxTokens,
-        prepared.config.request.maxAtomic,
-        url,
-        token,
-        {
-          ...policy,
-          settle: () =>
-            inspect(() =>
-              manager.settle(AbortSignal.timeout(PAID_BUYER_HTTP_MS)),
-            ),
-        },
-      ),
-      ...paidChatMode(role.mint),
-    }),
+    chat: sessionChat(context, policy, token, () =>
+      inspect(() => manager.settle(AbortSignal.timeout(PAID_BUYER_HTTP_MS))),
+    ),
     inspect: (_digest, signal = AbortSignal.timeout(PAID_BUYER_HTTP_MS)) =>
       inspect(() => manager.reconcile(signal)),
     drain: router.close,
     close: async () => {
       keyGate.stop();
-      preparing.abort();
+      preparing.stop();
       await router.close();
       await manager.close();
     },

@@ -79,3 +79,36 @@ export async function prepareSellerChannel(
     state.selections.delete(id);
   }
 }
+
+export function startChannelPreparation(
+  context: Context,
+  options: BuyerStartupOptions,
+  manager: ReturnType<typeof makeManager>,
+  state: SessionState,
+) {
+  const lifetime = new AbortController();
+  const pinned = context.prepared.config.pinnedNodeId;
+  if (options.prepareChannel === true && pinned !== undefined)
+    void prepareSellerChannel(
+      context,
+      options,
+      manager,
+      state,
+      { nodeId: pinned },
+      lifetime.signal,
+    ).catch((error: unknown) =>
+      options.onPreparationFailure?.(preparationReason(error)),
+    );
+  return {
+    prepareChannel: (choice: BuyerSellerChoice, signal: AbortSignal) =>
+      prepareSellerChannel(
+        context,
+        options,
+        manager,
+        state,
+        { nodeId: choice.nodeId, choice },
+        signal,
+      ).then(() => undefined),
+    stop: () => lifetime.abort(),
+  };
+}
