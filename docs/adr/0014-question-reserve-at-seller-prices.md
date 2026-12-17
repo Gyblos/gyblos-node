@@ -15,8 +15,9 @@ it on chain.
 A paid question reserves the most it can cost: its input (counted, or an upper
 bound where the tokenizer is not pinned) plus the output the paid path serves
 (at most 4096 tokens), at the seller's listing prices, never above the
-configured maximum. A request with reasoning, or an input that cannot be
-counted, keeps the configured maximum. The picker and the desktop judge a
+configured maximum. A request with reasoning, or an input that cannot be counted
+in time, keeps the configured maximum. The input count is awaited before the
+quote race starts, within a fixed bound. The picker and the desktop judge a
 channel by the smallest such question, at the chosen listing's prices or at the
 saved ceilings when no listing is known.
 
@@ -27,5 +28,7 @@ saved ceilings when no listing is known.
   prices, and refuses a charge above the reservation.
 - A channel whose unspent deposit covers the next question serves it, so short
   questions share one channel.
-- A question that needs more than the remaining deposit still replaces the
-  channel under the configured setting.
+- A question that needs more than the remaining deposit is handled by the
+  when-exhausted setting.
+- The desktop's ready state checks only the smallest question: a longer question
+  may still need a new deposit or be refused at send time.
