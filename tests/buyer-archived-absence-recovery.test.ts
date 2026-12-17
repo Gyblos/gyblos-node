@@ -92,15 +92,66 @@ void test('an archived first channel that never landed is a no-op: no transactio
   await replaceInPool(rig);
   const before = await rig.read();
   const results = await rig.recover();
-  for (const row of results.filter((result) => result.channelId === first)) {
-    assert.equal(row.failure, null);
-    assert.equal(row.transaction, null);
-    assert.equal(row.settlement, null);
-    assert.equal(row.notCreated, true);
-  }
+  assert.equal(
+    results.some((result) => result.channelId === first),
+    false,
+    'an unnamed archived channel that never existed has no row',
+  );
   assert.equal(rig.signs(), 0);
   assert.equal(rig.financial.vm.sends(), 0);
   assert.deepEqual(await rig.read(), before);
+  const named = await recoverBatchPool({ ...rig.options, channelId: first });
+  const row = named.find((result) => result.channelId === first);
+  assert.ok(row, 'the named archived channel is reported');
+  assert.equal(row.failure, null);
+  assert.equal(row.transaction, null);
+  assert.equal(row.settlement, null);
+  assert.equal(row.notCreated, true);
+});
+
+void test('an archived channel that never existed is not reported when its account read fails and the user did not name it', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.VOUCHER);
+  rig.financial.vm.expire();
+  await rig.recover();
+  const first = (await rig.read()).channelId;
+  await replaceInPool(rig);
+  const before = await rig.read();
+  rig.patch({
+    getAccountInfo: () => ({
+      send: async () => {
+        throw new Error('rate limited');
+      },
+    }),
+  });
+  const results = await rig.recover();
+  assert.equal(
+    results.some((result) => result.channelId === first),
+    false,
+    'an unnamed read failure on an archived channel that never existed has no row',
+  );
+  assert.equal(rig.signs(), 0);
+  assert.equal(rig.financial.vm.sends(), 0);
+  assert.deepEqual(await rig.read(), before);
+});
+
+void test('an archived channel that never existed reports its failed account read when the user named it', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.VOUCHER);
+  rig.financial.vm.expire();
+  await rig.recover();
+  const first = (await rig.read()).channelId;
+  await replaceInPool(rig);
+  rig.patch({
+    getAccountInfo: () => ({
+      send: async () => {
+        throw new Error('rate limited');
+      },
+    }),
+  });
+  const results = await recoverBatchPool({ ...rig.options, channelId: first });
+  const row = results.find((result) => result.channelId === first);
+  assert.ok(row, 'the named archived channel is reported');
+  assert.notEqual(row.failure, null);
+  assert.equal(rig.financial.vm.sends(), 0);
 });
 
 void test('an archived first channel whose account exists but does not match the stored opening is refused without a write', async (t) => {

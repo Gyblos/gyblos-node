@@ -46,7 +46,12 @@ import {
   WITHDRAW_PHASES,
   WITHDRAW_STEPS,
 } from './constants';
-import { BatchRecoveryError, recoveryBoundary, recoveryFail } from './errors';
+import {
+  BatchRecoveryError,
+  BatchRecoveryUncheckedError,
+  recoveryBoundary,
+  recoveryFail,
+} from './errors';
 
 export async function recoverBatchPool(
   options: Omit<BatchRecoveryOptions, 'paths'> & {
@@ -145,8 +150,10 @@ async function recoverJournalHints(
             paths: hint,
             ...(id !== ids[0] ? { generationChannelId: id } : {}),
           });
-          if (result) results.push(result);
+          if (result && !unnamedMissingChannel(options, id !== ids[0], result))
+            results.push(result);
         } catch (error) {
+          if (unnamedUnchecked(options, error)) continue;
           results.push(failureFor(error, id));
         }
       }
@@ -193,6 +200,21 @@ function reportCatalogRefusal(
     });
 }
 
+function unnamedMissingChannel(
+  options: { channelId?: string },
+  archived: boolean,
+  result: BatchRecoveryResult,
+) {
+  return (
+    archived && result.notCreated === true && options.channelId === undefined
+  );
+}
+function unnamedUnchecked(options: { channelId?: string }, error: unknown) {
+  return (
+    options.channelId === undefined &&
+    error instanceof BatchRecoveryUncheckedError
+  );
+}
 function failureFor(error: unknown, channelId = ''): BatchRecoveryResult {
   return {
     channelId,
@@ -303,8 +325,10 @@ async function recoverPoolEntries(
                 result,
                 store,
               );
-            results.push(result);
+            if (!unnamedMissingChannel(options, retired, result))
+              results.push(result);
           } catch (error) {
+            if (unnamedUnchecked(options, error)) continue;
             results.push(failureFor(error, target));
           }
         }

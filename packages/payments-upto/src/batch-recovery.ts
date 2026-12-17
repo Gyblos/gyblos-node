@@ -24,6 +24,7 @@ import {
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { disproveArchivedAbsence } from './batch-archived-absence';
+import { archivedAbsenceDiagnostics } from './batch-archived-diagnostics';
 import { resolveAbsentBatchOpening } from './batch-opening-absence';
 import { batchOpeningAbsent } from './batch-opening-proof';
 import {
@@ -43,7 +44,12 @@ import {
   type UptoBuyerWithdrawStep,
   type WithdrawPhase,
 } from './constants';
-import { recoveryBoundary, recoveryFail, recoveryFailure } from './errors';
+import {
+  BatchRecoveryUncheckedError,
+  recoveryBoundary,
+  recoveryFail,
+  recoveryFailure,
+} from './errors';
 import { createUptoWithdrawal, type UptoWithdrawRpc } from './withdrawal';
 
 export interface BatchRecoveryOptions {
@@ -172,6 +178,23 @@ function notCreatedRecovery(store: BatchStore): BatchRecoveryResult {
   };
 }
 
+async function archivedAccountExists(
+  input: BatchRecoveryOptions,
+  channelId: string,
+) {
+  try {
+    return await channelAccountExists(
+      input.rpc ?? createBuyerRecoveryRpc(input.rpcUrl),
+      channelId,
+      input.signal,
+    );
+  } catch (error) {
+    if (input.signal?.aborted) throw error;
+    archivedAbsenceDiagnostics(input.diagnostics)(error);
+    throw new BatchRecoveryUncheckedError(error);
+  }
+}
+
 async function resolveRecoveryOpening(
   input: BatchRecoveryOptions,
   record: NonNullable<Awaited<ReturnType<typeof readBatchRecord>>>,
@@ -184,11 +207,7 @@ async function resolveRecoveryOpening(
 ): Promise<BatchRecoveryResult | undefined> {
   if (input.generationChannelId !== undefined && batchOpeningAbsent(record)) {
     const exists = await recoveryBoundary(WITHDRAW_PHASES.OPENING, () =>
-      channelAccountExists(
-        input.rpc ?? createBuyerRecoveryRpc(input.rpcUrl),
-        record.channelId,
-        input.signal,
-      ),
+      archivedAccountExists(input, record.channelId),
     );
     if (!exists) return notCreatedRecovery(store);
     await recoveryBoundary(WITHDRAW_PHASES.OPENING, () =>
