@@ -59,23 +59,31 @@ already on chain.
   absence. Release does not wait for a second endpoint.
 - Residual risk accepted with this decision: an endpoint that gives a false
   answer can release the entry while the first deposit has landed. The buyer has
-  no product path that closes that first channel or recovers its deposit. The
-  seller stores the opening before it submits the deposit, so it holds the
-  channel. It refunds the unspent deposit when it closes the channel: at expiry,
-  or after the idle time when the channel has no requests or its spend reaches
-  the settlement threshold. Those closes run only while the seller process runs.
-  The seller drops an accepted opening only when its own chain view shows no
-  channel. The journal keeps the opening data, and the blockhash-expiry path
-  already had this limit. It is tracked in issue #1350 and must be fixed before
-  the next release. The checks above still reject inconsistent answers.
+  no product path designed to close that first channel or recover its deposit. A
+  buyer renewal sends a close for the current channel id. This decision does not
+  rely on that close settling the first channel, because it was not verified.
+  The seller stores the opening before it submits the deposit, so it holds the
+  channel. It refunds the unspent deposit when it closes the channel. It closes
+  at expiry, when the deposit is spent, at the request cap, when a close is
+  observed, when it is already closing, or after idle time when the channel is
+  unsigned, has no requests, or its spend reaches the settlement threshold.
+  Those closes run only while the seller process runs. The seller releases an
+  opening only when no deposit attempt for that channel is recorded as pending
+  or running. Release does not depend on a successful chain view. The journal
+  keeps the opening data, and the blockhash-expiry path already had this limit.
+  It is tracked in issue #1350 and must be fixed before the next release. The
+  checks above still reject inconsistent answers.
 - Spending limit: a deposit proven absent counts zero against the spending limit
-  (`holdsNoDeposit`, `liveAtomic`), and a replacement is checked only for its
-  new deposit. The replacement must carry a later expiry with the same parties.
-  If the endpoint lies and the buyer has set a limit, each false answer can let
-  the outlay exceed that limit by one deposit, but only if the seller accepts
-  the replacement while it holds no open channel for the buyer. A seller that
-  still holds the first channel open refuses the replacement until that channel
-  is closed and refunded. The blockhash-expiry path already had this effect.
+  (`holdsNoDeposit`, `liveAtomic`). The budget sums every seller's entry. A
+  replacement with the same seller is checked only for its new deposit, and it
+  must carry a later expiry with the same parties. If the endpoint lies and the
+  buyer has set a limit, the outlay can exceed that limit by the deposit of the
+  first seller, when the buyer opens a deposit with a different seller while
+  that first channel is not closed. The excess ends when the first seller closes
+  and refunds its channel, which requires its process to run. A same-seller
+  replacement adds no excess: the seller refuses it as BUSY while its first
+  channel is not closed, and it accepts only once that channel is closed and
+  settled. The blockhash-expiry path already had this effect.
 - Copy: "no funds moved", "does not have enough SOL" and "not a problem with
   your wallet" are read from the configured RPC endpoint, so that copy is only
   as reliable as the endpoint.
