@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 
-import { depositShortfall, fundingAmount } from '../funding/model';
+import { fundingAmount, openingShortfall } from '../funding/model';
 import {
   fundingAllowed,
   WALLET_STATUS,
@@ -72,7 +72,7 @@ export function WalletDetails({
   const shortfall =
     funding?.balanceAtomic == null
       ? null
-      : depositShortfall(funding.balanceAtomic, depositAtomic);
+      : openingShortfall(funding.balanceAtomic, depositAtomic);
   const refresh = useRefreshDesktopWallet();
   useEffect(() => {
     void refresh();

@@ -255,11 +255,13 @@ review, **Connect agents → Review payments** runs the same check first and ope
 Chat checks the channel again and keeps the draft if spending is blocked. A
 known short wallet does not block the send: the buyer refuses it with
 `INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the failed turn
-shows the deposit, the balance and the network with **Copy wallet address**,
-**Refresh balance** and, once the balance covers the deposit, **Send again** for
-the kept draft. A locked wallet offers **Unlock wallet** and never asks for the
-backup. Choosing paid Auto with a short wallet also stays in Chat. If the wallet
-observation fails, the last verified balance and its time appear when available.
+shows the balance and the network with **Copy wallet address**, **Refresh
+balance** and, once the balance can open a channel (at least 0.01 USDC, or the
+deposit), **Send again** for the kept draft. A draft that needs a new channel
+the balance cannot fund is refused before anything is sent. A locked wallet
+offers **Unlock wallet** and never asks for the backup. Choosing paid Auto with
+a short wallet also stays in Chat. If the wallet observation fails, the last
+verified balance and its time appear when available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,

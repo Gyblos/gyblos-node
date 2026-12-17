@@ -171,6 +171,7 @@ export function createPoolAdmissions() {
   const gate = createSummaryGate(leases, expiries, track, () => closing);
   return {
     leases,
+    reserved: new Map<string, bigint>(),
     ...gate,
     ownsRequest: (id: string | null, seller: string) =>
       ownsRequest(leases.get(seller), id),

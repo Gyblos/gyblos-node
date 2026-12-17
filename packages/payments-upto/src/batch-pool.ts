@@ -18,6 +18,7 @@ import {
   refreshLive,
   renewPoolEntry,
   replacePoolEntry,
+  spendableAtomic,
   type PoolContext,
 } from './batch-pool-authority';
 import {
@@ -348,8 +349,7 @@ export async function openBatchBuyerPool(
     backend: (id) => exclusive(() => cachedBackend(context, id)),
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),
-    availableBalance: (terms, signal) =>
-      exclusive(() => poolAvailableBalance(options, terms, signal)),
+    ...balanceReaders(options, context, exclusive),
     dispose: () => exclusive(store.dispose),
   };
 }
@@ -367,6 +367,23 @@ async function cachedBackend(context: PoolContext, id: string) {
     });
   }
   return pending;
+}
+function balanceReaders(
+  options: BatchPoolOptions,
+  context: PoolContext,
+  exclusive: ReturnType<typeof serial>,
+): Pick<BatchBuyerPool, 'availableBalance' | 'spendableBalance'> {
+  return {
+    availableBalance: (terms, signal) =>
+      exclusive(() => poolAvailableBalance(options, terms, signal)),
+    spendableBalance: (terms, signal) =>
+      exclusive(async () => {
+        const balance = await poolAvailableBalance(options, terms, signal);
+        return balance === null
+          ? null
+          : spendableAtomic(context, terms.sellerNodeId, balance);
+      }),
+  };
 }
 async function poolAvailableBalance(
   options: BatchPoolOptions,

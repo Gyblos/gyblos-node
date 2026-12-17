@@ -12,10 +12,10 @@ import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eHost } from '../support/cli-e2e-host';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
-const HALF_USDC = 500_000n;
+const BELOW_MINIMUM_DEPOSIT = 9_999n;
 
 void test(
-  'a wallet below the deposit is refused before any send, with the shortfall, the deposit address and exit code 3, and no seller engine is called',
+  'a wallet below the minimum deposit is refused before any send, with the shortfall, the deposit address and exit code 3, and no seller engine is called',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -23,10 +23,10 @@ void test(
       const first = await host.seller();
       const second = await host.seller();
       const buyer = await host.buyer([first, second], undefined, {
-        usdcAtomic: HALF_USDC,
+        usdcAtomic: BELOW_MINIMUM_DEPOSIT,
       });
       const funded = await buyer.balance();
-      assert.equal(funded, HALF_USDC);
+      assert.equal(funded, BELOW_MINIMUM_DEPOSIT);
       const sentBefore = host.chain.sent().length;
       const generationsBefore = [first.generations(), second.generations()];
 
@@ -54,7 +54,7 @@ void test(
       assert.equal(host.externalBlocked(), false);
       assert.match(
         chat.stdout,
-        /Not enough USDC to open a channel: need 1\.00 USDC, you have 0\.50 USDC \(mainnet\)\./,
+        /Not enough USDC to open a channel: need 1\.00 USDC, you have 0\.00 USDC \(mainnet\)\./,
       );
     } finally {
       await host.close();

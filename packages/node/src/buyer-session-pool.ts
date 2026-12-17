@@ -48,7 +48,11 @@ import {
 } from './buyer-session';
 import { withOpeningPorts } from './opening-ports';
 import { bounded } from './operation';
-import { newSessionTerms, replacementConfigured } from './session-policy';
+import {
+  newSessionTerms,
+  openingTerms,
+  replacementConfigured,
+} from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<
   BuyerSessionOptions<Remote>,
@@ -187,8 +191,10 @@ function poolTerms<Remote extends BatchDestination>(
     const renewing =
       (retired || stored?.settledPartial === true) &&
       replacementConfigured(state.options.policy);
-    const { policy } = state.options;
-    const proposed = newSessionTerms(quote, policy, state.options.now());
+    const proposed =
+      fresh && !renewing
+        ? await openingTerms(state, pool, quote, signal)
+        : newSessionTerms(quote, state.options.policy, state.options.now());
     const terms = fresh ? proposed : existing.terms;
     const quoted = renewing ? proposed : terms;
     await verifyUnsentPoolQuote(
@@ -260,6 +266,7 @@ async function execute<Remote extends BatchDestination>(
     );
     const pool = await countedPool(state.options, catalog(state), terms, fresh);
     const entry = await authority.start(() => allocateFunded(pool, terms));
+    state.admission.reserved.delete(terms.sellerNodeId);
     signal.throwIfAborted();
     await pool.begin(terms.sellerNodeId, quote.offer.requestId);
     lease.registered = true;
@@ -335,6 +342,7 @@ async function run<Remote extends BatchDestination>(
         }
         throw error;
       } finally {
+        state.admission.reserved.delete(id);
         state.admission.leave(id, lease);
       }
     }),
