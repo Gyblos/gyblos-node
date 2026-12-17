@@ -209,5 +209,10 @@ void test('a start-time opening check that cannot read the pool is recorded with
     5_000,
   );
   assert.equal(recorded, true);
+  assert.equal(
+    records.filter((record) => record.outcome === DIAGNOSTIC_OUTCOMES.FAILURE)
+      .length,
+    1,
+  );
   assert.equal(JSON.stringify(records).includes(rig.rig.root), false);
 });
