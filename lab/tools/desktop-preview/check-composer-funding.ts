@@ -32,6 +32,10 @@ export async function checkComposerFunding(scenario: string) {
       'In open channels · USDC',
     ])
       if (!figure(label)) throw new Error('The composer lacks ' + label);
+    await waitFor(
+      () => value('In open channels · USDC') !== 'Unknown',
+      'The composer keeps open channels Unknown',
+    );
     if (value('Available · USDC') !== '2.00')
       throw new Error('Available is not 2.00: ' + value('Available · USDC'));
     if (value('In open channels · USDC') !== '1.00')

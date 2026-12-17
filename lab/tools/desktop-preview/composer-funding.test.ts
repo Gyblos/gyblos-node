@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from './build';
+import { PREVIEW_FAILURE } from './constants';
 import { probePreview } from './probe-preview';
 
 let root = '';
@@ -36,7 +37,11 @@ async function probe(params: Record<string, string>, invoke: string) {
 
 const KNOWN = { screen: 'chat', funding: 'ready' };
 const LIMITED = { screen: 'chat', funding: 'ready', limit: 'set' };
-const BLOCKED = { screen: 'chat', funding: 'ready', limit: 'used' };
+const BLOCKED = {
+  screen: 'chat',
+  funding: 'ready',
+  review: PREVIEW_FAILURE.SHARED,
+};
 const UNKNOWN = { screen: 'chat', funding: 'unknown', channels: 'unknown' };
 
 void test('the composer shows total, available and in-channel figures with Billing labels and no network, and no limit item without a cap', async () => {
@@ -51,7 +56,7 @@ void test('a set cap shows its percentage in the composer', async () => {
   assert.equal(result.passed, 'yes');
 });
 
-void test('a used-up cap shows Review payment instead of the percentage', async () => {
+void test('an unfinished payment shows Review payment instead of the percentage', async () => {
   const result = await probe(BLOCKED, "checkComposerFunding('blocked')");
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');

@@ -1,7 +1,12 @@
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
+import type {
+  DesktopChannel,
+  DesktopChannelList,
+} from '@gyblos/desktop/channels-model';
 import type { X402Result } from '@gyblos/desktop/x402-model';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -10,6 +15,7 @@ import {
   PREVIEW,
   PREVIEW_CHANNEL_LIMIT,
   PREVIEW_CHANNEL_LIMIT_STATE,
+  PREVIEW_CHANNEL_LIST,
   PREVIEW_CHANNELS,
   PREVIEW_CONTINUE,
   PREVIEW_EXHAUSTED,
@@ -188,13 +194,28 @@ export function previewChannelLimitFixture(query: URLSearchParams) {
   });
 }
 
-export function previewChannelLimited(query: URLSearchParams) {
+export function previewChannelLimitReviewed(query: URLSearchParams) {
+  const review = query.get(PREVIEW_CHANNEL_LIMIT.QUERY);
+  return (
+    review === PREVIEW_CHANNEL_LIMIT.LIMIT ||
+    review === PREVIEW_CHANNEL_LIMIT.OPENING
+  );
+}
+
+export function previewChannelBudgetAtomic(query: URLSearchParams) {
+  return query.get(PREVIEW_CONTINUE.QUERY)
+    ? previewContinueAtomic(query)
+    : String(PREVIEW_CHANNEL_LIMIT.LIMIT_ATOMIC);
+}
+
+export function previewChannelLimited(
+  query: URLSearchParams,
+  continueAtomic: string | null,
+) {
   const fixture = window.previewChannelLimit;
   if (!fixture) return false;
   if (fixture.state === PREVIEW_CHANNEL_LIMIT_STATE.OPENING) return true;
-  const limit = BigInt(
-    window.previewSettings?.continueAtomic ?? previewContinueAtomic(query),
-  );
+  const limit = BigInt(continueAtomic ?? previewContinueAtomic(query));
   const deposit = BigInt(
     window.previewSettings?.channelDepositAtomic ??
       previewChannelDepositAtomic(query),
@@ -202,7 +223,56 @@ export function previewChannelLimited(query: URLSearchParams) {
   return limit - BigInt(fixture.committedAtomic) < deposit;
 }
 
-export function previewFunding(payer: string) {
+function previewChannel(
+  state: (typeof BUYER_CHANNEL_STATES)[keyof typeof BUYER_CHANNEL_STATES],
+): DesktopChannel {
+  return {
+    sellerNodeId: PREVIEW_CHANNEL_LIST.NODE_ID,
+    seller: PREVIEW_CHANNEL_LIST.SELLER,
+    channelId: PREVIEW_CHANNEL_LIST.CHANNEL_ID,
+    state,
+    usedAtomic: '0',
+    depositAtomic: PREVIEW_CHANNEL_LIST.DEPOSIT_ATOMIC,
+    expiresAt: Date.now() + PREVIEW_CHANNEL_LIST.EXPIRES_IN_MS,
+    returnsAtomic: null,
+    withdrawDelaySeconds: 0,
+    legacy: false,
+    withdrawRequested: false,
+    models: [],
+    closedAt: null,
+  };
+}
+
+export function previewChannelList(
+  query: URLSearchParams,
+): DesktopChannelList | null {
+  if (query.get(PREVIEW_CHANNELS.QUERY) === PREVIEW_CHANNELS.UNKNOWN)
+    return null;
+  const review = query.get(PREVIEW_CHANNEL_LIMIT.QUERY);
+  const states =
+    review === PREVIEW_CHANNEL_LIMIT.LIMIT
+      ? [BUYER_CHANNEL_STATES.OPEN, BUYER_CHANNEL_STATES.OPEN]
+      : review === PREVIEW_CHANNEL_LIMIT.OPENING
+        ? [BUYER_CHANNEL_STATES.OPENING, BUYER_CHANNEL_STATES.OPEN]
+        : [BUYER_CHANNEL_STATES.OPEN];
+  return {
+    channels: states.map(previewChannel),
+    solLamports: PREVIEW_CHANNEL_LIST.SOL_LAMPORTS,
+  };
+}
+
+export function previewChannelsBridge() {
+  return {
+    list: async () => previewChannelList(new URLSearchParams(location.search)),
+    close: async () => null,
+    retry: async () => false,
+  };
+}
+
+export function previewFunding(
+  payer: string,
+  continueAtomic: () => string | null = () => null,
+) {
   previewChannelLimitFixture(new URLSearchParams(location.search));
   return {
     balance: async () => {
@@ -222,7 +292,9 @@ export function previewFunding(payer: string) {
             : String(window.previewFunds?.atomic ?? previewFundingAtomic(mode)),
         faucetAvailable: !previewMainnet(),
         channelRemainingAtomic: null,
-        ...(previewChannelLimited(query) && { poolLimited: true as const }),
+        ...(previewChannelLimited(query, continueAtomic()) && {
+          poolLimited: true as const,
+        }),
       };
     },
     copyAddress: async (current: string) => {

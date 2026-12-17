@@ -81,7 +81,7 @@ export async function checkChannelLimit(scenario: string) {
         () => !dialog() && document.body.textContent.includes('Model selected'),
         'Raising the limit did not continue to the seller',
       );
-      if (window.previewSettings?.continueAtomic !== '3000000')
+      if (window.previewContinueLimit !== '3000000')
         throw new Error('The raised limit was not saved');
     }
   } else if (scenario === 'review') {

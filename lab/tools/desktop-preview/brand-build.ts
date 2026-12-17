@@ -221,39 +221,6 @@ export function transformBrand(source: string, id: string, desktop: string) {
       'useState<string | null>(null)',
       `useState<string | null>(new URLSearchParams(location.search).get('review') === '${PREVIEW_RECOVERY.QUERY}' ? '${PREVIEW_RECOVERY.CHANNEL}' : null)`,
     );
-  if (target === `${base}/src/ui/PaidSellerDialog.tsx`)
-    return replaceOnce(
-      replaceBetween(
-        replaceOnce(
-          source,
-          "import { useEffect, useRef, useState } from 'react';",
-          "import { useEffect, useRef, useState } from 'react';\nimport { PreviewChannelLimitDialog } from './PreviewKit';",
-        ),
-        'function MinimumDepositNotice({',
-        'function UsedChannelNotice({',
-        `function MinimumDepositNotice({
-  close,
-  deposit,
-  refresh,
-}: {
-  close: () => void;
-  deposit?: string;
-  refresh: () => void;
-}) {
-  return (
-    <PreviewChannelLimitDialog
-      close={close}
-      depositAtomic={deposit ?? BATCH_SESSION_DEFAULTS.minDepositAtomic}
-      refresh={refresh}
-    />
-  );
-}
-
-`,
-      ),
-      '      <MinimumDepositNotice\n        close={props.close}\n        deposit={policy.depositAtomic}\n      />',
-      '      <MinimumDepositNotice\n        close={props.close}\n        deposit={policy.depositAtomic}\n        refresh={refresh}\n      />',
-    );
   if (target === `${base}/src/ui/BuyerFunding.tsx`)
     return replaceBetween(
       source.replaceAll(
@@ -273,13 +240,13 @@ export function transformBrand(source: string, id: string, desktop: string) {
     return source.slice(0, at) + ADDRESS_FIELD_PREVIEW;
   }
   if (target === `${base}/src/ui/Chat.tsx`)
-    return replaceEach(
-      source.replace(
-        /\{active && usingX402 && x402 && [\s\S]*?<ComposerFunding[\s\S]*?\/>(?:\s*\))?\}/,
-        '',
-      ),
-      funds.CHAT_FUNDS_REWRITES,
-    );
+    return replaceEach(source, [
+      [
+        '          {active && usingX402 && x402 && (\n            <ComposerFunding',
+        '          {active && usingX402 && x402 && !((previewFunds.fallback && previewFunds.free) || previewFunds.blocked) && (\n            <ComposerFunding',
+      ],
+      ...funds.CHAT_FUNDS_REWRITES,
+    ]);
   if (target === `${base}/src/ui/ChatAnswer.tsx`)
     return (
       "import { PreviewContinuedNote } from './PreviewKit';\n" +

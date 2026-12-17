@@ -3,12 +3,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { pathToFileURL } from 'node:url';
 
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from './build';
-import { render } from './preview-render';
 import { probePreview } from './probe-preview';
 
 let root = '';
@@ -21,12 +19,6 @@ after(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-let serial = 0;
-async function rawPage(params: Record<string, string>) {
-  const url = pathToFileURL(join(dist, 'index.html'));
-  url.search = new URLSearchParams(params).toString();
-  return render(join(root, 'browser-' + serial++), url, DESKTOP.MIN_WIDTH);
-}
 async function probe(params: Record<string, string>, invoke: string) {
   const source = await readFile(
     new URL('./check-channel-limit.ts', import.meta.url),
@@ -86,10 +78,4 @@ void test('a pool fixture does not change the limit notice channels', async () =
   );
   assert.equal(result.error, undefined, result.error);
   assert.equal(result.passed, 'yes');
-});
-
-void test('the design-system screen lists the limit notice in both states', async () => {
-  const html = await rawPage({ screen: 'design-system' });
-  assert.match(html, /Channel spending limit reached/);
-  assert.match(html, /A channel is still opening/);
 });

@@ -107,6 +107,15 @@ export const PREVIEW_CHANNELS = {
   UNKNOWN: 'unknown',
 } as const;
 
+export const PREVIEW_CHANNEL_LIST = {
+  SELLER: '22222222222222222222222222222222',
+  CHANNEL_ID: '33333333333333333333333333333333',
+  NODE_ID: '0'.repeat(64),
+  DEPOSIT_ATOMIC: String(1_000_000),
+  EXPIRES_IN_MS: 3_600_000,
+  SOL_LAMPORTS: '1000000000',
+} as const;
+
 export const PREVIEW_REPORT_BUG = {
   URL: 'https://github.com/Gyblos/gyblos-node/issues/new',
   TEMPLATE: 'bug_report.yml',
@@ -189,6 +198,7 @@ export const PREVIEW_CHANNEL_LIMIT = {
   LIMIT: 'channel-limit',
   OPENING: 'channel-opening',
   COMMITTED_ATOMIC: 2 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
+  LIMIT_ATOMIC: 2_500_000,
 } as const;
 export const PREVIEW_CHANNEL_LIMIT_STATE = {
   LIMIT: 'limit',
@@ -202,6 +212,7 @@ declare global {
   interface Window {
     previewExhausted?: PreviewExhausted;
     previewChannelLimit?: PreviewChannelLimit;
+    previewContinueLimit?: string;
   }
 }
 

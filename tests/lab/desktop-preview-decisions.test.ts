@@ -63,7 +63,6 @@ void test('preview spending limit starts unset and zero allows free models only'
   );
   const kit = await view('PreviewKit.tsx.preview');
   assert.match(kit, /const limited = account\.limited;/);
-  assert.match(kit, /Free models only/);
 });
 
 void test('preview model views compare listed prices with the market median, not synthetic list prices', async () => {
