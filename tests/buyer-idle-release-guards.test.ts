@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   checkFreeingLimits,
   observeIdle,
-} from '@gyblos/node/buyer-session-pool';
+} from '@gyblos/node/idle-deposit-release';
 import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_STATES,
