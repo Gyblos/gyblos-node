@@ -20,6 +20,12 @@ export const paidAcceptanceMeter: ChatTokenizer = {
   chat: () => PAID_ACCEPTANCE.inputTokens,
   count: (text) => [...text].length,
 };
+export const depletingConversation = () => ({
+  meter: paidAcceptanceMeter,
+  observe: () => {},
+  maxTokens: PAID_ACCEPTANCE.depletingMaxTokens,
+  contextTokens: PAID_ACCEPTANCE.depletingContextTokens,
+});
 export function paidAcceptanceEngine() {
   let attempts = 0;
   let cancellations = 0;
