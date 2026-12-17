@@ -325,3 +325,27 @@ void test('the paid seller dialog has no seller confirmation or per-response amo
   assert.doesNotMatch(source, /paid-response-maximum/);
   assert.doesNotMatch(source, /Maximum per response/);
 });
+
+void test('a continue limit does not stop a pick the buyer verdict says the open channel covers', () => {
+  assert.equal(
+    paidPickStep({
+      configured: true,
+      maxAtomic: '1000000',
+      poolLimited: true,
+      covered: true,
+    }),
+    PAID_PICK_STEP.READY,
+  );
+});
+
+void test('a continue limit stops the pick when the buyer verdict does not cover the next question', () => {
+  assert.equal(
+    paidPickStep({
+      configured: true,
+      maxAtomic: '1000000',
+      poolLimited: true,
+      covered: false,
+    }),
+    PAID_PICK_STEP.LIMIT,
+  );
+});

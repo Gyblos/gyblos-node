@@ -86,3 +86,39 @@ void test(
     }
   },
 );
+
+void test(
+  'a wallet funded with exactly one deposit keeps its channel for the next short question',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
+      const buyer = await host.buyer(
+        [seller],
+        (config) => {
+          config.request.maxAtomic = ONE_USDC;
+          config.pinnedNodeId = seller.role.nodeId;
+          config.session = { ...config.session!, depositAtomic: ONE_USDC };
+        },
+        { usdcAtomic: 1_000_000n },
+      );
+      await buyer.start();
+      const first = await buyer.ask('short question one');
+      assert.equal(first.execution, 'paid');
+      const [opened] = await buyer.pool();
+      const channelId = opened?.stored?.snapshot?.channelId;
+      assert.ok(channelId);
+
+      const second = await buyer.ask('short question two');
+      assert.equal(second.execution, 'paid');
+      assert.equal(second.payment?.continuation, undefined);
+      const pool = await buyer.pool();
+      assert.equal(pool.length, 1);
+      assert.equal(pool[0]!.stored?.snapshot?.channelId, channelId);
+      assert.deepEqual(host.chain.errors(), []);
+    } finally {
+      await host.close();
+    }
+  },
+);

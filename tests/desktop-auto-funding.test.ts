@@ -173,3 +173,69 @@ void test('a confirmed pinned seller requires spendable escrow or a verified and
     undefined,
   );
 });
+
+void test('an open channel that covers the next question is usable without a new deposit or a wallet top-up', () => {
+  const policy = { payer, maxAtomic: '1000000', depositAtomic: '1000000' };
+  assert.equal(
+    autoFundingAvailable(policy, [
+      {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        channelRemainingAtomic: '999800',
+        faucetAvailable: true,
+      },
+    ]),
+    true,
+  );
+});
+
+void test('under ask-when-exhausted, a channel the buyer verdict covers is not asked for a new deposit', () => {
+  const policy = { payer, maxAtomic: '1000000', depositAtomic: '1000000' };
+  assert.equal(
+    autoFundingAvailable(policy, [
+      {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        channelRemainingAtomic: '500000',
+        faucetAvailable: true,
+      },
+    ]),
+    true,
+  );
+});
+
+void test('a continue limit does not stop funding while the open channel covers the next question', () => {
+  const policy = { payer, maxAtomic: '1000000', depositAtomic: '1000000' };
+  assert.equal(
+    autoFundingAvailable(policy, [
+      {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        channelRemainingAtomic: '999800',
+        poolLimited: true,
+        faucetAvailable: true,
+      },
+    ]),
+    true,
+  );
+});
+
+void test('a replacement the buyer requires is still asked for when the open channel does not cover the next question', () => {
+  const policy = { payer, maxAtomic: '1000000', depositAtomic: '1000000' };
+  assert.equal(
+    autoFundingAvailable(policy, [
+      {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        channelRemainingAtomic: '999800',
+        channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED,
+        faucetAvailable: true,
+      },
+    ]),
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+});
