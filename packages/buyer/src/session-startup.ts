@@ -113,7 +113,7 @@ async function checkOpeningsAtStart(
   const entries = await inspectBatchPool(pool, { includeLegacy: true });
   return reconcile(
     pool,
-    entries,
+    entries.filter((row) => row.requestId === null),
     {
       keysBlocked: credentialGateFor(state),
       activeRequest: state.activeRequest,
