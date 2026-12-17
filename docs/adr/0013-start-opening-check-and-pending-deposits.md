@@ -24,10 +24,11 @@ counted the same way. The absence proof from
   checkpoint stays, and the normal resolution handles the request later.
 - The desktop counts a channel in **In open channels** and **Total** only when
   its deposit is not pending. A deposit is pending while its opening is in
-  progress (marked sent, its journal still shows the session opening, or it has
-  no journal yet) and no payment is recorded on the channel. The mark clears
-  when the first payment request on the channel is recorded, which happens after
-  the deposit is confirmed on chain. Such a channel stays listed with its state.
+  progress (marked sent, its journal still shows the session opening, or its
+  pool row is being renewed or replaced) and no payment is recorded on the
+  channel. The mark clears when the first payment request on the channel is
+  recorded, which happens after the deposit is confirmed on chain. Such a
+  channel stays listed with its state.
 - `gyblos buyer channels --json` rows carry `depositPending`, so the desktop and
   the command line use the same fact.
 
