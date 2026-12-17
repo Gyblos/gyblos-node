@@ -294,6 +294,9 @@ async function requestCandidate(
       signal,
     );
     remembered = opened.remembered;
+    const maxAtomic = candidate.free
+      ? '0'
+      : await questionCeiling(config, candidate, request.maxAtomic);
     quoteSignal = AbortSignal.any([querySignal, AbortSignal.timeout(windowMs)]);
     const quote = await requestSized(
       opened.client,
@@ -302,9 +305,7 @@ async function requestCandidate(
         selection: request.selection,
         reasoning: candidate.reasoning,
         maxTokens: request.maxTokens,
-        maxAtomic: candidate.free
-          ? '0'
-          : await questionCeiling(config, candidate, request.maxAtomic),
+        maxAtomic,
         priceCeilings: request.priceCeilings,
         network: request.network,
         asset: request.asset,
