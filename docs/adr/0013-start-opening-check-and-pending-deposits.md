@@ -39,11 +39,12 @@ counted the same way. The absence proof from
   deposit from a missing one there. The held figure can read low for that
   window.
 - An opening built on this machine but not yet marked sent is not pending, so it
-  is counted, and its row stays listed as open or uncertain. The absence proof
-  does not release it, because that proof needs the mark. A paid request is
-  refused while the row is unmarked, so nothing marks or sends it. This is a
-  known limit. How it resolves is not verified, and it needs a follow-up; the
-  expired case is not traced.
+  is counted, and its row stays listed as open or uncertain. The start pass and
+  the reconciler do not probe it, because they require the mark. A paid request
+  is refused while the row is unmarked, so nothing marks or sends it. The
+  explicit withdraw path can prove it absent once its blockhash has expired;
+  that expired case is not verified. This is a known limit and needs a
+  follow-up.
 - An opening whose deposit landed but whose channel expired before its first
   request began stays pending, and the absence proof does not release it.
 - The start pass applies the same absence proof and release as a pick, without
