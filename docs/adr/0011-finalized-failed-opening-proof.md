@@ -46,10 +46,10 @@ already on chain.
   set. These checks catch inconsistent or buggy responses. They do not catch an
   endpoint that lies, because that endpoint controls every field compared. If an
   endpoint lies, releasing the entry lets a new deposit proceed while the first
-  channel, which may have succeeded, is not closed by the buyer and may not be
-  closed by the seller (see the residual risk below). The existing
-  blockhash-expiry absence path reads the same endpoint and releases through the
-  same path, so the decision below covers both.
+  channel, which may have succeeded, stays open until its seller closes it (see
+  the residual risk below). The existing blockhash-expiry absence path reads the
+  same endpoint and releases through the same path, so the decision below covers
+  both.
 - A buyer role stores one RPC URL (`rpcUrl` in role.json) when it is created:
   `GYBLOS_RPC_URL` if set then, otherwise the chain default (on mainnet,
   `https://api.mainnet-beta.solana.com`). Changing the variable later does not
@@ -59,22 +59,23 @@ already on chain.
   absence. Release does not wait for a second endpoint.
 - Residual risk accepted with this decision: an endpoint that gives a false
   answer can release the entry while the first deposit has landed. The buyer has
-  no product path that closes that first channel or recovers its deposit,
-  because a replacement moves the channel into the journal's history without the
-  retired flag, and no buyer recovery reads that history entry. The seller side
-  closes the channel only if the seller accepted that opening: the seller then
-  holds it as its current channel and closes it at expiry, or after the idle
-  time with no requests, while its process runs, refunding the unspent deposit.
-  The buyer cannot trigger that close. If the seller never accepted the opening,
-  no product path closes the channel or recovers its deposit. The journal keeps
-  the opening data, and the blockhash-expiry path already had this limit. It is
-  tracked in issue #1350 and must be fixed before the next release. The checks
-  above still reject inconsistent answers.
+  no product path that closes that first channel or recovers its deposit. The
+  seller stores the opening before it submits the deposit, so it holds the
+  channel. It refunds the unspent deposit when it closes the channel: at expiry,
+  or after the idle time when the channel has no requests or its spend reaches
+  the settlement threshold. Those closes run only while the seller process runs.
+  The seller drops an accepted opening only when its own chain view shows no
+  channel. The journal keeps the opening data, and the blockhash-expiry path
+  already had this limit. It is tracked in issue #1350 and must be fixed before
+  the next release. The checks above still reject inconsistent answers.
 - Spending limit: a deposit proven absent counts zero against the spending limit
   (`holdsNoDeposit`, `liveAtomic`), and a replacement is checked only for its
-  new deposit. The replacement must carry later terms. If the endpoint lies and
-  the buyer has set a limit, each false answer can let the outlay exceed that
-  limit by one deposit. The blockhash-expiry path already had this effect.
+  new deposit. The replacement must carry a later expiry with the same parties.
+  If the endpoint lies and the buyer has set a limit, each false answer can let
+  the outlay exceed that limit by one deposit, but only if the seller accepts
+  the replacement while it holds no open channel for the buyer. A seller that
+  still holds the first channel open refuses the replacement until that channel
+  is closed and refunded. The blockhash-expiry path already had this effect.
 - Copy: "no funds moved", "does not have enough SOL" and "not a problem with
   your wallet" are read from the configured RPC endpoint, so that copy is only
   as reliable as the endpoint.
