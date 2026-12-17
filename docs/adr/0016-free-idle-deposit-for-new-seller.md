@@ -28,11 +28,16 @@ balance.
   channel there, so no request can start in between. A channel the seller
   already settled counts as zero: its refund is already in the wallet balance.
 - Only then the channel count (`max_channels`) and the continue limit are
-  checked, as if the planned channels were closed and the new channel were open.
-  The continue limit counts the full deposit of the new channel. If either
-  refuses, nothing is closed.
+  checked. The channel count treats the new channel as open and still counts the
+  planned channels, which close only after the check passes. The continue limit
+  is checked as if the planned channels were closed and the new channel were
+  open, and it counts the full deposit of the new channel. If either refuses,
+  nothing is closed.
 - The close is the existing cooperative close, bounded by its existing deadline.
-  Each refund counts once, from its settlement.
+  Each refund counts once, from its settlement. If a planned close refunds less
+  than estimated, the buyer observes and closes the next idle channel the same
+  way, outside the checked plan. A failure can then refuse the question after
+  closes that already ran.
 - A close starts only when the observed idle channels can cover the floor.
   Otherwise nothing is closed and the opening is refused as before.
 - If an observation or a close fails or does not return in time, the question is
