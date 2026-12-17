@@ -55,7 +55,7 @@ archivo solo para esa ejecución: `automatic` en `config.toml` queda como estaba
 
 ## Depósito por canal [#deposit]
 
-Cada canal con un vendedor guarda un depósito. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Un canal sigue atendiendo respuestas mientras su depósito sin gastar cubre lo máximo que puede costar la siguiente: su entrada más la salida máxima, a los precios del vendedor. Si no, el canal se reemplaza según el ajuste de `when_exhausted`, más abajo.
+Cada canal con un vendedor guarda un depósito. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Un canal sigue atendiendo respuestas mientras su depósito sin gastar cubre lo máximo que puede costar la siguiente: su entrada más hasta 4096 tokens de salida, a los precios del vendedor. Si no, el canal se reemplaza según el ajuste de `when_exhausted`, más abajo.
 El depósito no se gasta de antemano: tú apruebas el uso de
 cada respuesta y la parte no gastada vuelve a tu billetera cuando el canal se cierra.
 
