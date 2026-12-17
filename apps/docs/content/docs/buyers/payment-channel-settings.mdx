@@ -53,7 +53,7 @@ With the command line, add `--no-auto-channel` to `gyblos buyer chat`, `gyblos b
 
 ## Deposit per channel [#deposit]
 
-Each channel with one seller holds one deposit. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned. A channel keeps serving answers while its unspent deposit covers what the next answer can cost at most: its input plus up to 4096 output tokens, at the seller's prices. Otherwise the channel is replaced under the when-exhausted setting below. If the input cannot be counted in time, the full configured maximum is reserved for that answer.
+Each channel with one seller holds one deposit. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned. A channel keeps serving answers while its unspent deposit covers what the next answer can cost at most: its input plus up to 4096 output tokens, at the seller's prices. Otherwise the channel is replaced under the when-exhausted setting below. If the input cannot be counted in time, the full configured maximum is reserved for that answer. While a pinned tokenizer loads for the first time, the answer waits for it, up to a fixed limit.
 The deposit is not spent up front: you approve each answer's
 usage, and the unspent part returns to your wallet when the channel closes.
 
