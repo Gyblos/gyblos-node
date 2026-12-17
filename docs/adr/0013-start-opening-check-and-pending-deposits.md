@@ -23,18 +23,28 @@ counted the same way. The absence proof from
   If a request was begun after that read, the release is refused; the absence
   checkpoint stays, and the normal resolution handles the request later.
 - The desktop counts a channel in **In open channels** and **Total** only when
-  its deposit is not pending. A deposit is pending until the buyer records the
-  first payment on the channel, which happens after the seller confirms the
-  deposit. Such a channel stays listed with its state.
+  its deposit is not pending. A deposit is pending while its opening is marked
+  sent and no payment is recorded on the channel. The mark clears when the first
+  payment request on the channel is recorded, which happens after the deposit is
+  confirmed on chain. Such a channel stays listed with its state.
 - `gyblos buyer channels --json` rows carry `depositPending`, so the desktop and
   the command line use the same fact.
 
 ## Consequences
 
-- A pending deposit is not counted until the first payment on it is recorded,
-  which happens after the seller confirms the deposit. The buyer does not read
-  the chain when it lists channels, so it cannot tell a landed deposit from a
-  missing one there. The held figure can read low for that window.
+- A pending deposit is not counted until the first payment request on it is
+  recorded, which happens after the deposit is confirmed on chain. The buyer
+  does not read the chain when it lists channels, so it cannot tell a landed
+  deposit from a missing one there. The held figure can read low for that
+  window.
+- An opening built on this machine but not yet marked sent is not pending, so it
+  is listed as open and counted. The absence proof does not release it, because
+  that proof needs the mark. The next paid request to that seller marks and
+  sends it. This is a known limit: marking the opening when it is built would
+  close it, and that touches the payment path, so it is a follow-up. The expired
+  case of this window is not verified.
+- An opening whose deposit landed but whose channel expired before its first
+  request began stays pending, and the absence proof does not release it.
 - The start pass applies the same absence proof and release as a pick, without
   user action. The open follow-up in ADR 0011 stays a release gate.
 - `depositPending` is a new additive field in the local channel listing.

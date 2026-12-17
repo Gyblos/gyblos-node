@@ -79,7 +79,7 @@ Channels is open). **In open channels** and the **Open channels** row sum
 deposit minus used over every channel that is not closed and whose deposit is
 not pending (`openChannelsAtomic` in `channel-rows.ts`); a channel whose deposit
 is still pending stays listed, but its deposit is not counted until the first
-payment on it is recorded, after the seller confirms the deposit. A released
+payment on it is recorded, after the deposit is confirmed on chain. A released
 opening leaves the list. **Available** is the wallet's USDC balance as the
 status bar shows it, without subtracting that sum: a channel deposit has already
 left the wallet. Until the first list arrives both read "Checking channels…"; if

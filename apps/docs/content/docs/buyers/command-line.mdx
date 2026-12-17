@@ -226,7 +226,7 @@ stopped and never changes a channel; the first time it sees a channel closed, it
 channel. `--json` writes the same listing as one result document, with the rows in `data.channels`, amounts
 in atomic units (millionths of a USDC) and times in milliseconds. Each row also lists `models`, the models your
 paid requests used on the channel, most recent first, `closedAt`, when the channel was first seen closed
-(`null` until then), and `depositPending`, which is `true` while the deposit is not counted as held yet: until the first payment on the channel is recorded, after the seller confirms the deposit.
+(`null` until then), and `depositPending`, which is `true` while the deposit is not counted as held yet: until the first payment on the channel is recorded, after the deposit is confirmed on chain.
 
 | State       | Meaning                                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------ |
