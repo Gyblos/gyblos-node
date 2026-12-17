@@ -20,7 +20,7 @@ void test(
       const seller = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
       const buyer = await host.buyer([seller], (config) => {
         config.request.maxAtomic = ONE_USDC;
-        config.session = { ...config.session, depositAtomic: ONE_USDC };
+        config.session = { ...config.session!, depositAtomic: ONE_USDC };
       });
       await buyer.start();
       const first = await buyer.ask('short question one');
@@ -44,6 +44,43 @@ void test(
       assert.equal(host.chain.sent().length, sent);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+const MINIMUM_DEPOSIT = '10000';
+
+void test(
+  'a question whose maximum exceeds the remaining deposit replaces the channel',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.MID);
+      const buyer = await host.buyer([seller], (config) => {
+        config.request.maxAtomic = MINIMUM_DEPOSIT;
+        config.session = { ...config.session!, depositAtomic: MINIMUM_DEPOSIT };
+      });
+      await buyer.start();
+      const first = await buyer.ask('short question one');
+      assert.equal(first.payment?.continuation, undefined);
+      const [opened] = await buyer.pool();
+      const channelId = opened?.stored?.snapshot?.channelId;
+      assert.ok(channelId);
+
+      const second = await buyer.ask('a longer question '.repeat(128));
+      assert.equal(second.execution, 'paid');
+      assert.deepEqual(second.payment?.continuation, {
+        depositAtomic: MINIMUM_DEPOSIT,
+        sellerNodeId: seller.role.nodeId,
+      });
+      const pool = await buyer.pool();
+      assert.equal(pool.length, 1);
+      assert.notEqual(pool[0]!.stored?.snapshot?.channelId, channelId);
+      assert.equal(pool[0]!.stored?.snapshot?.state, 'open');
+      assert.deepEqual(host.chain.errors(), []);
     } finally {
       await host.close();
     }
