@@ -74,7 +74,7 @@ export function paidPickStep({
   const covered =
     channelRemainingAtomic != null &&
     BigInt(channelRemainingAtomic) >= BigInt(maxAtomic);
-  if (opening && !covered) return PAID_PICK_STEP.OPENING;
+  if (opening && poolLimited && !covered) return PAID_PICK_STEP.OPENING;
   if (poolLimited && !covered) return PAID_PICK_STEP.LIMIT;
   return PAID_PICK_STEP.READY;
 }

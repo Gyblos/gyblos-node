@@ -33,6 +33,17 @@ void test('a channel still opening is waited for instead of showing the limit', 
   );
 });
 
+void test('an opening channel the pool accepts does not open the notice', () => {
+  assert.equal(
+    paidPickStep({
+      configured: true,
+      maxAtomic: '1000000',
+      opening: true,
+    }),
+    PAID_PICK_STEP.READY,
+  );
+});
+
 void test('an opening channel does not block a pick that existing escrow already covers', () => {
   assert.equal(
     paidPickStep({
