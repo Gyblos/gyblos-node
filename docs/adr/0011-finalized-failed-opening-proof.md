@@ -72,9 +72,12 @@ already on chain.
   absence proof; a later honest run cannot store a new absence proof for it,
   because a retired generation cannot carry one and that write is refused, so
   the entry stays retired and counted as locked. The channel does not exist on
-  chain in that case, so no funds move. The blockhash-expiry path has the same
-  limits. Issue #1350 covers the recovery above; these two cases are not covered
-  by it. The checks above still reject inconsistent answers.
+  chain in that case, so no deposit moves; a failed withdrawal attempt could
+  cost the network fee. The blockhash-expiry path has the same limits. Issue
+  #1350 covers the recovery above; these two cases are not covered by it. Reach:
+  the command `gyblos buyer withdraw` runs this recovery for every pool entry.
+  The desktop app does not reach it, because it lists and recovers only each
+  seller's current channel. The checks above still reject inconsistent answers.
 - Copy: "no funds moved", "does not have enough SOL" and "not a problem with
   your wallet" are read from the configured RPC endpoint, so that copy is only
   as reliable as the endpoint.
