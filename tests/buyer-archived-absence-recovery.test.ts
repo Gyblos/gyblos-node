@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
   recoverBatchPool,
+  renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
 
@@ -244,4 +249,71 @@ void test('an archived first channel that the seller already closed is recovered
   assert.equal(rig.financial.vm.sends(), 2);
   await rig.recover();
   assert.equal(rig.financial.vm.sends(), 2);
+});
+
+void test('after an archived first channel is recovered and settled, the buyer cannot renew with that seller, another seller stays open, and the current channel answers while its deposit lasts', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
+  await rig.financial.restart();
+  await rig.financial.seller().close();
+  const honest = rig.options.rpc;
+  rig.patch(lyingEndpoint(rig));
+  const first = (await rig.read()).channelId;
+  rig.financial.vm.expire();
+  await rig.recover();
+  await replaceInPool(rig);
+  rig.options.rpc = honest;
+  const results = await signedRecovery(rig);
+  const row = results.find((result) => result.channelId === first);
+  assert.ok(row, 'the first channel is a recovery target');
+  assert.equal(row.failure, null);
+  assert.notEqual(row.settlement, null);
+  const next = nextTerms(rig);
+  const buyer = await openBatchBuyerBackend({
+    ...rig.options,
+    paths: rig.options.paths.legacy,
+    payer: rig.financial.vm.payer,
+  }).create(next);
+  await buyer.open();
+  await buyer.dispose();
+  const current = await rig.read();
+  await assert.rejects(
+    renewBatchSession({
+      paths: rig.options.paths.legacy,
+      expectedChannelId: current.channelId,
+      terms: { ...next, expiresAt: next.expiresAt + 1 },
+      now: rig.options.now,
+      observe: async () => assert.fail('a refused renewal is not observed'),
+      pooled: true,
+    }),
+    { code: SESSION_CODES.LIMIT },
+  );
+  assert.deepEqual(await rig.read(), current);
+  const route = {
+    payer: next.buyer,
+    network: next.network,
+    mint: next.mint,
+    owner: next.owner,
+  };
+  const eligibility = (nodeId: string, maxAtomic: string) =>
+    paidChannelEligibility(
+      { GYBLOS_HOME: rig.financial.root },
+      { ...route, nodeId, maxAtomic },
+      rig.options.now,
+      async () => SESSION_STATES.OPEN,
+      new AbortController().signal,
+    );
+  const answer = await eligibility(next.sellerNodeId, '1');
+  assert.equal(answer.blocker, null);
+  assert.equal(answer.channelRemainingAtomic, next.depositAtomic);
+  assert.equal(
+    (
+      await eligibility(
+        next.sellerNodeId,
+        String(BigInt(next.depositAtomic) + 1n),
+      )
+    ).blocker,
+    SESSION_CODES.CLOSED,
+  );
+  const otherSeller = '56'.repeat(32);
+  assert.equal((await eligibility(otherSeller, '1')).blocker, null);
 });
