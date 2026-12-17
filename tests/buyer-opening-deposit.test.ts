@@ -40,8 +40,5 @@ void test('a balance below the minimum deposit opens nothing', () => {
 });
 
 void test('a balance below the question reservation opens nothing', () => {
-  assert.equal(
-    openingDepositAtomic(DEFAULT_DEPOSIT, '500000', QUESTION),
-    null,
-  );
+  assert.equal(openingDepositAtomic(DEFAULT_DEPOSIT, '500000', QUESTION), null);
 });
