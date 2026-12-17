@@ -28,4 +28,5 @@ stays 1 USDC, and the deposit a channel shows is the deposit it actually opened.
   above the balance is refused then, with the existing message.
 - The allocation-time funding check stays the authoritative guard. The held
   deposits only let concurrent openings see each other.
-- Replacements never shrink a deposit, as documented for the continue limit.
+- Exhausted-channel replacements never shrink a deposit, as documented for the
+  continue limit.
