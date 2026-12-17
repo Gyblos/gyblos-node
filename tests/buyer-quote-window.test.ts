@@ -143,7 +143,6 @@ void test('counting a question input does not spend the quote window', async () 
   const run = await selectionFixture();
   try {
     const { windowMs: _default, ...dependencies } = run.dependencies;
-    // The tokenizer answers only after the whole quote window has closed.
     const question = {
       maxTokens: 64,
       inputTokens: async () => {
@@ -160,6 +159,35 @@ void test('counting a question input does not spend the quote window', async () 
             question,
           },
           { ...dependencies, stats: new Map(), connect: async () => run.client },
+        )
+      ).ok,
+      true,
+    );
+  } finally {
+    await run.wire.close();
+  }
+});
+
+void test('counting a question input does not spend the selection race', async () => {
+  const run = await selectionFixture();
+  try {
+    const question = {
+      maxTokens: 64,
+      inputTokens: async () => {
+        await delay(2300);
+        return 5;
+      },
+    };
+    assert.equal(
+      (
+        await selectVerifiedBuyerQuote(
+          { ...run.config, quoteWindowMs: 2000, question },
+          {
+            ...run.dependencies,
+            snapshotMs: BUYER_SELECTION.minWindowMs,
+            stats: new Map(),
+            connect: async () => run.client,
+          },
         )
       ).ok,
       true,
