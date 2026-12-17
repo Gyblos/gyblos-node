@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   idleOpenChannels,
   refundableAtomic,
-} from '@gyblos/node/buyer-pool-release';
+} from '@gyblos/node/buyer-session-pool';
 import { openingFloorAtomic } from '@gyblos/node/session-policy';
 import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';

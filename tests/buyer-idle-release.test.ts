@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
 import { UnsentBalanceFreeingError } from '@gyblos/node/buyer-paid-error';
-import { freeIdleDeposits } from '@gyblos/node/buyer-pool-release';
+import { freeIdleDeposits } from '@gyblos/node/buyer-session-pool';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
 
