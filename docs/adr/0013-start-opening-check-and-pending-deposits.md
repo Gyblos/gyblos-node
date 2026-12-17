@@ -24,10 +24,10 @@ counted the same way. The absence proof from
   checkpoint stays, and the normal resolution handles the request later.
 - The desktop counts a channel in **In open channels** and **Total** only when
   its deposit is not pending. A deposit is pending while its opening is in
-  progress (marked sent, or not yet journaled) and no payment is recorded on the
-  channel. The mark clears when the first payment request on the channel is
-  recorded, which happens after the deposit is confirmed on chain. Such a
-  channel stays listed with its state.
+  progress (marked sent, its journal still shows the session opening, or it has
+  no journal yet) and no payment is recorded on the channel. The mark clears
+  when the first payment request on the channel is recorded, which happens after
+  the deposit is confirmed on chain. Such a channel stays listed with its state.
 - `gyblos buyer channels --json` rows carry `depositPending`, so the desktop and
   the command line use the same fact.
 
@@ -39,11 +39,11 @@ counted the same way. The absence proof from
   deposit from a missing one there. The held figure can read low for that
   window.
 - An opening built on this machine but not yet marked sent is not pending, so it
-  is listed as open and counted. The absence proof does not release it, because
-  that proof needs the mark. The next paid request to that seller marks and
-  sends it. This is a known limit: marking the opening when it is built would
-  close it, and that touches the payment path, so it is a follow-up. The expired
-  case of this window is not verified.
+  is counted, and its row stays listed as open or uncertain. The absence proof
+  does not release it, because that proof needs the mark. A paid request is
+  refused while the row is unmarked, so nothing marks or sends it. This is a
+  known limit. How it resolves is not verified, and it needs a follow-up; the
+  expired case is not traced.
 - An opening whose deposit landed but whose channel expired before its first
   request began stays pending, and the absence proof does not release it.
 - The start pass applies the same absence proof and release as a pick, without
