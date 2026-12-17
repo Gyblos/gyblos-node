@@ -329,6 +329,28 @@ void test('the open-channel amount is the same sum Billing shows, without closed
   assert.equal(channelHoldings(rows).held, '2.50');
 });
 
+void test('an opening whose deposit is not confirmed on chain stays listed but is not held, even after its terms expired', () => {
+  const opening = row({
+    state: BUYER_CHANNEL_STATES.OPENING,
+    depositAtomic: '1000000',
+    usedAtomic: '0',
+    returnsAtomic: '1000000',
+    expiresAt: NOW - MINUTE,
+  });
+  const open = row({ depositAtomic: '1000000', usedAtomic: '250000' });
+  assert.equal(openChannelsAtomic([opening]), 0n);
+  assert.equal(openChannelsAtomic([open, opening]), 750000n);
+  assert.deepEqual(channelHoldings([opening]), {
+    count: 1,
+    held: '0.00',
+    channels: '1 channel',
+  });
+  assert.equal(
+    channelsOverview([opening]),
+    '1 channel · 0.00 USDC held for sellers',
+  );
+});
+
 void test('an opening channel is pending in the pool; a channel that is only open is not', () => {
   assert.equal(
     hasOpeningChannel([row(), row({ state: BUYER_CHANNEL_STATES.OPENING })]),

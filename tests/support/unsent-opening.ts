@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import type { TestContext } from 'node:test';
 
 import { getBase58Decoder } from '@solana/kit';
@@ -13,6 +14,7 @@ import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
+import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
   batchSessionObserver,
   createBatchBuyer,
@@ -184,4 +186,74 @@ export async function unsentRig(t: TestContext, expire = true) {
     pool,
     entries: await inspectBatchPool(pool, { includeLegacy: true }),
   };
+}
+
+export const RENT_FAILURE = { InsufficientFundsForRent: { account_index: 0 } };
+
+export async function landedDeposit(
+  rig: Awaited<ReturnType<typeof unsentRig>>,
+) {
+  const journal = JSON.parse(
+    await readFile(channelPaths(rig.rig).state, 'utf8'),
+  );
+  const bytes = Buffer.from(journal.opening.deposit.transaction, 'base64');
+  assert.equal(bytes[0], 2);
+  bytes.fill(7, 1, 65);
+  return {
+    slot: BigInt(journal.hints.slot),
+    wire: bytes.toString('base64'),
+  };
+}
+
+export function answersOver(methods: Record<string, unknown>) {
+  return async (_url: string, init: RequestInit) => {
+    const request = JSON.parse(String(init.body)) as {
+      id: string;
+      method: string;
+    };
+    const body = Object.hasOwn(methods, request.method)
+      ? { jsonrpc: '2.0', id: request.id, result: methods[request.method] }
+      : {
+          jsonrpc: '2.0',
+          id: request.id,
+          error: { code: -32601, message: 'not answered by this test' },
+        };
+    return new Response(JSON.stringify(body), {
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+}
+
+export function failedDepositAnswers(
+  deposit: { slot: bigint; wire: string },
+  err: unknown,
+) {
+  return answersOver({
+    getSignaturesForAddress: [
+      {
+        signature: SYNTHETIC_SIGNATURE,
+        slot: Number(deposit.slot),
+        err,
+        memo: null,
+        blockTime: null,
+        confirmationStatus: 'finalized',
+      },
+    ],
+    getTransaction: {
+      slot: Number(deposit.slot),
+      blockTime: null,
+      transaction: [deposit.wire, 'base64'],
+      meta: { err, preTokenBalances: [], postTokenBalances: [] },
+    },
+  });
+}
+
+export function rpcAnswering(
+  deposit: { slot: bigint; wire: string },
+  err: unknown,
+) {
+  return createBuyerObservationRpc(
+    OFFLINE_RPC_URL,
+    failedDepositAnswers(deposit, err),
+  );
 }
