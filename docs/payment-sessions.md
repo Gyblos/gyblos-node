@@ -214,10 +214,10 @@ The next quote reserves the most that question can cost: its input plus up to
 4096 output tokens, at the seller's listing prices, never above the configured
 maximum. A request with reasoning, or whose input cannot be counted, reserves
 the configured maximum. A channel whose remaining deposit covers the reserve
-serves the question without a new deposit; otherwise it is replaced. The desktop
-picker checks the smallest such amount (one input token and the configured
-output) at the chosen seller's listing prices, or at the saved ceilings when no
-listing is known.
+serves the question without a new deposit; otherwise the `when_exhausted` rules
+below apply. The desktop picker checks the smallest such amount (one input token
+and the configured output) at the chosen seller's listing prices, or at the
+saved ceilings when no listing is known.
 
 `when_exhausted` has three modes. An omitted key means `"continue"` with a 5
 USDC continuation limit; reading the file applies that default in memory without
