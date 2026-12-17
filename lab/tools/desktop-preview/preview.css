@@ -691,6 +691,18 @@ html .app.desktop-frame .chat-answer .answer-actions .ui-icon-button {
     .ui-icon-button {
     opacity: 1;
   }
+  html
+    .app.desktop-frame
+    .chat-answer:is(:hover, :focus-within)
+    .answer-actions
+    .ui-icon-button:disabled,
+  html
+    .app.desktop-frame
+    .chat-turn:has(> .chat-answer):not(:has(~ .chat-turn > .chat-answer))
+    .answer-actions
+    .ui-icon-button:disabled {
+    opacity: 0.4;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   html .app.desktop-frame .chat-answer .answer-actions .ui-icon-button {

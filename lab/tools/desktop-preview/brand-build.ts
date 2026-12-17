@@ -272,13 +272,28 @@ export function transformBrand(source: string, id: string, desktop: string) {
       );
     return source.slice(0, at) + ADDRESS_FIELD_PREVIEW;
   }
+  if (target === `${base}/src/ui/useX402.ts`)
+    return replaceEach(source, [
+      [
+        '  const [busy, setBusy] = useState(false);\n',
+        '  const [busy, setBusy] = useState(false);\n  const [settled, setSettled] = useState(false);\n',
+      ],
+      [
+        '        setBusy(false);\n      }\n',
+        '        setBusy(false);\n        setSettled(true);\n      }\n',
+      ],
+      [
+        '  return { state, busy, run, stop, flush, refresh };\n',
+        '  return { state, busy, settled, run, stop, flush, refresh };\n',
+      ],
+    ]);
   if (target === `${base}/src/ui/ComposerFunding.tsx`)
     return replaceBetween(
       "import { PreviewValuePlaceholder } from './PreviewKit';\n" +
         replaceOnce(
           source.replaceAll('checking={checking}', 'checking={pending}'),
           '  const { policy, summary, error } = buyer.state;\n',
-          '  const { policy, summary, error } = buyer.state;\n  const pending = checking || (!policy && !error);\n',
+          '  const { policy, summary, error } = buyer.state;\n  const pending = checking || (!policy && !error && !buyer.settled);\n',
         ),
       'function ComposerFigure({',
       'function ComposerLimitItem(',
