@@ -99,6 +99,8 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [PAID_BUYER_CODES.PAYER_LOCKED]: "The buyer's payer is locked.",
   [PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE]:
     'The wallet cannot fund the channel deposit; fund its deposit_address and resend the request.',
+  [PAID_BUYER_CODES.BALANCE_FREEING]:
+    'An idle channel is closing to free its deposit for this seller; nothing was sent. Send again once its refund arrives.',
   [BUYER_ROUTING_CODES.INVALID]: 'The routing input was invalid.',
   [BUYER_ROUTING_CODES.BUSY]: 'The selected seller or channel is busy.',
   [BUYER_ROUTING_CODES.QUEUE_TIMEOUT]:

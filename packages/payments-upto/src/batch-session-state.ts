@@ -26,6 +26,7 @@ import { BATCH_BUYER_CHECKPOINTS, BATCH_RENEWAL_STATE } from './constants';
 export interface BatchStoredSession {
   terms: PaymentSessionTerms;
   snapshot: SessionSnapshot;
+  lastActivity: number;
   archivedProof?: true;
   settled?: true;
   settledPartial?: true;
@@ -193,6 +194,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
     terms: record.terms,
+    lastActivity: record.lastActivity,
     ...(record.history
       ? { priorSpentAtomic: String(priorBatchSpent(record)) }
       : {}),

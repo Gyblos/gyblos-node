@@ -51,7 +51,6 @@ function confirmedChoice(seller: Seller): BuyerSellerChoice {
   };
 }
 
-// Longer steps let the second seller's listing go stale in the synthetic index.
 const STEP_MS = 5_000;
 
 void test(
@@ -152,7 +151,7 @@ void test(
         { desktopChosenPrices: true, usdcAtomic: 1_000_000n },
       );
       await buyer.start();
-      const inFlight = buyer
+      void buyer
         .ask('synthetic question the seller holds', confirmedChoice(busy))
         .catch((error: unknown) => error);
       await cliE2eUntil(
@@ -160,7 +159,14 @@ void test(
         () => buyer.current().stderr(),
         'the held request reaches the seller',
       );
-      await host.advance(STEP_MS);
+      await cliE2eUntil(
+        async () => {
+          await host.advance(STEP_MS);
+          return (await buyer.balance()) === 0n ? true : undefined;
+        },
+        () => buyer.current().stderr() || undefined,
+        'the held deposit locks the whole wallet',
+      );
       const sent = host.chain.sent().length;
 
       const refused = await buyer.ask(
@@ -180,7 +186,6 @@ void test(
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
       for (const response of held) response.destroy();
-      await inFlight;
     } finally {
       await host.close();
     }

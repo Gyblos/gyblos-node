@@ -39,6 +39,7 @@ import {
   type PoolLease,
 } from './buyer-pool-admission';
 import { startExpiryCheck, type ExpiryOptions } from './buyer-pool-expiry';
+import { openingWithRelease } from './buyer-pool-release';
 import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
 import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
@@ -48,11 +49,7 @@ import {
 } from './buyer-session';
 import { withOpeningPorts } from './opening-ports';
 import { bounded } from './operation';
-import {
-  newSessionTerms,
-  openingTerms,
-  replacementConfigured,
-} from './session-policy';
+import { newSessionTerms, replacementConfigured } from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<
   BuyerSessionOptions<Remote>,
@@ -193,7 +190,7 @@ function poolTerms<Remote extends BatchDestination>(
       replacementConfigured(state.options.policy);
     const proposed =
       fresh && !renewing
-        ? await openingTerms(state, pool, quote, signal)
+        ? await openingWithRelease(state, pool, quote, signal, manager)
         : newSessionTerms(quote, state.options.policy, state.options.now());
     const terms = fresh ? proposed : existing.terms;
     const quoted = renewing ? proposed : terms;

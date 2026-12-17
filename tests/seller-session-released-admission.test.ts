@@ -109,6 +109,7 @@ for (const outcome of ['cancelled', 'expired'] as const) {
             snapshot: session.snapshot(),
             pending: false,
             recoverable: false,
+            lastActivity: 0,
           }),
           create: async () => ({
             ...session,

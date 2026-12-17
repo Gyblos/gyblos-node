@@ -120,6 +120,7 @@ void test('request reuse cannot approve away output published before an engine f
         snapshot: rig.seller().snapshot(),
         pending: false,
         recoverable: false,
+        lastActivity: 0,
       }),
       create: async () => rig.seller(),
     }),

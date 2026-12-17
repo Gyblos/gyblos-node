@@ -532,6 +532,7 @@
   "tests/lab/cli-e2e-chat-shortfall.test.ts": 8064797608,
   "tests/lab/cli-e2e-desktop-choice.test.ts": 17000000000,
   "tests/lab/cli-e2e-devnet-funder.test.ts": 1500000000,
+  "tests/lab/cli-e2e-idle-release.test.ts": 30637188146,
   "tests/lab/cli-e2e-lifecycle.test.ts": 12717914250,
   "tests/lab/cli-e2e-network-choice.test.ts": 6000000000,
   "tests/lab/cli-e2e-opening-balance.test.ts": 14000000000,
