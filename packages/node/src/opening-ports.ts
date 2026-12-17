@@ -10,8 +10,8 @@ export function withOpeningPorts<Pool extends object>(
 ) {
   return {
     ...base,
-    resolveOpening: (id: string, channelId: string) =>
-      load().then((pool) => pool.resolve(id, undefined, channelId)),
+    resolveOpening: (id: string, channelId: string, requestId: string | null) =>
+      load().then((pool) => pool.resolve(id, undefined, channelId, requestId)),
     releaseHeldOpening: async (id: string, signal: AbortSignal) =>
       (await managers.get(id)?.releaseHeldOpening(signal)) === true,
   };

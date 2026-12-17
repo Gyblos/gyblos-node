@@ -40,6 +40,7 @@ const row = (patch: Partial<DesktopChannel> = {}): DesktopChannel => ({
   state: BUYER_CHANNEL_STATES.OPEN,
   usedAtomic: '250000',
   depositAtomic: '1000000',
+  depositPending: false,
   expiresAt: NOW + 42 * MINUTE,
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,
@@ -315,6 +316,7 @@ void test('the open-channel amount is the same sum Billing shows, without closed
     row({
       channelId: '',
       state: BUYER_CHANNEL_STATES.OPENING,
+      depositPending: true,
       depositAtomic: '1000000',
       usedAtomic: '0',
     }),
@@ -332,6 +334,7 @@ void test('the open-channel amount is the same sum Billing shows, without closed
 void test('an opening whose deposit is not confirmed on chain stays listed but is not held, even after its terms expired', () => {
   const opening = row({
     state: BUYER_CHANNEL_STATES.OPENING,
+    depositPending: true,
     depositAtomic: '1000000',
     usedAtomic: '0',
     returnsAtomic: '1000000',
@@ -370,7 +373,10 @@ void test('an uncertain request whose first payment is not accepted is not held,
 
 void test('an opening channel is pending in the pool; a channel that is only open is not', () => {
   assert.equal(
-    hasOpeningChannel([row(), row({ state: BUYER_CHANNEL_STATES.OPENING })]),
+    hasOpeningChannel([
+      row(),
+      row({ state: BUYER_CHANNEL_STATES.OPENING, depositPending: true }),
+    ]),
     true,
   );
   assert.equal(

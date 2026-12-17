@@ -41,6 +41,7 @@ export interface BatchBuyerPool {
     nodeId: string,
     unsentRequestId?: string,
     expectedChannelId?: string,
+    expectedRequestId?: string | null,
   ): Promise<boolean>;
   withdrawLegacy(nodeId: string): Promise<boolean>;
   retiredLegacy(nodeId: string): Promise<

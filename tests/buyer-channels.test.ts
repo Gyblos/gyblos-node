@@ -85,6 +85,7 @@ void test('an open channel well before its end is open and returns its unused de
     state: BUYER_CHANNEL_STATES.OPEN,
     usedAtomic: '250000',
     depositAtomic: '1000000',
+    depositPending: false,
     expiresAt: EXPIRES_AT,
     returnsAtomic: '750000',
     withdrawDelaySeconds: 900,

@@ -30,6 +30,7 @@ const ROW: BuyerChannelRow = {
   state: BUYER_CHANNEL_STATES.OPEN,
   usedAtomic: '250000',
   depositAtomic: '1000000',
+  depositPending: false,
   expiresAt: 10_000_000,
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,

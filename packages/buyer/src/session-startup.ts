@@ -4,7 +4,11 @@ import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
-import { credentialGateFor, openingReconcilerFor } from './channel-observer';
+import {
+  credentialGateFor,
+  openingReconcilerFor,
+  reportOpeningFailure,
+} from './channel-observer';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
 import { BUYER_OPENING_RECONCILE, PAID_BUYER_HTTP_MS } from './constants';
@@ -94,7 +98,12 @@ function sessionExecutor(
     return { ...routed.result, execution: routed.kind };
   };
 }
-async function checkOpeningsAtStart(context: Context, state: SessionState) {
+
+async function checkOpeningsAtStart(
+  context: Context,
+  state: SessionState,
+  lifetime: AbortSignal,
+) {
   const reconcile = openingReconcilerFor(state, {
     rpcUrl: context.role.rpcUrl,
     diagnostics: context.diagnostics,
@@ -109,17 +118,27 @@ async function checkOpeningsAtStart(context: Context, state: SessionState) {
       keysBlocked: credentialGateFor(state),
       activeRequest: state.activeRequest,
     },
-    AbortSignal.timeout(BUYER_OPENING_RECONCILE.budgetMs),
+    AbortSignal.any([
+      lifetime,
+      AbortSignal.timeout(BUYER_OPENING_RECONCILE.budgetMs),
+    ]),
   );
 }
 
-function bindKeyGate(
-  context: Context,
-  state: SessionState,
-  blocked: () => Promise<boolean>,
-) {
-  state.keysBlocked = blocked;
-  void checkOpeningsAtStart(context, state).catch(() => false);
+function startKeyGate(context: Context, state: SessionState) {
+  const lifetime = new AbortController();
+  return {
+    bind: (blocked: () => Promise<boolean>) => {
+      state.keysBlocked = blocked;
+      const report = reportOpeningFailure(context.diagnostics);
+      void checkOpeningsAtStart(context, state, lifetime.signal).catch(
+        (error: unknown) => {
+          if (!lifetime.signal.aborted) report(error);
+        },
+      );
+    },
+    stop: () => lifetime.abort(),
+  };
 }
 
 export async function startSessionQuoteRuntime(
@@ -133,6 +152,7 @@ export async function startSessionQuoteRuntime(
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
+  const keyGate = startKeyGate(context, state);
   const manager = makeManager(
     context,
     withOpeningActivity(state, options),
@@ -157,8 +177,7 @@ export async function startSessionQuoteRuntime(
   );
   return {
     confirmKeyCharge: manager.confirmKeyCharge,
-    bindKeysBlocked: (blocked: () => Promise<boolean>) =>
-      bindKeyGate(context, state, blocked),
+    bindKeysBlocked: keyGate.bind,
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
     closeChannel: (nodeId, signal) =>
@@ -196,6 +215,7 @@ export async function startSessionQuoteRuntime(
       inspect(() => manager.reconcile(signal)),
     drain: router.close,
     close: async () => {
+      keyGate.stop();
       await router.close();
       await manager.close();
     },

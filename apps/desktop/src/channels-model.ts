@@ -33,6 +33,7 @@ export type DesktopChannel = {
   state: BuyerChannelState;
   usedAtomic: string;
   depositAtomic: string;
+  depositPending: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
   withdrawDelaySeconds: number;
@@ -52,6 +53,7 @@ const KEYS = [
   'state',
   'usedAtomic',
   'depositAtomic',
+  'depositPending',
   'expiresAt',
   'returnsAtomic',
   'withdrawDelaySeconds',
@@ -78,6 +80,7 @@ function parseChannel(value: unknown): DesktopChannel {
     used > deposit ||
     (returns !== null && BigInt(returns) > deposit) ||
     typeof row.legacy !== 'boolean' ||
+    typeof row.depositPending !== 'boolean' ||
     typeof row.withdrawRequested !== 'boolean' ||
     new Set(models).size !== models.length
   )
@@ -89,6 +92,7 @@ function parseChannel(value: unknown): DesktopChannel {
     state,
     usedAtomic: String(used),
     depositAtomic: String(deposit),
+    depositPending: row.depositPending,
     expiresAt: controlInteger(row.expiresAt),
     returnsAtomic: returns,
     withdrawDelaySeconds: controlInteger(row.withdrawDelaySeconds),

@@ -28,6 +28,7 @@ export interface BuyerChannelRow {
   state: BuyerChannelState;
   usedAtomic: string;
   depositAtomic: string;
+  depositPending: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
   withdrawDelaySeconds: number;
@@ -44,6 +45,15 @@ export interface BuyerChannelClose {
   settlement?: { chargedAtomic: string; refundedAtomic: string };
 }
 
+function depositPending(entry: BatchPoolEntry) {
+  const stored = entry.stored;
+  return (
+    !stored ||
+    stored.openingPending === true ||
+    stored.snapshot.state === SESSION_STATES.OPENING
+  );
+}
+
 function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
   const stored = entry.stored;
   const expiresAt = entry.terms.expiresAt;
@@ -51,10 +61,7 @@ function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
     [BUYER_CHANNEL_CAUSES.UNCERTAIN_REQUEST]: entry.uncertain,
     [BUYER_CHANNEL_CAUSES.SESSION_CLOSED]:
       stored?.snapshot.state === SESSION_STATES.CLOSED,
-    [BUYER_CHANNEL_CAUSES.CHANNEL_OPENING]:
-      !stored ||
-      stored.openingPending ||
-      stored.snapshot.state === SESSION_STATES.OPENING,
+    [BUYER_CHANNEL_CAUSES.CHANNEL_OPENING]: depositPending(entry),
     [BUYER_CHANNEL_CAUSES.CHANNEL_CLOSING]:
       stored?.snapshot.state === SESSION_STATES.CLOSING,
     [BUYER_CHANNEL_CAUSES.WITHDRAW_WINDOW]:
@@ -103,6 +110,7 @@ export function buyerChannelRows(
         state,
         usedAtomic: entry.stored?.snapshot.cumulativeAtomic ?? '0',
         depositAtomic: entry.terms.depositAtomic,
+        depositPending: depositPending(entry),
         expiresAt: entry.terms.expiresAt,
         returnsAtomic: returns(entry, state),
         withdrawDelaySeconds: entry.terms.withdrawDelaySeconds,

@@ -261,6 +261,7 @@ function previewChannel(
     state,
     usedAtomic,
     depositAtomic: PREVIEW_CHANNEL_LIST.DEPOSIT_ATOMIC,
+    depositPending: state === BUYER_CHANNEL_STATES.OPENING,
     expiresAt: Date.now() + PREVIEW_CHANNEL_LIST.EXPIRES_IN_MS,
     returnsAtomic: null,
     withdrawDelaySeconds: 0,

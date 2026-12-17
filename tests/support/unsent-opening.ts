@@ -171,9 +171,13 @@ export async function unsentRig(t: TestContext, expire = true) {
   await neverLandedOpening(rig, now, held, expire);
   const records: Records = [];
   const released: string[] = [];
-  const release: ReleaseOpening = async (sellerNodeId, channelId) => {
+  const release: ReleaseOpening = async (
+    sellerNodeId,
+    channelId,
+    requestId,
+  ) => {
     released.push(channelId);
-    return held.resolve(sellerNodeId, undefined, channelId);
+    return held.resolve(sellerNodeId, undefined, channelId, requestId);
   };
   const pool = batchPoolPathsIn({ GYBLOS_HOME: rig.root });
   return {

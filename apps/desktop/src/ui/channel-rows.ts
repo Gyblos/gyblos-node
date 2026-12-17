@@ -153,7 +153,7 @@ const liveChannels = (rows: readonly DesktopChannel[]) =>
 
 export function openChannelsAtomic(rows: readonly DesktopChannel[]) {
   return liveChannels(rows)
-    .filter((row) => row.state !== BUYER_CHANNEL_STATES.OPENING)
+    .filter((row) => !row.depositPending)
     .reduce(
       (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
       0n,
