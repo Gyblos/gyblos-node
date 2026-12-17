@@ -498,6 +498,16 @@ export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   },
 } as const;
 
+export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'free-idle-deposit',
+  phases: { CLOSE: 'close' },
+  codes: {
+    CLOSE_FAILED: 'IDLE_DEPOSIT_CLOSE_FAILED',
+    CLOSE_UNSETTLED: 'IDLE_DEPOSIT_CLOSE_UNSETTLED',
+  },
+} as const;
+
 export const BUYER_CHANNEL_STATES = {
   OPENING: 'opening',
   OPEN: 'open',

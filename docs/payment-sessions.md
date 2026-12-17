@@ -63,14 +63,16 @@ to make room for another buyer.
 New desktop and guided buyer profiles include a one-hour lifetime. Each payment
 channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the
 buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. If the
-wallet holds less than the deposit, the channel opens with the USDC the wallet
-has available when that is at least 0.01 USDC and covers the answer's maximum;
-otherwise nothing is sent. The initial request ceiling remains zero. For an
-existing profile with a positive request ceiling, add the following `[channels]`
-table to `buyer/config.toml`, alongside `[request]` and `[[sellers]]`. Keep the
-existing price limits and private journals. Startup refuses paid settings until
-this table is present. When configuring a channel, set `deposit_usdc` to at
-least 0.01 USDC; the buyer checks this at startup. An older profile with a zero
+wallet holds less than the deposit, the buyer first closes idle channels to free
+their deposit, when `when_exhausted` is `continue` and `automatic` is on (see
+Multiple sellers). The channel then opens with the USDC the wallet has available
+when that is at least 0.01 USDC and covers the answer's maximum; otherwise
+nothing is sent. The initial request ceiling remains zero. For an existing
+profile with a positive request ceiling, add the following `[channels]` table to
+`buyer/config.toml`, alongside `[request]` and `[[sellers]]`. Keep the existing
+price limits and private journals. Startup refuses paid settings until this
+table is present. When configuring a channel, set `deposit_usdc` to at least
+0.01 USDC; the buyer checks this at startup. An older profile with a zero
 ceiling can still serve free requests.
 
 ```toml
@@ -91,20 +93,20 @@ withdraw_delay_seconds = 900
 | `continue_budget_usdc`   | Optional limit on the live amount: every live channel's full deposit plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`                                                                                          |
 
 Before any deposit, the buyer compares the wallet's token balance with the
-deposit about to be made. When the wallet is short, nothing is sent to the
-seller and no deposit transaction is built or signed; the request fails with
-HTTP 402 `INSUFFICIENT_WALLET_BALANCE`, `x-should-retry: false`,
-`gyblos_never_sent: true`, and a structured body carrying `required_atomic`,
-`balance_atomic`, `network`, `mint` and `deposit_address` (the buyer wallet's
-public address). With `automatic` on (the default) and enough balance, the same
-request opens the channel with no extra prompt. With `automatic = false`,
-nothing opens automatically: the request fails with the explicit
-`PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed" refusal and the existing
-consent path applies. In `gyblos buyer chat` the wallet-short refusal is printed
-with the deposit address (`Deposit USDC to: …`) and the chat exits with code 3;
-with `--json` the turn is one failure document whose `detail.code` is
-`INSUFFICIENT_WALLET_BALANCE` and whose `detail` carries the same fields, and a
-never-sent turn is never reported as possibly sent.
+deposit about to be made. When the wallet is still short after any idle channels
+are closed, nothing is sent to the seller and no deposit transaction is built or
+signed; the request fails with HTTP 402 `INSUFFICIENT_WALLET_BALANCE`,
+`x-should-retry: false`, `gyblos_never_sent: true`, and a structured body
+carrying `required_atomic`, `balance_atomic`, `network`, `mint` and
+`deposit_address` (the buyer wallet's public address). With `automatic` on (the
+default) and enough balance, the same request opens the channel with no extra
+prompt. With `automatic = false`, nothing opens automatically: the request fails
+with the explicit `PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed"
+refusal and the existing consent path applies. In `gyblos buyer chat` the
+wallet-short refusal is printed with the deposit address (`Deposit USDC to: …`)
+and the chat exits with code 3; with `--json` the turn is one failure document
+whose `detail.code` is `INSUFFICIENT_WALLET_BALANCE` and whose `detail` carries
+the same fields, and a never-sent turn is never reported as possibly sent.
 
 `request.max_usdc` still limits each question, and a question can't exceed the
 session's remaining unreserved funds. The protocol fee comes from `PROTOCOL_FEE`
@@ -374,6 +376,15 @@ balance minus deposits still in flight), the continue limit
 `max_channels`. For example, a deposit of `"0.1"` and a continue limit of
 `"0.2"` can fund two sellers at once; once one of those channels is closed and
 its refund credited, a third seller can open.
+
+When a new deposit does not fit the wallet balance, and `when_exhausted` is
+`continue` with `automatic` on, the buyer closes its idle channels first, least
+recently used first, and only as many as the deposit needs. An idle channel has
+no request, reservation, uncertain payment or pending state and is not opening
+or closing; the seller being opened is never closed. The `max_channels` and
+continue-limit checks run before any close. If an idle channel does not close in
+time, the question is refused as never sent with HTTP 429 `BALANCE_FREEING`;
+that channel stays open, so send the question again later.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove

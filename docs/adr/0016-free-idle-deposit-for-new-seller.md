@@ -20,15 +20,26 @@ balance.
 
 - A channel is idle when it is open and has no request in flight, no
   reservation, no uncertain or unsettled payment, no pending opening, is not
-  being renewed and has not expired. The seller being opened is never closed.
+  being renewed, is not retired and has not expired. The seller being opened is
+  never closed.
+- Before any close, the channel count (`max_channels`) and the continue limit
+  are checked as if the new channel were open. The continue limit counts the
+  full deposit of the new channel and of every channel still open after the
+  planned closes. If either refuses, nothing is closed.
 - The close is the existing cooperative close, bounded by its existing deadline.
-  Each refund counts once, from its settlement; the balance is not read again to
-  count it.
+  Each refund counts once, from its settlement. A channel the seller already
+  settled, which the buyer observes first, counts as zero: its refund is already
+  in the wallet balance.
 - A close starts only when the idle channels can cover the floor. Otherwise
   nothing is closed and the opening is refused as before.
 - If the close does not return in time, the question is refused as never sent
-  with `PAID_BUYER_BALANCE_FREEING`. The channel stays open, the question does
-  not retry the close, and no journal or lock is cleared.
+  with `PAID_BUYER_BALANCE_FREEING` (HTTP 429). The channel stays open, the
+  question does not retry the close, and no journal or lock is cleared. The
+  seller may still settle the channel; a later question observes that and counts
+  it at zero.
+- A failed or unsettled close records a diagnostic with the code
+  `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`. It never
+  records the error text.
 - Stop mode, ask mode and automatic opening off never close a channel for an
   opening.
 
@@ -44,3 +55,10 @@ balance.
   confirmation the command line cannot give.
 - The desktop shows the refusal with its existing busy reason; a dedicated line
   needs a copy decision.
+- Known limit: the next new-seller question starts with the same least recently
+  used channel. A seller that never closes costs each such question one close
+  wait, until it settles or the channel expires. Skipping that channel for one
+  question is the follow-up option; it is not implemented here.
+- Unpinned requests can route to a new seller, and that routing can free an idle
+  channel for it. Keeping unpinned requests on open channels is a separate
+  product decision.

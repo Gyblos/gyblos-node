@@ -55,8 +55,11 @@ export class UnsentSellerBusyError extends Error {
 export class UnsentBalanceFreeingError extends Error {
   readonly code = PAID_BUYER_CODES.BALANCE_FREEING;
   readonly neverSent = true;
-  constructor(readonly nodeId: string) {
-    super(PAID_BUYER_CODES.BALANCE_FREEING);
+  constructor(
+    readonly nodeId: string,
+    options?: { cause?: unknown },
+  ) {
+    super(PAID_BUYER_CODES.BALANCE_FREEING, options);
     this.name = 'UnsentBalanceFreeingError';
   }
 }
