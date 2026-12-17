@@ -7,8 +7,8 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerChannelClose } from './buyer-channels';
-import type { PoolState } from './buyer-session-pool';
 import { bounded, disposeWhenReady } from './operation';
+import type { PoolState } from './session-pool-state';
 
 export interface SummaryResult {
   chargedAtomic: string;
