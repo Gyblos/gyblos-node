@@ -200,3 +200,61 @@ void test('counting a question input does not spend the selection race', async (
     await run.wire.close();
   }
 });
+
+void test('a question whose count fails is counted once, not again inside the race', async () => {
+  const run = await selectionFixture();
+  try {
+    let calls = 0;
+    const question = {
+      maxTokens: 64,
+      inputTokens: () => {
+        calls += 1;
+        return Promise.reject(new Error('synthetic tokenizer failure'));
+      },
+    };
+    const result = await selectVerifiedBuyerQuote(
+      { ...run.config, question },
+      {
+        ...run.dependencies,
+        stats: new Map(),
+        connect: async () => run.client,
+      },
+    );
+    assert.equal(result.ok, true);
+    assert.equal(calls, 1);
+  } finally {
+    await run.wire.close();
+  }
+});
+
+void test('a count that never settles ends with the caller signal', async () => {
+  const run = await selectionFixture();
+  try {
+    const controller = new AbortController();
+    const question = {
+      maxTokens: 64,
+      inputTokens: () => new Promise<number>(() => {}),
+    };
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const outcome = await Promise.race([
+      selectVerifiedBuyerQuote(
+        { ...run.config, question },
+        {
+          ...run.dependencies,
+          stats: new Map(),
+          connect: async () => run.client,
+        },
+        controller.signal,
+      ).then(
+        () => 'settled' as const,
+        () => 'settled' as const,
+      ),
+      delay(3000).then(() => 'hung' as const),
+    ]);
+    assert.equal(outcome, 'settled');
+    assert.ok(Date.now() - started < 2000);
+  } finally {
+    await run.wire.close();
+  }
+});
