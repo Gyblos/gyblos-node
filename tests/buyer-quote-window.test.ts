@@ -222,6 +222,10 @@ void test('a question whose count fails is counted once, not again inside the ra
     );
     assert.equal(result.ok, true);
     assert.equal(calls, 1);
+    assert.equal(
+      result.ok && result.winner.quote.offer.maxAtomic,
+      run.config.request.maxAtomic,
+    );
   } finally {
     await run.wire.close();
   }
@@ -254,6 +258,33 @@ void test('a count that never settles ends with the caller signal', async () => 
     ]);
     assert.equal(outcome, 'settled');
     assert.ok(Date.now() - started < 2000);
+  } finally {
+    await run.wire.close();
+  }
+});
+
+void test('a selection whose candidates need no count does not wait for one', async () => {
+  const run = await selectionFixture(true);
+  try {
+    const question = {
+      maxTokens: 64,
+      inputTokens: () => new Promise<number>(() => {}),
+    };
+    const outcome = await Promise.race([
+      selectVerifiedBuyerQuote(
+        { ...run.config, question },
+        {
+          ...run.dependencies,
+          stats: new Map(),
+          connect: async () => run.client,
+        },
+      ).then(
+        (result) => (result.ok ? 'quoted' : 'refused'),
+        () => 'refused',
+      ),
+      delay(3000).then(() => 'hung'),
+    ]);
+    assert.equal(outcome, 'quoted');
   } finally {
     await run.wire.close();
   }
