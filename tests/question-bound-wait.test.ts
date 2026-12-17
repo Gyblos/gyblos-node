@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { questionBoundFor } from '@gyblos/buyer/session-requirements';
+import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 
@@ -29,4 +30,16 @@ void test('a pinned tokenizer that fails to load refuses the bound rather than g
     throw new Error('tokenizer unavailable');
   })(INPUT, MODEL_IDS.QWEN3_0_6B);
   await assert.rejects(bound.inputTokens());
+});
+
+void test('the bound prices no more output than the paid path serves', () => {
+  const bound = questionBoundFor(async () => METER)(
+    { ...INPUT, maxTokens: 32768 },
+    MODEL_IDS.LLAMA_3_3_70B,
+  );
+  assert.equal(
+    bound.maxTokens,
+    withBatchOutputLimit({ maxTokens: 32768 }).maxTokens,
+  );
+  assert.ok(bound.maxTokens < 32768);
 });
