@@ -23,6 +23,11 @@ export interface BuyerRouteSelection {
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
   maxAtomic?: string;
+  question?: QuestionBound | undefined;
+}
+export interface QuestionBound {
+  maxTokens: number;
+  inputTokens(): Promise<number>;
 }
 
 export function createRoutingReferences(now: () => number = Date.now) {

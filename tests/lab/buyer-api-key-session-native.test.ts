@@ -10,6 +10,7 @@ import {
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   parseBuyerApiKeysReply,
@@ -38,7 +39,7 @@ void test(
     const first = await ask(64);
     assert.equal(first.status, 200, await first.clone().text());
     const firstReply = await first.json();
-    assert.equal(firstReply.gyblos_payment.maxAtomic, '1000');
+    assert.equal(firstReply.gyblos_payment.maxAtomic, '139');
     assert.equal(firstReply.gyblos_payment.chargedAtomic, null);
     const firstUsage = BigInt(firstReply.gyblos_payment.session.approvedAtomic);
     assert.ok(firstUsage > 0n);
@@ -56,10 +57,7 @@ void test(
     const second = await ask(1024);
     assert.equal(second.status, 200, await second.clone().text());
     const secondReply = await second.json();
-    assert.equal(
-      secondReply.gyblos_payment.maxAtomic,
-      String(1000n - firstUsage),
-    );
+    assert.equal(secondReply.gyblos_payment.maxAtomic, '538');
     const status = await owner(new URL(BUYER_API_KEYS.PATH, host.buyer().url));
     const snapshot = parseBuyerApiKeysReply(await status.json()).snapshot;
     const spent =
@@ -98,6 +96,18 @@ void test(
     assert.equal(final.keys[0]?.reservedAtomic, '0');
     assert.equal(final.blocked, false);
     assert.equal(final.keys[0]?.spentAtomic, String(total));
+    const narrow = await buyerClient(host, request, '400');
+    const refused = await narrow.ask(256);
+    assert.notEqual(refused.status, 200);
+    const refusal = await refused.json();
+    assert.equal(refusal.error[BUYER_API.NEVER_SENT_FIELD], true);
+    const narrowKey = parseBuyerApiKeysReply(
+      await (
+        await narrow.owner(new URL(BUYER_API_KEYS.PATH, host.buyer().url))
+      ).json(),
+    ).snapshot.keys.find((key) => key.limitAtomic === '400');
+    assert.equal(narrowKey?.spentAtomic, '0');
+    assert.equal(narrowKey?.reservedAtomic, '0');
     assert.equal(host.finance.approvals(), 6);
     assert.deepEqual(host.finance.calls, ['deposit']);
   },
@@ -177,7 +187,7 @@ void test(
         ).json(),
       ).snapshot;
       assert.equal(running.keys[0]?.spentAtomic, '0');
-      assert.equal(running.keys[0]?.reservedAtomic, '1000');
+      assert.equal(running.keys[0]?.reservedAtomic, '139');
       assert.equal(host.engine.attempts(), 1);
       cancel.abort();
       const results = await done;

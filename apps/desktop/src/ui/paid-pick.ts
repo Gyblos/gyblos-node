@@ -66,18 +66,15 @@ export function paidPickStep({
   maxAtomic,
   poolLimited,
   opening,
-  channelRemainingAtomic,
+  covered,
 }: {
   configured: boolean;
   maxAtomic: string;
   poolLimited?: boolean;
   opening?: boolean;
-  channelRemainingAtomic?: string | null;
+  covered?: boolean;
 }): PaidPickStep {
   if (!configured || maxAtomic === '0') return PAID_PICK_STEP.CONFIGURE;
-  const covered =
-    channelRemainingAtomic != null &&
-    BigInt(channelRemainingAtomic) >= BigInt(maxAtomic);
   if (opening && poolLimited && !covered) return PAID_PICK_STEP.OPENING;
   if (poolLimited && !covered) return PAID_PICK_STEP.LIMIT;
   return PAID_PICK_STEP.READY;

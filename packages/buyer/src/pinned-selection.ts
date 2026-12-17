@@ -23,7 +23,10 @@ import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import { pinnedFallback } from './pinned-policy';
 import type { BuyerSelectionConfig } from './selection-config';
-import type { BuyerStartupOptions } from './session-requirements';
+import {
+  pickMaximumAtomic,
+  type BuyerStartupOptions,
+} from './session-requirements';
 import * as retiring from './session-retirement';
 
 interface PinnedContext {
@@ -69,7 +72,7 @@ function sellerReader(
         payer: buyer,
         network: config.request.network,
         mint: config.request.asset,
-        maxAtomic: config.request.maxAtomic,
+        maxAtomic: pickMaximumAtomic(config.request),
         renewalPolicy: config.session,
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,

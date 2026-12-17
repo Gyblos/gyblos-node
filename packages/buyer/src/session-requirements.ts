@@ -1,18 +1,22 @@
 // Prerequisites for the buyer's authenticated channel host and verified session quotes.
 import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
+import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerPayer } from '@gyblos/node/buyer-payer';
+import type { QuestionBound } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   buyerExpiredWithdraw,
   buyerSessionPoolChain,
 } from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
+import { bounded } from '@gyblos/node/operation';
 import { rolePath, type RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
 import {
@@ -20,15 +24,23 @@ import {
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
 import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
-import { batchFail, verifyBatchQuote } from '@gyblos/protocol/batch-channel';
+import {
+  batchFail,
+  verifyBatchQuote,
+  withBatchOutputLimit,
+} from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   MODEL_IDS,
   P2P_ROLES,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
-import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type {
+  SignedOfferV2,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 import type { ChatTokenizer, RecountTokenizer } from '@gyblos/protocol/engine';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
@@ -37,6 +49,7 @@ import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 import type { PriceDrop } from './confirmed-listing';
 import {
   FREE_BUYER_STARTUP,
+  isFreeAtomic,
   PAID_BUYER,
   PAID_BUYER_HTTP_MS,
 } from './constants';
@@ -239,4 +252,44 @@ export async function checkDesktopPool(
   if (busy()) return sessionFail(SESSION_CODES.BUSY);
   await manager.reconcile(AbortSignal.timeout(PAID_BUYER_HTTP_MS));
   if (await manager.unresolved()) return sessionFail(SESSION_CODES.UNVERIFIED);
+}
+
+export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
+  return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
+    maxTokens: withBatchOutputLimit(input).maxTokens,
+    inputTokens: async () => {
+      if (!usesPinnedTokenizer(modelId))
+        return DECLARED_METER.chat(input.messages, input.tools);
+      const meter = await bounded(
+        load(),
+        AbortSignal.timeout(PAID_BUYER_HTTP_MS),
+      ).catch(() => undefined);
+      if (!meter) return sessionFail();
+      return meter.chat(input.messages, input.tools, input.toolChoice);
+    },
+  });
+}
+
+export function pickMaximumAtomic(
+  request: Pick<
+    SellerRequest,
+    'maxAtomic' | 'maxTokens' | 'reasoning' | 'priceCeilings'
+  >,
+  listing?: TokenPricesV2,
+) {
+  if (
+    isFreeAtomic(request.maxAtomic) ||
+    request.reasoning !== REASONING_LEVELS.OFF
+  )
+    return request.maxAtomic;
+  const prices = listing
+    ? {
+        inputAtomicPerMtok: listing.inputAtomicPerMtok,
+        outputAtomicPerMtok: listing.outputAtomicPerMtok,
+      }
+    : request.priceCeilings;
+  const maxTokens = withBatchOutputLimit({
+    maxTokens: request.maxTokens,
+  }).maxTokens;
+  return questionMaximumAtomic(0, maxTokens, prices, request.maxAtomic);
 }

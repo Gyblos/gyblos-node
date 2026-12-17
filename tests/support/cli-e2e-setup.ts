@@ -13,6 +13,7 @@ export type CliE2eOffer = (typeof CLI_E2E_OFFERS)[keyof typeof CLI_E2E_OFFERS];
 
 export const CLI_E2E_PRICES = {
   LOW: { input: '1', output: '2' },
+  MID: { input: '4', output: '8' },
   HIGH: { input: '100', output: '200' },
 } as const;
 export type CliE2ePrice = (typeof CLI_E2E_PRICES)[keyof typeof CLI_E2E_PRICES];

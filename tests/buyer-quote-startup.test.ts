@@ -215,7 +215,7 @@ function quoteStartup(desktop: boolean) {
         bind: (bytes) => endpoint(bytes),
         meter: async () => {
           tokenizerLoads++;
-          if (tokenizerLoads <= warmLoads + 1)
+          if (tokenizerLoads <= warmLoads + 2)
             throw new Error('synthetic tokenizer unavailable');
           return { input: () => 4, chat: () => 4, count: () => 2 };
         },
@@ -284,12 +284,12 @@ function quoteStartup(desktop: boolean) {
       const refusal = await refused.json();
       assert.equal(refusal.error.code, FREE_BUYER_STARTUP.TOKENIZER);
       assert.equal(refusal.error[BUYER_API.NEVER_SENT_FIELD], true);
-      assert.equal(tokenizerLoads, warmLoads + 1);
+      assert.equal(tokenizerLoads, warmLoads + 2);
       assert.equal(paymentPreparations, 0);
       await prices(true);
       const recovered = await within(ask());
       assert.equal(recovered.status, 200, await recovered.text());
-      assert.equal(tokenizerLoads, warmLoads + 1);
+      assert.equal(tokenizerLoads, warmLoads + 3);
       assert.equal(paymentPreparations, 0);
       assert.equal(fixture.calls(), 2);
       await prices(false);
@@ -314,7 +314,7 @@ function quoteStartup(desktop: boolean) {
       await within(chainFinished);
       assert.equal(financialCreations, 0);
       assert.equal(paymentPreparations, 1);
-      assert.equal(tokenizerLoads, warmLoads + 2);
+      assert.equal(tokenizerLoads, warmLoads + 3);
       assert.equal(fixture.calls(), 2);
     } finally {
       releaseChain();

@@ -210,6 +210,17 @@ closing the old channel. It then verifies the final charge and refund. Missing
 or uncertain proof blocks replacement. Replacement never replays a failed
 inference or changes the seller or payment roles.
 
+The next quote reserves the most that question can cost: its input plus up to
+4096 output tokens, at the seller's listing prices, never above the configured
+maximum. A request with reasoning, or whose input cannot be counted in time,
+reserves the configured maximum. While a pinned tokenizer loads for the first
+time, the answer waits for it, up to a fixed limit. A channel whose remaining
+deposit covers the reserve serves the question without a new deposit; otherwise
+the `when_exhausted` rules below apply. The desktop picker checks the smallest
+such amount (one input token and the configured output, capped at 4096) at the
+chosen seller's listing prices, or at the saved ceilings when no listing is
+known.
+
 `when_exhausted` has three modes. An omitted key means `"continue"` with a 5
 USDC continuation limit; reading the file applies that default in memory without
 rewriting the file or replacing values the owner set. New profiles write the

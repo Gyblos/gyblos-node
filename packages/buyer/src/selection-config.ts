@@ -13,6 +13,7 @@ import {
   selectSellers,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
+import type { QuestionBound } from '@gyblos/node/buyer-routing';
 import {
   parseBuyerSessionPolicy,
   type BuyerSessionPolicy,
@@ -84,6 +85,7 @@ export interface ConfirmedListing {
   inputAtomicPerMtok: string;
   outputAtomicPerMtok: string;
 }
+export type { QuestionBound };
 export interface BuyerSelectionConfig {
   routing?: BuyerRoutingPolicy;
   session?: BuyerSessionPolicy;
@@ -105,6 +107,7 @@ export interface BuyerSelectionConfig {
   // Set per request: that seller, while its prompt cache likely still holds the conversation.
   warmSeller?: string;
   promoCode?: string;
+  question?: QuestionBound;
 }
 function parseRequest(value: unknown): SellerRequest {
   const row = controlObject(value, [

@@ -42,11 +42,14 @@ export async function paidAcceptanceRoles() {
   await paidSellerConfiguration(OFFER_PRICING_KINDS.PAID);
   return { seller, buyer };
 }
-export async function paidSellerConfiguration(pricing: OfferPricingKind) {
+export async function paidSellerConfiguration(
+  pricing: OfferPricingKind,
+  outputPerMtok = '2',
+) {
   const price =
     pricing === OFFER_PRICING_KINDS.FREE
       ? `free = { daily_token_cap = 10000, per_buyer_cap = 1000 }`
-      : `price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }`;
+      : `price = { input_per_mtok = "1", output_per_mtok = "${outputPerMtok}", currency = "USDC" }`;
   await writeFile(
     process.env.GYBLOS_CONFIG!,
     `version = 1\n[node]\nnetwork = "devnet"\n[discovery]\npublish = true\nurl = "${ACCEPTANCE.baseUrl}"\n[telemetry]\nfile = true\n[[offers]]\nmodel = "${MODEL_IDS.QWEN3_0_6B}"\nreasoning = ["${REASONING_LEVELS.OFF}"]\nengine = { kind = "${ENGINE_KINDS.OLLAMA}", url = "http://127.0.0.1:11434" }\n${price}\n`,

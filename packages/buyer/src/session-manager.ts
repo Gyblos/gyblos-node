@@ -59,7 +59,9 @@ import { restoredSellerAddress } from './seller-address';
 import { keyProof } from './session-key-proof';
 import {
   createSessionPreflight,
+  pickMaximumAtomic,
   prepareChosenMeter,
+  questionBoundFor,
   sessionChains,
   sessionMeter,
   type BuyerStartupOptions,
@@ -220,7 +222,7 @@ function pickerChannel(
         payer: context.role.buyer,
         network: config.request.network,
         mint: config.request.asset,
-        maxAtomic: config.request.maxAtomic,
+        maxAtomic: pickMaximumAtomic(config.request, choice),
         renewalPolicy: config.session,
         pinnedNodeId: config.pinnedNodeId,
         activeRequest: state.activeRequest,
@@ -383,9 +385,8 @@ export function makeManager(
       manager.reconcile,
     ),
     previousSeller: () => previousSeller(policy, Date.now),
-    preparePaidChat: async () => {
-      await loadMeter();
-    },
+    questionFor: questionBoundFor(loadMeter),
+    preparePaidChat: () => loadMeter().then(() => undefined),
     prepareChoice: (expiresAt: number, signal: AbortSignal) =>
       prepareChosenMeter(expiresAt, loadMeter, signal),
     async preflight(...args: Parameters<typeof check>) {
