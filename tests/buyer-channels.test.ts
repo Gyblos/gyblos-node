@@ -125,6 +125,26 @@ void test('an uncertain request on a channel whose first payment is recorded kee
   assert.equal(row.depositPending, false);
 });
 
+void test('a re-sent opening on a channel that already recorded a payment keeps its deposit counted', () => {
+  const resent = entry(SESSION_STATES.OPEN, {
+    uncertain: true,
+    requestId: REQUEST,
+  });
+  const row = only(
+    buyerChannelRows(
+      [
+        {
+          ...resent,
+          stored: { ...resent.stored!, openingPending: true },
+        },
+      ],
+      0,
+    ),
+  );
+  assert.equal(row.state, BUYER_CHANNEL_STATES.UNCERTAIN);
+  assert.equal(row.depositPending, false);
+});
+
 void test('an open channel inside the expiring window is expiring', () => {
   const row = only(
     buyerChannelRows(
