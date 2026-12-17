@@ -30,7 +30,13 @@ void test('withholding idle-deposit freeing applies to the unpinned request only
     },
   };
   const signal = new AbortController().signal;
-  const spared = spareIdle(state, () => undefined, ports);
+  const spared = spareIdle(
+    state,
+    false,
+    async () => ['B'],
+    () => undefined,
+    ports,
+  );
   const first = spared.paid(winner('first'), signal);
   assert.equal(freeIdle('other'), true);
   assert.equal(await spared.paid(winner('second'), signal), 'second');

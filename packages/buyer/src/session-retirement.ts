@@ -40,7 +40,7 @@ export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
   overbilled?: Set<string>;
-  sparing?: Map<string, boolean>;
+  sparing?: Set<string>;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
@@ -206,6 +206,7 @@ export async function journalExcluded(
 interface RetirementConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
+  chosen?: boolean;
 }
 async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -346,7 +347,7 @@ export function refusals(
           signal,
           open,
         });
-      return spareIdle(state, () => policy, {
+      return spareIdle(state, config.chosen, usable, () => policy, {
         ...ports,
         takeRefusal() {
           if (!refused) return ports.takeRefusal?.() ?? false;

@@ -72,7 +72,10 @@ function sessionExecutor(
       manager.questionFor(input, request.selection.modelId),
     );
     let unfit = false;
-    const long = retiring.refusals(state, config);
+    const long = retiring.refusals(state, {
+      ...config,
+      chosen: Boolean(model?.sellerChoice),
+    });
     const ports = sessionPorts({
       context,
       manager,
