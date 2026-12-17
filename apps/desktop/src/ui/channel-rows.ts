@@ -152,10 +152,12 @@ const liveChannels = (rows: readonly DesktopChannel[]) =>
   rows.filter((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
 
 export function openChannelsAtomic(rows: readonly DesktopChannel[]) {
-  return liveChannels(rows).reduce(
-    (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
-    0n,
-  );
+  return liveChannels(rows)
+    .filter((row) => !row.depositPending)
+    .reduce(
+      (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
+      0n,
+    );
 }
 
 export function hasOpeningChannel(rows: readonly DesktopChannel[]) {

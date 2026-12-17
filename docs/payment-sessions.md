@@ -865,7 +865,8 @@ to B doesn't close a channel by itself. A seller that stays offline through the
 whole forced-close grace can lose signed earnings it never claimed.
 
 `gyblos buyer channels [--json]` lists every channel in the buyer pool with its
-seller, used and deposit amounts, end time, state and what returns to the wallet
+seller, used and deposit amounts, end time, state, what returns to the wallet
+and whether the deposit is still pending
 ([command line](https://docs.gyblos.com/en/buyers/command-line#channels)).
 `listBuyerChannels` in `@gyblos/node/buyer-channels` owns the listing, so the
 desktop app can reuse it. It reads the pool catalog and child journals through
