@@ -262,8 +262,10 @@ async function landDeposit(rig: Awaited<ReturnType<typeof unsentRig>>) {
   );
   const signed = await rig.rig.vm.signer.signTransaction(
     journal.opening.deposit.transaction,
+    rig.rig.vm.feePayer.address,
+    rig.rig.vm.network,
   );
-  await rig.rig.vm.signer.sendTransaction(signed);
+  await rig.rig.vm.signer.sendTransaction(signed, rig.rig.vm.network);
 }
 
 void test('an expired opening whose deposit landed is not released by the absent-opening proof', async (t) => {

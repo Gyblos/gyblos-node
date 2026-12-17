@@ -62,7 +62,7 @@ function listingNotice({
     !model.offerId &&
     !model.automatic &&
     !freeOnly
-    ? 'Choose a seller in the model menu and confirm its prices before sending.'
+    ? 'Choose a seller in the model menu before sending.'
     : usingX402 && !model.offerId && unsupportedListing
       ? 'The current catalog cannot confirm this seller and price. Refresh the model list before sending.'
       : usingX402 &&

@@ -86,6 +86,15 @@ function unsentOpeningFlights(holder: {
   return holder.unsentOpenings;
 }
 
+function unrequestedOpening(row: BatchPoolEntry): boolean {
+  return (
+    row.requestId === null &&
+    !row.uncertain &&
+    row.stored?.openingPending === true &&
+    row.stored.notCreated !== true
+  );
+}
+
 function openingProbeable(
   row: BatchPoolEntry,
   selection: OpeningProbeSelection,
@@ -94,7 +103,7 @@ function openingProbeable(
   const seller = row.terms.sellerNodeId;
   return (
     row.stored !== undefined &&
-    poolFundingPending(row) &&
+    (poolFundingPending(row) || unrequestedOpening(row)) &&
     (row.stored.openingPending === true || row.stored.notCreated === true) &&
     !(
       row.requestId !== null &&

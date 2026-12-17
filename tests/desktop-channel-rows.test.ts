@@ -309,7 +309,7 @@ void test('each refused close reads with its own reason and the approved text st
   for (const text of texts) assert.doesNotMatch(text, /gyblos |`/);
 });
 
-void test('the open-channel amount is the same sum Billing shows, without closed channels', () => {
+void test('the open-channel amount is the same sum Billing shows, without closed or opening channels', () => {
   const rows = [
     row({ depositAtomic: '2000000', usedAtomic: '500000' }),
     row({
@@ -325,8 +325,8 @@ void test('the open-channel amount is the same sum Billing shows, without closed
       closedAt: NOW,
     }),
   ];
-  assert.equal(openChannelsAtomic(rows), 2500000n);
-  assert.equal(channelHoldings(rows).held, '2.50');
+  assert.equal(openChannelsAtomic(rows), 1500000n);
+  assert.equal(channelHoldings(rows).held, '1.50');
 });
 
 void test('an opening whose deposit is not confirmed on chain stays listed but is not held, even after its terms expired', () => {

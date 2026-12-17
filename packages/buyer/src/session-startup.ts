@@ -1,10 +1,13 @@
 // Activates the shared session manager for explicit buyer policy; free quotes never build financial services.
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import { credentialGateFor, openingReconcilerFor } from './channel-observer';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
-import { PAID_BUYER_HTTP_MS } from './constants';
+import { BUYER_OPENING_RECONCILE, PAID_BUYER_HTTP_MS } from './constants';
 import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { recordChosenListing } from './listing-record';
@@ -91,6 +94,34 @@ function sessionExecutor(
     return { ...routed.result, execution: routed.kind };
   };
 }
+async function checkOpeningsAtStart(context: Context, state: SessionState) {
+  const reconcile = openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
+  const pool = batchPoolPathsIn(process.env);
+  const entries = await inspectBatchPool(pool, { includeLegacy: true });
+  return reconcile(
+    pool,
+    entries,
+    {
+      keysBlocked: credentialGateFor(state),
+      activeRequest: state.activeRequest,
+    },
+    AbortSignal.timeout(BUYER_OPENING_RECONCILE.budgetMs),
+  );
+}
+
+function bindKeyGate(
+  context: Context,
+  state: SessionState,
+  blocked: () => Promise<boolean>,
+) {
+  state.keysBlocked = blocked;
+  void checkOpeningsAtStart(context, state).catch(() => false);
+}
+
 export async function startSessionQuoteRuntime(
   context: Context,
   options: BuyerStartupOptions,
@@ -126,9 +157,8 @@ export async function startSessionQuoteRuntime(
   );
   return {
     confirmKeyCharge: manager.confirmKeyCharge,
-    bindKeysBlocked: (blocked: () => Promise<boolean>) => {
-      state.keysBlocked = blocked;
-    },
+    bindKeysBlocked: (blocked: () => Promise<boolean>) =>
+      bindKeyGate(context, state, blocked),
     inspectChannel: manager.inspectChannel,
     sellerChoice: true,
     closeChannel: (nodeId, signal) =>
