@@ -2,6 +2,10 @@ import {
   BATCH_SESSION_DEFAULTS,
   BUYER_SESSION_DEFAULT_POLICY,
 } from '@gyblos/config/batch-session';
+import {
+  BUYER_POOL_REFUSAL,
+  type BuyerPoolRefusal,
+} from '@gyblos/node/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
@@ -104,4 +108,46 @@ export function channelLimitAmountError(value: string, minimumAtomic: string) {
   return atomic < BigInt(minimumAtomic)
     ? 'Enter at least ' + usdcDigits(minimumAtomic) + ' USDC.'
     : '';
+}
+export const POOL_NOTICE = {
+  LIMIT: 'limit',
+  SELLER_CHANNEL: 'seller-channel',
+  OPENING: 'opening',
+  PENDING: 'pending',
+  NEUTRAL: 'neutral',
+} as const;
+export type PoolNoticeKind = (typeof POOL_NOTICE)[keyof typeof POOL_NOTICE];
+export interface PoolNotice {
+  kind: PoolNoticeKind;
+  view: ReturnType<typeof channelLimitView> | null;
+}
+export function poolNotice({
+  refusal,
+  opening,
+  limitAtomic,
+  committedAtomic,
+  depositAtomic,
+}: {
+  refusal: BuyerPoolRefusal | undefined;
+  opening: boolean;
+  limitAtomic: string | undefined;
+  committedAtomic: string | undefined;
+  depositAtomic: string;
+}): PoolNotice {
+  if (refusal === BUYER_POOL_REFUSAL.SELLER_CHANNEL)
+    return { kind: POOL_NOTICE.SELLER_CHANNEL, view: null };
+  if (refusal === BUYER_POOL_REFUSAL.PENDING)
+    return {
+      kind: opening ? POOL_NOTICE.OPENING : POOL_NOTICE.PENDING,
+      view: null,
+    };
+  if (refusal === BUYER_POOL_REFUSAL.LIMIT && limitAtomic && committedAtomic) {
+    const view = channelLimitView({
+      limitAtomic,
+      committedAtomic,
+      depositAtomic,
+    });
+    if (view.missingAtomic !== '0') return { kind: POOL_NOTICE.LIMIT, view };
+  }
+  return { kind: POOL_NOTICE.NEUTRAL, view: null };
 }

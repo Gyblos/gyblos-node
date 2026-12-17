@@ -28,15 +28,20 @@ void test('a raised limit is saved as the continue budget and never as the per-r
   assert.match(raise, /confirm\(policyId\)/);
 });
 
-void test('the limit notice opens only when the user set a continue limit and it blocks the next channel', async () => {
+void test('the limit notice opens only when the pool refuses for a limit the user set, using the pool committed amount', async () => {
   const notice = await read('apps/desktop/src/ui/ChannelLimitNotice.tsx');
+  assert.match(notice, /refusal: funding\?\.poolRefusal,/);
   assert.match(
     notice,
-    /limitAtomic &&\s*heldAtomic !== null &&\s*channelLimitView\(/,
+    /const committedAtomic = funding\?\.poolCommittedAtomic;/,
   );
-  assert.match(notice, /\.missingAtomic !== '0'/);
+  assert.match(
+    notice,
+    /notice\.kind === POOL_NOTICE\.LIMIT && limitAtomic && committedAtomic/,
+  );
+  assert.doesNotMatch(notice, /MinimumDepositNotice|heldAtomic/);
   const dialog = await read('apps/desktop/src/ui/PaidSellerDialog.tsx');
-  assert.match(dialog, /<LimitStep\s+buyer=\{props\.buyer\}/);
+  assert.match(dialog, /<PoolNoticeStep\s+props=\{props\}/);
 });
 
 void test('the opening notice is driven by the pool state, not the limit flag', async () => {
@@ -54,17 +59,16 @@ void test('the opening notice is driven by the pool state, not the limit flag', 
 });
 
 void test('Check again and the opening notice only read state; they never start a deposit or change a journal', async () => {
-  const dialog = await read('apps/desktop/src/ui/PaidSellerDialog.tsx');
+  const notice = await read('apps/desktop/src/ui/ChannelLimitNotice.tsx');
   assert.match(
-    dialog,
+    notice,
     /check=\{\(\) => void Promise\.all\(\[refresh\(\), pool\.refresh\(\)\]\)\}/,
   );
-  const notice = await read('apps/desktop/src/ui/ChannelLimitNotice.tsx');
-  const opening = notice.slice(
-    notice.indexOf('export function ChannelOpeningNotice'),
-    notice.indexOf('function MinimumDepositNotice'),
+  const waiting = notice.slice(
+    notice.indexOf('function ChannelWaitNotice'),
+    notice.indexOf('function SellerChannelNotice'),
   );
-  assert.doesNotMatch(opening, /buyer\.run|X402_ACTION|CONFIGURE|setting/);
+  assert.doesNotMatch(waiting, /buyer\.run|X402_ACTION|CONFIGURE|setting/);
 });
 
 void test('the composer and the limit notice read the same open-channel amount from one calculation', async () => {

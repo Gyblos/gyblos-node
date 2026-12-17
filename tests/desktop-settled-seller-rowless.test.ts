@@ -6,6 +6,7 @@ import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { BUYER_POOL_REFUSAL } from '@gyblos/node/constants';
 import {
   BATCH_RENEWAL_STATE,
   createBatchBuyer,
@@ -105,7 +106,7 @@ void test('without a spending cap a seller with a full journal and no pool row i
       policy,
       seller,
     ),
-    { poolLimited: true },
+    { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL },
   );
 });
 

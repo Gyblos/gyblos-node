@@ -13,7 +13,7 @@ import {
 } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import { WalletBalanceNotice } from './BuyerFunding';
-import { ChannelOpeningNotice, LimitStep } from './ChannelLimitNotice';
+import { PoolNoticeStep } from './ChannelLimitNotice';
 import { BUTTON_VARIANT } from './constants';
 import { Modal } from './Modal';
 import type { CatalogModel } from './model-types';
@@ -82,10 +82,10 @@ export function PaidSellerDialog(
   });
   if (step === PAID_PICK_STEP.OPENING || step === PAID_PICK_STEP.LIMIT)
     return (
-      <PoolStep
-        step={step}
+      <PoolNoticeStep
         props={props}
         policy={policy}
+        funding={funding}
         pool={pool}
         loading={loading}
         refresh={refresh}
@@ -115,42 +115,6 @@ export function PaidSellerDialog(
     );
   return (
     <FundingNotice message={autoFundingNotice(available)} close={props.close} />
-  );
-}
-
-function PoolStep({
-  step,
-  props,
-  policy,
-  pool,
-  loading,
-  refresh,
-}: {
-  step: typeof PAID_PICK_STEP.OPENING | typeof PAID_PICK_STEP.LIMIT;
-  props: SellerDialogProps;
-  policy: NonNullable<X402View['state']['policy']>;
-  pool: ReturnType<typeof useOpenChannels>;
-  loading: boolean;
-  refresh(): void;
-}) {
-  if (step === PAID_PICK_STEP.OPENING)
-    return (
-      <ChannelOpeningNotice
-        checking={loading}
-        close={props.close}
-        check={() => void Promise.all([refresh(), pool.refresh()])}
-        review={props.review}
-      />
-    );
-  return (
-    <LimitStep
-      buyer={props.buyer}
-      policy={policy}
-      heldAtomic={pool.heldAtomic}
-      close={props.close}
-      review={props.review}
-      confirm={props.confirm}
-    />
   );
 }
 

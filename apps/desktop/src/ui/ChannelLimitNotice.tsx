@@ -1,15 +1,12 @@
 import { useState } from 'react';
 
-import {
-  BATCH_SESSION_DEFAULTS,
-  BUYER_SESSION_DEFAULT_POLICY,
-} from '@gyblos/config/batch-session';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 
 import {
   channelDepositAtomic,
-  fundingAmount,
   usdcDigits,
+  type BuyerFunding,
 } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import { AmountEditor } from './AmountEditor';
@@ -18,54 +15,98 @@ import { DetailSummary } from './DetailSummary';
 import { FormActions } from './Form';
 import { Modal } from './Modal';
 import { Notice } from './Notice';
-import { channelLimitAmountError, channelLimitView } from './paid-pick';
+import {
+  channelLimitAmountError,
+  channelLimitView,
+  POOL_NOTICE,
+  poolNotice,
+} from './paid-pick';
 import { TONE } from './status-tone';
 import { Button } from './UI';
+import type { useOpenChannels } from './useOpenChannels';
 import type { X402View } from './useX402';
 
 const usdc = (atomic: string) => usdcDigits(atomic) + ' USDC';
 
-export function LimitStep({
-  buyer,
+const WAIT_COPY = {
+  [POOL_NOTICE.OPENING]: {
+    title: 'A channel is still opening',
+    message:
+      'A previous channel is still opening. A new channel can open when it is ready.',
+  },
+  [POOL_NOTICE.PENDING]: {
+    title: 'An earlier request is not finished',
+    message:
+      'A new channel can open when the earlier request is confirmed. If this stays, review it in Billing.',
+  },
+  [POOL_NOTICE.NEUTRAL]: {
+    title: "A new channel can't open yet",
+    message:
+      'The pool did not say why. Check again, or review your channels in Billing.',
+  },
+} as const;
+
+export function PoolNoticeStep({
+  props,
   policy,
-  heldAtomic,
-  close,
-  review,
-  confirm,
+  funding,
+  pool,
+  loading,
+  refresh,
 }: {
-  buyer: X402View;
+  props: {
+    buyer: X402View;
+    close(): void;
+    review(): void;
+    confirm(policyId: string): void;
+  };
   policy: NonNullable<X402View['state']['policy']>;
-  heldAtomic: string | null;
-  close(): void;
-  review(): void;
-  confirm(policyId: string): void;
+  funding: BuyerFunding | null;
+  pool: ReturnType<typeof useOpenChannels>;
+  loading: boolean;
+  refresh(): void;
 }) {
   const limitAtomic =
-    buyer.state.channels?.continueBudgetAtomic ?? policy.renewalBudgetAtomic;
+    props.buyer.state.channels?.continueBudgetAtomic ??
+    policy.renewalBudgetAtomic;
   const depositAtomic =
     policy.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
-  if (
-    limitAtomic &&
-    heldAtomic !== null &&
-    channelLimitView({
-      limitAtomic,
-      committedAtomic: heldAtomic,
-      depositAtomic,
-    }).missingAtomic !== '0'
-  )
+  const committedAtomic = funding?.poolCommittedAtomic;
+  const notice = poolNotice({
+    refusal: funding?.poolRefusal,
+    opening: pool.opening,
+    limitAtomic,
+    committedAtomic,
+    depositAtomic,
+  });
+  if (notice.kind === POOL_NOTICE.LIMIT && limitAtomic && committedAtomic)
     return (
       <ChannelLimitDialog
-        buyer={buyer}
+        buyer={props.buyer}
         policyId={policy.policyId}
         limitAtomic={limitAtomic}
-        committedAtomic={heldAtomic}
+        committedAtomic={committedAtomic}
         depositAtomic={depositAtomic}
-        close={close}
-        review={review}
-        confirm={confirm}
+        close={props.close}
+        review={props.review}
+        confirm={props.confirm}
       />
     );
-  return <MinimumDepositNotice close={close} deposit={policy.depositAtomic} />;
+  if (notice.kind === POOL_NOTICE.SELLER_CHANNEL)
+    return <SellerChannelNotice close={props.close} review={props.review} />;
+  const kind =
+    notice.kind === POOL_NOTICE.PENDING || notice.kind === POOL_NOTICE.OPENING
+      ? notice.kind
+      : POOL_NOTICE.NEUTRAL;
+  return (
+    <ChannelWaitNotice
+      copy={WAIT_COPY[kind]}
+      checking={loading}
+      close={props.close}
+      check={() => void Promise.all([refresh(), pool.refresh()])}
+      review={props.review}
+    />
+  );
 }
 
 export function ChannelLimitNotice({
@@ -101,7 +142,7 @@ export function ChannelLimitNotice({
         status={{ label: 'Limit reached', tone: TONE.WARNING }}
         totals={[
           { label: 'Limit', value: usdc(limitAtomic) },
-          { label: 'In open channels', value: usdc(committedAtomic) },
+          { label: 'Deposits in channels', value: usdc(committedAtomic) },
           { label: 'Free under limit', value: usdc(view.freeAtomic) },
         ]}
       />
@@ -147,23 +188,22 @@ export function ChannelLimitNotice({
   );
 }
 
-export function ChannelOpeningNotice({
+function ChannelWaitNotice({
+  copy,
   checking,
   close,
   check,
   review,
 }: {
+  copy: { title: string; message: string };
   checking: boolean;
   close(): void;
   check(): void;
   review(): void;
 }) {
   return (
-    <Modal title="A channel is still opening" close={close}>
-      <Notice tone={TONE.INFO}>
-        A previous channel is still opening. A new channel can open when it is
-        ready.
-      </Notice>
+    <Modal title={copy.title} close={close}>
+      <Notice tone={TONE.INFO}>{copy.message}</Notice>
       <FormActions>
         <Button type="button" onClick={review}>
           Review channels
@@ -181,22 +221,24 @@ export function ChannelOpeningNotice({
   );
 }
 
-function MinimumDepositNotice({
+function SellerChannelNotice({
   close,
-  deposit,
+  review,
 }: {
-  close: () => void;
-  deposit?: string;
+  close(): void;
+  review(): void;
 }) {
   return (
-    <Modal title="Channel spending limit reached" close={close}>
-      <p>
-        This seller can't take a new channel with a deposit of{' '}
-        {fundingAmount(deposit ?? BATCH_SESSION_DEFAULTS.minDepositAtomic)}:
-        your continue limit or this seller's last channel leaves no room for it.
-        Raise the continue limit in Settings → Payment channels, or choose
-        another seller.
-      </p>
+    <Modal title="This seller can't open a new channel yet" close={close}>
+      <Notice tone={TONE.INFO}>
+        Your last channel with this seller is not finished or its history is
+        full. Choose another seller.
+      </Notice>
+      <FormActions>
+        <Button type="button" variant={BUTTON_VARIANT.PRIMARY} onClick={review}>
+          Review channels
+        </Button>
+      </FormActions>
     </Modal>
   );
 }

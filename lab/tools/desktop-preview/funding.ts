@@ -6,7 +6,10 @@ import type {
   DesktopChannelList,
 } from '@gyblos/desktop/channels-model';
 import type { X402Result } from '@gyblos/desktop/x402-model';
-import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+import {
+  BUYER_CHANNEL_STATES,
+  BUYER_POOL_REFUSAL,
+} from '@gyblos/node/constants';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -177,14 +180,20 @@ export function previewShortWalletFixture(
   });
 }
 
+const PREVIEW_LIMIT_STATE_BY_REVIEW: Record<
+  string,
+  (typeof PREVIEW_CHANNEL_LIMIT_STATE)[keyof typeof PREVIEW_CHANNEL_LIMIT_STATE]
+> = {
+  [PREVIEW_CHANNEL_LIMIT.LIMIT]: PREVIEW_CHANNEL_LIMIT_STATE.LIMIT,
+  [PREVIEW_CHANNEL_LIMIT.OPENING]: PREVIEW_CHANNEL_LIMIT_STATE.OPENING,
+  [PREVIEW_CHANNEL_LIMIT.PENDING]: PREVIEW_CHANNEL_LIMIT_STATE.PENDING,
+  [PREVIEW_CHANNEL_LIMIT.SELLER_CHANNEL]:
+    PREVIEW_CHANNEL_LIMIT_STATE.SELLER_CHANNEL,
+  [PREVIEW_CHANNEL_LIMIT.NEUTRAL]: PREVIEW_CHANNEL_LIMIT_STATE.NEUTRAL,
+};
 export function previewChannelLimitFixture(query: URLSearchParams) {
   const review = query.get(PREVIEW_CHANNEL_LIMIT.QUERY);
-  const state =
-    review === PREVIEW_CHANNEL_LIMIT.LIMIT
-      ? PREVIEW_CHANNEL_LIMIT_STATE.LIMIT
-      : review === PREVIEW_CHANNEL_LIMIT.OPENING
-        ? PREVIEW_CHANNEL_LIMIT_STATE.OPENING
-        : null;
+  const state = review ? PREVIEW_LIMIT_STATE_BY_REVIEW[review] : undefined;
   if (!state) return;
   Object.assign(window, {
     previewChannelLimit: {
@@ -208,30 +217,49 @@ export function previewChannelBudgetAtomic(query: URLSearchParams) {
     : String(PREVIEW_CHANNEL_LIMIT.LIMIT_ATOMIC);
 }
 
-export function previewChannelLimited(
+export function previewPoolLimit(
   query: URLSearchParams,
   continueAtomic: string | null,
 ) {
   const fixture = window.previewChannelLimit;
-  if (!fixture) return false;
-  if (fixture.state === PREVIEW_CHANNEL_LIMIT_STATE.OPENING) return true;
-  const limit = BigInt(continueAtomic ?? previewContinueAtomic(query));
-  const deposit = BigInt(
-    window.previewSettings?.channelDepositAtomic ??
-      previewChannelDepositAtomic(query),
-  );
-  return limit - BigInt(fixture.committedAtomic) < deposit;
+  if (!fixture) return null;
+  if (fixture.state === PREVIEW_CHANNEL_LIMIT_STATE.LIMIT) {
+    const limit = BigInt(continueAtomic ?? previewContinueAtomic(query));
+    const deposit = BigInt(
+      window.previewSettings?.channelDepositAtomic ??
+        previewChannelDepositAtomic(query),
+    );
+    return limit - BigInt(fixture.committedAtomic) < deposit
+      ? {
+          poolLimited: true as const,
+          poolRefusal: BUYER_POOL_REFUSAL.LIMIT,
+          poolCommittedAtomic: String(fixture.committedAtomic),
+        }
+      : null;
+  }
+  if (fixture.state === PREVIEW_CHANNEL_LIMIT_STATE.SELLER_CHANNEL)
+    return {
+      poolLimited: true as const,
+      poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL,
+    };
+  if (fixture.state === PREVIEW_CHANNEL_LIMIT_STATE.NEUTRAL)
+    return { poolLimited: true as const };
+  return {
+    poolLimited: true as const,
+    poolRefusal: BUYER_POOL_REFUSAL.PENDING,
+  };
 }
 
 function previewChannel(
   state: (typeof BUYER_CHANNEL_STATES)[keyof typeof BUYER_CHANNEL_STATES],
+  usedAtomic = '0',
 ): DesktopChannel {
   return {
     sellerNodeId: PREVIEW_CHANNEL_LIST.NODE_ID,
     seller: PREVIEW_CHANNEL_LIST.SELLER,
     channelId: PREVIEW_CHANNEL_LIST.CHANNEL_ID,
     state,
-    usedAtomic: '0',
+    usedAtomic,
     depositAtomic: PREVIEW_CHANNEL_LIST.DEPOSIT_ATOMIC,
     expiresAt: Date.now() + PREVIEW_CHANNEL_LIST.EXPIRES_IN_MS,
     returnsAtomic: null,
@@ -249,14 +277,23 @@ export function previewChannelList(
   if (query.get(PREVIEW_CHANNELS.QUERY) === PREVIEW_CHANNELS.UNKNOWN)
     return null;
   const review = query.get(PREVIEW_CHANNEL_LIMIT.QUERY);
-  const states =
+  const channels =
     review === PREVIEW_CHANNEL_LIMIT.LIMIT
-      ? [BUYER_CHANNEL_STATES.OPEN, BUYER_CHANNEL_STATES.OPEN]
+      ? [
+          previewChannel(BUYER_CHANNEL_STATES.OPEN),
+          previewChannel(
+            BUYER_CHANNEL_STATES.OPEN,
+            String(PREVIEW_CHANNEL_LIMIT.USED_ATOMIC),
+          ),
+        ]
       : review === PREVIEW_CHANNEL_LIMIT.OPENING
-        ? [BUYER_CHANNEL_STATES.OPENING, BUYER_CHANNEL_STATES.OPEN]
-        : [BUYER_CHANNEL_STATES.OPEN];
+        ? [
+            previewChannel(BUYER_CHANNEL_STATES.OPENING),
+            previewChannel(BUYER_CHANNEL_STATES.OPEN),
+          ]
+        : [previewChannel(BUYER_CHANNEL_STATES.OPEN)];
   return {
-    channels: states.map(previewChannel),
+    channels,
     solLamports: PREVIEW_CHANNEL_LIST.SOL_LAMPORTS,
   };
 }
@@ -292,9 +329,7 @@ export function previewFunding(
             : String(window.previewFunds?.atomic ?? previewFundingAtomic(mode)),
         faucetAvailable: !previewMainnet(),
         channelRemainingAtomic: null,
-        ...(previewChannelLimited(query, continueAtomic()) && {
-          poolLimited: true as const,
-        }),
+        ...previewPoolLimit(query, continueAtomic()),
       };
     },
     copyAddress: async (current: string) => {

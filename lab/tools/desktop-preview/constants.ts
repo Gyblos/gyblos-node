@@ -197,12 +197,19 @@ export const PREVIEW_CHANNEL_LIMIT = {
   QUERY: 'review',
   LIMIT: 'channel-limit',
   OPENING: 'channel-opening',
+  PENDING: 'channel-pending',
+  SELLER_CHANNEL: 'channel-seller',
+  NEUTRAL: 'channel-neutral',
   COMMITTED_ATOMIC: 2 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
   LIMIT_ATOMIC: 2_500_000,
+  USED_ATOMIC: 400_000,
 } as const;
 export const PREVIEW_CHANNEL_LIMIT_STATE = {
   LIMIT: 'limit',
   OPENING: 'opening',
+  PENDING: 'pending',
+  SELLER_CHANNEL: 'seller-channel',
+  NEUTRAL: 'neutral',
 } as const;
 export interface PreviewChannelLimit {
   state: (typeof PREVIEW_CHANNEL_LIMIT_STATE)[keyof typeof PREVIEW_CHANNEL_LIMIT_STATE];

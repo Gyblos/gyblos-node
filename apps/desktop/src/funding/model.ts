@@ -6,6 +6,10 @@ import {
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  BUYER_POOL_REFUSAL,
+  type BuyerPoolRefusal,
+} from '@gyblos/node/constants';
 import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import {
   isPaidChannelBlocker,
@@ -41,6 +45,8 @@ export interface BuyerFunding {
   channelRemainingAtomic: string | null;
   renewalDepositAtomic?: string;
   poolLimited?: true;
+  poolRefusal?: BuyerPoolRefusal;
+  poolCommittedAtomic?: string;
   channelBlocker?: PaidChannelBlocker;
   solLamports?: string | null;
 }
@@ -264,12 +270,24 @@ export function depositShortfall(balanceAtomic: string, depositAtomic: string) {
     BigInt(controlAtomic(depositAtomic)) - BigInt(controlAtomic(balanceAtomic));
   return difference > 0n ? String(difference) : '0';
 }
+export function poolRefusalOf(value: unknown): BuyerPoolRefusal | undefined {
+  return Object.values(BUYER_POOL_REFUSAL).find((reason) => reason === value);
+}
+function poolCommittedOf(value: unknown) {
+  try {
+    return typeof value === 'string' ? controlAtomic(value) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export function parseBuyerFunding(value: unknown): BuyerFunding | null {
   try {
     const optional = [
       'channelId',
       'channelBlocker',
       'poolLimited',
+      'poolRefusal',
+      'poolCommittedAtomic',
       'renewalDepositAtomic',
       'solLamports',
     ];
@@ -316,7 +334,15 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       ...(fundingBlocker(row.channelBlocker) && {
         channelBlocker: fundingBlocker(row.channelBlocker),
       }),
-      ...(row.poolLimited === true && { poolLimited: true }),
+      ...(row.poolLimited === true && {
+        poolLimited: true,
+        ...(poolRefusalOf(row.poolRefusal) && {
+          poolRefusal: poolRefusalOf(row.poolRefusal),
+        }),
+        ...(poolCommittedOf(row.poolCommittedAtomic) && {
+          poolCommittedAtomic: poolCommittedOf(row.poolCommittedAtomic),
+        }),
+      }),
       ...(row.solLamports !== undefined && {
         solLamports:
           row.solLamports === null ? null : controlAtomic(row.solLamports),
