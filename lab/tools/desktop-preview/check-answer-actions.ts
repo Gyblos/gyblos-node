@@ -1,0 +1,112 @@
+export async function checkAnswerActions(scenario: string) {
+  const maxAttempts = 200;
+  const pollMs = 40;
+  const inputSettleMs = 50;
+  const controlPx = 28;
+  async function waitFor<T>(
+    read: () => T | null | undefined | false,
+    reason: string,
+  ): Promise<T> {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const value = read();
+      if (value) return value;
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+    throw new Error(reason);
+  }
+  const answers = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('.chat-answer'));
+  const actions = (answer: HTMLElement) =>
+    Array.from(
+      answer.querySelectorAll<HTMLElement>('.answer-actions .ui-icon-button'),
+    );
+  const opacity = (element: Element) => getComputedStyle(element).opacity;
+
+  if (answers().length < 2) {
+    const input = await waitFor(
+      () =>
+        document.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="Your message"]:not(:disabled)',
+        ),
+      'The composer is missing',
+    );
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )?.set;
+    if (!setter) throw new Error('Missing textarea setter');
+    setter.call(input, 'Say it again.');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, inputSettleMs));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }
+  await waitFor(
+    () =>
+      answers().length >= 2 &&
+      answers().every((answer) => answer.querySelector('.answer-actions')),
+    'The conversation has fewer than two answers',
+  );
+  const list = answers();
+  const latest = list[list.length - 1];
+  const earlier = list.slice(0, -1);
+  if (!latest || earlier.length === 0) throw new Error('Missing answers');
+
+  if (scenario === 'label') {
+    for (const answer of list) {
+      const label = answer.querySelector<HTMLElement>('.pk-answer-model');
+      if (!label) throw new Error('An answer lacks its model label');
+      if (!label.querySelector('.model-mark'))
+        throw new Error('The model label lacks its lab mark');
+      if (!label.textContent.trim())
+        throw new Error('The model label is empty');
+    }
+  } else if (scenario === 'size') {
+    for (const answer of list)
+      for (const action of actions(answer)) {
+        const box = action.getBoundingClientRect();
+        if (
+          Math.round(box.width) !== controlPx ||
+          Math.round(box.height) !== controlPx
+        )
+          throw new Error(
+            'An answer action is ' + box.width + ' by ' + box.height + ' px',
+          );
+      }
+  } else if (scenario === 'reveal') {
+    for (const answer of earlier)
+      for (const action of actions(answer))
+        if (opacity(action) !== '0')
+          throw new Error('An earlier answer shows its actions at rest');
+    for (const action of actions(latest))
+      if (opacity(action) !== '1')
+        throw new Error('The latest answer hides its actions');
+    const first = earlier[0];
+    if (!first) throw new Error('Missing an earlier answer');
+    const target = actions(first)[0];
+    if (!target) throw new Error('Missing an earlier answer action');
+    target.focus();
+    await waitFor(
+      () => opacity(target) === '1',
+      'Keyboard focus does not reveal the answer actions',
+    );
+    target.blur();
+    await waitFor(
+      () => opacity(target) === '0',
+      'Leaving the answer keeps its actions visible',
+    );
+  } else if (scenario === 'narrow') {
+    for (const answer of list)
+      for (const action of actions(answer))
+        if (opacity(action) !== '1')
+          throw new Error('A narrow layout hides an answer action');
+  } else {
+    throw new Error('Unknown scenario: ' + scenario);
+  }
+  document.documentElement.dataset.probePassed = 'yes';
+}
