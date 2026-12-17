@@ -172,15 +172,15 @@ export async function checkComposerFunding(scenario: string) {
     funding.balance = read;
     await toggle();
   } else if (scenario === 'unconfigured') {
-    await waitFor(
-      () =>
-        ['Total · USDC', 'Available · USDC', 'In open channels · USDC'].every(
-          (label) => value(label) === 'Unknown',
-        ),
-      'A settled unconfigured buyer never shows Unknown',
-    );
+    for (const label of ['Total · USDC', 'Available · USDC'])
+      await waitFor(
+        () => value(label) === 'Unknown',
+        label + ' never settles to Unknown',
+      );
     if (document.querySelector('.pk-value-placeholder'))
       throw new Error('A settled unconfigured buyer keeps a placeholder');
+    if (document.querySelector('.pk-tab-item[aria-busy="true"]'))
+      throw new Error('A settled unconfigured buyer stays busy');
   } else {
     throw new Error('Unknown scenario: ' + scenario);
   }

@@ -143,7 +143,8 @@ its transcript, draft and archive entry, and keep payment journals and receipts.
 - Answer actions (`.answer-actions`): 28 px controls with 16 px light icons. On wide
   layouts (900 px and up, with hover) they fade in when the pointer is over the answer
   or focus is inside it; the latest answer keeps them visible. Narrow and touch layouts
-  keep them visible. The model label stays visible at rest.
+  keep them visible. The model label stays visible at rest. Disabled actions keep the
+  shipped 0.4 opacity.
 - `Switch`: `role="switch"` button for account-wide settings (the buyer
   `config.toml`); the row beside it carries the label and help.
 - `CodeBlock`: language label (SHELL, JSON, TOML, TypeScript, Python, Text), line numbers, optional file
