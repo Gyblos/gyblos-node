@@ -100,7 +100,7 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE]:
     'The wallet cannot fund the channel deposit; fund its deposit_address and resend the request.',
   [PAID_BUYER_CODES.BALANCE_FREEING]:
-    'Nothing was sent: an idle channel could not be closed to free its deposit, so it stays open. Send again later, or close it with `gyblos buyer channels close`.',
+    'Your question was not sent: closing an idle channel to free its deposit did not finish in time, and that channel may still be closing. Send again later, or close it with `gyblos buyer channels close`.',
   [BUYER_ROUTING_CODES.INVALID]: 'The routing input was invalid.',
   [BUYER_ROUTING_CODES.BUSY]: 'The selected seller or channel is busy.',
   [BUYER_ROUTING_CODES.QUEUE_TIMEOUT]:

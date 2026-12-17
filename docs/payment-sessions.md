@@ -63,10 +63,11 @@ to make room for another buyer.
 New desktop and guided buyer profiles include a one-hour lifetime. Each payment
 channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the
 buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. If the
-wallet holds less than the deposit, the buyer first closes idle channels to free
-their deposit, when `when_exhausted` is `continue` and `automatic` is on (see
-Multiple sellers). The channel then opens with the USDC the wallet has available
-when that is at least 0.01 USDC and covers the answer's maximum; otherwise
+wallet holds less than the deposit, the channel opens with the USDC the wallet
+has available when that is at least 0.01 USDC and covers the answer's maximum.
+When it does not, and `when_exhausted` is `continue` with `automatic` on, the
+buyer first closes idle channels to free their deposit (see Multiple sellers),
+then opens with what the wallet has. If that still does not reach the amount,
 nothing is sent. The initial request ceiling remains zero. For an existing
 profile with a positive request ceiling, add the following `[channels]` table to
 `buyer/config.toml`, alongside `[request]` and `[[sellers]]`. Keep the existing
@@ -378,13 +379,17 @@ balance minus deposits still in flight), the continue limit
 its refund credited, a third seller can open.
 
 When a new deposit does not fit the wallet balance, and `when_exhausted` is
-`continue` with `automatic` on, the buyer closes its idle channels first, least
-recently used first, and only as many as the deposit needs. An idle channel has
-no request, reservation, uncertain payment or pending state and is not opening
-or closing; the seller being opened is never closed. The `max_channels` and
-continue-limit checks run before any close. If an idle channel does not close in
-time, the question is refused as never sent with HTTP 429 `BALANCE_FREEING`;
-that channel stays open, so send the question again later.
+`continue` with `automatic` on, the buyer first observes its idle channels,
+least recently used first. A channel the seller already settled counts as zero,
+because its refund is already in the wallet. The buyer then closes only as many
+of the others as the opening needs to reach the opening floor, not the full
+deposit. An idle channel has no request, reservation, uncertain payment or
+pending state and is not opening or closing; the seller being opened is never
+closed. The `max_channels` and continue-limit checks run before any close. If an
+observation or a close fails or does not return in time, the question is not
+sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING` and
+`gyblos_never_sent: true`. The idle channel may still be closing, and its refund
+returns to the wallet when the seller settles it. Send the question again later.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
@@ -845,20 +850,21 @@ Time passing never runs a transaction by itself. Normal closure uses the highest
 voucher the seller already accepted; it asks for no new buyer signature. The
 seller's authorizer signs the close and its fee payer pays for it.
 
-| Trigger                                                        | Actor and result                                                                                                                                                         |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                          |
-| Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace. |
-| Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                       |
-| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees.   |
-| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                           |
-| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                       |
-| Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                       |
-| Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                          |
-| Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                               |
-| Buyer forces a close on chain                                  | The buyer signs and pays that transaction. An online seller can still claim during the grace, 900 seconds by default.                                                    |
-| Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.    |
-| An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                       |
+| Trigger                                                        | Actor and result                                                                                                                                                                  |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                                   |
+| A new seller's opening needs the balance                       | The buyer asks the seller to close idle channels, least recently used first, only as many as the opening needs (see Multiple sellers). The seller being opened keeps its channel. |
+| Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace.          |
+| Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                                |
+| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees.            |
+| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                                    |
+| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                                |
+| Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                                |
+| Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                                   |
+| Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                                        |
+| Buyer forces a close on chain                                  | The buyer signs and pays that transaction. An online seller can still claim during the grace, 900 seconds by default.                                                             |
+| Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.             |
+| An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                                |
 
 The defaults (10-minute idle, 10,000-unit threshold, 15-second worker tick) live
 in `BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The

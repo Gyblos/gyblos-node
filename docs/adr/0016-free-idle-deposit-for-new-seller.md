@@ -22,21 +22,24 @@ balance.
   reservation, no uncertain or unsettled payment, no pending opening, is not
   being renewed, is not retired and has not expired. The seller being opened is
   never closed.
-- Before any close, the channel count (`max_channels`) and the continue limit
-  are checked as if the new channel were open. The continue limit counts the
-  full deposit of the new channel and of every channel still open after the
-  planned closes. If either refuses, nothing is closed.
+- Before any channel closes, the buyer observes the idle channels in least
+  recently used order, until the channels still open can reach the floor.
+  Observing a channel runs inside the seller's touch and resolves a settled
+  channel there, so no request can start in between. A channel the seller
+  already settled counts as zero: its refund is already in the wallet balance.
+- Only then the channel count (`max_channels`) and the continue limit are
+  checked, as if the planned channels were closed and the new channel were open.
+  The continue limit counts the full deposit of the new channel. If either
+  refuses, nothing is closed.
 - The close is the existing cooperative close, bounded by its existing deadline.
-  Each refund counts once, from its settlement. A channel the seller already
-  settled, which the buyer observes first, counts as zero: its refund is already
-  in the wallet balance.
-- A close starts only when the idle channels can cover the floor. Otherwise
-  nothing is closed and the opening is refused as before.
-- If the close does not return in time, the question is refused as never sent
-  with `PAID_BUYER_BALANCE_FREEING` (HTTP 429). The channel stays open, the
-  question does not retry the close, and no journal or lock is cleared. The
-  seller may still settle the channel; a later question observes that and counts
-  it at zero.
+  Each refund counts once, from its settlement.
+- A close starts only when the observed idle channels can cover the floor.
+  Otherwise nothing is closed and the opening is refused as before.
+- If an observation or a close fails or does not return in time, the question is
+  not sent. It is refused as never sent with `PAID_BUYER_BALANCE_FREEING` (HTTP
+  429). The question does not retry the close, and no journal or lock is
+  cleared. The channel may still be closing: the seller may settle it, and a
+  later observation counts that settlement at zero.
 - A failed or unsettled close records a diagnostic with the code
   `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`. It never
   records the error text.

@@ -57,7 +57,7 @@ Each channel with one seller holds one deposit. Each payment channel opens with 
 The deposit is not spent up front: you approve each answer's
 usage, and the unspent part returns to your wallet when the channel closes.
 
-If your USDC is locked in idle channels, the buyer closes the least recently used one first, and only as many as the new channel needs, then opens the new channel with the refund. A channel with an answer in flight or an unsettled payment is never closed. This applies to `continue`, not to `ask` or `stop`, and not with automatic opening off. If the seller doesn't settle in time, the answer is not sent and the channel stays open: send it again later, or close the channel with `gyblos buyer channels close`.
+If your USDC is locked in idle channels, the buyer closes the least recently used one first, and only as many as the new channel's opening needs, then opens the new channel with the refund. A channel with an answer in flight or an unsettled payment is never closed. This applies to `continue`, not to `ask` or `stop`, and not with automatic opening off. If the seller doesn't settle in time, the answer is not sent and the channel stays open: send it again later, or close the channel with `gyblos buyer channels close`.
 
 A new buyer profile uses 1 USDC: guided setup (`gyblos buyer init`) writes `deposit_usdc = "1"`. The desktop app opens each channel with the configured deposit when you pick a paid model. To change it, open **Settings →
 Payment channels** and enter a new **Deposit per channel** from 0.01 to 1 USDC, then press Enter or leave the

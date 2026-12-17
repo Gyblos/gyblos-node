@@ -29,29 +29,24 @@ import {
 } from './session-policy';
 
 type SummaryPorts = Parameters<typeof summarizePool>[0];
-type Refund = { refundedAtomic: string } | undefined;
 type IdleCode =
   (typeof BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes)[keyof typeof BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes];
 
-export interface IdleCloseOps {
+export interface IdleObserveOps {
   touch: SummaryPorts['touch'];
-  observe(entry: BatchPoolEntry): Promise<Refund>;
-  resolve(sellerNodeId: string): Promise<unknown>;
-  close(entry: BatchPoolEntry): Promise<Refund>;
+  observe(entry: BatchPoolEntry): Promise<unknown>;
+  resolve(entry: BatchPoolEntry): Promise<unknown>;
 }
 
-export async function closeIdleCandidate(
-  ops: IdleCloseOps,
+export async function observeIdle(
+  ops: IdleObserveOps,
   entry: BatchPoolEntry,
-): Promise<Refund> {
-  const settled = await ops.touch(entry.terms.sellerNodeId, () =>
-    ops.observe(entry),
-  );
-  if (settled !== undefined) {
-    await ops.resolve(entry.terms.sellerNodeId);
-    return { refundedAtomic: '0' };
-  }
-  return ops.close(entry);
+): Promise<boolean> {
+  return ops.touch(entry.terms.sellerNodeId, async () => {
+    if ((await ops.observe(entry)) === undefined) return false;
+    await ops.resolve(entry);
+    return true;
+  });
 }
 
 export async function checkFreeingLimits(
@@ -131,19 +126,14 @@ function releaser<Remote extends BatchDestination>(
         state.admission.leases.has(id) || state.admission.touching(id),
       retired: (channelId) => state.options.retired?.(channelId) === true,
     });
-    const plan = freeingPlan(candidates, available, target);
-    if (plan === undefined) return available;
-    await checkFreeingLimits(state.options.policy, pool, plan, sellerNodeId);
     return freeIdleDeposits({
       sellerNodeId,
       candidates,
       available,
       target,
       signal,
-      report: (code) => reportIdle(state.options.diagnostics, code),
-
-      close: (entry) =>
-        closeIdleCandidate(
+      observe: (entry) =>
+        observeIdle(
           {
             touch: ports.touch,
             observe: (candidate) =>
@@ -155,13 +145,22 @@ function releaser<Remote extends BatchDestination>(
                     AbortSignal.timeout(BATCH_SESSION_DEFAULTS.closeMs),
                   ]),
                 ),
-            resolve: async (id) => (await ports.pool()).resolve(id),
-            close: async (candidate) =>
-              (await closeSeller(ports, candidate.terms.sellerNodeId, signal))
-                .settlement,
+            resolve: async (candidate) =>
+              (await ports.pool()).resolve(
+                candidate.terms.sellerNodeId,
+                undefined,
+                candidate.stored?.snapshot.channelId,
+                null,
+              ),
           },
           entry,
         ),
+      check: (plan) =>
+        checkFreeingLimits(state.options.policy, pool, plan, sellerNodeId),
+      close: async (candidate) =>
+        (await closeSeller(ports, candidate.terms.sellerNodeId, signal))
+          .settlement,
+      report: (code) => reportIdle(state.options.diagnostics, code),
     });
   };
 }
@@ -225,6 +224,8 @@ interface IdleRelease {
   available: bigint;
   target: bigint;
   signal: AbortSignal;
+  observe?(entry: BatchPoolEntry): Promise<boolean>;
+  check?(plan: readonly BatchPoolEntry[]): Promise<void>;
   close(entry: BatchPoolEntry): Promise<{ refundedAtomic: string } | undefined>;
   report?(code: IdleCode): void;
 }
@@ -240,18 +241,48 @@ function reportIdle(sink: DiagnosticSink | undefined, code: IdleCode) {
     .report({ phase: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases.CLOSE, code });
 }
 export async function freeIdleDeposits(input: IdleRelease): Promise<bigint> {
-  const { sellerNodeId, candidates, target, signal, close, report } = input;
+  const { sellerNodeId, candidates, target, signal, report } = input;
+  const observe = input.observe ?? (async () => false);
   let available = input.available;
   const freeable = candidates.reduce(
     (total, entry) => total + refundableAtomic(entry),
     0n,
   );
   if (available + freeable < target) return available;
+
+  async function observed(entry: BatchPoolEntry) {
+    try {
+      return await observe(entry);
+    } catch (error) {
+      signal.throwIfAborted();
+      report?.(BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes.CLOSE_FAILED);
+      throw new UnsentBalanceFreeingError(sellerNodeId, { cause: error });
+    }
+  }
+
+  const settled = new Set<BatchPoolEntry>();
+  const plan: BatchPoolEntry[] = [];
+  let reachable = available;
+  for (const entry of candidates) {
+    if (reachable >= target) break;
+    if (await observed(entry)) {
+      settled.add(entry);
+      continue;
+    }
+    plan.push(entry);
+    reachable += refundableAtomic(entry);
+  }
+  if (reachable < target) return available;
+  await input.check?.(plan);
+
   for (const entry of candidates) {
     if (available >= target) break;
+    if (settled.has(entry)) continue;
+    signal.throwIfAborted();
+    if (!plan.includes(entry) && (await observed(entry))) continue;
     let settlement: { refundedAtomic: string } | undefined;
     try {
-      settlement = await close(entry);
+      settlement = await input.close(entry);
     } catch (error) {
       signal.throwIfAborted();
       report?.(BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes.CLOSE_FAILED);
@@ -264,19 +295,4 @@ export async function freeIdleDeposits(input: IdleRelease): Promise<bigint> {
     available += BigInt(settlement.refundedAtomic);
   }
   return available;
-}
-
-export function freeingPlan(
-  candidates: readonly BatchPoolEntry[],
-  available: bigint,
-  target: bigint,
-) {
-  let total = available;
-  const plan: BatchPoolEntry[] = [];
-  for (const entry of candidates) {
-    if (total >= target) break;
-    plan.push(entry);
-    total += refundableAtomic(entry);
-  }
-  return total >= target ? plan : undefined;
 }

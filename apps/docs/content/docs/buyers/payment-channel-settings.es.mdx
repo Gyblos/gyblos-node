@@ -59,7 +59,7 @@ Cada canal con un vendedor guarda un depósito. Cada canal de pago se abre con 1
 El depósito no se gasta de antemano: tú apruebas el uso de
 cada respuesta y la parte no gastada vuelve a tu billetera cuando el canal se cierra.
 
-Si tu USDC está bloqueado en canales inactivos, el comprador cierra primero el que lleva más tiempo sin usarse, y solo los necesarios, y después abre el nuevo canal con lo que devuelve el cierre. Nunca se cierra un canal con una respuesta en curso o un pago sin confirmar. Esto aplica con `continue`, no con `ask` ni `stop`, y no con la apertura automática desactivada. Si el vendedor no confirma el cierre a tiempo, la respuesta no se envía y el canal sigue abierto: envíala más tarde, o cierra el canal con `gyblos buyer channels close`.
+Si tu USDC está bloqueado en canales inactivos, el comprador cierra primero el que lleva más tiempo sin usarse, y solo los que necesita la apertura, y después abre el nuevo canal con lo que devuelve el cierre. Nunca se cierra un canal con una respuesta en curso o un pago sin confirmar. Esto aplica con `continue`, no con `ask` ni `stop`, y no con la apertura automática desactivada. Si el vendedor no confirma el cierre a tiempo, la respuesta no se envía y el canal sigue abierto: envíala más tarde, o cierra el canal con `gyblos buyer channels close`.
 
 Un perfil de comprador nuevo usa 1 USDC: la configuración guiada (`gyblos buyer init`) escribe
 `deposit_usdc = "1"`. La app de escritorio abre cada canal con el depósito configurado cuando eliges un modelo de pago. Para cambiarlo, abre **Settings → Payment channels**, escribe un nuevo **Deposit per

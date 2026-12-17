@@ -2,10 +2,7 @@
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { gyblosFeeTreasury } from '@gyblos/config/chain';
-import type {
-  BatchBuyerPool,
-  BatchPoolEntry,
-} from '@gyblos/payments-upto/batch-session';
+import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
@@ -15,7 +12,6 @@ import {
 } from '@gyblos/protocol/control-validation';
 import {
   SESSION_CODES,
-  SESSION_STATES,
   sessionFail,
   UnsentChannelLimitError,
   type PaymentSessionTerms,
@@ -25,7 +21,6 @@ import {
   CHANNEL_WHEN_EXHAUSTED,
   type ChannelWhenExhausted,
 } from './buyer-init-constants';
-import { UnsentBalanceFreeingError } from './buyer-paid-error';
 
 export {
   UnsentChannelCountError,
