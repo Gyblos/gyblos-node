@@ -151,17 +151,22 @@ export const visibleChannels = (rows: readonly DesktopChannel[], now: number) =>
 const liveChannels = (rows: readonly DesktopChannel[]) =>
   rows.filter((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
 
+export function openChannelsAtomic(rows: readonly DesktopChannel[]) {
+  return liveChannels(rows).reduce(
+    (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
+    0n,
+  );
+}
+
+export function hasOpeningChannel(rows: readonly DesktopChannel[]) {
+  return rows.some((row) => row.state === BUYER_CHANNEL_STATES.OPENING);
+}
+
 export function channelHoldings(rows: readonly DesktopChannel[]) {
   const live = liveChannels(rows);
-  const heldAtomic = String(
-    live.reduce(
-      (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
-      0n,
-    ),
-  );
   return {
     count: live.length,
-    held: usdcDigits(heldAtomic),
+    held: usdcDigits(String(openChannelsAtomic(rows))),
     channels: live.length === 1 ? '1 channel' : live.length + ' channels',
   };
 }

@@ -5,8 +5,10 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
+  channelDepositAtomic,
   depositShortfall,
   renewalShortfall,
+  usdcDigits,
   type autoFundingAvailable,
   type BuyerFunding,
 } from '../funding/model';
@@ -15,6 +17,7 @@ export const PAID_PICK_STEP = {
   CONFIGURE: 'configure',
   READY: 'ready',
   LIMIT: 'limit',
+  OPENING: 'opening',
 } as const;
 export type PaidPickStep = (typeof PAID_PICK_STEP)[keyof typeof PAID_PICK_STEP];
 
@@ -58,17 +61,47 @@ export function paidPickStep({
   configured,
   maxAtomic,
   poolLimited,
+  opening,
   channelRemainingAtomic,
 }: {
   configured: boolean;
   maxAtomic: string;
   poolLimited?: boolean;
+  opening?: boolean;
   channelRemainingAtomic?: string | null;
 }): PaidPickStep {
   if (!configured || maxAtomic === '0') return PAID_PICK_STEP.CONFIGURE;
   const covered =
     channelRemainingAtomic != null &&
     BigInt(channelRemainingAtomic) >= BigInt(maxAtomic);
+  if (opening && !covered) return PAID_PICK_STEP.OPENING;
   if (poolLimited && !covered) return PAID_PICK_STEP.LIMIT;
   return PAID_PICK_STEP.READY;
+}
+
+export function channelLimitView({
+  limitAtomic,
+  committedAtomic,
+  depositAtomic,
+}: {
+  limitAtomic: string;
+  committedAtomic: string;
+  depositAtomic: string;
+}) {
+  const limit = BigInt(limitAtomic);
+  const committed = BigInt(committedAtomic);
+  const freeAtomic = limit > committed ? String(limit - committed) : '0';
+  return {
+    freeAtomic,
+    missingAtomic: depositShortfall(freeAtomic, depositAtomic),
+    minimumAtomic: String(committed + BigInt(depositAtomic)),
+  };
+}
+
+export function channelLimitAmountError(value: string, minimumAtomic: string) {
+  const atomic = channelDepositAtomic(value);
+  if (atomic === null) return 'Enter a valid USDC amount.';
+  return atomic < BigInt(minimumAtomic)
+    ? 'Enter at least ' + usdcDigits(minimumAtomic) + ' USDC.'
+    : '';
 }

@@ -131,11 +131,12 @@ void test('composer balance uses a live inline spinner only while the payer bala
     'utf8',
   );
   assert.match(composer, /checking: boolean;/);
-  assert.match(composer, /aria-live="polite"/);
+  assert.match(composer, /aria-live=\{live \? 'polite' : undefined\}/);
   assert.match(composer, /aria-busy=\{checking\}/);
   assert.match(composer, /<InlineSpinner \/>/);
   assert.match(composer, /Checking balance…/);
-  assert.match(composer, /fundingAmount\(funding\.balanceAtomic\)/);
+  assert.match(composer, /balanceAtomic: funding\?\.balanceAtomic \?\? null/);
+  assert.match(composer, /value=\{figures\.available\}/);
   assert.match(
     composer,
     /<span className="sr-only">Balance · last checked · <\/span>/,
@@ -191,26 +192,7 @@ void test('chat model picker keeps funds actions compact and leaves balance in t
   );
 });
 
-void test('the chat picker refreshes its balance on open and distinguishes a missing payer from a pending read', async () => {
-  const { buyerBalanceStatus, emptyX402 } =
-    await import('@gyblos/desktop/x402-model');
-  const summary = emptyX402();
-  assert.equal(buyerBalanceStatus(true, undefined, false), 'Checking…');
-  assert.equal(buyerBalanceStatus(false, undefined, false), 'No status');
-  assert.equal(
-    buyerBalanceStatus(false, { summary, error: 'failed' }, false),
-    'No status',
-  );
-  assert.equal(
-    buyerBalanceStatus(
-      false,
-      { summary: { ...summary, available: false } },
-      false,
-    ),
-    'No status',
-  );
-  assert.equal(buyerBalanceStatus(false, { summary }, false), 'No payer');
-  assert.equal(buyerBalanceStatus(false, { summary }, true), 'No reading');
+void test('the chat picker refreshes its balance on open', async () => {
   const picker = await readFile(
     'apps/desktop/src/ui/ModelDropdown.tsx',
     'utf8',

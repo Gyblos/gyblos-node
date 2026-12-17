@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import {
-  BATCH_SESSION_DEFAULTS,
-  BUYER_SESSION_DEFAULT_POLICY,
-} from '@gyblos/config/batch-session';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
@@ -16,6 +13,7 @@ import {
 } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import { WalletBalanceNotice } from './BuyerFunding';
+import { ChannelOpeningNotice, LimitStep } from './ChannelLimitNotice';
 import { BUTTON_VARIANT } from './constants';
 import { Modal } from './Modal';
 import type { CatalogModel } from './model-types';
@@ -29,6 +27,7 @@ import {
 import { ChannelReviewDetails } from './SellerChannelReview';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
+import { useOpenChannels } from './useOpenChannels';
 import type { X402View } from './useX402';
 
 interface SellerDialogProps {
@@ -36,6 +35,7 @@ interface SellerDialogProps {
   buyer: X402View;
   close(): void;
   confirm(policyId: string): void;
+  review(): void;
 }
 export function PaidSellerDialog(
   props: SellerDialogProps & { addFunds(): void },
@@ -44,6 +44,7 @@ export function PaidSellerDialog(
   const configured = !!policy?.depositAtomic && !!policy.lifetimeMs;
   const check = useBuyerFunding(policy?.payer, props.model.offerId, configured);
   const { funding, loading, refresh } = check;
+  const pool = useOpenChannels(true, loading);
   if (
     paidPickStep({ configured, maxAtomic: policy?.maxAtomic ?? '0' }) ===
     PAID_PICK_STEP.CONFIGURE
@@ -72,22 +73,25 @@ export function PaidSellerDialog(
         backLabel="Back"
       />
     );
-  const remaining = funding?.channelRemainingAtomic;
-  if (
-    paidPickStep({
-      configured,
-      maxAtomic: policy.maxAtomic,
-      poolLimited: funding?.poolLimited,
-      channelRemainingAtomic: remaining,
-    }) === PAID_PICK_STEP.LIMIT
-  )
+  const step = paidPickStep({
+    configured,
+    maxAtomic: policy.maxAtomic,
+    poolLimited: funding?.poolLimited,
+    opening: pool.opening,
+    channelRemainingAtomic: funding?.channelRemainingAtomic,
+  });
+  if (step === PAID_PICK_STEP.OPENING || step === PAID_PICK_STEP.LIMIT)
     return (
-      <MinimumDepositNotice
-        close={props.close}
-        deposit={policy.depositAtomic}
+      <PoolStep
+        step={step}
+        props={props}
+        policy={policy}
+        pool={pool}
+        loading={loading}
+        refresh={refresh}
       />
     );
-  if (remaining === '0' && !funding?.renewalDepositAtomic)
+  if (funding?.channelRemainingAtomic === '0' && !funding?.renewalDepositAtomic)
     return <UsedChannelNotice close={props.close} refresh={refresh} />;
   const available = autoFundingAvailable(policy, [funding ?? null]);
   if (paidPickFunded(available))
@@ -111,6 +115,42 @@ export function PaidSellerDialog(
     );
   return (
     <FundingNotice message={autoFundingNotice(available)} close={props.close} />
+  );
+}
+
+function PoolStep({
+  step,
+  props,
+  policy,
+  pool,
+  loading,
+  refresh,
+}: {
+  step: typeof PAID_PICK_STEP.OPENING | typeof PAID_PICK_STEP.LIMIT;
+  props: SellerDialogProps;
+  policy: NonNullable<X402View['state']['policy']>;
+  pool: ReturnType<typeof useOpenChannels>;
+  loading: boolean;
+  refresh(): void;
+}) {
+  if (step === PAID_PICK_STEP.OPENING)
+    return (
+      <ChannelOpeningNotice
+        checking={loading}
+        close={props.close}
+        check={() => void Promise.all([refresh(), pool.refresh()])}
+        review={props.review}
+      />
+    );
+  return (
+    <LimitStep
+      buyer={props.buyer}
+      policy={policy}
+      heldAtomic={pool.heldAtomic}
+      close={props.close}
+      review={props.review}
+      confirm={props.confirm}
+    />
   );
 }
 
@@ -233,26 +273,6 @@ function PaidPickReady({
     confirm(policyId);
   }, [confirm, policyId]);
   return null;
-}
-
-function MinimumDepositNotice({
-  close,
-  deposit,
-}: {
-  close: () => void;
-  deposit?: string;
-}) {
-  return (
-    <Modal title="Channel spending limit reached" close={close}>
-      <p>
-        This seller can't take a new channel with a deposit of{' '}
-        {fundingAmount(deposit ?? BATCH_SESSION_DEFAULTS.minDepositAtomic)}:
-        your continue limit or this seller's last channel leaves no room for it.
-        Raise the continue limit in Settings → Payment channels, or choose
-        another seller.
-      </p>
-    </Modal>
-  );
 }
 
 function UsedChannelNotice({

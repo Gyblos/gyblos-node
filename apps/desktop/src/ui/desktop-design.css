@@ -2139,6 +2139,12 @@ html .app.desktop-frame .pk-tab-item[data-network='mainnet'] .pk-dot {
 html .app.desktop-frame .pk-tab-limit {
   margin-left: auto;
 }
+html .app.desktop-frame .pk-ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  mask: radial-gradient(circle, transparent 4px, #000 4.5px);
+}
 html .app.desktop-frame .composer {
   position: relative;
 }

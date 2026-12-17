@@ -10,6 +10,8 @@ import {
   type BuyerFunding,
 } from '@gyblos/desktop/funding-model';
 import {
+  channelLimitAmountError,
+  channelLimitView,
   PAID_PICK_DEFAULT_MAXIMUM_ATOMIC,
   PAID_PICK_STEP,
   paidPickFunded,
@@ -18,6 +20,81 @@ import {
   paidPickStep,
 } from '@gyblos/desktop/paid-pick';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+void test('a channel still opening is waited for instead of showing the limit', () => {
+  assert.equal(
+    paidPickStep({
+      configured: true,
+      maxAtomic: '1000000',
+      poolLimited: true,
+      opening: true,
+    }),
+    PAID_PICK_STEP.OPENING,
+  );
+});
+
+void test('an opening channel does not block a pick that existing escrow already covers', () => {
+  assert.equal(
+    paidPickStep({
+      configured: true,
+      maxAtomic: '1000000',
+      poolLimited: true,
+      opening: true,
+      channelRemainingAtomic: '1000000',
+    }),
+    PAID_PICK_STEP.READY,
+  );
+});
+
+void test('a limit without an opening channel still shows the limit step', () => {
+  assert.equal(
+    paidPickStep({ configured: true, maxAtomic: '1000000', poolLimited: true }),
+    PAID_PICK_STEP.LIMIT,
+  );
+});
+
+void test('the limit view shows the free room under the continue limit and what a new channel still needs', () => {
+  assert.deepEqual(
+    channelLimitView({
+      limitAtomic: '5000000',
+      committedAtomic: '3000000',
+      depositAtomic: '2000000',
+    }),
+    { freeAtomic: '2000000', missingAtomic: '0', minimumAtomic: '5000000' },
+  );
+  assert.deepEqual(
+    channelLimitView({
+      limitAtomic: '4000000',
+      committedAtomic: '3000000',
+      depositAtomic: '2000000',
+    }),
+    {
+      freeAtomic: '1000000',
+      missingAtomic: '1000000',
+      minimumAtomic: '5000000',
+    },
+  );
+});
+
+void test('a continue limit below the open channels leaves no free room', () => {
+  assert.equal(
+    channelLimitView({
+      limitAtomic: '1000000',
+      committedAtomic: '3000000',
+      depositAtomic: '2000000',
+    }).freeAtomic,
+    '0',
+  );
+});
+
+void test('a raised limit must cover the open channels and the next deposit before it is sent', () => {
+  assert.equal(
+    channelLimitAmountError('abc', '5000000'),
+    'Enter a valid USDC amount.',
+  );
+  assert.match(channelLimitAmountError('4.99', '5000000'), /^Enter at least /);
+  assert.equal(channelLimitAmountError('5', '5000000'), '');
+});
 
 void test('a configured pick with a saved maximum is ready without a dialog', () => {
   assert.equal(

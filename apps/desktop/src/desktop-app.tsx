@@ -662,6 +662,10 @@ export function DesktopApp() {
               navigate(UI_VIEW.PAYMENTS);
               setModal(UI_DIALOG.ADD_FUNDS);
             }}
+            review={() => {
+              setPaidModel(null);
+              navigate(UI_VIEW.PAYMENTS);
+            }}
             close={() => setPaidModel(null)}
             confirm={(policyId) => {
               setConfirmedPolicy(policyId);

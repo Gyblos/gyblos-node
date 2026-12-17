@@ -1,61 +1,111 @@
-import { Wallet } from '@phosphor-icons/react';
-
-import { fundingAmount, type BuyerFunding } from '../funding/model';
-import { networkLabel } from '../network-view';
-import { x402Amount } from '../x402-model';
+import type { BuyerFunding } from '../funding/model';
+import { composerFigures, type ComposerLimit } from './composer-funding';
 import { InlineSpinner } from './UI';
 import type { X402View } from './useX402';
 
+const DEGREES_PER_PERCENT = 3.6;
+
 export function ComposerFunding({
   buyer,
-  balanceStatus,
   checking,
   funding,
+  held,
 }: {
   buyer: X402View;
-  balanceStatus: string;
   checking: boolean;
   funding: BuyerFunding | null;
+  held: string | null;
 }) {
   const { policy, summary, error } = buyer.state;
-  const network = funding && networkLabel(funding.network);
   const matchingBudget =
     !!policy && summary.policy?.policyId === policy.policyId;
+  const capped =
+    matchingBudget &&
+    !error &&
+    summary.available &&
+    summary.active &&
+    !summary.blocked;
+  const figures = composerFigures({
+    balanceAtomic: funding?.balanceAtomic ?? null,
+    heldAtomic: held,
+    cap: capped
+      ? { spentAtomic: summary.spentAtomic, limitAtomic: summary.limitAtomic }
+      : null,
+    blocked: summary.blocked || (summary.active && !matchingBudget),
+  });
   return (
     <div className="pk-composer-tab">
-      {network && (
-        <span className="pk-tab-item" data-network={network.toLowerCase()}>
-          <span className="pk-dot" aria-hidden="true" />
-          {network}
-        </span>
-      )}
-      <span className="pk-tab-item" aria-live="polite" aria-busy={checking}>
-        <Wallet size={14} aria-hidden="true" />
-        {checking ? (
-          <>
-            <InlineSpinner />
-            Checking balance…
-          </>
-        ) : funding?.balanceAtomic == null ? (
-          'Balance · ' + balanceStatus
-        ) : (
-          <>
-            <span className="sr-only">Balance · last checked · </span>
-            {fundingAmount(funding.balanceAtomic)}
-          </>
-        )}
-      </span>
-      <span className="pk-tab-item pk-tab-limit">
-        {matchingBudget &&
-        !error &&
-        summary.available &&
-        summary.active &&
-        !summary.blocked
-          ? 'Chat limit · ' + x402Amount(summary.limitAtomic, policy)
-          : summary.blocked || (summary.active && !matchingBudget)
-            ? 'Review payment'
-            : 'Chat limit unavailable'}
-      </span>
+      <ComposerFigure
+        label="Total · USDC"
+        value={figures.total}
+        checking={checking}
+        checkingText="Checking…"
+      />
+      <ComposerFigure
+        label="Available · USDC"
+        value={figures.available}
+        checking={checking}
+        checkingText="Checking balance…"
+        live
+      />
+      <ComposerFigure
+        label="In open channels · USDC"
+        value={figures.held}
+        checking={checking}
+        checkingText="Checking…"
+      />
+      {figures.limit && <ComposerLimitItem limit={figures.limit} />}
     </div>
+  );
+}
+
+function ComposerFigure({
+  label,
+  value,
+  checking,
+  checkingText,
+  live = false,
+}: {
+  label: string;
+  value: string | null;
+  checking: boolean;
+  checkingText: string;
+  live?: boolean;
+}) {
+  return (
+    <span
+      className="pk-tab-item"
+      aria-live={live ? 'polite' : undefined}
+      aria-busy={checking}
+    >
+      {live && <span className="sr-only">Balance · last checked · </span>}
+      {label}{' '}
+      {checking ? (
+        <>
+          <InlineSpinner />
+          {checkingText}
+        </>
+      ) : (
+        <strong data-value>{value ?? 'Unknown'}</strong>
+      )}
+    </span>
+  );
+}
+
+function ComposerLimitItem({ limit }: { limit: NonNullable<ComposerLimit> }) {
+  if ('review' in limit)
+    return <span className="pk-tab-item pk-tab-limit">Review payment</span>;
+  const percent = 'percent' in limit ? limit.percent : 0;
+  return (
+    <span className="pk-tab-item pk-tab-limit">
+      <span
+        className="pk-ring"
+        aria-hidden="true"
+        style={{
+          background: `conic-gradient(var(--ink) ${percent * DEGREES_PER_PERCENT}deg, var(--line) 0deg)`,
+        }}
+      />
+      {'freeOnly' in limit ? 'Free models only' : percent + '% of limit'}
+    </span>
   );
 }
