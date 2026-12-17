@@ -53,7 +53,11 @@ import {
   type CliE2ePrice,
 } from './cli-e2e-setup';
 import { cliE2eRunReady, cliE2eUntil as until } from './cli-e2e-wait';
-import { contractCompletion, startFakeOpenAi } from './fake-openai';
+import {
+  contractCompletion,
+  startFakeOpenAi,
+  type Completion,
+} from './fake-openai';
 import { httpMultiIndex } from './http-multiseller-index';
 
 export {
@@ -95,8 +99,9 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     offer: CliE2eOffer = CLI_E2E_OFFERS.PAID,
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
     feePayerLamports: bigint = CLI_E2E.sellerLamports,
+    completion: Completion = contractCompletion('ok'),
   ) {
-    const engine = await startFakeOpenAi(contractCompletion('ok'));
+    const engine = await startFakeOpenAi(completion);
     engines.push(engine);
     const home = await workspace();
     const addresses = join(home.root, 'addresses.jsonl');
