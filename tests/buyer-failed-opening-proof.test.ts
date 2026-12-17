@@ -167,6 +167,7 @@ void test('hints saved before the deposit was built, with no recorded deposit, a
       row: {
         terms: rig.financial.terms,
         legacy: true,
+        ready: true,
         requestId: null,
         uncertain: false,
         refundedAtomic: '0',

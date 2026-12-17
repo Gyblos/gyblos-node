@@ -168,6 +168,7 @@ void test('an expired unsubmitted seller preparation permits fresh terms but del
         snapshot: rig.seller().snapshot(),
         pending: false,
         recoverable: false,
+        lastActivity: 0,
       }),
       create: async () => {
         creates++;

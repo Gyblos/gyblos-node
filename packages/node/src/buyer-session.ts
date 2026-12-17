@@ -85,6 +85,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   retired?(channelId: string): boolean;
+  freeIdle?(requestId: string): boolean;
   retiredTotals?(): Promise<SummaryResult | undefined>;
   switchingAllowed?(requestId: string): Promise<boolean>;
   replacementAllowed?(requestId: string): Promise<boolean>;

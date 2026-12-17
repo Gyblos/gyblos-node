@@ -9,6 +9,7 @@ import type { BatchPaths } from './batch-session-types';
 export interface BatchPoolEntry {
   terms: PaymentSessionTerms;
   legacy: boolean;
+  ready: boolean;
   requestId: string | null;
   uncertain: boolean;
   refundedAtomic: string;

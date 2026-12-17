@@ -141,6 +141,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   recorded. A diagnostics failure never changes the outcome. A new quote refused
   after it is received (another seller or kind, a higher maximum or price) is
   not recorded.
+- **Idle buyer deposits freed for a new seller.** Component `buyer-channel`,
+  operation `free-idle-deposit`, phase `close`: `IDLE_DEPOSIT_CLOSE_FAILED` when
+  observing or closing an idle channel throws, and
+  `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time.
+  The record holds no error text.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when a seller is picked, the
   probe runs, under the gates in `packages/buyer/src/channel-observer.ts`, for

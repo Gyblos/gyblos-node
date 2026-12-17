@@ -13,6 +13,7 @@ import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import {
   InsufficientWalletBalanceError,
   PaidBuyerError,
+  UnsentBalanceFreeingError,
 } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
@@ -166,6 +167,11 @@ export function classifyPaidError(
     return unavailable(error.code, false);
   const keyError = buyerApiKeyErrorView(error);
   if (keyError) return keyError;
+  if (error instanceof UnsentBalanceFreeingError)
+    return {
+      ...unavailable(error.code, true),
+      status: HTTP_STATUS.tooManyRequests,
+    };
   if (
     error instanceof BuyerRoutingError ||
     error instanceof UnsentSellerBusyError

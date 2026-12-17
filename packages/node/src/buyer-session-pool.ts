@@ -46,13 +46,10 @@ import {
   createBuyerSessionManager,
   type BuyerSessionOptions,
 } from './buyer-session';
+import { openingWithRelease } from './idle-deposit-release';
 import { withOpeningPorts } from './opening-ports';
 import { bounded } from './operation';
-import {
-  newSessionTerms,
-  openingTerms,
-  replacementConfigured,
-} from './session-policy';
+import { newSessionTerms, replacementConfigured } from './session-policy';
 
 type Options<Remote extends BatchDestination> = Omit<
   BuyerSessionOptions<Remote>,
@@ -193,7 +190,7 @@ function poolTerms<Remote extends BatchDestination>(
       replacementConfigured(state.options.policy);
     const proposed =
       fresh && !renewing
-        ? await openingTerms(state, pool, quote, signal)
+        ? await openingWithRelease(state, pool, quote, signal, manager)
         : newSessionTerms(quote, state.options.policy, state.options.now());
     const terms = fresh ? proposed : existing.terms;
     const quoted = renewing ? proposed : terms;

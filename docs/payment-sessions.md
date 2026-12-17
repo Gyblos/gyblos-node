@@ -64,14 +64,18 @@ New desktop and guided buyer profiles include a one-hour lifetime. Each payment
 channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the
 buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. If the
 wallet holds less than the deposit, the channel opens with the USDC the wallet
-has available when that is at least 0.01 USDC and covers the answer's maximum;
-otherwise nothing is sent. The initial request ceiling remains zero. For an
-existing profile with a positive request ceiling, add the following `[channels]`
-table to `buyer/config.toml`, alongside `[request]` and `[[sellers]]`. Keep the
-existing price limits and private journals. Startup refuses paid settings until
-this table is present. When configuring a channel, set `deposit_usdc` to at
-least 0.01 USDC; the buyer checks this at startup. An older profile with a zero
-ceiling can still serve free requests.
+has available when that is at least 0.01 USDC and covers the answer's maximum.
+When it does not, and `when_exhausted` is `continue` with `automatic` on, the
+buyer first closes idle channels to free their deposit (see Multiple sellers),
+but only if the wallet balance plus their estimated refunds reach the opening
+floor, and then opens with what the wallet has. Otherwise nothing is sent. The
+initial request ceiling remains zero. For an existing profile with a positive
+request ceiling, add the following `[channels]` table to `buyer/config.toml`,
+alongside `[request]` and `[[sellers]]`. Keep the existing price limits and
+private journals. Startup refuses paid settings until this table is present.
+When configuring a channel, set `deposit_usdc` to at least 0.01 USDC; the buyer
+checks this at startup. An older profile with a zero ceiling can still serve
+free requests.
 
 ```toml
 [channels]
@@ -91,20 +95,20 @@ withdraw_delay_seconds = 900
 | `continue_budget_usdc`   | Optional limit on the live amount: every live channel's full deposit plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`                                                                                          |
 
 Before any deposit, the buyer compares the wallet's token balance with the
-deposit about to be made. When the wallet is short, nothing is sent to the
-seller and no deposit transaction is built or signed; the request fails with
-HTTP 402 `INSUFFICIENT_WALLET_BALANCE`, `x-should-retry: false`,
-`gyblos_never_sent: true`, and a structured body carrying `required_atomic`,
-`balance_atomic`, `network`, `mint` and `deposit_address` (the buyer wallet's
-public address). With `automatic` on (the default) and enough balance, the same
-request opens the channel with no extra prompt. With `automatic = false`,
-nothing opens automatically: the request fails with the explicit
-`PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed" refusal and the existing
-consent path applies. In `gyblos buyer chat` the wallet-short refusal is printed
-with the deposit address (`Deposit USDC to: …`) and the chat exits with code 3;
-with `--json` the turn is one failure document whose `detail.code` is
-`INSUFFICIENT_WALLET_BALANCE` and whose `detail` carries the same fields, and a
-never-sent turn is never reported as possibly sent.
+deposit about to be made. When the wallet is still short after any idle channels
+are closed, nothing is sent to the seller and no deposit transaction is built or
+signed; the request fails with HTTP 402 `INSUFFICIENT_WALLET_BALANCE`,
+`x-should-retry: false`, `gyblos_never_sent: true`, and a structured body
+carrying `required_atomic`, `balance_atomic`, `network`, `mint` and
+`deposit_address` (the buyer wallet's public address). With `automatic` on (the
+default) and enough balance, the same request opens the channel with no extra
+prompt. With `automatic = false`, nothing opens automatically: the request fails
+with the explicit `PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed"
+refusal and the existing consent path applies. In `gyblos buyer chat` the
+wallet-short refusal is printed with the deposit address (`Deposit USDC to: …`)
+and the chat exits with code 3; with `--json` the turn is one failure document
+whose `detail.code` is `INSUFFICIENT_WALLET_BALANCE` and whose `detail` carries
+the same fields, and a never-sent turn is never reported as possibly sent.
 
 `request.max_usdc` still limits each question, and a question can't exceed the
 session's remaining unreserved funds. The protocol fee comes from `PROTOCOL_FEE`
@@ -375,6 +379,25 @@ balance minus deposits still in flight), the continue limit
 `"0.2"` can fund two sellers at once; once one of those channels is closed and
 its refund credited, a third seller can open.
 
+When the wallet cannot reach the opening floor for a new deposit, and
+`when_exhausted` is `continue` with `automatic` on, the buyer first observes its
+idle channels, least recently used first. For an unpinned request this runs only
+when no other seller holds a usable open channel. A channel the seller already
+settled counts as zero, because its refund is already in the wallet. The buyer
+then closes only as many of the others as the opening needs to reach the opening
+floor, not the full deposit. If the wallet balance plus their estimated refunds
+cannot reach the floor, none is closed. A refund can come in below its estimate;
+then the buyer may close further idle channels, and the question is refused if
+the floor is still not reached. If a close fails, the question is refused after
+earlier closes ran. An idle channel has no request, reservation, uncertain
+payment or pending state and is not opening or closing; the seller being opened
+is never closed. The `max_channels` and continue-limit checks run before any
+close. If an observation or a close fails or does not return in time, the
+question is not sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING`
+and `gyblos_never_sent: true`. The idle channel may still be closing, and its
+refund returns to the wallet when the seller settles it. Send the question again
+later.
+
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
 that line; an older `selection.json` with a shared total is refused the same way
@@ -441,8 +464,11 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
   limit or `max_channels` is reached (`PAYMENT_SESSION_LIMIT`), an unpinned
   request moves to another seller that already holds a usable open channel under
-  the same price limit. With no such seller, or for a pinned request, the
-  refusal stands.
+  the same price limit. In `continue` mode with automatic channels on, a short
+  wallet frees idle channels for the chosen seller (see Multiple sellers) only
+  when no other seller holds a usable open channel; a request pinned to a seller
+  or to a seller the user chose always may. If the move finds no seller, the
+  refusal stands and the chosen seller is not tried again.
 - The committed amount is the full deposit of every live channel (open, idle,
   expired, opening or uncertain) plus the full deposit of every retired channel
   whose final settlement isn't recorded yet. A channel closed with its refund
@@ -834,20 +860,21 @@ Time passing never runs a transaction by itself. Normal closure uses the highest
 voucher the seller already accepted; it asks for no new buyer signature. The
 seller's authorizer signs the close and its fee payer pays for it.
 
-| Trigger                                                        | Actor and result                                                                                                                                                         |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                          |
-| Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace. |
-| Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                       |
-| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees.   |
-| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                           |
-| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                       |
-| Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                       |
-| Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                          |
-| Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                               |
-| Buyer forces a close on chain                                  | The buyer signs and pays that transaction. An online seller can still claim during the grace, 900 seconds by default.                                                    |
-| Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.    |
-| An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                       |
+| Trigger                                                        | Actor and result                                                                                                                                                                |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buyer requests close (`/settle`)                               | The seller authorizes and submits finalization. Active executions finish first.                                                                                                 |
+| A new seller's opening needs the balance                       | The buyer asks the seller to close idle channels, least recently used first, only as many as the opening needs (see Multiple sellers). The seller being opened is never closed. |
+| Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace.        |
+| Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                              |
+| A running buyer finds a channel expired                        | Every minute it records a seller close and credits the refund. Ten minutes after expiry, if the seller hasn't closed it, the buyer forces the close and pays the fees.          |
+| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                                  |
+| Ten minutes idle without any requests                          | The seller closes the unused channel and verifies the full refund.                                                                                                              |
+| Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                              |
+| Interrupted or unsigned work becomes idle                      | The seller finalizes the previous accepted total, even below the threshold. A runtime lease stops a live generation from counting as abandoned.                                 |
+| Retained request limit reached with no active or unsigned work | The seller finalizes before the record outgrows its bound.                                                                                                                      |
+| Buyer forces a close on chain                                  | The buyer signs and pays that transaction. An online seller can still claim during the grace, 900 seconds by default.                                                           |
+| Recovery after a crash                                         | The seller resumes its saved finalization. The buyer can resend original messages, or seal and distribute after the grace if the seller is gone, paying its own fees.           |
+| An opening expired and was proved never created                | No settlement and no refund: the unfunded reservation is released.                                                                                                              |
 
 The defaults (10-minute idle, 10,000-unit threshold, 15-second worker tick) live
 in `BATCH_SESSION_DEFAULTS` in `packages/config/src/batch-session.ts`. The

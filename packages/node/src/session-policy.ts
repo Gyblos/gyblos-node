@@ -171,10 +171,21 @@ export function openingDepositAtomic(
 ): string | null {
   const spendable = BigInt(spendableAtomic);
   if (spendable >= BigInt(depositAtomic)) return depositAtomic;
-  return spendable >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic) &&
-    spendable >= BigInt(questionAtomic)
+  return spendable >= openingFloorAtomic(questionAtomic)
     ? String(spendable)
     : null;
+}
+
+export function openingFloorAtomic(questionAtomic: string): bigint {
+  const minimum = BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
+  const question = BigInt(questionAtomic);
+  return question > minimum ? question : minimum;
+}
+
+export function mayFreeIdleDeposits(
+  policy: Pick<BuyerSessionPolicy, 'whenExhausted' | 'automaticChannels'>,
+) {
+  return !opensNoChannel(policy) && !replacementNeedsConsent(policy);
 }
 
 type Policy = Parameters<typeof newSessionTerms>[1];
@@ -200,6 +211,7 @@ export async function openingTerms(
   pool: BatchBuyerPool,
   quote: SignedOfferV2,
   signal: AbortSignal,
+  release?: (available: bigint, target: bigint) => Promise<bigint>,
 ) {
   const { options } = state;
   const { reserved } = state.admission;
@@ -209,11 +221,23 @@ export async function openingTerms(
   let held = 0n;
   for (const [id, atomic] of reserved)
     if (id !== quote.offer.nodeId) held += atomic;
-  const deposit = openingDepositAtomic(
+  let available = BigInt(spendable) - held;
+  let deposit = openingDepositAtomic(
     options.policy.depositAtomic,
-    String(BigInt(spendable) - held),
+    String(available),
     quote.offer.maxAtomic,
   );
+  if (deposit === null && release) {
+    available = await release(
+      available,
+      openingFloorAtomic(quote.offer.maxAtomic),
+    );
+    deposit = openingDepositAtomic(
+      options.policy.depositAtomic,
+      String(available),
+      quote.offer.maxAtomic,
+    );
+  }
   if (deposit === null) return full;
   reserved.set(quote.offer.nodeId, BigInt(deposit));
   return newSessionTerms(

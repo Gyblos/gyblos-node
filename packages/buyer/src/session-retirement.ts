@@ -21,6 +21,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { observeChannelAt, type ObserveChannel } from './channel-observer';
+import { idleFreeing, spareIdle } from './idle-sparing';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
@@ -39,6 +40,7 @@ export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
   overbilled?: Set<string>;
+  sparing?: Set<string>;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
@@ -150,6 +152,7 @@ export function channels<
         );
     },
     retired: (channelId: string) => retirementOf(state).channels.has(channelId),
+    freeIdle: idleFreeing(state),
   };
 }
 export function check<
@@ -203,6 +206,7 @@ export async function journalExcluded(
 interface RetirementConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
+  chosen?: boolean;
 }
 async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -343,7 +347,7 @@ export function refusals(
           signal,
           open,
         });
-      return {
+      return spareIdle(state, config.chosen, usable, () => policy, {
         ...ports,
         takeRefusal() {
           if (!refused) return ports.takeRefusal?.() ?? false;
@@ -390,7 +394,7 @@ export function refusals(
           refused = true;
           return undefined;
         },
-      };
+      });
     },
   };
 }

@@ -47,6 +47,7 @@ function entry(
   return {
     terms: base,
     legacy: false,
+    ready: true,
     requestId: null,
     uncertain: false,
     refundedAtomic: '0',
@@ -61,6 +62,7 @@ function entry(
       },
       pending: false,
       recoverable: false,
+      lastActivity: 0,
     },
     ...overrides,
   };

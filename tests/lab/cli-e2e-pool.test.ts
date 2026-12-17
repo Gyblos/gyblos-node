@@ -91,6 +91,31 @@ async function refusedPinned(
   assert.equal((await buyer.current().stop()).code, 0);
 }
 
+async function freedPinned(
+  host: CliE2eHost,
+  buyer: Buyer,
+  seller: Seller,
+  closed: Seller,
+) {
+  await buyer.start(['--seller', seller.role.nodeId]);
+  const before = seller.generations();
+  const balance = await buyer.balance();
+  const reply = await buyer.ask('synthetic question that frees a deposit');
+  assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+  assert.equal(reply.payment?.depositAtomic, String(DEPOSIT));
+  assert.equal(seller.generations(), before + 1);
+  const freed = (await buyer.pool()).find(
+    (entry) => entry.terms.sellerNodeId === closed.role.nodeId,
+  );
+  assert.equal(freed?.stored?.snapshot.state, 'closed');
+  assert.equal(
+    await buyer.balance(),
+    balance + BigInt(freed?.refundedAtomic ?? '0') - DEPOSIT,
+  );
+  assert.equal(host.externalBlocked(), false);
+  assert.equal((await buyer.current().stop()).code, 0);
+}
+
 function sellerIds(pool: Awaited<ReturnType<Buyer['pool']>>) {
   return pool.map((entry) => entry.terms.sellerNodeId).sort();
 }
@@ -222,18 +247,24 @@ async function cappedPool(host: CliE2eHost, wallet: boolean) {
 
 for (const cap of CAPS) {
   void test(
-    `${cap.name} refuses the third seller with a typed error before any deposit transaction`,
+    cap.wallet
+      ? `${cap.name} frees the least recently used idle deposit for the third seller`
+      : `${cap.name} refuses the third seller with a typed error before any deposit transaction`,
     { skip: NATIVE_CAPABILITY.transportSkip, timeout: CASE_MS },
     async () => {
       const host = await cliE2eHost();
       try {
         const { sellers, buyer, balance } = await cappedPool(host, cap.wallet);
-        await refusedPinned(host, buyer, sellers[2]!, cap.refusal);
-        assert.equal(await buyer.balance(), balance);
-        assert.deepEqual(
-          sellerIds(await buyer.pool()),
-          [sellers[0]!.role.nodeId, sellers[1]!.role.nodeId].sort(),
-        );
+        if (cap.wallet) {
+          await freedPinned(host, buyer, sellers[2]!, sellers[0]!);
+        } else {
+          await refusedPinned(host, buyer, sellers[2]!, cap.refusal);
+          assert.equal(await buyer.balance(), balance);
+          assert.deepEqual(
+            sellerIds(await buyer.pool()),
+            [sellers[0]!.role.nodeId, sellers[1]!.role.nodeId].sort(),
+          );
+        }
         assert.deepEqual(host.chain.errors(), []);
         assert.equal(host.externalBlocked(), false);
       } finally {
@@ -243,7 +274,9 @@ for (const cap of CAPS) {
   );
 
   void test(
-    `with ${cap.name}, unpinned requests keep using the open channels instead of refusing on the third seller`,
+    cap.wallet
+      ? `with ${cap.name}, unpinned requests keep using the open channels instead of freeing an idle deposit for the third seller`
+      : `with ${cap.name}, unpinned requests keep using the open channels instead of refusing on the third seller`,
     { skip: NATIVE_CAPABILITY.transportSkip, timeout: CASE_MS },
     async () => {
       const host = await cliE2eHost();
