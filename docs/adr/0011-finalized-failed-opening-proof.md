@@ -58,43 +58,20 @@ already on chain.
   trust root for both paths, the failed-deposit proof and the blockhash-expiry
   absence. Release does not wait for a second endpoint.
 - Residual risk accepted with this decision: an endpoint that gives a false
-  answer can release the entry while the first deposit has landed. Once a new
-  channel has archived that released entry, the next `gyblos buyer withdraw`
-  that reads an honest endpoint finds the finalized channel account, checks it
-  against the journal's opening, and starts the recovery through the existing
-  retired path, whether the send was acknowledged as pending or its reply was
-  lost. The first run starts the close; the unspent deposit is refunded by a
-  later run, after the withdrawal delay, and the close can take more than one
-  run. Until that recovery runs, the deposit counts zero against the spending
-  limit (`holdsNoDeposit`, `liveAtomic`), so the outlay can exceed a limit the
-  buyer set, by each deposit wrongly proven absent. Two cases are not covered.
-  If the journal has no opening and the account exists, recovery records a
-  failure for that generation and changes no journal content, and getting the
-  deposit back may depend on the seller closing the channel. If an endpoint
-  falsely claims a channel exists and its account data matches the journal's
-  opening, the entry is retired without an absence proof; a later honest run
-  cannot store a new absence proof for it, because a retired generation cannot
-  carry one and that write is refused, so the entry stays retired and counted as
-  locked. The channel does not exist on chain in that case, so no deposit moves;
-  a failed withdrawal attempt could cost the network fee. The blockhash-expiry
-  path has the same limits. A released entry that is still the current channel
-  is not recovered by the archived-absence recovery, which reads its account
-  only after a new channel replaces the entry. While the entry is still current,
-  the buyer's own opening check reads the account. A present account there does
-  not clear the absence proof, so the entry keeps counting zero, and the channel
-  can keep being used. Issue #1350 covers the recovery above; these cases are
-  not covered by it. After recovering that deposit, the buyer cannot renew with
-  that seller from a signed current channel: the retired generation stays in the
-  journal, and a same-seller renewal is refused with LIMIT unless that seller's
-  current channel is unsigned or carries an absence proof. Issue #1352 tracks
-  this. The retired rule does not block another seller. For that seller, paid
-  routing keeps using its current channel while the remaining deposit covers the
-  request. Once it does not, routing reports the seller CLOSED
-  (`selectedChannel` in `packages/buyer/src/channel-eligibility.ts`, pinned by
-  the renewal test). Reach: `gyblos buyer withdraw` reaches an archived channel,
-  because it runs this recovery for every pool entry. The desktop app does not
-  reach one: it lists and recovers only each seller's current channel. The
-  checks above still reject inconsistent answers.
+  answer can release the entry while the first deposit has landed. That deposit
+  then counts zero against the spending limit (`holdsNoDeposit`, `liveAtomic`),
+  so the outlay can exceed a limit the buyer set, by each deposit wrongly proven
+  absent. The blockhash-expiry path has the same risk.
+- Once a new channel has archived a released entry, `gyblos buyer withdraw`
+  reads that channel's account again. If the finalized account matches the
+  opening stored in the journal, the deposit is recovered through the existing
+  retired-channel path. Otherwise the absence proof stays. The checks above
+  still reject inconsistent answers.
+- Not covered by that recovery: the desktop app, a released entry that is still
+  the current channel, an entry with no stored opening, and an endpoint that
+  falsely reports a matching account, which leaves the entry retired and counted
+  as locked. Renewal with that seller can also be refused after a recovery.
+  Issue #1352 tracks these.
 - Copy: "no funds moved", "does not have enough SOL" and "not a problem with
   your wallet" are read from the configured RPC endpoint, so that copy is only
   as reliable as the endpoint.
