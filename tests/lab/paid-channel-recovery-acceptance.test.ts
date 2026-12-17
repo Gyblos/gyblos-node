@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -36,6 +37,13 @@ import { sessionProductHost } from '../support/session-product-host';
 
 const deadline = () => AbortSignal.timeout(30000);
 
+const LONG_ANSWER = {
+  meter: paidAcceptanceMeter,
+  observe: () => {},
+  maxTokens: 4096,
+  contextTokens: 8192,
+};
+
 type Host = Awaited<ReturnType<typeof sessionProductHost>>;
 type Owner = (url: URL, init?: RequestInit) => Promise<Response>;
 type Conversation = Parameters<typeof sessionProductHost>[2];
@@ -49,6 +57,7 @@ async function twoClients(
       beforeDeposit?: () => Promise<void>;
     };
     conversation?: Conversation;
+    outputPerMtok?: string;
   },
 ) {
   const request = globalThis.fetch;
@@ -58,6 +67,7 @@ async function twoClients(
     options?.conversation,
     undefined,
     options?.budget,
+    options?.outputPerMtok,
   );
   t.after(host.close);
   const first = await buyerClient(host, request, '50000');
@@ -223,11 +233,14 @@ void test(
   'an uncertain outcome keeps the spending block on both clients with no automatic paid replay, across restart',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
-    const { host, first, second } = await twoClients(t);
+    const { host, first, second } = await twoClients(t, {
+      conversation: LONG_ANSWER,
+      outputPerMtok: '2.34',
+    });
     const opened = await first.ask(64, deadline());
     assert.equal(opened.status, 200, await opened.clone().text());
     host.finance.loseAcknowledgment();
-    const uncertain = await second.ask(64, deadline());
+    const uncertain = await second.ask(4096, deadline());
     assert.equal(uncertain.status, 503, await uncertain.clone().text());
     const lost = await uncertain.json();
     assert.equal(lost.error?.code, PAID_EXECUTION_CODES.INTERNAL);
@@ -254,12 +267,17 @@ void test(
     const snapshot = await keysSnapshot(host, first.owner);
     assert.equal(snapshot.blocked, true);
     assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
+    const bound = questionMaximumAtomic(
+      PAID_ACCEPTANCE.inputTokens,
+      4096,
+      { inputAtomicPerMtok: '1040000', outputAtomicPerMtok: '2433600' },
+      PAID_ACCEPTANCE.maxAtomic,
+    );
+    assert.ok(BigInt(bound) <= BigInt(PAID_ACCEPTANCE.maxAtomic));
     assert.equal(
-      snapshot.keys.filter(
-        (key) => key.reservedAtomic === PAID_ACCEPTANCE.maxAtomic,
-      ).length,
+      snapshot.keys.filter((key) => key.reservedAtomic === bound).length,
       1,
-      'the uncertain reservation is retained at its full ceiling',
+      'the uncertain reservation is retained at its question bound',
     );
   },
 );
@@ -275,6 +293,8 @@ void test(
         renewalBudgetAtomic: '30000',
         beforeDeposit: gate.beforeDeposit,
       },
+      conversation: LONG_ANSWER,
+      outputPerMtok: '2.34',
     });
     const opened = await first.ask(64, deadline());
     assert.equal(opened.status, 200, await opened.clone().text());
@@ -297,7 +317,7 @@ void test(
         body: JSON.stringify({
           model: MODEL_IDS.QWEN3_0_6B,
           messages: [{ role: 'user', content: marker }],
-          max_completion_tokens: 64,
+          max_completion_tokens: 4096,
         }),
       });
     const racers = [
