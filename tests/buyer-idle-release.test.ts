@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { HTTP_STATUS } from '@gyblos/config';
 import { UnsentBalanceFreeingError } from '@gyblos/node/buyer-paid-error';
-import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
   freeIdleDeposits,
   idleOpenChannels,
-  openingFloorAtomic,
   refundableAtomic,
-} from '@gyblos/node/session-policy';
+} from '@gyblos/node/buyer-pool-release';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
+import { openingFloorAtomic } from '@gyblos/node/session-policy';
 import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_STATES,
@@ -296,4 +298,57 @@ void test('a target already covered closes nothing', async () => {
   });
   assert.equal(available, 50_000n);
   assert.deepEqual(closed, []);
+});
+
+void test('a question refused while idle channels free their deposit is never sent and asks to retry later', () => {
+  const view = classifyPaidError(
+    new UnsentBalanceFreeingError('synthetic-seller'),
+  );
+  assert.equal(view?.code, PAID_BUYER_CODES.BALANCE_FREEING);
+  assert.equal(view?.status, HTTP_STATUS.tooManyRequests);
+  assert.equal(view?.neverSent, true);
+});
+
+void test('a close that fails or does not return records its diagnostic code, without the error text', async () => {
+  const codes: string[] = [];
+  await assert.rejects(
+    freeIdleDeposits({
+      sellerNodeId: OPENING,
+      candidates: [row('seller-a', { lastActivity: 1 })],
+      available: 0n,
+      target: 20_000n,
+      close: async () => {
+        throw new Error('synthetic close failure');
+      },
+      report: (code) => codes.push(code),
+      signal: new AbortController().signal,
+    }),
+    UnsentBalanceFreeingError,
+  );
+  await assert.rejects(
+    freeIdleDeposits({
+      sellerNodeId: OPENING,
+      candidates: [row('seller-a', { lastActivity: 1 })],
+      available: 0n,
+      target: 20_000n,
+      close: async () => undefined,
+      report: (code) => codes.push(code),
+      signal: new AbortController().signal,
+    }),
+    UnsentBalanceFreeingError,
+  );
+  assert.deepEqual(codes, [
+    'IDLE_DEPOSIT_CLOSE_FAILED',
+    'IDLE_DEPOSIT_CLOSE_UNSETTLED',
+  ]);
+});
+
+void test('a retired channel is never chosen to free a deposit', () => {
+  const chosen = idleOpenChannels([row('seller-a')], {
+    sellerNodeId: OPENING,
+    now: NOW,
+    busy: () => false,
+    retired: () => true,
+  }).map((entry) => entry.terms.sellerNodeId);
+  assert.deepEqual(chosen, []);
 });
