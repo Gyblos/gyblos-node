@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  openBatchBuyerBackend,
+  openBatchBuyerPool,
+  recoverBatchPool,
+} from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
+import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
+
+type Rig = Awaited<ReturnType<typeof batchAbsenceRig>>;
+
+function nextTerms(rig: Rig) {
+  return {
+    ...rig.financial.terms,
+    expiresAt: rig.financial.terms.expiresAt + 1000,
+  };
+}
+
+function legacyBackend(rig: Rig) {
+  return openBatchBuyerBackend({
+    ...rig.options,
+    paths: rig.options.paths.legacy,
+    payer: { ...rig.financial.vm.payer, ...rig.options.payer },
+  });
+}
+
+async function replaceInPool(rig: Rig) {
+  const next = nextTerms(rig);
+  const pool = await openBatchBuyerPool({
+    paths: rig.options.paths,
+    totalDepositAtomic: next.depositAtomic,
+    now: rig.options.now,
+    backend: async () => legacyBackend(rig),
+  });
+  try {
+    await pool.resolve(next.sellerNodeId);
+    await pool.allocate(next);
+  } finally {
+    await pool.dispose();
+  }
+}
+
+function signedRecovery(rig: Rig) {
+  return recoverBatchPool({ ...rig.options, payer: rig.financial.vm.payer });
+}
+
+function lyingEndpoint(rig: Rig) {
+  return {
+    getSignaturesForAddress: () => ({ send: async () => [] }),
+    getTransaction: () => ({ send: async () => null }),
+    getAccountInfo: () => ({
+      send: async () => ({
+        context: { slot: rig.financial.vm.slot() },
+        value: null,
+      }),
+    }),
+    isBlockhashValid: () => ({
+      send: async () => ({
+        context: { slot: rig.financial.vm.slot() },
+        value: false,
+      }),
+    }),
+  };
+}
+
+void test('an archived first channel that a lying endpoint proved absent is recovered once the endpoint answers the chain', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
+  assert.equal(rig.financial.vm.sends(), 1);
+  const honest = rig.options.rpc;
+  rig.patch(lyingEndpoint(rig));
+  const first = (await rig.read()).channelId;
+  rig.financial.vm.expire();
+  await rig.recover();
+  await replaceInPool(rig);
+  assert.equal(rig.financial.vm.sends(), 1);
+  rig.options.rpc = honest;
+  const results = await signedRecovery(rig);
+  const row = results.find((result) => result.channelId === first);
+  assert.ok(row, 'the first channel is a recovery target');
+  assert.equal(row.failure, null);
+  assert.notEqual(row.notCreated, true);
+});
+
+void test('an archived first channel that never landed is a no-op: no transaction, no error, no change to the journal', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.VOUCHER);
+  rig.financial.vm.expire();
+  await rig.recover();
+  const first = (await rig.read()).channelId;
+  await replaceInPool(rig);
+  const before = await rig.read();
+  const results = await rig.recover();
+  for (const row of results.filter((result) => result.channelId === first)) {
+    assert.equal(row.failure, null);
+    assert.equal(row.transaction, null);
+    assert.equal(row.settlement, null);
+    assert.equal(row.notCreated, true);
+  }
+  assert.equal(rig.signs(), 0);
+  assert.equal(rig.financial.vm.sends(), 0);
+  assert.deepEqual(await rig.read(), before);
+});
+
+void test('an archived first channel whose account exists but does not match the stored opening is refused without a write', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
+  const honest = rig.options.rpc;
+  rig.patch(lyingEndpoint(rig));
+  const first = (await rig.read()).channelId;
+  rig.financial.vm.expire();
+  await rig.recover();
+  await replaceInPool(rig);
+  rig.options.rpc = honest;
+  rig.patch({
+    getAccountInfo: () => ({
+      send: async () => ({
+        context: { slot: rig.financial.vm.slot() },
+        value: {
+          data: ['AAAA', 'base64'],
+          executable: false,
+          lamports: 1n,
+          owner: rig.financial.vm.payer.address,
+          rentEpoch: 0n,
+          space: 3n,
+        },
+      }),
+    }),
+  });
+  const before = await rig.read();
+  const results = await rig.recover();
+  const row = results.find((result) => result.channelId === first);
+  assert.ok(row, 'the first channel is a recovery target');
+  assert.equal(row.failure, SESSION_CODES.UNVERIFIED);
+  assert.equal(row.transaction, null);
+  assert.deepEqual(await rig.read(), before);
+  assert.equal(rig.financial.vm.sends(), 1);
+});
+
+void test('a conversion persisted before a crash is finished by the next run, and the refund is credited once', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
+  const honest = rig.options.rpc;
+  rig.patch(lyingEndpoint(rig));
+  const first = (await rig.read()).channelId;
+  rig.financial.vm.expire();
+  await rig.recover();
+  await replaceInPool(rig);
+  rig.options.rpc = honest;
+  rig.patch({
+    sendTransaction: () => ({
+      send: async () => {
+        throw new Error(
+          'Synthetic crash before the withdrawal reaches the chain',
+        );
+      },
+    }),
+  });
+  await signedRecovery(rig);
+  const crashed = await rig.read();
+  const generation = crashed.history.find(
+    (entry: { channelId: string }) => entry.channelId === first,
+  );
+  assert.equal(generation.retired, true);
+  assert.equal(generation.pending['gyblos:opening:absent'], undefined);
+  assert.equal(rig.financial.vm.sends(), 1);
+  rig.options.rpc = honest;
+  const results = await signedRecovery(rig);
+  const row = results.find((result) => result.channelId === first);
+  assert.ok(row, 'the first channel is a recovery target');
+  assert.equal(row.failure, null);
+  assert.equal(rig.financial.vm.sends(), 2);
+  await rig.recover();
+  assert.equal(rig.financial.vm.sends(), 2);
+});
+
+void test('an archived first channel that the seller already closed is recovered with its refund credited once', async (t) => {
+  const rig = await batchAbsenceRig(t, ABSENCE_PREPARATIONS.LANDED);
+  await rig.financial.restart();
+  await rig.financial.seller().close();
+  assert.equal(rig.financial.vm.sends(), 2);
+  const honest = rig.options.rpc;
+  rig.patch(lyingEndpoint(rig));
+  const first = (await rig.read()).channelId;
+  rig.financial.vm.expire();
+  await rig.recover();
+  await replaceInPool(rig);
+  rig.options.rpc = honest;
+  const results = await rig.recover();
+  const row = results.find((result) => result.channelId === first);
+  assert.ok(row, 'the first channel is a recovery target');
+  assert.equal(row.failure, null);
+  assert.notEqual(row.settlement, null);
+  assert.equal(rig.financial.vm.sends(), 2);
+  await rig.recover();
+  assert.equal(rig.financial.vm.sends(), 2);
+});
