@@ -97,10 +97,11 @@ under it and the minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller; **Review channels** opens **Billing → Channels**. While a pool channel
-is still opening, the pick shows **A channel is still opening** instead
-(`BUYER_CHANNEL_STATES.OPENING` from the channel list, not the limit flag);
-**Check again** only reads the channel list and funding observation and never
-retries a deposit, clears a journal or releases a pool entry.
+is still opening and the pool refuses the pick, the pick shows **A channel is
+still opening** instead (`BUYER_CHANNEL_STATES.OPENING` from the channel list,
+with the pool's refusal, never the limit flag alone); **Check again** only reads
+the channel list and funding observation and never retries a deposit, clears a
+journal or releases a pool entry.
 
 ## Run locally
 
