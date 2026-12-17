@@ -143,8 +143,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   not recorded.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when eligibility finds a
-  pool opening that was sent and is still pending, or whose absence is already
-  recorded but not yet released, it probes whether the opening provably never
+  pool opening that was sent and is still pending, or whose absence is recorded
+  while its request is still held, it probes whether the opening provably never
   landed. At level `debug`, a proven absence records one `success` with
   `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is released through the
   pool the buyer already holds, once per released opening however many checks
@@ -154,10 +154,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   no mapping applies). A refused release records nothing and keeps spending
   blocked. A probe stopped by an abort or by the pass budget records nothing.
   The same probe runs in the background when the buyer starts, for each pool
-  opening that is marked sent or recorded absent and has no request left, with
-  the same records; a start pass that cannot read the pool records one `failure`
-  for the same phase. The records hold no channel id, seller id, signature,
-  address or error text.
+  opening that is marked sent and has no request left, with the same records; a
+  start pass that cannot read the pool records one `failure` for the same phase.
+  The records hold no channel id, seller id, signature, address or error text.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
