@@ -64,7 +64,11 @@ export async function releaseHeld<Remote extends BatchDestination>(
   const status = await bounded(recovery.status(signal), signal).catch(
     () => OPENING_STATUS.UNKNOWN,
   );
-  if (status !== OPENING_STATUS.ABSENT) return false;
+  if (
+    status !== OPENING_STATUS.ABSENT &&
+    status !== OPENING_STATUS.FEE_PAYER_RENT
+  )
+    return false;
   return disposeAbsent(state, opened).then(
     () => true,
     () => false,
@@ -81,9 +85,16 @@ export async function checkPreviousOpening<Remote extends BatchDestination>(
     const status = await bounded(recovery.status(signal), signal).catch(
       () => OPENING_STATUS.UNKNOWN,
     );
-    if (status === OPENING_STATUS.ABSENT) {
+    if (
+      status === OPENING_STATUS.ABSENT ||
+      status === OPENING_STATUS.FEE_PAYER_RENT
+    ) {
       await disposeAbsent(state, opened);
-      throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
+      throw new UnsentOpeningError(
+        status === OPENING_STATUS.FEE_PAYER_RENT
+          ? SESSION_CODES.FEE_PAYER_RENT
+          : SESSION_CODES.OPENING_ABSENT,
+      );
     }
     if (status !== OPENING_STATUS.PRESENT) {
       const settled = await opened.host

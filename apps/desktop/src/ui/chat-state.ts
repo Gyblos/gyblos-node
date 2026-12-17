@@ -10,6 +10,7 @@ import {
   type ChatFailureReason,
   type PaymentMethod,
 } from '../constants';
+import { isNotSentReason } from '../never-sent';
 import type { ResponseMetrics } from '../response-metrics';
 import { chatReasoningChoice } from './chat-reasoning';
 import {
@@ -287,7 +288,7 @@ export function failPaidRun(
   seller?: string,
 ): ChatSession {
   if (session.paymentRun?.id !== id) {
-    if (failureReason !== CHAT_FAILURE.NOT_SENT) return session;
+    if (!isNotSentReason(failureReason)) return session;
     const stopped = session.messages.find(
       (message) =>
         message.id === id + '-assistant' &&

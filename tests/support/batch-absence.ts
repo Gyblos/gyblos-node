@@ -17,6 +17,7 @@ export const ABSENCE_PREPARATIONS = {
   FULL: 'full',
   UNSIGNED: 'unsigned',
   VOUCHER: 'voucher',
+  HINTS_ONLY: 'hints-only',
 } as const;
 export async function batchAbsenceRig(
   t: TestContext,
@@ -36,15 +37,20 @@ export async function batchAbsenceRig(
   else {
     await financial.buyer.dispose();
     const payer = financial.vm.payer;
+    let clock = now;
     const interrupted = await createBatchBuyer({
       terms: financial.terms,
       paths: paths.legacy,
-      now: () => now,
-      hints: async () => ({
-        blockhash: financial.vm.hints().recentBlockhash,
-        lastValidBlockHeight: financial.vm.hints().lastValidBlockHeight,
-        slot: financial.vm.hints().recentSlot,
-      }),
+      now: () => clock,
+      hints: async () => {
+        if (preparation === ABSENCE_PREPARATIONS.HINTS_ONLY)
+          clock = financial.terms.expiresAt;
+        return {
+          blockhash: financial.vm.hints().recentBlockhash,
+          lastValidBlockHeight: financial.vm.hints().lastValidBlockHeight,
+          slot: financial.vm.hints().recentSlot,
+        };
+      },
       payer: {
         ...payer,
         signTransactions: async (...args) => {

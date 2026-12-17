@@ -740,7 +740,7 @@
   "packages/node/src/buyer-init-constants.ts": 1,
   "packages/node/src/buyer-init-plan.ts": 7,
   "packages/node/src/buyer-init.ts": 2,
-  "packages/node/src/buyer-opening-retry.ts": 2,
+  "packages/node/src/buyer-opening-retry.ts": 1,
   "packages/node/src/buyer-opening-state.ts": 3,
   "packages/node/src/operation.ts": 2,
   "packages/node/src/buyer-paid-error.ts": 1,

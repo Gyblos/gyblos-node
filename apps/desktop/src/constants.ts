@@ -10,12 +10,18 @@ import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import {
+  isNeverSentReason,
+  NEVER_SENT_REASON,
+  type NeverSentReason,
+} from './never-sent';
+
 export const CHAT_FAILURE = {
   KEY_REVIEW: BUYER_KEY_CODES.REVIEW,
   KEY_REVIEW_NOT_SENT: 'key-review-not-sent',
   DECLINED: SESSION_CODES.REQUEST_DECLINED,
   INTERRUPTED: 'interrupted-response',
-  NOT_SENT: 'not-sent',
+  NOT_SENT: NEVER_SENT_REASON.NOT_SENT,
   STALE_OFFER: 'stale-seller-offer',
   FREE_LIMIT: FREE_EXECUTION_CODES.LIMIT,
   QUOTE_EXPIRED: PAID_EXECUTION_CODES.EXPIRED,
@@ -27,9 +33,12 @@ export const CHAT_FAILURE = {
   WALLET_SHORT: PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
 } as const;
 export type ChatFailureReason =
-  (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE] | ChannelBlocker;
+  | (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE]
+  | ChannelBlocker
+  | NeverSentReason;
 export function chatFailureReason(value: unknown) {
   if (isChannelBlocker(value)) return value;
+  if (isNeverSentReason(value)) return value;
   return Object.values(CHAT_FAILURE).find((reason) => reason === value);
 }
 

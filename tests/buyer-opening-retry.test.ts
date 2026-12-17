@@ -48,7 +48,9 @@ for (const status of Object.values(OPENING_STATUS)) {
         code:
           status === OPENING_STATUS.ABSENT
             ? SESSION_CODES.OPENING_ABSENT
-            : SESSION_CODES.OPENING_PENDING,
+            : status === OPENING_STATUS.FEE_PAYER_RENT
+              ? SESSION_CODES.FEE_PAYER_RENT
+              : SESSION_CODES.OPENING_PENDING,
       });
       assert.equal(payloads.length, 1);
       assert.equal(f.offers.generations(), 0);
@@ -268,4 +270,30 @@ void test('a remote refusal for the fee payer is final: the opening is neither r
   assert.equal(opens, 1);
   assert.equal(polled, 0);
   assert.equal(f.offers.generations(), 0);
+});
+
+void test('a deposit that is still unseen after three checks is awaited, not reported pending', async (t) => {
+  let observations = 0;
+  const f = await batchPrepareFixture(async () => {
+    observations++;
+    return observations <= 3 ? OPENING_STATUS.UNKNOWN : OPENING_STATUS.PRESENT;
+  });
+  t.after(f.close);
+  const payloads: string[] = [];
+  f.intercept(async (...args) => {
+    const [request] = args;
+    if (request.method === BATCH_METHODS.OPEN) {
+      payloads.push(request.params.payload);
+      if (payloads.length === 1)
+        throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
+    }
+    return f.service.exchange(...args);
+  });
+  assert.equal(
+    (await f.buyer.execute(await f.offers.quote(1), f.offers.input)).text,
+    'ok!',
+  );
+  assert.equal(observations, 4);
+  assert.equal(f.offers.generations(), 1);
+  assert.deepEqual(f.rig.calls, ['deposit']);
 });

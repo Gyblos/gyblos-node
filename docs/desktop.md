@@ -336,19 +336,21 @@ content is not encrypted.
 - Restoring history never resumes inference, acknowledges a response or
   authorizes spending. An incomplete response reopens as interrupted. The turn
   shows its recovery action. A verified pre-dispatch refusal records that the
-  turn incurred no charge. When an earlier key reservation caused the refusal,
-  the turn retains its spending review action. Editing a declined question
-  preserves an existing draft in its conversation. A budget status check cannot
-  establish a charge for the specific turn. Check status on a key review reads
-  whether the authenticated key ledger currently allows requests. A key review
-  refusal asks clients to stop automatic retries. Each client controls its retry
-  behavior. Before streaming starts, a review refusal returns HTTP 503 for Chat
-  Completions and Anthropic Messages or HTTP 400 for Responses, with
-  `x-should-retry: false` in each case. A stream that has already started keeps
-  HTTP 200 and signals the failure in its final event. For interrupted paid
-  responses it can reconcile local spending records against verified payment
-  evidence. When the original session is unavailable, review the payment history
-  in Billing → History.
+  turn incurred no charge. Each never-sent refusal shows its own reason and next
+  step; a code the desktop does not list shows the static reference
+  `BUYER_NOT_SENT_UNMAPPED`, never the remote text. When an earlier key
+  reservation caused the refusal, the turn retains its spending review action.
+  Editing a declined question preserves an existing draft in its conversation. A
+  budget status check cannot establish a charge for the specific turn. Check
+  status on a key review reads whether the authenticated key ledger currently
+  allows requests. A key review refusal asks clients to stop automatic retries.
+  Each client controls its retry behavior. Before streaming starts, a review
+  refusal returns HTTP 503 for Chat Completions and Anthropic Messages or HTTP
+  400 for Responses, with `x-should-retry: false` in each case. A stream that
+  has already started keeps HTTP 200 and signals the failure in its final event.
+  For interrupted paid responses it can reconcile local spending records against
+  verified payment evidence. When the original session is unavailable, review
+  the payment history in Billing → History.
 - A verified channel refusal links to Billing for channel status or to Models
   for changed seller terms or a replacement.
 - Earlier desktop versions may decline to load archives containing newer turn

@@ -85,7 +85,8 @@ export function actionFailure(
   if (error.neverSent)
     return {
       ...(error.code !== CHAT_FAILURE.NOT_SENT && failure),
-      failureReason: chatFailureReason(error.code) ?? CHAT_FAILURE.NOT_SENT,
+      failureReason:
+        error.reason ?? chatFailureReason(error.code) ?? CHAT_FAILURE.NOT_SENT,
     };
   return failure;
 }
