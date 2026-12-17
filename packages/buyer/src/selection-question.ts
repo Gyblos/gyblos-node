@@ -1,13 +1,21 @@
+import { bounded } from '@gyblos/node/operation';
+
 import type { BuyerSelectionConfig } from './selection-config';
 
-export async function settledQuestion(
-  question: BuyerSelectionConfig['question'],
-) {
-  if (!question) return undefined;
-  const inputTokens = await question.inputTokens().catch(() => undefined);
-  if (inputTokens === undefined) return undefined;
+export async function settledConfig(
+  config: BuyerSelectionConfig,
+  signal?: AbortSignal,
+): Promise<BuyerSelectionConfig> {
+  if (!config.question) return config;
+  const inputTokens = await bounded(
+    config.question.inputTokens(),
+    signal ?? new AbortController().signal,
+  ).then(
+    (tokens) => () => Promise.resolve(tokens),
+    (error: unknown) => () => Promise.reject(error),
+  );
   return {
-    maxTokens: question.maxTokens,
-    inputTokens: async () => inputTokens,
+    ...config,
+    question: { maxTokens: config.question.maxTokens, inputTokens },
   };
 }
