@@ -41,8 +41,7 @@ const WAIT_COPY = {
   },
   [POOL_NOTICE.NEUTRAL]: {
     title: "A new channel can't open yet",
-    message:
-      'The pool did not say why. Check again, or review your channels in Billing.',
+    message: 'Check again in a moment, or review your channels in Billing.',
   },
 } as const;
 
