@@ -67,10 +67,10 @@ wallet holds less than the deposit, the channel opens with the USDC the wallet
 has available when that is at least 0.01 USDC and covers the answer's maximum.
 When it does not, and `when_exhausted` is `continue` with `automatic` on, the
 buyer first closes idle channels to free their deposit (see Multiple sellers),
-but only if that frees enough to open the channel, and then opens with what the
-wallet has. Otherwise nothing is sent. The initial request ceiling remains zero.
-For an existing profile with a positive request ceiling, add the following
-`[channels]` table to `buyer/config.toml`, alongside `[request]` and
+but only if their estimated refunds reach the opening floor, and then opens with
+what the wallet has. Otherwise nothing is sent. The initial request ceiling
+remains zero. For an existing profile with a positive request ceiling, add the
+following `[channels]` table to `buyer/config.toml`, alongside `[request]` and
 `[[sellers]]`. Keep the existing price limits and private journals. Startup
 refuses paid settings until this table is present. When configuring a channel,
 set `deposit_usdc` to at least 0.01 USDC; the buyer checks this at startup. An
@@ -383,14 +383,17 @@ When the wallet cannot reach the opening floor for a new deposit, and
 idle channels, least recently used first. A channel the seller already settled
 counts as zero, because its refund is already in the wallet. The buyer then
 closes only as many of the others as the opening needs to reach the opening
-floor, not the full deposit. If they cannot free enough to reach the floor, none
-is closed. An idle channel has no request, reservation, uncertain payment or
-pending state and is not opening or closing; the seller being opened is never
-closed. The `max_channels` and continue-limit checks run before any close. If an
-observation or a close fails or does not return in time, the question is not
-sent and is refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING` and
-`gyblos_never_sent: true`. The idle channel may still be closing, and its refund
-returns to the wallet when the seller settles it. Send the question again later.
+floor, not the full deposit. If their estimated refunds cannot reach the floor,
+none is closed. A refund can come in below its estimate, or a later close can
+fail; then the buyer may close further idle channels, and the question can still
+be refused after earlier closes ran. An idle channel has no request,
+reservation, uncertain payment or pending state and is not opening or closing;
+the seller being opened is never closed. The `max_channels` and continue-limit
+checks run before any close. If an observation or a close fails or does not
+return in time, the question is not sent and is refused with HTTP 429
+`PAID_BUYER_BALANCE_FREEING` and `gyblos_never_sent: true`. The idle channel may
+still be closing, and its refund returns to the wallet when the seller settles
+it. Send the question again later.
 
 The command-line buyer refuses to start from a `config.toml` that still sets
 `total_deposit_usdc`, with `BUYER_TOTAL_DEPOSIT_RETIRED` and a message to remove
