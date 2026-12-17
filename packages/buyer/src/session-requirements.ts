@@ -24,7 +24,11 @@ import {
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
 import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
-import { batchFail, verifyBatchQuote } from '@gyblos/protocol/batch-channel';
+import {
+  batchFail,
+  verifyBatchQuote,
+  withBatchOutputLimit,
+} from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   MODEL_IDS,
@@ -251,7 +255,7 @@ export async function checkDesktopPool(
 
 export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
   return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
-    maxTokens: input.maxTokens,
+    maxTokens: withBatchOutputLimit(input).maxTokens,
     inputTokens: async () => {
       if (!usesPinnedTokenizer(modelId))
         return DECLARED_METER.chat(input.messages, input.tools);
@@ -280,5 +284,8 @@ export function pickMaximumAtomic(
         outputAtomicPerMtok: listing.outputAtomicPerMtok,
       }
     : request.priceCeilings;
-  return questionMaximumAtomic(0, request.maxTokens, prices, request.maxAtomic);
+  const maxTokens = withBatchOutputLimit({
+    maxTokens: request.maxTokens,
+  }).maxTokens;
+  return questionMaximumAtomic(0, maxTokens, prices, request.maxAtomic);
 }
