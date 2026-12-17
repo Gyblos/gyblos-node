@@ -351,6 +351,23 @@ void test('an opening whose deposit is not confirmed on chain stays listed but i
   );
 });
 
+void test('an uncertain request whose first payment is not accepted is not held, while an accepted channel with an uncertain request still is', () => {
+  const pending = row({
+    state: BUYER_CHANNEL_STATES.UNCERTAIN,
+    depositPending: true,
+    usedAtomic: '0',
+    returnsAtomic: null,
+  });
+  const accepted = row({
+    state: BUYER_CHANNEL_STATES.UNCERTAIN,
+    depositPending: false,
+    usedAtomic: '250000',
+    returnsAtomic: null,
+  });
+  assert.equal(openChannelsAtomic([pending]), 0n);
+  assert.equal(openChannelsAtomic([accepted]), 750000n);
+});
+
 void test('an opening channel is pending in the pool; a channel that is only open is not', () => {
   assert.equal(
     hasOpeningChannel([row(), row({ state: BUYER_CHANNEL_STATES.OPENING })]),

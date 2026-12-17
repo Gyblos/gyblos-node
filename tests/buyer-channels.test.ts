@@ -92,6 +92,38 @@ void test('an open channel well before its end is open and returns its unused de
   });
 });
 
+const REQUEST = 'ab'.repeat(16);
+
+void test('an uncertain request whose first payment is not accepted yet keeps its deposit pending', () => {
+  const unaccepted = entry(SESSION_STATES.OPEN, {
+    uncertain: true,
+    requestId: REQUEST,
+  });
+  const row = only(
+    buyerChannelRows(
+      [
+        {
+          ...unaccepted,
+          stored: { ...unaccepted.stored!, openingPending: true },
+        },
+      ],
+      0,
+    ),
+  );
+  assert.equal(row.state, BUYER_CHANNEL_STATES.UNCERTAIN);
+  assert.equal(row.depositPending, true);
+});
+
+void test('an uncertain request on a channel whose opening was accepted keeps its deposit counted', () => {
+  const accepted = entry(SESSION_STATES.OPEN, {
+    uncertain: true,
+    requestId: REQUEST,
+  });
+  const row = only(buyerChannelRows([accepted], 0));
+  assert.equal(row.state, BUYER_CHANNEL_STATES.UNCERTAIN);
+  assert.equal(row.depositPending, false);
+});
+
 void test('an open channel inside the expiring window is expiring', () => {
   const row = only(
     buyerChannelRows(

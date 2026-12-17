@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import type { BuyerExecutionFactory } from '@gyblos/buyer/free-startup';
 import { quoteBuyerExecution } from '@gyblos/buyer/quote-startup';
-import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import {
+  batchPoolChannelPaths,
+  batchPoolPathsIn,
+} from '@gyblos/config/home-payments';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { DIAGNOSTIC_OUTCOMES } from '@gyblos/runtime/constants';
 
 import {
   failedDepositAnswers,
@@ -14,12 +19,16 @@ import {
   RENT_FAILURE,
   REQUEST_ID,
   unsentRig,
+  type Records,
 } from './support/unsent-opening';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 type Rig = Awaited<ReturnType<typeof unsentRig>>['rig'];
 
-function startContext(rig: Rig) {
+function startContext(
+  rig: Rig,
+  diagnostics: (record: Records[number]) => void = () => {},
+) {
   const terms = rig.terms;
   return {
     prepared: {
@@ -37,6 +46,7 @@ function startContext(rig: Rig) {
     },
     endpoint: {},
     relayOnly: false,
+    diagnostics,
     role: {
       role: P2P_ROLES.BUYER,
       buyer: terms.buyer,
@@ -128,4 +138,53 @@ void test('a stalled RPC does not delay the buyer start', async (t) => {
   ]).finally(() => clearTimeout(timer));
   t.after(() => runtime.close());
   assert.ok(runtime.close);
+});
+
+void test('closing the buyer stops an opening check that is waiting on the chain', async (t) => {
+  const rig = await unsentRig(t, true);
+  const seller = rig.rig.terms.sellerNodeId;
+  assert.equal(await rig.held.resolve(seller, REQUEST_ID), true);
+  await rig.held.dispose();
+  let pending: AbortSignal | undefined;
+  t.mock.method(
+    globalThis,
+    'fetch',
+    (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      pending =
+        init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new Error('stalled RPC aborted')),
+        );
+      });
+    },
+  );
+  withHome(t, rig.rig.root);
+  const runtime = await quoteBuyerExecution({})(startContext(rig.rig));
+  assert.equal(await until(async () => pending !== undefined, 5_000), true);
+  await runtime.close();
+  assert.equal(pending?.aborted, true);
+});
+
+void test('a start-time opening check that cannot read the pool is recorded with the diagnostic envelope', async (t) => {
+  const rig = await unsentRig(t, false);
+  await rig.held.dispose();
+  const child = batchPoolChannelPaths(
+    batchPoolPathsIn({ GYBLOS_HOME: rig.rig.root }),
+    rig.rig.terms.sellerNodeId,
+  );
+  await writeFile(child.state, '{not json');
+  const records: Records = [];
+  withHome(t, rig.rig.root);
+  const runtime = await quoteBuyerExecution({})(
+    startContext(rig.rig, (record) => records.push(record)),
+  );
+  t.after(() => runtime.close());
+  const recorded = await until(
+    async () =>
+      records.some((record) => record.outcome === DIAGNOSTIC_OUTCOMES.FAILURE),
+    5_000,
+  );
+  assert.equal(recorded, true);
+  assert.equal(JSON.stringify(records).includes(rig.rig.root), false);
 });
