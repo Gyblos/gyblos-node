@@ -178,7 +178,7 @@ void test('counting a question input does not spend the selection race', async (
     const question = {
       maxTokens: 64,
       inputTokens: async () => {
-        await delay(2300);
+        await delay(2700);
         return 5;
       },
     };
@@ -188,7 +188,7 @@ void test('counting a question input does not spend the selection race', async (
           { ...run.config, quoteWindowMs: 2000, question },
           {
             ...run.dependencies,
-            snapshotMs: BUYER_SELECTION.minWindowMs,
+            snapshotMs: 500,
             stats: new Map(),
             connect: async () => run.client,
           },
