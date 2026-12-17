@@ -31,8 +31,9 @@ already on chain.
 
 ## Consequences
 
-- An unfunded opening that the buyer has not finalized keeps waiting; the
-  question is not sent until the window closes or the proof is final.
+- An unfunded opening that the buyer has not finalized keeps waiting. The
+  question is not sent during the wait, and if the window closes without a final
+  proof it is refused as pending and still not sent.
 - The proof needs one signatures query for the buyer per check, with a limit
   of 100. If the buyer has more finalized signatures since the blockhash slot
   than that, the failure cannot be proven from the first page and the opening
@@ -57,18 +58,15 @@ already on chain.
   trust root for both paths, the failed-deposit proof and the blockhash-expiry
   absence. Release does not wait for a second endpoint.
 - Residual risk accepted with this decision: an endpoint that gives a false
-  answer can release the entry while the first deposit has landed. No buyer
-  recovery path closes that first channel or recovers its deposit. A buyer
-  renewal sends a close for the previous channel id; this decision does not rely
-  on that close, because it was not verified. The seller may close it and refund
-  the unspent deposit under its own rules, but this decision does not rely on
-  that. The buyer's journal keeps the opening data. The blockhash-expiry path
-  has the same limit. It is tracked in issue #1350 and must be fixed before the
-  next release. The checks above still reject inconsistent answers.
-- Spending limit: a deposit proven absent counts zero against the spending limit
-  (`holdsNoDeposit`, `liveAtomic`). If the endpoint gives a false answer and the
-  buyer has set a limit, the outlay can exceed that limit by each deposit
-  wrongly proven absent. The blockhash-expiry path has the same effect.
+  answer can release the entry while the first deposit has landed. The buyer may
+  then have no way to close that channel or recover its deposit, and getting the
+  unspent deposit back may depend on the seller closing the channel. A deposit
+  proven absent counts zero against the spending limit (`holdsNoDeposit`,
+  `liveAtomic`), so while that channel stays open the outlay can exceed a limit
+  the buyer set, by each deposit wrongly proven absent. The buyer's journal
+  keeps the opening data. The blockhash-expiry path has the same limits.
+  Recovery is tracked in issue #1350 and must be fixed before the next release.
+  The checks above still reject inconsistent answers.
 - Copy: "no funds moved", "does not have enough SOL" and "not a problem with
   your wallet" are read from the configured RPC endpoint, so that copy is only
   as reliable as the endpoint.
