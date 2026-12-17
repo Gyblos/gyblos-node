@@ -29,7 +29,9 @@ import { BUTTON_VARIANT, MODEL_CATEGORY, MODEL_SOURCE, PRIVATE_KEY, UI_VIEW } fr
 import { similarFreeModel } from './market';
 import { Modal } from './Modal';
 import { usdPerMtok } from './model-price';
-import type { CatalogModel, View } from './model-types';
+import type { CatalogModel, ChatModel, View } from './model-types';
+import { chatModelFamily } from './model-mark';
+import { ModelMark } from './ModelMark';
 import { ServiceLogo } from './ServiceLogo';
 import { MotionPresence } from './Motion';
 import { TONE, type Tone } from './status-tone';
@@ -1183,6 +1185,23 @@ export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { on
         )}
       </div>
     </>
+  );
+}
+
+export function PreviewAnswerModel({ model }: { model: ChatModel }) {
+  return (
+    <span className="pk-answer-model">
+      <ModelMark family={chatModelFamily(model)} name={model.name} />
+      <span className="pk-answer-model-name">{model.name}</span>
+    </span>
+  );
+}
+
+export function PreviewValuePlaceholder({ label }: { label: string }) {
+  return (
+    <span className="pk-value-placeholder">
+      <span className="sr-only">{label}</span>
+    </span>
   );
 }
 

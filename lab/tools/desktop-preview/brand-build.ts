@@ -53,6 +53,39 @@ const COPY_FIELD_PREVIEW = `export function CopyField({
 }
 
 `;
+const COMPOSER_FIGURE_PREVIEW = `function ComposerFigure({
+  label,
+  value,
+  checking,
+  checkingText,
+  live = false,
+}: {
+  label: string;
+  value: string | null;
+  checking: boolean;
+  checkingText: string;
+  live?: boolean;
+}) {
+  return (
+    <span
+      className="pk-tab-item"
+      aria-live={live ? 'polite' : undefined}
+      aria-busy={checking}
+    >
+      {live && <span className="sr-only">Balance · last checked · </span>}
+      {label}{' '}
+      <span className="pk-tab-value">
+        {checking ? (
+          <PreviewValuePlaceholder label={checkingText} />
+        ) : (
+          <strong data-value>{value ?? 'Unknown'}</strong>
+        )}
+      </span>
+    </span>
+  );
+}
+
+`;
 const BUYER_FUNDING_ADDRESS_PREVIEW = `export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
   const addressId = useId();
   return (
@@ -239,6 +272,18 @@ export function transformBrand(source: string, id: string, desktop: string) {
       );
     return source.slice(0, at) + ADDRESS_FIELD_PREVIEW;
   }
+  if (target === `${base}/src/ui/ComposerFunding.tsx`)
+    return replaceBetween(
+      "import { PreviewValuePlaceholder } from './PreviewKit';\n" +
+        replaceOnce(
+          source.replaceAll('checking={checking}', 'checking={pending}'),
+          '  const { policy, summary, error } = buyer.state;\n',
+          '  const { policy, summary, error } = buyer.state;\n  const pending = checking || (!policy && !error);\n',
+        ),
+      'function ComposerFigure({',
+      'function ComposerLimitItem(',
+      COMPOSER_FIGURE_PREVIEW,
+    );
   if (target === `${base}/src/ui/Chat.tsx`)
     return replaceEach(source, [
       [
@@ -249,19 +294,26 @@ export function transformBrand(source: string, id: string, desktop: string) {
     ]);
   if (target === `${base}/src/ui/ChatAnswer.tsx`)
     return (
-      "import { PreviewContinuedNote } from './PreviewKit';\n" +
-      replaceEach(source, [
+      "import { PreviewAnswerModel, PreviewContinuedNote } from './PreviewKit';\n" +
+      replaceEach(
+        source.replaceAll('size={14} />', 'size={16} weight="light" />'),
         [
-          '      {responseDetailsAvailable(message) && (',
-          '      {responseDetailsAvailable(message) && ((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (',
+          [
+            '      {responseDetailsAvailable(message) && (',
+            '      {responseDetailsAvailable(message) && ((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (',
+          ],
+          [
+            '      {props.recovery}',
+            '      {message.id === ' +
+              JSON.stringify(PREVIEW_CONTINUED_TURN.ANSWER_ID) +
+              ' && <PreviewContinuedNote />}\n      {props.recovery}',
+          ],
+          [
+            '    <div className="answer-actions">\n',
+            '    <div className="answer-actions">\n      {message.text && <PreviewAnswerModel model={message.model} />}\n',
+          ],
         ],
-        [
-          '      {props.recovery}',
-          '      {message.id === ' +
-            JSON.stringify(PREVIEW_CONTINUED_TURN.ANSWER_ID) +
-            ' && <PreviewContinuedNote />}\n      {props.recovery}',
-        ],
-      ])
+      )
     );
   if (target === `${base}/src/theme.ts`) {
     for (const [name, value] of Object.entries(brand.themeTokens)) {
