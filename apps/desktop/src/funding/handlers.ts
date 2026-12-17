@@ -41,6 +41,7 @@ interface FundingPorts {
   ): Promise<PaidChannelEligibility>;
   copy(text: string): void;
   open(url: string): Promise<void>;
+  prepare?(seller: BuyerSellerChoice): Promise<boolean>;
 }
 function coalesceBalance(read: FundingPorts['balance']) {
   let observation:
@@ -120,11 +121,26 @@ async function fundingAction(
   }
 }
 
+function prepareHandler(ports: FundingPorts) {
+  return async (event: Sender, args: readonly unknown[]): Promise<boolean> => {
+    if (args.length !== 1 || !ports.prepare) return false;
+    try {
+      const target = await fundingSource(ports, event);
+      const seller = target && (await ports.resolveOffer(controlHex(args[0])));
+      if (!target || !seller || !target.current()) return false;
+      return await ports.prepare(seller);
+    } catch {
+      return false;
+    }
+  };
+}
+
 export function fundingHandlers(ports: FundingPorts) {
   const sharedBalance = coalesceBalance(ports.balance);
   let last:
     { payer: string; url: string; atomic: string; at: number } | undefined;
   return {
+    prepare: prepareHandler(ports),
     async balance(
       event: Sender,
       args: readonly unknown[],

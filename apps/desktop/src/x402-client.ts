@@ -15,7 +15,7 @@ import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { requestAgentEndpoint } from './agent-endpoint';
 import { desktopBuyerFailure } from './buyer-error';
-import { inspectDesktopChannel } from './funding/client';
+import { inspectDesktopChannel, prepareDesktopChannel } from './funding/client';
 import { requestBuyerApiKeys } from './usdc-api-client';
 import { X402Budget } from './x402-budget';
 import { DesktopChatRequest } from './x402-chat-request';
@@ -147,6 +147,15 @@ export class X402Client {
       this.request,
       () => !this.closed && connection === this.connection,
       this.sink,
+    );
+  }
+  prepareChannel(seller: BuyerSellerChoice) {
+    const connection = this.connection;
+    return prepareDesktopChannel(
+      connection,
+      seller,
+      this.request,
+      () => !this.closed && connection === this.connection,
     );
   }
   manageApiKeys(command?: BuyerApiKeyCommand) {

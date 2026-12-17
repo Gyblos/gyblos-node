@@ -2,6 +2,7 @@ import { Check, CheckCircle, X } from '@phosphor-icons/react';
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -10,6 +11,7 @@ import {
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
 
 import manifest from '../package.json';
+import { channelPreparationTrigger } from './channel-preparation';
 import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
@@ -205,6 +207,18 @@ export function DesktopApp() {
   >(null);
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const preparation = useMemo(
+    () =>
+      channelPreparationTrigger({
+        prepare: (offerId) => {
+          void window.desktopFunding
+            ?.prepareChannel(offerId)
+            .catch(() => undefined);
+        },
+      }),
+    [],
+  );
+  useEffect(() => preparation.dispose, [preparation]);
   const [marker, setMarker] = useState<OnboardingMarker | null | undefined>(
     undefined,
   );
@@ -381,6 +395,7 @@ export function DesktopApp() {
   }
   function choose(next: Model) {
     autoAttempt.current++;
+    preparation.select(next.free ? undefined : next.offerId);
     if (next.id === model.id && (!next.offerId || next.free)) return;
     if (!next.free) {
       setPaidModel(next);

@@ -63,6 +63,35 @@ function bodyFailure(
   return [PHASES.REQUEST, CODES.REQUEST_FAILED];
 }
 
+export async function prepareDesktopChannel(
+  connection: { url: URL; token: string; policy: BuyerApiPolicy } | null,
+  seller: BuyerSellerChoice,
+  request: typeof fetch,
+  current: () => boolean,
+): Promise<boolean> {
+  if (!connection || !current()) return false;
+  try {
+    const response = await request(
+      new URL(BUYER_API.CHANNEL_PREPARE_PATH, connection.url),
+      {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
+        headers: {
+          authorization: 'Bearer ' + connection.token,
+          'content-type': 'application/json',
+          'if-match': '"' + connection.policy.policyId + '"',
+        },
+        body: JSON.stringify(seller),
+      },
+    );
+    await response.body?.cancel();
+    return response.status === HTTP_STATUS.noContent;
+  } catch {
+    return false;
+  }
+}
+
 export async function inspectDesktopChannel(
   connection: { url: URL; token: string; policy: BuyerApiPolicy } | null,
   seller: BuyerSellerChoice,

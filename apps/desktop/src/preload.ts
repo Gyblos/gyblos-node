@@ -120,6 +120,8 @@ contextBridge.exposeInMainWorld('desktopFunding', {
     (await ipcRenderer.invoke(FUNDING.copy, payer)) === true,
   openFaucet: async (payer: string) =>
     (await ipcRenderer.invoke(FUNDING.faucet, payer)) === true,
+  prepareChannel: async (offerId: string) =>
+    (await ipcRenderer.invoke(FUNDING.prepare, offerId)) === true,
 });
 contextBridge.exposeInMainWorld('desktopNetwork', {
   current: async () => {

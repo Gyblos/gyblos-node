@@ -40,7 +40,7 @@ La app de escritorio guarda los precios de cada listing que eliges como entradas
 ## Abrir canales automáticamente [#automatic]
 
 Una respuesta de pago necesita un canal financiado. De forma predeterminada, tu comprador lo abre
-automáticamente: tras elegir un modelo de pago en la app de escritorio, tu primer mensaje de pago abre el canal sin preguntar nada más, con el depósito y la duración guardados, y el comprador también puede reemplazar un canal que se agotó. Si la apertura
+automáticamente: tras elegir un modelo de pago en la app de escritorio, el comprador abre con anticipación el canal de ese vendedor cuando la billetera puede financiarlo, sin preguntar nada más, con el depósito y la duración guardados, y el comprador también puede reemplazar un canal que se agotó. Si la apertura
 automática está desactivada, el comprador nunca abre ni reemplaza un canal por su cuenta: la petición se
 detiene con un rechazo de "canal necesario" hasta que elijas abrir un canal. En la app de escritorio vuelves a activar el interruptor en Settings, porque la app no pide nada antes de abrir un canal; en la línea de comandos, ejecuta el
 comando sin `--no-auto-channel` y con `automatic` activado en `config.toml`.

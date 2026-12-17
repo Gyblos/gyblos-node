@@ -27,7 +27,11 @@ void test(
       const [prepared] = await cliE2eUntil(
         async () => {
           const rows = await buyer.pool();
-          return rows[0]?.stored?.snapshot.state === 'open' ? rows : undefined;
+          const [row] = rows;
+          return row?.stored?.snapshot.state === 'open' &&
+            row.requestId === null
+            ? rows
+            : undefined;
         },
         () => buyer.current().finished()?.stderr,
         'the prepared channel',

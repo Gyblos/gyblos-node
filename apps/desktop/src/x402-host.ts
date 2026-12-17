@@ -345,6 +345,7 @@ export function registerDesktopX402(
     () => client.policy(),
     () => client.managed(),
     (seller) => client.inspectChannel(seller),
+    (seller) => client.prepareChannel(seller),
     resolveOffer.current,
     async (payer) => wallet.fundable(payer),
   );

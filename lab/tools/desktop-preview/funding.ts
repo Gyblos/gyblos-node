@@ -339,5 +339,6 @@ export function previewFunding(
       return true;
     },
     openFaucet: async () => false,
+    prepareChannel: async () => false,
   };
 }

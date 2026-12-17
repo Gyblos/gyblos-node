@@ -25,6 +25,7 @@ export function registerFunding(
   inspectChannel: (
     seller: BuyerSellerChoice,
   ) => Promise<PaidChannelEligibility>,
+  prepareChannel: (seller: BuyerSellerChoice) => Promise<boolean>,
   resolveOffer: (id: string) => Promise<BuyerSellerChoice | undefined>,
   fundable: (payer: string) => Promise<boolean>,
 ) {
@@ -45,6 +46,7 @@ export function registerFunding(
         ? switchingCredit(environment, current, seller)
         : Promise.resolve(null),
     remaining: (_current, seller) => inspectChannel(seller),
+    prepare: (seller) => prepareChannel(seller),
     copy: (text) => clipboard.writeText(text),
     open: (url) => shell.openExternal(url),
   });
@@ -57,9 +59,13 @@ export function registerFunding(
   ipcMain.handle(FUNDING.faucet, (event, ...args: unknown[]) =>
     handlers.faucet(event, args),
   );
+  ipcMain.handle(FUNDING.prepare, (event, ...args: unknown[]) =>
+    handlers.prepare(event, args),
+  );
   return () => {
     ipcMain.removeHandler(FUNDING.balance);
     ipcMain.removeHandler(FUNDING.copy);
     ipcMain.removeHandler(FUNDING.faucet);
+    ipcMain.removeHandler(FUNDING.prepare);
   };
 }

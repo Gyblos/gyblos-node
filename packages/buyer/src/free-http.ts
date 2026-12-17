@@ -259,12 +259,14 @@ export function freeBuyerHandler(
   reconcilePool?: () => Promise<void>,
   inspectChannel?: BuyerDesktopOptions['inspectChannel'],
   identity?: PersonalIdentity,
+  prepareChannel?: BuyerDesktopOptions['prepareChannel'],
 ) {
   const mask = personalMask(identity ?? localIdentity());
   const desktop = createDesktopApi(desktopPolicy, authorize !== undefined, {
     preparePaidChat,
     reconcilePool,
     inspectChannel,
+    prepareChannel,
   });
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy);
   const observe = httpDiagnostics(diagnostics);
@@ -354,6 +356,7 @@ export async function startFreeBuyerHttp(
     options.reconcilePool,
     options.inspectChannel,
     options.identity,
+    options.prepareChannel,
   );
   const server = createServer(
     {

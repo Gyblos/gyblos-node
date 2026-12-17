@@ -1,6 +1,7 @@
 // Activates the shared session manager for explicit buyer policy; free quotes never build financial services.
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
@@ -21,6 +22,7 @@ import { withOpeningActivity } from './opening-activity';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
+import { preparationReason, prepareSellerChannel } from './session-prepare';
 import {
   checkDesktopPool,
   endpointToken,
@@ -169,6 +171,19 @@ export async function startSessionQuoteRuntime(
   );
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
+  const preparing = new AbortController();
+  const pinned = prepared.config.pinnedNodeId;
+  if (options.prepareChannel === true && pinned !== undefined)
+    void prepareSellerChannel(
+      context,
+      options,
+      manager,
+      state,
+      { nodeId: pinned },
+      preparing.signal,
+    ).catch((error: unknown) =>
+      options.onPreparationFailure?.(preparationReason(error)),
+    );
   const router = sessionRouter(context, manager.unresolved);
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
     if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
@@ -198,6 +213,15 @@ export async function startSessionQuoteRuntime(
       options.preparePaidTokenizer && prepared.config.request.maxAtomic !== '0'
         ? manager.preparePaidChat
         : undefined,
+    prepareChannel: (choice: BuyerSellerChoice, signal: AbortSignal) =>
+      prepareSellerChannel(
+        context,
+        options,
+        manager,
+        state,
+        { nodeId: choice.nodeId, choice },
+        signal,
+      ).then(() => undefined),
     token,
     requestMs: PAID_BUYER_HTTP_MS,
     classify: classifyPaidError,
@@ -224,6 +248,7 @@ export async function startSessionQuoteRuntime(
     drain: router.close,
     close: async () => {
       keyGate.stop();
+      preparing.abort();
       await router.close();
       await manager.close();
     },

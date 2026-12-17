@@ -19,12 +19,13 @@ const CONTINUE: BuyerSessionPolicy = {
 
 async function preparingPool(
   t: { after(run: () => Promise<void>): void },
-  depositAtomic = '10000',
   wallet?: string,
+  sellerDeposit = '10000',
+  depositAtomic = sellerDeposit,
 ) {
   const f = await multisellerLoopback(
     null,
-    depositAtomic,
+    sellerDeposit,
     undefined,
     undefined,
     wallet,
@@ -63,7 +64,7 @@ void test('preparing a seller that already has an open channel opens nothing', a
 });
 
 void test('a wallet below the minimum deposit refuses the preparation and records nothing', async (t) => {
-  const { f, buyer, signal } = await preparingPool(t, '10000', '5000');
+  const { f, buyer, signal } = await preparingPool(t, '5000');
   await assert.rejects(
     buyer.prepare(await f.offers[0]!.quote(1), signal),
     InsufficientWalletBalanceError,
@@ -73,7 +74,12 @@ void test('a wallet below the minimum deposit refuses the preparation and record
 });
 
 void test('a wallet below the default deposit opens with its balance when that covers the minimum', async (t) => {
-  const { f, buyer, signal } = await preparingPool(t, '20000', '15000');
+  const { f, buyer, signal } = await preparingPool(
+    t,
+    '15000',
+    '15000',
+    '20000',
+  );
   assert.equal(await buyer.prepare(await f.offers[0]!.quote(1), signal), true);
   const [prepared] = await inspectBatchPool(f.paths);
   assert.equal(prepared?.terms.depositAtomic, '15000');

@@ -52,6 +52,7 @@
     "./history-constants": "./src/ui/history-constants.ts",
     "./theme": "./src/theme.ts",
     "./modal-model": "./src/ui/modal-model.ts",
+    "./channel-preparation": "./src/channel-preparation.ts",
     "./x402-budget": "./src/x402-budget.ts",
     "./x402-client": "./src/x402-client.ts",
     "./x402-failure": "./src/x402-failure.ts",
