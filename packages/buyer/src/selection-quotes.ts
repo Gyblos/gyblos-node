@@ -22,6 +22,7 @@ import {
   type BuyerSelectionConfig,
 } from './selection-config';
 import { aborted, openCandidate, startDials } from './selection-dials';
+import { settledQuestion } from './selection-question';
 import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
@@ -144,10 +145,11 @@ export async function raceCandidates(
   const queries: Promise<unknown>[] = [];
   try {
     startDials(candidates, race, config, dependencies, signal);
+    const question = await settledQuestion(config.question);
     return await raceAll(
       candidates,
       race,
-      config,
+      question ? { ...config, question } : config,
       dependencies,
       now,
       queries,
