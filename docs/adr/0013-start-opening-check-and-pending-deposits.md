@@ -1,4 +1,4 @@
-# ADR 0013: Check unsent openings at buyer start and count only settled deposits
+# ADR 0013: Check unsent openings at buyer start and count only deposits with a recorded first payment
 
 - Status: Accepted
 - Date: 2026-12-16
@@ -35,6 +35,6 @@ counted the same way. The absence proof from
   which happens after the seller confirms the deposit. The buyer does not read
   the chain when it lists channels, so it cannot tell a landed deposit from a
   missing one there. The held figure can read low for that window.
-- The start pass runs the accepted release without user action, so the open
-  follow-up in ADR 0011 stays a release gate.
+- The start pass applies the same absence proof and release as a pick, without
+  user action. The open follow-up in ADR 0011 stays a release gate.
 - `depositPending` is a new additive field in the local channel listing.
