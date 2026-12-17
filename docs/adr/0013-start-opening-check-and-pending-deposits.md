@@ -8,15 +8,15 @@
 
 A channel opening whose deposit never landed stayed counted in **In open
 channels** and **Total**, and blocked its seller once its terms expired. The
-absence proof of [ADR 0011](0011-finalized-failed-opening-proof.md) ran only
-when a seller was picked or Check status ran, so the opening stayed counted
-until then.
+absence proof of [ADR 0011](0011-finalized-failed-opening-proof.md) can prove
+such an opening absent. This decision runs it at buyer start as well.
 
 ## Decision
 
-- The buyer runs the ADR 0011 absence proof for openings with no request left:
-  in the background when it starts, and when that seller is picked. A failure is
-  recorded and does not change admission, payment or deadlines.
+- The buyer runs the ADR 0011 absence proof for openings that are marked sent
+  and have no request left: in the background when it starts, and when that
+  seller is picked. A failure is recorded and does not change admission, payment
+  or deadlines.
 - A release is refused if a request began after the entry was read.
 - A deposit is counted only when it is no longer pending. The local listing
   carries this as `depositPending`.
