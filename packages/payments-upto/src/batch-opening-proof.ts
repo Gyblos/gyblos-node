@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
+  isSignature,
 } from '@solana/kit';
 
 import {
@@ -15,7 +16,11 @@ import {
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BatchRecord } from './batch-session-types';
-import { BATCH_BUYER_CHECKPOINTS } from './constants';
+import {
+  BATCH_BUYER_CHECKPOINTS,
+  BATCH_OPENING_FAILURE,
+  type BatchOpeningFailureReason,
+} from './constants';
 
 export interface BatchOpeningAbsence {
   channelId: string;
@@ -45,12 +50,61 @@ export function openingMessage(record: BatchRecord) {
 }
 export const openingDigest = (message: Uint8Array) =>
   createHash('sha256').update(message).digest('hex');
+export interface BatchOpeningFailure {
+  channelId: string;
+  messageDigest: string;
+  signature: string;
+  slot: string;
+  reason: BatchOpeningFailureReason;
+}
+type BatchOpeningProof = BatchOpeningAbsence | BatchOpeningFailure;
+export function isOpeningFailure(
+  proof: BatchOpeningProof,
+): proof is BatchOpeningFailure {
+  return 'signature' in proof;
+}
+function failedOpening(
+  record: BatchRecord,
+  value: unknown,
+): BatchOpeningFailure {
+  const row = controlObject(value, [
+    'channelId',
+    'messageDigest',
+    'signature',
+    'slot',
+    'reason',
+  ]);
+  if (
+    typeof row.signature !== 'string' ||
+    (row.reason !== BATCH_OPENING_FAILURE.FEE_PAYER_RENT &&
+      row.reason !== BATCH_OPENING_FAILURE.FAILED)
+  )
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  const proof: BatchOpeningFailure = {
+    channelId: controlAddress(row.channelId),
+    messageDigest: controlHex(row.messageDigest),
+    signature: row.signature,
+    slot: controlAtomic(row.slot),
+    reason: row.reason,
+  };
+  if (
+    !unfundedOpening(record) ||
+    record.channelId !== proof.channelId ||
+    proof.messageDigest !== openingDigest(openingMessage(record)) ||
+    !isSignature(proof.signature)
+  )
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  return proof;
+}
 export function batchOpeningAbsent(
   record: BatchRecord,
-): BatchOpeningAbsence | undefined {
+): BatchOpeningProof | undefined {
   const saved = record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_ABSENT];
   if (!saved) return undefined;
-  const row = controlObject(JSON.parse(saved), [
+  const parsed: unknown = JSON.parse(saved);
+  if (typeof parsed === 'object' && parsed !== null && 'signature' in parsed)
+    return failedOpening(record, parsed);
+  const row = controlObject(parsed, [
     'channelId',
     'messageDigest',
     'blockhash',

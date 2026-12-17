@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { CHAT_FAILURE } from '@gyblos/desktop/constants';
+import { NEVER_SENT_REASON } from '@gyblos/desktop/never-sent';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
@@ -192,14 +193,14 @@ for (const [settings, code, reason, automatic] of [
     SESSION_CODES.REPLACEMENT_REQUIRED,
     SESSION_CODES.REPLACEMENT_REQUIRED,
   ],
-  [ASK, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
-  [STOP, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
+  [ASK, SESSION_CODES.LIMIT, NEVER_SENT_REASON.LIMIT],
+  [STOP, SESSION_CODES.LIMIT, NEVER_SENT_REASON.LIMIT],
   [
     null,
     SESSION_CODES.REPLACEMENT_REQUIRED,
     SESSION_CODES.REPLACEMENT_REQUIRED,
   ],
-  [null, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
+  [null, SESSION_CODES.LIMIT, NEVER_SENT_REASON.LIMIT],
   [
     ASK,
     SESSION_CODES.REPLACEMENT_REQUIRED,

@@ -21,6 +21,7 @@ export type SessionCode = (typeof SESSION_CODES)[keyof typeof SESSION_CODES];
 export const OPENING_STATUS = {
   PRESENT: 'present',
   ABSENT: 'absent',
+  FEE_PAYER_RENT: 'fee-payer-rent',
   UNKNOWN: 'unknown',
 } as const;
 export type OpeningStatus =

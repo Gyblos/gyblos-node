@@ -8,6 +8,8 @@ import {
 } from '@x402/svm';
 import { UPTO_WITHDRAW_STEPS } from 'x402-upto-metered';
 
+import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
+
 export const BUYER_OBSERVATION = { maxResponseBytes: 1024 * 1024 } as const;
 export const BATCH_BUYER_CHECKPOINTS = {
   DECLINED_REQUEST: 'gyblos:request:declined',
@@ -201,3 +203,11 @@ export const SELLER_RENT_DIAGNOSTICS = {
     sweepFailed: 'SELLER_RENT_SWEEP_FAILED',
   },
 } as const;
+
+export const BATCH_OPENING_FAILURE = {
+  FEE_PAYER_RENT: OPENING_STATUS.FEE_PAYER_RENT,
+  FAILED: 'failed',
+} as const;
+export type BatchOpeningFailureReason =
+  (typeof BATCH_OPENING_FAILURE)[keyof typeof BATCH_OPENING_FAILURE];
+export const FAILED_OPENING_SCAN_LIMIT = 100;

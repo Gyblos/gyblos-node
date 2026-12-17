@@ -216,7 +216,7 @@ for (const [code, neverSent, reason] of [
   [SESSION_CODES.OPENING_RETURNED, true, SESSION_CODES.OPENING_RETURNED],
   [SESSION_CODES.BINDING, true, SESSION_CODES.BINDING],
   [SESSION_CODES.BINDING, false, undefined],
-  ['UNKNOWN_CODE', true, undefined],
+  ['UNKNOWN_CODE', true, CHAT_FAILURE.NOT_SENT],
 ] as const) {
   void test(`the buyer handler validates the turn reason for ${code} (never sent: ${neverSent})`, async () => {
     const paid = {
