@@ -260,7 +260,8 @@ void test('desktop catalog expiry removes stale announcements and clock rollback
   assert.deepEqual(session.summary().models, []);
   now = DISCOVERY_NOW + NETWORK_CATALOG.REFRESH_MS + 1_000;
   await session.browse();
-  now -= 2_000;
+  assert.equal(session.summary().state, CATALOG_STATE.READY);
+  now -= 1;
   assert.equal(session.summary().state, CATALOG_STATE.STALE);
 });
 void test('desktop catalog IPC rejects foreign windows, stale frames, extra arguments and arbitrary URLs', async () => {
