@@ -46,7 +46,8 @@ already on chain.
   set. These checks catch inconsistent or buggy responses. They do not catch an
   endpoint that lies, because that endpoint controls every field compared. If an
   endpoint lies, releasing the entry lets a new deposit proceed while the first
-  channel, which may have succeeded, stays locked until it closes. The existing
+  channel, which may have succeeded, has no product path that closes it or
+  recovers its deposit today (see the residual risk below). The existing
   blockhash-expiry absence path reads the same endpoint and releases through the
   same path, so the decision below covers both.
 - A buyer role stores one RPC URL (`rpcUrl` in role.json) when it is created:
@@ -56,9 +57,13 @@ already on chain.
 - Maintainer decision, 2026-12-16: the buyer's configured RPC endpoint is the
   trust root for both paths, the failed-deposit proof and the blockhash-expiry
   absence. Release does not wait for a second endpoint.
-- Residual risk accepted with this decision: an endpoint that lies can release
-  the entry while the first deposit, which may have succeeded, stays locked
-  until its channel closes. The checks above still reject inconsistent answers.
+- Residual risk accepted with this decision: an endpoint that gives a false
+  answer can release the entry while the first deposit has landed. If it did, no
+  product path closes the archived first channel or recovers its deposit today,
+  on the buyer side or the seller side. The journal keeps the opening data, and
+  the blockhash-expiry path already had this limit. It is tracked in issue #1350
+  and must be fixed before the next release. The checks above still reject
+  inconsistent answers.
 - Spending limit: a deposit proven absent counts zero against the spending limit
   (`holdsNoDeposit`, `liveAtomic`), and a replacement is checked only for its
   new deposit. If the endpoint lies and the buyer has set a limit, each false
