@@ -275,7 +275,7 @@ for (const cap of CAPS) {
 
   void test(
     cap.wallet
-      ? `with ${cap.name}, unpinned requests keep being answered when the router picks a new seller`
+      ? `with ${cap.name}, unpinned requests keep using the open channels instead of freeing an idle deposit for the third seller`
       : `with ${cap.name}, unpinned requests keep using the open channels instead of refusing on the third seller`,
     { skip: NATIVE_CAPABILITY.transportSkip, timeout: CASE_MS },
     async () => {
@@ -294,17 +294,15 @@ for (const cap of CAPS) {
           );
           assert.equal(reply.payment?.continuation, undefined);
         }
-        if (!cap.wallet) {
-          assert.equal(sellers[2]!.generations(), served[2]);
-          assert.equal(
-            sellers[0]!.generations() -
-              served[0]! +
-              (sellers[1]!.generations() - served[1]!),
-            UNPINNED_REQUESTS,
-          );
-          assert.equal(host.chain.sent().length, sent);
-          assert.equal(await buyer.balance(), balance);
-        }
+        assert.equal(sellers[2]!.generations(), served[2]);
+        assert.equal(
+          sellers[0]!.generations() -
+            served[0]! +
+            (sellers[1]!.generations() - served[1]!),
+          UNPINNED_REQUESTS,
+        );
+        assert.equal(host.chain.sent().length, sent);
+        assert.equal(await buyer.balance(), balance);
         assert.deepEqual(host.chain.errors(), []);
         assert.equal(host.externalBlocked(), false);
       } finally {
