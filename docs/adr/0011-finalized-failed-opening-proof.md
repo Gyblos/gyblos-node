@@ -46,10 +46,9 @@ already on chain.
   set. These checks catch inconsistent or buggy responses. They do not catch an
   endpoint that lies, because that endpoint controls every field compared. If an
   endpoint lies, releasing the entry lets a new deposit proceed while the first
-  channel, which may have succeeded, stays open until its seller closes it (see
-  the residual risk below). The existing blockhash-expiry absence path reads the
-  same endpoint and releases through the same path, so the decision below covers
-  both.
+  channel, which may have succeeded, may stay open (see the residual risk
+  below). The existing blockhash-expiry absence path reads the same endpoint and
+  releases through the same path, so the decision below covers both.
 - A buyer role stores one RPC URL (`rpcUrl` in role.json) when it is created:
   `GYBLOS_RPC_URL` if set then, otherwise the chain default (on mainnet,
   `https://api.mainnet-beta.solana.com`). Changing the variable later does not
@@ -58,32 +57,18 @@ already on chain.
   trust root for both paths, the failed-deposit proof and the blockhash-expiry
   absence. Release does not wait for a second endpoint.
 - Residual risk accepted with this decision: an endpoint that gives a false
-  answer can release the entry while the first deposit has landed. The buyer has
-  no product path designed to close that first channel or recover its deposit. A
-  buyer renewal sends a close for the current channel id. This decision does not
-  rely on that close settling the first channel, because it was not verified.
-  The seller stores the opening before it submits the deposit, so it holds the
-  channel. It refunds the unspent deposit when it closes the channel. It closes
-  at expiry, when the deposit is spent, at the request cap, when a close is
-  observed, when it is already closing, or after idle time when the channel is
-  unsigned, has no requests, or its spend reaches the settlement threshold.
-  Those closes run only while the seller process runs. The seller releases an
-  opening only when no deposit attempt for that channel is recorded as pending
-  or running. Release does not depend on a successful chain view. The journal
-  keeps the opening data, and the blockhash-expiry path already had this limit.
-  It is tracked in issue #1350 and must be fixed before the next release. The
-  checks above still reject inconsistent answers.
+  answer can release the entry while the first deposit has landed. No buyer
+  recovery path closes that first channel or recovers its deposit. A buyer
+  renewal sends a close for the previous channel id; this decision does not rely
+  on that close, because it was not verified. The seller may close it and refund
+  the unspent deposit under its own rules, but this decision does not rely on
+  that. The buyer's journal keeps the opening data. The blockhash-expiry path
+  has the same limit. It is tracked in issue #1350 and must be fixed before the
+  next release. The checks above still reject inconsistent answers.
 - Spending limit: a deposit proven absent counts zero against the spending limit
-  (`holdsNoDeposit`, `liveAtomic`). The budget sums every seller's entry. A
-  replacement with the same seller is checked only for its new deposit, and it
-  must carry a later expiry with the same parties. If the endpoint lies and the
-  buyer has set a limit, the outlay can exceed that limit by the deposit of the
-  first seller, when the buyer opens a deposit with a different seller while
-  that first channel is not closed. The excess ends when the first seller closes
-  and refunds its channel, which requires its process to run. A same-seller
-  replacement adds no excess: the seller refuses it as BUSY while its first
-  channel is not closed, and it accepts only once that channel is closed and
-  settled. The blockhash-expiry path already had this effect.
+  (`holdsNoDeposit`, `liveAtomic`). If the endpoint gives a false answer and the
+  buyer has set a limit, the outlay can exceed that limit by each deposit
+  wrongly proven absent. The blockhash-expiry path has the same effect.
 - Copy: "no funds moved", "does not have enough SOL" and "not a problem with
   your wallet" are read from the configured RPC endpoint, so that copy is only
   as reliable as the endpoint.
