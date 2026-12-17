@@ -145,7 +145,7 @@ export async function raceCandidates(
   const queries: Promise<unknown>[] = [];
   try {
     startDials(candidates, race, config, dependencies, signal);
-    const selection = await settledConfig(config, signal);
+    const selection = await settledConfig(config, candidates, signal);
     return await raceAll(
       candidates,
       race,
