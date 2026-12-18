@@ -11,7 +11,11 @@ import {
   DIAGNOSTIC_CAUSES,
   PRIVATE_FILE_CODES,
 } from '@gyblos/runtime/constants';
-import { acquireProcessLock } from '@gyblos/runtime/private-file';
+import { diagnosticCause } from '@gyblos/runtime/diagnostics';
+import {
+  acquireProcessLock,
+  PrivateFileError,
+} from '@gyblos/runtime/private-file';
 
 import { channelPaths, reconciler, unsentRig } from './support/unsent-opening';
 
@@ -39,6 +43,14 @@ void test('a probe that cannot take the channel journal lock records the private
   assert.equal(records[0]!.code, PRIVATE_FILE_CODES.UNAVAILABLE);
   assert.equal(records[0]!.cause, DIAGNOSTIC_CAUSES.UNAVAILABLE);
   assert.equal(JSON.stringify(records).includes(rig.root), false);
+});
+
+void test('diagnosticCause names a private-file failure unavailable and leaves other errors unknown', () => {
+  assert.equal(
+    diagnosticCause(new PrivateFileError()),
+    DIAGNOSTIC_CAUSES.UNAVAILABLE,
+  );
+  assert.equal(diagnosticCause(new Error('other')), DIAGNOSTIC_CAUSES.UNKNOWN);
 });
 
 void test('the reconcile catalog, which prepare-channel reuses, accepts the private-file code', () => {

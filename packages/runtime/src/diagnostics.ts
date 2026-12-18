@@ -12,7 +12,6 @@ import {
   type DiagnosticOutcome,
 } from './constants';
 import { diagnosticRecord } from './diagnostic-record';
-import { PrivateFileError } from './private-file';
 
 export { diagnosticRecord } from './diagnostic-record';
 export { createDiagnosticLog } from './diagnostic-log';
@@ -64,7 +63,8 @@ export function diagnosticCause(error: unknown): DiagnosticCause {
   try {
     if (error instanceof AssertionError) return DIAGNOSTIC_CAUSES.ASSERTION;
     if (error instanceof SyntaxError) return DIAGNOSTIC_CAUSES.SYNTAX;
-    if (error instanceof PrivateFileError) return DIAGNOSTIC_CAUSES.UNAVAILABLE;
+    if (error instanceof Error && error.name === 'PrivateFileError')
+      return DIAGNOSTIC_CAUSES.UNAVAILABLE;
     if (error instanceof Error && error.name === 'AbortError')
       return DIAGNOSTIC_CAUSES.ABORT;
     if (error instanceof Error && error.name === 'TimeoutError')
