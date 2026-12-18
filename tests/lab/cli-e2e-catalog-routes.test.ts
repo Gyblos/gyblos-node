@@ -247,6 +247,21 @@ void test(
           ?.max_output_tokens,
         CONFIGURED_SUBSET_TOKENS,
       );
+
+      const unnamed = await fetch(`${buyer.url}/v1/chat/completions`, {
+        method: 'POST',
+        headers: {
+          authorization: `${PAID_BUYER.authScheme} ${await buyer.token()}`,
+          'content-type': 'application/json',
+        },
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'synthetic question' }],
+          max_tokens: 16,
+          stream: false,
+        }),
+      });
+      assert.equal(unnamed.status, 404);
       assert.equal((await buyer.current().stop()).code, 0);
     } finally {
       await host.close();

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   catalogServed,
   mergeConfiguredRoutes,
+  routedSettings,
 } from '@gyblos/buyer/catalog-routes';
 import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import type { ModelRoute } from '@gyblos/buyer/model-routes';
@@ -80,7 +81,6 @@ void test('a configured route keeps its own selection, aliases and limit, and wi
     ],
   );
   assert.deepEqual(merged, [
-    catalogRoute('alpha', false),
     {
       id: 'beta',
       aliases: ['b'],
@@ -88,7 +88,54 @@ void test('a configured route keeps its own selection, aliases and limit, and wi
       maxTokens: 64,
       offers: { free: true, paid: false },
     },
+    catalogRoute('alpha', false),
   ]);
+});
+
+void test('the configured names keep their config order first, then the catalog names by name', () => {
+  const merged = mergeConfiguredRoutes(
+    [catalogRoute('beta', false)],
+    [
+      { id: 'zeta', aliases: [], selection: selection('zeta'), maxTokens: 64 },
+      {
+        id: 'alpha',
+        aliases: [],
+        selection: selection('alpha'),
+        maxTokens: 64,
+      },
+    ],
+  );
+  assert.deepEqual(
+    merged.map((route) => route.id),
+    ['zeta', 'alpha', 'beta'],
+  );
+});
+
+void test('a free-only caller gets the free-only route on every model, including a configured name the catalog does not list', async () => {
+  const settings = await routedSettings({
+    catalogRoutes: {
+      routes: async () =>
+        mergeConfiguredRoutes(
+          [catalogRoute('alpha', true)],
+          [
+            {
+              id: 'local',
+              aliases: [],
+              selection: selection('local'),
+              maxTokens: 64,
+            },
+          ],
+        ),
+    },
+    freeOnlyCaller: true,
+  });
+  assert.deepEqual(
+    settings.models?.map((route) => [route.id, route.freeOnly]),
+    [
+      ['alpha', true],
+      ['local', true],
+    ],
+  );
 });
 
 void test('a configured name the catalog does not list stays served, and a catalog name taken by an alias is left out', () => {
@@ -105,7 +152,7 @@ void test('a configured name the catalog does not list stays served, and a catal
   );
   assert.deepEqual(
     merged.map((route) => route.id),
-    ['alpha', 'local'],
+    ['local', 'alpha'],
   );
 });
 
