@@ -299,7 +299,7 @@ export async function setupRole(options: SetupOptions) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   const rpcUrl = configurationRpcUrl(
-    process.env.GYBLOS_RPC_URL ?? chainForMint(options.mint).rpcUrl,
+    process.env[NODE_ENVIRONMENT.rpcUrl] ?? chainForMint(options.mint).rpcUrl,
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
     NODE_ENVIRONMENT.rpcUrl,
   );
