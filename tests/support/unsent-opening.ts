@@ -7,6 +7,7 @@ import { getBase58Decoder } from '@solana/kit';
 import {
   reconciledEligibility,
   reconcileOpeningAt,
+  type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
 } from '@gyblos/buyer/channel-observer';
@@ -144,7 +145,7 @@ export function reconciler(
   release: ReleaseOpening,
   records: Records,
   retired?: () => ReadonlySet<string>,
-  checkHeld?: (sellerNodeId: string, signal: AbortSignal) => Promise<boolean>,
+  checkHeld?: CheckHeld,
 ) {
   return reconcileOpeningAt({
     rpcUrl: OFFLINE_RPC_URL,

@@ -31,7 +31,7 @@ export function heldHere(
   );
 }
 
-export interface JournalWait {
+interface JournalWait {
   row: BatchPoolEntry;
   pool: BatchPoolPaths;
   signal: AbortSignal;
