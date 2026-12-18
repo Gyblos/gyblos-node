@@ -1,0 +1,152 @@
+// Request phases recorded at the buyer boundaries: quote race, dispatch route, relay label and RPC reads,
+// each with an injected clock and no content.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  markRequestDispatch,
+  relayTimingLabel,
+  timedRpcFetch,
+} from '@gyblos/node/request-timing';
+import { raceControlOffers } from '@gyblos/buyer/offer-race';
+import type { SellerCandidate } from '@gyblos/core/seller-selection';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import { TRANSPORT_ROUTES } from '@gyblos/transport-iroh/constants';
+import {
+  createRequestTimer,
+  runWithRequestTimer,
+} from '@gyblos/runtime/request-timing';
+
+const quote = { offer: {}, signature: '' } as SignedOfferV2;
+
+function candidate(nodeId: string): SellerCandidate {
+  return {
+    nodeId,
+    owner: nodeId,
+    listing: {} as SellerCandidate['listing'],
+    reasoning: REASONING_LEVELS.LOW,
+    downgrade: false,
+    exploration: false,
+    sticky: false,
+    free: true,
+    openChannel: false,
+  };
+}
+
+function manualClock() {
+  const clock = { now: 0 };
+  return { clock, read: () => clock.now };
+}
+
+void test('the quote race records each candidate in order and the winner, failed candidates included', async () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  const winner = await runWithRequestTimer(timer, () =>
+    raceControlOffers(
+      [candidate('refused'), candidate('exact')],
+      async (item) => {
+        clock.now += 3;
+        if (item.nodeId === 'refused') throw new Error('refused');
+        return quote;
+      },
+      { windowMs: 1000 },
+    ),
+  );
+  assert.equal(winner?.candidate.nodeId, 'exact');
+  const steps = timer.seal('STEP_OK').steps;
+  assert.deepEqual(
+    steps.slice(0, 3).map((step) => [step.phase, step.index, step.code]),
+    [
+      ['quote', 1, 'STEP_FAILED'],
+      ['quote', 2, 'STEP_OK'],
+      ['quote-winner', undefined, 'STEP_OK'],
+    ],
+  );
+  assert.deepEqual(steps[0]?.durationMs, 3);
+  assert.deepEqual(steps[2]?.durationMs, 6);
+});
+
+void test('a race that closes without a winner records the winner step as failed', async () => {
+  const { read } = manualClock();
+  const timer = createRequestTimer(read);
+  const winner = await runWithRequestTimer(timer, () =>
+    raceControlOffers(
+      [candidate('silent')],
+      () => new Promise<SignedOfferV2>(() => undefined),
+      { windowMs: 5 },
+    ),
+  );
+  assert.equal(winner, undefined);
+  const steps = timer.seal('STEP_OK').steps;
+  assert.deepEqual(
+    steps.slice(0, 2).map((step) => [step.phase, step.code]),
+    [
+      ['quote', 'STEP_ABORTED'],
+      ['quote-winner', 'STEP_FAILED'],
+    ],
+  );
+});
+
+void test('the relay label is closed: the configured relays by position, anything else as other', () => {
+  assert.equal(relayTimingLabel('https://na1.relay.gyblos.com/'), 'na1');
+  assert.equal(relayTimingLabel('https://na2.relay.gyblos.tech'), 'na2');
+  assert.equal(relayTimingLabel('https://relay.example.invalid/path?x=1'), 'other');
+  assert.equal(relayTimingLabel('not a url'), 'other');
+  assert.equal(relayTimingLabel(null), 'other');
+});
+
+void test('a relayed dispatch records the relay label, a direct dispatch records none', () => {
+  const relayed = createRequestTimer(() => 0);
+  runWithRequestTimer(relayed, () =>
+    markRequestDispatch({
+      route: TRANSPORT_ROUTES.RELAY,
+      relayUrl: 'https://na2.relay.gyblos.tech/',
+    }),
+  );
+  assert.deepEqual(
+    { transport: relayed.seal('STEP_OK').transport, relay: relayed.seal('STEP_OK').relay },
+    { transport: TRANSPORT_ROUTES.RELAY, relay: 'na2' },
+  );
+  const direct = createRequestTimer(() => 0);
+  runWithRequestTimer(direct, () =>
+    markRequestDispatch({
+      route: TRANSPORT_ROUTES.DIRECT,
+      relayUrl: 'https://na1.relay.gyblos.com/',
+    }),
+  );
+  const sealed = direct.seal('STEP_OK');
+  assert.equal(sealed.transport, TRANSPORT_ROUTES.DIRECT);
+  assert.equal(sealed.relay, undefined);
+});
+
+void test('RPC reads through the timed fetcher tally one count and their total time, failures included', async () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  const fetcher = timedRpcFetch(async (_url, init) => {
+    clock.now += Number(init?.body ?? 0);
+    if (init?.body === 'fail') throw new Error('synthetic read failure');
+    return new Response('{}');
+  });
+  await runWithRequestTimer(timer, async () => {
+    await fetcher('https://rpc.invalid/', { body: '4' } as RequestInit);
+    await fetcher('https://rpc.invalid/', { body: '6' } as RequestInit);
+    await assert.rejects(
+      fetcher('https://rpc.invalid/', { body: 'fail' } as RequestInit),
+      /synthetic read failure/,
+    );
+  });
+  const steps = timer.seal('STEP_OK').steps;
+  assert.deepEqual(steps[0], {
+    phase: 'rpc-read',
+    code: 'STEP_OK',
+    durationMs: 10,
+    count: 3,
+  });
+});
+
+void test('the RPC fetcher outside a request is the plain fetcher', async () => {
+  const response = new Response('{}');
+  const fetcher = timedRpcFetch(async () => response);
+  assert.equal(await fetcher('https://rpc.invalid/', {}), response);
+});

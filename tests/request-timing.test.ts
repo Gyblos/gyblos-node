@@ -208,3 +208,21 @@ void test('parsing keeps only the closed envelope fields and rejects values that
   );
   assert.equal(parseDiagnosticTiming({ totalMs: -1, steps: [] }), undefined);
 });
+
+void test('a step whose value reports failure is recorded as failed without throwing', async () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  await runWithRequestTimer(timer, async () => {
+    const value = await timedStep(
+      { phase: 'quote-winner', failed: (winner) => winner === undefined },
+      async () => {
+        clock.now = 4;
+        return undefined;
+      },
+    );
+    assert.equal(value, undefined);
+  });
+  assert.deepEqual(timer.seal('STEP_OK').steps.slice(0, 1), [
+    { phase: 'quote-winner', code: 'STEP_FAILED', durationMs: 4 },
+  ]);
+});
