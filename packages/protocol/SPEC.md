@@ -1442,6 +1442,36 @@ New independent Node/OpenSSL vectors are
 `batch-stream-v4.json` and `batch-tools-v4.json`. All historical vectors stay
 byte-identical and their retired versions are rejected by active parsers.
 
+## Reasoning output on session/4
+
+A session/4 quote carries its signed reasoning level: `off`, `low`, `medium` or
+`high`. Only a quote whose level is not `off` may deliver model reasoning. The
+ALPN, envelope version and digest domains are unchanged, and no existing vector
+changes; the change is carried by the level already bound in the quote.
+
+- The stream gains a `reasoning` event with `text`. It has the same shape, bound
+  and sequence rules as a `delta` event (at most 8 KiB per event, one shared
+  sequence). A `reasoning` event on a quote whose level is `off` fails the stream
+  with `PAYMENT_SESSION_BINDING`.
+- The terminal `value` may carry `reasoning`, a non-empty string. It must equal
+  the concatenation of the `reasoning` events, and `text` must equal the
+  concatenation of the `delta` events. When no reasoning event was delivered,
+  `reasoning` is absent. A mismatch on either channel fails the terminal with
+  `PAYMENT_SESSION_BINDING`.
+- Reasoning and text share one output bound: their combined UTF-8 bytes are at
+  most 256 KiB (`FREE_EXECUTION.outputBytes`). Going over it on the stream fails
+  with `PAYMENT_SESSION_LIMIT`; a terminal over it fails as an invalid response,
+  as an oversized text terminal does today.
+- A terminal for an `off` quote must not carry `reasoning`; the parser refuses
+  an unknown key as an invalid response.
+- The free execution result (`gyblos/free/4`) and the session/6 checkpoint
+  terminal never carry reasoning.
+
+New independent vectors are `batch-stream-reasoning-v4.json`: a `high` quote
+with one `reasoning` event, two `delta` events and a terminal carrying the
+reasoning. Its digest is checked by Node and WebCrypto and by an independent
+SHA-256 over the same canonical request.
+
 ## Reusable session block checkpoints (v6)
 
 `@gyblos/protocol/session-blocks` defines the checkpoint grammar for

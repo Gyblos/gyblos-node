@@ -140,19 +140,24 @@ export function parseFreeExecutionInput(
   );
 }
 // Every active terminal shares the same result grammar.
-export function parseExecutionResult(value: unknown): ExecutionResult {
-  return parseResult(value);
+export function parseExecutionResult(
+  value: unknown,
+  options: { reasoning?: boolean } = {},
+): ExecutionResult {
+  return parseResult(value, options.reasoning === true);
 }
 export function parseFreeExecutionResult(value: unknown): FreeExecutionResult {
   return parseExecutionResult(value);
 }
-function parseResult(value: unknown): FreeExecutionResult {
+function parseResult(value: unknown, reasoning: boolean): FreeExecutionResult {
   const calls = hasField(value, 'toolCalls');
+  const thinks = reasoning && hasField(value, 'reasoning');
   const input = controlObject(value, [
     'text',
     'usage',
     'finishReason',
     ...(calls ? ['toolCalls'] : []),
+    ...(thinks ? ['reasoning'] : []),
   ]);
   const usage = controlObject(input.usage, ['inputTokens', 'outputTokens']);
   if (calls !== (input.finishReason === TOOL_CALLS_DONE))
@@ -163,8 +168,21 @@ function parseResult(value: unknown): FreeExecutionResult {
     input.finishReason !== ENGINE_DONE_REASONS.LENGTH
   )
     return freeExecutionFail();
+  const text = freeExecutionText(input.text, FREE_EXECUTION.outputBytes);
+  const thinking =
+    input.reasoning === undefined
+      ? undefined
+      : freeExecutionText(input.reasoning, FREE_EXECUTION.outputBytes);
+  if (thinking === '') return freeExecutionFail();
+  if (
+    thinking !== undefined &&
+    new TextEncoder().encode(text + thinking).length >
+      FREE_EXECUTION.outputBytes
+  )
+    return freeExecutionFail(FREE_EXECUTION_CODES.LIMIT);
   return {
-    text: freeExecutionText(input.text, FREE_EXECUTION.outputBytes),
+    text,
+    ...(thinking !== undefined ? { reasoning: thinking } : {}),
     ...(calls ? { toolCalls: parseToolCalls(input.toolCalls) } : {}),
     usage: {
       inputTokens: controlInteger(

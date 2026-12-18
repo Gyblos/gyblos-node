@@ -19,13 +19,16 @@ void test('session-v4 reasoning stream vectors match canonical bytes, frames and
   const fixture: {
     request: unknown;
     requestDigest: string;
-    vectors: { event: { type: string; text?: string }; canonical: string; frameHex: string }[];
+    vectors: {
+      event: { type: string; text?: string };
+      canonical: string;
+      frameHex: string;
+    }[];
   } = JSON.parse(
     await readFile(
       new URL(
-        import.meta.resolve(
-          '@gyblos/protocol/vectors/batch-stream-reasoning-v4.json',
-        ),
+        import.meta
+          .resolve('@gyblos/protocol/vectors/batch-stream-reasoning-v4.json'),
       ),
       'utf8',
     ),
