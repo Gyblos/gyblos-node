@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  createCatalogRoutes,
   mergeConfiguredRoutes,
   routedSettings,
 } from '@gyblos/buyer/catalog-routes';
-import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
+import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { requestedModel, type ModelRoute } from '@gyblos/buyer/model-routes';
 
-import { announced, routesFor } from './support/catalog-routes-fixtures';
+import {
+  announced,
+  catalog,
+  routesFor,
+} from './support/catalog-routes-fixtures';
 
 void test('a bare model id names the one served variant that carries it, and is not listed', async () => {
   const routes = await routesFor(
@@ -83,6 +88,37 @@ void test('a variant of the same model under another name blocks the bare alias'
     [
       ['llama3:think', []],
       ['llama3@Q4', []],
+    ],
+  );
+});
+
+void test('a kept route loses its bare alias when a fresh variant of the same model contradicts it', async () => {
+  let clock = 0;
+  let calls = 0;
+  const routes = createCatalogRoutes({
+    read: async (
+      _signal?: AbortSignal,
+      onReadFailure?: (model: string) => void,
+    ) => {
+      calls += 1;
+      if (calls === 1)
+        return catalog([announced('qwen3-0.6b', { quantization: 'Q4_K_M' })]);
+      onReadFailure?.('qwen3-0.6b');
+      return catalog([announced('qwen3-0.6b', { quantization: 'Q8_0' })]);
+    },
+    now: () => clock,
+    maxTokens: 64,
+  });
+  assert.deepEqual(
+    (await routes.routes()).map((route) => [route.id, route.aliases]),
+    [['qwen3-0.6b@Q4_K_M', ['qwen3-0.6b']]],
+  );
+  clock += CATALOG_ROUTES.refreshMs;
+  assert.deepEqual(
+    (await routes.routes()).map((route) => [route.id, route.aliases]),
+    [
+      ['qwen3-0.6b@Q4_K_M', []],
+      ['qwen3-0.6b@Q8_0', []],
     ],
   );
 });
