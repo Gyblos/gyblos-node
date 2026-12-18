@@ -992,7 +992,17 @@ refuse_foreign_home() {
 validate_rpc_url() {
   [ -n "${GYBLOS_RPC_URL:-}" ] || return 0
   case "$GYBLOS_RPC_URL" in
-    http://* | https://*) ;;
+    http://*)
+      # Plain http only on this computer: the host after any user@ must be localhost, 127.0.0.1 or [::1].
+      rpc_authority=${GYBLOS_RPC_URL#http://}
+      rpc_authority=${rpc_authority%%[/?#]*}
+      rpc_authority=${rpc_authority##*@}
+      case "$rpc_authority" in
+        localhost | localhost:* | 127.0.0.1 | 127.0.0.1:* | \[::1\] | \[::1\]:*) ;;
+        *) die 'GYBLOS_RPC_URL over http:// must name localhost, 127.0.0.1 or [::1]; a remote endpoint needs https://.' ;;
+      esac
+      ;;
+    https://*) ;;
     *) die 'GYBLOS_RPC_URL must be an http:// or https:// URL.' ;;
   esac
   if [ "$mode" = docker ]; then
