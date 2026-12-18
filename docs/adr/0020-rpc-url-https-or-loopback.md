@@ -24,8 +24,8 @@ An RPC URL must be `https`. Plain `http` is accepted only for `localhost`,
 a reader or the installer raises names the refused setting (`rpcUrl` in
 `role.json`, `GYBLOS_RPC_URL`) without echoing the value; some commands print
 their own message instead, as `gyblos seller rpc set` does. The environment
-reader reports `INSECURE_URL` for a remote plain-http value, as the flag and
-the file already do.
+reader reports `INSECURE_URL` for a remote plain-http value, as the flag and the
+file already do.
 
 ## Consequences
 
