@@ -15,12 +15,18 @@ import {
   BATCH_STREAM,
   encodeBatchStreamEvent,
 } from '@gyblos/protocol/batch-stream';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 import type { BatchEndpoint } from '@gyblos/transport-iroh/batch-client';
 
 import { batchDeferred } from './batch-deferred';
 
-export async function batchStreamFixture() {
+export async function batchStreamFixture(
+  level: ReasoningLevel = REASONING_LEVELS.OFF,
+) {
   const raw: { execution: BatchExecutionRequest } = JSON.parse(
     await readFile(
       new URL(
@@ -29,15 +35,23 @@ export async function batchStreamFixture() {
       'utf8',
     ),
   );
+  const execution: BatchExecutionRequest = {
+    ...raw.execution,
+    quote: {
+      ...raw.execution.quote,
+      offer: { ...raw.execution.quote.offer, reasoning: level },
+    },
+    input: { ...raw.execution.input, reasoning: level },
+  };
   const request = parseBatchChannelRequest({
     version: BATCH_CHANNEL.version,
     requestId: 'ab'.repeat(16),
     method: BATCH_METHODS.EXECUTE,
-    params: raw.execution,
+    params: execution,
   });
   if (request.method !== BATCH_METHODS.EXECUTE)
     throw new Error('Synthetic method mismatch');
-  const pending = await batchSessionRequest(raw.execution);
+  const pending = await batchSessionRequest(execution);
   const value = {
     text: 'ok!',
     usage: { inputTokens: 12, outputTokens: 3 },

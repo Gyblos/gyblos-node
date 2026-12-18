@@ -16,16 +16,16 @@ only.
 Iroh channels (ALPNs). A seller registers each one only when its host composes
 the matching service (`packages/transport-iroh/src/endpoint.ts`).
 
-| ALPN                   | Version | Status                                                                                           | Golden vectors                                                                                                           | Section                                                                   |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `gyblos/control/1`     | 1       | Active; carries v2 public records and offers                                                     | `control-v2.json`, `control-v2-mtok.json`                                                                                | [Control contracts](#control-contracts-and-iroh-runtime)                  |
-| `gyblos/free/4`        | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                 | [Free inference execution v4](#free-inference-execution-v4)               |
-| `gyblos/free-stream/4` | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                    | [Free streaming execution v4](#free-streaming-execution-v4)               |
-| `gyblos/session/4`     | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
-| `gyblos/session/6`     | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                 | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
-| `gyblos/receipt/1`     | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
-| `gyblos/http/1`        | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                        | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
-| `gyblos/http/2`        | —       | Reserved identifier; never registered                                                            | —                                                                                                                        | [Control contracts](#control-contracts-and-iroh-runtime)                  |
+| ALPN                   | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `gyblos/control/1`     | 1       | Active; carries v2 public records and offers                                                     | `control-v2.json`, `control-v2-mtok.json`                                                                                                                  | [Control contracts](#control-contracts-and-iroh-runtime)                  |
+| `gyblos/free/4`        | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                                                   | [Free inference execution v4](#free-inference-execution-v4)               |
+| `gyblos/free-stream/4` | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
+| `gyblos/session/4`     | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
+| `gyblos/session/6`     | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
+| `gyblos/receipt/1`     | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
+| `gyblos/http/1`        | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                                                          | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
+| `gyblos/http/2`        | —       | Reserved identifier; never registered                                                            | —                                                                                                                                                          | [Control contracts](#control-contracts-and-iroh-runtime)                  |
 
 Retired channels: `gyblos/session/1`, `/2` and `/3` (vectors
 `batch-*-v1.json` to `batch-*-v3.json`), `gyblos/session/5` (vectors
@@ -1441,6 +1441,36 @@ New independent Node/OpenSSL vectors are
 `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`,
 `batch-stream-v4.json` and `batch-tools-v4.json`. All historical vectors stay
 byte-identical and their retired versions are rejected by active parsers.
+
+## Reasoning output on session/4
+
+A session/4 quote carries its signed reasoning level: `off`, `low`, `medium` or
+`high`. Only a quote whose level is not `off` may deliver model reasoning. The
+ALPN, envelope version and digest domains are unchanged, and no existing vector
+changes; the change is carried by the level already bound in the quote.
+
+- The stream gains a `reasoning` event with `text`. It has the same shape, bound
+  and sequence rules as a `delta` event (at most 8 KiB per event, one shared
+  sequence). A `reasoning` event on a quote whose level is `off` fails the stream
+  with `PAYMENT_SESSION_BINDING`.
+- The terminal `value` may carry `reasoning`, a non-empty string. It must equal
+  the concatenation of the `reasoning` events, and `text` must equal the
+  concatenation of the `delta` events. When no reasoning event was delivered,
+  `reasoning` is absent. A mismatch on either channel fails the terminal with
+  `PAYMENT_SESSION_BINDING`.
+- Reasoning and text share one output bound: their combined UTF-8 bytes are at
+  most 256 KiB (`FREE_EXECUTION.outputBytes`). Going over it on the stream fails
+  with `PAYMENT_SESSION_LIMIT`; a terminal over it fails as an invalid response,
+  as an oversized text terminal does today.
+- A terminal for an `off` quote must not carry `reasoning`; the parser refuses
+  an unknown key as an invalid response.
+- The free execution result (`gyblos/free/4`) and the session/6 checkpoint
+  terminal never carry reasoning.
+
+New independent vectors are `batch-stream-reasoning-v4.json`: a `high` quote
+with a `progress` event, one `reasoning` event, two `delta` events and a
+terminal carrying the reasoning. Its request digest is checked by Node and
+WebCrypto in `tests/batch-stream-reasoning-vectors.test.ts`.
 
 ## Reusable session block checkpoints (v6)
 

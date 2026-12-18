@@ -53,5 +53,10 @@ export const BATCH_STREAM = {
   deltaBytes: 8192,
   maxEvents: FREE_STREAM.maxEvents,
   errorReserveBytes: 2048,
-  events: { DELTA: 'delta', TERMINAL: 'terminal', PROGRESS: 'progress' },
+  events: {
+    DELTA: 'delta',
+    REASONING: 'reasoning',
+    TERMINAL: 'terminal',
+    PROGRESS: 'progress',
+  },
 } as const;

@@ -22,7 +22,7 @@ export interface FreeExecutionRequest {
   quote: SignedOfferV2;
   input: InferenceInput;
 }
-export type FreeExecutionResult = InferenceResult;
+export type FreeExecutionResult = Omit<InferenceResult, 'reasoning'>;
 // Present only with SELLER_CANNOT_CONTINUE; delivered only on a stream that already sent text.
 export interface FreeExecutionDelivered {
   outputTokens: number;
