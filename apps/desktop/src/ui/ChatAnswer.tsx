@@ -3,6 +3,7 @@
 import { ArrowClockwise, Check, Copy, Info } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
+import { AnswerModel } from './AnswerModel';
 import {
   CHAT_PHASE,
   MESSAGE_STATE,
@@ -44,6 +45,7 @@ function AnswerActions({
   if (message.state === MESSAGE_STATE.PENDING) return null;
   return (
     <div className="answer-actions">
+      {message.text && <AnswerModel model={message.model} />}
       {!recovery && message.state !== MESSAGE_STATE.COMPLETE && (
         <span className="answer-state" role="status">
           {message.text ? 'Stopped · partial response' : 'Stopped'}
@@ -54,7 +56,11 @@ function AnswerActions({
           label={copied ? 'Response copied' : 'Copy response'}
           onClick={onCopy}
         >
-          {copied ? <Check size={14} /> : <Copy size={14} />}
+          {copied ? (
+            <Check size={16} weight="light" />
+          ) : (
+            <Copy size={16} weight="light" />
+          )}
         </IconButton>
       )}
       {!recovery && canReuse && (
@@ -63,7 +69,7 @@ function AnswerActions({
           disabled={reuseDisabled}
           onClick={onReuse}
         >
-          <ArrowClockwise size={14} />
+          <ArrowClockwise size={16} weight="light" />
         </IconButton>
       )}
       {responseDetailsAvailable(message) && (
@@ -72,7 +78,7 @@ function AnswerActions({
           title="Response details"
           onClick={onDetails}
         >
-          <Info size={14} />
+          <Info size={16} weight="light" />
         </IconButton>
       )}
     </div>

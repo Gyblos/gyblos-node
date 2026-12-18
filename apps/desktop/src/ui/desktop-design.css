@@ -3142,3 +3142,91 @@ html .app.desktop-frame .pk-empty-line svg {
 .desktop-frame .channel-model-more {
   color: var(--muted);
 }
+html .app.desktop-frame .pk-composer-tab .pk-tab-value {
+  display: inline-block;
+  min-width: 8ch;
+  font-variant-numeric: tabular-nums;
+}
+html .app.desktop-frame .pk-value-placeholder {
+  display: inline-block;
+  width: 4.5ch;
+  height: 0.9em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted) 24%, transparent);
+  animation: pk-value-pulse 1.4s ease-in-out infinite;
+}
+@keyframes pk-value-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .app.desktop-frame .pk-value-placeholder {
+    animation: none;
+  }
+}
+html .app.desktop-frame .pk-answer-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+html .app.desktop-frame .pk-answer-model .model-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+html .app.desktop-frame .pk-answer-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html .app.desktop-frame .chat-answer .answer-actions {
+  --control-size: 28px;
+  --control-icon: 16px;
+}
+html .app.desktop-frame .chat-answer .answer-actions .ui-icon-button {
+  width: var(--control-size);
+  min-width: var(--control-size);
+  height: var(--control-size);
+  min-height: var(--control-size);
+}
+@media (hover: hover) and (min-width: 900px) {
+  html .app.desktop-frame .chat-answer .answer-actions .ui-icon-button {
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+  html
+    .app.desktop-frame
+    .chat-answer:is(:hover, :focus-within)
+    .answer-actions
+    .ui-icon-button,
+  html
+    .app.desktop-frame
+    .chat-turn:has(> .chat-answer):not(:has(~ .chat-turn > .chat-answer))
+    .answer-actions
+    .ui-icon-button {
+    opacity: 1;
+  }
+  html
+    .app.desktop-frame
+    .chat-answer:is(:hover, :focus-within)
+    .answer-actions
+    .ui-icon-button:disabled,
+  html
+    .app.desktop-frame
+    .chat-turn:has(> .chat-answer):not(:has(~ .chat-turn > .chat-answer))
+    .answer-actions
+    .ui-icon-button:disabled {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .app.desktop-frame .chat-answer .answer-actions .ui-icon-button {
+    transition: none;
+  }
+}

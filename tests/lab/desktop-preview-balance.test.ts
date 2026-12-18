@@ -10,13 +10,14 @@ const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const views = new URL('views/', preview);
 const view = (name: string) => readFile(new URL(name, views), 'utf8');
 
-void test('preview composer shows an inline spinner while the buyer balance is checked', async () => {
+void test('preview composer shows a value placeholder while the buyer balance is checked', async () => {
   const kit = await view('PreviewKit.tsx.preview');
   const composer = await readFile(
     new URL('../../apps/desktop/src/ui/ComposerFunding.tsx', import.meta.url),
     'utf8',
   );
-  assert.match(composer, /<InlineSpinner \/>/);
+  assert.match(composer, /<ValuePlaceholder label=\{checkingText\} \/>/);
+  assert.doesNotMatch(composer, /InlineSpinner/);
   assert.match(composer, /aria-busy=\{checking\}/);
   assert.match(composer, /checkingText="Checking balance…"/);
   assert.match(

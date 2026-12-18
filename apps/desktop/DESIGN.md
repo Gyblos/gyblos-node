@@ -123,8 +123,16 @@ progress signal. Each live turn has a keyboard-accessible Activity disclosure. W
 appear for longer requests and yield to the first visible text. Durations use the local
 monotonic clock, including the first nonempty streaming delta when available. Stopping
 keeps partial text and open code blocks readable. Activity timings last for the current
-app session. The composer owns model, thinking, tools and the payment control;
-USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
+app session. Below each answer with text, the actions row starts with the model
+that answered (`AnswerModel`: `ModelMark` and the name in muted 12 px text). Answer
+actions are 28 px controls with 16 px light icons; on wide layouts with hover
+(900 px and up) they appear while the pointer is over the answer or focus is inside
+it, the latest answer keeps them visible, narrow and touch layouts always show them,
+and disabled actions stay at 0.4 opacity. The composer owns model, thinking, tools and the payment control;
+USDC chat displays the observed payer balance and chat limit beside the composer.
+Until the first balance read settles, and while a check runs, each figure shows a
+muted placeholder in the same 8 ch value slot as its value, so the bar never changes
+size; a settled read that observed nothing shows Unknown. Editing only
 prefills the draft. Navigation and composer selection never submit a chat turn.
 
 While an answer streams, Chat renders it progressively up to 8,192 characters. Above that,

@@ -31,6 +31,7 @@ export function useX402() {
     policy: null,
   }));
   const [busy, setBusy] = useState(false);
+  const [settled, setSettled] = useState(false);
   const runs = useRef(0);
   const coalescers = useRef(new Map<string, StreamCoalescer>());
   const run = useCallback(
@@ -76,6 +77,7 @@ export function useX402() {
         if (deltaId !== undefined) coalescers.current.delete(String(deltaId));
         follow?.stop();
         setBusy(false);
+        setSettled(true);
       }
     },
     [],
@@ -105,6 +107,6 @@ export function useX402() {
   useEffect(() => {
     void run({ action: X402_ACTION.STATUS });
   }, [run]);
-  return { state, busy, run, stop, flush, refresh };
+  return { state, busy, settled, run, stop, flush, refresh };
 }
 export type X402View = ReturnType<typeof useX402>;

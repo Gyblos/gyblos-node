@@ -59,7 +59,7 @@ void test('a settled read with no balance shows Unknown in the same value slot',
   assert.doesNotMatch(html, /pk-value-placeholder/);
   assert.match(
     html,
-    /<span class="pk-tab-value"><strong data-value="">2\.00<\/strong><\/span>/,
+    /<span class="pk-tab-value"><strong data-value="true">2\.00<\/strong><\/span>/,
   );
   const unknown = renderMarkup(
     ComposerFunding({
@@ -80,7 +80,7 @@ void test('a settled read with no balance shows Unknown in the same value slot',
   assert.equal(
     count(
       unknown,
-      /<span class="pk-tab-value"><strong data-value="">Unknown<\/strong><\/span>/,
+      /<span class="pk-tab-value"><strong data-value="true">Unknown<\/strong><\/span>/,
     ),
     3,
   );
