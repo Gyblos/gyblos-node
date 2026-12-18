@@ -104,6 +104,11 @@ void test('the beta.19 notes state the buyer, RPC and offer changes that users s
   );
   assert.match(
     changes,
+    /When the desktop app loads its buyer settings/,
+    'where the 1 h move runs',
+  );
+  assert.match(
+    changes,
     /exactly 1 h/,
     'desktop migration of the old 1 h value',
   );
@@ -117,6 +122,9 @@ void test('the beta.19 notes state the buyer, RPC and offer changes that users s
     /last verified balance/,
     'desktop keeps the last verified balance',
   );
+  assert.match(changes, /unavailable balance/, 'balance retry wording');
+  assert.doesNotMatch(changes, /read time/, 'no read time is shown in the app');
+  assert.match(changes, /less than one second old/, 'status read reuse window');
   assert.match(
     changes,
     /fewer chain reads/,
@@ -126,7 +134,12 @@ void test('the beta.19 notes state the buyer, RPC and offer changes that users s
   assert.match(changes, /localhost, 127\.0\.0\.1 or \[::1\]/, 'loopback hosts');
   assert.match(
     changes,
-    /more than twice its estimated output/,
-    'overbilled declared offers are not chosen',
+    /more than twice Gyblos's own estimate/,
+    'overbilled declared offer',
+  );
+  assert.match(
+    changes,
+    /until the buyer restarts/,
+    'the stop lasts until a restart',
   );
 });
