@@ -21,18 +21,18 @@ block holds only integers and closed tokens:
 
 Step codes are `STEP_OK`, `STEP_FAILED`, `STEP_ABORTED` and `STEP_TIMEOUT`.
 
-| Phase           | Measures                                                                      |
-| --------------- | ----------------------------------------------------------------------------- |
-| `catalog`       | the discovery index read, when the request reads one                          |
-| `quote`         | one quote per candidate seller (`index`)                                      |
-| `quote-winner`  | the whole quote race, until a winner is chosen or none is                     |
-| `channel-check` | the channel status reads of the buyer's observer                              |
-| `rpc-read`      | Solana RPC reads inside the channel checks (`count`, summed `durationMs`)     |
-| `channel-open`  | opening a payment channel, only when the request opens one                    |
-| `dispatch`      | from the winner to the moment the request is handed to the transport          |
-| `first-byte`    | from dispatch to the first answer text                                        |
-| `generation`    | from the first byte to the last                                               |
-| `close`         | from the latest boundary to the seal; on a failure it locates where it failed |
+| Phase           | Measures                                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `catalog`       | the discovery index read, when the request reads one                                                       |
+| `quote`         | one quote per candidate seller (`index`)                                                                   |
+| `quote-winner`  | the whole quote race, until a winner is chosen or none is                                                  |
+| `channel-check` | the channel status reads of the buyer's observer                                                           |
+| `rpc-read`      | Solana RPC reads inside the channel checks (`count`, summed `durationMs`)                                  |
+| `channel-open`  | the open step of every paid request; long only when a channel is really opened                             |
+| `dispatch`      | from the winner to the hand-off to the transport; includes `channel-open` when the request opens a channel |
+| `first-byte`    | from dispatch to the first answer text                                                                     |
+| `generation`    | from the first byte to the last                                                                            |
+| `close`         | from the latest boundary to the seal; on a failure it locates where it failed                              |
 
 A non-streamed answer arrives whole, so its first byte is its last.
 
@@ -57,10 +57,11 @@ in [diagnostics.md](diagnostics.md).
 
 - A large `quote-winner` with `quote` steps of similar length means the slowest
   candidates set the pace.
-- `dispatch` is the time before the transport takes the request; a long one
-  points at the transport or at a busy channel.
-- `first-byte` includes the seller's engine start; `generation` is the answer's
-  streaming time.
+- A long `dispatch` includes `channel-open` when the request opened a channel.
+  Subtract it to see the transport's share.
+- `first-byte` is the wait for the first answer text after dispatch, including
+  the seller's work before it streams. `generation` is the streaming time from
+  the first byte to the last.
 - `rpc-read` with a high `count` means the channel checks read the chain many
   times for one request.
 
