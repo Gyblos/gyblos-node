@@ -272,7 +272,10 @@ void test('an off refusal leaves the stream refusing every later event and the f
     }),
     { code: SESSION_CODES.BINDING },
   );
-  await assert.rejects(verifier.accept(f.delta), {
+  await assert.rejects(verifier.accept({ ...f.delta, sequence: 1 }), {
+    code: SESSION_CODES.INVALID,
+  });
+  await assert.rejects(verifier.accept(f.terminal), {
     code: SESSION_CODES.INVALID,
   });
   assert.throws(() => verifier.finish(), { code: SESSION_CODES.INVALID });
@@ -370,6 +373,37 @@ void test('a session block checkpoint never carries terminal reasoning', () => {
         terminal: { ...terminal, reasoning: 'think' },
         salt,
       }),
+    { code: SESSION_CODES.INVALID },
+  );
+});
+
+void test('terminal text and reasoning count UTF-8 bytes against the joint bound', async () => {
+  const f = await batchStreamFixture(REASONING_LEVELS.HIGH);
+  const wide = 'é'.repeat(64 * KIB);
+  const fits = await batchChannelResponse(f.request, {
+    value: { ...f.value, text: wide, reasoning: wide },
+    bill: f.bill,
+  });
+  assert.ok(fits.result && 'value' in fits.result);
+  await assert.rejects(
+    batchChannelResponse(f.request, {
+      value: { ...f.value, text: wide, reasoning: `${wide}a` },
+      bill: f.bill,
+    }),
+    { code: SESSION_CODES.INVALID },
+  );
+});
+
+void test('a reasoning event counts UTF-8 bytes against the per-event bound', async () => {
+  const f = await batchStreamFixture(REASONING_LEVELS.HIGH);
+  const verifier = await createBatchStreamVerifier(f.request);
+  await assert.rejects(
+    verifier.accept({
+      ...f.header,
+      sequence: 0,
+      type: BATCH_STREAM.events.REASONING,
+      text: 'é'.repeat(BATCH_STREAM.deltaBytes / 2 + 1),
+    }),
     { code: SESSION_CODES.INVALID },
   );
 });
