@@ -993,7 +993,6 @@ validate_rpc_url() {
   [ -n "${GYBLOS_RPC_URL:-}" ] || return 0
   case "$GYBLOS_RPC_URL" in
     http://*)
-      # Plain http only on this computer: the host after any user@ must be localhost, 127.0.0.1 or [::1].
       rpc_authority=${GYBLOS_RPC_URL#http://}
       rpc_authority=${rpc_authority%%[/?#]*}
       rpc_authority=${rpc_authority##*@}
