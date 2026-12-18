@@ -56,6 +56,7 @@ export interface EngineResult {
   // tool_calls only when the input offered tools and the model called at least one.
   finishReason: EngineDoneReason | typeof TOOL_CALLS_DONE;
   toolCalls?: ToolCall[];
+  reasoning?: string;
 }
 
 export type EngineInput = (
@@ -73,6 +74,7 @@ export type EngineInput = (
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.
   onText?: (text: string) => Promise<void>;
+  onReasoning?: (text: string) => Promise<void>;
 };
 
 export interface Engine {

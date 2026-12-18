@@ -17,6 +17,7 @@ import {
 } from './batch-channel-validation';
 import { BATCH_CHANNEL, BATCH_METHODS } from './batch/constants';
 import { canonicalJson } from './canonical';
+import { REASONING_LEVELS } from './constants';
 import {
   controlAddress,
   controlAtomic,
@@ -35,7 +36,9 @@ function parsedResult(value: unknown, request: BatchChannelRequest) {
   }
   if (request.method === BATCH_METHODS.EXECUTE) {
     const row = controlObject(value, ['value', 'bill']);
-    const result = parseExecutionResult(row.value);
+    const result = parseExecutionResult(row.value, {
+      reasoning: request.params.quote.offer.reasoning !== REASONING_LEVELS.OFF,
+    });
     checkToolCalls(request.params.input, result.toolCalls);
     const bill = batchBill(row.bill);
     if (

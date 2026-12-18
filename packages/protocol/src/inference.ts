@@ -47,6 +47,7 @@ export interface InferenceResult {
   usage: InferenceUsage;
   finishReason: EngineDoneReason | typeof TOOL_CALLS_DONE;
   toolCalls?: ToolCall[];
+  reasoning?: string;
 }
 export interface InferenceMeter {
   mode: ControlMeteringMode;
