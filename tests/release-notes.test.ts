@@ -132,6 +132,7 @@ void test('the beta.19 notes state the buyer, RPC and offer changes that users s
   );
   assert.match(changes, /must use https/, 'remote RPC URLs use https');
   assert.match(changes, /localhost, 127\.0\.0\.1 or \[::1\]/, 'loopback hosts');
+  assert.doesNotMatch(changes, /--rpc-url/, 'the CLI has no --rpc-url flag');
   assert.match(
     changes,
     /more than twice Gyblos's own estimate/,
