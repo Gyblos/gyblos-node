@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { DEVNET_RPC_URL, homeLayout, ROLE_FILES } from '@gyblos/config';
+import {
+  DEVNET_RPC_URL,
+  HOME_ENVIRONMENT,
+  homeLayout,
+  ROLE_FILES,
+} from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { configurationRpcUrl } from '@gyblos/node/configuration';
 import {
@@ -52,15 +57,15 @@ function refusesSetting(setting: string, host: string) {
     !error.message.includes(host);
 }
 
-async function withHome(run: (directory: string) => Promise<void>) {
+async function withHome(
+  run: (environment: Record<string, string>) => Promise<void>,
+) {
   const directory = await mkdtemp(join(tmpdir(), 'gyblos-rpc-scheme-'));
-  const original = process.cwd();
   try {
-    process.chdir(directory);
-    await mkdir(homeLayout(process.env).roles.buyer, { recursive: true });
-    await run(directory);
+    const environment = { [HOME_ENVIRONMENT.product]: join(directory, 'home') };
+    await mkdir(homeLayout(environment).roles.buyer, { recursive: true });
+    await run(environment);
   } finally {
-    process.chdir(original);
     await rm(directory, { recursive: true, force: true });
   }
 }
@@ -89,20 +94,20 @@ void test('an RPC URL is https, or plain http only on a loopback host', () => {
 });
 
 void test('a stored role with a remote plain-http RPC is refused on load and on rewrite', async () => {
-  await withHome(async () => {
+  await withHome(async (environment) => {
     const path = join(
-      homeLayout(process.env).roles.buyer,
+      homeLayout(environment).roles.buyer,
       ROLE_FILES.roleConfig,
     );
     await writeFile(path, JSON.stringify({ ...ROLE, rpcUrl: REMOTE_HTTP }));
     await assert.rejects(
-      loadRole(P2P_ROLES.BUYER, process.env),
+      loadRole(P2P_ROLES.BUYER, environment),
       refusesSetting('rpcUrl', 'rpc.example.com'),
     );
     await writeFile(path, JSON.stringify(ROLE));
     const before = await readFile(path, 'utf8');
     await assert.rejects(
-      setRoleRpcUrl(P2P_ROLES.BUYER, REMOTE_HTTP, process.env),
+      setRoleRpcUrl(P2P_ROLES.BUYER, REMOTE_HTTP, environment),
       refusesSetting('rpcUrl', 'rpc.example.com'),
     );
     assert.equal(await readFile(path, 'utf8'), before);
