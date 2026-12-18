@@ -320,3 +320,25 @@ void test('provider reasoning token details do not change the reported output co
     await server.close();
   }
 });
+
+void test('an off request ignores malformed hidden reasoning, as it did before reasoning was delivered', async () => {
+  const server = await startFakeOpenAi(
+    streamOf(
+      delta({ reasoning_content: 42 }) +
+        answer('ok') +
+        ended() +
+        counted(5) +
+        DONE,
+    ),
+  );
+  try {
+    const result = await engineAt(server.base).generate({
+      prompt: 'synthetic',
+      maxTokens: 64,
+    });
+    assert.equal(result.text, 'ok');
+    assert.equal('reasoning' in result, false);
+  } finally {
+    await server.close();
+  }
+});
