@@ -9,6 +9,7 @@ import {
   batchFail,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type {
   BatchBlockExchange,
@@ -90,15 +91,16 @@ async function close(state: State) {
   );
 }
 function observeOutput(
-  onDelta: ((text: string) => Promise<void>) | undefined,
+  onDelta:
+    ((text: string, event?: BatchStreamTextEvent) => Promise<void>) | undefined,
   blocks: BatchBlockExchange | undefined,
 ) {
   let published = false;
   return {
     published: () => published,
     onDelta: onDelta
-      ? async (text: string) => {
-          await onDelta(text);
+      ? async (text: string, event?: BatchStreamTextEvent) => {
+          await onDelta(text, event);
           if (text) published = true;
         }
       : undefined,

@@ -11,6 +11,7 @@ import {
   type BatchChannelRequest,
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
+import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -77,7 +78,7 @@ function batchObserver(
 // What the transport hands one execution: streaming, block exchange and its connection's path.
 interface ExecutionTransport {
   onFragment?: () => Promise<void>;
-  onDelta?: (text: string) => Promise<void>;
+  onDelta?: (text: string, event: BatchStreamTextEvent) => Promise<void>;
   blocks?: BatchBlockExchange;
   route?: RouteProbe;
 }
@@ -137,10 +138,10 @@ async function executeObserved(
       options.now,
       signal,
       plan || onDelta
-        ? async (text, check) => {
+        ? async (text, check, event) => {
             if (text) first ??= Math.floor(performance.now() - started);
             if (plan) await plan.delta(text, check);
-            else await onDelta?.(text);
+            else await onDelta?.(text, event);
             if (text && !signal.aborted) observer?.firstToken();
           }
         : undefined,
@@ -185,7 +186,7 @@ async function exchange(
   peer: string,
   signal: AbortSignal,
   options: SellerBatchSessionOptions,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, event: BatchStreamTextEvent) => Promise<void>,
   blocks?: BatchBlockExchange,
   blockMode?: boolean,
   route?: RouteProbe,
