@@ -14,7 +14,7 @@ function requestUrl(input: Parameters<typeof fetch>[0]) {
   return new URL(String(input));
 }
 
-async function main() {
+export function installCliE2eHooks() {
   const shim = new URL('./cli-e2e-endpoint.ts', import.meta.url).href;
   registerHooks({
     resolve(specifier, context, next) {
@@ -60,8 +60,12 @@ async function main() {
     });
   if (process.env[CLI_E2E_ENV.terminal] === '1')
     Object.defineProperty(process.stdin, 'isTTY', { value: true });
+}
+
+async function main() {
+  installCliE2eHooks();
   const { run } = await import('@gyblos/node-app/entry');
   await run(process.argv.slice(2));
 }
 
-if (isMain(import.meta.url)) await main();
+if (isMain(import.meta.url, process.argv[1])) await main();

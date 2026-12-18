@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {
   chmod,
+  mkdir,
   readFile,
   rename,
   rm,
@@ -29,6 +30,7 @@ import {
   type ServiceInput,
 } from '@gyblos/node-app/service';
 import { parseEnvironmentFile } from '@gyblos/node-app/service-environment';
+import { legacyService } from '@gyblos/node-app/status-system';
 
 import { freeToml, scenario, withOllama } from './support/doctor-fixture';
 import {
@@ -231,6 +233,23 @@ void test('a dry run prints the unit and commands and changes nothing', () =>
     await assert.rejects(stat(join(run.root, 'account')));
   }));
 
+void test('a JSON dry run lists its files, none on macOS and Linux, and changes nothing', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const { system, commands } = fakeSystem(run);
+    const result = await service(
+      run,
+      ['install', '--dry-run', '--json'],
+      system,
+    );
+    assert.equal(result.code, 0, result.output);
+    const document = JSON.parse(result.output) as {
+      data: { files?: unknown };
+    };
+    assert.deepEqual(document.data.files, []);
+    assert.deepEqual(commands, []);
+  }));
+
 void test('install writes the user unit once and enables it; uninstall stops and removes it', () =>
   scenario({ free: true }, async (run) => {
     await readySeller(run);
@@ -266,6 +285,44 @@ void test('install writes the user unit once and enables it; uninstall stops and
     await assert.rejects(stat(path));
   }));
 
+void test('uninstalling a legacy unit and installing again moves the service to the current entry', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const { system, commands } = fakeSystem(run);
+    const path = join(
+      run.root,
+      'account/.config/systemd/user/gyblos-seller.service',
+    );
+    await mkdir(join(path, '..'), { recursive: true });
+    await writeFile(
+      path,
+      'ExecStart="/opt/node24/bin/node" --import tsx apps/node/src/main.ts\n',
+    );
+    assert.equal(await legacyService(system), true);
+    const removed = await service(run, ['uninstall'], system);
+    assert.equal(removed.code, 0, removed.output);
+    await assert.rejects(stat(path));
+    const installed = await service(run, ['install', '--memory', '3G'], system);
+    assert.equal(installed.code, 0, installed.output);
+    const unit = await readFile(path, 'utf8');
+    assert.match(unit, /^MemoryMax=3G$/m);
+    assert.ok(unit.includes('apps/node/src/bin.ts seller start'));
+    assert.equal(unit.includes('apps/node/src/main.ts'), false);
+    assert.deepEqual(commands, [
+      ['systemctl', '--user', 'disable', '--now', 'gyblos-seller.service'],
+      ['systemctl', '--user', 'daemon-reload'],
+      ['systemctl', '--user', 'daemon-reload'],
+      ['systemctl', '--user', 'enable', '--now', 'gyblos-seller.service'],
+    ]);
+    assert.equal(await legacyService(system), false);
+    commands.length = 0;
+    const restarted = await service(run, ['restart'], system);
+    assert.equal(restarted.code, 0, restarted.output);
+    assert.deepEqual(commands, [
+      ['systemctl', '--user', 'restart', 'gyblos-seller.service'],
+    ]);
+  }));
+
 void test('root and unsupported platforms are refused; uninstall needs no options and ignores bad ones', () =>
   scenario({ free: true }, async (run) => {
     await readySeller(run);
@@ -289,6 +346,26 @@ void test('root and unsupported platforms are refused; uninstall needs no option
     assert.equal(removed.code, 0, removed.output);
     assert.match(removed.output, /Not installed/);
     assert.equal(root.commands.length + windows.commands.length, 0);
+  }));
+
+void test('seller.env: a carriage return is refused, and reserved names are matched exactly', () => {
+  assert.throws(() => parseEnvironmentFile('A=b\r\n'));
+  assert.deepEqual(parseEnvironmentFile('Path=x\n'), { Path: 'x' });
+});
+
+void test('a packaged Windows seller has no service: every service command is unsupported and writes no task', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const packaged = fakeSystem(run, 'win32');
+    packaged.system.launcher = '/opt/gyblos/app/current/bin/gyblos';
+    for (const command of ['install', 'uninstall', 'restart']) {
+      const result = await service(run, [command], packaged.system);
+      assert.equal(result.code, 1, command);
+      assert.match(result.output, /SERVICE_PLATFORM_UNSUPPORTED/);
+      assert.match(result.output, /npm install -g gyblos/);
+      assert.match(result.output, /gyblos seller start/);
+    }
+    assert.deepEqual(packaged.commands, []);
   }));
 
 void test('service flags are refused outside `seller service`', async () => {

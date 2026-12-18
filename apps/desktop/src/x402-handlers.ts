@@ -5,15 +5,15 @@ import {
   type BuyerApiPolicy,
   type BuyerSellerChoice,
 } from '@gyblos/protocol/buyer-api';
-import { MODEL_IDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { controlAtomic } from '@gyblos/protocol/control-validation';
 
 // Fixed main-frame actions; explorer destinations come only from confirmed stored records.
 import {
   parseWhenExhaustedSetting,
+  type ChannelSetting,
   type ChannelSettings,
-  type WhenExhaustedSetting,
 } from './channel-settings';
 import type { X402Budget } from './x402-budget';
 import type { DesktopSellerChoice, X402Client } from './x402-client';
@@ -28,6 +28,7 @@ import {
   type X402Result,
 } from './x402-model';
 import { replacementConfirmation, selectedSeller } from './x402-replacement';
+import { requireShownPrice } from './x402-shown-price';
 import { managedChannelBuyer, type ChannelTermsPort } from './x402-startup';
 import { X402_ACTION } from './x402/constants';
 
@@ -70,7 +71,7 @@ export interface ManagedBuyerPorts extends ChannelTermsPort {
   changing?(): boolean;
   channelSettings?(): ChannelSettings | undefined;
   configureWhenExhausted?(
-    setting: WhenExhaustedSetting,
+    setting: ChannelSetting,
     policyId: string,
   ): Promise<void>;
   review?: (
@@ -145,9 +146,7 @@ async function selectedOffer(
         'This buyer cannot serve the selected model.',
       );
     if (policy.maxAtomic === '0') return undefined;
-    return policy.paidAuto && route.modelId === MODEL_IDS.QWEN3_0_6B
-      ? BUYER_API.AUTO
-      : OFFER_PRICING_KINDS.FREE;
+    return policy.paidAuto === true ? BUYER_API.AUTO : OFFER_PRICING_KINDS.FREE;
   }
   if (input.freeOnly === true) {
     if (input.offerId || !policy || input.policyId !== policy.policyId)
@@ -155,9 +154,7 @@ async function selectedOffer(
     return OFFER_PRICING_KINDS.FREE;
   }
   if (!input.offerId && policy && policy.maxAtomic !== '0')
-    throw new PaidSellerLimitError(
-      'Select a seller and confirm its prices before sending.',
-    );
+    throw new PaidSellerLimitError('Select a seller before sending.');
   const selected =
     typeof input.offerId === 'string'
       ? await resolveOffer?.(input.offerId)
@@ -170,6 +167,7 @@ async function selectedOffer(
     throw new PaidSellerLimitError(
       'Select the seller again to confirm the current channel terms.',
     );
+  if (selected) requireShownPrice(input.shownPrices, selected);
   return selected;
 }
 async function selectionFor(

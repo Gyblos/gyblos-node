@@ -9,7 +9,6 @@ import { test } from 'node:test';
 import { address, getTransactionDecoder } from '@solana/kit';
 import { SOLANA_TESTNET_CAIP2 } from '@x402/svm';
 import {
-  createUptoChannelReaders,
   requestCloseInstruction,
   UPTO_CHANNEL_ACCOUNT,
   UPTO_PROGRAM,
@@ -17,6 +16,7 @@ import {
 
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
+import { PAYMENT_TRANSACTION_PRICING } from '@gyblos/config/payment-fees';
 import {
   batchFacilitatorFor,
   createBatchBuyer,
@@ -29,7 +29,9 @@ import type {
   SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { batchChannelState } from '../support/batch-channel-state';
 import { nativeVm } from '../support/paid-native-vm';
+import { wirePricing } from '../support/wire-pricing';
 
 for (const scenario of [
   'idle',
@@ -71,28 +73,21 @@ for (const scenario of [
         (await vm.balance(vm.fee.address)) === BigInt(shares.feeAtomic)
       );
     };
-    const readers = createUptoChannelReaders(
-      {
-        getAccountInfo: async (id) => {
-          const account = await vm.accountInfo(address(id), vm.network);
-          if (!account) return null;
-          if (
-            !Array.isArray(account.data) ||
-            typeof account.data[0] !== 'string'
-          )
-            throw new Error('synthetic account shape');
-          const data: [string, 'base64'] = [account.data[0], 'base64'];
-          return { owner: account.owner, data };
-        },
-        signaturesSucceeded: async (signatures) =>
-          signatures.map(vm.signatureSucceeded),
+    const channelState = batchChannelState(
+      async (id) => {
+        const account = await vm.accountInfo(address(id), vm.network);
+        if (!account) return null;
+        if (!Array.isArray(account.data) || typeof account.data[0] !== 'string')
+          throw new Error('synthetic account shape');
+        const data: [string, 'base64'] = [account.data[0], 'base64'];
+        return { owner: account.owner, data };
       },
       { network: vm.network, rentPayer: vm.feePayer.address },
     );
     const observe = async (
       channelId: string,
     ): Promise<SessionSettlement | undefined> => {
-      const channel = await readers.channelState(channelId);
+      const channel = await channelState(channelId);
       if (channel?.status !== UPTO_CHANNEL_ACCOUNT.statuses.DISTRIBUTED)
         return undefined;
       const transaction = vm.history
@@ -150,7 +145,7 @@ for (const scenario of [
       observe,
       closing: async () => forcedClose,
       observeOpening: async (opening) => {
-        const channel = await readers.channelState(opening.voucher!.channelId);
+        const channel = await channelState(opening.voucher!.channelId);
         if (
           channel?.status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN ||
           channel.depositAtomic !== terms.depositAtomic
@@ -226,6 +221,13 @@ for (const scenario of [
     assert.equal(closed.chargedAtomic, '145');
     assert.equal(closed.refundedAtomic, '855');
     assert.equal(await confirm(closed), true);
+    if (scenario === 'idle')
+      assert.deepEqual(wirePricing(vm.lastWire()), {
+        version: PAYMENT_TRANSACTION_PRICING.transactionVersion,
+        prices: [
+          BigInt(PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports),
+        ],
+      });
     const residual = await vm.balance(UPTO_PROGRAM.treasuryOwners.mainnet);
     assert.equal(
       (await vm.balance(vm.seller.address)) +

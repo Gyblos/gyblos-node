@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import type { LiveSellerOffer } from '@gyblos/node/seller-offer-set';
 import { startSellerSessionHost } from '@gyblos/node/seller-session-directory';
@@ -11,9 +12,21 @@ import {
   buildBatchExecutionRequest,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_BLOCK_KINDS,
+  SESSION_BLOCKS,
+  sessionBlockDigest,
+  sessionBlockRequestDigest,
+} from '@gyblos/protocol/session-blocks';
+import { BatchReadResetError } from '@gyblos/transport-iroh/batch-server';
 
+import { configureBlockEngine } from './support/batch-block-product';
 import { batchOfferFixture } from './support/batch-iroh-offer';
 import { sessionRig } from './support/batch-session';
 
@@ -86,13 +99,11 @@ async function directory(blocks: boolean) {
   };
 }
 
-void test('a seller that can checkpoint the model refuses a long PREPARE outside block mode before any permit', async (t) => {
+void test('a seller that can checkpoint the model admits a long PREPARE outside block mode before the input is known', async (t) => {
   const seller = await directory(true);
   t.after(seller.close);
-  await assert.rejects(seller.exchange(true), {
-    code: PAID_EXECUTION_CODES.UNSUPPORTED,
-  });
-  assert.equal(seller.permits(), 0);
+  assert.ok('terms' in (await seller.exchange(true)));
+  assert.equal(seller.permits(), 1);
   assert.ok('terms' in (await seller.exchange(true, true)));
   assert.ok('terms' in (await seller.exchange(false)));
 });
@@ -101,6 +112,224 @@ void test('a model without certified prefixes still prepares long requests whole
   const seller = await directory(false);
   t.after(seller.close);
   assert.ok('terms' in (await seller.exchange(true)));
+});
+
+void test('a long answer published before an engine failure counts toward the unpaid budget', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const registry: BatchSellerRegistry = {
+    list: async () => [],
+    permits: async () => true,
+    backend: () => ({
+      inspect: async () => ({
+        terms: rig.terms,
+        snapshot: rig.seller().snapshot(),
+        pending: false,
+        recoverable: false,
+        lastActivity: 0,
+      }),
+      create: async () => rig.seller(),
+    }),
+    async dispose() {},
+  };
+  const host = await startSellerSessionHost({
+    registry,
+    description: rig.terms,
+    owner: rig.terms.owner,
+    nodeId: rig.terms.sellerNodeId,
+    now: rig.now,
+    offers: () => [offers.live],
+  });
+  t.after(host.close);
+  await rig.open();
+  offers.generate(async (input) => {
+    await input.onText?.('x');
+    rig.time(rig.now() + 20 * 60 * 1000 + 1000);
+    throw new Error('synthetic engine failure');
+  });
+  const quote = await offers.quote(1);
+  const execute = parseBatchChannelRequest({
+    version: BATCH_CHANNEL.version,
+    requestId: quote.offer.requestId,
+    method: BATCH_METHODS.EXECUTE,
+    params: buildBatchExecutionRequest(
+      rig.seller().snapshot().channelId,
+      quote,
+      LONG_INPUT,
+    ),
+  });
+  await assert.rejects(
+    host.service.exchange(
+      execute,
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+      async () => {},
+    ),
+    { code: PAID_EXECUTION_CODES.ENGINE },
+  );
+  const prepare = parseBatchChannelRequest({
+    version: BATCH_CHANNEL.version,
+    requestId: '78'.repeat(16),
+    method: BATCH_METHODS.PREPARE,
+    params: {
+      terms: rig.terms,
+      quote: await offers.quote(2),
+      agentLimits: true,
+    },
+  });
+  await assert.rejects(
+    host.service.exchange(
+      prepare,
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.LIMIT },
+  );
+});
+
+void test('a recovered checkpoint approval reconciles its failed unpaid cut', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  configureBlockEngine(offers);
+  const registry: BatchSellerRegistry = {
+    list: async () => [],
+    permits: async () => true,
+    backend: () => ({
+      inspect: async () => ({
+        terms: rig.terms,
+        snapshot: rig.seller().snapshot(),
+        pending: false,
+        recoverable: false,
+        lastActivity: 0,
+      }),
+      create: async () => rig.seller(),
+    }),
+    async dispose() {},
+  };
+  const host = await startSellerSessionHost({
+    registry,
+    description: rig.terms,
+    owner: rig.terms.owner,
+    nodeId: rig.terms.sellerNodeId,
+    now: rig.now,
+    offers: () => [offers.live],
+  });
+  t.after(host.close);
+  await rig.open();
+  const text = 'aa '.repeat(30);
+  offers.generate(async (input) => {
+    for (const delta of text) await input.onText?.(delta);
+    return {
+      text,
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: {
+        inputTokens: 2,
+        outputTokens: text.length,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+    };
+  });
+  const quote = await offers.quote(1, { maxAtomic: '2000', maxTokens: 128 });
+  const execution = buildBatchExecutionRequest(
+    rig.seller().snapshot().channelId,
+    quote,
+    {
+      ...LONG_INPUT,
+      maxTokens: 128,
+    },
+  );
+  const pending = {
+    requestId: execution.requestId,
+    requestDigest: await sessionBlockRequestDigest(execution),
+    maxAtomic: quote.offer.maxAtomic,
+  };
+  await rig.buyer.beginBlocks(pending);
+  let checkpoints = 0;
+  const execute = parseBatchChannelRequest({
+    version: BATCH_CHANNEL.version,
+    requestId: quote.offer.requestId,
+    method: BATCH_METHODS.EXECUTE,
+    params: execution,
+  });
+  await assert.rejects(
+    host.service.exchange(
+      execute,
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+      undefined,
+      async (checkpoint, accept) => {
+        checkpoints++;
+        assert.equal(typeof accept, 'function');
+        const intent = {
+          index: checkpoint.index,
+          digest: await sessionBlockDigest(checkpoint),
+          usage: checkpoint.usage,
+          bill: checkpoint.bill,
+          terminal: checkpoint.terminal !== null,
+        };
+        assert.equal(intent.terminal, false);
+        const voucher = await rig.buyer.approveBlock(
+          intent,
+          intent.bill.chargedAtomic,
+        );
+        assert.ok(voucher);
+        rig.time(rig.now() + SELLER_LONG_REQUESTS.unpaidBudgetMs);
+        throw new BatchReadResetError();
+      },
+      true,
+    ),
+    { code: PAID_EXECUTION_CODES.CANCELLED },
+  );
+  assert.equal(checkpoints, 1);
+  const prepare = async () =>
+    parseBatchChannelRequest({
+      version: BATCH_CHANNEL.version,
+      requestId: '78'.repeat(16),
+      method: BATCH_METHODS.PREPARE,
+      params: {
+        terms: rig.terms,
+        quote: await offers.quote(2),
+        agentLimits: true,
+      },
+    });
+  await assert.rejects(
+    host.service.exchange(
+      await prepare(),
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    ),
+    { code: SESSION_CODES.LIMIT },
+  );
+  const recovered = await rig.buyer.recoverBlockApproval();
+  assert.ok(recovered);
+  const ack = await host.service.resumeBlock?.(
+    {
+      version: SESSION_BLOCKS.version,
+      kind: SESSION_BLOCK_KINDS.APPROVAL,
+      channelId: execution.channelId,
+      requestId: execution.requestId,
+      requestDigest: pending.requestDigest,
+      index: recovered.intent.index,
+      blockDigest: recovered.intent.digest,
+      voucher: recovered.voucher,
+    },
+    rig.terms.buyerNodeId,
+    new AbortController().signal,
+  );
+  assert.equal(ack?.kind, SESSION_BLOCK_KINDS.ACK);
+  assert.ok(
+    'terms' in
+      (await host.service.exchange(
+        await prepare(),
+        rig.terms.buyerNodeId,
+        new AbortController().signal,
+      )),
+  );
 });
 
 void test('a long EXECUTE outside block mode never reaches the engine when the model can checkpoint', async (t) => {

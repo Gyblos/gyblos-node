@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
-import { bounded } from '@gyblos/node/buyer-operation';
+import { bounded } from '@gyblos/node/operation';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
@@ -12,7 +12,8 @@ import {
 import { HTTP_MULTI } from '../support/http-multiseller-constants';
 import { httpMultiHttpObservation } from '../support/http-multiseller-http';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
-import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
+import { PAID_ACCEPTANCE } from '../support/paid-acceptance-constants';
+import { depletingConversation } from '../support/paid-acceptance-engine';
 import { depositGate } from '../support/session-deposit-gate';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
@@ -24,13 +25,14 @@ async function fundedChannel(t: TestContext) {
   const host = await sessionProductHost(
     undefined,
     undefined,
-    undefined,
+    depletingConversation(),
     undefined,
     {
       depositAtomic: '10000',
       renewalBudgetAtomic: '30000',
       beforeDeposit: gate.beforeDeposit,
     },
+    PAID_ACCEPTANCE.depletingOutputPerMtok,
   );
   t.after(host.close);
   const client = await buyerClient(host, request, '50000');
@@ -68,7 +70,7 @@ void test(
       marker,
       probe: httpMultiHttpObservation(host, marker),
     }));
-    const primary = ask(64, deadline);
+    const primary = ask(PAID_ACCEPTANCE.depletingMaxTokens, deadline);
     const completed: Promise<unknown>[] = [primary];
     try {
       await Promise.race([
@@ -88,6 +90,7 @@ void test(
           },
           body: JSON.stringify({
             model: policy.model,
+            max_completion_tokens: PAID_ACCEPTANCE.depletingMaxTokens,
             messages: [{ role: 'user', content: marker }],
           }),
         });
@@ -145,7 +148,7 @@ void test(
       release,
       deadline,
     } = await fundedChannel(t);
-    const lost = ask(64, deadline);
+    const lost = ask(PAID_ACCEPTANCE.depletingMaxTokens, deadline);
     const outcome = lost.then(
       (response) => response.status,
       () => undefined,
@@ -168,7 +171,7 @@ void test(
         2,
       );
       assert.equal(host.engine.attempts(), 1);
-      const next = await ask(64, deadline);
+      const next = await ask(PAID_ACCEPTANCE.depletingMaxTokens, deadline);
       const data = await next.json();
       assert.equal(next.status, 503);
       assert.equal(data.error.code, BUYER_KEY_CODES.REVIEW);
@@ -194,13 +197,14 @@ void test(
     const host = await sessionProductHost(
       undefined,
       undefined,
-      { meter: paidAcceptanceMeter, observe: () => {}, maxTokens: 256 },
+      depletingConversation(),
       undefined,
       { depositAtomic: '10000', renewalBudgetAtomic: '30000' },
+      PAID_ACCEPTANCE.depletingOutputPerMtok,
     );
     t.after(host.close);
     const { ask } = await buyerClient(host, request, '50000');
-    for (const limit of [64, 256]) {
+    for (const limit of [64, PAID_ACCEPTANCE.depletingMaxTokens]) {
       const response = await ask(limit, AbortSignal.timeout(20000));
       assert.equal(response.status, 200, await response.clone().text());
       await response.arrayBuffer();

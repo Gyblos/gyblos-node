@@ -25,7 +25,8 @@ import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import type { ModelOption } from './model-types';
 import { ModelMenuBadges } from './ModelMenuBadges';
-import { ModelImage } from './ModelImage';
+import { ModelMark } from './ModelMark';
+import { chatModelFamily } from './model-mark';
 import { priceRange, usdPerMtok } from './model-price';
 import { feeLabel, openPreviewFunds, PREVIEW_COPY, READY_SELLER_MODES, Tag, usePreviewBalance, usePreviewSetting, type SellerMode } from './PreviewKit';
 import { Badge, MenuItem } from './UI';
@@ -324,7 +325,7 @@ export function ModelDropdown({
       panelClassName="preview-model-menu"
       trigger={
         <>
-          <ModelImage artwork={model.image} name={model.name} />
+          <ModelMark family={chatModelFamily(model)} name={model.name} />
           {model.name}
           {network && !listed ? null : auto ? (
             <Badge>Auto</Badge>
@@ -386,7 +387,7 @@ export function ModelDropdown({
                     title={locked ? PREVIEW_COPY.needsFunds : undefined}
                     label={name}
                     badge={<ModelMenuBadges offers={list} countLabel={sellerCount(list)} locked={locked} />}
-                    leading={<ModelImage artwork={first.image} name={name} />}
+                    leading={<ModelMark family={chatModelFamily(first)} name={name} />}
                     trailing={
                       <span className="preview-menu-trail">
                         {selected ? <Selected /> : <span className="preview-check-slot" aria-hidden="true" />}

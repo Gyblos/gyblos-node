@@ -10,7 +10,6 @@ import {
 import type { OfferPricingKind } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
-import { bounded } from './buyer-operation';
 import { PaidBuyerError } from './buyer-paid-error';
 import { deferBusy, type DeferringRequest } from './buyer-routing-defer';
 import {
@@ -21,6 +20,7 @@ import {
 } from './buyer-routing-queue';
 import type { BuyerRouteSelection } from './buyer-routing-reference';
 import { PAID_BUYER_CODES } from './constants';
+import { bounded } from './operation';
 
 export interface RouteCore {
   options: {

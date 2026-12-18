@@ -11,10 +11,12 @@ export const EXIT = {
   buyerWalletShortfall: 3,
 } as const;
 
+export const SECONDS_PER_MINUTE = 60;
+export const ID_PREFIX_CHARS = 8;
+
 export const SERVICE_KINDS = {
   SYSTEMD_USER: 'systemd-user',
   LAUNCHD: 'launchd',
-  SCHEDULED_TASK: 'scheduled-task',
 } as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[keyof typeof SERVICE_KINDS];
 
@@ -29,6 +31,16 @@ export type ServiceCommand =
 // `seller rpc`'s subcommands (cli-rpc.ts); with none it shows the RPC in use.
 export const RPC_COMMANDS = { SET: 'set', RESET: 'reset' } as const;
 
+export const BUYER_CHANNELS_COMMANDS = { CLOSE: 'close' } as const;
+export const BUYER_CHANNEL_CLOSE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'close',
+  phase: 'cleanup',
+  code: 'CHANNEL_CLOSE_BUYER_STOP_FAILED',
+} as const;
+export const BUYER_CHANNEL_CLOSE_DOCS =
+  'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel';
+
 export const SELLER_PROMO = 'promo';
 export const SELLER_STATUS = 'status';
 export const SELLER_UPDATE = 'update';
@@ -36,10 +48,30 @@ export const SELLER_PROMO_COMMANDS = {
   MINT: 'mint',
   LIST: 'list',
 } as const;
+export const SELLER_COMMANDS = {
+  INIT: 'init',
+  STATUS: SELLER_STATUS,
+  UPDATE: SELLER_UPDATE,
+  REGISTER: 'register',
+  RPC: 'rpc',
+  VERIFY: 'verify',
+  NAME: 'name',
+  SERVICE: 'service',
+  PROMO: SELLER_PROMO,
+} as const;
+export const VERIFY_COMMANDS = { GITHUB: 'github' } as const;
+export const CLI_COMMANDS = {
+  LOGS: 'logs',
+  DOCTOR: 'doctor',
+  CONFIG: 'config',
+} as const;
+export const CONFIG_COMMANDS = { VALIDATE: 'validate' } as const;
+export const ARGUMENT_VALUES = { JSON: '--json', OFF: 'off' } as const;
+export const CLI_JSON_FLAG = ARGUMENT_VALUES.JSON;
 export const SELLER_PROMO_LIMITS = {
   MINT_ARGUMENTS: 3,
   BPS_PER_PERCENT: 100,
-  JSON_FLAG: '--json',
+  JSON_FLAG: CLI_JSON_FLAG,
 } as const;
 
 // Owner read/write only for files the service creates (launchd's log, the daemon's state).
@@ -48,10 +80,7 @@ const SERVICE_UMASK = 0o077;
 export const SERVICE = {
   unit: 'gyblos-seller.service',
   label: 'com.gyblos.seller',
-  // How long restart waits for a stopped Windows task to end, and how often restart checks any stopped
-  // service.
-  taskStopWaitMs: 30_000,
-  taskStopPollMs: 500,
+  stopPollMs: 500,
   // How long one launchctl status probe may take before it is cut off.
   agentProbeMs: 5_000,
   description: 'Gyblos seller',
@@ -79,20 +108,6 @@ export const SERVICE = {
   // systemd's UMask= spelling of the same value.
   umaskOctal: SERVICE_UMASK.toString(8).padStart(4, '0'),
   environmentMaxBytes: 64 * 1024,
-  // Windows: a per-user scheduled task started at logon runs `service-run`, a supervisor that keeps the
-  // daemon running and stops it gracefully when asked through its named pipe.
-  taskName: 'Gyblos\\Seller',
-  taskDirectory: 'AppData/Local/Gyblos',
-  taskFile: 'seller-task.xml',
-  taskScript: 'seller-service.cmd',
-  run: 'service-run',
-  pipePrefix: '\\\\.\\pipe\\gyblos-seller-',
-  stopRequest: 'stop',
-  logMode: 0o600,
-  taskHashCharacters: 16,
-  // <home>/service-pipe: the random part of the supervisor's pipe name, 32 hex characters.
-  pipeFile: 'service-pipe',
-  pipeSecretBytes: 16,
 } as const;
 
 // Names seller.env may not set: the unit and launch agent set these themselves, and systemd's
@@ -165,6 +180,7 @@ export type ServiceErrorCode =
 export const INIT_DEFAULTS = {
   // The dedicated selling Ollama of docs/running-a-node.md, apart from the Ollama app's 11434.
   ollamaUrl: 'http://127.0.0.1:11435',
+  ollamaUrlWindows: 'http://127.0.0.1:11434',
   ollamaModel: 'qwen3:0.6b',
   openaiUrl: 'https://api.openai.com/v1',
   anthropicUrl: 'https://api.anthropic.com',
@@ -180,6 +196,8 @@ export const INIT_ERRORS = {
   MISSING_VALUE: 'INIT_MISSING_VALUE',
   INVALID_ENGINE: 'INIT_INVALID_ENGINE',
   INVALID_NUMBER: 'INIT_INVALID_NUMBER',
+  INVALID_NETWORK: 'INIT_INVALID_NETWORK',
+  NETWORK_CHANGE: 'INIT_NETWORK_CHANGE',
   CONFIG_INVALID: 'INIT_CONFIG_INVALID',
   FILE_EXISTS: 'INIT_FILE_EXISTS',
   UNSAFE_PATH: 'INIT_UNSAFE_PATH',
@@ -231,8 +249,6 @@ export type SellerRoleErrorCode =
 
 export const REGISTER = {
   timeoutMs: 15_000,
-  lamportsPerSol: 1_000_000_000n,
-  solDecimals: 9,
   // What to wait for when the registration cannot be estimated without SOL: 0.02, which covers the
   // one-time 8004 registration (about 0.01 SOL) with margin.
   simulationFundingLamports: 20_000_000n,
@@ -322,6 +338,7 @@ export const NAME_ERRORS = {
   CONFIG_INVALID: 'NAME_CONFIG_INVALID',
   SIGNING_FAILED: 'NAME_SIGNING_FAILED',
 } as const;
+
 export const SELLER_NAME = {
   indexTimeoutMs: 15_000,
   showDelaySeconds: 10,
@@ -329,8 +346,13 @@ export const SELLER_NAME = {
   aheadNoteSeconds: 3,
   secondsShownUpTo: 120,
   minutesShownUpTo: 120,
-  secondsPerMinute: 60,
+  secondsPerMinute: SECONDS_PER_MINUTE,
   msPerSecond: 1000,
   garbled: /[?\ufffd]/,
   quoteMarks: /[\u2018\u201b\u2032`\u00b4]/,
+} as const;
+
+export const SOL_UNITS = {
+  lamportsPerSol: 1_000_000_000n,
+  decimals: 9,
 } as const;

@@ -99,7 +99,7 @@ environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 | --------------------- | --------------------------- | ------------------------- | -------------------------------------------------------------------- |
 | network               |                             | `node.network`            | `devnet`                                                             |
 | home                  | `GYBLOS_HOME`               | `node.data_dir`           | `.local/gyblos`                                                      |
-| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC                                             |
+| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC; `https`, or `http` on loopback             |
 | payout wallet         |                             | `node.payout_wallet`      | unset                                                                |
 | relays                | `GYBLOS_RELAYS`             | `relays.urls`             | `https://na1.relay.gyblos.com/` and `https://na2.relay.gyblos.tech/` |
 | relay token variable  |                             | `relays.relay_token_env`  | `GYBLOS_RELAY_TOKEN`                                                 |
@@ -263,13 +263,14 @@ An offer needs exactly one of `price` and `free` (`PRICING_MISSING`,
 
 #### `engine`
 
-| Key              | Required                   | Meaning                                                                                                                                                                            |
-| ---------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`           | yes                        | `ollama`, `openai` or `anthropic`                                                                                                                                                  |
-| `url`            | yes                        | `https`; plain `http` only for `127.0.0.1`, `localhost`, `[::1]` or `host.docker.internal`. Each engine narrows this at startup ([Engine compatibility](#engine-compatibility))    |
-| `api_key_env`    | no (`anthropic`: yes)      | Name of the variable holding the provider key, at most 128 characters                                                                                                              |
-| `upstream_model` | no                         | The model name the engine expects, at most 256 characters; defaults to the offer's model as written (an alias such as `qwen3:8b` stays the alias). The validator does not check it |
-| `context_tokens` | `openai`, `anthropic`: yes | Context size, 1,024 to 2,000,000, because remote APIs do not report it. On `ollama` it is optional and sets `num_ctx`, 1,024 to 32,768; the seller uses 8,192 when it is omitted   |
+| Key                | Required                   | Meaning                                                                                                                                                                                                                                               |
+| ------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`             | yes                        | `ollama`, `openai` or `anthropic`                                                                                                                                                                                                                     |
+| `url`              | yes                        | `https`; plain `http` only for `127.0.0.1`, `localhost`, `[::1]` or `host.docker.internal`. Each engine narrows this at startup ([Engine compatibility](#engine-compatibility))                                                                       |
+| `api_key_env`      | no (`anthropic`: yes)      | Name of the variable holding the provider key, at most 128 characters                                                                                                                                                                                 |
+| `upstream_model`   | no                         | The model name the engine expects, at most 256 characters; defaults to the offer's model as written (an alias such as `qwen3:8b` stays the alias). The validator does not check it                                                                    |
+| `context_tokens`   | `openai`, `anthropic`: yes | Context size, 1,024 to 2,000,000, because remote APIs do not report it. On `ollama` it is optional and sets `num_ctx`, 1,024 to 32,768; the seller uses 8,192 when it is omitted                                                                      |
+| `disable_thinking` | no                         | `openai` only, boolean. `true` adds `enable_thinking: false` to each request, for a hosted provider whose API accepts that field (Alibaba Model Studio's compatible mode documents it for its hybrid models). Unset by default: the field is not sent |
 
 A larger Ollama context uses more memory.
 
@@ -338,11 +339,21 @@ model with only a thinking on/off switch uses `off` and `high`.
 | Catalog model with verified levels          | Every level must be supported, else `REASONING_UNSUPPORTED` at `offers[i].reasoning[j]` | The model's default     |
 | Custom model, or catalog model not verified | Any list from the closed set, with the warning `REASONING_UNVERIFIED`                   | `["off"]`, same warning |
 
-Thinking tokens are not metered, so offer defaults keep thinking off where a
-model allows it, although the Qwen3 cards default to thinking on. gpt-oss always
-reasons; its vendor default is `medium`, and the offer default is `low`. "Not
-verified" means the vendor's levels do not map one-to-one onto the closed set,
-so the catalog holds `null` for them.
+A paid offer runs with reasoning `off`, and the paid path refuses any other
+level. If a provider emits hidden reasoning anyway, a paid declared offer bills
+the output tokens the provider reports, which then include that reasoning. The
+bill is at most the UTF-8 bytes of the delivered text and tool calls, plus 64
+tokens for the answer and for each tool call, and at most the request's
+`maxTokens`. The charge never exceeds `maxAtomic`. A count above twice Gyblos's
+estimate of the answer is still paid, but the buyer then stops choosing that
+seller for later paid requests (see [limitations](limitations.md)). A recounted
+offer, the catalog's Qwen3 hybrids, bills the tokenizer's count of the delivered
+output, so hidden thinking it emits is never counted. Offer defaults keep
+thinking off where a model allows it, although the Qwen3 cards default to
+thinking on. gpt-oss always reasons; its vendor default is `medium`, and the
+offer default is `low`, though no engine serves it yet, because it cannot turn
+reasoning off. "Not verified" means the vendor's levels do not map one-to-one
+onto the closed set, so the catalog holds `null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
@@ -429,6 +440,13 @@ OpenAI-compatible APIs):
   Ollama's `/v1` honors. LM Studio honors neither, so turn thinking off on the
   server there. An answer whose whole budget went to hidden reasoning is refused
   as invalid.
+- A hosted model that thinks by default can be told to stop with
+  `disable_thinking = true` on its `openai` engine. The seller then adds
+  `enable_thinking: false` at the top level of each request. On a loopback
+  server, the existing switch for recounted Qwen3 models is still sent. Alibaba
+  Model Studio's compatible mode documents `enable_thinking` for its hybrid
+  models; a thinking-only model cannot turn thinking off. Set the field only for
+  a provider that accepts it; a strict provider could refuse the request.
 - OpenAI's own API (`api.openai.com` and its regional hosts) gets
   `max_completion_tokens`; other servers get `max_tokens`.
 
@@ -455,7 +473,10 @@ variable or the relay token's variable stops it with
 
 A paid offer is sold on `node.network` over reusable x402 batch-settlement
 channels. Buyers pay the seller's price plus the protocol fee (`PROTOCOL_FEE` in
-`@gyblos/config`, 4%), rounded up. Startup accepts a paid offer only when:
+`@gyblos/config`, 4%), rounded up. Collection is approximate in the active
+split; the proposed exact-fee migration is in
+[ADR 0009](adr/0009-exact-protocol-fee.md). Startup accepts a paid offer only
+when:
 
 - Its engine meters it: recounted with the model's pinned public tokenizer (only
   the catalog's Qwen3 hybrid models have one), or the provider's declared usage,
@@ -478,11 +499,13 @@ channel transaction fees. See [payment sessions](payment-sessions.md).
 `@gyblos/config/chain`: the CAIP-2 network, USDC mint and default RPC (taken
 from `@x402/svm`), the genesis hash, the payment-channel program, the 8004
 identity registry and the Gyblos fee treasury. Without a file the network is
-`devnet`. Devnet is the default for buyers and the desktop app;
-`gyblos buyer init --network mainnet` and the desktop network switch select
-mainnet. `gyblos setup` takes a new role's default RPC from its mint: devnet
-USDC gets the devnet RPC and mainnet USDC the mainnet RPC (`GYBLOS_RPC_URL`
-overrides it).
+`devnet`. Mainnet is the default for `gyblos buyer init`, `gyblos seller init`,
+new installer seller homes and a new desktop profile.
+`gyblos buyer init --network devnet`, the installer's `--network devnet` and the
+desktop Testnet switch select devnet; `gyblos seller init` always writes
+mainnet, so edit `node.network` for a devnet seller. `gyblos setup` takes a new
+role's default RPC from its mint: devnet USDC gets the devnet RPC and mainnet
+USDC the mainnet RPC (`GYBLOS_RPC_URL` overrides it).
 
 | Fact                 | `devnet`                                       | `mainnet`                                      |
 | -------------------- | ---------------------------------------------- | ---------------------------------------------- |
@@ -503,8 +526,8 @@ devnet. The payment-channel program's own treasury, which receives escrow
 surplus, comes from the SDK for each network (`UPTO_PROGRAM.treasuryOwners` in
 `x402-upto-metered`).
 
-`network = "mainnet"` is for the mainnet launch, which opens on 2026-12-09 for
-open seller registration. On mainnet:
+`network = "mainnet"` is the live network, open since 2026-12-09 with open
+seller registration. On mainnet:
 
 - Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum
   for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is
@@ -638,8 +661,11 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01
 SOL on the seller's network if the token accounts are ready or missing. That
 code fails the check only when the balance is zero and startup must create token
-accounts. This warning threshold is not a cost estimate. If the balance read
-fails, the token-account verdict is unchanged.
+accounts. This warning threshold is not a cost estimate. The check also fails
+with `FEE_PAYER_RENT` when the balance is below the rent of one new channel and
+its token account, the fee payer's own rent minimum and the opening's fees; the
+seller then refuses new channel openings until the fee payer is funded. If the
+balance read fails, the token-account verdict is unchanged.
 
 It then prints the seller's public **NodeId, owner and fee payer** addresses
 from `role.json`, and the effective [seller limits](#seller-limits). The exit

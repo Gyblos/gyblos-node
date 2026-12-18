@@ -14,13 +14,13 @@ import {
   DEMO_ACCOUNT,
   DEMO_AUTH,
 } from '@gyblos/desktop/demo-account';
+import { chatModelFamily } from '@gyblos/desktop/model-mark';
 import { TOOLS } from '@gyblos/desktop/tools';
 
-void test('desktop full catalog exposes all five model families with local artwork', () => {
+void test('desktop full catalog exposes all five model families with a lab mark', () => {
   assert.equal(MODELS.length, 5);
   assert.equal(new Set(MODELS.map((item) => item.id)).size, 5);
-  for (const item of MODELS)
-    assert.ok(item.image.src.startsWith('./assets/models/'));
+  for (const item of MODELS) assert.notEqual(chatModelFamily(item), null);
 });
 void test('desktop catalog searches model and family without case or outer whitespace', () => {
   assert.deepEqual(

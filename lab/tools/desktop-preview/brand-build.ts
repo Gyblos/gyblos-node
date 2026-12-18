@@ -149,15 +149,24 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ],
     ]);
     const funded = replaceEach(statusBar, [...funds.APP_FUNDS_REWRITES]);
-    return replaceOnce(
-      replaceOnce(
-        funded,
+    return replaceEach(funded, [
+      [
         '  const navigation = MAIN_NAV;\n',
         '  const navigation = MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
-      ),
-      'const [light, setLight] = useState(prefersLightTheme)',
-      "const [light, setLight] = useState(() => new URLSearchParams(location.search).get('theme') === 'light')",
-    );
+      ],
+      [
+        'const [light, setLight] = useState(prefersLightTheme)',
+        "const [light, setLight] = useState(() => new URLSearchParams(location.search).get('theme') === 'light')",
+      ],
+      [
+        "import type { CatalogModel as Model, View } from './ui/model-types';\n",
+        "import type { CatalogModel as Model, View } from './ui/model-types';\nimport { previewChannelLimitOffer } from './ui/PreviewKit';\n",
+      ],
+      [
+        '  const [paidModel, setPaidModel] = useState<Model | null>(null);\n',
+        '  const [paidModel, setPaidModel] = useState<Model | null>(() => previewChannelLimitOffer());\n',
+      ],
+    ]);
   }
   if (target === `${base}/src/ui/BuyerSidebar.tsx`) {
     const start = source.indexOf('export function BuyerSidebar(');
@@ -231,13 +240,13 @@ export function transformBrand(source: string, id: string, desktop: string) {
     return source.slice(0, at) + ADDRESS_FIELD_PREVIEW;
   }
   if (target === `${base}/src/ui/Chat.tsx`)
-    return replaceEach(
-      source.replace(
-        /\{active && usingX402 && x402 && [\s\S]*?<ComposerFunding[\s\S]*?\/>(?:\s*\))?\}/,
-        '',
-      ),
-      funds.CHAT_FUNDS_REWRITES,
-    );
+    return replaceEach(source, [
+      [
+        '          {active && usingX402 && x402 && (\n            <ComposerFunding',
+        '          {active && usingX402 && x402 && !((previewFunds.fallback && previewFunds.free) || previewFunds.blocked) && (\n            <ComposerFunding',
+      ],
+      ...funds.CHAT_FUNDS_REWRITES,
+    ]);
   if (target === `${base}/src/ui/ChatAnswer.tsx`)
     return (
       "import { PreviewContinuedNote } from './PreviewKit';\n" +
@@ -264,11 +273,9 @@ export function transformBrand(source: string, id: string, desktop: string) {
   }
 }
 // Browser-only modules that the preview kit imports beside the desktop sources.
-const PREVIEW_KIT_HELPERS = [
-  'code-highlight',
-  'status-tone',
-  'market',
-] as const;
+const PREVIEW_KIT_HELPERS = ['status-tone', 'market'] as const;
+
+const PREVIEW_ONLY_VIEWS = ['PreviewKit', 'BillingChannels'] as const;
 
 export function reviewBrand(desktop: string): Plugin {
   return {
@@ -285,16 +292,23 @@ export function reviewBrand(desktop: string): Plugin {
           from === `${moduleId(desktop)}/src/desktop-app.tsx`)
       )
         return `${desktop}/src/ui/PreviewKit.tsx`;
+      if (
+        source === './BillingChannels' &&
+        from === `${moduleId(desktop)}/src/ui/Payments.tsx`
+      )
+        return `${desktop}/src/ui/BillingChannels.tsx`;
       const helper = PREVIEW_KIT_HELPERS.find((name) => source === `./${name}`);
       if (helper && from === kit)
         return fileURLToPath(new URL(`./${helper}.ts`, import.meta.url));
       return null;
     },
     load(id) {
-      if (moduleId(id) !== `${moduleId(desktop)}/src/ui/PreviewKit.tsx`)
-        return null;
+      const view = PREVIEW_ONLY_VIEWS.find(
+        (name) => moduleId(id) === `${moduleId(desktop)}/src/ui/${name}.tsx`,
+      );
+      if (!view) return null;
       return readFileSync(
-        new URL('./views/PreviewKit.tsx.preview', import.meta.url),
+        new URL(`./views/${view}.tsx.preview`, import.meta.url),
         'utf8',
       );
     },

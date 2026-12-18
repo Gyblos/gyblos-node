@@ -1,14 +1,16 @@
 // Buyer-controlled recovery of the existing batch journal; never executes inference or trusts a seller reply.
-import type { createSolanaRpc } from '@solana/kit';
+import { address, type createSolanaRpc } from '@solana/kit';
 import { TOKEN_PROGRAM_ADDRESS } from '@x402/svm';
 import {
   UPTO_CHANNEL_ACCOUNT,
   UPTO_ERROR_CODES,
+  UPTO_FINAL_COMMITMENT,
   UPTO_WITHDRAW,
   uptoError,
   type UptoWithdrawResult,
 } from 'x402-upto-metered';
 
+import { TIMEOUTS } from '@gyblos/config';
 import { batchGenerationScanPath } from '@gyblos/config/home-payments';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import {
@@ -21,7 +23,10 @@ import {
 } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import { disproveArchivedAbsence } from './batch-archived-absence';
+import { archivedAbsenceDiagnostics } from './batch-archived-diagnostics';
 import { resolveAbsentBatchOpening } from './batch-opening-absence';
+import { batchOpeningAbsent } from './batch-opening-proof';
 import {
   batchRecoveryCheckpoint,
   retireCompletedControlIntent,
@@ -33,13 +38,18 @@ import { readBatchRecord } from './batch-session-state';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
-import type { UptoBuyerWithdrawStep } from './buyer-withdraw';
 import {
   WITHDRAW_PHASES,
   WITHDRAW_STEPS,
+  type UptoBuyerWithdrawStep,
   type WithdrawPhase,
 } from './constants';
-import { recoveryBoundary, recoveryFail, recoveryFailure } from './errors';
+import {
+  BatchRecoveryUncheckedError,
+  recoveryBoundary,
+  recoveryFail,
+  recoveryFailure,
+} from './errors';
 import { createUptoWithdrawal, type UptoWithdrawRpc } from './withdrawal';
 
 export interface BatchRecoveryOptions {
@@ -136,6 +146,55 @@ export async function recoverBatchBuyer(
   }
 }
 
+async function channelAccountExists(
+  rpc: ReturnType<typeof createSolanaRpc>,
+  channelId: string,
+  external?: AbortSignal,
+) {
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(TIMEOUTS.rpc),
+    ...(external ? [external] : []),
+  ]);
+  const { value } = await rpc
+    .getAccountInfo(address(channelId), {
+      encoding: 'base64',
+      commitment: UPTO_FINAL_COMMITMENT,
+    })
+    .send({ abortSignal: signal });
+  return value !== null;
+}
+
+function notCreatedRecovery(store: BatchStore): BatchRecoveryResult {
+  return {
+    channelId: store.read().channelId,
+    step: WITHDRAW_STEPS.NOTHING,
+    transaction: null,
+    confirmed: true,
+    retryAfterSeconds: null,
+    settlement: null,
+    failure: null,
+    failurePhase: null,
+    notCreated: true,
+  };
+}
+
+async function archivedAccountExists(
+  input: BatchRecoveryOptions,
+  channelId: string,
+) {
+  try {
+    return await channelAccountExists(
+      input.rpc ?? createBuyerRecoveryRpc(input.rpcUrl),
+      channelId,
+      input.signal,
+    );
+  } catch (error) {
+    if (input.signal?.aborted) throw error;
+    archivedAbsenceDiagnostics(input.diagnostics)(error);
+    throw new BatchRecoveryUncheckedError(error);
+  }
+}
+
 async function resolveRecoveryOpening(
   input: BatchRecoveryOptions,
   record: NonNullable<Awaited<ReturnType<typeof readBatchRecord>>>,
@@ -146,6 +205,24 @@ async function resolveRecoveryOpening(
   },
   store: BatchStore,
 ): Promise<BatchRecoveryResult | undefined> {
+  if (input.generationChannelId !== undefined && batchOpeningAbsent(record)) {
+    const exists = await recoveryBoundary(WITHDRAW_PHASES.OPENING, () =>
+      archivedAccountExists(input, record.channelId),
+    );
+    if (!exists) return notCreatedRecovery(store);
+    await recoveryBoundary(WITHDRAW_PHASES.OPENING, () =>
+      disproveArchivedAbsence(
+        store,
+        {
+          ...input,
+          terms: record.terms,
+          generationChannelId: input.generationChannelId,
+        },
+        input.signal,
+      ),
+    );
+    return undefined;
+  }
   if (
     await recoveryBoundary(WITHDRAW_PHASES.OPENING, () =>
       resolveAbsentBatchOpening(
@@ -155,17 +232,7 @@ async function resolveRecoveryOpening(
       ),
     )
   )
-    return {
-      channelId: store.read().channelId,
-      step: WITHDRAW_STEPS.NOTHING,
-      transaction: null,
-      confirmed: true,
-      retryAfterSeconds: null,
-      settlement: null,
-      failure: null,
-      failurePhase: null,
-      notCreated: true,
-    };
+    return notCreatedRecovery(store);
   if (record.opening) return undefined;
   if (!record.hints)
     return {

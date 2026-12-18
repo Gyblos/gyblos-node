@@ -1,6 +1,12 @@
 // Adapts Electron OS encryption, rejecting weak Linux storage; no filesystem or keys.
 import { restrictCbcProtection } from './cbc-protection';
-import { STORAGE_CBC, WALLET_PROVIDER, type WalletProvider } from './constants';
+import {
+  STORAGE_CBC,
+  WALLET_PROVIDER,
+  WALLET_STORE_ERROR,
+  type WalletProvider,
+} from './constants';
+import { WalletStoreError } from './store-error';
 
 export interface SafeStoragePort {
   isAsyncEncryptionAvailable(): Promise<boolean>;
@@ -43,27 +49,28 @@ export function walletProtection(
         available: async () => available(),
         encrypt: async (value) => {
           if (!available())
-            throw new Error('Protected wallet storage unavailable.');
+            throw new WalletStoreError(
+              WALLET_STORE_ERROR.PROTECTION_UNAVAILABLE,
+            );
           return storage.encryptString(value);
         },
         decrypt: async (value) => {
           if (!available())
-            throw new Error('Protected wallet storage unavailable.');
+            throw new WalletStoreError(
+              WALLET_STORE_ERROR.PROTECTION_UNAVAILABLE,
+            );
           return storage.decryptString(value);
         },
       },
       STORAGE_CBC.LINUX_PREFIX,
     );
   }
-  if (platform !== 'darwin' && platform !== 'win32') return null;
+  if (platform !== 'darwin') return null;
   const native: WalletProtection = {
-    provider:
-      platform === 'darwin' ? WALLET_PROVIDER.MAC : WALLET_PROVIDER.WINDOWS,
+    provider: WALLET_PROVIDER.MAC,
     available: () => storage.isAsyncEncryptionAvailable(),
     encrypt: (value) => storage.encryptStringAsync(value),
     decrypt: async (value) => (await storage.decryptStringAsync(value)).result,
   };
-  return platform === 'darwin'
-    ? restrictCbcProtection(native, STORAGE_CBC.MAC_PREFIX)
-    : native;
+  return restrictCbcProtection(native, STORAGE_CBC.MAC_PREFIX);
 }

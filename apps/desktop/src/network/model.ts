@@ -1,5 +1,4 @@
 import {
-  DEVNET,
   DEVNET_USDC,
   MAINNET,
   MAINNET_USDC,
@@ -37,14 +36,4 @@ export function recordNetwork(caip2: string): SolanaNetwork {
 }
 export function usdcMint(mint: string) {
   return mint === DEVNET_USDC || mint === MAINNET_USDC;
-}
-export function usdcNetwork(policy: {
-  network: string;
-  mint: string;
-}): SolanaNetwork | null {
-  if (policy.network === DEVNET && policy.mint === DEVNET_USDC)
-    return SOLANA_NETWORKS.DEVNET;
-  if (policy.network === MAINNET && policy.mint === MAINNET_USDC)
-    return SOLANA_NETWORKS.MAINNET;
-  return null;
 }

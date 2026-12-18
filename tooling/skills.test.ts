@@ -114,6 +114,33 @@ void test('reports drift in a materialized mirror', async () => {
     const report = await checkSkillLayout(root);
     assert.equal(report.issues.length, 1);
     assert.match(report.issues[0]?.message ?? '', /differs/);
+    assert.match(report.issues[0]?.message ?? '', /SKILL\.md/);
+    assert.match(
+      report.issues[0]?.message ?? '',
+      /Run pnpm skills:materialize:replace\./,
+    );
+    assert.equal(report.issues[0]?.path, '.claude/skills/example-skill');
+  });
+});
+
+void test('reports a symlink mirror that points elsewhere with the fix command', async (t) => {
+  await withFixture(async (root) => {
+    const distribution = join(root, '.claude', 'skills', 'example-skill');
+    await mkdir(dirname(distribution), { recursive: true });
+    try {
+      await symlink('../elsewhere', distribution);
+    } catch (error: unknown) {
+      if (!symlinkUnavailable(error)) throw error;
+      t.skip('symlinks are unavailable in this checkout');
+      return;
+    }
+    const report = await checkSkillLayout(root);
+    assert.equal(report.issues.length, 1);
+    assert.match(
+      report.issues[0]?.message ?? '',
+      /Symlink target must be .*example-skill\. Run pnpm skills:materialize:replace\./,
+    );
+    assert.equal(report.issues[0]?.path, '.claude/skills/example-skill');
   });
 });
 

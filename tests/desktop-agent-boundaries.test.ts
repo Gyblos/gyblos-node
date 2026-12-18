@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { desktopAgentPaths } from '@gyblos/config/home-desktop';
 import { USDC_API_ACTION } from '@gyblos/desktop/usdc-api-model';
 import { AGENT_TOOLS } from '@gyblos/node/agent-setup';
 
@@ -43,7 +44,12 @@ void test('empty, failed, ambiguous or oversized buyer model lists never fall ba
       );
       assert.match(result.error ?? '', /models served by the local buyer/);
       assert.equal(result.setup, undefined);
-      assert.deepEqual(await readdir(f.home), []);
+      assert.deepEqual(await readdir(f.home), ['gyblos profile']);
+      assert.deepEqual(await readdir(f.files.profile), ['agent-keys']);
+      assert.deepEqual(
+        await readdir(desktopAgentPaths(f.files.profile).directory),
+        [`${f.id}.key`],
+      );
       assert.deepEqual(f.copied, []);
       assert.equal(f.modelCalls(), 1);
       assert.equal(f.generations(), 0);
@@ -85,7 +91,12 @@ void test(
       );
       await Promise.resolve();
       assert.equal(result.setup, undefined);
-      assert.deepEqual(await readdir(f.home), []);
+      assert.deepEqual(await readdir(f.home), ['gyblos profile']);
+      assert.deepEqual(await readdir(f.files.profile), ['agent-keys']);
+      assert.deepEqual(
+        await readdir(desktopAgentPaths(f.files.profile).directory),
+        [`${f.id}.key`],
+      );
       assert.equal(f.generations(), 0);
     } finally {
       release(Response.json({}));
@@ -113,6 +124,11 @@ void test('IPC rejects renderer-selected file paths, text and foreign frames for
     assert.equal(result.setup, undefined);
   }
   await assert.rejects(f.host.run({ ...f.event, senderFrame: {} }, [input]));
-  assert.deepEqual(await readdir(f.home), []);
+  assert.deepEqual(await readdir(f.home), ['gyblos profile']);
+  assert.deepEqual(await readdir(f.files.profile), ['agent-keys']);
+  assert.deepEqual(
+    await readdir(desktopAgentPaths(f.files.profile).directory),
+    [`${f.id}.key`],
+  );
   assert.equal(f.generations(), 0);
 });

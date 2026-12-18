@@ -5,7 +5,7 @@ import { isMain } from '@gyblos/runtime';
 import { batchChannelCheck } from '../src/batch-channel/check';
 import { FunderNeedsSolError } from '../src/batch-channel/devnet';
 
-if (isMain(import.meta.url))
+if (isMain(import.meta.url, process.argv[1]))
   await batchChannelCheck(process.argv.slice(2), process.env).catch(
     (error: unknown) => {
       if (!(error instanceof FunderNeedsSolError)) throw error;

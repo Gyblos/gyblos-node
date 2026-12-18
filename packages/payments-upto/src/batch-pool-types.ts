@@ -9,6 +9,7 @@ import type { BatchPaths } from './batch-session-types';
 export interface BatchPoolEntry {
   terms: PaymentSessionTerms;
   legacy: boolean;
+  ready: boolean;
   requestId: string | null;
   uncertain: boolean;
   refundedAtomic: string;
@@ -37,13 +38,30 @@ export interface BatchBuyerPool {
     retire: boolean,
   ): Promise<void>;
   begin(nodeId: string, requestId: string): Promise<void>;
-  resolve(nodeId: string, unsentRequestId?: string): Promise<boolean>;
+  resolve(
+    nodeId: string,
+    unsentRequestId?: string,
+    expectedChannelId?: string,
+    expectedRequestId?: string | null,
+  ): Promise<boolean>;
+  withdrawLegacy(nodeId: string): Promise<boolean>;
+  retiredLegacy(nodeId: string): Promise<
+    | {
+        channelId: string;
+        settlement: { chargedAtomic: string; refundedAtomic: string };
+      }
+    | undefined
+  >;
   backend(nodeId: string): Promise<ReturnType<typeof openBatchBuyerBackend>>;
   budget(): Promise<{
     committedAtomic: string;
     availableAtomic: string | null;
   }>;
   availableBalance?(
+    terms: PaymentSessionTerms,
+    signal: AbortSignal,
+  ): Promise<string | null>;
+  spendableBalance?(
     terms: PaymentSessionTerms,
     signal: AbortSignal,
   ): Promise<string | null>;

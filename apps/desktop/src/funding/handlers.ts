@@ -1,5 +1,10 @@
 // Only the current main frame may inspect its buyer's public funding state or open the fixed faucet.
-import { DEVNET, MAINNET, SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  DEVNET,
+  MAINNET,
+  SOLANA_NETWORKS,
+  usdcNetwork,
+} from '@gyblos/config/network';
 import type {
   BuyerApiPolicy,
   BuyerSellerChoice,
@@ -8,7 +13,6 @@ import type {
 import { controlHex } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { usdcNetwork } from '../network/model';
 import { FUNDING, type BuyerFunding } from './model';
 
 interface Sender {
@@ -26,7 +30,10 @@ interface FundingPorts {
   switching?(
     policy: BuyerApiPolicy,
     seller: BuyerSellerChoice,
-  ): Promise<Pick<BuyerFunding, 'poolLimited'> | null>;
+  ): Promise<Pick<
+    BuyerFunding,
+    'poolLimited' | 'poolRefusal' | 'poolCommittedAtomic'
+  > | null>;
   remaining(
     policy: BuyerApiPolicy,
     seller: BuyerSellerChoice,
@@ -34,6 +41,7 @@ interface FundingPorts {
   ): Promise<PaidChannelEligibility>;
   copy(text: string): void;
   open(url: string): Promise<void>;
+  prepare?(seller: BuyerSellerChoice): Promise<boolean>;
 }
 function coalesceBalance(read: FundingPorts['balance']) {
   let observation:
@@ -113,11 +121,26 @@ async function fundingAction(
   }
 }
 
+function prepareHandler(ports: FundingPorts) {
+  return async (event: Sender, args: readonly unknown[]): Promise<boolean> => {
+    if (args.length !== 1 || !ports.prepare) return false;
+    try {
+      const target = await fundingSource(ports, event);
+      const seller = target && (await ports.resolveOffer(controlHex(args[0])));
+      if (!target || !seller || !target.current()) return false;
+      return await ports.prepare(seller);
+    } catch {
+      return false;
+    }
+  };
+}
+
 export function fundingHandlers(ports: FundingPorts) {
   const sharedBalance = coalesceBalance(ports.balance);
   let last:
     { payer: string; url: string; atomic: string; at: number } | undefined;
   return {
+    prepare: prepareHandler(ports),
     async balance(
       event: Sender,
       args: readonly unknown[],

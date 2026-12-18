@@ -24,7 +24,7 @@ const read = (path: string) =>
   readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
 
 void test('installs from the repository compose file and example with the published image', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     const result = install.run({ GYBLOS_RELAY_TOKEN: FAKE_SECRET });
     assert.equal(result.status, 0, result.output);
@@ -58,6 +58,7 @@ void test('installs from the repository compose file and example with the publis
     const model = /^model = "(.+)"$/m.exec(example)?.[1];
     assert.ok(model);
     assert.deepEqual(install.calls(), [
+      'volume inspect seller_gyblos',
       'info',
       'compose version --short',
       'compose pull',
@@ -75,7 +76,7 @@ void test('installs from the repository compose file and example with the publis
 });
 
 void test('a rerun keeps every file, needs no token and recreates the seller', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     assert.equal(install.run({ GYBLOS_RELAY_TOKEN: FAKE_SECRET }).status, 0);
     for (const name of ['compose.yaml', 'config.toml', 'seller.env'])
@@ -116,7 +117,7 @@ void test('refuses a token seller.env or the relay could not hold, without writi
     'a2'.repeat(13),
     'gyb_' + 'a'.repeat(43),
   ]) {
-    const install = await harness();
+    const install = await harness({ network: 'devnet' });
     try {
       const result = install.run({ GYBLOS_RELAY_TOKEN: token });
       assert.equal(result.status, 1, token);
@@ -131,7 +132,7 @@ void test('refuses a token seller.env or the relay could not hold, without writi
 });
 
 void test('without a relay token it installs, asking for nothing, with a private seller.env', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     const result = install.run();
     assert.equal(result.status, 0, result.stderr);
@@ -143,7 +144,7 @@ void test('without a relay token it installs, asking for nothing, with a private
 });
 
 void test('refuses a symbolic link where it would write the token', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     mkdirSync(install.directory, { mode: 0o700 });
     const elsewhere = join(install.root, 'elsewhere');
@@ -159,7 +160,7 @@ void test('refuses a symbolic link where it would write the token', async () => 
 });
 
 void test('stops before starting the seller when doctor is not ready', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     const result = install.run({
       GYBLOS_RELAY_TOKEN: FAKE_SECRET,
@@ -178,7 +179,7 @@ void test('stops before starting the seller when doctor is not ready', async () 
 });
 
 void test('refuses Docker Compose older than 2.17 and image references with shell characters', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     for (const version of ['2.16.0', 'v1.29.2', 'garbage']) {
       const result = install.run({
@@ -209,7 +210,7 @@ void test('refuses Docker Compose older than 2.17 and image references with shel
 });
 
 void test('a rerun moves a Gyblos seller image to this release and keeps any other image', async () => {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   try {
     assert.equal(install.run({ GYBLOS_RELAY_TOKEN: FAKE_SECRET }).status, 0);
     const written = install.file('compose.yaml');
@@ -231,7 +232,7 @@ void test('a rerun moves a Gyblos seller image to this release and keeps any oth
 });
 
 void test('with cosign the Gyblos image must carry the release signature before anything is pulled', async () => {
-  const signed = await harness({ cosign: true });
+  const signed = await harness({ cosign: true, network: 'devnet' });
   try {
     const result = signed.run({ GYBLOS_RELAY_TOKEN: FAKE_SECRET });
     assert.equal(result.status, 0, result.output);
@@ -246,7 +247,7 @@ void test('with cosign the Gyblos image must carry the release signature before 
   } finally {
     await signed.cleanup();
   }
-  const forged = await harness({ cosign: true });
+  const forged = await harness({ cosign: true, network: 'devnet' });
   try {
     const result = forged.run({
       GYBLOS_RELAY_TOKEN: FAKE_SECRET,
@@ -262,7 +263,7 @@ void test('with cosign the Gyblos image must carry the release signature before 
   } finally {
     await forged.cleanup();
   }
-  const unchecked = await harness();
+  const unchecked = await harness({ network: 'devnet' });
   try {
     const result = unchecked.run({ GYBLOS_RELAY_TOKEN: FAKE_SECRET });
     assert.equal(result.status, 0, result.output);
@@ -270,7 +271,7 @@ void test('with cosign the Gyblos image must carry the release signature before 
   } finally {
     await unchecked.cleanup();
   }
-  const old = await harness({ cosign: true });
+  const old = await harness({ cosign: true, network: 'devnet' });
   try {
     const result = old.run({
       GYBLOS_RELAY_TOKEN: FAKE_SECRET,
@@ -285,7 +286,7 @@ void test('with cosign the Gyblos image must carry the release signature before 
 });
 
 void test('names Compose files the signature check does not cover', async () => {
-  const install = await harness({ cosign: true });
+  const install = await harness({ cosign: true, network: 'devnet' });
   try {
     assert.equal(install.run({ GYBLOS_RELAY_TOKEN: FAKE_SECRET }).status, 0);
     writeFileSync(join(install.directory, 'compose.override.yaml'), '');
@@ -309,7 +310,7 @@ void test('GYBLOS_REQUIRE_SIGNATURE=1 stops before pulling unless the release si
     reason: RegExp,
     before?: (directory: string) => void,
   ) => {
-    const install = await harness(options);
+    const install = await harness({ ...options, network: 'devnet' });
     try {
       before?.(install.directory);
       const result = install.run({ ...strict, ...env });
@@ -340,7 +341,7 @@ void test('GYBLOS_REQUIRE_SIGNATURE=1 stops before pulling unless the release si
       writeFileSync(join(directory, '.env'), '');
     },
   );
-  const signed = await harness({ cosign: true });
+  const signed = await harness({ cosign: true, network: 'devnet' });
   try {
     const result = signed.run(strict);
     assert.equal(result.status, 0, result.output);

@@ -1,6 +1,7 @@
 // Pure conversation transitions for the desktop preview, independent of React/timers.
 // Never makes inference, tool, payment or persistence calls.
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { ChannelContinued } from '../channel-settings';
 import {
@@ -9,6 +10,7 @@ import {
   type ChatFailureReason,
   type PaymentMethod,
 } from '../constants';
+import { isNotSentReason } from '../never-sent';
 import type { ResponseMetrics } from '../response-metrics';
 import { chatReasoningChoice } from './chat-reasoning';
 import {
@@ -206,6 +208,14 @@ export function toggleToolSelection(
     : [...enabled, id];
 }
 
+export function sellerReviewBlocker(reason: ChatFailureReason | undefined) {
+  return (
+    reason === SESSION_CODES.BINDING ||
+    reason === SESSION_CODES.PRICE_CHANGED ||
+    reason === SESSION_CODES.REPLACEMENT_REQUIRED
+  );
+}
+
 export function responseDetailsAvailable({
   failureReason,
 }: Pick<ChatMessage, 'failureReason'>) {
@@ -278,7 +288,7 @@ export function failPaidRun(
   seller?: string,
 ): ChatSession {
   if (session.paymentRun?.id !== id) {
-    if (failureReason !== CHAT_FAILURE.NOT_SENT) return session;
+    if (!isNotSentReason(failureReason)) return session;
     const stopped = session.messages.find(
       (message) =>
         message.id === id + '-assistant' &&

@@ -12,6 +12,7 @@ import { PRIVATE_LOG_LIMITS } from '@gyblos/config';
 import {
   createDiagnosticLog,
   createDiagnostics,
+  type DiagnosticRecord,
 } from '@gyblos/runtime/diagnostics';
 
 const CATALOG = {
@@ -120,3 +121,38 @@ void test(
     }
   },
 );
+
+void test('chain error metadata is kept only from the catalog and within its numeric bounds', () => {
+  const records: DiagnosticRecord[] = [];
+  const channel = createDiagnostics({
+    ...CATALOG,
+    chainErrors: ['instruction_error'],
+    sink: (record) => records.push(record),
+  });
+  const report = (fields: object) =>
+    channel.start().report({ phase: 'execute', code: 'FAILED', ...fields });
+  report({
+    chainError: 'instruction_error',
+    instructionIndex: 255,
+    programError: 0xffff_ffff,
+  });
+  report({ chainError: 'free text from a peer' });
+  report({ chainError: 'not_in_catalog' });
+  report({ chainError: 'instruction_error', instructionIndex: 256 });
+  report({ chainError: 'instruction_error', programError: 2 ** 32 });
+  report({ chainError: 'instruction_error', instructionIndex: -1 });
+  assert.equal(records.length, 1);
+  assert.deepEqual(
+    {
+      chainError: records[0]!.chainError,
+      instructionIndex: records[0]!.instructionIndex,
+      programError: records[0]!.programError,
+    },
+    {
+      chainError: 'instruction_error',
+      instructionIndex: 255,
+      programError: 0xffff_ffff,
+    },
+  );
+  assert.equal(channel.health().dropped, 5);
+});

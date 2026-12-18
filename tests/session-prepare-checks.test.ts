@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import type { SessionState } from '@gyblos/buyer/session-manager';
+import { prepareWinner } from '@gyblos/buyer/session-prepare';
+import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
+
+import { batchConversation } from './support/batch-conversation';
+
+async function preparing(
+  t: { after(run: () => Promise<void>): void },
+  check: () => Promise<unknown> = async () => false,
+) {
+  const f = await batchConversation();
+  t.after(f.close);
+  const quote = await f.quote(1);
+  const calls: string[] = [];
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const manager: Parameters<typeof prepareWinner>[0] = {
+    checkChannel: async () => {
+      calls.push('check');
+      return check();
+    },
+    prepare: async () => {
+      calls.push('prepare');
+      return true;
+    },
+  };
+  const run = (maxAtomic = '1000') =>
+    prepareWinner(
+      manager,
+      state,
+      { nodeId: quote.offer.nodeId, quote },
+      maxAtomic,
+      new AbortController().signal,
+    );
+  return { quote, calls, state, run };
+}
+
+void test('a preparation passes the same channel check as a question before it deposits', async (t) => {
+  const { calls, run } = await preparing(t);
+  assert.equal(await run(), true);
+  assert.deepEqual(calls, ['check', 'prepare']);
+});
+
+void test('a channel check refusal stops the preparation before any deposit', async (t) => {
+  const { calls, run } = await preparing(t, async () => {
+    throw new PaymentSessionError(SESSION_CODES.CLOSED);
+  });
+  await assert.rejects(
+    run(),
+    (error) =>
+      error instanceof PaymentSessionError &&
+      error.code === SESSION_CODES.CLOSED,
+  );
+  assert.deepEqual(calls, ['check']);
+});
+
+void test('a seller the buyer stopped paying is never prepared', async (t) => {
+  const { quote, calls, state, run } = await preparing(t);
+  state.overbilled = new Set([quote.offer.nodeId]);
+  await assert.rejects(run(), RetiredSellerChannel);
+  assert.deepEqual(calls, []);
+});
+
+void test('paid answers switched off prepare nothing', async (t) => {
+  const { calls, run } = await preparing(t);
+  await assert.rejects(
+    run('0'),
+    (error) =>
+      error instanceof PaymentSessionError &&
+      error.code === SESSION_CODES.LIMIT,
+  );
+  assert.deepEqual(calls, []);
+});

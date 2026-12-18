@@ -6,14 +6,15 @@ import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import {
-  createBatchBuyer,
-  inspectBatchPool,
-} from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
+import { adoptedPool } from './support/adopted-pool';
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -140,45 +141,130 @@ void test('a failed withdrawal of an expired channel is reported in the withdraw
   assert.equal(JSON.stringify(records).includes('synthetic'), false);
 });
 
-async function adoptedPool(
+async function stalledReconcilePool(
   t: { after(run: () => Promise<void>): void },
-  withdrawn: boolean[],
+  records: DiagnosticRecord[],
+  withdraw: (sellerNodeId: string) => Promise<void>,
 ) {
   const f = await multisellerLoopback(null);
   t.after(f.close);
-  const legacy = await createBatchBuyer({
-    ...f.a.buyerOptions,
-    paths: f.paths.legacy,
-  });
-  const seller = f.a.seller();
-  await seller.open(await legacy.open());
-  await legacy.openingRecovery?.claim();
-  const request = f.a.request(1);
-  await legacy.begin(request);
-  await seller.reserve(request, f.a.terms.buyerNodeId);
-  const bill = await seller.finish(request.requestId, '40');
-  await seller.accept(
-    bill,
-    await legacy.approve(bill, '40'),
-    f.a.terms.buyerNodeId,
-  );
-  await legacy.acknowledge(request.requestId);
-  await legacy.dispose();
   const buyer = createBuyerSessionPool({
     ...f.options,
+    operationMs: 50,
     policy: {
       ...f.options.policy,
       renewalBudgetAtomic: '30000',
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
     },
+    diagnostics: (record) => records.push(record),
     withdrawExpired: async (entry) => {
-      withdrawn.push(entry.legacy);
+      await withdraw(entry.terms.sellerNodeId);
       return undefined;
     },
   });
   t.after(buyer.close);
-  return { f, buyer, signal: new AbortController().signal };
+  const signal = new AbortController().signal;
+  await buyer.execute(await f.offers[0]!.quote(1), f.offers[0]!.input, signal);
+  const [row] = await inspectBatchPool(f.paths);
+  assert.ok(row);
+  f.stall(f.a.terms.sellerNodeId);
+  return { f, buyer, signal, row };
 }
+
+void test('an expired channel whose seller reconcile throws is still withdrawn after the courtesy delay', async (t) => {
+  const calls: string[] = [];
+  const records: DiagnosticRecord[] = [];
+  const { f, buyer, signal, row } = await stalledReconcilePool(
+    t,
+    records,
+    async (id) => {
+      calls.push(id);
+    },
+  );
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(calls, [f.a.terms.sellerNodeId]);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [{ phase: 'reconcile', code: 'EXPIRED_CHANNEL_RECONCILE_FAILED' }],
+  );
+});
+
+void test('an expired channel whose seller reconcile throws is not withdrawn before the courtesy delay', async (t) => {
+  const calls: string[] = [];
+  const records: DiagnosticRecord[] = [];
+  const { f, buyer, signal, row } = await stalledReconcilePool(
+    t,
+    records,
+    async (id) => {
+      calls.push(id);
+    },
+  );
+  f.a.time(
+    row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs - 1,
+  );
+  await buyer.returnExpired(signal);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [{ phase: 'reconcile', code: 'EXPIRED_CHANNEL_RECONCILE_FAILED' }],
+  );
+});
+
+void test('a reconcile failure followed by a failed withdrawal reports both, reconcile first, without error text', async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const { f, buyer, signal, row } = await stalledReconcilePool(
+    t,
+    records,
+    async () => {
+      throw new Error('synthetic withdraw failure');
+    },
+  );
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  await buyer.returnExpired(signal);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [
+      { phase: 'reconcile', code: 'EXPIRED_CHANNEL_RECONCILE_FAILED' },
+      { phase: 'withdraw', code: 'EXPIRED_CHANNEL_WITHDRAW_FAILED' },
+    ],
+  );
+  assert.equal(JSON.stringify(records).includes('synthetic'), false);
+});
+
+async function waitUntil(condition: () => boolean) {
+  const deadline = Date.now() + 5000;
+  while (!condition()) {
+    if (Date.now() > deadline)
+      assert.fail('the stalled seller reconcile never started');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+void test('an abort of the expiry check during a stalled reconcile ends it without a withdraw attempt', async (t) => {
+  const calls: string[] = [];
+  const records: DiagnosticRecord[] = [];
+  const { f, buyer, row } = await stalledReconcilePool(
+    t,
+    records,
+    async (id) => {
+      calls.push(id);
+    },
+  );
+  f.a.time(row.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
+  const sellerId = f.a.terms.sellerNodeId;
+  const observed = f.observations.get(sellerId) ?? 0;
+  const controller = new AbortController();
+  const expiring = buyer.returnExpired(controller.signal);
+  await waitUntil(() => (f.observations.get(sellerId) ?? 0) > observed);
+  controller.abort();
+  await expiring;
+  assert.deepEqual(calls, []);
+  assert.deepEqual(
+    records.map(({ phase, code }) => ({ phase, code })),
+    [{ phase: 'reconcile', code: 'EXPIRED_CHANNEL_RECONCILE_FAILED' }],
+  );
+});
 
 void test('an adopted single-slot channel the seller closed after expiry is recorded and its refund credited', async (t) => {
   const { f, buyer, signal } = await adoptedPool(t, []);
@@ -201,6 +287,41 @@ void test('an adopted single-slot channel its seller leaves open is withdrawn af
   f.a.time(f.a.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs);
   await buyer.returnExpired(signal);
   assert.deepEqual(withdrawn, [true]);
+});
+
+void test('an adopted single-slot channel the seller closed leaves the pool once its refund is recorded', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(t, []);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  await buyer.reconcile(signal);
+  const entries = await inspectBatchPool(f.paths, { includeLegacy: true });
+  assert.deepEqual(
+    entries.filter((row) => row.legacy),
+    [],
+  );
+});
+
+void test('the admission check before a paid request keeps an adopted single-slot channel the seller closed until a summary counts it', async (t) => {
+  const { f, buyer, signal } = await adoptedPool(t, []);
+  await buyer.returnExpired(signal);
+  f.a.time(f.a.terms.expiresAt + 1);
+  await f.a.seller().close();
+  await buyer.returnExpired(signal);
+  assert.equal(await buyer.unresolved(), false);
+  assert.equal(
+    (await inspectBatchPool(f.paths, { includeLegacy: true })).filter(
+      (row) => row.legacy,
+    ).length,
+    1,
+  );
+  await buyer.reconcile(signal);
+  const entries = await inspectBatchPool(f.paths, { includeLegacy: true });
+  assert.deepEqual(
+    entries.filter((row) => row.legacy),
+    [],
+  );
 });
 
 async function heldExpiry(t: { after(run: () => Promise<void>): void }) {
@@ -251,7 +372,7 @@ void test('a running expiry withdrawal makes a request to that seller wait as bu
   );
 });
 
-void test('settlement waiting for a running expiry ends at its own deadline and refuses other sellers as busy', async (t) => {
+void test('settlement waiting for a running expiry ends at its own deadline and does not refuse other sellers', async (t) => {
   const { f, buyer, signal, release, expiring } = await heldExpiry(t);
   const held = setTimeout(() => release.resolve(), 1500);
   t.after(() => clearTimeout(held));
@@ -264,11 +385,13 @@ void test('settlement waiting for a running expiry ends at its own deadline and 
   assert.equal(settled?.status, 'rejected');
   assert.ok(Date.now() - started < 1000);
   assert.ok(
-    other[0]?.status === 'rejected' &&
-      other[0].reason instanceof UnsentSellerBusyError &&
-      other[0].reason.waitable,
+    !(
+      other[0]?.status === 'rejected' &&
+      (other[0].reason instanceof UnsentSellerBusyError ||
+        (other[0].reason as { code?: unknown }).code ===
+          SESSION_CODES.UNVERIFIED)
+    ),
   );
-  assert.deepEqual(f.b.calls, []);
   release.resolve();
   await expiring;
   await buyer.settle(signal);

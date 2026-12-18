@@ -3,11 +3,24 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
-import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
+import { FREE_OUTPUT_TOKENS, MAINNET_USDC } from '@gyblos/config';
 import { STATUS_RESULTS } from '@gyblos/node-app/constants';
 import { AGENT_SETUP } from '@gyblos/node/agent-setup-constants';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
+
+import {
+  checkDocsDrift,
+  docTokenIssues,
+  pinMatches,
+  STACK_PIN_OWNERS,
+  stackPinIssues,
+} from '../tooling/docs-drift';
+import {
+  INSTRUCTION_SOURCES,
+  instructionPathIssues,
+} from '../tooling/docs-paths';
+import { DOC_SOURCES } from '../tooling/docs-repository';
 
 const ROOT = join(import.meta.dirname, '..');
 const CONTENT = join(ROOT, 'apps/docs/content/docs');
@@ -45,7 +58,7 @@ const QUOTED_OUTPUT = [
     'Sign and submit this registration? (yes/no):',
     'apps/node/src/cli-register-identity.ts',
   ],
-  ['listed in the index', 'apps/node/src/cli-status.ts'],
+  ['listed in the index', 'apps/node/src/cli-status-discovery.ts'],
   ['SELLER_RELAY_OFFLINE', 'packages/node/src/constants.ts'],
   [
     'DISCOVERY_IDENTITY_NOT_REGISTERED',
@@ -89,6 +102,14 @@ const CHANNEL_DEPOSIT_SENTENCE = {
 const MAINNET_WALLET_WARNING = {
   en: 'Keep only what you need in a mainnet wallet.',
   es: 'Guarda en una billetera de mainnet solo lo que necesitas.',
+} as const;
+const FEE_ROUNDING_SENTENCE = {
+  en: "Current payment channels use a fixed integer fee split that cannot represent exactly 4% of the seller's net amount and round each payout down to a whole atomic unit, so the Gyblos fee collected is approximate; the fixed-split difference goes to the seller, while rounding dust goes to the payment program's own treasury, not to Gyblos.",
+  es: 'Los canales de pago actuales usan un reparto entero fijo que no puede representar exactamente el 4 % del importe neto del vendedor y redondean hacia abajo cada pago a una unidad atómica entera, así que la comisión que cobra Gyblos es aproximada; la diferencia del reparto fijo va al vendedor, mientras que el residuo del redondeo va a la tesorería propia del programa de pagos, no a Gyblos.',
+} as const;
+const FEE_ROUNDING_LINK = {
+  en: 'subject to [atomic rounding](/en/getting-started/how-it-works#offers-and-prices)',
+  es: 'sujeto al [redondeo atómico](/es/getting-started/how-it-works#ofertas-y-precios)',
 } as const;
 const MAINNET_AUDIT_PAGES = [
   ['sellers/get-paid.mdx', 'en', 'seller'],
@@ -196,7 +217,9 @@ void test('the manual install page matches what install.sh writes and runs', asy
     'GYBLOS_IMAGE_PLACEHOLDER',
     'ghcr.io/gyblos/seller:VERSION@sha256:DIGEST',
   );
-  const toml = between("<<'TOML'\n", '\nTOML\n');
+  const toml = between("<<'TOML'\n", '\nTOML\n')
+    .replace('network = "devnet"', 'network = "mainnet"')
+    .replace('devnet SOL', 'real SOL');
   const value = (name: string) =>
     installer.match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1];
   for (const page of ['manual-install.mdx', 'manual-install.es.mdx']) {
@@ -213,7 +236,10 @@ void test('the manual install page matches what install.sh writes and runs', asy
       text.includes(`ollama pull ${value('MODEL')}\n`),
       `${page}: model`,
     );
-    assert.ok(text.includes(`--mint ${value('MINT')}\n`), `${page}: mint`);
+    assert.ok(
+      text.includes(`--mint ${value('MAINNET_MINT')}\n`),
+      `${page}: mint`,
+    );
     const identity = /^RELEASE_IDENTITY='([^']+)'$/m.exec(installer)?.[1];
     assert.ok(identity && text.includes(`'${identity}'`), `${page}: identity`);
   }
@@ -288,6 +314,23 @@ void test('the coding agent guide states the context fallback and paid answer bo
   );
 });
 
+void test('docs: payment fee rounding is public in both languages', async () => {
+  for (const [name, locale] of [
+    ['how-it-works.mdx', 'en'],
+    ['how-it-works.es.mdx', 'es'],
+  ] as const) {
+    const text = await readFile(join(CONTENT, 'getting-started', name), 'utf8');
+    assert.ok(text.includes(FEE_ROUNDING_SENTENCE[locale]), name);
+  }
+  for (const [name, locale] of [
+    ['get-paid.mdx', 'en'],
+    ['get-paid.es.mdx', 'es'],
+  ] as const) {
+    const text = await readFile(join(CONTENT, 'sellers', name), 'utf8');
+    assert.ok(text.includes(FEE_ROUNDING_LINK[locale]), name);
+  }
+});
+
 void test('docs: mainnet pages state the audit warning in both languages', async () => {
   for (const [name, locale, reader] of MAINNET_AUDIT_PAGES) {
     const text = await readFile(join(CONTENT, name), 'utf8');
@@ -354,9 +397,7 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   assert.ok(!payments.includes('the desktop app stays on devnet'));
   assert.ok(!configuration.includes('the desktop app stay on devnet for now'));
   assert.ok(payments.includes('the desktop network switch selects mainnet'));
-  assert.ok(
-    configuration.includes('the desktop network switch select mainnet'),
-  );
+  assert.ok(configuration.includes('the desktop Testnet switch select devnet'));
   const howItWorks = (
     await readFile(join(CONTENT, 'getting-started/how-it-works.mdx'), 'utf8')
   ).replace(/\s+/g, ' ');
@@ -367,12 +408,12 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   assert.ok(!howItWorksEs.includes('todos los pagos usan **USDC de devnet**'));
   assert.ok(
     howItWorks.includes(
-      'The [mainnet](/en/sellers/get-paid#mainnet-pilot) uses real USDC.',
+      'The [mainnet](/en/sellers/get-paid#mainnet) uses real USDC.',
     ),
   );
   assert.ok(
     howItWorksEs.includes(
-      'El [mainnet](/es/sellers/get-paid#piloto-de-mainnet) usa USDC real.',
+      'El [mainnet](/es/sellers/get-paid#mainnet) usa USDC real.',
     ),
   );
   assert.ok(howItWorks.includes('8004 agent registry** on Solana,'));
@@ -425,7 +466,7 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   assert.ok(!running.includes('Everything here runs on Solana devnet.'));
   assert.ok(
     running.includes(
-      'Devnet is the default; sections name mainnet where behavior or setup differs.',
+      'Mainnet is the default; devnet is the optional test network, and sections name it where behavior or setup differs.',
     ),
   );
   assert.ok(!running.includes('Product roles use devnet USDC as the mint'));
@@ -443,12 +484,12 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   ).replace(/\s+/g, ' ');
   assert.ok(
     beta.includes(
-      'Buyers choose **Mainnet** in the desktop app or use [`gyblos buyer init --network mainnet`]',
+      'The desktop app opens on **Mainnet**, and [`gyblos buyer init`](/en/buyers/command-line) sets up a mainnet buyer.',
     ),
   );
   assert.ok(
     betaEs.includes(
-      'Los compradores eligen **Mainnet** en la app de escritorio o usan [`gyblos buyer init --network mainnet`]',
+      'La app de escritorio abre en **Mainnet**, y [`gyblos buyer init`](/es/buyers/command-line) prepara un comprador de mainnet.',
     ),
   );
 
@@ -460,12 +501,234 @@ void test('docs: mainnet buyer wording no longer implies devnet only', async () 
   ).replace(/\s+/g, ' ');
   assert.ok(
     privacy.includes(
-      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet), or a mainnet seller) they are public mainnet transactions that move real USDC and SOL.",
+      "On mainnet (the desktop app's Mainnet, [`gyblos buyer init`](/en/buyers/command-line#mainnet), or a mainnet seller) they are public mainnet transactions that move real USDC and SOL.",
     ),
   );
   assert.ok(
     privacyEs.includes(
-      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet) o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
+      'En mainnet (la opción Mainnet de la app de escritorio, [`gyblos buyer init`](/es/buyers/command-line#mainnet) o un vendedor de mainnet) son transacciones públicas en mainnet que mueven USDC y SOL reales.',
     ),
+  );
+});
+
+void test('docs drift: every quoted version names the manifest that pins it', () => {
+  const owners = [
+    {
+      label: 'TS',
+      version: '6.0.3',
+      location: 'devDependencies.typescript in package.json',
+    },
+  ];
+  const document = '# Stack\n\n| Language | TypeScript | TS 5.9 | why |\n';
+  const issues = stackPinIssues(document, 'docs/stack.md', owners);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0]?.line, 3);
+  assert.match(
+    issues[0]?.message ?? '',
+    /"TS 5\.9" does not match TS 6\.0\.3 \(devDependencies\.typescript in package\.json\)/,
+  );
+  assert.equal(pinMatches('10', '10.12.1'), true);
+  assert.equal(pinMatches('5.9', '6.0.3'), false);
+  assert.equal(
+    stackPinIssues('pnpm 10', 'docs/stack.md', [
+      { label: 'pnpm', version: '10.12.1', location: 'package.json' },
+    ]).length,
+    0,
+  );
+  assert.equal(
+    stackPinIssues('pnpm 9', 'docs/stack.md', [
+      { label: 'pnpm', version: '10.12.1', location: 'package.json' },
+    ]).length,
+    1,
+  );
+  assert.equal(
+    stackPinIssues('the `@number0/iroh` 1.1.0 binding', 'docs/limitations.md', [
+      {
+        label: 'Iroh',
+        version: '1.2.0',
+        location: 'package.json',
+        package: '@number0/iroh',
+      },
+    ]).length,
+    1,
+  );
+  const prose = [
+    { label: 'next', version: '16.4.6', location: 'package.json' },
+    { label: 'kit', version: '5.1.0', location: 'package.json' },
+  ];
+  assert.deepEqual(
+    stackPinIssues(
+      'The buyer retries the next 3 requests, then kit 2 more.',
+      'docs/running-a-node.md',
+      prose,
+    ),
+    [],
+  );
+  assert.equal(
+    stackPinIssues('```\nexpress 3.0.0\n```\n', 'docs/example.md', [
+      { label: 'express', version: '4.22.3', location: 'package.json' },
+    ]).length,
+    0,
+  );
+  assert.equal(
+    stackPinIssues('next 16.4.5 ships', 'docs/example.md', prose).length,
+    1,
+  );
+  assert.equal(
+    stackPinIssues(
+      'Node.js 24.20.0 and Semgrep Community Edition 1.180.0',
+      'docs/example.md',
+      [
+        {
+          label: 'Node',
+          version: '24.22.1',
+          location: 'engines.node in package.json',
+        },
+        {
+          label: 'semgrep',
+          version: '1.183.0',
+          location: '.github/workflows/semgrep.yml',
+        },
+      ],
+    ).length,
+    2,
+  );
+});
+
+void test('docs drift: a baseline accepts exactly the drift it recorded', () => {
+  const owners = [
+    { label: 'TS', version: '6.0.3', location: 'package.json' },
+    { label: 'hono', version: '4.13.23', location: 'package.json' },
+  ];
+  const recorded = { TS: { '5.9': '6.0.3' } };
+  assert.deepEqual(
+    stackPinIssues('TS 5.9', 'docs/stack.md', owners, recorded),
+    [],
+  );
+  const fixed = stackPinIssues('TS 6.0.3', 'docs/stack.md', owners, recorded);
+  assert.equal(fixed.length, 1);
+  assert.match(fixed[0]?.message ?? '', /remove it/);
+  const moved = stackPinIssues(
+    'TS 5.9',
+    'docs/stack.md',
+    [
+      { label: 'TS', version: '6.1.0', location: 'package.json' },
+      { label: 'hono', version: '4.13.23', location: 'package.json' },
+    ],
+    recorded,
+  );
+  assert.equal(moved.length, 2);
+  assert.match(
+    moved.map((issue) => issue.message).join('\n'),
+    /recorded against 6\.0\.3/,
+  );
+  const further = stackPinIssues('TS 5.10', 'docs/stack.md', owners, recorded);
+  assert.equal(further.length, 2);
+});
+
+void test('docs drift: quoted commands, variables, routes and flags name the code that owns them', () => {
+  const corpus = {
+    scripts: new Set(['check']),
+    code: "const name = 'GYBLOS_HOME';\nconst route = '/v1/health';\nconst flag = '--online';\n",
+    cli: "const flag = '--online';\n",
+  };
+  const document = [
+    '`pnpm check`',
+    '`GYBLOS_HOME`',
+    '`/v1/health`',
+    '`gyblos seller status --online`',
+  ].join('\n');
+  assert.deepEqual(docTokenIssues(document, 'docs/example.md', corpus), []);
+  const planted = [
+    '`pnpm publish-all`',
+    '`GYBLOS_MISSING`',
+    '`/v1/missing`',
+    '`gyblos seller status --missing`',
+  ].join('\n');
+  const issues = docTokenIssues(planted, 'docs/example.md', corpus);
+  assert.equal(issues.length, 4);
+  assert.deepEqual(
+    issues.map((issue) => issue.line),
+    [1, 2, 3, 4],
+  );
+  assert.match(issues[0]?.message ?? '', /pnpm publish-all.*package\.json/);
+  assert.match(issues[1]?.message ?? '', /GYBLOS_MISSING.*tracked source/);
+  assert.match(issues[2]?.message ?? '', /\/v1\/missing.*route literal/);
+  assert.match(issues[3]?.message ?? '', /--missing.*flag/);
+});
+
+void test('docs drift: docs/ and instruction files keep their version, command, variable, route, path and flag owners', async () => {
+  const report = await checkDocsDrift(ROOT);
+  assert.deepEqual(
+    report.issues.map(
+      (issue) => `${issue.source}:${issue.line} ${issue.message}`,
+    ),
+    [],
+  );
+  assert.equal(report.pins, STACK_PIN_OWNERS.length);
+  assert.ok(report.docs >= 30);
+  assert.ok(report.instructions >= 12);
+  assert.ok(report.tokens > 1000);
+});
+
+void test('docs drift: instruction files carry the same corpus as docs/, plus root-relative paths', () => {
+  assert.ok(INSTRUCTION_SOURCES.test('AGENTS.md'));
+  assert.ok(INSTRUCTION_SOURCES.test('tests/README.md'));
+  assert.ok(
+    INSTRUCTION_SOURCES.test('.agents/skills/gyblos-code-map/SKILL.md'),
+  );
+  assert.ok(!INSTRUCTION_SOURCES.test('docs/architecture.md'));
+  assert.ok(DOC_SOURCES.test('tests/README.md'));
+  const tree = {
+    files: new Set([
+      'AGENTS.md',
+      'docs/README.md',
+      'packages/protocol/vectors/control-v2.json',
+    ]),
+    directories: new Set([
+      'docs/',
+      'packages/',
+      'packages/protocol/',
+      'packages/protocol/vectors/',
+    ]),
+  };
+  const document = [
+    'Contract: `packages/protocol/vectors/control-v2.json`.',
+    'Catalog: `packages/protocol/vectors/`.',
+    'Runtime state stays in `.local/roles/`.',
+    'Maintainer notes live in `Repos/gyblos-payments.md`.',
+  ].join('\n');
+  assert.deepEqual(instructionPathIssues(document, 'AGENTS.md', tree), []);
+  const planted = [
+    'Contract: `vectors/control-v2.json`.',
+    'Catalog: `vectors/`.',
+    'Missing: `docs/absent.md`.',
+    'Gone: `vectors/missing-v9.json`.',
+    'Package: `packages/absent-package`.',
+    'Relative: `components/board`.',
+    'Outside: `missing/entry.ts`.',
+  ].join('\n');
+  const issues = instructionPathIssues(planted, 'AGENTS.md', tree);
+  assert.deepEqual(
+    issues.map((issue) => issue.line),
+    [1, 2, 3, 4, 5],
+  );
+  assert.match(
+    issues[0]?.message ?? '',
+    /vectors\/control-v2\.json.*repository root/,
+  );
+});
+
+void test('docs: the Windows npm steps set up the mint that seller init writes', async () => {
+  for (const page of ['beta-guide.mdx', 'beta-guide.es.mdx']) {
+    const text = await read(`apps/docs/content/docs/sellers/${page}`);
+    const block = text.slice(text.indexOf('```powershell'));
+    const steps = block.slice(0, block.indexOf('```', 3));
+    assert.ok(steps.includes('gyblos seller init'), page);
+    assert.ok(steps.includes(`--mint ${MAINNET_USDC}`), page);
+  }
+  const node = (await read('docs/running-a-node.md')).replace(/\s+/g, ' ');
+  assert.ok(
+    !node.includes('change `network = "devnet"` to `network = "mainnet"`'),
   );
 });

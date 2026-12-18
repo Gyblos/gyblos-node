@@ -46,8 +46,10 @@ export async function checkMinimumLayout() {
   });
   funding.balance = () => pending;
   picker.click();
-  const spinner = await visible('.pk-composer-tab .ui-inline-spinner');
-  const live = spinner.closest('.pk-tab-item');
+  const placeholder = await visible(
+    '.pk-composer-tab .pk-tab-item[aria-live="polite"] .pk-value-placeholder',
+  );
+  const live = placeholder.closest('.pk-tab-item');
   if (!live) throw new Error('Missing live balance region');
   if (
     live.getAttribute('aria-live') !== 'polite' ||
@@ -55,7 +57,7 @@ export async function checkMinimumLayout() {
     !live.textContent?.includes('Checking balance…')
   )
     throw new Error('Missing checking balance state');
-  fits(spinner, live);
+  fits(placeholder, live);
   const actions = await visible('.preview-menu-actions');
   const menu = actions.closest('.compact-dropdown');
   if (!menu) throw new Error('Missing model menu');
@@ -73,12 +75,12 @@ export async function checkMinimumLayout() {
   release({ ...settled, balanceAtomic: '1234567890123456789' });
   funding.balance = read;
   const balance = await visible(
-    '.pk-composer-tab .pk-tab-item[aria-busy="false"]',
+    '.pk-composer-tab .pk-tab-item[aria-live="polite"][aria-busy="false"]',
   );
   if (!balance.textContent.includes('1234567890123.456789'))
     throw new Error('Missing long balance');
-  if (balance.querySelector('.ui-inline-spinner'))
-    throw new Error('Balance spinner did not resolve');
+  if (balance.querySelector('.pk-value-placeholder'))
+    throw new Error('Balance placeholder did not resolve');
   fits(balance, balance.closest('.pk-composer-tab'));
   picker.click();
 
@@ -192,9 +194,15 @@ export async function checkMinimumLayout() {
   if (document.documentElement.scrollWidth > innerWidth)
     throw new Error('Models overflow');
   (await visible('button[aria-label="Chat"]')).click();
-  if (liveElement('.pk-composer-tab .pk-tab-item[aria-busy="false"]'))
+  if (
+    liveElement(
+      '.pk-composer-tab .pk-tab-item[aria-live="polite"][aria-busy="false"]',
+    )
+  )
     throw new Error('Stale balance presented during revalidation');
-  const rechecking = await visible('.pk-composer-tab .ui-inline-spinner');
+  const rechecking = await visible(
+    '.pk-composer-tab .pk-tab-item[aria-live="polite"] .pk-value-placeholder',
+  );
   const recheckLive = rechecking.closest('.pk-tab-item');
   if (
     recheckLive?.getAttribute('aria-busy') !== 'true' ||
@@ -205,11 +213,11 @@ export async function checkMinimumLayout() {
   releaseReturn({ ...settled, balanceAtomic: '3000000' });
   funding.balance = read;
   const refreshed = await visible(
-    '.pk-composer-tab .pk-tab-item[aria-busy="false"]',
+    '.pk-composer-tab .pk-tab-item[aria-live="polite"][aria-busy="false"]',
   );
   if (
     !refreshed.textContent?.includes('Balance · last checked ·') ||
-    !refreshed.textContent.includes('3 USDC')
+    !refreshed.textContent.includes('3.00')
   )
     throw new Error('Missing accessible refreshed balance');
   window.previewFunds = {
@@ -220,9 +228,9 @@ export async function checkMinimumLayout() {
   let toppedUp: HTMLElement | undefined;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const settledTab = liveElement(
-      '.pk-composer-tab .pk-tab-item[aria-busy="false"]',
+      '.pk-composer-tab .pk-tab-item[aria-live="polite"][aria-busy="false"]',
     );
-    if (settledTab?.textContent?.includes('4 USDC')) {
+    if (settledTab?.textContent?.includes('4.00')) {
       toppedUp = settledTab;
       break;
     }

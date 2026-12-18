@@ -10,12 +10,18 @@ import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import {
+  isNeverSentReason,
+  NEVER_SENT_REASON,
+  type NeverSentReason,
+} from './never-sent';
+
 export const CHAT_FAILURE = {
   KEY_REVIEW: BUYER_KEY_CODES.REVIEW,
   KEY_REVIEW_NOT_SENT: 'key-review-not-sent',
   DECLINED: SESSION_CODES.REQUEST_DECLINED,
   INTERRUPTED: 'interrupted-response',
-  NOT_SENT: 'not-sent',
+  NOT_SENT: NEVER_SENT_REASON.NOT_SENT,
   STALE_OFFER: 'stale-seller-offer',
   FREE_LIMIT: FREE_EXECUTION_CODES.LIMIT,
   QUOTE_EXPIRED: PAID_EXECUTION_CODES.EXPIRED,
@@ -27,9 +33,12 @@ export const CHAT_FAILURE = {
   WALLET_SHORT: PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
 } as const;
 export type ChatFailureReason =
-  (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE] | ChannelBlocker;
+  | (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE]
+  | ChannelBlocker
+  | NeverSentReason;
 export function chatFailureReason(value: unknown) {
   if (isChannelBlocker(value)) return value;
+  if (isNeverSentReason(value)) return value;
   return Object.values(CHAT_FAILURE).find((reason) => reason === value);
 }
 
@@ -94,7 +103,6 @@ export const DESKTOP_VERSION = {
 
 export const WINDOW_PLATFORM = {
   MAC: 'darwin',
-  WINDOWS: 'win32',
   LINUX: 'linux',
   WEB: 'web',
 } as const;
@@ -162,6 +170,7 @@ export const CHAT_STORAGE = {
   ID_PATTERN: /^[A-Za-z0-9._:-]{1,128}$/,
   PAYMENT_SESSION_ID_PATTERN: /^[a-f0-9]{64}$/,
 } as const;
+export const SELLER_NODE_ID_PATTERN = /^[0-9a-f]{64}$/;
 export const CHAT_STORAGE_STATE = {
   LOADING: 'loading',
   SAVING: 'saving',
@@ -176,12 +185,6 @@ export type ChatArchiveState =
 export const SECRET_CLIPBOARD = {
   CLEAR_AFTER_MS: 30_000,
   RELEASE_CHANNEL: 'desktop:secret-clipboard-release',
-  WINDOWS_FORMATS: [
-    'CanIncludeInClipboardHistory',
-    'CanUploadToCloudClipboard',
-    'ExcludeClipboardContentFromMonitorProcessing',
-  ],
-  ZERO_DWORD_BYTES: 4,
 } as const;
 
 export const DESKTOP_UPDATE = {
@@ -239,6 +242,7 @@ const APPLICATIONS_BUNDLE_NAME = 'Gyblos.app';
 export const INSTALL_LOCATION = {
   PROMPT_CHANNEL: 'desktop:install-location:prompt',
   RUN_CHANNEL: 'desktop:install-location:run',
+  DISMISS_CHANNEL: 'desktop:install-location:dismiss',
   BUNDLE_NAME: APPLICATIONS_BUNDLE_NAME,
   APPLICATIONS_BUNDLE: `/Applications/${APPLICATIONS_BUNDLE_NAME}`,
   PLUTIL: '/usr/bin/plutil',

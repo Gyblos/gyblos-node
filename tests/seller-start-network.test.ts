@@ -6,9 +6,9 @@ import test from 'node:test';
 
 import { SOLANA_CHAINS } from '@gyblos/config/chain';
 import { createNode } from '@gyblos/node';
+import { sellerChainPayments } from '@gyblos/node/chain-payments';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { loadRole, setupRole } from '@gyblos/node/roles';
-import { sellerChainPayments } from '@gyblos/node/seller-chain';
 import { OFFER_PRICING_KINDS, P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { paidSellerConfiguration } from './support/paid-acceptance-config';
@@ -63,7 +63,7 @@ void test('a mainnet seller hands mainnet to payments and refuses payment terms 
           networks.push(context.network);
           const real = await sellerChainPayments(
             async () => MAINNET.genesis,
-            offline({ genesis: MAINNET.genesis }).rpc,
+            offline().rpc,
           )(sellerRole, context);
           return { ...real, description: { ...real.description, ...change } };
         },

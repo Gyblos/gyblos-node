@@ -1,5 +1,6 @@
-import { sellerLabel } from './catalog/model';
-import { sellerFingerprint } from './catalog/reader';
+import { sellerLabel } from '@gyblos/node/catalog-model';
+import { sellerFingerprint } from '@gyblos/node/catalog-reader';
+
 import type { DesktopSellerChoice } from './x402-http';
 
 export function replacementConfirmation(input: Record<string, unknown>) {

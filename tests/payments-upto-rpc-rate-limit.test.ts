@@ -14,7 +14,7 @@ import {
 import { toFacilitatorSvmSigner } from '@x402/svm';
 
 import { DEVNET, DEVNET_GENESIS } from '@gyblos/config';
-import { readGenesis } from '@gyblos/node/seller-chain';
+import { readGenesis } from '@gyblos/node/chain-payments';
 import {
   rateLimitedFacilitatorRpc,
   rateLimitedFetch,
@@ -232,6 +232,19 @@ void test("the SDK's facilitator signer uses the client and rides out a 429", as
     rateLimitedFacilitatorRpc(server.url),
   );
   assert.equal(await signer.getSlot!(DEVNET), 42n);
+  assert.equal(server.calls(), 2);
+});
+
+void test("the SDK signer's confirmed-transaction read uses the client and rides out a 429", async (t) => {
+  const server = await limitedOnce(t, null);
+  const signer = toFacilitatorSvmSigner(
+    await generateKeyPairSigner(),
+    rateLimitedFacilitatorRpc(server.url),
+  );
+  assert.equal(
+    await signer.getConfirmedTransaction!('1'.repeat(64), DEVNET),
+    null,
+  );
   assert.equal(server.calls(), 2);
 });
 

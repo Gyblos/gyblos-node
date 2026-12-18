@@ -11,6 +11,7 @@ import {
   X402_ACTION,
   type X402Progress,
 } from '@gyblos/desktop/x402-model';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
 import { devnetClient } from './support/desktop-network';
@@ -36,7 +37,7 @@ void test('desktop progress boundary returns only the bounded request id and tex
 for (const navigation of [false, true]) {
   void test(`desktop handler protects progress and stop across frame navigation: ${navigation}`, async () => {
     const policy = {
-      version: 1,
+      version: BUYER_API.VERSION,
       policyId: '00000000-0000-4000-8000-000000000001',
       model: 'synthetic',
       maxTokens: 10,

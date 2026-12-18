@@ -1,0 +1,7 @@
+{
+  "stackPins": {},
+  "brokenLinks": [
+    "docs/adr/0002-observation-upload-default.md ../local-telemetry.md"
+  ],
+  "unresolvedPaths": []
+}

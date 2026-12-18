@@ -1,6 +1,6 @@
 ---
 title: Inicio rápido para vendedores
-description: Instala un vendedor gratuito con el instalador oficial, regístralo y publícalo.
+description: Instala un vendedor gratuito de mainnet con el instalador oficial, regístralo y publícalo, o pruébalo antes en devnet.
 ---
 
 El instalador prepara un nodo vendedor gratuito que sirve Qwen3 0.6B con Ollama y después te guía para
@@ -29,6 +29,10 @@ para elegir otra carpeta). Escribe `compose.yaml`, `config.toml` y un `seller.en
 Ollama, descarga `qwen3:0.6b`, crea las llaves del vendedor en un volumen de Docker, instala el tokenizador,
 ejecuta `gyblos doctor` e inicia el vendedor.
 
+Sin opción de red, el instalador prepara un vendedor de **mainnet**, que gana USDC real y gasta SOL real.
+Necesita un RPC de mainnet fiable ([Tu propio RPC](#rpc-propio)). Para probar Gyblos antes sin fondos reales,
+consulta [Prueba sin fondos reales (devnet)](#devnet).
+
 El instalador fija una versión firmada de la imagen del vendedor por versión y digest, y su propio motor
 Ollama por digest. Si tienes [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 o
 posterior, muestra `Verified the Gyblos release signature` antes de descargarla. Sin cosign, avisa de que
@@ -47,44 +51,41 @@ verificar la imagen tú mismo o escribir cada archivo a mano, consulta
 
 ### Vendedor de mainnet [#vendedor-mainnet]
 
-Cualquier vendedor puede instalarse para [mainnet](/es/sellers/get-paid#piloto-de-mainnet) con
-`sh install.sh --network mainnet` (en Windows, `install.ps1 -Network mainnet`). Un vendedor de mainnet nuevo necesita una carpeta nueva y vacía — apunta
-`GYBLOS_DIR` (Docker) o `GYBLOS_HOME` (nativo) a una: el instalador se niega a reutilizar o convertir un hogar
-que no sea ya de mainnet, y continúa solo en un hogar cuyo `config.toml` ya dice `network = "mainnet"`, así que una
-instalación fallida se reanuda ahí. La dirección inversa también se rechaza: una ejecución de devnet (sin
-`--network`) sobre un hogar de mainnet se detiene y te dice que pases `--network mainnet` (en Windows, `-Network mainnet`). Escribe `network = "mainnet"` en `config.toml` y crea llaves de vendedor nuevas
-con el mint de USDC de mainnet antes de que exista cualquier llave, y avisa de que se necesita un RPC de mainnet
-fiable: define `GYBLOS_RPC_URL` en el entorno antes de la ejecución (con Docker el instalador lo escribe en el
+Un vendedor nuevo se instala en [mainnet](/es/sellers/get-paid#mainnet) en un hogar de vendedor nuevo y vacío:
+la carpeta predeterminada del instalador, o la que elijas con `GYBLOS_DIR` (Docker) o `GYBLOS_HOME` (nativo).
+Escribe `network = "mainnet"` en `config.toml` y crea llaves de vendedor nuevas con el mint de USDC de mainnet
+antes de que exista cualquier llave. Al volver a ejecutarlo continúa en un hogar cuyo `config.toml` ya dice
+`network = "mainnet"`, así que una instalación fallida se reanuda ahí. `--network mainnet` se sigue aceptando, y nunca reutiliza ni convierte un hogar de devnet: empieza mainnet en una
+carpeta vacía. Sin opción, un hogar de devnet sigue en [devnet](#devnet).
+
+El instalador avisa de que se necesita un RPC de mainnet fiable, porque el RPC público de mainnet tiene límites
+de uso: define `GYBLOS_RPC_URL` en el entorno antes de la ejecución (con Docker el instalador lo escribe en el
 `seller.env` privado, actualizando el valor guardado al reanudar; la configuración del vendedor empaquetado lo lee
 directamente del entorno), y una reejecución en un hogar que ya tiene llaves de vendedor guarda ese valor como el
 RPC guardado del vendedor con `gyblos seller rpc set` (en un script lee `GYBLOS_RPC_URL`); o ejecuta
-`gyblos seller rpc set` en el
-vendedor instalado — el RPC público de mainnet tiene límites de uso. El registro, la financiación y cada paso de
+`gyblos seller rpc set` en el vendedor instalado. El registro, la financiación y cada paso de
 firma siguen siendo interactivos y explícitos, con SOL real. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Gyblos no ha tenido una auditoría de seguridad independiente.
 
-### Tu propio RPC de devnet, si vas a cobrar [#rpc-propio]
+### Tu propio RPC [#rpc-propio]
 
-Un vendedor que cobra envía las transacciones del canal por su RPC de Solana. El predeterminado, el
-público `https://api.devnet.solana.com`, no necesita cuenta y sirve para la mayoría de los vendedores. Pero
-limita las solicitudes por dirección IP, así que varios servicios en una misma dirección pueden hacer fallar
-las aperturas de canal (`gyblos logs` muestra entonces `invalid_batch_settlement_svm_channel_state` o
-`PAYMENT_UNAVAILABLE`). En ese caso usa un endpoint de devnet propio: cámbialo en un
-[vendedor instalado](#cambiar-rpc), o define `GYBLOS_RPC_URL` antes de ejecutar el instalador por
-**primera** vez (reemplaza `DEVNET_RPC_URL` por la URL de tu endpoint):
+Un vendedor envía su registro y las transacciones del canal por su RPC de Solana. El RPC público de mainnet,
+`https://api.mainnet-beta.solana.com`, limita las solicitudes, así que usa un endpoint de mainnet de un
+proveedor de confianza. Cámbialo en un [vendedor instalado](#cambiar-rpc), o define `GYBLOS_RPC_URL` antes de
+ejecutar el instalador por **primera** vez (reemplaza `RPC_URL` por la URL de tu endpoint):
 
 - **Docker:** crea la carpeta y un `seller.env` privado con la URL, y luego ejecuta el instalador en modo
   Docker, que conserva ambos y se detiene si Docker no puede correr (con `GYBLOS_DIR`, usa esa carpeta):
 
   ```sh
   mkdir -m 700 ~/gyblos-seller
-  (umask 077 && printf 'GYBLOS_RPC_URL=%s\n' 'DEVNET_RPC_URL' > ~/gyblos-seller/seller.env)
+  (umask 077 && printf 'GYBLOS_RPC_URL=%s\n' 'RPC_URL' > ~/gyblos-seller/seller.env)
   GYBLOS_MODE=docker sh install.sh
   ```
 
-- **Nativo en macOS o Linux:** `GYBLOS_RPC_URL='DEVNET_RPC_URL' GYBLOS_MODE=native sh install.sh`
+- **Nativo en macOS o Linux:** `GYBLOS_RPC_URL='RPC_URL' GYBLOS_MODE=native sh install.sh`
   (sin `GYBLOS_MODE=native`, si Docker está en marcha se elige Docker y la variable no se usa).
-- **Windows:** en PowerShell, `$env:GYBLOS_RPC_URL='DEVNET_RPC_URL'` antes de ejecutar
-  `install.ps1`.
+- **Windows:** en PowerShell, `$env:GYBLOS_RPC_URL='RPC_URL'` antes del paso `gyblos setup` de la
+  instalación con npm, que lo guarda como RPC del vendedor.
 
 El vendedor guarda la URL en su archivo de rol privado. Una URL con clave de API es un secreto: nunca la
 pongas en `config.toml`.
@@ -99,9 +100,9 @@ vendedor:
 
 - **Docker:** en la carpeta del vendedor, `docker compose exec seller gyblos seller rpc set`, y luego
   `docker compose restart seller`.
-- **Nativo en macOS, Linux o Windows:** `gyblos seller rpc set`, y luego `gyblos seller service restart`,
-  que conserva los ajustes del servicio en segundo plano. Si corres `gyblos seller start` tú mismo, detenlo y vuelve
-  a ejecutarlo.
+- **Nativo en macOS o Linux:** `gyblos seller rpc set`, y luego `gyblos seller service restart`,
+  que conserva los ajustes del servicio en segundo plano.
+- **Windows:** `gyblos seller rpc set`, y luego detén `gyblos seller start` y vuelve a ejecutarlo.
 
 En una terminal, el comando siempre pide la URL. Un script sin terminal usa `GYBLOS_RPC_URL`.
 
@@ -126,18 +127,27 @@ Los Mac con Intel usan Docker. En un vendedor nativo escribes `gyblos …` donde
 
 ### Windows [#windows]
 
-En Windows 10 u 11 (x64), ejecuta `install.ps1` en PowerShell:
+En Windows 10 u 11 (x64) no hay script de instalación. Instala el vendedor con npm en PowerShell y luego
+prepáralo con estos comandos:
 
 ```powershell
-irm https://github.com/Gyblos/gyblos-node/releases/latest/download/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File install.ps1
+npm install -g gyblos
+gyblos seller init
+gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
+gyblos tokenizer
+gyblos doctor
 ```
 
-Funciona como el vendedor nativo: comprueba la descarga con la suma de verificación del release, guarda los
-archivos del vendedor en `%USERPROFILE%\.gyblos` (solo tu cuenta puede leerlos), usa tu propio Ollama y deja
-el vendedor en segundo plano mientras tienes la sesión iniciada. Después abre una terminal nueva para escribir
-`gyblos …`. Donde estas guías digan `sh install.sh`, ejecuta `powershell -ExecutionPolicy Bypass -File install.ps1`;
-para mainnet, añade `-Network mainnet`.
+El vendedor usa tu propio Ollama para Windows y nunca lo instala. Sus archivos están en `%USERPROFILE%\.gyblos`.
+
+En Windows el vendedor corre en primer plano: ejecuta `gyblos seller start` en una terminal que dejes abierta.
+El vendedor solo funciona mientras esa terminal siga abierta. En Windows no hay servicio en segundo plano, así
+que `gyblos seller service` no está disponible. La opción `--network` forma parte solo de `install.sh`.
+Para actualizar, detén `gyblos`, ejecuta `npm install -g gyblos@latest` y vuelve a iniciarlo.
+
+Si un instalador de Windows anterior configuró este vendedor, puede quedar una tarea programada `Gyblos\Seller-<id>` que lo inicia al entrar a Windows. Busca `<id>` con `schtasks /Query /FO LIST | findstr /i Gyblos`, ejecuta `schtasks /End /TN "Gyblos\Seller-<id>"` y `schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, y comprueba que ningún `node.exe` ejecute `gyblos`: en PowerShell ejecuta `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine` y busca `gyblos` en la salida.
+
+`gyblos seller init` escribe `network = "mainnet"`, así que los comandos de arriba preparan un vendedor de mainnet: configura un RPC de mainnet con `gyblos seller rpc set` antes de registrarte. Para un [vendedor de prueba en devnet](#devnet), usa una carpeta nueva y vacía, porque cada carpeta conserva el mint con el que se configuró: define `GYBLOS_HOME` con esa carpeta, ejecuta `gyblos seller init`, cambia `network = "mainnet"` por `network = "devnet"` bajo `[node]` en `config.toml` y ejecuta en su lugar `gyblos setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`.
 
 ### Guarda la identidad pública
 
@@ -148,15 +158,15 @@ doctor. La salida se parece a esta:
 Seller identity (public; `docker compose exec seller gyblos seller register` enrolls it in discovery):
   nodeId  NODE_ID
   owner   OWNER_ADDRESS
-  fee payer  FEE_PAYER_ADDRESS  (pays channel transactions once an offer has a price; send it about 0.05 devnet SOL first)
+  fee payer  FEE_PAYER_ADDRESS  (pays channel transactions once an offer has a price; send it about 0.05 SOL first)
 ```
 
 Estos valores son públicos y puedes compartirlos. Tu vendedor empieza **sin publicar**: los compradores no lo
 encuentran hasta que lo registras y lo publicas. Qué hace cada llave está en
 [Identidad y copias de seguridad](/es/sellers/identity#llaves).
 
-Dos de estas direcciones necesitan SOL de devnet, que es dinero de prueba gratis de
-[faucet.solana.com](https://faucet.solana.com) (elige **devnet**):
+Dos de estas direcciones necesitan SOL real. Mainnet no tiene faucet, así que envíalo desde una billetera que
+controles:
 
 | Dirección   | Cuándo                               | Cuánto                                                                              |
 | ----------- | ------------------------------------ | ----------------------------------------------------------------------------------- |
@@ -165,15 +175,16 @@ Dos de estas direcciones necesitan SOL de devnet, que es dinero de prueba gratis
 
 Un vendedor gratuito solo necesita SOL en el owner. El instalador termina con el aviso del fee payer, y
 `gyblos doctor --online` señala si el saldo del fee payer es bajo ([Cobra](/es/sellers/get-paid#carga-el-pagador-de-comisiones)).
+Un vendedor de devnet usa SOL de devnet gratis ([devnet](#devnet)).
 
 ## 2. Registra y publica [#completa-el-alta]
 
 En una terminal, el instalador pasa directamente al registro y la publicación, y pregunta antes de cada paso:
 
-1. **Registra.** Ejecuta el paso de registro cuando se te pida. El registro le cuesta al dueño (`owner`) unos 0,01 SOL de devnet una sola vez. El SOL de devnet es dinero de prueba y es gratis.
+1. **Registra.** Ejecuta el paso de registro cuando se te pida. El registro le cuesta al dueño (`owner`) unos 0,01 SOL una sola vez.
 2. **Carga al dueño si te lo pide.** Si el dueño no tiene SOL suficiente, el comando muestra su dirección y
-   cuánto enviar, y espera. Abre [faucet.solana.com](https://faucet.solana.com), elige **devnet**, pega la
-   dirección del dueño y pide unos 0,02 SOL. El comando sigue solo cuando llega el SOL.
+   cuánto enviar, y espera. Envía unos 0,02 SOL a la dirección del dueño. El comando sigue solo cuando llega el
+   SOL.
 3. **Confirma el registro.** Revisa el coste estimado y responde `y` para firmarlo y enviarlo.
 4. **Publica.** Pulsa Enter (o `y`) para listar tu oferta en el índice de descubrimiento.
 
@@ -210,6 +221,48 @@ En un vendedor nativo, ejecuta `gyblos seller status`. Su línea `Result:` es un
 Para confirmar que el índice de descubrimiento lista tu vendedor, añade `--online` (`gyblos seller status --online`).
 Indica `listed in the index` cuando el listado ya está activo. Sin `--online`, status muestra una línea `Next:`
 mientras falte algún paso de registro o publicación.
+
+## Prueba sin fondos reales (devnet) [#devnet]
+
+Devnet es la red de prueba de Solana. Su SOL y su USDC no tienen valor de mercado, así que puedes probar todo
+el camino del vendedor gratis. Instala un vendedor de devnet en su propio hogar de vendedor:
+
+```sh
+sh install.sh --network devnet
+```
+
+En Windows, sigue los pasos de [Windows](#windows) para un vendedor de prueba en devnet. El instalador
+escribe `network = "devnet"` en `config.toml` y prepara las llaves del vendedor con el mint de USDC de devnet.
+Un hogar cuyo `config.toml` dice `network = "devnet"` sigue en devnet cuando vuelves a ejecutar el instalador
+sin opción de red, también con `update`, `publish` y `unpublish`. Cada hogar de vendedor se queda en una sola
+red: para vender en mainnet, instala un vendedor nuevo en una carpeta vacía.
+
+Consigue SOL de devnet gratis en [faucet.solana.com](https://faucet.solana.com) (elige **devnet**): unos
+0,02 SOL para el dueño antes de registrar, y unos 0,05 SOL para el fee payer antes de ponerle precio a una
+oferta. Si al dueño le falta SOL durante el registro, el comando muestra su dirección y espera; pide el SOL y
+sigue solo.
+
+Un vendedor de devnet usa por defecto el público `https://api.devnet.solana.com`. No necesita cuenta y sirve
+para la mayoría de los vendedores, pero limita las solicitudes por dirección IP, así que varios servicios en
+una misma dirección pueden hacer fallar las aperturas de canal (`gyblos logs` muestra entonces
+`invalid_batch_settlement_svm_channel_state` o `PAYMENT_UNAVAILABLE`). En ese caso usa un endpoint de devnet
+propio: cámbialo en un [vendedor instalado](#cambiar-rpc), o define `GYBLOS_RPC_URL` antes de ejecutar el
+instalador por **primera** vez (reemplaza `DEVNET_RPC_URL` por la URL de tu endpoint):
+
+- **Docker:** crea la carpeta y un `seller.env` privado con la URL, y luego ejecuta el instalador en modo
+  Docker, que conserva ambos y se detiene si Docker no puede correr (con `GYBLOS_DIR`, usa esa carpeta):
+
+  ```sh
+  mkdir -m 700 ~/gyblos-seller
+  (umask 077 && printf 'GYBLOS_RPC_URL=%s\n' 'DEVNET_RPC_URL' > ~/gyblos-seller/seller.env)
+  GYBLOS_MODE=docker sh install.sh --network devnet
+  ```
+
+- **Nativo en macOS o Linux:**
+  `GYBLOS_RPC_URL='DEVNET_RPC_URL' GYBLOS_MODE=native sh install.sh --network devnet` (sin
+  `GYBLOS_MODE=native`, si Docker está en marcha se elige Docker y la variable no se usa).
+- **Windows:** en PowerShell, `$env:GYBLOS_RPC_URL='DEVNET_RPC_URL'` antes del paso `gyblos setup` de la
+  instalación con npm.
 
 ## Si la instalación se detiene [#problemas-de-instalación]
 

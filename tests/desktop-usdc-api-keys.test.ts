@@ -15,7 +15,7 @@ import {
   usdcApiKeyPreview,
 } from '@gyblos/desktop/usdc-api-model';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   BUYER_KEY_ACTION,
@@ -77,7 +77,7 @@ void test('the owner copies a newly created delegated secret without exposing it
     scope,
   });
   let policy: BuyerApiPolicy = {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'synthetic-model',
     maxTokens: 128,
@@ -177,7 +177,7 @@ void test('a created secret stays copyable when the buyer moves its unused keys 
     scope,
   });
   let policy: BuyerApiPolicy | null = {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'synthetic-model',
     maxTokens: 128,
@@ -226,7 +226,7 @@ void test('a created secret stays copyable when the buyer moves its unused keys 
     policy = null;
     await host.run(event, [{ action: 'status' }]).catch(() => undefined);
     policy = {
-      version: 1,
+      version: BUYER_API.VERSION,
       policyId: '00000000-0000-4000-8000-000000000002',
       model: 'synthetic-model',
       maxTokens: 128,
@@ -274,7 +274,7 @@ void test('a created key is copyable only during its creation step and the full 
     scope,
   });
   const policy: BuyerApiPolicy = {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'synthetic-model',
     maxTokens: 128,

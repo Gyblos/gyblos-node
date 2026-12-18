@@ -1,14 +1,31 @@
-import type { BatchPoolEntry } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchSession,
+  type BatchBuyerPool,
+  type BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
-import { UnsentSellerChoiceError } from './buyer-channel-prepare';
+import {
+  UnsentChannelRequestError,
+  UnsentSellerChoiceError,
+} from './buyer-channel-prepare';
 import type { BuyerSessionOptions } from './buyer-session';
+import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 
+export async function ownJournal(
+  paths: Parameters<typeof inspectBatchSession>[0],
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const stored = await bounded(inspectBatchSession(paths), signal);
+  return stored?.terms.sellerNodeId === nodeId ? stored : undefined;
+}
 export function returnableSeller(entry: BatchPoolEntry | undefined) {
   const stored = entry?.stored;
   return (
@@ -43,4 +60,14 @@ export async function admitReturningSeller(
   managers.delete(quote.offer.nodeId);
   await cached?.close();
   return true;
+}
+export async function admitRetiredLegacy(
+  quote: SignedOfferV2,
+  pool: Pick<BatchBuyerPool, 'retiredLegacy'>,
+) {
+  if ((await pool.retiredLegacy(quote.offer.nodeId)) === undefined) return;
+  throw new UnsentChannelRequestError(
+    quote.offer.nodeId,
+    new PaymentSessionError(SESSION_CODES.CLOSED),
+  );
 }

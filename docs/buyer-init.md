@@ -20,7 +20,7 @@ Model: qwen3-0.6b; reasoning: off.
 Variant: [none]; Quantization: Q4_K_M.
 Maximum output tokens: 4096.
 Budget ceiling: 0 USDC per request. Prices: 0 input / 0 output USDC per million tokens.
-Channel deposit: 1 USDC. Channel lifetime: 60 minutes.
+Channel deposit: 1 USDC. Channel lifetime: 1430 minutes.
 Sellers: any seller registered in the index, free answers only.
 Free signed quotes cause no payment transactions, including with a positive ceiling.
 8004 identity verification remains enabled. Existing settings will be refused.
@@ -49,11 +49,11 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 | Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/` |
 | 8004 registry RPC URL                                     | uses the default             | the network's public RPC        |
 
-Guided setup and desktop setup both save a payment session with a one-hour
-lifetime. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the
-maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount
-is planned. The initial request ceiling is zero. Existing paid profiles must add
-the session settings before starting. See
+Guided setup and desktop setup both save a payment session with a lifetime of 23
+hours 50 minutes. Each payment channel opens with 1 USDC. For safety, 1 USDC is
+also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher
+amount is planned. The initial request ceiling is zero. Existing paid profiles
+must add the session settings before starting. See
 [updating an existing payment profile](payment-sessions.md#explicit-startup-policy).
 
 With no seller, setup saves an open-network buyer: no configured sellers and
@@ -71,12 +71,13 @@ prove identity.
 
 ## Network
 
-Setup prepares a devnet buyer by default. `pnpm buyer:init --network mainnet`
-prepares a buyer that pays on Solana mainnet. The network sets the request's
-network and asset (mainnet USDC on mainnet), the 8004 registry the buyer checks
-sellers in, the default discovery index (`https://discovery.gyblos.com/v1` on
-devnet, `https://discovery-mainnet.gyblos.com/v1` on mainnet) and the default
-RPC: `https://api.devnet.solana.com` on devnet and
+Setup prepares a buyer that pays on Solana mainnet by default.
+`pnpm buyer:init --network devnet` prepares a test buyer that pays on devnet.
+The network sets the request's network and asset (mainnet USDC on mainnet), the
+8004 registry the buyer checks sellers in, the default discovery index
+(`https://discovery.gyblos.com/v1` on devnet,
+`https://discovery-mainnet.gyblos.com/v1` on mainnet) and the default RPC:
+`https://api.devnet.solana.com` on devnet and
 `https://api.mainnet-beta.solana.com` on mainnet.
 
 A buyer home stays on one network, because its role's mint binds it: mainnet
@@ -184,6 +185,11 @@ it never resets payment uncertainty or discovery replay history.
 - `BUYER_INIT_UNAVAILABLE`: unsafe local paths, another setup running, state
   that cannot be read, cancellation during setup, or an existing role with
   another mint. A different mint needs a separate `GYBLOS_HOME`.
+- `BUYER_INIT_NETWORK_CHANGE`: the home's `role.json` uses another network's
+  USDC mint. Nothing is saved. Run with `--network` set to the network the home
+  already uses (for a devnet home, `--network devnet`), or use a separate
+  `GYBLOS_HOME`. Without `--network` the default is mainnet, so the home is not
+  changed silently.
 - `BUYER_INIT_NETWORK_MISMATCH`: the role's RPC did not answer or serves another
   network than `--network`. Nothing is saved; point `rpcUrl` in `role.json` at
   an RPC of that network, or use a separate `GYBLOS_HOME`.

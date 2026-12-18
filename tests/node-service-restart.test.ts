@@ -1,6 +1,3 @@
-// `gyblos seller service restart`: each platform restarts its installed service in place, waiting for the
-// stopped service to be gone within its own bound (Task Scheduler's wait, launchd's ExitTimeOut) and saying
-// how to start it again when that cannot be confirmed.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,11 +10,7 @@ import {
   SERVICE_KINDS,
 } from '@gyblos/node-app/constants';
 import { ServiceError, serviceLocation } from '@gyblos/node-app/service';
-import {
-  waitForAgentUnload,
-  waitForTaskStop,
-} from '@gyblos/node-app/service-restart';
-import { taskScriptHome } from '@gyblos/node-app/service-windows';
+import { waitForAgentUnload } from '@gyblos/node-app/service-restart';
 import {
   legacyService,
   requireCurrentService,
@@ -54,17 +47,42 @@ void test('restart keeps the installed unit and its limits; without a service it
     const outdated = await service(run, ['restart'], system);
     assert.equal(outdated.code, 1);
     assert.match(outdated.output, new RegExp(SERVICE_ERRORS.OUTDATED));
+    assert.match(outdated.output, /top-level gyblos start command/);
+    assert.equal(outdated.output.includes('pnpm gyblos start'), false);
     assert.match(outdated.output, /seller service uninstall/);
     assert.deepEqual(commands, []);
     await writeFile(
       path,
       before.replace(/ \S+ seller start$/m, ' apps/node/src/main.ts'),
     );
-    const shim = await service(run, ['restart'], system);
-    assert.equal(shim.code, 0, shim.output);
+    commands.length = 0;
+    const legacy = await service(run, ['restart'], system);
+    assert.equal(legacy.code, 1, legacy.output);
+    assert.match(legacy.output, new RegExp(SERVICE_ERRORS.OUTDATED));
+    assert.match(legacy.output, /apps\/node\/src\/main\.ts/);
+    assert.match(legacy.output, /seller service uninstall/);
+    assert.deepEqual(commands, []);
   }));
 
-void test('each platform restarts its service in place: launchd bootout then bootstrap, Windows graceful stop then run', () => {
+void test('restart refuses a legacy launch agent before touching it', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const { system, commands } = fakeSystem(run, 'darwin');
+    const agents = join(system.accountHome, 'Library/LaunchAgents');
+    await mkdir(agents, { recursive: true });
+    await writeFile(
+      join(agents, 'com.gyblos.seller.plist'),
+      '<string>apps/node/src/main.ts</string>\n',
+    );
+    const legacy = await service(run, ['restart'], system);
+    assert.equal(legacy.code, 1, legacy.output);
+    assert.match(legacy.output, new RegExp(SERVICE_ERRORS.OUTDATED));
+    assert.match(legacy.output, /apps\/node\/src\/main\.ts/);
+    assert.match(legacy.output, /seller service uninstall/);
+    assert.deepEqual(commands, []);
+  }));
+
+void test('launchd restarts the agent in place: bootout, then bootstrap', () => {
   const plist = '/Users/synthetic/Library/LaunchAgents/com.gyblos.seller.plist';
   assert.deepEqual(
     serviceLocation(SERVICE_KINDS.LAUNCHD, '/Users/synthetic', 501).restart,
@@ -73,42 +91,8 @@ void test('each platform restarts its service in place: launchd bootout then boo
       ['launchctl', 'bootstrap', 'gui/501', plist],
     ],
   );
-  const task = serviceLocation(
-    SERVICE_KINDS.SCHEDULED_TASK,
-    'C:\\Users\\synthetic',
-    0,
-  ).restart;
-  assert.equal(task.length, 1);
-  assert.deepEqual(task[0]!.slice(0, 3), ['schtasks.exe', '/Run', '/TN']);
 });
 
-void test('Windows waits for the stopped task to end before running it again, within a bound', async () => {
-  const states = [true, true, false];
-  const asked: string[] = [];
-  const system = {
-    windowsTaskRunning: async (task: string) => {
-      asked.push(task);
-      return states.shift() ?? false;
-    },
-  };
-  await waitForTaskStop(system, 'Gyblos\\Seller-abc', {
-    waitMs: 1000,
-    pollMs: 1,
-  });
-  assert.equal(asked.length, 3);
-  await assert.rejects(
-    waitForTaskStop(
-      { windowsTaskRunning: async () => true },
-      'Gyblos\\Seller-abc',
-      { waitMs: 5, pollMs: 1 },
-    ),
-    (error) =>
-      error instanceof ServiceError &&
-      error.code === SERVICE_ERRORS.COMMAND_FAILED,
-  );
-});
-
-// Simulated time: each poll advances the clock by its sleep, so long deadlines run instantly.
 function fakeClock() {
   let now = 0;
   return {
@@ -119,7 +103,7 @@ function fakeClock() {
   };
 }
 
-void test('macOS waits for launchd to unload within its stop window, longer than the Windows task wait', async () => {
+void test('macOS waits for launchd to unload within its stop window', async () => {
   // launchd still lists the agent at 30 s and removes it at 40 s, inside ExitTimeOut.
   const clock = fakeClock();
   const unloadAtMs = 40_000;
@@ -129,19 +113,6 @@ void test('macOS waits for launchd to unload within its stop window, longer than
     clock,
   );
   assert.ok(clock.now() >= unloadAtMs);
-  assert.ok(unloadAtMs > SERVICE.taskStopWaitMs);
-  const windows = fakeClock();
-  await assert.rejects(
-    waitForTaskStop(
-      { windowsTaskRunning: async () => windows.now() < unloadAtMs },
-      'Gyblos\\Seller-abc',
-      undefined,
-      windows,
-    ),
-    (error) =>
-      error instanceof ServiceError &&
-      error.code === SERVICE_ERRORS.COMMAND_FAILED,
-  );
   // Past the agent's own stop timeout plus margin, restart gives up instead of waiting forever.
   const stuck = fakeClock();
   await assert.rejects(
@@ -217,21 +188,6 @@ void test('a macOS restart that cannot reload the agent prints a pasteable boots
       restarted.output,
     );
   }));
-
-void test('Windows reads the seller home the installed task runs, not the invoking shell', () => {
-  const script = [
-    '@echo off',
-    'rem Gyblos seller service, started by the scheduled task Gyblos\\Seller-abc.',
-    '"C:\\Program Files\\Gyblos\\gyblos.exe" service-run --home "D:\\Seller" --config "D:\\Seller\\config.toml"',
-    '',
-  ].join('\r\n');
-  assert.equal(taskScriptHome(script), 'D:\\Seller');
-  assert.equal(taskScriptHome('@echo off\r\n'), undefined);
-  assert.equal(
-    taskScriptHome('x --home "relative\\path" --config "C:\\c.toml"'),
-    undefined,
-  );
-});
 
 void test('restart reads the definition only for a systemd unit or a launch agent, and refuses one it cannot read', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-restart-task-'));

@@ -228,7 +228,7 @@ function X402Authorize({
       </FormField>
       <p>
         Maximum per response: {x402Amount(policy.maxAtomic, policy)}. You can
-        confirm a paid seller without setting a total chat budget.
+        pick a paid model without setting a total chat budget.
       </p>
       {error && <p role="status">{error}</p>}
       <FormActions align="start">

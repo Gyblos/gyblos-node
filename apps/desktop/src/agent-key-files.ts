@@ -13,6 +13,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 import {
   ensurePrivatePaymentPaths,
+  PRIVATE_TEMPORARY_SUFFIX,
   readPrivateFile,
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
@@ -22,6 +23,7 @@ const KEY_BYTES = 256;
 function keyName(name: string) {
   if (!name.endsWith(DESKTOP_AGENT_FILES.keySuffix)) return undefined;
   const stem = name.slice(0, -DESKTOP_AGENT_FILES.keySuffix.length);
+  if (BUYER_API.POLICY_PATTERN.test(stem)) return { tool: undefined, id: stem };
   const tool = Object.values(AGENT_TOOLS).find((tool) =>
     stem.startsWith(`${tool}-`),
   );
@@ -39,8 +41,11 @@ async function keyFiles(profile: string) {
     },
   );
   return names.flatMap((name) => {
-    const parsed = keyName(name);
-    return parsed ? [{ ...parsed, path: join(directory, name) }] : [];
+    const temporary = PRIVATE_TEMPORARY_SUFFIX.test(name);
+    const parsed = keyName(name.replace(PRIVATE_TEMPORARY_SUFFIX, ''));
+    return parsed
+      ? [{ ...parsed, temporary, path: join(directory, name) }]
+      : [];
   });
 }
 const privateKeyPaths = (profile: string, path: string) =>
@@ -51,13 +56,24 @@ const privateKeyPaths = (profile: string, path: string) =>
 
 export async function readAgentKey(profile: string, id: string) {
   for (const file of await keyFiles(profile)) {
-    if (file.id !== id) continue;
-    await privateKeyPaths(profile, file.path);
-    const secret = await readPrivateFile(file.path, KEY_BYTES);
+    if (file.id !== id || file.temporary) continue;
+    const secret = await privateKeyPaths(profile, file.path)
+      .then(() => readPrivateFile(file.path, KEY_BYTES))
+      .catch(() => undefined);
     if (secret !== undefined && BUYER_API_KEYS.TOKEN_PATTERN.test(secret))
       return secret;
   }
   return undefined;
+}
+
+export async function storeAgentKey(
+  profile: string,
+  id: string,
+  secret: string,
+) {
+  const path = desktopAgentPaths(profile).stored(id);
+  await privateKeyPaths(profile, path);
+  await writePrivateFile(path, secret, KEY_BYTES);
 }
 
 export async function writeAgentKey(
@@ -75,8 +91,17 @@ export async function writeAgentKey(
 
 export async function removeAgentKeys(
   profile: string,
-  remove: (file: { tool: AgentTool; id: string; path: string }) => boolean,
+  remove: (file: {
+    tool: AgentTool | undefined;
+    id: string;
+    path: string;
+  }) => boolean,
 ) {
+  let complete = true;
   for (const file of await keyFiles(profile))
-    if (remove(file)) await rm(file.path, { force: true });
+    if (remove(file))
+      await rm(file.path, { force: true }).catch(() => {
+        complete = false;
+      });
+  return complete;
 }

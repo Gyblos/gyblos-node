@@ -79,14 +79,21 @@ void test('gyblos buyer sellers --json prints the structured listing and --model
       out: (text) => out.push(text),
     },
   );
-  const parsed = JSON.parse(out.join('')) as {
-    sellers: {
-      nodeId: string;
-      state: string;
-      source: string;
-      models: { modelId: string; free: boolean }[];
-    }[];
+  const document = JSON.parse(out.join('')) as {
+    ok: boolean;
+    version: number;
+    data: {
+      sellers: {
+        nodeId: string;
+        state: string;
+        source: string;
+        models: { modelId: string; free: boolean }[];
+      }[];
+    };
   };
+  assert.equal(document.ok, true);
+  assert.equal(document.version, 1);
+  const parsed = document.data;
   const row = parsed.sellers.find((seller) => seller.source === 'index');
   assert.ok(row);
   assert.equal(row.nodeId, run.known.catalog.nodeId);

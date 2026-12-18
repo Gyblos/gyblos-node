@@ -15,7 +15,10 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { parseRecord } from './batch-session-checks';
-import { retiredBatchGeneration } from './batch-session-history';
+import {
+  isRecoverableGeneration,
+  retiredBatchGeneration,
+} from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { projectRecord } from './batch-session-state';
 import type { BatchCommonOptions, BatchRecord } from './batch-session-types';
@@ -51,18 +54,22 @@ function writingEnvelope(
   envelope: BatchRecord | undefined,
   next: BatchRecord,
   generationChannelId: string,
+  retire: boolean,
 ) {
   if (!envelope) sessionFail(SESSION_CODES.UNAVAILABLE);
   const root = structuredClone(envelope);
   const index =
     root.history?.findIndex(
-      (entry) => entry.retired && entry.channelId === generationChannelId,
+      (entry) =>
+        isRecoverableGeneration(entry) &&
+        entry.channelId === generationChannelId,
     ) ?? -1;
   if (index < 0 || !root.history) sessionFail(SESSION_CODES.BINDING);
+  const retired = retire || root.history[index]!.retired === true;
   root.history[index] = {
     ...next,
     version: root.history[index]!.version,
-    retired: true as const,
+    ...(retired && { retired: true as const }),
   };
   return parseRecord(root, envelope.terms);
 }
@@ -91,16 +98,26 @@ export async function openBatchStore(
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   }
   let queue = Promise.resolve();
-  function update(change: (state: BatchRecord) => void): Promise<void> {
+  function update(
+    change: (state: BatchRecord) => void,
+    retire = false,
+  ): Promise<void> {
     const writing = queue.then(async () => {
       if (disposed || poisoned) sessionFail(SESSION_CODES.UNAVAILABLE);
+      if (retire && generationChannelId === undefined)
+        sessionFail(SESSION_CODES.BINDING);
       await lock.verify();
       const draft = structuredClone(current);
       change(draft);
       const next = parseRecord(structuredClone(draft), options.terms);
       let writingRecord = next;
       if (generationChannelId !== undefined)
-        writingRecord = writingEnvelope(envelope, next, generationChannelId);
+        writingRecord = writingEnvelope(
+          envelope,
+          next,
+          generationChannelId,
+          retire,
+        );
       try {
         await withBatchState(options.paths, () =>
           writePrivateFile(

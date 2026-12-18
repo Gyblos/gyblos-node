@@ -444,7 +444,7 @@ seller_typed() {
 # Single-quoted for pasting (paths with spaces); with GYBLOS_DIR when it is not the default.
 quoted() { printf "'%s'" "$1"; }
 publish_command() {
-  if [ "$network" = mainnet ]; then net_args=' --network mainnet'; else net_args=; fi
+  net_args=" --network $network"
   if [ "$mode" = native ]; then
     printf '%s%ssh %s%s%s' "$(native_mode_env)" "$(native_env)" "$(quoted "$self")" "$net_args" "${1:+ $1}"
   elif [ "$dir" = "$HOME/gyblos-seller" ]; then
@@ -672,11 +672,7 @@ update_installer() {
   fi
   cp "$work/install.sh" "$destination.update.$$"
   mv -f "$destination.update.$$" "$destination"
-  if [ "$network" = mainnet ]; then
-    GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination" --network mainnet
-  else
-    GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination"
-  fi
+  GYBLOS_MODE=$mode GYBLOS_DIR=$docker_dir GYBLOS_HOME=$native_home sh "$destination" --network "$network"
 }
 
 # The packaged seller for this machine: its target and the checksum this installer pins for it.
@@ -952,7 +948,7 @@ choose_mode() {
 }
 
 config_network() {
-  tr -d '\r' <"$dir/config.toml" |
+  tr -d '\r' <"$dir/config.toml" | tr "'" '"' |
     awk '
       /^[[:space:]]*\[/ {
         table = $0
@@ -969,6 +965,16 @@ config_network() {
     '
 }
 
+existing_home() {
+  found=
+  for marker in compose.yaml seller.env seller/role.json seller/node.key seller/owner.json seller/authorizer.json seller/facilitator.json; do
+    if [ -e "$dir/$marker" ]; then
+      found=$dir/$marker
+      break
+    fi
+  done
+}
+
 refuse_foreign_home() {
   if [ "$mode" = native ]; then home_var=GYBLOS_HOME; else home_var=GYBLOS_DIR; fi
   if [ -e "$dir/config.toml" ]; then
@@ -978,13 +984,7 @@ refuse_foreign_home() {
     fi
     die "mainnet mode only continues in a seller home whose config.toml says network = \"mainnet\"; $dir/config.toml does not. Start the mainnet seller in an empty folder ($home_var)."
   fi
-  found=
-  for marker in compose.yaml seller.env app seller/role.json seller/node.key seller/owner.json seller/authorizer.json seller/facilitator.json; do
-    if [ -e "$dir/$marker" ]; then
-      found=$dir/$marker
-      break
-    fi
-  done
+  existing_home
   [ -z "$found" ] ||
     die "mainnet mode does not reuse or convert an existing seller home ($found). Start the mainnet seller in an empty folder ($home_var)."
 }
@@ -992,7 +992,24 @@ refuse_foreign_home() {
 validate_rpc_url() {
   [ -n "${GYBLOS_RPC_URL:-}" ] || return 0
   case "$GYBLOS_RPC_URL" in
-    http://* | https://*) ;;
+    http://*)
+      rpc_authority=${GYBLOS_RPC_URL#http://}
+      rpc_authority=${rpc_authority%%[/?#]*}
+      rpc_authority=${rpc_authority##*@}
+      case "$rpc_authority" in
+        localhost | 127.0.0.1 | '[::1]') rpc_port= ;;
+        'localhost:'* | '127.0.0.1:'*) rpc_port=${rpc_authority#*:} ;;
+        '[::1]:'*) rpc_port=${rpc_authority#'[::1]:'} ;;
+        *) rpc_port=not-loopback ;;
+      esac
+      case "$GYBLOS_RPC_URL" in
+        *\\*) rpc_port=not-loopback ;;
+      esac
+      case "$rpc_port" in
+        *[!0-9]*) die 'GYBLOS_RPC_URL over http:// must name localhost, 127.0.0.1 or [::1]; a remote endpoint needs https://.' ;;
+      esac
+      ;;
+    https://*) ;;
     *) die 'GYBLOS_RPC_URL must be an http:// or https:// URL.' ;;
   esac
   if [ "$mode" = docker ]; then
@@ -1005,11 +1022,67 @@ validate_rpc_url() {
 }
 
 
+role_on_mainnet() {
+  [ -f "$dir/seller/role.json" ] && grep -q -F "$MAINNET_MINT" "$dir/seller/role.json"
+}
+
+resolve_network() {
+  kept=
+  if [ -e "$dir/config.toml" ] && { [ ! -f "$dir/config.toml" ] || [ ! -r "$dir/config.toml" ]; }; then
+    die "$dir/config.toml cannot be read as a file; fix its permissions, then run this script again. Nothing was changed."
+  fi
+  if [ -e "$dir/config.toml" ]; then kept=$(config_network); fi
+  if [ -e "$dir/config.toml" ] && [ -z "$kept" ] && grep -q network "$dir/config.toml"; then
+    die "$dir/config.toml names its network in a form the installer does not read; set network = \"mainnet\" or network = \"devnet\" under [node], then run this script again. Nothing was changed."
+  fi
+  existing_home
+  if [ -z "$found" ] && [ "$mode" = docker ]; then
+    if [ -d "$dir" ]; then folder=$(cd -- "$dir" && pwd); else folder=$dir; fi
+    case "$folder" in
+      /*) ;;
+      *) folder=$PWD/$folder ;;
+    esac
+    volume="$(basename -- "$folder" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')_gyblos"
+    ! docker volume inspect "$volume" >/dev/null 2>&1 ||
+      die "The Docker volume $volume already holds seller keys, but $dir has no seller files, so they cannot be matched to a network. Restore that folder's files, or use a new folder (GYBLOS_DIR)."
+  fi
+  [ -z "$network" ] || return 0
+  if [ -n "$kept" ]; then
+    network=$kept
+  elif [ -e "$dir/config.toml" ]; then
+    die "$dir/config.toml does not name a network (network = \"mainnet\" or \"devnet\" under [node]); fix it by hand, or pass --network. Nothing was changed."
+  elif [ -n "$found" ]; then
+    if role_on_mainnet; then network=mainnet; else network=devnet; fi
+  else
+    network=mainnet
+  fi
+  if [ "$network" = devnet ]; then
+    say 'Continuing the existing devnet seller home (devnet is the test network; a mainnet seller starts in an empty folder).'
+  fi
+}
+
+check_publish_network() {
+  [ "$network_seen" = 1 ] && [ -n "$kept" ] && [ "$network" != "$kept" ] || return 0
+  die "this seller home is a $kept seller (config.toml says network = \"$kept\"); run this script with --network $kept $1."
+}
+
+network_values() {
+  if [ "$network" = mainnet ]; then
+    mint=$MAINNET_MINT
+    sol='real SOL'
+  else
+    mint=$MINT
+    sol='devnet SOL'
+  fi
+}
+
 check_home_network() {
   if [ "$network" = mainnet ]; then
     refuse_foreign_home
   elif [ -e "$dir/config.toml" ] && [ "$(config_network)" = mainnet ]; then
     die "this seller home is a mainnet seller ($dir/config.toml says network = \"mainnet\"); run this script with --network mainnet to continue it."
+  elif role_on_mainnet; then
+    die "this seller home has a mainnet seller (its seller/role.json uses the mainnet mint), so it is not continued on devnet. Nothing was changed; use an empty folder for a devnet seller."
   fi
 }
 
@@ -1017,6 +1090,7 @@ install() {
   check_home_network
   if [ "$network" = mainnet ]; then
     validate_rpc_url
+    say 'This sets up a mainnet seller: real SOL and USDC. For a test seller, run this script with --network devnet.'
     say 'Mainnet install: a dependable mainnet RPC is required.'
     say '  The public mainnet RPC (https://api.mainnet-beta.solana.com) is rate-limited; use your own provider.'
     say "  Set GYBLOS_RPC_URL in this run's environment: with Docker it is written into the private seller.env"
@@ -1096,21 +1170,21 @@ main() {
   charge_note
 }
 
-network=devnet
+network=
 network_seen=0
 resumed=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --network)
       [ "$#" -ge 2 ] ||
-        die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
+        die 'Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]'
       [ "$network_seen" = 0 ] ||
-        die "Repeated --network. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]"
+        die "Repeated --network. Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]"
       network_seen=1
       case "$2" in
         devnet | mainnet) network=$2 ;;
         *)
-          die "Unknown network '$2'. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]"
+          die "Unknown network '$2'. Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]"
           ;;
       esac
       shift 2
@@ -1118,34 +1192,33 @@ while [ "$#" -gt 0 ]; do
     *) break ;;
   esac
 done
-if [ "$network" = mainnet ]; then
-  mint=$MAINNET_MINT
-  sol='real SOL'
-else
-  mint=$MINT
-  sol='devnet SOL'
-fi
-
 case "${1:-}" in
   '')
     choose_mode
+    resolve_network
+    network_values
     install
     ;;
   publish | unpublish)
     [ "$#" -eq 1 ] ||
-      die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
+      die 'Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]'
     choose_mode
+    resolve_network
+    check_publish_network "$1"
+    network_values
     trap cleanup EXIT
     trap 'exit 130' INT TERM HUP
     if [ "$1" = publish ]; then set_publish true; else set_publish false; fi
     ;;
   update)
     [ "$#" -eq 1 ] ||
-      die 'Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]'
+      die 'Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]'
     choose_mode
+    resolve_network
+    network_values
     trap cleanup EXIT
     trap 'exit 130' INT TERM HUP
     update_installer
     ;;
-  *) die "Unknown command '$1'. Usage: sh install.sh [--network devnet|mainnet] [publish|unpublish|update]" ;;
+  *) die "Unknown command '$1'. Usage: sh install.sh [--network mainnet|devnet] [publish|unpublish|update]" ;;
 esac

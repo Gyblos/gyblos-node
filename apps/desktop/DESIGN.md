@@ -69,7 +69,7 @@ not replay messages or start payment operations. A new destination clears the
 forward history; repeated selection of the current screen is inert.
 
 The titlebar replaces the separate native title and app header. Keep native
-macOS traffic lights or Windows/Linux caption controls; reserve their space and
+macOS traffic lights or Linux caption controls; reserve their space and
 make interactive controls non-draggable. Center one route or conversation title.
 API keys uses an Info action for its context panel, distinct from the left
 sidebar toggle. Startup windows retain their existing native chrome. The title
@@ -99,10 +99,9 @@ that shows progress and a status line for screen readers. A click or an early
 release reveals nothing. `PrivateKeyReveal` keeps the warning beside it, asks
 the host, which shows the native confirmation, and drops the key on Hide or
 close. The warning text is `WALLET_PRIVATE_KEY.WARNING`, shared with that
-dialog. Secret copies, the private key and API key secrets alike, carry the
-Windows clipboard formats that keep them out of Clipboard History and Cloud
-Clipboard, and the host clears them after 30 s or when the reveal closes, only
-while the clipboard still holds that secret.
+dialog. Secret copies, the private key and API key secrets alike, are cleared by
+the host after 30 s or when the reveal closes, only while the clipboard still
+holds that secret.
 
 The update download shows the native `progress` element with the `pk-progress` class, a percentage line and no buttons until it is ready. "Restart app" is the only action once the update is verified.
 
@@ -115,7 +114,7 @@ reasoning settings do not enable unsupported live engine capabilities.
 
 ## Navigation and screens
 
-The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, and displays the installed version. Updates use host-validated release metadata.
+The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, a GitHub icon that reports a bug (main opens the bug form with the app version), and displays the installed version. Updates use host-validated release metadata.
 
 Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
@@ -124,16 +123,29 @@ progress signal. Each live turn has a keyboard-accessible Activity disclosure. W
 appear for longer requests and yield to the first visible text. Durations use the local
 monotonic clock, including the first nonempty streaming delta when available. Stopping
 keeps partial text and open code blocks readable. Activity timings last for the current
-app session. The composer owns model, thinking, tools and the payment control;
-USDC chat displays the observed payer balance and chat limit beside the composer. Editing only
+app session. Below each answer with text, the actions row starts with the model
+that answered (`AnswerModel`: `ModelMark` and the name in muted 12 px text). Answer
+actions are 28 px controls with 16 px light icons; on wide layouts with hover
+(900 px and up) they appear while the pointer is over the answer or focus is inside
+it, the latest answer keeps them visible, narrow and touch layouts always show them,
+and disabled actions stay at 0.4 opacity. The composer owns model, thinking, tools and the payment control;
+USDC chat displays the observed payer balance and chat limit beside the composer.
+Until the first balance read settles, and while a check runs, each figure shows a
+muted placeholder in the same 8 ch value slot as its value, so the bar never changes
+size; a settled read that observed nothing shows Unknown. Editing only
 prefills the draft. Navigation and composer selection never submit a chat turn.
 
-While an answer streams, Chat shows it as plain text, so `**`, `##` and code
-fences stay literal and no syntax highlighting runs. Formatting and highlighting
-happen once, when the answer completes, and the finished answer renders exactly
-as before. Decision for the 2026-12-09 pilot: re-parsing and re-rendering the
-whole accumulated answer on every streamed delta is the freeze the desktop
-penetration test proved, so live text stays plain and the rich render runs once.
+While an answer streams, Chat renders it progressively up to 8,192 characters. Above that,
+live text stays plain while streaming, so `**`, `##` and code fences stay literal
+and no syntax highlighting runs, and the full Markdown render runs once when the
+answer completes. Decision for the 2026-12-09 pilot: re-parsing and re-rendering
+the whole accumulated answer on every streamed delta is the freeze the desktop
+penetration test proved, so the progressive render is bounded. Measured render
+cost per delta is about 100 ms at 8 KB and about 170 ms at 16 KB. An answer that
+completes above 32,768 characters, or that contains 128 or more list, quote or emphasis markers
+in a row, also stays plain text. Links to loopback, private or link-local hosts
+show as text, and a link whose text names another host shows the target host in
+muted text.
 
 Response metrics uses the model's existing artwork, prominent performance
 readings, measured token proportions and a separate cost summary. Unknown
@@ -159,7 +171,10 @@ and keeps the payment session separate. The context panel contains local access
 and fresh shared-session information.
 
 Models uses a searchable list with laboratory artwork, a filter menu and a
-network-check dialog. Artwork does not establish availability. Plugins
+network-check dialog. Artwork does not establish availability. Laboratory
+artwork everywhere is `ModelMark`: the Explorer's monochrome lab marks, chosen
+with `modelFamily` from `@gyblos/protocol/model-family` and drawn as a mask in
+the ink color; an unknown family shows its initial on the same tile. Plugins
 shows unavailable web services as such, without pretend connection actions.
 Settings holds seller and funding preferences, the buyer promo code, Appearance, developer network preferences, the visual-system preview and version information.
 An update notice sits in the status bar when a newer release exists; it opens
@@ -173,7 +188,7 @@ path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Billing groups Overview, History and Limits. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h · 7d · 30d · All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
+Billing groups Overview, Channels, History and Limits. Channels is one table of the buyer's pool (cards at narrow width): the seller label links to the Explorer through the main process, the Model column uses `ModelMark`, and the state is a `Tag` whose in-progress states pass `busy` to show `InlineSpinner` in the tag color. Close appears only on open and ending channels, Recover only on a return that lacks SOL; text buttons in one table column share its width, and card rows without an action keep their cells in place. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h · 7d · 30d · All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.

@@ -332,7 +332,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)) {
   }
 }
 
-if (isMain(import.meta.url))
+if (isMain(import.meta.url, process.argv[1]))
   main().catch((error: unknown) => {
     console.error(
       error instanceof Error ? error.message : 'real-opencode-e2e failed',

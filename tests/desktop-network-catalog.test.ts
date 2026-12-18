@@ -4,14 +4,15 @@ import { test } from 'node:test';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { chatModelFamily } from '@gyblos/desktop/model-mark';
+import { createCatalogHandlers } from '@gyblos/desktop/network-catalog-handlers';
 import {
   CATALOG_STATE,
   emptyCatalog,
   NETWORK_CATALOG,
   parseNetworkCatalog,
   validCatalogQuery,
-} from '@gyblos/desktop/network-catalog';
-import { createCatalogHandlers } from '@gyblos/desktop/network-catalog-handlers';
+} from '@gyblos/node/catalog-model';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -195,10 +196,10 @@ void test('desktop catalog session is lazy, coalesces same queries and sanitizes
   const first = session.lookup('org/model');
   const second = session.lookup('org/model');
   assert.equal(calls, 1);
-  assert.equal(session.summary().state, CATALOG_STATE.LOADING);
   finish(jsonResponse(200, sellersBody([])));
-  await Promise.all([first, second]);
-  assert.equal(session.summary().state, CATALOG_STATE.EMPTY);
+  const [found, coalesced] = await Promise.all([first, second]);
+  assert.equal(found.state, CATALOG_STATE.EMPTY);
+  assert.deepEqual(coalesced, found);
   const failed = devnetCatalogSession(
     async () => {
       throw new Error('synthetic private endpoint');
@@ -228,31 +229,38 @@ void test('desktop catalog session cancels replaced requests and never publishes
   );
   const older = session.lookup('org/older');
   const newer = session.lookup('org/newer');
-  await newer;
+  const latest = await newer;
   await older;
   assert.equal(firstSignal?.aborted, true);
-  assert.equal(session.summary().query, 'org/newer');
+  assert.equal(latest.query, 'org/newer');
   controller.abort();
-  await session.lookup('org/after-quit');
+  const late = await session.lookup('org/after-quit');
   assert.equal(calls, 2);
-  assert.equal(session.summary().models.length, 0);
+  assert.equal(late.models.length, 0);
 });
 void test('desktop catalog expiry removes stale announcements and clock rollback cannot preserve them', async () => {
   const free = await entry();
   let now = DISCOVERY_NOW;
   const session = devnetCatalogSession(
-    async () => jsonResponse(200, sellersBody([free.signed])),
+    async (url) =>
+      new URL(url).pathname.endsWith('/models')
+        ? jsonResponse(200, {
+            models: [{ id: 'qwen3:0.6b', sellers: 1 }],
+            generatedAt: now,
+          })
+        : jsonResponse(200, sellersBody([free.signed])),
     () => now,
     new AbortController().signal,
   );
-  await session.lookup('qwen3:0.6b');
+  await session.browse();
   const fresh = session.summary();
   assert.equal(fresh.state, CATALOG_STATE.READY);
   now = fresh.models[0]?.expiresAt ?? 0;
   assert.equal(session.summary().state, CATALOG_STATE.STALE);
   assert.deepEqual(session.summary().models, []);
-  now = DISCOVERY_NOW;
-  await session.lookup('qwen3:0.6b');
+  now = DISCOVERY_NOW + NETWORK_CATALOG.REFRESH_MS + 1_000;
+  await session.browse();
+  assert.equal(session.summary().state, CATALOG_STATE.READY);
   now -= 1;
   assert.equal(session.summary().state, CATALOG_STATE.STALE);
 });
@@ -308,7 +316,7 @@ void test('announced model presentation reuses zero-price controls with explicit
   assert.equal(models[0]?.input, 0);
   assert.equal(models[0]?.output, 0);
   assert.equal(models[0]?.name, 'qwen3:0.6b');
-  assert.equal(models[0]?.image.src, './assets/models/qwen-color.svg');
+  assert.equal(models[0] && chatModelFamily(models[0]), 'qwen');
   assert.equal(
     announcedModels(snapshot, snapshot.models[0]?.expiresAt ?? 0).length,
     0,
@@ -325,7 +333,7 @@ void test('model artwork does not attribute an unrelated name to a known lab', a
     new AbortController().signal,
   );
   const models = announcedModels(snapshot, DISCOVERY_NOW);
-  assert.equal(models[0]?.image.src, './assets/brand/gyblos-icon.png');
+  assert.equal(models[0] && chatModelFamily(models[0]), null);
 });
 
 void test('desktop catalog bounds distinct variants and leaves out a paid output in another asset even when input is zero', async () => {

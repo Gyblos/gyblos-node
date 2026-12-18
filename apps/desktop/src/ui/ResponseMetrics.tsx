@@ -4,7 +4,8 @@ import type { CSSProperties } from 'react';
 import { RESPONSE_COST_KIND, RESPONSE_METRICS } from '../constants';
 import { generationSpeed } from '../response-metrics';
 import type { ChatMessage } from './chat-state';
-import { ModelImage } from './ModelImage';
+import { chatModelFamily } from './model-mark';
+import { ModelMark } from './ModelMark';
 
 function seconds(value: number | null | undefined) {
   return value === null || value === undefined
@@ -61,7 +62,10 @@ export function ResponseMetrics({ message }: { message: ChatMessage }) {
       aria-label="Response metrics"
     >
       <div className="ui-toolbar ui-metric-summary">
-        <ModelImage artwork={message.model.image} name={message.model.name} />
+        <ModelMark
+          family={chatModelFamily(message.model)}
+          name={message.model.name}
+        />
         <span className="ui-help-text">{message.model.name}</span>
       </div>
       <dl className="ui-facts ui-facts--compact ui-facts--plain ui-metric-grid">

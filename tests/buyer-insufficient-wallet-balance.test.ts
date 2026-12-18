@@ -193,6 +193,7 @@ void test('pool mode: a short wallet refuses the fresh seller channel before PRE
     },
     begin: async () => {},
     resolve: async () => true,
+    retiredLegacy: async () => undefined,
     backend: async () => ({
       inspect: async () => undefined,
       create: async () => assert.fail('a deposit transaction was built'),

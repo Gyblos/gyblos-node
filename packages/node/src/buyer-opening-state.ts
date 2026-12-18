@@ -10,8 +10,8 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentOpeningError } from './buyer-opening-retry';
-import { bounded } from './buyer-operation';
 import type { Current, State } from './buyer-session';
+import { bounded } from './operation';
 
 export function checkFundedChannel(
   stop: boolean,
@@ -52,6 +52,28 @@ export async function disposeAbsent<Remote extends BatchDestination>(
     throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
   }
 }
+export async function releaseHeld<Remote extends BatchDestination>(
+  state: State<Remote>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const opened = state.current
+    ? await bounded(state.current, signal).catch(() => undefined)
+    : undefined;
+  const recovery = opened?.financial.openingRecovery;
+  if (!opened || !recovery) return false;
+  const status = await bounded(recovery.status(signal), signal).catch(
+    () => OPENING_STATUS.UNKNOWN,
+  );
+  if (
+    status !== OPENING_STATUS.ABSENT &&
+    status !== OPENING_STATUS.FEE_PAYER_RENT
+  )
+    return false;
+  return disposeAbsent(state, opened).then(
+    () => true,
+    () => false,
+  );
+}
 export async function checkPreviousOpening<Remote extends BatchDestination>(
   state: State<Remote>,
   opened: Current<Remote>,
@@ -63,9 +85,16 @@ export async function checkPreviousOpening<Remote extends BatchDestination>(
     const status = await bounded(recovery.status(signal), signal).catch(
       () => OPENING_STATUS.UNKNOWN,
     );
-    if (status === OPENING_STATUS.ABSENT) {
+    if (
+      status === OPENING_STATUS.ABSENT ||
+      status === OPENING_STATUS.FEE_PAYER_RENT
+    ) {
       await disposeAbsent(state, opened);
-      throw new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);
+      throw new UnsentOpeningError(
+        status === OPENING_STATUS.FEE_PAYER_RENT
+          ? SESSION_CODES.FEE_PAYER_RENT
+          : SESSION_CODES.OPENING_ABSENT,
+      );
     }
     if (status !== OPENING_STATUS.PRESENT) {
       const settled = await opened.host

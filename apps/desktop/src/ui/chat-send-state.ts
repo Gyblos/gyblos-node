@@ -1,6 +1,5 @@
 import { pinnedFundingNotice, type BuyerFunding } from '../funding/model';
 import { chatBudgetReady, paidSellerLimitNotice } from '../x402-model';
-import { modelArtwork } from './announced-models';
 import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
 import { MODEL_SOURCE } from './constants';
 import type { ModelOption } from './model-types';
@@ -63,7 +62,7 @@ function listingNotice({
     !model.offerId &&
     !model.automatic &&
     !freeOnly
-    ? 'Choose a seller in the model menu and confirm its prices before sending.'
+    ? 'Choose a seller in the model menu before sending.'
     : usingX402 && !model.offerId && unsupportedListing
       ? 'The current catalog cannot confirm this seller and price. Refresh the model list before sending.'
       : usingX402 &&
@@ -75,11 +74,7 @@ function listingNotice({
         : freeListingMismatch
           ? 'Select the free model served by this buyer.'
           : usingX402 && x402 && model.offerId
-            ? paidSellerLimitNotice(
-                x402.state.policy,
-                x402.state.summary,
-                model.name,
-              )
+            ? paidSellerLimitNotice(x402.state.policy, x402.state.summary)
             : undefined;
 }
 
@@ -90,7 +85,6 @@ function buyerModelFor(x402: X402View | undefined, model: ModelOption) {
       x402?.state.policy?.maxAtomic !== '0'
         ? 'Choose a seller'
         : (x402?.state.policy?.model ?? model.name),
-    image: modelArtwork(x402?.state.policy?.model ?? model.id),
     free: x402?.state.policy?.maxAtomic === '0',
     input: 0,
     output: 0,

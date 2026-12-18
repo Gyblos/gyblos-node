@@ -60,7 +60,10 @@ void test('update checks the latest installer, puts it in place and runs it for 
     );
     assert.match(
       result.stdout,
-      new RegExp(`^NEW INSTALLER ran for ${install.directory} with $`, 'm'),
+      new RegExp(
+        `^NEW INSTALLER ran for ${install.directory} with --network devnet$`,
+        'm',
+      ),
     );
     assert.equal(readFileSync(install.script, 'utf8'), body);
   } finally {
@@ -211,7 +214,7 @@ void test('a missing install or extra arguments run nothing', async () => {
     assert.equal(extra.status, 1);
     assert.match(
       extra.stderr,
-      /Usage: sh install\.sh \[--network devnet\|mainnet\] \[publish\|unpublish\|update\]/,
+      /Usage: sh install\.sh \[--network mainnet\|devnet\] \[publish\|unpublish\|update\]/,
     );
   } finally {
     await missing.cleanup();

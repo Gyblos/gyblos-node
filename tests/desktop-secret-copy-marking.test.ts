@@ -9,7 +9,7 @@ import {
 import { WALLET_STATUS } from '@gyblos/desktop/wallet';
 import { createWalletHandlers } from '@gyblos/desktop/wallet-handlers';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   BUYER_KEY_ACTION,
@@ -84,7 +84,7 @@ void test('an API key copy is a secret while the URL and example copies are not'
     scope,
   });
   const policy: BuyerApiPolicy = {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'synthetic-model',
     maxTokens: 128,

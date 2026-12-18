@@ -248,3 +248,12 @@ void test('seller status: a mainnet start without fee payer SOL names SOL withou
     );
     assert.doesNotMatch(result.stdout, /devnet|faucet/i);
   }));
+
+void test('a startup refusal names the setting it refuses, so the daemon line says which one', () => {
+  const failure = startupFailure(
+    new NodeError(NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION, {
+      setting: 'rpcUrl',
+    }),
+  );
+  assert.match(failure ?? '', /INVALID_ROLE_CONFIGURATION: rpcUrl/);
+});

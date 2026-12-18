@@ -1,84 +1,137 @@
 {
-  "retrieved": "2026-10-17",
-  "library": "https://github.com/lobehub/lobe-icons",
-  "purpose": "Model-family marks in the Gyblos desktop concept; not identity or model authenticity verification.",
+  "retrieved": "2026-12-10",
+  "library": "@lobehub/icons-static-svg 1.103.0 (https://github.com/lobehub/lobe-icons)",
+  "purpose": "Monochrome model-family marks shared with the Explorer, drawn as a mask in the text color; not identity or model authenticity verification.",
   "assets": [
     {
-      "file": "deepseek-color.svg",
-      "family": "deepseek",
-      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/deepseek-color.svg",
+      "file": "qwen.svg",
+      "family": "qwen",
+      "source": "apps/explorer/public/models/qwen.svg",
       "license": "MIT",
-      "retrieved": "2026-10-20",
-      "sha256": "deba5f98a5c1796e20fcac3149bcd7eb8a32f0bdd04d048819400b1f28bd1439",
-      "bytes": 2164
+      "sha256": "05e2dbbab7ca818fc172d398298b1a39e33a2dbbd2f5a57fe1605c6976702f4e",
+      "bytes": 990
     },
     {
-      "file": "qwen-color.svg",
-      "family": "Qwen",
-      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/qwen-color.svg",
+      "file": "meta.svg",
+      "family": "meta",
+      "source": "apps/explorer/public/models/meta.svg",
       "license": "MIT",
-      "retrieved": "2026-10-22",
-      "sha256": "77f5768c66d08ce1d3d14e73373975c1bc0454be88c81523ddd0ffd7e2974029",
-      "bytes": 2044
+      "sha256": "95109ff9ef6cfa2ca256aae879297222c55845025d99874b54c2394be9ffb542",
+      "bytes": 1684
+    },
+    {
+      "file": "mistral.svg",
+      "family": "mistral",
+      "source": "apps/explorer/public/models/mistral.svg",
+      "license": "MIT",
+      "sha256": "d6bf38e5c8cdf1aa76fbbdff3d38d96448d8d4ec41c998226b30f64a116d8aae",
+      "bytes": 364
+    },
+    {
+      "file": "gemma.svg",
+      "family": "gemma",
+      "source": "apps/explorer/public/models/gemma.svg",
+      "license": "MIT",
+      "sha256": "fd2869dc04090b943b8baabcc1c3f93c2d61a2746ce15f6a7879e552690850ea",
+      "bytes": 2026
+    },
+    {
+      "file": "google.svg",
+      "family": "google",
+      "source": "apps/explorer/public/models/google.svg",
+      "license": "MIT",
+      "sha256": "6ac39ee6fffd25322b6ad93cbc4ba54096927ec7d28fca3ad467924df29fddda",
+      "bytes": 847
+    },
+    {
+      "file": "deepseek.svg",
+      "family": "deepseek",
+      "source": "apps/explorer/public/models/deepseek.svg",
+      "license": "MIT",
+      "sha256": "dd1347ea0b1148ce101fffed59f9aea5ca277435f0bc136966b01311210da170",
+      "bytes": 2134
+    },
+    {
+      "file": "microsoft.svg",
+      "family": "microsoft",
+      "source": "apps/explorer/public/models/microsoft.svg",
+      "license": "MIT",
+      "sha256": "aa596b0921454d457594ef9fd5dcc2ad0a39c13f690f9e6b239764a7be0901d4",
+      "bytes": 327
     },
     {
       "file": "openai.svg",
-      "family": "OpenAI",
-      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/openai.svg",
+      "family": "openai",
+      "source": "apps/explorer/public/models/openai.svg",
       "license": "MIT",
-      "retrieved": "2026-10-22",
-      "sha256": "a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186",
-      "bytes": 1687
+      "sha256": "a4b3229f45f5c7e3b31bf972a4dd5c488518e34c920ae1d0650dcf90d0e8f047",
+      "bytes": 1634
     },
     {
-      "file": "meta-color.svg",
-      "family": "Llama / Meta",
-      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/meta-color.svg",
+      "file": "claude.svg",
+      "family": "claude",
+      "source": "apps/explorer/public/models/claude.svg",
       "license": "MIT",
-      "retrieved": "2026-10-22",
-      "sha256": "adf9f2c1a646ccd3a37ca8c2e7e5985d64630cd633f4b95fba393d1d44e0578c",
-      "bytes": 6022
+      "sha256": "0ac9f74817666e66ca23a6e30b9738374f442ac589917f95dd98d51763ec213b",
+      "bytes": 1648
     },
     {
-      "file": "gemma-color.svg",
-      "family": "Gemma",
-      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/gemma-color.svg",
+      "file": "nvidia.svg",
+      "family": "nvidia",
+      "source": "apps/explorer/public/models/nvidia.svg",
       "license": "MIT",
-      "retrieved": "2026-10-22",
-      "sha256": "8cdc48e35113d2f76f602fc93977ce8b8eebe41bc66a65f532ed9c89f6a68e2d",
-      "bytes": 2368
+      "sha256": "c63e085d8a751c28e77234172b2abc3cda17bd5cec8c1aa05ef93200961f1ac5",
+      "bytes": 977
     },
     {
-      "file": "claude-color.svg",
-      "family": "Claude",
-      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/claude-color.svg",
+      "file": "ibm.svg",
+      "family": "ibm",
+      "source": "apps/explorer/public/models/ibm.svg",
       "license": "MIT",
-      "retrieved": "2026-11-04",
-      "sha256": "a3101f3047a119aa11825ad9369510f0c472428c8c52d420e31bc62db44a8364",
-      "bytes": 1696
+      "sha256": "cfa7b6c5d87aefe02f20709ad6c03f158e2246240f1a7654735c142a58095379",
+      "bytes": 1601
     },
     {
-      "file": "gemini-color.svg",
-      "family": "Gemini",
-      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/gemini-color.svg",
+      "file": "huggingface.svg",
+      "family": "huggingface",
+      "source": "apps/explorer/public/models/huggingface.svg",
       "license": "MIT",
-      "retrieved": "2026-11-04",
-      "sha256": "8ab0a9bafec11f7e69bcb9fc4ffd8f1bc927d1ddcbbb6ff36dee5ae8b5a9d602",
-      "bytes": 2836
+      "sha256": "c3d33e0f534ad76a47cbedb3eb9c586242168195298e48d9864e8e9fe04106b3",
+      "bytes": 4531
     },
     {
-      "file": "mistral-color.svg",
-      "family": "Mistral",
-      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/mistral-color.svg",
+      "file": "kimi.svg",
+      "family": "kimi",
+      "source": "apps/explorer/public/models/kimi.svg",
       "license": "MIT",
-      "retrieved": "2026-11-04",
-      "sha256": "722f74b289d95486b43662fe24fa883b333701296f618406cd0ed502299170b6",
-      "bytes": 655
+      "sha256": "ec134c64f7e70b931128c85ccc05afee1bd2cd0549b2fad2c97cc6ae24c8db70",
+      "bytes": 735
+    },
+    {
+      "file": "zhipu.svg",
+      "family": "zhipu",
+      "source": "apps/explorer/public/models/zhipu.svg",
+      "license": "MIT",
+      "sha256": "8e3b3c4a66f1df3d2434afa0fcee9b253aa02b648c3b4a35edcb85a1e28d263f",
+      "bytes": 3550
+    },
+    {
+      "file": "yi.svg",
+      "family": "yi",
+      "source": "apps/explorer/public/models/yi.svg",
+      "license": "MIT",
+      "sha256": "d560e985150acd18fa43ef3e0e892b6df8c8d45ef44e15c9688552737b1cfb02",
+      "bytes": 722
     }
   ],
+  "license": {
+    "file": "LICENSE",
+    "source": "apps/explorer/public/models/LICENSE"
+  },
   "lobe_icons_license": {
     "file": "lobe-icons-LICENSE.txt",
-    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/LICENSE"
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/LICENSE",
+    "note": "Kept for the tool icons in ../tools."
   },
-  "updated": "2026-11-04"
+  "updated": "2026-12-10"
 }

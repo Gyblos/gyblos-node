@@ -7,10 +7,13 @@ import { sourceFiles } from './boundaries/inventory';
 import {
   assertingSources,
   declaredEntrypoints,
+  gateViolations,
   missingEntrypoints,
+  parseManifest,
   REACHABILITY_ROOTS,
   rootOf,
   unreachableModules,
+  type ManifestFields,
   type ManifestScripts,
 } from './boundaries/reachability';
 
@@ -18,6 +21,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ARGUMENTS = process.argv.slice(2);
 const SOURCE = /\.(?:ts|tsx)$/;
 const AMBIENT = /\.d\.ts$/;
+const GATE_OPTIONS = new Set(['--json', '--gate']);
 
 function repositoryPath(source: string): string {
   return source.startsWith(`${ROOT}/`) ? source.slice(ROOT.length + 1) : source;
@@ -27,21 +31,9 @@ function byteSize(source: string): number {
   return statSync(resolve(ROOT, source)).size;
 }
 
-function manifestScripts(path: string): Record<string, string> {
-  const value: unknown = JSON.parse(readFileSync(resolve(ROOT, path), 'utf8'));
-  if (typeof value !== 'object' || value === null)
-    throw new Error(`Invalid manifest: ${path}`);
-  const scripts = (value as { scripts?: unknown }).scripts;
-  if (scripts === undefined) return {};
-  if (typeof scripts !== 'object' || scripts === null)
-    throw new Error(`Invalid manifest scripts: ${path}`);
-  const result: Record<string, string> = {};
-  for (const [name, command] of Object.entries(scripts)) {
-    if (typeof command !== 'string')
-      throw new Error(`Invalid manifest script: ${path}`);
-    result[name] = command;
-  }
-  return result;
+function manifest(path: string): ManifestFields {
+  const source = readFileSync(resolve(ROOT, path), 'utf8');
+  return parseManifest(path, JSON.parse(source));
 }
 
 function entrypointManifests(): ManifestScripts[] {
@@ -49,17 +41,17 @@ function entrypointManifests(): ManifestScripts[] {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
   return [
-    { base: '', scripts: manifestScripts('package.json') },
+    { base: '', ...manifest('package.json') },
     ...apps.map((app) => ({
       base: `apps/${app}`,
-      scripts: manifestScripts(`apps/${app}/package.json`),
+      ...manifest(`apps/${app}/package.json`),
     })),
   ];
 }
 
 async function main() {
-  if (ARGUMENTS.some((argument) => argument !== '--json'))
-    throw new Error('Supported options: --json.');
+  if (ARGUMENTS.some((argument) => !GATE_OPTIONS.has(argument)))
+    throw new Error('Supported options: --json, --gate.');
   process.chdir(ROOT);
   const graph = await moduleGraph(await sourceFiles(ROOT), ROOT);
   const modules = graph.modules
@@ -78,7 +70,11 @@ async function main() {
   const product = modules.filter(
     (module) => rootOf(module.source) === REACHABILITY_ROOTS.PRODUCT,
   ).length;
-  const entrypoints = declaredEntrypoints(entrypointManifests());
+  const entrypoints = declaredEntrypoints(
+    entrypointManifests(),
+    undefined,
+    modules.map((module) => module.source),
+  );
   const missing = missingEntrypoints(modules, entrypoints);
   if (missing.length > 0)
     throw new Error(
@@ -95,6 +91,21 @@ async function main() {
         right.bytes - left.bytes ||
         left.source.localeCompare(right.source, 'en'),
     );
+  if (ARGUMENTS.includes('--gate')) {
+    const violations = gateViolations(unreachable);
+    if (violations.length === 0) {
+      console.log(
+        `Reachability gate: ${product} product modules reachable; ${unreachable.length} unreachable module(s) exempted.`,
+      );
+      return;
+    }
+    console.error(
+      `Reachability gate failed with ${violations.length} problem(s).`,
+    );
+    for (const problem of violations) console.error(problem);
+    process.exitCode = 1;
+    return;
+  }
   if (ARGUMENTS.includes('--json')) {
     console.log(JSON.stringify({ product, unreachable }, null, 2));
     return;

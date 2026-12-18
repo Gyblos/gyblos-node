@@ -51,6 +51,7 @@ export async function sessionProductHost(
     renewalBudgetAtomic: string;
     beforeDeposit?: () => Promise<void>;
   },
+  outputPerMtok?: string,
 ) {
   let clockOffset = 0;
   let servedMaxSessions: number | undefined;
@@ -105,7 +106,7 @@ export async function sessionProductHost(
   try {
     const roles = await paidAcceptanceRoles();
     const finance = await sessionProductPayments(roles, budget?.beforeDeposit);
-    await paidSellerConfiguration(pricing);
+    await paidSellerConfiguration(pricing, outputPerMtok);
     const configuration = process.env.GYBLOS_CONFIG!;
     if (capacity)
       await writeFile(

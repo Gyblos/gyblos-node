@@ -139,22 +139,10 @@ for (const branch of ['main']) {
     );
   });
 
-  void test(`invalidator queues ${branch} and preserves its completed snapshot`, async () => {
-    const script = await workflowScript('ai-review-state.yml', 0);
-    const result = exerciseScript(script, branch);
-    assert.equal(result.writes.length, 1);
-    assert.ok(result.writes[0]?.includes('labels[]=ai-review:queued'));
-    assert.deepEqual(
-      exerciseScript(script, branch, { completed: true }).writes,
-      [],
-    );
-  });
-
   void test(`all ${branch} scripts refuse forks and stale heads`, async () => {
     for (const script of [
       await workflowScript('ai-security-review.yml', 0),
       await workflowScript('ai-security-review.yml', -1),
-      await workflowScript('ai-review-state.yml', 0),
     ]) {
       for (const options of [
         { repository: 'external/fork' },
@@ -173,7 +161,6 @@ void test('trusted scripts continue refusing unsupported target branches', async
   for (const script of [
     await workflowScript('ai-security-review.yml', 0),
     await workflowScript('ai-security-review.yml', -1),
-    await workflowScript('ai-review-state.yml', 0),
   ]) {
     for (const branch of ['develop', 'feature/stack']) {
       assert.deepEqual(exerciseScript(script, branch), {
@@ -181,21 +168,6 @@ void test('trusted scripts continue refusing unsupported target branches', async
         writes: [],
       });
     }
-  }
-});
-
-void test('request and state events target only release PRs into main', async () => {
-  for (const path of ['ai-review-request.yml', 'ai-review-state.yml']) {
-    const content = await readFile('.github/workflows/' + path, 'utf8');
-    const branches = content.match(/branches:\s*\[([^\]]+)\]/)?.[1];
-    assert.ok(branches);
-    assert.deepEqual(
-      branches
-        .split(',')
-        .map((branch) => branch.trim())
-        .sort(),
-      ['main'],
-    );
   }
 });
 

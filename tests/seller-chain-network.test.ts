@@ -9,9 +9,9 @@ import { generateKeyPairSigner } from '@solana/kit';
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { gyblosFeeTreasury, SOLANA_CHAINS } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { sellerChainPayments } from '@gyblos/node/chain-payments';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { loadRole, setupRole } from '@gyblos/node/roles';
-import { sellerChainPayments } from '@gyblos/node/seller-chain';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { offline } from './support/upto-seller-rpc';
@@ -39,7 +39,7 @@ void test('a mainnet seller describes mainnet USDC and pays its fee to the mainn
   const { role, dispose } = await sellerRole(MAINNET.usdc);
   t.after(dispose);
   assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
-  const chain = offline({ missing: true, genesis: MAINNET.genesis });
+  const chain = offline({ missing: true });
   const payments = await sellerChainPayments(
     async () => MAINNET.genesis,
     chain.rpc,
@@ -67,7 +67,7 @@ void test('the configured network must be the chain the RPC serves before any ac
     [SOLANA_NETWORKS.MAINNET, DEVNET.genesis],
     [SOLANA_NETWORKS.DEVNET, MAINNET.genesis],
   ] as const) {
-    const chain = offline({ missing: true, genesis: served });
+    const chain = offline({ missing: true });
     await assert.rejects(
       sellerChainPayments(async () => served, chain.rpc)(role, { network }),
       { code: NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH },
@@ -81,7 +81,7 @@ void test('a mainnet seller of any token but USDC is refused before any account 
     (await generateKeyPairSigner()).address,
   );
   t.after(dispose);
-  const chain = offline({ missing: true, genesis: MAINNET.genesis });
+  const chain = offline({ missing: true });
   await assert.rejects(
     sellerChainPayments(async () => MAINNET.genesis, chain.rpc)(role, {
       network: SOLANA_NETWORKS.MAINNET,

@@ -129,28 +129,28 @@ checks, human review and an external audit remain necessary.
 
 ## GitHub Actions
 
-1. **AI review request** runs on release PRs into `main`. It records the event,
-   with no model credentials and no checkout.
-2. **AI security review** responds through `workflow_run`, so GitHub loads it
+1. **AI security review** responds through `workflow_run`, so GitHub loads it
    from the default branch. It checks that the PR, head, base and repository are
    current, waits up to about a minute for GitHub to rebuild the merge commit
    after the base moves, and runs the trusted runner against the immutable PR
    merge snapshot as data, capped at 40 Pi calls. A large release can exhaust
    that budget: skipped tasks or verifications then publish `needs-validation`
    or `error` instead of `clean`, and a single-unit baseline covers the rest.
-3. Its publisher validates the fixed status, rechecks that the head, base and
+2. Its publisher validates the fixed status, rechecks that the head, base and
    merge commit are unchanged, applies one fixed label and posts a deterministic
    summary. It never runs or renders model text. Stale heads and forks get no
    result. Failed analysis publishes `error`; cancelled analysis leaves the
    queued label.
-4. **AI review state** clears old labels and sets `ai-review:queued` on each new
-   revision. It uses `pull_request_target` only for this metadata change,
-   without checking out or running source, installing packages or receiving
-   model credentials.
-5. **AI security baseline** accepts a manual dispatch only on the default branch
+3. **AI security baseline** accepts a manual dispatch only on the default branch
    (`develop`), records the dispatch commit and requires an explicit model and
    invocation budget (40 by default). An optional unit id limits it to one app,
    package or flow; an unknown id fails before Pi starts.
+
+The request trigger (`ai-review-request.yml`) and the label invalidator
+(`ai-review-state.yml`) are removed: the review is disabled, and the invalidator
+only reset labels on release PR revisions. The review's `workflow_run` still
+names the removed request workflow, so re-enabling it needs a new request
+trigger from the default branch.
 
 The workflows run only when the repository variable `AI_REVIEW_ENABLED` is
 `true`. They read the model from the `PI_REVIEW_MODEL` variable

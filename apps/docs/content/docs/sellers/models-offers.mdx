@@ -25,7 +25,7 @@ and lowers the per-buyer limit. Edit only that line and keep the rest of your fi
 version = 1
 
 [node]
-network = "devnet"
+network = "mainnet"
 
 [discovery]
 publish = false
@@ -126,6 +126,10 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - Reasoning must be `off` on this engine. Turn thinking off in the model if it has a switch. On a
   declared offer, hidden reasoning tokens the engine reports count against the bill's cap, and usage past
   the cap is not paid; a recounted Qwen3 bill never includes them.
+- For a hosted model that thinks by default, set `disable_thinking = true` on the engine. The seller then
+  sends `enable_thinking: false` at the top level of each request. Use it only with a provider that accepts
+  that field: Alibaba Model Studio's compatible mode documents it for hybrid models, and a thinking-only model
+  cannot turn thinking off.
 - Buyers recount the tokens of catalog Qwen3 models only. The catalog's `gpt-oss-20b` and `gpt-oss-120b` cannot
   turn reasoning off, so this engine cannot serve them yet. For every other model, including the other
   catalog IDs, the usage is declared by the seller and capped by the text's size. Only buyers on
@@ -141,7 +145,7 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   `config.toml`.
 </Callout>
 
-To charge for the Qwen3 offer on devnet instead of giving it away, see [Get paid](/en/sellers/get-paid).
+To charge for the Qwen3 offer instead of giving it away, see [Get paid](/en/sellers/get-paid).
 
 ## Next steps
 

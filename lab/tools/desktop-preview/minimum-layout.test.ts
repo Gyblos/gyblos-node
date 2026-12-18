@@ -198,7 +198,7 @@ for (const example of [
     }
   });
 }
-void test('confirmed paid Chat keeps the draft during a fresh seller check and manually recovers late evidence', async () => {
+void test('paid Chat keeps the draft during a fresh seller check and manually recovers late evidence', async () => {
   const args = [
     SESSION_CODES.CLOSED,
     BUYER_KEY_CODES.REVIEW,
@@ -214,7 +214,7 @@ void test('confirmed paid Chat keeps the draft during a fresh seller check and m
   assert.equal(result.passed, 'verified');
 });
 
-void test('a free profile without session terms configures paid Chat before checking and confirming the seller', async () => {
+void test('a free profile without session terms configures paid Chat before checking the seller', async () => {
   const args = [
     SESSION_CODES.CLOSED,
     BUYER_KEY_CODES.REVIEW,

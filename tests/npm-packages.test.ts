@@ -33,6 +33,7 @@ import { hostTarget, NATIVE } from '../tooling/native-build';
 import {
   buildNpmPackages,
   NPM,
+  npmInvocation,
   platformPackage,
   wrapperScript,
 } from '../tooling/npm-packages';
@@ -41,6 +42,30 @@ import { PACKAGED_VERSION, sharedNativeBuild } from './support/packaged-seller';
 
 const run = promisify(execFile);
 const VERSION = PACKAGED_VERSION;
+
+void test('the npm pack step runs npm-cli.js through node on Windows, without a shell, where npm itself is not an executable', () => {
+  const node = 'C:\\hostedtoolcache\\node\\24.22.1\\x64\\node.exe';
+  assert.deepEqual(
+    npmInvocation('win32', ['pack', '--pack-destination', 'C:\\out dir'], node),
+    {
+      file: node,
+      args: [
+        'C:\\hostedtoolcache\\node\\24.22.1\\x64\\node_modules\\npm\\bin\\npm-cli.js',
+        'pack',
+        '--pack-destination',
+        'C:\\out dir',
+      ],
+    },
+  );
+  assert.deepEqual(
+    npmInvocation(
+      'linux',
+      ['pack', '--pack-destination', 'out dir'],
+      '/usr/bin/node',
+    ),
+    { file: 'npm', args: ['pack', '--pack-destination', 'out dir'] },
+  );
+});
 
 void test(
   'npm packages: the wrapper runs this machine’s packaged seller from a global install',
@@ -187,7 +212,7 @@ void test(
   },
 );
 
-void test('npm installs are updated with npm, Windows installs with install.ps1, and a service never runs from the npx cache', async () => {
+void test('npm installs and Windows installs are both updated with npm, and a service never runs from the npx cache', async () => {
   const environment = {
     GYBLOS_VERSION: '0.1.0-beta.5',
     GYBLOS_INSTALLED_BY: 'npm',
@@ -215,11 +240,11 @@ void test('npm installs are updated with npm, Windows installs with install.ps1,
       RUN_MODES.PACKAGED,
       'win32',
     )) ?? '',
-    /run `gyblos seller update`/,
+    /npm install -g gyblos@latest/,
   );
   assert.match(
     (await updateNotice(environment, newer, RUN_MODES.PACKAGED, 'win32')) ?? '',
-    /gyblos seller service uninstall.*npm install -g gyblos@latest/,
+    /npm install -g gyblos@latest/,
   );
   const npx = defaultServiceSystem({
     GYBLOS_PACKAGED: '1',

@@ -169,3 +169,15 @@ void test('a legacy unresolved inference prevents a block-format upgrade', async
   assert.equal(record.version, 1);
   assert.equal(Object.hasOwn(record, 'blocks'), false);
 });
+
+void test('a seller bill above the reserved maximum is refused before approval', async (t) => {
+  const f = await fixture(t);
+  const over = String(BigInt(f.current.maxAtomic) + 1n);
+  const intent = blockIntent(f.current, 0, over);
+  await assert.rejects(
+    f.buyer.approveBlock(intent, over),
+    code(SESSION_CODES.INVALID),
+  );
+  assert.equal(await f.buyer.recoverBlockApproval(), undefined);
+  assert.equal(f.buyer.snapshot().cumulativeAtomic, '0');
+});

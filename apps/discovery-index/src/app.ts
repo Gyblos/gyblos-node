@@ -4,8 +4,10 @@ import { Hono, type Context, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import { SELLER_VERSION } from '@gyblos/protocol/constants';
+import { isJsonContentType } from '@gyblos/worker/json';
+import { allowed } from '@gyblos/worker/rate-limit';
+import { isSecureRequest } from '@gyblos/worker/secure-request';
 
-import { isJsonContentType } from './body';
 import { sellersCacheKey } from './cache';
 import {
   DISCOVERY_INDEX_LIMITS,
@@ -13,7 +15,6 @@ import {
   INDEX_ERRORS,
   INDEX_HEADER_VALUES,
   INDEX_HEADERS,
-  INDEX_PROTOCOLS,
   INDEX_ROUTES,
   INDEX_STATUS,
   LOOPBACK_HOSTS,
@@ -26,7 +27,6 @@ import {
 } from './constants';
 import { IndexError } from './errors';
 import { githubClaimRoutes } from './github-claim-routes';
-import { allowed } from './limits';
 import { modelCatalogPage, modelsPage, parseModelsQuery } from './models';
 import { networkPage, parseNetworkQuery } from './network';
 import {
@@ -80,22 +80,12 @@ function finishHeaders(context: Context) {
   headers.set(INDEX_HEADERS.CONTENT_TYPE_OPTIONS, INDEX_HEADER_VALUES.NOSNIFF);
 }
 
-// https only; development apps also accept plain http on a loopback host.
-function secureRequest(url: string, development: boolean) {
-  const { protocol, hostname } = new URL(url);
-  return (
-    protocol === INDEX_PROTOCOLS.SECURE ||
-    (development &&
-      protocol === INDEX_PROTOCOLS.LOOPBACK &&
-      LOOPBACK_HOSTS.has(hostname))
-  );
-}
-
 // Before routing: https, then fail closed on storage and every limiter, then the per-IP(/64) limit.
 function admitRequest(settings: IndexSettings) {
   return async (context: IndexContext, next: Next) => {
     const limiters = settings.resolve(context.req.url);
-    if (!secureRequest(context.req.url, settings.development))
+    // https only; development apps also accept plain http on a loopback host.
+    if (!isSecureRequest(context.req.url, settings.development, LOOPBACK_HOSTS))
       context.res = rejection(context, INDEX_ERRORS.HTTPS_REQUIRED);
     else if (!settings.storage || !limiters)
       context.res = rejection(context, INDEX_ERRORS.UNAVAILABLE);

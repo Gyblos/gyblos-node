@@ -3,17 +3,20 @@ import { ipcMain, session, type BrowserWindow } from 'electron';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
 import type { SolanaNetwork } from '@gyblos/config/network';
+import {
+  createCatalogSession,
+  createOfferResolver,
+} from '@gyblos/node/catalog-session';
 
-import { NETWORK_CATALOG } from './constants';
+import { NETWORK_CATALOG_IPC } from './constants';
 import { registerCatalogHandlers } from './handlers';
-import { createCatalogSession, createOfferResolver } from './session';
 
 export function registerNetworkCatalog(
   window: BrowserWindow,
   signal: AbortSignal,
   initial: SolanaNetwork,
 ) {
-  const isolated = session.fromPartition(NETWORK_CATALOG.PARTITION, {
+  const isolated = session.fromPartition(NETWORK_CATALOG_IPC.PARTITION, {
     cache: false,
   });
   const indexEndpoint = (network: SolanaNetwork) =>

@@ -41,6 +41,7 @@ import {
   PROTOCOL_FEE,
   TOKEN_PROGRAM_ADDRESS,
 } from '@gyblos/config';
+import { PAYMENT_TRANSACTION_PRICING } from '@gyblos/config/payment-fees';
 import { PAYMENT_BINDING } from '@gyblos/protocol/constants';
 
 import { chainClient } from './chain';
@@ -119,7 +120,14 @@ export async function batchChannelCheck(
     DEVNET,
     new BatchFacilitator(
       toFacilitatorSvmSigner(facilitatorKey, { defaultRpcUrl: rpcUrl }),
-      { channelStorage: new InMemoryBatchChannelStorage() },
+      {
+        channelStorage: new InMemoryBatchChannelStorage(),
+        computeUnitPriceMicroLamports:
+          PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports,
+        facilitatorTransactionVersion:
+          PAYMENT_TRANSACTION_PRICING.transactionVersion,
+        transactionVersions: [PAYMENT_TRANSACTION_PRICING.transactionVersion],
+      },
     ),
   );
   const trace = <T>(step: string, result: T): T => {
@@ -190,6 +198,9 @@ export async function batchChannelCheck(
     const clientScheme = new BatchClient(buyer, {
       rpcUrl,
       depositAmount: DEPOSIT,
+      computeUnitPriceMicroLamports:
+        PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports,
+      transactionVersions: [PAYMENT_TRANSACTION_PRICING.transactionVersion],
       // The buyer accepts only the published distribution: the seller and the Gyblos fee.
       approveSplits: (offered) =>
         JSON.stringify(offered) ===
@@ -259,7 +270,7 @@ export async function batchChannelCheck(
     );
     const manager = serverScheme.createChannelManager(
       facilitatorClient,
-      requirements,
+      requirements.network,
       { rpcUrl },
     );
     report.redemption = await manager.redeem();

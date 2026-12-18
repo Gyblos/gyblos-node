@@ -104,7 +104,6 @@ void test('initial desktop status enables free HTTP chat and presents the actual
       id: 'synthetic-desktop-model',
       name: 'Synthetic model',
       free: true,
-      image: { src: '' },
     };
     const conversation = chat.startPayment(
       'Synthetic question',

@@ -4,8 +4,8 @@ import { Readable } from 'node:stream';
 
 import { FREE_BUYER, PAID_BUYER } from '@gyblos/buyer/constants';
 import { batchSessionPathsIn } from '@gyblos/config';
-import { bounded } from '@gyblos/node/buyer-operation';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
 import { sessionApproval } from '@gyblos/node/session-accounting';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
@@ -299,7 +299,7 @@ async function scenario(mode: 'opencode' | 'fetch' | 'mixed') {
   }
 }
 
-if (isMain(import.meta.url)) {
+if (isMain(import.meta.url, process.argv[1])) {
   await scenario('fetch');
   if (!process.argv.includes('--fetch-only')) {
     await scenario('opencode');

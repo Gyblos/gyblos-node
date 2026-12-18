@@ -133,6 +133,7 @@ void test('a post-success abort in quote routing still answers maybe-sent throug
     finishReason: ENGINE_DONE_REASONS.STOP,
   };
   const manager: Parameters<typeof executePaidSession>[0] = {
+    unresolved: async () => false,
     preflight: async () => {},
     checkChannel: async () => {},
     execute: async (_quote, _input, _signal) => {

@@ -9,6 +9,7 @@ import { controlAtomic } from '@gyblos/protocol/control-validation';
 // Coordinates one local-buyer startup and zero-only permission; it never retries a prompt.
 import {
   parseChannelSettings,
+  type ChannelSetting,
   type ChannelSettings,
   type WhenExhaustedSetting,
 } from './channel-settings';
@@ -49,6 +50,7 @@ interface Service {
   stopWhenIdle?(): Promise<boolean>;
   retireWhenIdle?(): Promise<boolean>;
   setWhenExhausted?(setting: WhenExhaustedSetting): Promise<void>;
+  setMaxChannels?(count: number): Promise<void>;
   readChannelSettings?(): Promise<unknown>;
   setChannelTerms?(terms: ChannelTerms): Promise<void>;
   setPayer?(address: string): Promise<void>;
@@ -189,10 +191,14 @@ async function changeWhenExhausted(
   { service, client, budget, check }: ManagedPorts,
   owner: Awaited<ReturnType<Service['start']>> | undefined,
   policyId: string,
-  setting: WhenExhaustedSetting,
+  setting: ChannelSetting,
   reconnect: () => Promise<void>,
 ) {
-  if (!owner || !service.stopWhenIdle || !service.setWhenExhausted)
+  const write =
+    'maxChannels' in setting
+      ? service.setMaxChannels
+      : service.setWhenExhausted;
+  if (!owner || !service.stopWhenIdle || !write)
     throw new PaidSellerLimitError(
       'Only an idle buyer managed by this app can change channel settings.',
     );
@@ -204,12 +210,15 @@ async function changeWhenExhausted(
       'This setting requires a paid buyer managed by this app.',
     );
   if (
+    'mode' in setting &&
     setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
     BigInt(setting.budgetAtomic) < BigInt(client.policy()!.depositAtomic!)
   )
     throw new PaidSellerLimitError(CONTINUE_LIMIT_ERROR);
   await restartWith({ service, check }, reconnect, () =>
-    service.setWhenExhausted?.(setting),
+    'maxChannels' in setting
+      ? service.setMaxChannels?.(setting.maxChannels)
+      : service.setWhenExhausted?.(setting),
   );
 }
 async function changeChannelTerms(
@@ -315,7 +324,7 @@ export function automaticBuyer(
     },
     changing: () => change !== null,
     channelSettings: () => (owned ? channels : undefined),
-    configureWhenExhausted(setting: WhenExhaustedSetting, policyId: string) {
+    configureWhenExhausted(setting: ChannelSetting, policyId: string) {
       return update(() =>
         changeWhenExhausted(ports, owned, policyId, setting, reconnect),
       );

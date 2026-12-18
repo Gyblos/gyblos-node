@@ -2,6 +2,15 @@ import {
   LAB_PATH as LAB_PATH_SOURCE,
   PRODUCT_PATH as PRODUCT_PATH_SOURCE,
 } from './config';
+import {
+  REACHABILITY_EXEMPTIONS,
+  type ReachabilityExemption,
+} from './reachability-exemptions';
+
+export {
+  REACHABILITY_EXEMPTIONS,
+  type ReachabilityExemption,
+} from './reachability-exemptions';
 
 export const PRODUCT_ENTRYPOINTS = [
   'apps/node/src/bin.ts',
@@ -13,6 +22,7 @@ export const PRODUCT_ENTRYPOINTS = [
   'apps/desktop/src/node-worker.ts',
   'apps/discovery-index/src/worker.ts',
   'apps/explorer/scheduled.ts',
+  'apps/free-credits/src/worker.ts',
   'apps/metrics-collector/src/worker.ts',
   'apps/model-verifier/src/main.ts',
   'apps/receipt-collector/src/main.ts',
@@ -56,6 +66,24 @@ const TOOLING_PATH = /^tooling\//;
 const TEST_PATH = /(?:^|\/)test\//;
 const TEST_FILE = /\.test\.tsx?$/;
 const CONFIG_ENTRY = /^apps\/[^/]+\/[^/]+\.config\.tsx?$/;
+const EXEMPTION_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const NEXT_FRAMEWORK = 'next';
+const NEXT_CONVENTION_SOURCES = [
+  'middleware.ts',
+  'src/middleware.ts',
+  'next.config.ts',
+] as const;
+
+export function nextConventionEntrypoints(
+  base: string,
+  dependencies: readonly string[],
+  present: readonly string[],
+): string[] {
+  if (!dependencies.includes(NEXT_FRAMEWORK)) return [];
+  return NEXT_CONVENTION_SOURCES.map((source) => `${base}/${source}`)
+    .filter((entry) => present.includes(entry))
+    .sort((left, right) => left.localeCompare(right, 'en'));
+}
 
 export function isProductSource(source: string): boolean {
   return PRODUCT_PATH.test(source);
@@ -185,6 +213,36 @@ export function unreachableModules(
   );
 }
 
+export function gateViolations(
+  unreachable: readonly UnreachableModule[],
+  exemptions: readonly ReachabilityExemption[] = REACHABILITY_EXEMPTIONS,
+): string[] {
+  const exempt = new Set(exemptions.map((entry) => entry.source));
+  const reported = new Set(unreachable.map((module) => module.source));
+  const problems: string[] = [];
+  for (const module of unreachable) {
+    if (exempt.has(module.source)) continue;
+    const roots =
+      module.roots.length > 0 ? ` (${module.roots.join(', ')})` : '';
+    problems.push(
+      `unreachable from product entrypoints: ${module.source}${roots}`,
+    );
+  }
+  for (const entry of exemptions) {
+    if (
+      entry.reason.trim() === '' ||
+      !EXEMPTION_DATE.test(entry.date) ||
+      Number.isNaN(Date.parse(entry.date))
+    )
+      problems.push(
+        `exemption needs a reason and a YYYY-MM-DD date: ${entry.source}`,
+      );
+    if (!reported.has(entry.source))
+      problems.push(`stale exemption: ${entry.source}`);
+  }
+  return problems.sort((left, right) => left.localeCompare(right, 'en'));
+}
+
 const SCRIPT_ENTRY = /\b(?:node|tsx)\b[^;&|]*?(\S+\.tsx?)\b/g;
 const GLOB_CHARACTER = /[*?[\]{}]/;
 
@@ -220,15 +278,53 @@ export function scriptEntrypoints(
 export interface ManifestScripts {
   base: string;
   scripts: Readonly<Record<string, string>>;
+  dependencies: readonly string[];
+}
+
+export type ManifestFields = Omit<ManifestScripts, 'base'>;
+
+export function parseManifest(path: string, value: unknown): ManifestFields {
+  if (typeof value !== 'object' || value === null)
+    throw new Error(`Invalid manifest: ${path}`);
+  const dependencies = (value as { dependencies?: unknown }).dependencies;
+  if (
+    dependencies !== undefined &&
+    (typeof dependencies !== 'object' || dependencies === null)
+  )
+    throw new Error(`Invalid manifest dependencies: ${path}`);
+  const scripts = (value as { scripts?: unknown }).scripts;
+  if (
+    scripts !== undefined &&
+    (typeof scripts !== 'object' || scripts === null)
+  )
+    throw new Error(`Invalid manifest scripts: ${path}`);
+  const entries: Record<string, string> = {};
+  for (const [name, command] of Object.entries(scripts ?? {})) {
+    if (typeof command !== 'string')
+      throw new Error(`Invalid manifest script: ${path}`);
+    entries[name] = command;
+  }
+  return {
+    scripts: entries,
+    dependencies: dependencies === undefined ? [] : Object.keys(dependencies),
+  };
 }
 
 export function declaredEntrypoints(
   manifests: readonly ManifestScripts[],
   explicit: readonly string[] = PRODUCT_ENTRYPOINTS,
+  present: readonly string[] = [],
 ): string[] {
   const entries = new Set<string>(explicit);
-  for (const manifest of manifests)
+  for (const manifest of manifests) {
     for (const entry of scriptEntrypoints(manifest.scripts, manifest.base))
       if (isProductSource(entry)) entries.add(entry);
+    for (const entry of nextConventionEntrypoints(
+      manifest.base,
+      manifest.dependencies,
+      present,
+    ))
+      entries.add(entry);
+  }
   return [...entries].sort();
 }

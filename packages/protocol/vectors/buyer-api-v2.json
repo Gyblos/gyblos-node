@@ -1,0 +1,686 @@
+{
+  "description": "Recorded exchanges with the real loopback buyer operator API over synthetic fixtures. Volatile values are placeholders: <token>, <policy-id>, <key-id>, <key-secret>, <key-hint>, <completion-id> and <created>.",
+  "exchanges": [
+    {
+      "name": "status-unauthorized",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/status",
+        "headers": {}
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "message": "This API key was not issued by this Gyblos buyer or is for the other network. If you use the Gyblos app, press Connect again there.",
+            "type": "gyblos_error",
+            "param": null,
+            "code": "PAID_BUYER_UNAUTHORIZED"
+          }
+        }
+      }
+    },
+    {
+      "name": "status",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/status",
+        "headers": {
+          "authorization": "Bearer <token>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "gyblos-paid-preparation": "/v1/gyblos/prepare-paid-chat",
+          "gyblos-pool-reconciliation": "/v1/gyblos/reconcile-pool",
+          "gyblos-queued-cancellation": "/v1/gyblos/cancel-queued"
+        },
+        "body": {
+          "depositAtomic": "1000000",
+          "lifetimeMs": 3600000,
+          "version": 2,
+          "policyId": "<policy-id>",
+          "model": "qwen3-0.6b",
+          "maxTokens": 128,
+          "maxAtomic": "1000",
+          "network": "synthetic-local-network",
+          "mint": "11111111111111111111111111111111",
+          "payer": "22222222222222222222222222222222"
+        }
+      }
+    },
+    {
+      "name": "status-with-origin",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/status",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "origin": "https://example.com"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "message": "The request was invalid.",
+            "type": "gyblos_error",
+            "param": null,
+            "code": "FREE_BUYER_INVALID_REQUEST",
+            "gyblos_never_sent": true
+          }
+        }
+      }
+    },
+    {
+      "name": "chat-completion",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/chat",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        },
+        "body": {
+          "model": "qwen3-0.6b",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Synthetic prompt"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "<completion-id>",
+          "object": "chat.completion",
+          "created": "<created>",
+          "model": "qwen3-0.6b",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Synthetic vector answer"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 3,
+            "completion_tokens": 2,
+            "total_tokens": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "chat-stale-policy",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/chat",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"stale-policy\""
+        },
+        "body": {
+          "model": "qwen3-0.6b",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Synthetic prompt"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "<completion-id>",
+          "object": "chat.completion",
+          "created": "<created>",
+          "model": "qwen3-0.6b",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Synthetic vector answer"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 3,
+            "completion_tokens": 2,
+            "total_tokens": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "chat-unknown-model",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/chat",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        },
+        "body": {
+          "model": "synthetic-unknown-model",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Synthetic prompt"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "message": "model must be qwen3-0.6b",
+            "type": "gyblos_error",
+            "param": "model",
+            "code": "FREE_BUYER_INVALID_REQUEST",
+            "gyblos_never_sent": true
+          }
+        }
+      }
+    },
+    {
+      "name": "channel-chat-stale-policy",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/channel-chat",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"stale-policy\""
+        },
+        "body": {
+          "model": "qwen3-0.6b",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Synthetic prompt"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "message": "The request was invalid.",
+            "type": "gyblos_error",
+            "param": null,
+            "code": "FREE_BUYER_INVALID_REQUEST",
+            "gyblos_never_sent": true
+          }
+        }
+      }
+    },
+    {
+      "name": "channel-eligibility",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/channel-eligibility",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        },
+        "body": {
+          "owner": "11111111111111111111111111111111",
+          "nodeId": "4444444444444444444444444444444444444444444444444444444444444444",
+          "modelId": "qwen3-0.6b",
+          "variant": null,
+          "quantization": null,
+          "contextTokens": 2048,
+          "expiresAt": 1900000000000,
+          "inputAtomicPerMtok": "1",
+          "outputAtomicPerMtok": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "blocker": null,
+          "channelRemainingAtomic": null
+        }
+      }
+    },
+    {
+      "name": "prepare-channel",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/prepare-channel",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        },
+        "body": {
+          "owner": "11111111111111111111111111111111",
+          "nodeId": "4444444444444444444444444444444444444444444444444444444444444444",
+          "modelId": "qwen3-0.6b",
+          "variant": null,
+          "quantization": null,
+          "contextTokens": 2048,
+          "expiresAt": 1900000000000,
+          "inputAtomicPerMtok": "1",
+          "outputAtomicPerMtok": "2"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "prepare-channel-not-json",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/prepare-channel",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "text/plain",
+          "if-match": "\"<policy-id>\""
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "prepare-channel-browser-origin",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/prepare-channel",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\"",
+          "origin": "http://127.0.0.1:5173"
+        },
+        "body": {
+          "owner": "11111111111111111111111111111111",
+          "nodeId": "4444444444444444444444444444444444444444444444444444444444444444",
+          "modelId": "qwen3-0.6b",
+          "variant": null,
+          "quantization": null,
+          "contextTokens": 2048,
+          "expiresAt": 1900000000000,
+          "inputAtomicPerMtok": "1",
+          "outputAtomicPerMtok": "2"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "prepare-paid-chat",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/prepare-paid-chat",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "if-match": "\"<policy-id>\""
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "reconcile-pool",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/reconcile-pool",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "if-match": "\"<policy-id>\""
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "cancel-queued-unknown",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/cancel-queued",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\"",
+          "gyblos-queue-id": "synthetic-queue-id"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body": null
+      }
+    },
+    {
+      "name": "api-keys-snapshot",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "snapshot": {
+            "version": 1,
+            "scope": {
+              "network": "synthetic-local-network",
+              "mint": "11111111111111111111111111111111",
+              "payer": "22222222222222222222222222222222"
+            },
+            "keys": [],
+            "blocked": false
+          }
+        }
+      }
+    },
+    {
+      "name": "api-keys-create",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        },
+        "body": {
+          "action": "create",
+          "name": "Coding tools",
+          "limitAtomic": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "snapshot": {
+            "version": 1,
+            "scope": {
+              "network": "synthetic-local-network",
+              "mint": "11111111111111111111111111111111",
+              "payer": "22222222222222222222222222222222"
+            },
+            "keys": [
+              {
+                "id": "<key-id>",
+                "name": "Coding tools",
+                "limitAtomic": "100",
+                "spentAtomic": "0",
+                "settledAtomic": "0",
+                "approvedAtomic": "0",
+                "reservedAtomic": "0",
+                "revoked": false,
+                "hint": "<key-hint>"
+              }
+            ],
+            "blocked": false
+          },
+          "created": {
+            "id": "<key-id>",
+            "secret": "<key-secret>"
+          }
+        }
+      }
+    },
+    {
+      "name": "api-keys-delegated-forbidden",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <key-secret>"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "code": "BUYER_KEY_UNAUTHORIZED"
+          }
+        }
+      }
+    },
+    {
+      "name": "api-keys-created-snapshot",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "snapshot": {
+            "version": 1,
+            "scope": {
+              "network": "synthetic-local-network",
+              "mint": "11111111111111111111111111111111",
+              "payer": "22222222222222222222222222222222"
+            },
+            "keys": [
+              {
+                "id": "<key-id>",
+                "name": "Coding tools",
+                "limitAtomic": "100",
+                "spentAtomic": "0",
+                "settledAtomic": "0",
+                "approvedAtomic": "0",
+                "reservedAtomic": "0",
+                "revoked": false,
+                "hint": "<key-hint>"
+              }
+            ],
+            "blocked": false
+          }
+        }
+      }
+    },
+    {
+      "name": "api-keys-revoke",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        },
+        "body": {
+          "action": "revoke",
+          "id": "<key-id>"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "snapshot": {
+            "version": 1,
+            "scope": {
+              "network": "synthetic-local-network",
+              "mint": "11111111111111111111111111111111",
+              "payer": "22222222222222222222222222222222"
+            },
+            "keys": [
+              {
+                "id": "<key-id>",
+                "name": "Coding tools",
+                "limitAtomic": "100",
+                "spentAtomic": "0",
+                "settledAtomic": "0",
+                "approvedAtomic": "0",
+                "reservedAtomic": "0",
+                "revoked": true,
+                "hint": "<key-hint>"
+              }
+            ],
+            "blocked": false
+          }
+        }
+      }
+    },
+    {
+      "name": "api-keys-revoked-bearer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <key-secret>"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "message": "This API key was not issued by this Gyblos buyer or is for the other network. If you use the Gyblos app, press Connect again there.",
+            "type": "gyblos_error",
+            "param": null,
+            "code": "PAID_BUYER_UNAUTHORIZED"
+          }
+        }
+      }
+    },
+    {
+      "name": "api-keys-invalid",
+      "request": {
+        "method": "POST",
+        "path": "/v1/gyblos/api-keys",
+        "headers": {
+          "authorization": "Bearer <token>",
+          "content-type": "application/json",
+          "if-match": "\"<policy-id>\""
+        },
+        "body": {
+          "action": "create",
+          "name": "",
+          "limitAtomic": "100"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "x-should-retry": "false"
+        },
+        "body": {
+          "error": {
+            "code": "BUYER_KEY_INVALID"
+          }
+        }
+      }
+    }
+  ]
+}

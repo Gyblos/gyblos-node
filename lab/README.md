@@ -5,13 +5,16 @@ checks (gates), synthetic acceptance runs and operational tools. Product code
 never imports `lab/`. "Gate" is a lab word only; pull requests have required
 checks, not gates.
 
-| Path                     | Contents                                                                                                                                   |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lab/harness`            | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                                                  |
-| `lab/tools`              | `pnpm identity:fixtures`; the authorized-only `pnpm identity:devnet-run` and `pnpm lab:real-opencode` real-network end-to-end (see below). |
-| `lab/tools/agent-replay` | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                               |
-| `lab/evidence`           | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).                                        |
-| `lab/docs`               | The pages listed below.                                                                                                                    |
+| Path                        | Contents                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lab/harness`               | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                                                  |
+| `lab/tools`                 | `pnpm identity:fixtures`; the authorized-only `pnpm identity:devnet-run` and `pnpm lab:real-opencode` real-network end-to-end (see below). |
+| `lab/tools/agent-replay`    | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                               |
+| `lab/tools/scenario`        | `pnpm lab:scenario`: deterministic payment-session transcripts over the offline CLI rig ([docs](../docs/lab-scenario.md)).                 |
+| `lab/tools/desktop-preview` | `pnpm lab:screenshots`: headless screenshots of every preview screen at two viewports and both themes ([docs](../docs/lab-scenario.md)).   |
+| `tests/support`             | The authorized-only `pnpm lab:devnet-cli` devnet seller and buyer run (see below), built on the CLI end-to-end support.                    |
+| `lab/evidence`              | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).                                        |
+| `lab/docs`                  | The pages listed below.                                                                                                                    |
 
 ## Lab pages
 
@@ -22,6 +25,34 @@ checks, not gates.
 
 [tests/README.md](../tests/README.md) lists every acceptance run and how the
 offline suites report counts.
+
+## Devnet seller and buyer end-to-end
+
+`pnpm lab:devnet-cli` is an authorized-only check on the public devnet, never a
+CI suite. It runs the real `gyblos` seller and buyer CLIs against devnet through
+a loopback RPC proxy, with the CLI end-to-end pieces kept local: a fake engine,
+an in-memory discovery index, a synthetic identity registry and the loopback
+transport. Nothing is published to `discovery.gyblos.com` or the collector, and
+the child processes can reach only loopback.
+
+It creates fresh temporary seller and buyer homes with new devnet-only wallets,
+prints the seller facilitator and buyer addresses with the devnet SOL and devnet
+USDC each needs, and tops them up from the lab funder: the channel check's
+persistent `funder` key in the lab home (`pnpm gate:channel --devnet`), which
+needs devnet SOL and devnet USDC of its own. It refuses any RPC whose genesis is
+not devnet, and a lab home without that key gets a new, unfunded one. Whatever
+the funder cannot cover waits up to an hour for a manual top-up from the faucets
+named under [Devnet test wallet](#devnet-test-wallet). It then opens a channel
+and charges two requests, renews it on exhaustion, closes the replacement
+cooperatively with `gyblos buyer channels close`, opens a third and, with the
+seller stopped, withdraws it with `gyblos buyer withdraw --yes`. The withdrawal
+waits for the 15-minute grace on chain. The JSON report gives each step's
+channel states, and every transaction's redacted signature, version and
+compute-unit price. On a failure it adds the warn-level diagnostics of both
+roles. The temporary homes and their wallets are removed at the end, so any
+devnet funds left in them are abandoned; an interrupted run (Ctrl+C) leaves its
+temporary homes in the system temporary directory. The command lives in
+`tests/support/cli-e2e-devnet.ts` because it reuses the CLI end-to-end support.
 
 ## Real-network OpenCode end-to-end
 
@@ -100,7 +131,8 @@ to 10,000). The buyer's client opens such a channel only if its `approveSplits`
 callback accepts the exact list. Without `extra.splits` the SDK pays 100% to
 `payTo`. This comes from the local `@x402/svm` patch, proposed upstream in
 [x402-foundation/x402#4166](https://github.com/x402-foundation/x402/issues/4166);
-its justification is next to the patch entry in `pnpm-workspace.yaml`.
+its justification is in
+[docs/payments.md](../docs/payments.md#local-x402svm-patch).
 
 By default the check needs a loopback validator (Agave 4.x; Solana 1.18 cannot
 run the program) loaded with the program dumped from devnet:
@@ -111,7 +143,9 @@ solana-test-validator --reset --bpf-program CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfL
 pnpm gate:channel
 ```
 
-It uses throwaway keys and a fresh test mint.
+It uses throwaway keys and a fresh test mint. Its transactions use the product
+pricing (`PAYMENT_TRANSACTION_PRICING`): version 0 and the product compute-unit
+price.
 
 `pnpm gate:channel --devnet` runs against the public devnet RPC and sends real
 devnet transactions, so run it only when approved. It keeps its keys in

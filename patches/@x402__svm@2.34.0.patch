@@ -1,0 +1,664 @@
+diff --git a/dist/cjs/batch-settlement/client/index.js b/dist/cjs/batch-settlement/client/index.js
+index 8f9d55b62063f8b55554138f282992e34a08b435..f03be2e04dd50e61389aac34fe1566cef14ff3ba 100644
+--- a/dist/cjs/batch-settlement/client/index.js
++++ b/dist/cjs/batch-settlement/client/index.js
+@@ -1440,7 +1440,7 @@ async function credentialFor(mode, tracker, charge, authorization, refund = fals
+   }
+ }
+ async function buildDepositPayload(args) {
+-  if (args.firstCharge <= 0n || args.firstCharge > args.depositAmount) {
++  if (args.firstCharge < 0n || args.firstCharge === 0n && (args.allowZeroFirstCharge !== true || args.voucherSigner === "server") || args.firstCharge > args.depositAmount) {
+     throw new Error("first charge must be positive and no greater than the deposit");
+   }
+   if (args.openSlot > BigInt(Number.MAX_SAFE_INTEGER)) {
+@@ -1469,7 +1469,7 @@ async function buildDepositPayload(args) {
+     openSlot: args.openSlot,
+     payee: args.feePayer,
+     payer: args.payer,
+-    recipients: [{ bps: FULL_SPLIT_BPS, recipient: args.receiver }],
++    recipients: args.splits ?? [{ bps: FULL_SPLIT_BPS, recipient: args.receiver }],
+     ...args.salt !== void 0 ? { salt: args.salt } : {},
+     tokenProgram: args.tokenProgram,
+     transactionVersion: args.transactionVersion,
+@@ -1487,7 +1487,7 @@ async function buildDepositPayload(args) {
+     ...voucherSigner === "server" ? { voucherSigner } : {}
+   };
+   const tracker = new BatchChannelTracker(open.channelId, channelConfig, args.payer);
+-  const credential = pendingAuthorization ? await credentialFor("server", tracker, args.firstCharge, pendingAuthorization) : await credentialFor("client", tracker, args.firstCharge);
++  const credential = args.firstCharge === 0n ? { voucher: await signBatchVoucher(args.payer, { channelId: open.channelId, maxClaimableAmount: 0n, expiresAt: 0 }) } : pendingAuthorization ? await credentialFor("server", tracker, args.firstCharge, pendingAuthorization) : await credentialFor("client", tracker, args.firstCharge);
+   return {
+     channelId: open.channelId,
+     payload: {
+@@ -1791,7 +1791,38 @@ function untrustedOperatorMessage(...operators) {
+ }
+ 
+ // src/batch-settlement/client/scheme.ts
++// gyblos patch (batch-settlement splits): a channel may commit, at open, a multi-recipient distribution
++// from extra.splits (payTo first, bps summing to 10000), so a protocol fee is split on chain. Without
++// extra.splits behavior is unchanged. Proposed upstream: x402-foundation/x402#4166.
++function gyblosBatchSplits(requirements) {
++  const splits = requirements.extra?.splits;
++  if (splits === void 0) return [{ bps: 1e4, recipient: requirements.payTo }];
++  if (!Array.isArray(splits) || splits.length < 1 || splits.length > 4) {
++    throw new Error("extra.splits must list 1 to 4 recipients");
++  }
++  let total = 0;
++  const seen = /* @__PURE__ */ new Set();
++  for (const split of splits) {
++    if (!split || typeof split.recipient !== "string" || !Number.isInteger(split.bps) || split.bps < 1 || split.bps > 1e4) {
++      throw new Error("extra.splits entries need a recipient and 1 to 10000 bps");
++    }
++    if (seen.has(split.recipient)) throw new Error("extra.splits recipients must be distinct");
++    seen.add(split.recipient);
++    total += split.bps;
++  }
++  if (total !== 1e4) throw new Error("extra.splits must sum to 10000 bps");
++  if (splits[0].recipient !== requirements.payTo) throw new Error("extra.splits must start with payTo");
++  return splits.map((split) => ({ bps: split.bps, recipient: split.recipient }));
++}
+ var BatchSvmScheme = class {
++  // gyblos patch: a split channel needs the integrator's explicit approval (config.approveSplits).
++  gyblosApprovedSplits(requirements) {
++    const splits = gyblosBatchSplits(requirements);
++    if (splits.length > 1 && this.config.approveSplits?.(splits, requirements) !== true) {
++      throw new Error("extra.splits sends funds beyond payTo and was not approved");
++    }
++    return splits;
++  }
+   constructor(signer, config = {}) {
+     this.signer = signer;
+     this.config = config;
+@@ -1983,6 +2014,7 @@ var BatchSvmScheme = class {
+       receiver: requirements.payTo,
+       receiverAuthorizer: terms.receiverAuthorizer,
+       salt: this.salt(),
++      splits: this.gyblosApprovedSplits(requirements),
+       tokenProgram: terms.tokenProgram,
+       withdrawDelay: terms.withdrawDelay,
+       voucherSigner: terms.voucherSigner,
+diff --git a/dist/cjs/batch-settlement/facilitator/index.d.ts b/dist/cjs/batch-settlement/facilitator/index.d.ts
+index bf0e5c58ea55fdd821547e75efbc543b5590838c..5ca847de44755e8533ce5e853e815180ea59839a 100644
+--- a/dist/cjs/batch-settlement/facilitator/index.d.ts
++++ b/dist/cjs/batch-settlement/facilitator/index.d.ts
+@@ -205,6 +205,7 @@ interface BatchSvmFacilitatorConfig {
+      * identity fails the close, and the client falls back to `request_close`.
+      */
+     delegatedReceiverAuth?: BatchDelegatedReceiverAuth | undefined;
++    allowZeroChargeVoucher?: boolean | undefined;
+ }
+ 
+ declare class BatchSvmScheme implements SchemeNetworkFacilitator {
+diff --git a/dist/cjs/batch-settlement/facilitator/index.js b/dist/cjs/batch-settlement/facilitator/index.js
+index 05999ee62148cde635d6cee992264d57ef748cdc..53c64a399f59dfa39ba15dc274eca9a13b505ffd 100644
+--- a/dist/cjs/batch-settlement/facilitator/index.js
++++ b/dist/cjs/batch-settlement/facilitator/index.js
+@@ -2758,7 +2758,7 @@ var PaymentChannelRentCleanupManager = class {
+    * @returns Broadcast signature
+    */
+   async submitCloseOrDistribute(feePayerSigner, record, live, status) {
+-    const splits = [{ bps: BASIS_POINTS_DENOMINATOR, recipient: record.payTo }];
++    const splits = record.splits ?? [{ bps: BASIS_POINTS_DENOMINATOR, recipient: record.payTo }];
+     const distribute = await buildDistributeInstruction({
+       channelId: record.channelId,
+       mint: live.mint,
+@@ -3463,7 +3463,8 @@ function activityRecord(fields) {
+     network: fields.network,
+     payTo: fields.payTo,
+     receiverAuthorizer: fields.receiverAuthorizer ?? "",
+-    tokenProgram: fields.tokenProgram
++    tokenProgram: fields.tokenProgram,
++    ...fields.splits ? { splits: fields.splits } : {}
+   };
+ }
+ 
+@@ -4533,6 +4534,29 @@ function voucherSignerFor(config, extra, binding) {
+     }
+   }
+ }
++// gyblos patch (batch-settlement splits): a channel may commit, at open, a multi-recipient distribution
++// from extra.splits (payTo first, bps summing to 10000), so a protocol fee is split on chain. Without
++// extra.splits behavior is unchanged. Proposed upstream: x402-foundation/x402#4166.
++function gyblosBatchSplits(requirements) {
++  const splits = requirements.extra?.splits;
++  if (splits === void 0) return [{ bps: 1e4, recipient: requirements.payTo }];
++  if (!Array.isArray(splits) || splits.length < 1 || splits.length > 4) {
++    throw new Error("extra.splits must list 1 to 4 recipients");
++  }
++  let total = 0;
++  const seen = /* @__PURE__ */ new Set();
++  for (const split of splits) {
++    if (!split || typeof split.recipient !== "string" || !Number.isInteger(split.bps) || split.bps < 1 || split.bps > 1e4) {
++      throw new Error("extra.splits entries need a recipient and 1 to 10000 bps");
++    }
++    if (seen.has(split.recipient)) throw new Error("extra.splits recipients must be distinct");
++    seen.add(split.recipient);
++    total += split.bps;
++  }
++  if (total !== 1e4) throw new Error("extra.splits must sum to 10000 bps");
++  if (splits[0].recipient !== requirements.payTo) throw new Error("extra.splits must start with payTo");
++  return splits.map((split) => ({ bps: split.bps, recipient: split.recipient }));
++}
+ function advancesSettled(cumulative, settled, charge) {
+   return cumulative > settled && cumulative >= settled + charge;
+ }
+@@ -5589,7 +5613,7 @@ var BatchSvmScheme = class {
+       openSlot: BigInt(payload.channelConfig.openSlot),
+       payee: terms.feePayer,
+       recentSlot,
+-      recipients: [{ bps: FULL_SPLIT_BPS, recipient: requirements.payTo }],
++      recipients: gyblosBatchSplits(requirements),
+       tokenProgram: terms.tokenProgram,
+       withdrawDelay: terms.withdrawDelay
+     }).catch(rethrowSetupTransactionError);
+@@ -5651,7 +5675,7 @@ var BatchSvmScheme = class {
+               payee: terms.feePayer,
+               payer: payload.channelConfig.payer,
+               rentPayer: terms.feePayer,
+-              splits: [{ bps: FULL_SPLIT_BPS, recipient: requirements.payTo }],
++              splits: gyblosBatchSplits(requirements),
+               tokenProgram: terms.tokenProgram,
+               treasuryOwner: treasuryOwnerOf(this.config, requirements.network)
+             },
+@@ -5675,7 +5699,8 @@ var BatchSvmScheme = class {
+       tokenProgram: terms.tokenProgram,
+       ...validated.isTopUp ? {} : {
+         callerIdentity: callerIdentity ?? "",
+-        receiverAuthorizer: terms.receiverAuthorizer
++        receiverAuthorizer: terms.receiverAuthorizer,
++        ...requirements.extra?.splits !== void 0 ? { splits: gyblosBatchSplits(requirements) } : {}
+       }
+     });
+     let broadcasting = false;
+@@ -5770,7 +5795,8 @@ var BatchSvmScheme = class {
+     ]);
+     if (cumulative > channel.deposit) throw new Error(BatchError.CUMULATIVE_EXCEEDS_DEPOSIT);
+     const charge = parseU64(requirements.amount, "amount");
+-    if (!advancesSettled(cumulative, channel.settlement.settled, charge)) {
++    const zeroCharge = charge === 0n && this.config.allowZeroChargeVoucher === true && cumulative >= channel.settlement.settled;
++    if (!zeroCharge && !advancesSettled(cumulative, channel.settlement.settled, charge)) {
+       throw new Error(BatchError.CUMULATIVE_AMOUNT_MISMATCH);
+     }
+     return channel;
+@@ -6318,9 +6344,7 @@ var BatchSvmScheme = class {
+     return assertServerModeProof(payload, channelId, requirements, proofBound);
+   }
+   assertClaimChannel(channel, config, terms, requirements, allowedStatuses) {
+-    const expectedDistributionHash = getChannelDistributionHash([
+-      { bps: FULL_SPLIT_BPS, recipient: requirements.payTo }
+-    ]);
++    const expectedDistributionHash = getChannelDistributionHash(gyblosBatchSplits(requirements));
+     if (channel.discriminator !== 1 /* Channel */ || !allowedStatuses.includes(channel.status) || channel.payer !== config.payer || channel.payee !== terms.feePayer || channel.rentPayer !== terms.feePayer || channel.authorizedSigner !== config.payerAuthorizer || channel.mint !== requirements.asset || channel.gracePeriod !== terms.withdrawDelay || channel.salt !== BigInt(config.salt) || channel.openSlot !== BigInt(config.openSlot) || channel.distributionHash.length !== expectedDistributionHash.length || channel.distributionHash.some((value, index) => value !== expectedDistributionHash[index])) {
+       throw new Error(BatchError.CHANNEL_STATE);
+     }
+@@ -6333,7 +6357,7 @@ var BatchSvmScheme = class {
+       payee: channel.payee,
+       payer: channel.payer,
+       rentPayer: channel.rentPayer,
+-      splits: [{ bps: FULL_SPLIT_BPS, recipient: requirements.payTo }],
++      splits: gyblosBatchSplits(requirements),
+       tokenProgram: terms.tokenProgram,
+       treasuryOwner: treasuryOwnerOf(this.config, requirements.network)
+     });
+diff --git a/dist/cjs/batch-settlement/server/index.js b/dist/cjs/batch-settlement/server/index.js
+index 255cc74199948fcf25f4841a4374d128031cde7d..c5d63656489e5066157c1d479f5890e20698949a 100644
+--- a/dist/cjs/batch-settlement/server/index.js
++++ b/dist/cjs/batch-settlement/server/index.js
+@@ -2283,6 +2283,29 @@ var MemoryChannelStore = class {
+ };
+ 
+ // src/batch-settlement/server/scheme.ts
++// gyblos patch (batch-settlement splits): a channel may commit, at open, a multi-recipient distribution
++// from extra.splits (payTo first, bps summing to 10000), so a protocol fee is split on chain. Without
++// extra.splits behavior is unchanged. Proposed upstream: x402-foundation/x402#4166.
++function gyblosBatchSplits(requirements) {
++  const splits = requirements.extra?.splits;
++  if (splits === void 0) return [{ bps: 1e4, recipient: requirements.payTo }];
++  if (!Array.isArray(splits) || splits.length < 1 || splits.length > 4) {
++    throw new Error("extra.splits must list 1 to 4 recipients");
++  }
++  let total = 0;
++  const seen = /* @__PURE__ */ new Set();
++  for (const split of splits) {
++    if (!split || typeof split.recipient !== "string" || !Number.isInteger(split.bps) || split.bps < 1 || split.bps > 1e4) {
++      throw new Error("extra.splits entries need a recipient and 1 to 10000 bps");
++    }
++    if (seen.has(split.recipient)) throw new Error("extra.splits recipients must be distinct");
++    seen.add(split.recipient);
++    total += split.bps;
++  }
++  if (total !== 1e4) throw new Error("extra.splits must sum to 10000 bps");
++  if (splits[0].recipient !== requirements.payTo) throw new Error("extra.splits must start with payTo");
++  return splits.map((split) => ({ bps: split.bps, recipient: split.recipient }));
++}
+ var BatchSvmScheme = class {
+   /**
+    * Construct the server-side batch-settlement scheme.
+@@ -2649,7 +2672,7 @@ var BatchSvmScheme = class {
+             mint: ctx.requirements.asset,
+             openSlot: BigInt(raw.channelConfig.openSlot),
+             payee: String(extra.feePayer),
+-            recipients: [{ bps: FULL_SPLIT_BPS, recipient: ctx.requirements.payTo }],
++            recipients: gyblosBatchSplits(ctx.requirements),
+             tokenProgram: String(extra.tokenProgram),
+             withdrawDelay: raw.channelConfig.withdrawDelay
+           });
+diff --git a/dist/cjs/index-CDjbrdOt.d.ts b/dist/cjs/index-CDjbrdOt.d.ts
+index 3d15601fd9313f17a65dd0e4c161d3e6facba948..5f72f2e40c1ced1d69c27443e7c0d868a6487c77 100644
+--- a/dist/cjs/index-CDjbrdOt.d.ts
++++ b/dist/cjs/index-CDjbrdOt.d.ts
+@@ -206,7 +206,11 @@ interface BuildDepositArgs {
+     };
+     openSlot: bigint;
+     depositAmount: bigint;
++    /** Optional distribution, already validated by the host before constructing the channel. */
++    splits?: ReadonlyArray<{ recipient: string; bps: number }> | undefined;
+     firstCharge: bigint;
++    /** Opt in to a zero initial charge for client-signed metered sessions. */
++    allowZeroFirstCharge?: boolean | undefined;
+     withdrawDelay: number;
+     memo?: string | undefined;
+     /** Channel-derivation salt; random when omitted. */
+@@ -420,6 +424,14 @@ interface BatchClientChannelStorage {
+     delete(key: string): Promise<void>;
+ }
+ interface BatchSvmClientConfig extends ClientSvmConfig {
++    /**
++     * gyblos patch: approves a channel whose `extra.splits` sends part of each charge beyond `payTo`.
++     * Without it such a channel is refused. Return true only for distributions you accept.
++     */
++    approveSplits?: ((splits: ReadonlyArray<{
++        bps: number;
++        recipient: string;
++    }>, requirements: PaymentRequirements) => boolean) | undefined;
+     /** Fixed deposit target. Overrides server hints and `depositPolicy`. */
+     depositAmount?: bigint | string | undefined;
+     /** Policy used to size deposits when `depositAmount` is not set. */
+diff --git a/dist/cjs/index.js b/dist/cjs/index.js
+index 2d22f5cd312ef96dd40b3849d098f24058ae502b..d0ab08cd567a771ab730c61201a0a5701bdc6dac 100644
+--- a/dist/cjs/index.js
++++ b/dist/cjs/index.js
+@@ -2436,7 +2436,7 @@ async function credentialFor(mode, tracker, charge, authorization, refund = fals
+   }
+ }
+ async function buildDepositPayload(args) {
+-  if (args.firstCharge <= 0n || args.firstCharge > args.depositAmount) {
++  if (args.firstCharge < 0n || args.firstCharge === 0n && (args.allowZeroFirstCharge !== true || args.voucherSigner === "server") || args.firstCharge > args.depositAmount) {
+     throw new Error("first charge must be positive and no greater than the deposit");
+   }
+   if (args.openSlot > BigInt(Number.MAX_SAFE_INTEGER)) {
+@@ -2465,7 +2465,7 @@ async function buildDepositPayload(args) {
+     openSlot: args.openSlot,
+     payee: args.feePayer,
+     payer: args.payer,
+-    recipients: [{ bps: FULL_SPLIT_BPS, recipient: args.receiver }],
++    recipients: args.splits ?? [{ bps: FULL_SPLIT_BPS, recipient: args.receiver }],
+     ...args.salt !== void 0 ? { salt: args.salt } : {},
+     tokenProgram: args.tokenProgram,
+     transactionVersion: args.transactionVersion,
+@@ -2483,7 +2483,7 @@ async function buildDepositPayload(args) {
+     ...voucherSigner === "server" ? { voucherSigner } : {}
+   };
+   const tracker = new BatchChannelTracker(open.channelId, channelConfig, args.payer);
+-  const credential = pendingAuthorization ? await credentialFor("server", tracker, args.firstCharge, pendingAuthorization) : await credentialFor("client", tracker, args.firstCharge);
++  const credential = args.firstCharge === 0n ? { voucher: await signBatchVoucher(args.payer, { channelId: open.channelId, maxClaimableAmount: 0n, expiresAt: 0 }) } : pendingAuthorization ? await credentialFor("server", tracker, args.firstCharge, pendingAuthorization) : await credentialFor("client", tracker, args.firstCharge);
+   return {
+     channelId: open.channelId,
+     payload: {
+@@ -2787,7 +2787,38 @@ function untrustedOperatorMessage(...operators) {
+ }
+ 
+ // src/batch-settlement/client/scheme.ts
++// gyblos patch (batch-settlement splits): a channel may commit, at open, a multi-recipient distribution
++// from extra.splits (payTo first, bps summing to 10000), so a protocol fee is split on chain. Without
++// extra.splits behavior is unchanged. Proposed upstream: x402-foundation/x402#4166.
++function gyblosBatchSplits(requirements) {
++  const splits = requirements.extra?.splits;
++  if (splits === void 0) return [{ bps: 1e4, recipient: requirements.payTo }];
++  if (!Array.isArray(splits) || splits.length < 1 || splits.length > 4) {
++    throw new Error("extra.splits must list 1 to 4 recipients");
++  }
++  let total = 0;
++  const seen = /* @__PURE__ */ new Set();
++  for (const split of splits) {
++    if (!split || typeof split.recipient !== "string" || !Number.isInteger(split.bps) || split.bps < 1 || split.bps > 1e4) {
++      throw new Error("extra.splits entries need a recipient and 1 to 10000 bps");
++    }
++    if (seen.has(split.recipient)) throw new Error("extra.splits recipients must be distinct");
++    seen.add(split.recipient);
++    total += split.bps;
++  }
++  if (total !== 1e4) throw new Error("extra.splits must sum to 10000 bps");
++  if (splits[0].recipient !== requirements.payTo) throw new Error("extra.splits must start with payTo");
++  return splits.map((split) => ({ bps: split.bps, recipient: split.recipient }));
++}
+ var BatchSvmScheme = class {
++  // gyblos patch: a split channel needs the integrator's explicit approval (config.approveSplits).
++  gyblosApprovedSplits(requirements) {
++    const splits = gyblosBatchSplits(requirements);
++    if (splits.length > 1 && this.config.approveSplits?.(splits, requirements) !== true) {
++      throw new Error("extra.splits sends funds beyond payTo and was not approved");
++    }
++    return splits;
++  }
+   constructor(signer, config = {}) {
+     this.signer = signer;
+     this.config = config;
+@@ -2979,6 +3010,7 @@ var BatchSvmScheme = class {
+       receiver: requirements.payTo,
+       receiverAuthorizer: terms.receiverAuthorizer,
+       salt: this.salt(),
++      splits: this.gyblosApprovedSplits(requirements),
+       tokenProgram: terms.tokenProgram,
+       withdrawDelay: terms.withdrawDelay,
+       voucherSigner: terms.voucherSigner,
+diff --git a/dist/cjs/rentCleanup-Bg6D6joq.d.ts b/dist/cjs/rentCleanup-Bg6D6joq.d.ts
+index 69e6e07a5a4b7d4bbf8c1ba8e97b0bd2bc726a47..3abff4cd56fe69ddf551217545ccd4a75765afe9 100644
+--- a/dist/cjs/rentCleanup-Bg6D6joq.d.ts
++++ b/dist/cjs/rentCleanup-Bg6D6joq.d.ts
+@@ -37,6 +37,11 @@ interface PaymentChannelRecord {
+     receiverAuthorizer: string;
+     /** Delegated-mode caller identity. Empty when the open was not delegated. */
+     callerIdentity: string;
++    /** gyblos patch: the channel's distribution (from extra.splits); absent means 100% to payTo. Durable stores must keep it, or cleanup cannot distribute a multi-recipient channel. */
++    splits?: ReadonlyArray<{
++        bps: number;
++        recipient: string;
++    }>;
+ }
+ /**
+  * Result of {@link PaymentChannelStorage.recordOpen}. `revertToken` is empty
+diff --git a/dist/esm/batch-settlement/facilitator/index.d.mts b/dist/esm/batch-settlement/facilitator/index.d.mts
+index 7ec7c05900937d3e260f37c35435c08ada2c7866..794e98f34f62d41ff701b2ad4da1f6b1f7709358 100644
+--- a/dist/esm/batch-settlement/facilitator/index.d.mts
++++ b/dist/esm/batch-settlement/facilitator/index.d.mts
+@@ -205,6 +205,7 @@ interface BatchSvmFacilitatorConfig {
+      * identity fails the close, and the client falls back to `request_close`.
+      */
+     delegatedReceiverAuth?: BatchDelegatedReceiverAuth | undefined;
++    allowZeroChargeVoucher?: boolean | undefined;
+ }
+ 
+ declare class BatchSvmScheme implements SchemeNetworkFacilitator {
+diff --git a/dist/esm/batch-settlement/facilitator/index.mjs b/dist/esm/batch-settlement/facilitator/index.mjs
+index 40f86374df7f8daa028a6c929bf0ee6586279646..e136f973d89b242a5edba701cf1d78ad1775bd6d 100644
+--- a/dist/esm/batch-settlement/facilitator/index.mjs
++++ b/dist/esm/batch-settlement/facilitator/index.mjs
+@@ -380,7 +380,8 @@ function activityRecord(fields) {
+     network: fields.network,
+     payTo: fields.payTo,
+     receiverAuthorizer: fields.receiverAuthorizer ?? "",
+-    tokenProgram: fields.tokenProgram
++    tokenProgram: fields.tokenProgram,
++    ...fields.splits ? { splits: fields.splits } : {}
+   };
+ }
+ 
+@@ -1093,6 +1094,29 @@ function voucherSignerFor(config, extra, binding) {
+     }
+   }
+ }
++// gyblos patch (batch-settlement splits): a channel may commit, at open, a multi-recipient distribution
++// from extra.splits (payTo first, bps summing to 10000), so a protocol fee is split on chain. Without
++// extra.splits behavior is unchanged. Proposed upstream: x402-foundation/x402#4166.
++function gyblosBatchSplits(requirements) {
++  const splits = requirements.extra?.splits;
++  if (splits === void 0) return [{ bps: 1e4, recipient: requirements.payTo }];
++  if (!Array.isArray(splits) || splits.length < 1 || splits.length > 4) {
++    throw new Error("extra.splits must list 1 to 4 recipients");
++  }
++  let total = 0;
++  const seen = /* @__PURE__ */ new Set();
++  for (const split of splits) {
++    if (!split || typeof split.recipient !== "string" || !Number.isInteger(split.bps) || split.bps < 1 || split.bps > 1e4) {
++      throw new Error("extra.splits entries need a recipient and 1 to 10000 bps");
++    }
++    if (seen.has(split.recipient)) throw new Error("extra.splits recipients must be distinct");
++    seen.add(split.recipient);
++    total += split.bps;
++  }
++  if (total !== 1e4) throw new Error("extra.splits must sum to 10000 bps");
++  if (splits[0].recipient !== requirements.payTo) throw new Error("extra.splits must start with payTo");
++  return splits.map((split) => ({ bps: split.bps, recipient: split.recipient }));
++}
+ function advancesSettled(cumulative, settled, charge) {
+   return cumulative > settled && cumulative >= settled + charge;
+ }
+@@ -2149,7 +2173,7 @@ var BatchSvmScheme = class {
+       openSlot: BigInt(payload.channelConfig.openSlot),
+       payee: terms.feePayer,
+       recentSlot,
+-      recipients: [{ bps: FULL_SPLIT_BPS, recipient: requirements.payTo }],
++      recipients: gyblosBatchSplits(requirements),
+       tokenProgram: terms.tokenProgram,
+       withdrawDelay: terms.withdrawDelay
+     }).catch(rethrowSetupTransactionError);
+@@ -2211,7 +2235,7 @@ var BatchSvmScheme = class {
+               payee: terms.feePayer,
+               payer: payload.channelConfig.payer,
+               rentPayer: terms.feePayer,
+-              splits: [{ bps: FULL_SPLIT_BPS, recipient: requirements.payTo }],
++              splits: gyblosBatchSplits(requirements),
+               tokenProgram: terms.tokenProgram,
+               treasuryOwner: treasuryOwnerOf(this.config, requirements.network)
+             },
+@@ -2235,7 +2259,8 @@ var BatchSvmScheme = class {
+       tokenProgram: terms.tokenProgram,
+       ...validated.isTopUp ? {} : {
+         callerIdentity: callerIdentity ?? "",
+-        receiverAuthorizer: terms.receiverAuthorizer
++        receiverAuthorizer: terms.receiverAuthorizer,
++        ...requirements.extra?.splits !== void 0 ? { splits: gyblosBatchSplits(requirements) } : {}
+       }
+     });
+     let broadcasting = false;
+@@ -2330,7 +2355,8 @@ var BatchSvmScheme = class {
+     ]);
+     if (cumulative > channel.deposit) throw new Error(BatchError.CUMULATIVE_EXCEEDS_DEPOSIT);
+     const charge = parseU64(requirements.amount, "amount");
+-    if (!advancesSettled(cumulative, channel.settlement.settled, charge)) {
++    const zeroCharge = charge === 0n && this.config.allowZeroChargeVoucher === true && cumulative >= channel.settlement.settled;
++    if (!zeroCharge && !advancesSettled(cumulative, channel.settlement.settled, charge)) {
+       throw new Error(BatchError.CUMULATIVE_AMOUNT_MISMATCH);
+     }
+     return channel;
+@@ -2878,9 +2904,7 @@ var BatchSvmScheme = class {
+     return assertServerModeProof(payload, channelId, requirements, proofBound);
+   }
+   assertClaimChannel(channel, config, terms, requirements, allowedStatuses) {
+-    const expectedDistributionHash = getChannelDistributionHash([
+-      { bps: FULL_SPLIT_BPS, recipient: requirements.payTo }
+-    ]);
++    const expectedDistributionHash = getChannelDistributionHash(gyblosBatchSplits(requirements));
+     if (channel.discriminator !== 1 /* Channel */ || !allowedStatuses.includes(channel.status) || channel.payer !== config.payer || channel.payee !== terms.feePayer || channel.rentPayer !== terms.feePayer || channel.authorizedSigner !== config.payerAuthorizer || channel.mint !== requirements.asset || channel.gracePeriod !== terms.withdrawDelay || channel.salt !== BigInt(config.salt) || channel.openSlot !== BigInt(config.openSlot) || channel.distributionHash.length !== expectedDistributionHash.length || channel.distributionHash.some((value, index) => value !== expectedDistributionHash[index])) {
+       throw new Error(BatchError.CHANNEL_STATE);
+     }
+@@ -2893,7 +2917,7 @@ var BatchSvmScheme = class {
+       payee: channel.payee,
+       payer: channel.payer,
+       rentPayer: channel.rentPayer,
+-      splits: [{ bps: FULL_SPLIT_BPS, recipient: requirements.payTo }],
++      splits: gyblosBatchSplits(requirements),
+       tokenProgram: terms.tokenProgram,
+       treasuryOwner: treasuryOwnerOf(this.config, requirements.network)
+     });
+diff --git a/dist/esm/batch-settlement/server/index.mjs b/dist/esm/batch-settlement/server/index.mjs
+index cfebac4499c559e38cabf6e82888141612037f00..463210468f7992d2bd99190183fc1cc3e93f5dfc 100644
+--- a/dist/esm/batch-settlement/server/index.mjs
++++ b/dist/esm/batch-settlement/server/index.mjs
+@@ -981,6 +981,29 @@ var MemoryChannelStore = class {
+ };
+ 
+ // src/batch-settlement/server/scheme.ts
++// gyblos patch (batch-settlement splits): a channel may commit, at open, a multi-recipient distribution
++// from extra.splits (payTo first, bps summing to 10000), so a protocol fee is split on chain. Without
++// extra.splits behavior is unchanged. Proposed upstream: x402-foundation/x402#4166.
++function gyblosBatchSplits(requirements) {
++  const splits = requirements.extra?.splits;
++  if (splits === void 0) return [{ bps: 1e4, recipient: requirements.payTo }];
++  if (!Array.isArray(splits) || splits.length < 1 || splits.length > 4) {
++    throw new Error("extra.splits must list 1 to 4 recipients");
++  }
++  let total = 0;
++  const seen = /* @__PURE__ */ new Set();
++  for (const split of splits) {
++    if (!split || typeof split.recipient !== "string" || !Number.isInteger(split.bps) || split.bps < 1 || split.bps > 1e4) {
++      throw new Error("extra.splits entries need a recipient and 1 to 10000 bps");
++    }
++    if (seen.has(split.recipient)) throw new Error("extra.splits recipients must be distinct");
++    seen.add(split.recipient);
++    total += split.bps;
++  }
++  if (total !== 1e4) throw new Error("extra.splits must sum to 10000 bps");
++  if (splits[0].recipient !== requirements.payTo) throw new Error("extra.splits must start with payTo");
++  return splits.map((split) => ({ bps: split.bps, recipient: split.recipient }));
++}
+ var BatchSvmScheme = class {
+   /**
+    * Construct the server-side batch-settlement scheme.
+@@ -1347,7 +1370,7 @@ var BatchSvmScheme = class {
+             mint: ctx.requirements.asset,
+             openSlot: BigInt(raw.channelConfig.openSlot),
+             payee: String(extra.feePayer),
+-            recipients: [{ bps: FULL_SPLIT_BPS, recipient: ctx.requirements.payTo }],
++            recipients: gyblosBatchSplits(ctx.requirements),
+             tokenProgram: String(extra.tokenProgram),
+             withdrawDelay: raw.channelConfig.withdrawDelay
+           });
+diff --git a/dist/esm/chunk-CVYL2JMC.mjs b/dist/esm/chunk-CVYL2JMC.mjs
+index 8e03407205c1b086fc1a80d715d1d37b562ce1b2..2becc63b0bd089f1472ab6bdbecde00f7277bec4 100644
+--- a/dist/esm/chunk-CVYL2JMC.mjs
++++ b/dist/esm/chunk-CVYL2JMC.mjs
+@@ -673,7 +673,7 @@ var PaymentChannelRentCleanupManager = class {
+    * @returns Broadcast signature
+    */
+   async submitCloseOrDistribute(feePayerSigner, record, live, status) {
+-    const splits = [{ bps: BASIS_POINTS_DENOMINATOR, recipient: record.payTo }];
++    const splits = record.splits ?? [{ bps: BASIS_POINTS_DENOMINATOR, recipient: record.payTo }];
+     const distribute = await buildDistributeInstruction({
+       channelId: record.channelId,
+       mint: live.mint,
+diff --git a/dist/esm/chunk-NDVPTJOR.mjs b/dist/esm/chunk-NDVPTJOR.mjs
+index c350bdbe79fdcb5bd04054aeeda34ab0d3ff7733..05f3ad47497e8605ff6f1ca400ccce55a832ed5f 100644
+--- a/dist/esm/chunk-NDVPTJOR.mjs
++++ b/dist/esm/chunk-NDVPTJOR.mjs
+@@ -225,7 +225,7 @@ async function credentialFor(mode, tracker, charge, authorization, refund = fals
+   }
+ }
+ async function buildDepositPayload(args) {
+-  if (args.firstCharge <= 0n || args.firstCharge > args.depositAmount) {
++  if (args.firstCharge < 0n || args.firstCharge === 0n && (args.allowZeroFirstCharge !== true || args.voucherSigner === "server") || args.firstCharge > args.depositAmount) {
+     throw new Error("first charge must be positive and no greater than the deposit");
+   }
+   if (args.openSlot > BigInt(Number.MAX_SAFE_INTEGER)) {
+@@ -254,7 +254,7 @@ async function buildDepositPayload(args) {
+     openSlot: args.openSlot,
+     payee: args.feePayer,
+     payer: args.payer,
+-    recipients: [{ bps: FULL_SPLIT_BPS, recipient: args.receiver }],
++    recipients: args.splits ?? [{ bps: FULL_SPLIT_BPS, recipient: args.receiver }],
+     ...args.salt !== void 0 ? { salt: args.salt } : {},
+     tokenProgram: args.tokenProgram,
+     transactionVersion: args.transactionVersion,
+@@ -272,7 +272,7 @@ async function buildDepositPayload(args) {
+     ...voucherSigner === "server" ? { voucherSigner } : {}
+   };
+   const tracker = new BatchChannelTracker(open.channelId, channelConfig, args.payer);
+-  const credential = pendingAuthorization ? await credentialFor("server", tracker, args.firstCharge, pendingAuthorization) : await credentialFor("client", tracker, args.firstCharge);
++  const credential = args.firstCharge === 0n ? { voucher: await signBatchVoucher(args.payer, { channelId: open.channelId, maxClaimableAmount: 0n, expiresAt: 0 }) } : pendingAuthorization ? await credentialFor("server", tracker, args.firstCharge, pendingAuthorization) : await credentialFor("client", tracker, args.firstCharge);
+   return {
+     channelId: open.channelId,
+     payload: {
+@@ -583,7 +583,38 @@ var MIN_DEPOSIT_MULTIPLIER = 3;
+ var OPERATION_KEY_SEPARATOR = "\0";
+ 
+ // src/batch-settlement/client/scheme.ts
++// gyblos patch (batch-settlement splits): a channel may commit, at open, a multi-recipient distribution
++// from extra.splits (payTo first, bps summing to 10000), so a protocol fee is split on chain. Without
++// extra.splits behavior is unchanged. Proposed upstream: x402-foundation/x402#4166.
++function gyblosBatchSplits(requirements) {
++  const splits = requirements.extra?.splits;
++  if (splits === void 0) return [{ bps: 1e4, recipient: requirements.payTo }];
++  if (!Array.isArray(splits) || splits.length < 1 || splits.length > 4) {
++    throw new Error("extra.splits must list 1 to 4 recipients");
++  }
++  let total = 0;
++  const seen = /* @__PURE__ */ new Set();
++  for (const split of splits) {
++    if (!split || typeof split.recipient !== "string" || !Number.isInteger(split.bps) || split.bps < 1 || split.bps > 1e4) {
++      throw new Error("extra.splits entries need a recipient and 1 to 10000 bps");
++    }
++    if (seen.has(split.recipient)) throw new Error("extra.splits recipients must be distinct");
++    seen.add(split.recipient);
++    total += split.bps;
++  }
++  if (total !== 1e4) throw new Error("extra.splits must sum to 10000 bps");
++  if (splits[0].recipient !== requirements.payTo) throw new Error("extra.splits must start with payTo");
++  return splits.map((split) => ({ bps: split.bps, recipient: split.recipient }));
++}
+ var BatchSvmScheme = class {
++  // gyblos patch: a split channel needs the integrator's explicit approval (config.approveSplits).
++  gyblosApprovedSplits(requirements) {
++    const splits = gyblosBatchSplits(requirements);
++    if (splits.length > 1 && this.config.approveSplits?.(splits, requirements) !== true) {
++      throw new Error("extra.splits sends funds beyond payTo and was not approved");
++    }
++    return splits;
++  }
+   constructor(signer, config = {}) {
+     this.signer = signer;
+     this.config = config;
+@@ -775,6 +806,7 @@ var BatchSvmScheme = class {
+       receiver: requirements.payTo,
+       receiverAuthorizer: terms.receiverAuthorizer,
+       salt: this.salt(),
++      splits: this.gyblosApprovedSplits(requirements),
+       tokenProgram: terms.tokenProgram,
+       withdrawDelay: terms.withdrawDelay,
+       voucherSigner: terms.voucherSigner,
+diff --git a/dist/esm/index-CDjbrdOt.d.mts b/dist/esm/index-CDjbrdOt.d.mts
+index 0e6963f0113af44e4513471d6cfe0ade7cfa9986..5456e7b4854d90153c1e3f72920e9fb40437ed9e 100644
+--- a/dist/esm/index-CDjbrdOt.d.mts
++++ b/dist/esm/index-CDjbrdOt.d.mts
+@@ -206,7 +206,11 @@ interface BuildDepositArgs {
+     };
+     openSlot: bigint;
+     depositAmount: bigint;
++    /** Optional distribution, already validated by the host before constructing the channel. */
++    splits?: ReadonlyArray<{ recipient: string; bps: number }> | undefined;
+     firstCharge: bigint;
++    /** Opt in to a zero initial charge for client-signed metered sessions. */
++    allowZeroFirstCharge?: boolean | undefined;
+     withdrawDelay: number;
+     memo?: string | undefined;
+     /** Channel-derivation salt; random when omitted. */
+@@ -420,6 +424,14 @@ interface BatchClientChannelStorage {
+     delete(key: string): Promise<void>;
+ }
+ interface BatchSvmClientConfig extends ClientSvmConfig {
++    /**
++     * gyblos patch: approves a channel whose `extra.splits` sends part of each charge beyond `payTo`.
++     * Without it such a channel is refused. Return true only for distributions you accept.
++     */
++    approveSplits?: ((splits: ReadonlyArray<{
++        bps: number;
++        recipient: string;
++    }>, requirements: PaymentRequirements) => boolean) | undefined;
+     /** Fixed deposit target. Overrides server hints and `depositPolicy`. */
+     depositAmount?: bigint | string | undefined;
+     /** Policy used to size deposits when `depositAmount` is not set. */
+diff --git a/dist/esm/rentCleanup-Bg6D6joq.d.mts b/dist/esm/rentCleanup-Bg6D6joq.d.mts
+index 2eb3137742d32fcc015dfcb931264e553d36ec2c..eddf9a16ae2d7e55d18835106fb789a85070d674 100644
+--- a/dist/esm/rentCleanup-Bg6D6joq.d.mts
++++ b/dist/esm/rentCleanup-Bg6D6joq.d.mts
+@@ -37,6 +37,11 @@ interface PaymentChannelRecord {
+     receiverAuthorizer: string;
+     /** Delegated-mode caller identity. Empty when the open was not delegated. */
+     callerIdentity: string;
++    /** gyblos patch: the channel's distribution (from extra.splits); absent means 100% to payTo. Durable stores must keep it, or cleanup cannot distribute a multi-recipient channel. */
++    splits?: ReadonlyArray<{
++        bps: number;
++        recipient: string;
++    }>;
+ }
+ /**
+  * Result of {@link PaymentChannelStorage.recordOpen}. `revertToken` is empty

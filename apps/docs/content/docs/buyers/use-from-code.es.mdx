@@ -23,8 +23,7 @@ pagadas, abre **Billing → Overview** en la app de escritorio, busca **Paid mod
 - lo máximo que puede costar una respuesta, en USDC (**Most per answer**);
 - el precio máximo de entrada y el precio máximo de salida, en USDC por millón de tokens (**Highest input price** y **Highest output price**).
 
-Luego elige **Save**. Guardar reinicia el comprador por unos segundos. Mientras haya una sesión de chat de pago abierta, la sección solo se lee: elige antes **Finish session**. El interruptor funciona solo cuando tu comprador busca vendedores por su cuenta (descubrimiento abierto); si no, queda apagado y lo explica. Solo puedes cambiarlo para el comprador que maneja la app: para un comprador que conectaste por separado, la sección es de solo lectura y muestra **Managed by your buyer**. En el chat, abre el modelo y elige **Auto**. Por ahora, Auto pagado
-en el chat cubre solo `qwen3-0.6b`; para los demás modelos Auto sigue usando solo ofertas gratis, aunque igual puedes elegir un vendedor pagado específico en el menú del modelo.
+Luego elige **Save**. Guardar reinicia el comprador por unos segundos. Mientras haya una sesión de chat de pago abierta, la sección solo se lee: elige antes **Finish session**. El interruptor funciona solo cuando tu comprador busca vendedores por su cuenta (descubrimiento abierto); si no, queda apagado y lo explica. Solo puedes cambiarlo para el comprador que maneja la app: para un comprador que conectaste por separado, la sección es de solo lectura y muestra **Managed by your buyer**. En el chat, abre el modelo y elige **Auto**. Auto pagado en el chat cubre cualquier modelo del catálogo: cada respuesta se cobra según el uso que el comprador recuenta en los modelos Qwen3, o el uso que declara el vendedor en los demás, dentro de tus límites. En el menú del modelo puedes elegir un vendedor pagado específico aunque el pago en Auto esté apagado.
 Al elegir Auto en Chat, la aplicación compara los precios de entrada y salida anunciados con tus límites guardados antes de contar los fondos del canal de un vendedor. Si el catálogo está incompleto, Chat consulta más ofertas de ese modelo. Puedes volver a intentarlo con el mismo borrador si aún no puede verificar un vendedor dentro de tus límites.
 Si falla una página posterior, la aplicación puede emitir un código de diagnóstico local sin incluir el modelo, el vendedor ni los detalles de la búsqueda.
 
@@ -32,7 +31,7 @@ Estos límites se aplican al chat y a todas las claves API de este comprador, as
 también los respetan. El máximo por respuesta es el límite del comprador para toda respuesta pagada, no solo
 para Auto, y se mantiene cuando desactivas las ofertas pagadas. Auto pide ofertas firmadas a vendedores
 verificados. Se sigue respetando el saldo de cada clave API, y una clave con límite `0` solo puede usar ofertas
-gratis. De forma predeterminada, el comprador continúa con el mismo vendedor hasta 5 USDC en canales abiertos; un canal cerrado cuyo reembolso ya volvió deja de contar. Para cambiar ese límite o lo que ocurre cuando un canal se agota, deja que terminen las peticiones del comprador administrado por la app y abre **Settings → Payment channels**. Si tienes un presupuesto activo de Chat de pago, elige antes **Billing → Limits → Manage chat budget → Finish session**. En **When a channel runs out**, deja **Continue with the same seller** y fija su **Continue limit**, o elige **Ask me** o **Stop: only use my current channel** (consulta [Ajustes del canal de pago](/es/buyers/payment-channel-settings)). Tus herramientas no pueden confirmar un reemplazo con **Ask me**, así que se detienen en vez de abrir uno; pueden seguir usando el saldo del canal ya financiado. Con la continuación activada, OpenCode y tus clientes API pueden seguir con el mismo vendedor cuando el canal se queda sin saldo para la próxima respuesta. El comprador verifica la liquidación y abre un solo reemplazo dentro del límite por depósito, el límite de continuación y el límite de la clave. Las tarifas por token pueden cambiar dentro de los máximos de entrada y salida que aprobaste. Si no alcanza el presupuesto o el pago requiere revisión, la herramienta recibe un error. Un cambio de vendedor en Auto autorizado por el titular abre un canal con el nuevo vendedor dentro del saldo de tu billetera, el límite de continuación y el máximo de canales abiertos a la vez; el canal anterior sigue disponible. Para que
+gratis. De forma predeterminada, el comprador continúa con el mismo vendedor sin límite de continuación: el saldo de tu billetera es el límite. Para fijar un límite o cambiar lo que ocurre cuando un canal se agota, deja que terminen las peticiones del comprador administrado por la app y abre **Settings → Payment channels**. Si tienes un presupuesto activo de Chat de pago, elige antes **Billing → Limits → Manage chat budget → Finish session**. En **When a channel runs out**, deja **Continue with the same seller** y fija su **Continue limit**, o elige **Ask me** o **Stop: only use my open channels** (consulta [Ajustes del canal de pago](/es/buyers/payment-channel-settings)). Tus herramientas no pueden confirmar un reemplazo con **Ask me**, así que se detienen en vez de abrir uno; pueden seguir usando el saldo del canal ya financiado. Con la continuación activada, OpenCode y tus clientes API pueden seguir con el mismo vendedor cuando el canal se queda sin saldo para la próxima respuesta. El comprador verifica la liquidación y abre un solo reemplazo dentro del límite por depósito, el límite de continuación y el límite de la clave. Las tarifas por token pueden cambiar dentro de los máximos de entrada y salida que aprobaste. Si no alcanza el presupuesto o el pago requiere revisión, la herramienta recibe un error. Un cambio de vendedor en Auto autorizado por el titular abre un canal con el nuevo vendedor dentro del saldo de tu billetera, el límite de continuación y el máximo de canales abiertos a la vez; el canal anterior sigue disponible. Para que
 Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **Save**.
 
 ## Requisitos previos [#antes-de-empezar]
@@ -44,9 +43,9 @@ Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **
   que cero](#selección-automática-de-vendedor); el comprador que administra la app configura la política
   de canal de pago necesaria. El límite de la clave por sí solo no habilita las ofertas pagadas. Los
   modelos gratis no necesitan billetera.
-- Para modelos con precio: la billetera de la app desbloqueada desde la última vez que abriste la app.
-  Hasta que la desbloquees en **Billing**, las peticiones pagadas de tus herramientas fallan
-  antes de enviar nada.
+- Para modelos con precio: la app desbloquea su billetera al abrirse, salvo que siga en la carpeta de la app una llave en texto plano de una versión anterior. Si sigue bloqueada, desbloquéala en
+  **Billing**. Mientras no esté desbloqueada, las peticiones pagadas de tus herramientas fallan antes de
+  enviar nada.
 
 ## Crea una API key [#crear-una-api-key]
 
@@ -60,13 +59,12 @@ Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **
    con [Conecta un agente de código](#conectar-un-agente-de-codigo). Para otras herramientas, elige
    **Other tools** en **Connect a tool**, después **Create an API key** y **Copy API key** en el diálogo que
    se abre, y luego **Copy Base URL**. Pega la key directamente en tu herramienta. Una key copiada se borra
-   del portapapeles a los 30 segundos y no aparece en el Historial del portapapeles ni en Cloud Clipboard de
-   Windows.
+   del portapapeles a los 30 segundos.
 
 La app nunca vuelve a mostrar la key completa. La key completa solo se puede copiar mientras su diálogo de creación está abierto y dentro de los 10 minutos posteriores a crearla. Una key aparece como vista enmascarada, `gyb_••••abcd`, con
 sus últimos cuatro caracteres. Las keys creadas con una versión anterior muestran `gyb_••••` y siguen
-funcionando. Después de reiniciar, una herramienta que ya tiene la key sigue funcionando, pero la app no
-puede volver a copiarla. La key nunca aparece en el archivo de configuración de una herramienta ni en el
+funcionando. Después de reiniciar, la app no puede volver a copiar la key, pero aún puedes conectarla: la app
+guarda cada key nueva en un archivo de key privado en cuanto la creas, salvo que falle el guardado (ver **Connect again** más abajo). La key nunca aparece en el archivo de configuración de una herramienta ni en el
 historial del chat. **Revoke key**, en el diálogo que abre el botón de engranaje (**Manage**) de la key, detiene las solicitudes nuevas con
 esa key y borra sus archivos de key; lo que ya gastó queda registrado.
 
@@ -82,7 +80,8 @@ La app conecta OpenCode, Codex CLI, pi y Claude Code por ti, con todos los model
 2. En **Choose an API key**, elige la key que usará la herramienta.
 3. Elige **Connect OpenCode**, **Connect Codex**, **Connect Pi** o **Connect Claude Code**.
 
-La app guarda la key en un archivo de key privado en su carpeta de datos, `agent-keys/<herramienta>-<ID de la key>.key`.
+La app guarda la key en un archivo de key privado en su carpeta de datos en cuanto la creas, `agent-keys/<ID de la key>.key`.
+Conectar una herramienta agrega una copia para esa herramienta, `agent-keys/<herramienta>-<ID de la key>.key`.
 Solo tu cuenta de usuario puede leerlo: en macOS y Linux el archivo tiene modo `0600`, y en Windows solo
 tu cuenta, SYSTEM y Administrators pueden abrirlo. La configuración de la herramienta apunta a ese archivo
 y nunca contiene la key:
@@ -101,7 +100,7 @@ archivo de key usa `cat` en macOS y Linux y PowerShell en Windows, así que no i
 Después la app muestra el archivo de configuración, el archivo de key y el siguiente paso:
 
 - OpenCode: abre OpenCode y elige un modelo de Gyblos con `/models`.
-- Codex: arranca Codex con `codex --profile gyblos`, o `codex --profile gyblos-<modelo>` para otro modelo.
+- Codex: arranca Codex con `codex --profile gyblos-<modelo>` para el modelo que quieras. El nombre del perfil es `gyblos-` seguido del id del modelo, con cada carácter que no sea letra, dígito, guion o guion bajo escrito como guion: `qwen3-0.6b` da `gyblos-qwen3-0-6b`, salvo que otro id servido colisione con él (ver abajo). Dos ids que se sirven colisionan cuando dan el mismo nombre, sin distinguir mayúsculas. Un id que no colisiona con ningún otro conserva su nombre simple. Los demás se numeran en orden de id, por código de carácter (así `-` va antes que `.`, y las mayúsculas antes que las minúsculas): cada uno toma su nombre simple si ningún id que conserva su nombre simple ni ningún id anterior en ese orden lo ha tomado, sin distinguir mayúsculas; si no, toma su nombre simple seguido del primero de `-2`, `-3` y así sucesivamente que ninguno de ellos haya tomado, sin distinguir mayúsculas. Un nombre puede cambiar al añadir o quitar otro id servido.
 - pi: abre pi y elige un modelo de Gyblos con `/model`.
 - Claude Code: arráncalo con el comando que muestra la app, `claude --settings "<ruta a claude-code.json>"`.
   Claude Code prefiere `ANTHROPIC_API_KEY` y `ANTHROPIC_AUTH_TOKEN` al archivo de key, así que, si las
@@ -111,8 +110,14 @@ Conectar una herramienta con otra key reemplaza el archivo de key de esa herrami
 borra sus archivos de key, así que una key revocada no se queda en tus herramientas. Si una herramienta
 informa "This API key was not issued by this Gyblos buyer or is for the other network", está usando una key
 de una instalación anterior o de la otra red: en la app, elige **Connect again**. Después de reiniciar,
-**Connect again** funciona con una key que la app ya guardó para una herramienta. Una key creada en una
-sesión anterior y nunca conectada no se puede conectar; crea una key nueva.
+**Connect again** funciona con cualquier key que creaste con esta versión y cuyo archivo de key se guardó. Una key
+creada con una versión anterior solo se conecta mientras exista el archivo de key de una herramienta a la que la
+conectaste; conectar otra key a esa herramienta reemplaza ese archivo, así que crea una key nueva. Si la app no puede guardar el archivo de key al crear una key, muestra un aviso hasta que el archivo se guarde; el aviso solo se mantiene mientras la app esté abierta con ese comprador. Mantén
+la app abierta y conecta esa key a una herramienta: conectarla guarda otra vez su archivo de key, y la conexión
+también mantiene la key funcionando después de reiniciar. Si antes reinicias, cambias de red o cambias a un comprador que usa otro token USDC, el aviso se borra y la app
+descarta la key sin guardar. Salvo que una herramienta conserve su archivo de esa key, Gyblos no puede conectarla,
+así que crea una key nueva. Cualquier otro cambio de
+comprador solo oculta el aviso.
 
 La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
 contrario, cada sesión nueva haría una petición cobrada extra. La configuración de Claude Code usa el menor
@@ -142,11 +147,19 @@ nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu cód
 límite, permite ese tiempo. Los vendedores que apagaron las solicitudes largas las rechazan antes de cualquier
 pago. Tu comprador prueba entonces con otro vendedor; si ninguno la acepta, la respuesta explica por qué.
 
-Cuando el modelo del vendedor se recuenta con su tokenizador público, como la mayoría de los modelos de Ollama, la
-respuesta llega por partes y tu comprador paga cada parte antes de recibir la siguiente. Paga la última parte
-antes de recibirla, según el conteo que declara el vendedor, y después revisa ese conteo y el contenido. Si no
-calzan, la solicitud falla y esa parte queda pagada, dentro del límite de gasto de la solicitud. Para estos
+Cuando el modelo del vendedor es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador
+público, y la solicitud no puede llamar herramientas, la respuesta llega por partes y tu comprador paga cada parte
+antes de recibir la siguiente. Paga la última parte antes de recibirla solo cuando el aumento declarado sobre la
+salida ya certificada está dentro del límite del protocolo; un final no certificado mayor falla antes del pago.
+Dentro de ese límite, paga según el conteo que declara el vendedor y después revisa ese conteo y el contenido. Si
+no calzan, la solicitud falla y esa parte queda pagada, dentro del límite de gasto de la solicitud. Para estos
 modelos, tu app y el vendedor necesitan la misma versión para pagar por partes.
+
+Una solicitud de pago que ofrece herramientas ejecutables se ejecuta en cambio como una respuesta completa: el
+vendedor la genera, tu comprador verifica el resultado completo y solo después firma. En un modelo cuyo uso se
+recuenta, el comprador recuenta ese resultado; cuando el uso lo informa el proveedor, comprueba el conteo contra
+límites de bytes. Esto también se aplica cuando el modelo responde solo texto, porque la forma de la respuesta no
+puede saberse antes de generarla. Tool choice `none` todavía puede usar pago por partes.
 
 ## Usa la key en tu propio código [#usar-la-key]
 
@@ -214,17 +227,17 @@ console.log(message.content[0].text);
 
 ## Qué funciona [#que-funciona-hoy]
 
-| Función                                                                   | Estado                                                        |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Conversaciones completas: mensaje de sistema, historial y mensaje nuevo   | Sí, hasta 1024 mensajes                                       |
-| OpenAI `POST /v1/chat/completions` y Anthropic `POST /v1/messages`        | Sí, respuestas completas y streaming                          |
-| OpenAI `POST /v1/responses` (Codex CLI)                                   | Sí, respuestas completas y streaming                          |
-| `GET /v1/models`                                                          | Sí, todos los modelos que la app puede usar                   |
-| Ofertas gratis                                                            | Sí                                                            |
-| Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                      |
-| Herramientas (function calling), ambos formatos, completas y en streaming | Sí, en ofertas gratis; consulta [Herramientas](#herramientas) |
-| Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                             |
-| Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                              |
+| Función                                                                   | Estado                                                       |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Conversaciones completas: mensaje de sistema, historial y mensaje nuevo   | Sí, hasta 1024 mensajes                                      |
+| OpenAI `POST /v1/chat/completions` y Anthropic `POST /v1/messages`        | Sí, respuestas completas y streaming                         |
+| OpenAI `POST /v1/responses` (Codex CLI)                                   | Sí, respuestas completas y streaming                         |
+| `GET /v1/models`                                                          | Sí, todos los modelos que la app puede usar                  |
+| Ofertas gratis                                                            | Sí                                                           |
+| Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                     |
+| Herramientas (function calling), ambos formatos, completas y en streaming | Sí, gratis y de pago; consulta [Herramientas](#herramientas) |
+| Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                            |
+| Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                             |
 
 Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto** y una respuesta tiene
 como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768; una respuesta por canal de pago
@@ -236,6 +249,9 @@ restricciones. Las versiones de Codex que las exigen no funcionan. En todos los 
 reintentos HTTP y de stream.
 
 ## Herramientas [#herramientas]
+
+Las solicitudes de herramientas de pago se responden completas: el comprador verifica el resultado completo antes
+de pagar. Esto incluye las solicitudes largas de pago en un modelo Qwen3 cuyo uso se recuenta.
 
 Envía `tools` como define cada API. Cuando el modelo quiere usar una herramienta, la respuesta termina con
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) y trae la llamada. Tu programa
@@ -292,8 +308,7 @@ console.log(second.choices[0].message.content);
 
 Con el SDK de Anthropic, envía `tools` con `input_schema`, lee los bloques `tool_use` y responde con
 bloques `tool_result`, igual que con Anthropic. Gyblos solo pregunta a vendedores que sirven
-herramientas; si ninguno lo hace, responde 503 y lo dice. Las herramientas funcionan solo en ofertas
-gratis.
+herramientas; si ninguno lo hace, responde 503 y lo dice. Las herramientas funcionan en ofertas gratis y de pago.
 
 ## Cambia de modelo [#cambiar-de-modelo]
 
@@ -306,12 +321,13 @@ recibe un 404 con la lista de los que sí puede.
 
 Lo que pasa cuando un vendedor falla depende de cuánto avanzó la respuesta:
 
-| Cuándo falla el vendedor                                                  | Qué pasa                                                                                                                                                             |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Antes de que llegue texto a tu herramienta                                | Gyblos envía la solicitud a otro vendedor del mismo modelo, como máximo tres en total, dentro de 180 segundos                                                        |
-| Después de que llegó texto a tu herramienta                               | La solicitud termina con un error; la respuesta no se reinicia en otro lado                                                                                          |
-| El vendedor responde que está ocupado antes de enviar texto               | Gyblos prueba con otro vendedor del mismo modelo; si no hay, vuelve a preguntar al mismo vendedor cada 2 segundos hasta que tu solicitud se cancele o venza su plazo |
-| El propio vendedor responde con un error (límite diario, falla del motor) | La solicitud termina con ese error                                                                                                                                   |
+| Cuándo falla el vendedor                                                               | Qué pasa                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Antes de que llegue texto a tu herramienta                                             | Gyblos envía la solicitud a otro vendedor del mismo modelo, como máximo tres en total, dentro de 180 segundos                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Después de que llegó texto a tu herramienta                                            | La solicitud termina con un error; la respuesta no se reinicia en otro lado                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| El vendedor responde que está ocupado antes de enviar texto                            | Gyblos prueba con otro vendedor del mismo modelo; si no hay, vuelve a preguntar al mismo vendedor cada 2 segundos hasta que tu solicitud se cancele o venza su plazo                                                                                                                                                                                                                                                                                                                                                                         |
+| El propio vendedor responde con un error (límite diario, falla del motor)              | La solicitud termina con ese error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| El vendedor informa más del doble de la estimación propia de Gyblos sobre su respuesta | La respuesta llega y se cobra dentro de tus límites. Gyblos deja de elegir a ese vendedor para las solicitudes de pago siguientes, y sus ofertas gratis siguen disponibles, hasta que reinicies tu comprador o se detengan después otros dieciséis vendedores por cobro excesivo. Las solicitudes de pago van a otro vendedor del mismo modelo. Una solicitud de pago fijada a ese vendedor se rechaza, salvo que tu comprador permita que una solicitud fijada pase a otro vendedor. Si no hay otro vendedor disponible, la solicitud falla |
 
 Cuando tu agente envía varias solicitudes juntas, el comprador puede admitir hasta cuatro a la vez. Cada solicitud espera un turno dentro de su plazo original. Al cancelar una solicitud en cola, se retira antes de contactar al vendedor. Una cola llena devuelve HTTP 429. Si el vendedor está renovando su catálogo, el comprador puede esperar la renovación dentro de la misma solicitud.
 
@@ -352,6 +368,7 @@ se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 | 400                                                                                  | La solicitud usa algo que Gyblos no admite; el mensaje y `param` lo nombran                                                                                                                                                                                  |
 | 400 `BUYER_KEY_LIMIT_REACHED`                                                        | Lo que queda del límite de la key no cubre esta solicitud; no se envió nada. Crea una key nueva                                                                                                                                                              |
 | 402 `INSUFFICIENT_WALLET_BALANCE`                                                    | La wallet no alcanza para el depósito del canal; no se envió ni firmó nada. El error trae `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (la dirección pública de la wallet), `gyblos_never_sent: true` y `x-should-retry: false` |
+| 429 `PAID_BUYER_BALANCE_FREEING`                                                     | Un canal inactivo no se pudo revisar ni cerrar a tiempo para liberar su depósito, así que la solicitud no se envió; el canal puede seguir cerrándose. El error trae `gyblos_never_sent: true`; vuelve a enviar la solicitud más tarde                        |
 | 403 `BUYER_KEY_REVOKED`                                                              | La key fue revocada; no se envió nada                                                                                                                                                                                                                        |
 | 404                                                                                  | La app no puede usar ese modelo; el mensaje lista los que sí puede                                                                                                                                                                                           |
 | 503                                                                                  | No hay vendedores disponibles. `Retry-After` sugiere cuándo reintentar; reintentar es tu decisión                                                                                                                                                            |
@@ -362,7 +379,7 @@ Si el plazo vence en la cola local, el error 504 incluye `gyblos_never_sent: tru
 
 En una solicitud paga, una vez iniciada la ruta de pago, si vence el plazo, el error es 504 `PAID_EXECUTION_TIMEOUT`; un plazo que venza antes de iniciar la ruta de pago sigue respondiendo `FREE_BUYER_TIMEOUT`. Su `gyblos_never_sent` es true solo cuando se comprueba que la solicitud no se despachó a ningún vendedor (ninguna escritura PREPARE, OPEN o EXECUTE salió del comprador); una solicitud despachada o sin evidencia lleva `gyblos_never_sent: false` con `x-should-retry: false`, para que los SDK no reenvíen un prompt que quizá ya se pagó.
 
-Cuando la wallet no alcanza para fondear un canal de pago, el buyer rechaza la solicitud antes de enviar nada: HTTP 402 `INSUFFICIENT_WALLET_BALANCE` con `x-should-retry: false`, `gyblos_never_sent: true`, los montos y la `deposit_address` pública de la wallet a fondear. Deposita el USDC que falta y reenvía la misma solicitud.
+Cuando la wallet no alcanza para fondear un canal de pago, ni siquiera después de cerrar los canales inactivos para liberar su depósito (modo `continue` con canales automáticos), el buyer rechaza la solicitud antes de enviar nada: HTTP 402 `INSUFFICIENT_WALLET_BALANCE` con `x-should-retry: false`, `gyblos_never_sent: true`, los montos y la `deposit_address` pública de la wallet a fondear. Deposita el USDC que falta y reenvía la misma solicitud.
 
 La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Cuando el registro requiere revisión, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos mientras dure la revisión. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
 
@@ -379,11 +396,19 @@ Si el comprador confirma la cancelación antes de preparar el pago y enviar la s
 
 OpenRouter usa el mismo formato Chat Completions, más algunos campos propios. Un cliente o agente
 configurado para OpenRouter funciona cuando pones como URL base la Base URL de la app y como API key tu
-key de Gyblos:
+key de Gyblos. Esta sección de compatibilidad habla de `POST /v1/chat/completions`. `POST /v1/messages` y
+`POST /v1/responses` mantienen sus propias reglas de campos y rechazan campos de solicitud de OpenRouter
+como `provider` y `usage`. Este es el contrato de compatibilidad admitido, no un subconjunto temporal:
 
-- `provider`, `route`, `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` y los
-  campos de muestreo `top_k`, `min_p`, `top_a` y `repetition_penalty` se aceptan y se ignoran. Eligen
-  entre los proveedores de OpenRouter o ajustan el muestreo, y no cambian lo que se le pide a un vendedor.
+- `provider` y `route` se aceptan y se ignoran. No eligen, ordenan ni excluyen vendedores de Gyblos, y una
+  preferencia de recolección de datos o de retención cero en `provider` no tiene efecto; la elección de
+  vendedor sigue la configuración del propio comprador. El vendedor que responde puede leer el prompt, como
+  explica [Datos y privacidad](/es/reference/data-and-privacy).
+- `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` y los campos de muestreo `top_k`,
+  `min_p`, `top_a` y `repetition_penalty` se aceptan y se ignoran. No cambian lo que se le pide a un vendedor.
+- El uso de tokens va en cada respuesta completada; `usage` no cambia eso ni agrega los campos de costo en
+  créditos de OpenRouter. Una respuesta pagada lleva los detalles de pago de Gyblos en `gyblos_payment`, no
+  el costo en créditos de OpenRouter en `usage.cost`.
 - `models`, una lista de respaldo de hasta 8 nombres, se respeta: la respuesta sale del primer nombre,
   empezando por `model`, que la app puede usar, y el `model` de la respuesta dice cuál. Si no puede usar
   ninguno, el 404 lista los nombres que sí puede.

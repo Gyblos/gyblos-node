@@ -1,5 +1,7 @@
 // Owns rate-limit resolution: every Cloudflare binding is required (fail closed), except loopback
 // development counters, which only an explicit development app on a loopback host can use.
+import type { RateLimiter } from '@gyblos/worker/rate-limit';
+
 import {
   DEVELOPMENT_LIMITS,
   DISCOVERY_LIMITERS,
@@ -8,10 +10,6 @@ import {
   type DiscoveryLimiterName,
 } from './constants';
 
-// The subset of a Cloudflare rate-limit binding the index uses.
-export interface RateLimiter {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
 export type DiscoveryLimiters = Partial<
   Record<DiscoveryLimiterName, RateLimiter>
 >;
@@ -65,13 +63,4 @@ export function limiterResolver(
     if (local && LOOPBACK_HOSTS.has(new URL(url).hostname)) return local;
     return bound;
   };
-}
-
-// A limiter that refuses or fails counts as limited (fail closed).
-export async function allowed(limiter: RateLimiter, key: string) {
-  try {
-    return (await limiter.limit({ key })).success === true;
-  } catch {
-    return false;
-  }
 }

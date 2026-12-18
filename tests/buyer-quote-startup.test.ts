@@ -1,6 +1,6 @@
 // Real buyer startup and native loopback free quotes with a positive ceiling; no payment preparation.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -215,7 +215,7 @@ function quoteStartup(desktop: boolean) {
         bind: (bytes) => endpoint(bytes),
         meter: async () => {
           tokenizerLoads++;
-          if (tokenizerLoads <= warmLoads + 1)
+          if (tokenizerLoads <= warmLoads + 2)
             throw new Error('synthetic tokenizer unavailable');
           return { input: () => 4, chat: () => 4, count: () => 2 };
         },
@@ -234,6 +234,8 @@ function quoteStartup(desktop: boolean) {
             admitRenewal: unexpected,
             begin: unexpected,
             resolve: unexpected,
+            retiredLegacy: async () => undefined,
+            withdrawLegacy: unexpected,
             backend: unexpected,
             budget: unexpected,
             dispose: async () => undefined,
@@ -269,10 +271,6 @@ function quoteStartup(desktop: boolean) {
       assert.equal(fixture.calls(), 1);
       assert.equal(paymentPreparations, 0);
       assert.equal(tokenizerLoads, warmLoads);
-      await assert.rejects(
-        readFile(join(buyer, 'payments', 'upto-journal-v1.json')),
-        { code: 'ENOENT' },
-      );
       const ask = (signal?: AbortSignal) =>
         host!.chat.request(host!.url, {
           method: 'POST',
@@ -286,12 +284,12 @@ function quoteStartup(desktop: boolean) {
       const refusal = await refused.json();
       assert.equal(refusal.error.code, FREE_BUYER_STARTUP.TOKENIZER);
       assert.equal(refusal.error[BUYER_API.NEVER_SENT_FIELD], true);
-      assert.equal(tokenizerLoads, warmLoads + 1);
+      assert.equal(tokenizerLoads, warmLoads + 2);
       assert.equal(paymentPreparations, 0);
       await prices(true);
       const recovered = await within(ask());
       assert.equal(recovered.status, 200, await recovered.text());
-      assert.equal(tokenizerLoads, warmLoads + 1);
+      assert.equal(tokenizerLoads, warmLoads + 3);
       assert.equal(paymentPreparations, 0);
       assert.equal(fixture.calls(), 2);
       await prices(false);
@@ -316,7 +314,7 @@ function quoteStartup(desktop: boolean) {
       await within(chainFinished);
       assert.equal(financialCreations, 0);
       assert.equal(paymentPreparations, 1);
-      assert.equal(tokenizerLoads, warmLoads + 2);
+      assert.equal(tokenizerLoads, warmLoads + 3);
       assert.equal(fixture.calls(), 2);
     } finally {
       releaseChain();

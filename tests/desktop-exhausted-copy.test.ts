@@ -31,6 +31,7 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
     whenExhaustedSummary({
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
       continueBudgetAtomic: '12500000',
+      maxChannels: 5,
     }),
     'Continue with the same seller · 12.50 USDC limit · Managed in Settings',
   );
@@ -38,6 +39,7 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
     whenExhaustedSummary({
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
       continueBudgetAtomic: null,
+      maxChannels: 5,
     }),
     'Ask me · Managed in Settings',
   );
@@ -45,8 +47,9 @@ void test('Limits summarizes the choice read-only and points to Settings', () =>
     whenExhaustedSummary({
       whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
       continueBudgetAtomic: null,
+      maxChannels: 5,
     }),
-    'Stop: only use my current channel · Managed in Settings',
+    'Stop: only use my open channels · Managed in Settings',
   );
   assert.equal(whenExhaustedSummary(undefined), undefined);
 });
@@ -121,7 +124,7 @@ void test('the in-chat states use the approved copy and follow the current choic
   );
   assert.equal(
     EXHAUSTED_COPY.continueLimit('5000000', 'abcd…ef01'),
-    'Continue limit reached: 5.00 USDC for new channels with abcd…ef01.',
+    'Continue limit reached: your open channels already hold 5.00 USDC, so no new channel opens with abcd…ef01.',
   );
   assert.equal(
     EXHAUSTED_COPY.askReplacement('abcd…ef01', '1000000'),
@@ -133,7 +136,7 @@ void test('the in-chat states use the approved copy and follow the current choic
   );
   assert.equal(
     EXHAUSTED_COPY.stopChannel,
-    'Stopped: only your current channel is used. When it runs out, requests stop instead of opening a new channel.',
+    'Stop is on: no new channels open. Requests use only your open channels and stop when they run out.',
   );
   const { ASK: ask, STOP: stop, LIMIT: limit } = EXHAUSTED_VIEW;
   for (const [reason, settings, view] of [

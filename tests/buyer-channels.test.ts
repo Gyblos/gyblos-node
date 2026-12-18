@@ -47,6 +47,7 @@ function entry(
   return {
     terms: base,
     legacy: false,
+    ready: true,
     requestId: null,
     uncertain: false,
     refundedAtomic: '0',
@@ -61,6 +62,7 @@ function entry(
       },
       pending: false,
       recoverable: false,
+      lastActivity: 0,
     },
     ...overrides,
   };
@@ -85,10 +87,68 @@ void test('an open channel well before its end is open and returns its unused de
     state: BUYER_CHANNEL_STATES.OPEN,
     usedAtomic: '250000',
     depositAtomic: '1000000',
+    depositPending: false,
     expiresAt: EXPIRES_AT,
     returnsAtomic: '750000',
+    withdrawDelaySeconds: 900,
     legacy: false,
   });
+});
+
+const REQUEST = 'ab'.repeat(16);
+
+void test('an uncertain request whose first payment is not recorded yet keeps its deposit pending', () => {
+  const unaccepted = entry(SESSION_STATES.OPEN, {
+    uncertain: true,
+    requestId: REQUEST,
+  });
+  const row = only(
+    buyerChannelRows(
+      [
+        {
+          ...unaccepted,
+          stored: {
+            ...unaccepted.stored!,
+            openingPending: true,
+            snapshot: { ...unaccepted.stored!.snapshot, cumulativeAtomic: '0' },
+          },
+        },
+      ],
+      0,
+    ),
+  );
+  assert.equal(row.state, BUYER_CHANNEL_STATES.UNCERTAIN);
+  assert.equal(row.depositPending, true);
+});
+
+void test('an uncertain request on a channel whose first payment is recorded keeps its deposit counted', () => {
+  const accepted = entry(SESSION_STATES.OPEN, {
+    uncertain: true,
+    requestId: REQUEST,
+  });
+  const row = only(buyerChannelRows([accepted], 0));
+  assert.equal(row.state, BUYER_CHANNEL_STATES.UNCERTAIN);
+  assert.equal(row.depositPending, false);
+});
+
+void test('a re-sent opening on a channel that already recorded a payment keeps its deposit counted', () => {
+  const resent = entry(SESSION_STATES.OPEN, {
+    uncertain: true,
+    requestId: REQUEST,
+  });
+  const row = only(
+    buyerChannelRows(
+      [
+        {
+          ...resent,
+          stored: { ...resent.stored!, openingPending: true },
+        },
+      ],
+      0,
+    ),
+  );
+  assert.equal(row.state, BUYER_CHANNEL_STATES.UNCERTAIN);
+  assert.equal(row.depositPending, false);
 });
 
 void test('an open channel inside the expiring window is expiring', () => {

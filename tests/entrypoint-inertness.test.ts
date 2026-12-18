@@ -9,7 +9,7 @@ import { createNodeLifecycle } from '@gyblos/node/lifecycle';
 import { assertImportsInert } from './support/inertness';
 import { NATIVE_CAPABILITY } from './support/native-runtime';
 
-void test('the executable seller compatibility shim is not a public import', () => {
+void test('the retired seller entry is not a public import', () => {
   assert.throws(() => import.meta.resolve('@gyblos/node-app/main'), {
     code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
   });
@@ -95,6 +95,7 @@ void test('all executable modules are inert when imported', async (context) => {
     await import('@gyblos/desktop/wallet-restore');
     await import('@gyblos/discovery-index/worker');
     await import('@gyblos/metrics-collector/worker');
+    await import('@gyblos/free-credits/worker');
     await import('@gyblos/node/receipt-uploader');
     await import('@gyblos/node/receipt-uploader-startup');
     await import('@gyblos/node/observation-buffer');

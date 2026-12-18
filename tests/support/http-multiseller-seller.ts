@@ -174,7 +174,7 @@ async function main() {
   });
   await ipc.call(HTTP_MULTI_METHODS.HELLO);
 }
-if (isMain(import.meta.url))
+if (isMain(import.meta.url, process.argv[1]))
   void main().catch(() => {
     process.exitCode = 1;
     process.disconnect?.();

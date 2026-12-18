@@ -217,6 +217,7 @@ void test('docs export: the sidebar follows the public seller and buyer paths', 
       `/${locale}/reference/configuration`,
       `/${locale}/reference/data-and-privacy`,
       `/${locale}/reference/explorer`,
+      `/${locale}/reference/local-buyer-api`,
       `/${locale}/help/troubleshooting`,
     ]);
     assert.ok(

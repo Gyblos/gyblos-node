@@ -1,13 +1,14 @@
 import type { MutableRefObject } from 'react';
 
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { pinnedFundingNotice, type BuyerFunding } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import type { ChatController } from './chat-controller';
 import type { ChatMessage, ChatSession } from './chat-state';
 import type { DemoAuthorizationStatus } from './demo-account';
-import type { ModelOption } from './model-types';
+import type { ChatModel, ModelOption } from './model-types';
 import type { ToolId } from './tools';
 import type { X402View } from './useX402';
 import { replacementRequest, replacementResendable } from './when-exhausted';
@@ -154,12 +155,28 @@ function paymentRequest(
       model: model.name,
       policyId: context.confirmedPolicy,
     }),
-    ...(model.offerId && {
-      offerId: model.offerId,
-      policyId: context.confirmedPolicy,
-    }),
+    ...offerRequest(model, context.confirmedPolicy),
     ...replacementRequest(replacementConfirmed, model),
   };
+}
+
+export type OfferRequest = {
+  offerId?: string;
+  policyId?: string;
+  shownPrices?: TokenPricesV2;
+};
+
+export function offerRequest(
+  model: Pick<ChatModel, 'offerId' | 'prices'>,
+  confirmedPolicy: string | undefined,
+): OfferRequest {
+  return model.offerId
+    ? {
+        offerId: model.offerId,
+        policyId: confirmedPolicy,
+        shownPrices: model.prices,
+      }
+    : {};
 }
 
 function sendUnpaidTurn(context: SendContext) {

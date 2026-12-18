@@ -3,9 +3,8 @@ title: Cobra
 description: Pon precio a tu oferta, carga el pagador de comisiones y mira dónde llegan tus USDC.
 ---
 
-Un vendedor puede cobrar por su modelo en **mainnet** de Solana, en USDC reales. Devnet sigue disponible
-como red de prueba: sus USDC no tienen valor de mercado, pero usan el mismo camino de pago sin fondos
-reales. Consulta [Mainnet](#piloto-de-mainnet) para la red real.
+Un vendedor cobra por su modelo en [mainnet](#mainnet) de Solana, en USDC reales. Para probar el mismo camino
+de pago sin fondos reales, usa [devnet](#devnet).
 
 ## Qué puedes vender [#alcance-de-la-beta]
 
@@ -22,13 +21,20 @@ Los canales reutilizables admiten conversaciones con herramientas.
 - Una oferta para cualquier modelo que sirva tu motor. Para los modelos Qwen3 del catálogo (`qwen3-0.6b`, `1.7b`,
   `4b`, `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), que comparten un tokenizador público, el comprador recuenta los
   tokens. Para cualquier otro modelo se te paga el uso que informa tu
-  proveedor, y el comprador solo aprueba un cobro que quepa en el tamaño del texto: nunca más tokens que
-  bytes, ni más que el máximo de la respuesta. Un cobro mayor no se paga.
+  proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
+  conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
+  respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
+  solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
+  de tu proveedor se cobra en el límite. Un comprador que ve tu conteo de salida declarado por encima de dos veces
+  su propia estimación de tu respuesta deja de enviarte solicitudes de pago hasta que reinicie o hasta que su lista
+  de vendedores detenidos te libere. Tus ofertas gratis siguen disponibles. Respuestas honestas con muchos dígitos o
+  código también pueden superar esa línea: el cobro se paga igual, y el comprador deja de enviarte solicitudes de
+  pago de la misma manera.
 - Las llaves de pago del vendedor, que crea el instalador: el **dueño** (`owner`) recibe tus USDC y el
   **pagador de comisiones** (`fee payer`) paga los costes de las transacciones. Qué hace cada llave y cómo
   respaldarlas está en [Identidad y copias de seguridad](/es/sellers/identity#llaves).
 
-No necesitas USDC para vender. Los compradores te pagan en USDC de devnet.
+No necesitas USDC para vender. Los compradores te pagan en USDC.
 
 ## 1. Pon un precio [#pon-un-precio]
 
@@ -44,18 +50,27 @@ price = { input_per_mtok = "0.05", output_per_mtok = "0.20", currency = "USDC" }
 
 Los precios tienen como máximo 6 decimales, y entrada y salida no pueden ser cero a la vez. Una oferta es
 gratis o con precio, nunca las dos cosas. Tú fijas el precio neto; los compradores lo ven **más la comisión del
-4 % de Gyblos**.
+4 % de Gyblos**, sujeto al [redondeo atómico](/es/getting-started/how-it-works#ofertas-y-precios).
 
 ## 2. Carga el pagador de comisiones [#carga-el-pagador-de-comisiones]
 
 Ejecuta `gyblos doctor` (vendedor Docker: `docker compose run --rm seller gyblos doctor`) y copia la dirección
-`fee payer`. Envíale unos 0,05 SOL de devnet desde [el faucet de devnet](https://faucet.solana.com).
+`fee payer`. Envíale unos 0,05 SOL. En mainnet es SOL real, y no hay faucet.
 
-El pagador de comisiones necesita SOL de devnet para las transacciones del canal. Con menos de 0,01 SOL,
+El pagador de comisiones necesita SOL para las transacciones del canal. Con menos de 0,01 SOL,
 `gyblos doctor --online` informa `FEE_PAYER_UNFUNDED`: un fallo si el saldo es cero y el arranque
-todavía debe crear cuentas de token de pago, y una advertencia en otro caso.
+todavía debe crear cuentas de token de pago, y una advertencia en otro caso, salvo que el saldo no cubra la renta
+de un canal nuevo (`FEE_PAYER_RENT`, abajo).
 
-Un vendedor que cobra necesita un RPC de devnet confiable: consulta [Tu propio RPC de devnet](/es/sellers/beta-guide#rpc-propio) antes de la primera instalación, o [cámbialo después](/es/sellers/beta-guide#cambiar-rpc).
+Un canal de pago nuevo también cuesta renta: la cuenta del canal y su cuenta de token, más las comisiones de
+la transacción y el mínimo de renta de la propia cuenta del pagador de comisiones. Cuando el pagador de comisiones
+no puede pagarla, `gyblos doctor --online` falla con
+`FEE_PAYER_RENT`, y tu vendedor rechaza las nuevas aperturas de canal (los compradores ven el motivo y pueden
+elegir otro vendedor) hasta que el pagador de comisiones tenga SOL suficiente.
+
+Un canal que termina más de unos 10 minutos (1.500 slots) después de abrirse recupera su rent en la misma transacción. Uno que termina antes conserva unos 0,001 SOL de rent en su cuenta hasta que se recupera. El nodo vendedor envía esa recuperación por sí mismo, cada hora aproximadamente, una vez pasada la ventana. `gyblos doctor` y `gyblos seller status` muestran el total recuperado.
+
+Un vendedor que cobra necesita un RPC de mainnet confiable: consulta [Tu propio RPC](/es/sellers/beta-guide#rpc-propio) antes de la primera instalación, o [cámbialo después](/es/sellers/beta-guide#cambiar-rpc).
 
 ## 3. Aplica y comprueba
 
@@ -71,9 +86,8 @@ El comprador abre un canal con tu vendedor. Cada respuesta se cobra según el us
 
 ## Mira lo que ganaste [#mira-lo-que-ganaste]
 
-Tus ganancias son el saldo de USDC de devnet de la dirección del **dueño**. Busca esa dirección en
-[Solana Explorer](https://explorer.solana.com/?cluster=devnet) con la red devnet seleccionada. Un pago puede
-tardar unos minutos en aparecer.
+Tus ganancias son el saldo de USDC de la dirección del **dueño**. Busca esa dirección en
+[Solana Explorer](https://explorer.solana.com). Un pago puede tardar unos minutos en aparecer.
 
 <span id="piloto-de-canal-reutilizable" aria-hidden="true" />
 
@@ -99,12 +113,20 @@ hasta 256 KiB de conversación y herramientas, y hasta 4.096 tokens de salida po
 de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta:
 actualiza tu vendedor antes de que los compradores las envíen, o se irán a otro vendedor.
 
-Cuando tu modelo se recuenta con su tokenizador público (los modelos de Ollama, por ejemplo), tu vendedor envía
-una respuesta larga por partes, y el comprador paga cada parte antes de recibir la siguiente. Se rechaza una
-solicitud larga que no se pague por partes. Las llamadas a herramientas, y el texto sin espacios entre palabras,
-llegan en la última parte. El comprador paga la última parte antes de que tu vendedor la envíe, según el conteo
-que declara tu vendedor, y después revisa ese conteo. Un modelo cuyo uso informa su proveedor, como una API
-alojada, responde de una sola vez y se cobra al final.
+Cuando tu modelo es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, y la
+solicitud no puede llamar herramientas, tu vendedor envía una respuesta larga por partes, y el comprador paga
+cada parte antes de recibir la siguiente. Se rechaza una solicitud larga que no puede llamar herramientas y no
+se pague por partes. El texto sin espacios entre palabras llega en la última parte. El comprador paga la última
+parte antes de que tu vendedor la envíe solo cuando el aumento declarado sobre la salida ya certificada está
+dentro del límite del protocolo; un final no certificado mayor falla antes del pago. Dentro de ese límite, el
+comprador paga según el conteo que declara tu vendedor y después revisa ese conteo.
+
+Una solicitud que ofrece herramientas ejecutables no usa esas partes: tu vendedor genera la respuesta antes de
+cualquier aprobación, y el comprador firma solo después de verificar el resultado completo. Tu vendedor no inicia
+la siguiente solicitud de ese comprador en el canal mientras la respuesta espera aprobación. Si una solicitud
+de este tipo termina sin pago, ese tiempo cuenta en el límite por comprador descrito abajo. Tool choice
+`none` todavía puede usar pago por partes. Un modelo cuyo uso informa su proveedor, como una API alojada,
+responde de una sola vez y se cobra al final.
 
 Pagar primero la última parte cambió el protocolo, y esta versión y las anteriores no pueden pagarse por partes
 entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus apps.
@@ -112,8 +134,10 @@ entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus app
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
 la lee no paga nada. Tu vendedor cuenta ese tiempo sin pago por comprador, al menos 75 segundos por cada
-solicitud larga que termina sin pago. Después de 10 minutos así en una hora, rechaza las solicitudes largas de
-ese comprador hasta que pase la hora.
+solicitud larga o con herramientas ejecutables que termina sin pago, salvo un fallo del lado del vendedor antes
+de que cualquier salida llegue al comprador. Una solicitud que llega a su límite de tiempo cuenta aunque no haya
+llegado ninguna salida al comprador. Después de 10 minutos así en una hora, rechaza esas solicitudes de ese
+comprador hasta que pase la hora.
 
 Para rechazar todas las solicitudes largas:
 
@@ -132,9 +156,11 @@ pago y tus llaves, y contacta con Gyblos si algo queda sin resolver.
 
 Después reemplaza `price = {...}` por `free = {...}` y aplica el cambio.
 
-## Mainnet [#piloto-de-mainnet]
+<span id="piloto-de-mainnet" aria-hidden="true" />
 
-Gyblos funciona en mainnet de Solana, con USDC y SOL reales. El registro de vendedores está abierto. Para probar sin fondos reales, mantén `network = "devnet"`.
+## Mainnet [#mainnet]
+
+Gyblos funciona en mainnet de Solana, con USDC y SOL reales. El registro de vendedores está abierto. Para probar sin fondos reales, usa [devnet](#devnet).
 
 Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; el comprador puede bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Guarda en una billetera de mainnet solo lo que necesitas.
 
@@ -150,19 +176,18 @@ En mainnet, el vendedor funciona así:
   0,01 SOL, una sola vez. Muestra la estimación y pregunta antes de firmar. Se registra en el índice de descubrimiento de
   mainnet, el predeterminado en mainnet. Si `discovery.url` es el índice de devnet, o el vendedor no está configurado para
   USDC de mainnet, el comando lo rechaza con `REGISTER_NETWORK_MISMATCH` y no envía ni firma nada.
-- Las ofertas gratis funcionan como en devnet. Una oferta con precio necesita un precio mayor que cero; para vender sin
+- Las ofertas gratis funcionan igual en las dos redes. Una oferta con precio necesita un precio mayor que cero; para vender sin
   cobrar, publica la oferta como gratis.
 - El pagador de comisiones tiene SOL real.
 - El comprador y el vendedor rechazan, cada uno, un depósito
   mayor que 1 USDC o cualquier token que no sea USDC de mainnet.
 
-El instalador puede hacer esta configuración por ti: `sh install.sh --network mainnet` (en Windows,
-`powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) necesita un hogar de
-vendedor nuevo y vacío (rechaza un hogar que no sea ya de mainnet, y continúa en uno cuyo `config.toml` ya dice
-`network = "mainnet"`, así que una instalación fallida se reanuda ahí; una ejecución de devnet sobre un hogar de
-mainnet se rechaza y te dice que pases `--network mainnet` (en Windows, `-Network mainnet`)), escribe `network = "mainnet"` y configura
-llaves nuevas con el mint de USDC de mainnet de arriba antes de que exista cualquier llave, y avisa de que hace
-falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker el instalador
+El instalador hace esta configuración por ti. Sin opción de red, `sh install.sh` instala un hogar de vendedor
+nuevo en mainnet: escribe `network = "mainnet"` y configura llaves nuevas con el mint de USDC de mainnet de
+arriba antes de que exista cualquier llave. Continúa en un hogar cuyo `config.toml` ya dice
+`network = "mainnet"`, así que una instalación fallida se reanuda ahí. `--network mainnet` se sigue aceptando y
+se niega a reutilizar o convertir un hogar de devnet, así que empieza mainnet en una carpeta vacía. El
+instalador avisa de que hace falta un RPC de mainnet fiable: define `GYBLOS_RPC_URL` en el entorno de la ejecución (con Docker el instalador
 lo escribe en el `seller.env` privado, actualizando el valor guardado al reanudar; la configuración del vendedor
 empaquetado lo lee directamente del entorno), y una reejecución en un hogar que ya tiene llaves de vendedor guarda
 ese valor como el RPC guardado del vendedor con `gyblos seller rpc set`, que en un script lee la variable; o ejecuta
@@ -171,6 +196,22 @@ firma siguen siendo interactivos y explícitos, con SOL real.
 
 Si el RPC responde como otra red, o un vendedor de mainnet está configurado con otro token, el vendedor se niega
 a vender con `SELLER_PAYMENT_NETWORK_MISMATCH` antes de crear cualquier cuenta.
+
+## Prueba sin fondos reales (devnet) [#devnet]
+
+Devnet usa el mismo camino de pago con USDC y SOL de devnet, que no tienen valor de mercado. Un vendedor de
+devnet:
+
+- dice `network = "devnet"` bajo `[node]` y tiene llaves para el mint de USDC de devnet. El instalador lo
+  prepara en su propio hogar de vendedor con `sh install.sh --network devnet`;
+  consulta [Prueba sin fondos reales](/es/sellers/beta-guide#devnet).
+- carga el pagador de comisiones con unos 0,05 SOL de devnet de [faucet.solana.com](https://faucet.solana.com)
+  (elige **devnet**).
+- usa por defecto el RPC público de devnet, que sirve para la mayoría de los vendedores.
+- recibe pagos en USDC de devnet de compradores de devnet.
+
+Sus ganancias se ven en [Solana Explorer](https://explorer.solana.com/?cluster=devnet) con la red devnet
+seleccionada.
 
 ## Siguientes pasos
 

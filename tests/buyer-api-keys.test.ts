@@ -357,3 +357,11 @@ void test('two abandoned reservations naming the same seller request cannot cons
   );
   await reopened.close();
 });
+void test('freeOnly treats a revoked key as free-only, and a key the store does not know as free-only', async () => {
+  const keys = await createBuyerApiKeys({ files: storage(), scope });
+  const paid = await keys.create('Paid tool', '100');
+  assert.equal(keys.freeOnly(paid.id), false);
+  await keys.revoke(paid.id);
+  assert.equal(keys.freeOnly(paid.id), true);
+  assert.equal(keys.freeOnly('missing-key'), true);
+});

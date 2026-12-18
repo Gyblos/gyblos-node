@@ -1,12 +1,7 @@
-// Routes the one seller entry point (bin.ts) for every way the seller runs: `pnpm gyblos` from a checkout,
-// the seller image's entrypoint and the packaged release's launcher. `start` runs the daemon, `setup`
-// provisions the role, `tokenizer` prepares the pinned tokenizer, `service-run` supervises the daemon for
-// the Windows service and `--version` prints the release;
-// everything else is the `gyblos` command.
 import type { HomeRole } from '@gyblos/config/home';
 
 import { UPDATE } from './cli-update';
-import { SELLER_STATUS, SELLER_UPDATE } from './constants';
+import { CLI_JSON_FLAG, SELLER_STATUS, SELLER_UPDATE } from './constants';
 
 export const ENTRY_COMMANDS = {
   SELLER: 'seller',
@@ -14,8 +9,6 @@ export const ENTRY_COMMANDS = {
   SETUP: 'setup',
   TOKENIZER: 'tokenizer',
   VERSION: '--version',
-  // The Windows service's supervisor; the scheduled task runs it, not the seller.
-  SERVICE_RUN: 'service-run',
   BUYER: 'buyer',
 } as const;
 
@@ -70,12 +63,13 @@ export async function run(
       return (await import('./daemon')).start();
     case ENTRY_COMMANDS.SETUP:
       return (await import('./setup')).main(rest);
-    case ENTRY_COMMANDS.TOKENIZER:
-      if (rest.length) return usage(args);
-      return (await import('./tokenizer')).main();
-    case ENTRY_COMMANDS.SERVICE_RUN:
-      process.exitCode = await (await import('./service-run')).serviceRun(rest);
+    case ENTRY_COMMANDS.TOKENIZER: {
+      if (rest.some((word) => word !== CLI_JSON_FLAG) || rest.length > 1)
+        return usage(args);
+      const code = await (await import('./tokenizer')).main(rest);
+      if (typeof code === 'number') process.exitCode = code;
       return;
+    }
     case ENTRY_COMMANDS.BUYER: {
       const code = await (await import('./buyer-entry')).run(rest);
       if (code !== undefined) process.exitCode = code;

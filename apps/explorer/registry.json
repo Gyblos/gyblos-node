@@ -111,7 +111,7 @@
         }
       ],
       "registryDependencies": ["gyblos-theme"],
-      "dependencies": ["tailwind-merge@3.7.1", "react-aria-components@1.22.1"]
+      "dependencies": ["tailwind-merge@3.7.3", "react-aria-components@1.23.0"]
     },
     {
       "name": "animated-number",
@@ -160,8 +160,8 @@
       "description": "A headline figure with an icon tile, label, value and one change per side. Spans four rows in a parent grid so neighboring stat cards share their icon, label, figure and context tracks; account for that span when mixing with other cards.",
       "dependencies": [
         "@remixicon/react@4.9.0",
-        "react-aria-components@1.22.1",
-        "tailwind-merge@3.7.1"
+        "react-aria-components@1.23.0",
+        "tailwind-merge@3.7.3"
       ],
       "registryDependencies": ["delta-chip", "chip"],
       "files": [
@@ -216,7 +216,7 @@
       "type": "registry:component",
       "title": "Segmented control",
       "description": "A keyboard-complete single-select segmented control (React Aria).",
-      "dependencies": ["react-aria-components@1.22.1"],
+      "dependencies": ["react-aria-components@1.23.0"],
       "files": [
         {
           "path": "components/board/segmented-control.tsx",
@@ -237,8 +237,8 @@
       "title": "Select",
       "description": "A single-value select with a button trigger and a floating list; disabled options keep a hint.",
       "dependencies": [
-        "react-aria-components@1.22.1",
-        "lucide-react@1.81.0",
+        "react-aria-components@1.23.0",
+        "lucide-react@1.89.0",
         "@remixicon/react@4.9.0"
       ],
       "registryDependencies": ["board-base"],
@@ -359,7 +359,7 @@
           "target": "boardui/components/base/tooltip/tooltip.tsx"
         }
       ],
-      "dependencies": ["react-aria-components@1.22.1"]
+      "dependencies": ["react-aria-components@1.23.0"]
     },
     {
       "name": "skeleton",

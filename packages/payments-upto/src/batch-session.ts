@@ -24,6 +24,14 @@ export {
 } from './batch-seller-registry';
 export { renewBatchSession } from './batch-session-renewal';
 export {
+  proveUnsentBatchOpening,
+  type UnsentOpeningFlights,
+} from './batch-opening-absence';
+export {
+  openingFundsRequirement,
+  rpcOpeningFunds,
+} from './batch-opening-funds';
+export {
   recoverBatchBuyer,
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
@@ -40,20 +48,29 @@ export type {
 export {
   openBatchBuyerPool,
   inspectBatchPool,
-  poolAllowsSellerDeposit,
-  poolFundingPending,
   poolRenewalFits,
 } from './batch-pool';
+export {
+  poolSellerDeposit,
+  type PoolSellerDeposit,
+} from './batch-pool-deposit';
+export { poolFundingPending } from './batch-pool-funding';
+export { retiredLegacyTotal, rowlessDepositRefused } from './batch-pool-slots';
 export type {
   BatchBuyerPool,
   BatchPoolEntry,
   BatchPoolOptions,
 } from './batch-pool-types';
 
-export { batchSdkDiagnosticCode } from './batch-sdk-diagnostics';
+export {
+  batchSdkDiagnosticCode,
+  batchSdkSettleDetail,
+} from './batch-sdk-diagnostics';
 export {
   BATCH_CHANNEL_STATUS,
+  BATCH_RENEWAL_STATE,
   BATCH_SDK_DIAGNOSTIC_CODES,
+  BATCH_SETTLE_CHAIN_ERRORS,
   OPENING_RELEASE_FAILED,
   WITHDRAW_PHASES,
   type WithdrawPhase,

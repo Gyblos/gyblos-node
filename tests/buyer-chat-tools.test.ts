@@ -284,7 +284,7 @@ void test('Anthropic answers carry tool_use blocks, whole and streamed, and coun
   }
 });
 
-void test('an endpoint that may route to paid execution refuses tools instead of dropping them', async () => {
+void test('an endpoint without tool support refuses tools instead of dropping them', async () => {
   const seen: FreeExecutionBuildInput[] = [];
   const server = await host(seen, false);
   try {
@@ -292,7 +292,7 @@ void test('an endpoint that may route to paid execution refuses tools instead of
     assert.equal(refused.status, 400);
     const body = await refused.json();
     assert.equal(body.error.param, 'tools');
-    assert.match(body.error.message, /free offers only/);
+    assert.match(body.error.message, /not served on this endpoint/);
     assert.equal(seen.length, 0);
   } finally {
     await server.close();

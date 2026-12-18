@@ -36,11 +36,11 @@ import {
   type BuyerKeyReservation,
   type BuyerKeyState,
 } from './buyer-api-key-state';
-import { bounded } from './buyer-operation';
 import {
   BUYER_KEY_LEDGER_DIAGNOSTICS,
   BUYER_PAYMENT_REVIEW,
 } from './constants';
+import { bounded } from './operation';
 
 export interface BuyerApiKeyFiles {
   read(): Promise<string | undefined>;
@@ -118,6 +118,10 @@ export class BuyerApiKeys {
         !key.revoked &&
         timingSafeEqual(supplied, Buffer.from(key.digest, 'hex')),
     )?.id;
+  }
+  freeOnly(keyId: string): boolean {
+    const key = this.state.keys.find((entry) => entry.id === keyId);
+    return !key || key.revoked || key.limitAtomic === '0';
   }
   snapshot(): Promise<BuyerApiKeysSnapshot> {
     return this.serial(async () => ({

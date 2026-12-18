@@ -1,0 +1,210 @@
+import { Coins, GearSix } from '@phosphor-icons/react';
+import { useState } from 'react';
+
+import { modelFamily } from '@gyblos/protocol/model-family';
+
+import { PREVIEW_CHANNEL_STATE, PREVIEW_EXHAUSTED, PREVIEW_POOL } from '../../../../lab/tools/desktop-preview/constants';
+import { ActionButton } from './ActionButton';
+import { BUTTON_VARIANT, UI_VIEW } from './constants';
+import { DataCell, TableRow } from './DataTable';
+import { Facts, Pair, Section } from './Management';
+import { Modal } from './Modal';
+import { ModelMark } from './ModelMark';
+import { MotionPresence } from './Motion';
+import {
+  FUNDS_HOST,
+  Notice,
+  openPreviewFunds,
+  PREVIEW_CLAIM_MINUTES,
+  PREVIEW_COPY,
+  PREVIEW_EXHAUSTED_OPTIONS,
+  previewChannelEnds,
+  PreviewChannelTag,
+  PreviewEmptyLine,
+  previewHeldAtomic,
+  previewLiveChannels,
+  previewVisibleChannels,
+  previewUsdcDigits,
+  setPreviewChannelState,
+  showPreviewToast,
+  TONE,
+  usePreviewChannels,
+  usePreviewSetting,
+  type PreviewChannel,
+} from './PreviewKit';
+import { ScrollTable } from './ScrollTable';
+import { Button } from './UI';
+import { useDesktopWallet } from './WalletState';
+
+const HEADINGS = ['Seller', 'Model', 'Used / deposit', 'Ends', 'State'] as const;
+const closable = ({ state }: PreviewChannel) =>
+  state === PREVIEW_CHANNEL_STATE.OPEN || state === PREVIEW_CHANNEL_STATE.EXPIRING;
+const needsAction = (item: PreviewChannel) => closable(item) || item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL;
+const SOL_FEE = (PREVIEW_POOL.FEE_LAMPORTS / 1_000_000_000).toFixed(5) + ' SOL';
+
+function channelSummary(channels: readonly PreviewChannel[], max: number) {
+  const live = previewLiveChannels(channels);
+  if (!live.length) return 'No open channels · up to ' + max + ' at once';
+  return live.length + ' of ' + max + ' channels in use · ' + previewUsdcDigits(previewHeldAtomic(channels)) + ' USDC held for sellers';
+}
+
+function SettingsSummary() {
+  const max = usePreviewSetting('maxChannels');
+  const choice = usePreviewSetting('whenExhausted');
+  const limit = BigInt(usePreviewSetting('continueAtomic'));
+  const title = PREVIEW_EXHAUSTED_OPTIONS.find((option) => option.value === choice)?.title ?? '';
+  const parts = ['Up to ' + max + ' at once', title];
+  if (choice === PREVIEW_EXHAUSTED.CONTINUE) parts.push(previewUsdcDigits(limit) + ' USDC continue limit');
+  return (
+    <section className="ui-section" aria-label="Channel settings">
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            Channel settings
+            <small className="ui-help-text">{parts.join(' · ') + ' · Managed in Settings'}</small>
+          </span>
+          <ActionButton icon={<GearSix size={16} />} label="Open Settings" onClick={() => window.previewNavigate?.(UI_VIEW.SETTINGS)} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function RecoverDialog({ channel, close }: { channel: PreviewChannel; close(): void }) {
+  const returns = previewUsdcDigits(channel.depositAtomic - channel.usedAtomic) + ' USDC';
+  const retry = () => {
+    close();
+    setPreviewChannelState(channel.id, PREVIEW_CHANNEL_STATE.RETURNING);
+    showPreviewToast('Returning ' + returns + ' to your wallet');
+  };
+  return (
+    <Modal title={'Return ' + returns} close={close}>
+      <p className="ui-help-text">{PREVIEW_COPY.recoverExplain}</p>
+      <Facts compact>
+        <Pair label="Seller" value={<code>{channel.seller}</code>} />
+        <Pair label="Returns to your wallet" value={returns} />
+        <Pair label="Network fee" value={SOL_FEE} />
+        <Pair label="SOL in your wallet" value="0 SOL" />
+      </Facts>
+      <Notice tone={TONE.WARNING}>{PREVIEW_COPY.recoverAddSol(SOL_FEE)}</Notice>
+      <div className="preview-dirty-actions">
+        <Button onClick={close}>Cancel</Button>
+        <Button onClick={() => { close(); openPreviewFunds(FUNDS_HOST.PAYMENTS); }}>Add SOL</Button>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={retry}>Try again</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function closeChannel(channel: PreviewChannel) {
+  const returns = previewUsdcDigits(channel.depositAtomic - channel.usedAtomic);
+  const noAnswer = new URLSearchParams(location.search).get(PREVIEW_POOL.CLOSE_QUERY) === PREVIEW_POOL.CLOSE_NO_ANSWER;
+  setPreviewChannelState(channel.id, PREVIEW_CHANNEL_STATE.CLOSING);
+  window.setTimeout(() => {
+    setPreviewChannelState(channel.id, noAnswer ? PREVIEW_CHANNEL_STATE.NO_ANSWER : PREVIEW_CHANNEL_STATE.CLOSED);
+    showPreviewToast(noAnswer ? PREVIEW_COPY.closeNoAnswer(PREVIEW_CLAIM_MINUTES) : PREVIEW_COPY.closeDone(returns));
+  }, PREVIEW_POOL.CLOSE_MS);
+}
+
+function CloseDialog({ channel, close }: { channel: PreviewChannel; close(): void }) {
+  return (
+    <Modal title={PREVIEW_COPY.closeTitle} close={close}>
+      <Facts compact>
+        <Pair label="Seller" value={<code>{channel.seller}</code>} />
+        <Pair label="Spent so far" value={previewUsdcDigits(channel.usedAtomic) + ' USDC'} />
+        <Pair label="Comes back to your wallet" value={previewUsdcDigits(channel.depositAtomic - channel.usedAtomic) + ' USDC'} />
+      </Facts>
+      <p className="ui-help-text">
+        {PREVIEW_COPY.closeExplain(PREVIEW_CLAIM_MINUTES)}{' '}
+        <a className="ui-receipt-link" href={PREVIEW_POOL.CLOSE_DOCS_URL} target="_blank" rel="noreferrer">Learn more</a>
+      </p>
+      <div className="preview-dirty-actions">
+        <Button onClick={close}>Cancel</Button>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => { close(); closeChannel(channel); }}>Close channel</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function ChannelRow({ channel, action, onRecover, onClose }: { channel: PreviewChannel; action: boolean; onRecover(): void; onClose(): void }) {
+  return (
+    <TableRow>
+      <th scope="row">
+        <a className="ui-receipt-link" href={PREVIEW_POOL.EXPLORER_SELLER_URL + channel.nodeId} target="_blank" rel="noreferrer" aria-label={'Seller ' + channel.seller + ' in the Explorer'}>
+          <code>{channel.seller}</code>
+        </a>
+      </th>
+      <DataCell label="Model">
+        <span className="channel-model-cell"><ModelMark family={modelFamily(channel.model)} name={channel.model} />{channel.model}</span>
+      </DataCell>
+      <DataCell label="Used / deposit">
+        <span className="preview-tabular">{previewUsdcDigits(channel.usedAtomic)} / {previewUsdcDigits(channel.depositAtomic)} USDC</span>
+      </DataCell>
+      <DataCell label="Ends"><span className="preview-tabular">{previewChannelEnds(channel)}</span></DataCell>
+      <DataCell label="State"><PreviewChannelTag channel={channel} /></DataCell>
+      {action && !needsAction(channel) && <td role="cell" />}
+      {needsAction(channel) && (
+        <DataCell label="Action">
+          {channel.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL && (
+            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onRecover} aria-label={'Recover deposit from ' + channel.seller}>Recover</Button>
+          )}
+          {closable(channel) && <Button onClick={onClose} aria-label={'Close channel with ' + channel.seller}>Close</Button>}
+        </DataCell>
+      )}
+    </TableRow>
+  );
+}
+
+function ChannelLinks({ returned }: { returned: boolean }) {
+  const address = useDesktopWallet().address;
+  if (!returned && !address) return null;
+  return (
+    <p className="ui-help-text">
+      {returned && PREVIEW_COPY.channelsReturnedKept + ' '}
+      {address && <a className="ui-receipt-link" href={PREVIEW_POOL.EXPLORER_ADDRESS_URL + address} target="_blank" rel="noreferrer">{PREVIEW_COPY.channelsExplorer}</a>}
+    </p>
+  );
+}
+
+export function BillingChannels() {
+  const channels = previewVisibleChannels(usePreviewChannels());
+  const max = usePreviewSetting('maxChannels');
+  const stop = usePreviewSetting('whenExhausted') === PREVIEW_EXHAUSTED.STOP;
+  const [recover, setRecover] = useState<PreviewChannel | null>(() =>
+    new URLSearchParams(location.search).get('review') === PREVIEW_POOL.REVIEW_RECOVER
+      ? channels.find((item) => item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL) ?? null
+      : null);
+  const [closing, setClosing] = useState<PreviewChannel | null>(() =>
+    new URLSearchParams(location.search).get('review') === PREVIEW_POOL.REVIEW_CLOSE
+      ? channels.find(closable) ?? null
+      : null);
+  const needsSol = channels.some((item) => item.state === PREVIEW_CHANNEL_STATE.NEEDS_SOL);
+  const action = channels.some(needsAction);
+  return (
+    <>
+      <Section title="Channels">
+        <p className="ui-help-text">{PREVIEW_COPY.channelsHelp}</p>
+        <p className="ui-help-text">{channelSummary(channels, max)}</p>
+        {stop && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsStop}</Notice>}
+        {needsSol && <Notice tone={TONE.WARNING}>{PREVIEW_COPY.channelsNeedSol}</Notice>}
+        {channels.some((item) => item.state === PREVIEW_CHANNEL_STATE.UNCERTAIN) && (
+          <Notice tone={TONE.INFO}>
+            {PREVIEW_COPY.channelsUncertain}{' '}
+            <a className="ui-receipt-link" href={PREVIEW_POOL.UNCERTAIN_DOCS_URL} target="_blank" rel="noreferrer">Learn more</a>
+          </Notice>
+        )}
+        {channels.length
+          ? (
+              <ScrollTable caption="Payment channels" regionLabel="Payment channels table" headings={action ? [...HEADINGS, 'Action'] : HEADINGS} resetKey={String(channels.length)}>
+                {channels.map((item) => <ChannelRow key={item.id} channel={item} action={action} onRecover={() => setRecover(item)} onClose={() => setClosing(item)} />)}
+              </ScrollTable>
+            )
+          : <PreviewEmptyLine icon={Coins}>{PREVIEW_COPY.channelsEmpty}</PreviewEmptyLine>}
+        <ChannelLinks returned={channels.some((item) => item.state === PREVIEW_CHANNEL_STATE.CLOSED)} />
+      </Section>
+      <SettingsSummary />
+      <MotionPresence>{recover && <RecoverDialog channel={recover} close={() => setRecover(null)} />}</MotionPresence>
+      <MotionPresence>{closing && <CloseDialog channel={closing} close={() => setClosing(null)} />}</MotionPresence>
+    </>
+  );
+}

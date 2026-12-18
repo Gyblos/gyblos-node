@@ -87,7 +87,7 @@ function journalConfirmation(
   return pinnedConfirmation(
     { prepared: { config }, role },
     { channelClock: clock },
-    state,
+    Object.assign(state, { keysBlocked: async () => false }),
   );
 }
 

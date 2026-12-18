@@ -271,6 +271,40 @@ void test('batch OPEN waits for its own opening deadline, longer than other oper
   );
 });
 
+void test('batch CLOSE gives up at the operation deadline unless its caller asks for longer', async () => {
+  const operationMs = 20;
+  const closeMs = 200;
+  const close = async (deadlineMs?: number) => {
+    const client = createBatchChannelClient(
+      silentSeller().endpoint,
+      destination,
+      seller,
+      { operationMs },
+    );
+    try {
+      return await elapsed(() =>
+        client.exchange(
+          {
+            version: BATCH_CHANNEL.version,
+            requestId: '12'.repeat(16),
+            method: BATCH_METHODS.CLOSE,
+            params: { channelId: '11111111111111111111111111111111' },
+          } as BatchChannelRequest,
+          AbortSignal.timeout(1000),
+          undefined,
+          undefined,
+          deadlineMs,
+        ),
+      );
+    } finally {
+      await client.close();
+      await client.settled();
+    }
+  };
+  assert.ok((await close()) < closeMs);
+  assert.ok((await close(closeMs)) >= closeMs - 5);
+});
+
 void test('the default OPEN deadline covers the seller opening window', () => {
   const { operationMs, openingConfirmMs, openMs } = BATCH_SESSION_DEFAULTS;
   // Verify the first deposit, observe, settle and verify the voucher, each bounded by operationMs, plus

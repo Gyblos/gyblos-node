@@ -1,7 +1,12 @@
 // Seller node lifecycle states and the local role-config schema version. Values only; no wallet,
 // network or process actions.
+import type { NODE_ENVIRONMENT } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
 
 export const NODE_STATES = {
   STOPPED: 'stopped',
@@ -106,6 +111,7 @@ export const DOCTOR_CODES = {
   PAYMENT_ACCOUNTS_UNUSABLE: 'PAYMENT_ACCOUNTS_UNUSABLE',
   // The fee payer holds less than the recommended balance for startup and channel transactions.
   FEE_PAYER_UNFUNDED: 'FEE_PAYER_UNFUNDED',
+  FEE_PAYER_RENT: 'FEE_PAYER_RENT',
   // Every offer's usage is declared by its provider, so no tokenizer is loaded.
   NOT_NEEDED: 'NOT_NEEDED',
   // A remote engine is called only with --online.
@@ -197,6 +203,10 @@ export const DOCKER_HOST_ALIAS = 'host.docker.internal';
 export const FREE_METERING = {
   declaredTemplateTokens: 64,
   declaredMaxTokenBytes: 32,
+} as const;
+
+export const DECLARED_OVERBILL = {
+  maxRatio: 2,
 } as const;
 
 export const NODE_CONFIG_LIMITS = {
@@ -306,6 +316,9 @@ export const NODE_SETTINGS = {
   TELEMETRY_FILE: 'telemetryFile',
   OFFERS: 'offers',
 } as const;
+
+export type ConfigurationSetting =
+  typeof NODE_SETTINGS.RPC_URL | typeof NODE_ENVIRONMENT.rpcUrl;
 export type NodeSettingKey = (typeof NODE_SETTINGS)[keyof typeof NODE_SETTINGS];
 
 // Future CLI flag spellings for each overridable setting; the resolver names them in explanations.
@@ -425,6 +438,7 @@ export const PAID_BUYER_CODES = {
   UNAUTHORIZED: 'PAID_BUYER_UNAUTHORIZED',
   PAYER_LOCKED: 'PAID_BUYER_PAYER_LOCKED',
   INSUFFICIENT_WALLET_BALANCE: 'INSUFFICIENT_WALLET_BALANCE',
+  BALANCE_FREEING: 'PAID_BUYER_BALANCE_FREEING',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];
@@ -462,6 +476,22 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
 } as const;
 
+export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'seller-proof',
+  phase: 'verify',
+  code: 'SELLER_PROOF_UNREACHABLE',
+} as const;
+
+export const BUYER_OVERBILLED_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'declared-usage',
+  phase: 'verify',
+  code: 'DECLARED_USAGE_OVERBILLED',
+  level: DIAGNOSTIC_LEVELS.WARN,
+  outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
+} as const;
+
 export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'return-expired',
@@ -469,6 +499,16 @@ export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   codes: {
     RECONCILE_FAILED: 'EXPIRED_CHANNEL_RECONCILE_FAILED',
     WITHDRAW_FAILED: 'EXPIRED_CHANNEL_WITHDRAW_FAILED',
+  },
+} as const;
+
+export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'free-idle-deposit',
+  phases: { CLOSE: 'close' },
+  codes: {
+    CLOSE_FAILED: 'IDLE_DEPOSIT_CLOSE_FAILED',
+    CLOSE_UNSETTLED: 'IDLE_DEPOSIT_CLOSE_UNSETTLED',
   },
 } as const;
 
@@ -483,7 +523,89 @@ export const BUYER_CHANNEL_STATES = {
 } as const;
 export type BuyerChannelState =
   (typeof BUYER_CHANNEL_STATES)[keyof typeof BUYER_CHANNEL_STATES];
+export const BUYER_POOL_REFUSAL = {
+  PENDING: 'pending',
+  SELLER_CHANNEL: 'seller-channel',
+  LIMIT: 'limit',
+} as const;
+export type BuyerPoolRefusal =
+  (typeof BUYER_POOL_REFUSAL)[keyof typeof BUYER_POOL_REFUSAL];
+export const BUYER_CHANNEL_CAUSES = {
+  UNCERTAIN_REQUEST: 'uncertain-request',
+  SESSION_CLOSED: 'session-closed',
+  CHANNEL_OPENING: 'channel-opening',
+  CHANNEL_CLOSING: 'channel-closing',
+  WITHDRAW_WINDOW: 'withdraw-window-elapsed',
+  CHANNEL_EXPIRED: 'channel-expired',
+  EXPIRING_WINDOW: 'expiring-window',
+  CHANNEL_LIVE: 'channel-live',
+} as const;
+export type BuyerChannelCause =
+  (typeof BUYER_CHANNEL_CAUSES)[keyof typeof BUYER_CHANNEL_CAUSES];
+export const BUYER_CHANNEL_VIEW_TRANSITIONS: readonly {
+  from: readonly BuyerChannelState[] | 'any';
+  cause: BuyerChannelCause;
+  to: BuyerChannelState;
+}[] = [
+  {
+    from: 'any',
+    cause: BUYER_CHANNEL_CAUSES.UNCERTAIN_REQUEST,
+    to: BUYER_CHANNEL_STATES.UNCERTAIN,
+  },
+  {
+    from: 'any',
+    cause: BUYER_CHANNEL_CAUSES.SESSION_CLOSED,
+    to: BUYER_CHANNEL_STATES.CLOSED,
+  },
+  {
+    from: 'any',
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_OPENING,
+    to: BUYER_CHANNEL_STATES.OPENING,
+  },
+  {
+    from: 'any',
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_CLOSING,
+    to: BUYER_CHANNEL_STATES.RETURNING,
+  },
+  {
+    from: [
+      BUYER_CHANNEL_STATES.OPEN,
+      BUYER_CHANNEL_STATES.EXPIRING,
+      BUYER_CHANNEL_STATES.EXPIRED,
+    ],
+    cause: BUYER_CHANNEL_CAUSES.WITHDRAW_WINDOW,
+    to: BUYER_CHANNEL_STATES.RETURNING,
+  },
+  {
+    from: [BUYER_CHANNEL_STATES.OPEN, BUYER_CHANNEL_STATES.EXPIRING],
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_EXPIRED,
+    to: BUYER_CHANNEL_STATES.EXPIRED,
+  },
+  {
+    from: [BUYER_CHANNEL_STATES.OPEN],
+    cause: BUYER_CHANNEL_CAUSES.EXPIRING_WINDOW,
+    to: BUYER_CHANNEL_STATES.EXPIRING,
+  },
+  {
+    from: [BUYER_CHANNEL_STATES.OPENING, BUYER_CHANNEL_STATES.OPEN],
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_LIVE,
+    to: BUYER_CHANNEL_STATES.OPEN,
+  },
+];
 export const BUYER_CHANNEL_LISTING = { expiringMs: 10 * 60 * 1000 } as const;
+
+export const BUYER_CHANNEL_USAGE = {
+  version: 1,
+  maxModels: 8,
+  maxBytes: 4096,
+} as const;
+
+export const BUYER_CHANNEL_USAGE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'record-usage',
+  phases: { WRITE: 'write' },
+  codes: { WRITE_FAILED: 'CHANNEL_USAGE_WRITE_FAILED' },
+} as const;
 
 export const BUYER_KEY_LEDGER_DIAGNOSTICS = {
   component: 'buyer-key-ledger',
@@ -516,3 +638,6 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',
 );
+export const OPENING_PROGRESS_PHASES = {
+  OPENING: 'opening',
+} as const;

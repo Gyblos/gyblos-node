@@ -65,8 +65,7 @@ export function returnedRow(entry: PoolRow, live: PoolLive) {
     closed !== undefined &&
     closed.terms === canonicalJson(entry.terms) &&
     entry.ready &&
-    entry.requestId === null &&
-    !entry.uncertain &&
+    (entry.legacy || (entry.requestId === null && !entry.uncertain)) &&
     entry.refundedAtomic === closed.refundedAtomic
   );
 }

@@ -1,10 +1,37 @@
 // Drains native session I/O and checks cancellation between prefix, body and EOF; no policy.
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { ControlFrameReader } from '@gyblos/protocol/control-framing';
 import { controlFail } from '@gyblos/protocol/control-validation';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
-import type { ControlStream } from './control-io';
+import {
+  ResponseWriteError,
+  writeResponseFrame,
+  type ControlStream,
+} from './control-io';
 import { withDeadline } from './deadline';
+
+export class BatchWriteResetError extends BatchChannelError {
+  constructor() {
+    super(PAID_EXECUTION_CODES.CANCELLED);
+    this.name = 'BatchWriteResetError';
+  }
+}
+export class BatchReadResetError extends BatchChannelError {
+  constructor() {
+    super(PAID_EXECUTION_CODES.CANCELLED);
+    this.name = 'BatchReadResetError';
+  }
+}
+export async function readBatchReset<T>(operation: Promise<T>): Promise<T> {
+  try {
+    return await operation;
+  } catch (error) {
+    if (error instanceof BatchChannelError) throw error;
+    throw new BatchReadResetError();
+  }
+}
 
 export async function readBatchFrame(
   stream: ControlStream,
@@ -35,13 +62,26 @@ export async function readBatchMessage(
   reader.push(Uint8Array.from(body));
   return reader.finish();
 }
+export async function writeBatchFrame(
+  stream: ControlStream,
+  bytes: Uint8Array,
+) {
+  try {
+    await writeResponseFrame(stream, bytes);
+  } catch (error) {
+    if (error instanceof ResponseWriteError) throw new BatchWriteResetError();
+    throw error;
+  }
+}
 export async function batchDeadline<T>(
   operation: Promise<T>,
   milliseconds: number,
-  cancel: () => void,
+  cancel: (reason: Error) => void,
 ): Promise<T> {
   try {
-    return await withDeadline(operation, milliseconds, cancel);
+    return await withDeadline(operation, milliseconds, () =>
+      cancel(new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT)),
+    );
   } finally {
     await operation.catch(() => undefined);
   }

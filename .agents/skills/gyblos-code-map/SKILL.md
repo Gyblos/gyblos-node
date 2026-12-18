@@ -13,6 +13,12 @@ they disagree, `AGENTS.md` and `tooling/boundaries/config.ts` win.
 top-level workspaces; the examples below illustrate layer decisions and are not
 a complete inventory.
 
+Write repository paths from the repository root
+(`packages/core/src/seller-selection.ts`), never relative to a package or a
+skill: the drift check in `tests/docs-content.test.ts` rejects a quoted
+repository path in `AGENTS.md`, `tests/README.md` or these skills that does not
+resolve from the root.
+
 ## 1. Pick the layer (first match wins)
 
 1. Bytes on the wire, signing domains, record/offer shapes, parsers, golden
@@ -37,13 +43,18 @@ a complete inventory.
 6. Operator-changeable value (port, limit, timeout, relay, index URL) or a local
    path? -> `packages/config` (`src/home*.ts` for paths). Fixed operational
    values stay in the owning package's `constants.ts`.
-7. Platform helper with no product meaning (atomic JSON, private logs,
+7. Shared Cloudflare Worker support used by the Worker apps (D1 client, rate
+   limits, error envelope, strict JSON/UTF-8 steps, https/loopback request
+   check)? -> `packages/worker` (imports no workspace package; only the Worker
+   apps import it).
+8. Platform helper with no product meaning (atomic JSON, private logs,
    processes, memory, loopback guard)? -> `packages/runtime` (config only).
-8. Devnet funding, gate runs, exact scheme, lab facilitator, evidence? -> `lab/`
-   (may import anything; nothing in product imports it).
-9. Offline test -> `tests/*.test.ts` (product, public entries only),
-   `tests/lab/` (lab code), helpers in `tests/support/` (no cases); tooling
-   tests in `tooling/**/*.test.ts`.
+9. Devnet funding, gate runs, exact scheme, lab facilitator, evidence? -> `lab/`
+   (may import anything except `packages/worker`; nothing in product imports
+   it).
+10. Offline test -> `tests/*.test.ts` (product, public entries only),
+    `tests/lab/` (lab code), helpers in `tests/support/` (no cases); tooling
+    tests in `tooling/**/*.test.ts`.
 
 Splitting by concern inside a package uses a filename prefix, as in
 `packages/protocol/src/control-*.ts`, `packages/core/src/seller-selection-*.ts`,
@@ -52,23 +63,24 @@ Splitting by concern inside a package uses a filename prefix, as in
 
 ## 2. Worked examples from the tree
 
-| Code                                        | Lives in                                                        | Why                                                        |
-| ------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------- |
-| `selectSellers` filters + weighted sampling | `packages/core/src/seller-selection*.ts`                        | pure policy; caller passes `now`, random, stats            |
-| control request framing/validation          | `packages/protocol/src/control-*.ts`, `vectors/control-v2.json` | wire contract                                              |
-| `createControlQuote` / `acceptControlQuote` | `packages/core/src/control-quotes.ts`                           | pure quote policy, no adapter                              |
-| `ControlAdmission` leases                   | `packages/core/src/control-admission.ts`                        | pure policy with an injected clock                         |
-| Iroh control client/server                  | `packages/transport-iroh/src/control-*.ts`                      | Iroh I/O only                                              |
-| seller control startup/readiness            | `packages/node/src/control-*.ts`                                | composes transport + core                                  |
-| seller engine plugin (refuse, create)       | `packages/node/src/engine-registry-<kind>.ts`                   | implements `engine-factory`; register in `engine-registry` |
-| seller daemon composition                   | `packages/node/src/seller.ts`                                   | free execution and payment sessions for priced offers      |
-| buyer selection, offer race                 | `packages/buyer/src/selection.ts`, `offer-race.ts`              | buyer orchestration; `apps/node` only parses arguments     |
-| discovery index client                      | `packages/discovery-http`                                       | HTTP adapter; index defaults in `config`                   |
-| discovery index server (Worker)             | `apps/discovery-index`                                          | deployable app; verification via protocol only             |
-| `GYBLOS_HOME` / `GYBLOS_LAB_HOME` layout    | `packages/config/src/home*.ts`                                  | only path owners                                           |
-| `config.toml` validator, precedence         | `packages/node/src/node-config*.ts`, `packages/node/schemas/`   | node composes adapter URL policies                         |
-| `gyblos` CLI (`config validate`)            | `apps/node/src/bin.ts` → `entry.ts` → `cli.ts`                  | one entry; output never prints env values                  |
-| devnet wallet config, `gate:*`              | `lab/harness`                                                   | lab-only                                                   |
+| Code                                        | Lives in                                                                          | Why                                                        |
+| ------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `selectSellers` filters + weighted sampling | `packages/core/src/seller-selection*.ts`                                          | pure policy; caller passes `now`, random, stats            |
+| control request framing/validation          | `packages/protocol/src/control-*.ts`, `packages/protocol/vectors/control-v2.json` | wire contract                                              |
+| `createControlQuote` / `acceptControlQuote` | `packages/core/src/control-quotes.ts`                                             | pure quote policy, no adapter                              |
+| `ControlAdmission` leases                   | `packages/core/src/control-admission.ts`                                          | pure policy with an injected clock                         |
+| Iroh control client/server                  | `packages/transport-iroh/src/control-*.ts`                                        | Iroh I/O only                                              |
+| seller control startup/readiness            | `packages/node/src/control-*.ts`                                                  | composes transport + core                                  |
+| seller engine plugin (refuse, create)       | `packages/node/src/engine-registry-<kind>.ts`                                     | implements `engine-factory`; register in `engine-registry` |
+| seller daemon composition                   | `packages/node/src/seller.ts`                                                     | free execution and payment sessions for priced offers      |
+| buyer selection, offer race                 | `packages/buyer/src/selection.ts`, `offer-race.ts`                                | buyer orchestration; `apps/node` only parses arguments     |
+| discovery index client                      | `packages/discovery-http`                                                         | HTTP adapter; index defaults in `config`                   |
+| discovery index server (Worker)             | `apps/discovery-index`                                                            | deployable app; verification via protocol only             |
+| D1 client, rate limits, Worker error shape  | `packages/worker`                                                                 | shared by Worker apps only; imports no workspace package   |
+| `GYBLOS_HOME` / `GYBLOS_LAB_HOME` layout    | `packages/config/src/home*.ts`                                                    | only path owners                                           |
+| `config.toml` validator, precedence         | `packages/node/src/node-config*.ts`, `packages/node/schemas/`                     | node composes adapter URL policies                         |
+| `gyblos` CLI (`config validate`)            | `apps/node/src/bin.ts` → `entry.ts` → `cli.ts`                                    | one entry; output never prints env values                  |
+| devnet wallet config, `gate:*`              | `lab/harness`                                                                     | lab-only                                                   |
 
 ## 3. Add a package, adapter or app
 
@@ -93,10 +105,8 @@ Splitting by concern inside a package uses a filename prefix, as in
    a contract, and a README link. `AGENTS.md` describes adapters by the regex,
    so it changes only for a new adapter kind or layer.
 7. Run the tier of the validation loop the change needs: the files that cover
-   it while iterating, `pnpm typecheck` and its suite before pushing, and the
-   authoritative loop named in `AGENTS.md` (`pnpm check`) before merge. Its
-   exact composition is the `check` script in `package.json`; do not copy that
-   composition here. Report exact counts.
+   it while iterating, `pnpm typecheck` before pushing, and CI on the final head
+   as the merge gate named in `AGENTS.md`. Report exact counts.
 
 ## 4. When a check fails
 

@@ -1,14 +1,22 @@
 import { parseArgs } from 'node:util';
 
-import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   listBuyerChannels,
   type BuyerChannelRow,
 } from '@gyblos/node/buyer-channels';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
-const ID_PREFIX_CHARS = 8;
-const USAGE = 'Usage: gyblos buyer channels [--json]\n';
+import {
+  CHANNELS_UNREADABLE,
+  closeMain,
+  type CloseDeps,
+} from './buyer-channel-close-cli';
+import { CLI_FAILURE_CODES } from './cli-constants';
+import { CHANNEL_LIST_ERRORS } from './cli-failure';
+import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
+import { BUYER_CHANNELS_COMMANDS, EXIT, ID_PREFIX_CHARS } from './constants';
+
+const USAGE = `Usage: gyblos buyer channels [--json]\n       gyblos buyer channels ${BUYER_CHANNELS_COMMANDS.CLOSE} <seller id prefix> [--yes] [--json]\n`;
 
 function textRows(rows: readonly BuyerChannelRow[]): string {
   if (rows.length === 0) return 'No payment channels.\n';
@@ -31,15 +39,13 @@ function textRows(rows: readonly BuyerChannelRow[]): string {
 
 export async function main(
   argv: readonly string[] = [],
-  deps: {
-    environment?: HomeEnvironment;
-    now?: () => number;
-    out?: (text: string) => void;
-    err?: (text: string) => void;
-  } = {},
+  deps: CloseDeps = {},
 ): Promise<number | undefined> {
+  if (argv[0] === BUYER_CHANNELS_COMMANDS.CLOSE)
+    return closeMain(argv.slice(1), deps);
   const out = deps.out ?? ((text: string) => process.stdout.write(text));
   const err = deps.err ?? ((text: string) => process.stderr.write(text));
+  const output = { stdout: out };
   let json: boolean;
   try {
     json =
@@ -49,6 +55,14 @@ export async function main(
         allowPositionals: false,
       }).values.json === true;
   } catch {
+    if (jsonRequested(argv))
+      return jsonFailure(
+        output,
+        CLI_FAILURE_CODES.USAGE,
+        'the command line was not understood',
+        EXIT.failure,
+        { code: CHANNEL_LIST_ERRORS.USAGE, usage: USAGE },
+      );
     err(USAGE);
     return 1;
   }
@@ -59,11 +73,18 @@ export async function main(
       (deps.now ?? Date.now)(),
     );
   } catch {
-    err('the payment channels could not be read; try again.\n');
+    if (json)
+      return jsonFailure(
+        output,
+        CLI_FAILURE_CODES.PRIVATE_FILE_UNREADABLE,
+        CHANNELS_UNREADABLE.trim(),
+        EXIT.failure,
+        { code: CHANNEL_LIST_ERRORS.UNREADABLE },
+      );
+    err(CHANNELS_UNREADABLE);
     return 1;
   }
-  out(
-    json ? JSON.stringify({ channels: rows }, null, 2) + '\n' : textRows(rows),
-  );
+  if (json) return jsonSuccess(output, { channels: rows });
+  out(textRows(rows));
   return undefined;
 }

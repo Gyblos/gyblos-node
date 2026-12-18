@@ -8,7 +8,7 @@ import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 
 import { ActionButton } from './ActionButton';
 import { Appearance } from './Appearance';
-import { PREVIEW_EXHAUSTED, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_EXHAUSTED, PREVIEW_POOL, PREVIEW_QUERY } from '../../../../lab/tools/desktop-preview/constants';
 import { BUTTON_VARIANT } from './constants';
 import { Dropdown } from './Dropdown';
 import { FormActions, FormField, FormInput } from './Form';
@@ -132,7 +132,7 @@ function ChannelContinueLimit() {
       <span>
         Continue limit
         <small id="continue-limit-help" className="ui-help-text">
-          Total USDC for new channels after this one runs out.
+          {PREVIEW_COPY.continueLimitHelp}
         </small>
       </span>
       <div className="preview-setting-control">
@@ -159,6 +159,44 @@ function ChannelContinueLimit() {
             </p>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function channelCount(value: string) {
+  const count = /^\d+$/.test(value) ? BigInt(value) : null;
+  return count !== null && count >= 1n && count <= BigInt(PREVIEW_POOL.MAX_LIMIT) ? count : null;
+}
+
+function ChannelMaxCount() {
+  const saved = usePreviewSetting('maxChannels');
+  const [value, setValue] = useState(String(saved));
+  const invalid = channelCount(value) === null;
+  return (
+    <div>
+      <span>
+        {PREVIEW_COPY.maxChannels}
+        <small id="max-channels-help" className={invalid ? 'preview-field-error' : 'ui-help-text'} role={invalid ? 'alert' : undefined}>
+          {invalid ? 'Enter a whole number from 1 to ' + PREVIEW_POOL.MAX_LIMIT + '.' : PREVIEW_COPY.maxChannelsHelp}
+        </small>
+      </span>
+      <div className="preview-setting-control">
+        <CompactAmount
+          id="max-channels"
+          unit="channels"
+          value={value}
+          onChange={(next) => {
+            setValue(next);
+            const count = channelCount(next);
+            if (count !== null) setPreviewSetting('maxChannels', Number(count));
+          }}
+          parse={channelCount}
+          format={String}
+          step={1n}
+          invalid={invalid}
+          describedBy="max-channels-help"
+        />
       </div>
     </div>
   );
@@ -330,14 +368,12 @@ function BuyerPreferences() {
                 <IconButton
                   className="preview-info-tip"
                   label="About when a channel runs out"
-                  title="Continue reuses the same seller in a new channel up to the continue limit. Ask me stops and asks first. Stop uses only the current channel."
+                  title={PREVIEW_COPY.exhaustedTip}
                 >
                   <Question size={14} />
                 </IconButton>
               </span>
-              <small className="ui-help-text">
-                Choose what happens when the open channel can't cover the next reply.
-              </small>
+              <small className="ui-help-text">{PREVIEW_COPY.exhaustedHelp}</small>
             </span>
             <PreviewChoiceCards
               label="When a channel runs out"
@@ -347,6 +383,7 @@ function BuyerPreferences() {
             />
           </div>
           {whenExhausted === PREVIEW_EXHAUSTED.CONTINUE && <ChannelContinueLimit />}
+          <ChannelMaxCount />
         </div>
       </Section>
       <PromoCodeSection />

@@ -36,7 +36,11 @@ import {
   type ServiceState,
 } from './constants';
 import { discoverySettings, homeEnvironmentOf } from './seller-home';
-import { defaultStatusSystem, serviceState } from './status-system';
+import {
+  defaultStatusSystem,
+  legacyService,
+  serviceState,
+} from './status-system';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -46,6 +50,7 @@ export interface UpdateSystem {
   run: (command: string, args: string[], env: Environment) => Promise<number>;
   output: (command: string, args: string[]) => Promise<string | undefined>;
   serviceState: () => Promise<ServiceState>;
+  serviceOutdated: () => Promise<boolean>;
 }
 
 interface UpdateOutput {
@@ -76,6 +81,7 @@ const RELEASE_ENVIRONMENT = [
 ] as const;
 
 export function defaultUpdateSystem(environment: Environment): UpdateSystem {
+  const status = defaultStatusSystem();
   return {
     platform: process.platform,
     fetch: (input, init) => fetch(input, init),
@@ -94,7 +100,8 @@ export function defaultUpdateSystem(environment: Environment): UpdateSystem {
           resolve(error ? undefined : stdout),
         );
       }),
-    serviceState: () => serviceState(defaultStatusSystem(), environment),
+    serviceState: () => serviceState(status, environment),
+    serviceOutdated: () => legacyService(status),
   };
 }
 
@@ -190,24 +197,8 @@ function npmVersion(listed: string | undefined) {
   return typeof node === 'string' ? node : undefined;
 }
 
-function installerRun(
-  platform: NodeJS.Platform,
-  path: string,
-  network: SolanaNetwork | undefined,
-) {
+function installerRun(path: string, network: SolanaNetwork | undefined) {
   const mainnet = network === SOLANA_NETWORKS.MAINNET;
-  if (platform === 'win32')
-    return {
-      command: 'powershell.exe',
-      args: [
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-File',
-        path,
-        ...(mainnet ? ['-Network', 'mainnet'] : []),
-      ],
-    };
   return {
     command: 'sh',
     args: [path, ...(mainnet ? ['--network', 'mainnet'] : [])],
@@ -222,12 +213,12 @@ async function updatePackaged(
 ) {
   const homeEnvironment = homeEnvironmentOf(output);
   const home = homeLayout(homeEnvironment).root;
-  const link = packagedReleaseLink(homeEnvironment, system.platform);
+  const link = packagedReleaseLink(homeEnvironment);
   if (!(await installedRelease(link)))
     throw new UpdateRefused(
-      `no packaged seller in GYBLOS_HOME to update; ${UPDATE_COMMANDS.seller} updates the seller installed by install.sh or install.ps1.`,
+      `no packaged seller in GYBLOS_HOME to update; ${UPDATE_COMMANDS.seller} updates the seller installed by install.sh.`,
     );
-  const installer = system.platform === 'win32' ? 'install.ps1' : 'install.sh';
+  const installer = 'install.sh';
   const work = await mkdtemp(join(tmpdir(), 'gyblos-update-'));
   try {
     const body = await download(system, installer, work);
@@ -247,7 +238,7 @@ async function updatePackaged(
       [INSTALLER_ENVIRONMENT.guided]: ENVIRONMENT_SWITCH.off,
     };
     for (const name of RELEASE_ENVIRONMENT) delete installerEnvironment[name];
-    const run = installerRun(system.platform, path, await homeNetwork(output));
+    const run = installerRun(path, await homeNetwork(output));
     output.stdout(`Updating to v${latest}…\n`);
     if (
       (await system.run(run.command, run.args, installerEnvironment)) !==
@@ -296,6 +287,10 @@ async function updateNpm(
     );
   if (service !== SERVICE_STATES.ACTIVE && service !== SERVICE_STATES.INACTIVE)
     return;
+  if (await system.serviceOutdated())
+    throw new UpdateRefused(
+      `v${latest} is installed, but the seller service definition is outdated or unreadable; reinstall it with \`gyblos seller service uninstall\`, then \`gyblos seller service install\`, repeating any \`--memory\` or \`--cpu\` you installed it with.`,
+    );
   if (
     (await system.run(
       'gyblos',
@@ -333,7 +328,7 @@ export async function updateCommand(
       )}.`,
     );
   const npm = output.env[NODE_ENVIRONMENT.installedBy] === INSTALLERS.npm;
-  if (npm && system.platform === 'win32')
+  if (system.platform === 'win32')
     return fail(
       `Windows keeps a running gyblos locked, so npm cannot replace it from inside gyblos. Instead, ${WINDOWS_NPM_STEPS}.`,
     );

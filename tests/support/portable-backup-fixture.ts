@@ -37,11 +37,7 @@ export function disposableIdentity() {
 export function disposableProtection(): WalletProtection {
   const key = randomBytes(32);
   const provider =
-    process.platform === 'win32'
-      ? WALLET_PROVIDER.WINDOWS
-      : process.platform === 'darwin'
-        ? WALLET_PROVIDER.MAC
-        : WALLET_PROVIDER.LINUX;
+    process.platform === 'darwin' ? WALLET_PROVIDER.MAC : WALLET_PROVIDER.LINUX;
   return {
     provider,
     available: async () => true,

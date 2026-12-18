@@ -9,7 +9,12 @@ import {
   type DiscoveryFetch,
 } from '@gyblos/discovery-http';
 
-const ID_PREFIX_CHARS = 8;
+import { CLI_FAILURE_CODES } from './cli-constants';
+import { SELLERS_ERRORS } from './cli-failure';
+import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
+import { EXIT, ID_PREFIX_CHARS } from './constants';
+
+const USAGE = 'Usage: gyblos buyer sellers [--model <id>] [--json]\n';
 
 interface SellerRow {
   nodeId: string;
@@ -87,10 +92,7 @@ function textRows(rows: SellerRow[]): string {
   return lines.join('\n') + '\n';
 }
 
-function parseSellersArgs(
-  argv: readonly string[],
-  err: (text: string) => void,
-) {
+function parseSellersArgs(argv: readonly string[]) {
   try {
     return parseArgs({
       args: [...argv],
@@ -101,7 +103,6 @@ function parseSellersArgs(
       allowPositionals: false,
     });
   } catch {
-    err('Usage: gyblos buyer sellers [--model <id>] [--json]\n');
     return undefined;
   }
 }
@@ -118,13 +119,33 @@ export async function main(
 ): Promise<number | undefined> {
   const out = deps.out ?? ((text: string) => console.log(text));
   const err = deps.err ?? ((text: string) => console.error(text));
-  const parsed = parseSellersArgs(argv, err);
-  if (!parsed) return 1;
+  const output = { stdout: out };
+  const parsed = parseSellersArgs(argv);
+  if (!parsed) {
+    if (jsonRequested(argv))
+      return jsonFailure(
+        output,
+        CLI_FAILURE_CODES.USAGE,
+        'the command line was not understood',
+        EXIT.failure,
+        { code: SELLERS_ERRORS.USAGE, usage: USAGE },
+      );
+    err(USAGE);
+    return 1;
+  }
   const environment = deps.environment ?? process.env;
   const config = await loadBuyerSelectionConfig(environment).catch(
     () => undefined,
   );
   if (!config) {
+    if (parsed.values.json)
+      return jsonFailure(
+        output,
+        CLI_FAILURE_CODES.CONFIG_MISSING,
+        'the buyer config.toml is missing or unreadable; run `gyblos buyer init` first.',
+        EXIT.failure,
+        { code: SELLERS_ERRORS.CONFIG },
+      );
     err(
       'the buyer config.toml is missing or unreadable; run `gyblos buyer init` first.\n',
     );
@@ -132,6 +153,7 @@ export async function main(
   }
   const model = parsed.values.model ?? config.request.selection.modelId;
   const rows = [...configRows(config)];
+  let degraded = false;
   const baseUrl =
     config.discovery?.baseUrl ??
     chainForCaip2(config.request.network)?.discoveryUrl;
@@ -147,13 +169,14 @@ export async function main(
         ...indexRows(result.sellers, parsed.values.model, config.pinnedNodeId),
       );
     } catch {
+      degraded = true;
       err(
         'the discovery index could not be read; showing configured sellers only\n',
       );
     }
   }
   if (parsed.values.json)
-    out(JSON.stringify({ model, sellers: rows }, null, 2) + '\n');
-  else out(textRows(rows));
+    return jsonSuccess(output, { model, sellers: rows, degraded });
+  out(textRows(rows));
   return undefined;
 }

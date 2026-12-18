@@ -1,22 +1,24 @@
 // Shared assistant identity and progress presentation; execution remains with each chat.
 import type { ReactNode } from 'react';
 
-import { ModelImage, type ModelArtwork } from './ModelImage';
+import type { ModelFamily } from '@gyblos/protocol/model-family';
+
+import { ModelMark } from './ModelMark';
 import { Avatar } from './UI';
 
 export function AssistantHeading({
   model,
-  artwork,
+  family,
   badge,
 }: {
   model: string;
-  artwork: ModelArtwork;
+  family: ModelFamily | null;
   badge?: ReactNode;
 }) {
   return (
     <header className="answer-heading">
       <Avatar>
-        <ModelImage artwork={artwork} name={model} />
+        <ModelMark family={family} name={model} />
       </Avatar>
       <strong>Assistant</strong>
       <span>{model}</span>

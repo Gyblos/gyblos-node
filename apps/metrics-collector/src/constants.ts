@@ -97,10 +97,6 @@ export const COLLECTOR_HEADER_VALUES = {
   NOSNIFF: 'nosniff',
   RETRY_AFTER_SECONDS: '60',
 } as const;
-export const COLLECTOR_PROTOCOLS = {
-  SECURE: 'https:',
-  LOOPBACK: 'http:',
-} as const;
 export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(LOOPBACK_HOST_NAMES);
 
 export const COLLECTOR_LIMITS = {

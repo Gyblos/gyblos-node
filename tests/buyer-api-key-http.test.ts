@@ -403,3 +403,43 @@ void test('the three APIs keep the HTTP stream status and expose the key review 
     await server.close();
   }
 });
+
+void test('a delegated key on a chat route keeps the policy binding', async () => {
+  const f = await fixture();
+  try {
+    const created = parseBuyerApiKeysReply(
+      await (
+        await fetch(new URL(BUYER_API_KEYS.PATH, f.host.url), {
+          method: 'POST',
+          headers: {
+            ...f.owner,
+            'content-type': 'application/json',
+            'if-match': '"' + f.policy.policyId + '"',
+          },
+          body: JSON.stringify({
+            action: 'create',
+            name: 'Coding tools',
+            limitAtomic: '100',
+          }),
+        })
+      ).json(),
+    ).created;
+    assert.ok(created);
+    const headers = {
+      authorization: 'Bearer ' + created.secret,
+      'content-type': 'application/json',
+    };
+    const chat = new URL(BUYER_API.CHAT_PATH, f.host.url);
+    const stale = await fetch(chat, {
+      method: 'POST',
+      headers: { ...headers, 'if-match': '"stale-policy"' },
+      body,
+    });
+    assert.equal(stale.status, BUYER_API.POLICY_CHANGED_STATUS);
+    const unbound = await fetch(chat, { method: 'POST', headers, body });
+    assert.equal(unbound.status, BUYER_API.POLICY_CHANGED_STATUS);
+    assert.equal(f.calls(), 0);
+  } finally {
+    await f.host.close();
+  }
+});

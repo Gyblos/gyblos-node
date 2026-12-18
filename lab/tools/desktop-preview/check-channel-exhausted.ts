@@ -117,7 +117,7 @@ export async function checkChannelExhausted(
       throw new Error('The continue limit was lost on navigation');
     await go(chatView);
     await wait(
-      () => turnText().includes('Continue limit reached: 12.00 USDC'),
+      () => turnText().includes('your open channels already hold 12.00 USDC'),
       'Chat did not read the raised continue limit',
     );
   } else if (scenario === 'paid-send') {
@@ -157,7 +157,7 @@ export async function checkChannelExhausted(
       throw new Error('A paid send after a continuation was refused');
   } else if (scenario === 'stop-then-ask') {
     await wait(
-      () => turnText().includes('only your current channel is used'),
+      () => turnText().includes('Requests use only your open channels'),
       'Chat did not show the stop message',
     );
     const change = button('Change setting');

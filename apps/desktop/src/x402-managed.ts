@@ -229,6 +229,7 @@ function supervise(
 export class ManagedBuyer {
   private running: Running | null = null;
   private closed = false;
+  private readonly listeners = new Set<(message: unknown) => void>();
   constructor(
     private readonly fork: (
       home: string,
@@ -248,8 +249,13 @@ export class ManagedBuyer {
   ) {
     if (this.closed || this.running)
       throw new Error('A buyer is already running');
+    const worker = this.fork(home, relayToken, maxAtomic, autoPrices);
+    worker.on('message', (message) => {
+      if (this.running === operation)
+        for (const listener of this.listeners) listener(message);
+    });
     const operation = supervise(
-      this.fork(home, relayToken, maxAtomic, autoPrices),
+      worker,
       () => {
         this.running = null;
         this.onExit();
@@ -272,6 +278,13 @@ export class ManagedBuyer {
   }
   post(message: unknown) {
     return this.running?.post(message) ?? false;
+  }
+  listen(callback: (message: unknown) => void) {
+    if (!this.running) return null;
+    this.listeners.add(callback);
+    return () => {
+      this.listeners.delete(callback);
+    };
   }
   async close() {
     this.closed = true;

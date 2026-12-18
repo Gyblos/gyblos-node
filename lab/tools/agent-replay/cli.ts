@@ -55,4 +55,4 @@ export async function main() {
   );
 }
 
-if (isMain(import.meta.url)) await main();
+if (isMain(import.meta.url, process.argv[1])) await main();

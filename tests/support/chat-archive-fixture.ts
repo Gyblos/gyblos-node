@@ -4,7 +4,6 @@ import { ChatController } from '@gyblos/desktop/chat-controller';
 export const model = {
   id: 'qwen3:0.6b',
   name: 'Synthetic model',
-  image: { src: './assets/brand/gyblos-icon.png' },
   free: false,
 };
 export function conversation() {

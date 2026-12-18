@@ -1,7 +1,7 @@
 # Desktop app
 
-`apps/desktop` is the Gyblos desktop app: an Electron buyer for macOS, Windows
-and Linux. It chats with network sellers through a local buyer, manages
+`apps/desktop` is the Gyblos desktop app: an Electron buyer for macOS and Linux.
+It chats with network sellers through a local buyer, manages
 [buyer API keys](buyer-api-keys.md) for coding agents, and keeps a protected
 local wallet. This page is for developers working on the app. The public
 [desktop app guide](https://docs.gyblos.com/en/buyers/desktop-app) covers
@@ -22,7 +22,7 @@ until then they are unsigned.
 | Plugins  | Web tools; unavailable services show as unavailable                                              |
 | API keys | Buyer API keys, their Base URL and limits, and agent setup ([buyer API keys](buyer-api-keys.md)) |
 | Usage    | Chat and agent usage history; pick 24h, 7d, 30d or All                                           |
-| Billing  | Overview and wallet access, payment history and spending limits                                  |
+| Billing  | Overview and wallet access, payment channels, payment history and spending limits                |
 | Settings | Appearance, payment channels, the buyer promo code, the design-system preview and versions       |
 
 The status bar shows **Update to** when the latest GitHub release is newer than
@@ -36,6 +36,92 @@ folder must be writable by the account; otherwise the window explains the manual
 step. Other platforms open the release page until their in-app install lands
 ([Network contact](#network-contact)); see
 [ADR 0008](adr/0008-desktop-in-app-updates.md).
+
+The status bar's GitHub icon, **Report a bug on GitHub**, asks the main process
+through `desktop:report-bug` to open the repository's bug form with
+`template=bug_report.yml` and `revision=Gyblos desktop <version>`. The renderer
+never passes a URL: main builds it from `app.getVersion()`. Explorer and docs
+links in the app go through `desktop:open-link` the same way, with a link kind
+and a validated seller node id or wallet address (`links/handlers.ts`); main
+adds the app's current network to Explorer links as `?network=devnet` or
+`?network=mainnet`.
+
+**Billing → Channels** lists the buyer's pool from `desktop:channels-list`
+(`channels-model.ts`), polling every 10 seconds; returned channels hide 24 hours
+after their recorded close time. The model column shows the models the buyer's
+paid requests used on that channel, most recent first, with **+N** for more and
+every name on hover, or "—". The buyer records them after each paid pool request
+in `channel-usage-v1.json` beside the channel's journal under
+`batch-channels/<nodeId>` (`@gyblos/node/buyer-channel-usage`), never in the
+payment journal or catalog; the file holds the channel id, at most 8 distinct
+model ids and `closedAt`, the time a channel listing first saw the channel
+closed, and starts over for a new channel. A returning channel shows **Needs
+SOL** when the wallet holds less than the signature fees the return still needs:
+two, or one once the wallet withdraw was requested (the recovery intent's
+`requested` flag); the buyer itself only records a withdraw failure as a
+diagnostic, so this state is derived from the wallet's SOL. **Close** sends
+`desktop:channels-close` with the seller node id: main asks the running buyer
+utility process to close the channel (`close-channel`) and waits up to the
+buyer's close window plus one operation (`CHANNEL_CLOSE_LIMITS.replyMs`, derived
+from `BATCH_SESSION_DEFAULTS`). When the seller doesn't answer it starts the
+same on-chain withdraw as recovery, also for a no-settlement reply that arrives
+after main stopped waiting, and only for the listed channel id. A close in
+progress counts as busy, so a settings or payer change waits for it. A refused
+close names its reason: a request in flight, an uncertain payment, a channel
+still opening, no open channel, or a stopped buyer. **Try again** on a Needs SOL
+row sends `desktop:channels-retry`, which runs that withdraw now unless the
+recovery intent is waiting for its ready time; it keeps the intent's signature
+and request.
+
+**Billing → Overview** reads the same list (one `useChannels` poll in
+`Payments.tsx`, shared with the Channels tab and running only while Overview or
+Channels is open). **In open channels** and the **Open channels** row sum
+deposit minus used over every channel that is not closed and whose deposit is
+not pending (`openChannelsAtomic` in `channel-rows.ts`); a channel whose deposit
+is still pending stays listed, but its deposit is not counted. A released
+opening leaves the list. **Available** is the wallet's USDC balance as the
+status bar shows it, without subtracting that sum: a channel deposit has already
+left the wallet. Until the first list arrives both read "Checking channels…"; if
+the list call fails before any list has arrived, they read "Not available yet".
+
+**The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
+open channels · USDC** from one calculation with Billing: `composerFigures` in
+`composer-funding.ts` takes the wallet balance from the funding observation and
+the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
+and refreshes while paid chat is active and idle. Total is Available plus In
+open channels. When a wallet balance read fails, `composerFigures` keeps the
+last verified balance from the observation, marked "· last checked", and Total
+reads "Unknown", because that amount plus a deposit made since it would count
+the deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read
+twice in the background, without clearing the figures shown (`BALANCE_RETRY` in
+`ui/constants.ts`). An unknown figure with no earlier amount reads "Unknown",
+never 0. If the chat has a spending limit, no error is shown, and the bar is not
+showing "Review payment", the bar shows the percent of it that is spent, and
+"Free models only" at a zero limit. "Review payment" appears whenever an
+unfinished payment needs review, with or without a limit. With no spending limit
+the bar shows no percent item. A pick the pool refuses opens one notice, and the
+pool's reason decides which one. **Channel spending limit reached**
+(`ChannelLimitNotice.tsx`) opens only when the continue limit you set does not
+cover the new deposit. It shows the limit, **Deposits in channels** (the full
+deposit of each open channel plus any locked deposit of a retired channel that
+the pool still counts; the bar's **In open channels** subtracts what the
+channels have spent), what is free under the limit and the minimum limit for one
+more channel. **Raise limit** runs `configure-when-exhausted` with the continue
+limit only after the user clicks it, checks that the saved value is the one
+requested, and then continues to the seller. **A channel is still opening**
+opens when the pool refuses the pick because a request is still funding,
+confirming or uncertain and a pool channel is opening. **An earlier request is
+not finished** opens for the same refusal when no channel is opening. **This
+seller can't open a new channel yet** opens when this seller's last channel is
+not finished or its history is full; choose another seller. When the pool is
+over its limit and this seller has no channel in the pool, the limit notice
+opens first; after you raise the limit, this notice opens only if this seller's
+saved history still refuses a new channel. A refusal with no known reason opens
+**A new channel can't open yet**. None of these mentions a limit unless the
+continue limit notice opens, so with no limit set the app never says **Channel
+spending limit reached**. **Review channels** opens **Billing → Channels** from
+each notice; **Check again** only reads the channel list and funding observation
+and never retries a deposit, clears a journal or releases a pool entry.
 
 ## Run locally
 
@@ -67,20 +153,23 @@ Chat pays through a local x402 buyer.
 
 The app starts its own buyer when it launches. On first start it creates a
 dedicated buyer home in the app's profile directory with the shared buyer
-initializer (`@gyblos/node/buyer-init`) and a devnet USDC buyer role. A new
-configuration uses free models only. The buyer runs the same buyer package the
-CLI runs, from its own utility process (`apps/buyer/src/desktop-worker.ts`,
-staged as `buyer-service.cjs`); the renderer never imports another app.
+initializer (`@gyblos/node/buyer-init`) and a buyer role for the selected
+network. A new profile opens on mainnet (buyer home in `<profile>/mainnet`); a
+profile with an existing devnet buyer and no saved network stays on devnet, and
+an unreadable network file falls back to devnet. A new configuration uses free
+models only. The buyer runs the same buyer package the CLI runs, from its own
+utility process (`apps/buyer/src/desktop-worker.ts`, staged as
+`buyer-service.cjs`); the renderer never imports another app.
 
 Each Solana network has its own buyer home. Devnet keeps the profile directory
 itself; mainnet uses its `mainnet` subfolder, with a mainnet USDC buyer role,
 the mainnet discovery index and its own chat budget, channel journals and API
 keys. Conversations are shared. The selected network is saved in the profile as
-`desktop-network-v1.json` and defaults to devnet. Changing it is refused while
-the buyer is busy: a buyer request, an API key request, a settings change or a
-channel withdraw. Otherwise the app stops the idle buyer, saves the choice and
-starts the buyer services of the other network, or restarts itself if that swap
-fails.
+`desktop-network-v1.json`; without it the app follows the first-start rules
+above. Changing it is refused while the buyer is busy: a buyer request, an API
+key request, a settings change or a channel withdraw. Otherwise the app stops
+the idle buyer, saves the choice and starts the buyer services of the other
+network, or restarts itself if that swap fails.
 
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has
@@ -128,9 +217,17 @@ from that environment are passed to the managed buyer.
 
 ### Pay for answers
 
-1. Choose a paid seller in **Models** and confirm the rates, maximum per
-   response, channel deposit and duration. You can set an optional total Chat
-   budget in **Billing → Limits → Manage chat budget**.
+1. Choose a paid offer in **Models**. The app sends without a seller
+   confirmation, with the saved channel deposit and duration and the maximum per
+   response (1 USDC when none is saved, or the channel deposit when that is
+   smaller). The listed rates apply to that seller even above your price limits;
+   the maximum per response still applies. If the seller raises its rates above
+   the listed price, the request is refused before anything is sent
+   (`PAYMENT_SESSION_PRICE_CHANGED`), and Chat offers **Review sellers**; the
+   model list then shows the new rates. A lower rate is paid at that lower rate.
+   If both rates drop to zero, the answer is free and nothing is charged. You
+   can set an optional total Chat budget in **Billing → Limits → Manage chat
+   budget**.
 2. Write in **Chat**. Each message runs a real buyer execution. Each request
    reserves the configured maximum before it is sent, so the remaining budget
    must cover that maximum.
@@ -161,13 +258,16 @@ checks for finalized evidence and reconciles the reservation when possible.
 review, **Connect agents → Review payments** runs the same check first and opens
 **Billing** only if the review remains. Before sending to a pinned paid seller,
 Chat checks the channel again and keeps the draft if spending is blocked. A
-known short wallet does not block the send: the buyer refuses it with
-`INSUFFICIENT_WALLET_BALANCE` before anything is signed, and the failed turn
-shows the deposit, the balance and the network with **Copy wallet address**,
-**Refresh balance** and, once the balance covers the deposit, **Send again** for
-the kept draft. A locked wallet offers **Unlock wallet** and never asks for the
-backup. Choosing paid Auto with a short wallet also stays in Chat. If the wallet
-observation fails, the last verified balance and its time appear when available.
+known short wallet does not block the send: when idle channels cannot free
+enough balance either, the buyer refuses it with `INSUFFICIENT_WALLET_BALANCE`
+before anything is signed, and the failed turn shows the balance and the network
+with **Copy wallet address**, **Refresh balance** and, once the balance can open
+a channel (at least 0.01 USDC, or the deposit), **Send again** for the kept
+draft. A draft that needs a new channel the balance cannot fund is refused
+before anything is sent. A locked wallet offers **Unlock wallet** and never asks
+for the backup. Choosing paid Auto with a short wallet also stays in Chat. If
+the wallet observation fails, the last verified balance and its time appear when
+available.
 
 **Settings → Payment channels** holds the **Open payment channels
 automatically** switch and the **Deposit per channel** field (0.01 to 1 USDC,
@@ -186,17 +286,18 @@ channel, still blocks before sending, because the buyer refuses those with a
 channel limit rather than a wallet shortfall.
 
 The same section holds **When a channel runs out**, one choice of **Continue
-with the same seller** (default, with a **Continue limit** of 5 USDC that must
-cover one deposit and counts only live channels), **Ask me** or **Stop: only use
-my current channel** (needs an open channel). The buyer utility process writes
-it with `set-when-exhausted` and the app reads it back with `channel-settings`
-after each managed connect; **Billing → Limits** shows it read-only. In Chat, an
-answer that continued on a new channel shows the deposit and the seller label. A
-never-sent refusal follows the current choice: Stop offers **Change setting**;
-Ask me offers **Open a channel**, whose dialog resends the question with a
-one-time replacement confirmation for the seller of the stored channel; the
-continue limit offers **Raise limit** or **Ask me**. These turns have no
-response details.
+with the same seller** (default, with no **Continue limit**: your wallet balance
+is the limit), **Ask me** or **Stop: only use my open channels** (needs an open
+channel). The buyer utility process writes it with `set-when-exhausted` and the
+app reads it back with `channel-settings` after each managed connect; **Billing
+→ Limits** shows it read-only. Below it, **Most channels open at once** (1 to
+16, default 5) is written with `set-max-channels` into `max_channels` and
+restarts the idle buyer the same way. In Chat, an answer that continued on a new
+channel shows the deposit and the seller label. A never-sent refusal follows the
+current choice: Stop offers **Change setting**; Ask me offers **Open a
+channel**, whose dialog resends the question with a one-time replacement
+confirmation for the seller of the stored channel; the continue limit offers
+**Raise limit** or **Ask me**. These turns have no response details.
 
 The Chat model picker checks paid Auto listings against the saved input and
 output rates and response maximum before using their reported switching credit.
@@ -209,9 +310,12 @@ check.
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
 recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
-other eligible models, it checks the provider's declared usage against
-byte-based bounds. Finishing does not submit a deferred aggregate payment or
-prove a refund.
+other models, it refuses a declared input count above its byte-based bound and,
+for output, checks the count against twice its own estimate of the delivered
+text; an output count above that is paid within the request's limits, and the
+buyer stops choosing that seller for later paid requests until it restarts or
+the bounded list releases it. Its free offers stay available. Finishing does not
+submit a deferred aggregate payment or prove a refund.
 
 The title bar's **Payment network** switch reads and changes the network through
 the `window.desktopNetwork` bridge (`network-model.ts`), held by one
@@ -227,7 +331,7 @@ disabled with an "… is unavailable" title. Arrow keys move focus; Space or Ent
 selects. Network labels (system status, the composer, the chat budget) come from
 the selected network or the policy's network. **Add funds** takes its title and
 copy from the host's funding observation, not from the switch. On Mainnet it
-shows the balance against the pilot channel maximum
+shows the balance against the mainnet channel maximum
 (`MAINNET_PILOT_MAX_USDC_ATOMIC`) and no faucet. **Billing → Overview** lists
 channels whose seller is gone under **Seller channels** from the
 `window.desktopRecovery` bridge (`recovery-model.ts`). The renderer validates
@@ -276,19 +380,21 @@ content is not encrypted.
 - Restoring history never resumes inference, acknowledges a response or
   authorizes spending. An incomplete response reopens as interrupted. The turn
   shows its recovery action. A verified pre-dispatch refusal records that the
-  turn incurred no charge. When an earlier key reservation caused the refusal,
-  the turn retains its spending review action. Editing a declined question
-  preserves an existing draft in its conversation. A budget status check cannot
-  establish a charge for the specific turn. Check status on a key review reads
-  whether the authenticated key ledger currently allows requests. A key review
-  refusal asks clients to stop automatic retries. Each client controls its retry
-  behavior. Before streaming starts, a review refusal returns HTTP 503 for Chat
-  Completions and Anthropic Messages or HTTP 400 for Responses, with
-  `x-should-retry: false` in each case. A stream that has already started keeps
-  HTTP 200 and signals the failure in its final event. For interrupted paid
-  responses it can reconcile local spending records against verified payment
-  evidence. When the original session is unavailable, review the payment history
-  in Billing → History.
+  turn incurred no charge. Each never-sent refusal shows its own reason and next
+  step; a code the desktop does not list shows the static reference
+  `BUYER_NOT_SENT_UNMAPPED`, never the remote text. When an earlier key
+  reservation caused the refusal, the turn retains its spending review action.
+  Editing a declined question preserves an existing draft in its conversation. A
+  budget status check cannot establish a charge for the specific turn. Check
+  status on a key review reads whether the authenticated key ledger currently
+  allows requests. A key review refusal asks clients to stop automatic retries.
+  Each client controls its retry behavior. Before streaming starts, a review
+  refusal returns HTTP 503 for Chat Completions and Anthropic Messages or HTTP
+  400 for Responses, with `x-should-retry: false` in each case. A stream that
+  has already started keeps HTTP 200 and signals the failure in its final event.
+  For interrupted paid responses it can reconcile local spending records against
+  verified payment evidence. When the original session is unavailable, review
+  the payment history in Billing → History.
 - A verified channel refusal links to Billing for channel status or to Models
   for changed seller terms or a replacement.
 - Earlier desktop versions may decline to load archives containing newer turn
@@ -307,8 +413,9 @@ Chat automatically lists signed network offers and refreshes them while the app
 is open. Each paid listing identifies its seller and shows input and output
 prices in the selected network's USDC per million tokens. Choose a seller and
 confirm the displayed channel terms. The buyer verifies the seller and quote
-before sending the first paid message. An expired listing or a changed price
-requires a fresh selection.
+before sending the first paid message, and it opens the seller's channel when
+you confirm the listing, if the wallet can fund it. An expired listing or a
+changed price requires a fresh selection.
 
 A zero maximum per response blocks paid chat. Raise `request.max_usdc` in the
 buyer profile and restart the buyer. If you set a chat budget in Billing, its
@@ -330,6 +437,10 @@ The renderer has no network access. The host process makes these contacts:
 | Metrics collector                                                                        | Packaged app only: the managed buyer uploads receipts and telemetry observations, as a release CLI does      | `GYBLOS_OBSERVATIONS=off` stops observations; receipts have no opt-out |
 | Solana devnet RPC                                                                        | On Testnet: the buyer's payment and identity checks                                                          |                                                                        |
 | Solana mainnet RPC (`MAINNET_RPC_URL`)                                                   | On Mainnet: the buyer's payment and identity checks                                                          |                                                                        |
+| Gyblos Explorer seller page (`explorer.gyblos.com/sellers/<node id>`)                    | Only when you open a seller from **Billing → Channels**                                                      |                                                                        |
+| Gyblos Explorer address page (`explorer.gyblos.com/addresses/<wallet>`)                  | Only when you choose **See all channels in the Explorer**; the URL carries the wallet's public address       |                                                                        |
+| Gyblos docs (`docs.gyblos.com`)                                                          | Only when you open a **Learn more** link                                                                     |                                                                        |
+| GitHub issues (`github.com/Gyblos/gyblos-node/issues/new`)                               | Only when you choose **Report a bug on GitHub**; the URL carries the app version                             |                                                                        |
 | Solana explorer (`explorer.solana.com`)                                                  | Only when you open a payment reference; Testnet links add `?cluster=devnet`                                  |                                                                        |
 
 `GYBLOS_COLLECTOR_URL` from the launch environment overrides the collector
@@ -339,31 +450,46 @@ uploaded.
 ## Protected local wallet
 
 The app creates its private data folder and starts the buyer without asking for
-a folder and without touching protected custody. The wallet starts **locked**:
-no address, backup-verification claim or balance is exposed. Passive status,
-opening **Billing** and quitting with an unused wallet never consult OS
-encryption.
+a folder and without touching protected custody. Until an unlock succeeds, the
+wallet is **locked**: no address, backup-verification claim or balance is
+exposed. Passive status, opening **Billing** and quitting with an unused wallet
+never consult OS encryption.
 
-Custody starts only on request:
+**Automatic unlock.** When a protected wallet already exists and this app has
+finished its onboarding for it, the app unlocks it once at startup, without the
+native explanation below, and the wallet view updates when that finishes. A
+wallet with no onboarding marker stays locked at startup; unlock it from Billing
+as before. A plaintext key file from an earlier version holds startup only while
+it can be read. The OS may still prompt; on macOS, choosing **Always Allow** for
+"Gyblos Safe Storage" stops later prompts. On macOS, any password goes only into
+the system dialog, never a Gyblos form. Startup never creates a wallet, never
+removes or replaces interrupted or empty custody, and reads nothing when no
+wallet record exists, so the wallet stays locked. If the OS denies access or
+secure storage is unavailable, the wallet stays locked, free chat keeps working,
+the attempt is not repeated, and the manual unlock below still asks.
+
+Creating a wallet and every explicit unlock need a user action:
 
 1. In **Billing → Overview**, choose **Details** on the **USDC wallet** row,
    then **Set up or unlock wallet**. The row shows the paying wallet's balance.
 2. A native explanation appears before any secure-storage availability check,
    encryption or decryption. **Continue** permits access; **Cancel** keeps free
-   chat running with the wallet locked.
+   chat running with the wallet locked. The automatic startup unlock shows no
+   explanation.
 3. The OS may then prompt. On macOS, any "Gyblos Safe Storage" password goes
-   only into the system dialog, never a Gyblos form. Windows normally uses the
-   account's DPAPI without a prompt. Linux may ask to unlock GNOME Keyring or
-   KWallet.
+   only into the system dialog, never a Gyblos form. Linux may ask to unlock
+   GNOME Keyring or KWallet.
 
-Denied or unavailable access is not retried until another explicit action.
+Denied or unavailable access, at startup or in an explicit attempt, is not
+retried until another explicit action. An explicit attempt asks for the
+explanation first, even when it overlaps a denied startup unlock.
 
 Approved access creates an Ed25519 wallet only when its dedicated directory is
 absent or empty. Existing state is read without creating another identity; a
 missing original inside a retained wallet library never generates a replacement.
-The active address and backup-verification metadata are checked again on
-approved access in each new process and after each wallet operation, never by
-background polling.
+The active address and backup-verification metadata are checked again on each
+unlock in each new process, automatic or approved, and after each wallet
+operation, never by background polling.
 
 - The original wallet lives under
   `app.getPath('appData')/gyblos-wallet/wallet-v1`. Restored wallets get
@@ -385,11 +511,10 @@ background polling.
   drops it on **Hide** or close. **Copy** sends the shown key back to a second
   action-only host call, which writes it to the clipboard only if it equals the
   wallet's key, because the renderer has no clipboard permission. The same
-  clearing path covers API key secrets. Both secret copies carry the system
-  formats that keep them out of Clipboard History and Cloud Clipboard on
-  Windows, and the host clears the clipboard 30 seconds later and, for a wallet
-  key, when the reveal closes, only while it still holds the copied secret.
-  Public address and URL copies are ordinary clipboard writes.
+  clearing path covers API key secrets. The host clears the clipboard 30 seconds
+  later and, for a wallet key, when the reveal closes, only while it still holds
+  the copied secret. Public address and URL copies are ordinary clipboard
+  writes.
 - The app queries the balance of the address the local buyer pays from, which is
   the active wallet once the buyer has been bound to it.
 
@@ -417,9 +542,9 @@ locked existing wallet, so the first step covers both. The gate ends when:
 The ready screen shows the host-built label of the saved file and the wallet
 address. **Learn more** in the footer opens the public first-open guide through
 a host-owned action. Copy stays short: each step title has a **?** tooltip with
-the details, such as the system keychain (macOS Keychain, the Windows account,
-GNOME Keyring or KWallet) that encrypts the wallet key so Gyblos can pay without
-asking for a password each time.
+the details, such as the system keychain (macOS Keychain, GNOME Keyring or
+KWallet) that encrypts the wallet key so Gyblos can pay without asking for a
+password each time.
 
 The marker is a non-secret file, `desktop-onboarding-v1.json`, in the persistent
 desktop profile, read and written by the host. Renderer storage is not used: its
@@ -441,7 +566,6 @@ Backup, verification and restore are described in
 | Platform | Protection and limits                                                                                                                                                                          |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | macOS    | Electron asynchronous `safeStorage` backed by Keychain. Continuity across distributed updates needs consistent code signing                                                                    |
-| Windows  | Asynchronous `safeStorage` backed by DPAPI. This protects against other users, not other processes in the same account                                                                         |
 | Linux    | Electron 45 synchronous `safeStorage`, restricted to the `gnome_libsecret` or KWallet backends. Missing, `basic_text` and unrecognized backends block creation; there is no plaintext fallback |
 
 Linux uses the synchronous encryptor because it can identify the backend;
@@ -455,11 +579,10 @@ Durability:
 - Existing, interrupted, corrupt or inaccessible wallet data is never silently
   replaced, and importing a backup does not repair it. It is kept for
   inspection.
-- POSIX directories and files are owner-only and flushed. Windows relies on the
-  user profile and DPAPI, without equivalent power-loss guarantees.
-- Explicit unlocking is shared, and an orderly quit waits only for wallet work
-  already started. After approval, an unresponsive OS secret-store prompt can
-  delay quitting; an unused wallet never does.
+- POSIX directories and files are owner-only and flushed.- Explicit unlocking is
+  shared, and an orderly quit waits only for wallet work already started. After
+  approval, or while the startup unlock waits on the OS, an unresponsive OS
+  secret-store prompt can delay quitting; an unused wallet never does.
 - Plaintext is briefly present in main-process memory, and JavaScript strings
   cannot be reliably zeroed. The active key pair stays in the buyer utility's
   memory until it exits. This is not a Secure Enclave wallet.
@@ -469,15 +592,18 @@ Durability:
 The key that pays sellers is the active protected wallet's key. There is one
 key, one address and one backup.
 
-- **Delivery.** After an approved unlock, a wallet selection or restore, and
-  every managed buyer start, the host decrypts the active key and posts it as a
-  64-byte key pair over the buyer utility's private parent port
-  (`BUYER_SIDECAR.PAYER`), but only when the buyer reports the active address as
-  its payer. The buyer (`@gyblos/node/buyer-payer`) keeps it in memory after
-  checking it against the `buyer` address in its `role.json`. Without it, every
-  paid request stops before quote checks with `PAID_BUYER_PAYER_LOCKED` and is
-  reported as never sent. Free chat needs no key, and passive status never
-  decrypts.
+- **Delivery.** After an unlock (automatic at startup or approved), a wallet
+  selection or restore, and every managed buyer start, the host decrypts the
+  active key and posts it as a 64-byte key pair over the buyer utility's private
+  parent port (`BUYER_SIDECAR.PAYER`), but only when the buyer reports the
+  active address as its payer. The key follows whichever comes last, the unlock
+  or the buyer's connection, so a buyer that starts before the startup unlock
+  still receives it. The buyer (`@gyblos/node/buyer-payer`) keeps it in memory
+  after checking it against the `buyer` address in its `role.json`. Without it,
+  every paid request stops before quote checks with `PAID_BUYER_PAYER_LOCKED`
+  and is reported as never sent. A request that reaches the buyer in the gap
+  before its key arrives takes the same path, so send it again. Free chat needs
+  no key, and passive status never decrypts.
 - **New buyer homes.** The buyer utility creates its role with
   `keylessBuyerRole`: the key file that role setup has just generated is deleted
   at once and never used for payment, so `role.json` names a placeholder address
@@ -485,16 +611,23 @@ key, one address and one backup.
 - **Migration.** A home from an earlier version keeps a plaintext
   `buyer/buyer.json`. On approved unlock the host reads it with the role-key
   file checks and adds it to the wallet library as another wallet, creating a
-  fresh `wallet-v1` first when none exists. A plaintext key never becomes the
+  fresh `wallet-v1` first when none exists. The automatic startup unlock never
+  moves it: while that file exists and can be read, the wallet stays locked at
+  startup until an approved unlock moves it. A plaintext key never becomes the
   original wallet. When the buyer's `role.json` names that key, as it does in
   every home an earlier version created, the moved key becomes the active
   wallet, so the paying address and its funds do not change. `buyer.json` is
   deleted only after the protected copy reads back with the same address and,
   when `role.json` names it, after it becomes the active wallet. A key file or
   `role.json` that cannot be read, a failed import, a failed selection or a
-  failed deletion leaves the file in place without hiding the wallet's status;
-  the next unlock tries again, and an address already in the library is not
-  imported twice. These failures write no diagnostic record.
+  failed deletion leaves the file in place and writes no diagnostic record.
+  While the file remains readable, the wallet stays locked at startup, and each
+  approved unlock of a locked wallet tries the move again. A key file that
+  cannot be read does not hold startup: the wallet unlocks and the key is not
+  moved. While the file exists, the buyer cannot be rebound to the active
+  wallet, so paid requests from the address in `role.json` fail unless that
+  address is the active wallet. Free chat keeps working. An address already in
+  the library is not imported twice.
 - **Binding.** The buyer pays from the address in its `role.json`. When that is
   not the active address, the host runs the buyer utility with
   `set-payer <address>` while the managed buyer is stopped, then restarts it.
@@ -524,8 +657,8 @@ key, one address and one backup.
   path is still the directory the attempt created. A claim that holds a record
   or another file, no longer matches that directory, or cannot be removed
   reports recovery. Approved unlock also removes an empty `wallet-v1` directory
-  left by an earlier version and runs setup again. A directory holding any file
-  is never removed.
+  left by an earlier version and runs setup again; the automatic startup unlock
+  leaves that directory alone. A directory holding any file is never removed.
 - **Folders.** Deleting `gyblos-desktop` removes conversations, buyer settings,
   API keys and payment records, including open channel state, but not the paying
   key. The next buyer home binds to the active wallet. Deleting `gyblos-wallet`
@@ -584,32 +717,28 @@ under `apps/desktop/dist/release/`:
 | Target         | Archive                           | Built on   |
 | -------------- | --------------------------------- | ---------- |
 | `darwin-arm64` | `.zip` and `.dmg` of `Gyblos.app` | macOS only |
-| `win32-x64`    | `.zip`                            | any OS     |
 | `linux-x64`    | `.tar.gz`, and `.deb` (dpkg-deb)  | any OS     |
 
 Each archive is named with the version
-(`gyblos-desktop-<version>-win32-x64.zip`) and copied under a version-less name
-(`gyblos-desktop-win32-x64.zip`), each with its own `.sha256`. Both names hold
+(`gyblos-desktop-<version>-linux-x64.deb`) and copied under a version-less name
+(`gyblos-desktop-linux-x64.deb`), each with its own `.sha256`. Both names hold
 the same bytes; the app's update check reads the versioned names.
 
-```sh
-pnpm desktop:package                       # this machine's target
-pnpm desktop:package -- --target win32-x64
-```
+````sh
+pnpm desktop:package                       # this machine's target```
 
 - Packaging stages compiled assets and the target's pinned Iroh binding; it
   copies no repository or operational directories. To build for another OS, add
   that platform to pnpm `supportedArchitectures` so its binding installs.
 - No macOS x64 Iroh binding exists, so there is no Intel Mac package.
 - Packaging never signs. The macOS app is sealed ad hoc, so Gatekeeper offers to
-  open an app from an unidentified developer instead of reporting it damaged,
-  and the Windows executable is unsigned.
+  open an app from an unidentified developer instead of reporting it damaged.
 - Signing is a separate step on the app already in `dist/packages/`. In
   `apps/desktop`, `node --import tsx scripts/sign.ts --target <target>` signs it
   in place, then
   `node --import tsx scripts/package.ts --target <target> --archive-only` writes
   the archives, version-less copies and `.sha256` files from the signed app
-  without packaging again. Only `darwin-arm64` and `win32-x64` are signed.
+  without packaging again. Only `darwin-arm64` is signed.
 - The `.dmg` holds `Gyblos.app` and an `Applications` shortcut, so a user drags
   the app there. A packaged copy launched from the image, an App Translocation
   path or another folder also offers to move itself to `/Applications`
@@ -628,9 +757,6 @@ pnpm desktop:package -- --target win32-x64
   which V8 needs), notarizes it with `notarytool` and staples the ticket through
   `@electron/notarize`. It then checks the app with `codesign`, `spctl` and
   `stapler`.
-- With the three `GYBLOS_WINDOWS_SIGN_*` settings (store type, keystore and
-  alias), `scripts/sign.ts` has `jsign` sign `gyblos-desktop.exe` with an RFC
-  3161 timestamp. Its DLLs and the Iroh binding stay unsigned.
 - `scripts/sign.ts` fails without a platform's signing settings, and a partial
   configuration fails instead of producing an unsigned package.
 - The `.deb` installs to `/opt/Gyblos` and makes `chrome-sandbox` setuid root,
@@ -647,13 +773,13 @@ pnpm desktop:package -- --target win32-x64
   (`OnlyLoadAppFromAsar`), validates that archive's embedded digest
   (`EnableEmbeddedAsarIntegrityValidation`), and grants no extra `file:`
   privileges to the renderer (`GrantFileProtocolExtraPrivileges` off). The
-  digest is written by the packager on macOS and Windows; Electron does not
+  digest is written by the packager on macOS; Electron does not
   enforce it on Linux.
 - The packaged executable accepts `--smoke` and needs no installed Node or
   workspace links. In a packaged build any other switch, such as
   `--remote-debugging-port`, `--inspect` or `--no-sandbox`, is refused with a
   message naming it before a window opens. That includes Chromium's
-  single-hyphen spellings, and on Windows its `/switch` form; whitespace around
+  single-hyphen spellings; whitespace around
   an argument is trimmed the way Chromium trims it. The one exception is the
   macOS process serial (`-psn_0_12345`) Finder passes when it opens the app from
   the bundle; it is not a Chromium switch and refusing it would break that
@@ -664,45 +790,42 @@ pnpm desktop:package -- --target win32-x64
   should install the `.deb`, which makes `chrome-sandbox` setuid root, rather
   than pass `--no-sandbox`.
 
-`.github/workflows/desktop-packages.yml` runs by hand, on pull requests that
-change `apps/desktop/scripts/` or the workflow, and from
-`release-seller-image.yml`, which passes the tag. Its jobs:
+`.github/workflows/desktop-packages.yml` runs by hand and from
+`release-seller-image.yml`, which passes the tag; it has no pull-request
+trigger. Its jobs:
 
-- `macos` and `linux` install dependencies, build and package all three targets
-  unsigned. They have no environment and no secrets. `linux` installs the `.deb`
-  with apt and starts it with `--smoke`; its Linux packages are final. The
-  unsigned macOS and Windows archives go to the signing jobs as `unsigned-*`
-  artifacts kept for 30 days, the longest GitHub waits for an environment
-  approval.
-- `sign-macos` and `sign-windows` start together once both packaging jobs
-  finish, so they wait for the `desktop-signing` approval at the same time and
-  one approval normally covers both. A failed macOS package job therefore also
-  holds back Windows signing. They unpack those archives, sign the app when
-  signing is set up, and write the final archives with `--archive-only`.
-- `smoke-macos` and `smoke-windows` unpack the final archive on its own OS,
-  check its signature when signing is on (`spctl` on macOS, Authenticode on
-  Windows) and start it with `--smoke`. `smoke-macos` also mounts the `.dmg`,
+- `macos` and `linux` install dependencies and package their target. They have
+  no environment and no secrets. `macos` builds `darwin-arm64` unsigned; its
+  archive goes to the signing job as the `unsigned-darwin-arm64` artifact, kept
+  for 30 days, the longest GitHub waits for an environment approval. `linux`
+  builds `linux-x64`, installs the `.deb` with apt and starts it with `--smoke`;
+  its Linux packages are final.
+- `sign-macos` starts once both packaging jobs finish, so it waits for the
+  `desktop-signing` approval. It unpacks the unsigned macOS archive, signs the
+  app when signing is set up, and writes the final archive with
+  `--archive-only`.
+- `smoke-macos` unpacks the final archive on macOS, checks its signature when
+  signing is on (`spctl`) and starts it with `--smoke`. It also mounts the `.dmg`,
   checks its `Applications` shortcut, verifies the image and its app with
   `codesign`, `spctl` and `stapler` when signing is on, and starts the app from
   the mounted image with `--smoke`. They have no secrets.
-- For a release, `publish` downloads the three `desktop-*` artifacts by name,
-  the signed ones last, checks every `.sha256` and that each versioned archive
-  has a byte-identical version-less copy, then attaches both to that GitHub
-  release.
+- For a release, `publish` downloads the `desktop-linux-x64` and
+  `desktop-darwin-arm64` artifacts by name, the signed macOS one last, checks
+  every `.sha256` and that each versioned archive has a byte-identical
+  version-less copy, then attaches all of them to that GitHub release.
 
 Every job that installs dependencies uses
 `pnpm install --frozen-lockfile --ignore-scripts`, so no dependency lifecycle
 script runs in this workflow. The signing jobs keep the code that runs near the
-secrets small. Outside pull requests they run in the protected `desktop-signing`
-environment and sign when its secrets and variables exist; pull requests and
-forks never sign. They build nothing, and run only `scripts/sign.ts` and
-`scripts/package.ts --archive-only`, which does not load the Electron packager.
-Each secret reaches only the step that uses it: the macOS certificate and API
-key reach the step that imports them into a temporary keychain, and the signing
-settings reach the signing step. Nothing is written to `$GITHUB_ENV`. The
-keychain and the notarization key are removed right after signing, even when it
-fails, before the archives are written. The Windows job checks the `jsign`
-package against its SHA-256 before installing it.
+secrets small. They run in the protected `desktop-signing` environment and sign
+when its secrets and variables exist; with no pull-request trigger, a fork
+cannot run this workflow at all. They build nothing, and run only
+`scripts/sign.ts` and `scripts/package.ts --archive-only`, which does not load
+the Electron packager. Each secret reaches only the step that uses it: the macOS
+certificate and API key reach the step that imports them into a temporary
+keychain, and the signing settings reach the signing step. Nothing is written to
+`$GITHUB_ENV`. The keychain and the notarization key are removed right after
+signing, even when it fails, before the archives are written.
 `tests/desktop-release-workflow.test.ts` fails if any job installs with
 lifecycle scripts, or if a job that can reach the signing secrets runs any other
 `pnpm`, `npm` or `node` command, uses another action, writes `$GITHUB_ENV` or
@@ -718,7 +841,6 @@ secrets and variables. A release has these files:
 | ------------------------------------------- | --------------------------------- |
 | `gyblos-desktop-<version>-darwin-arm64.dmg` | `gyblos-desktop-darwin-arm64.dmg` |
 | `gyblos-desktop-<version>-darwin-arm64.zip` | `gyblos-desktop-darwin-arm64.zip` |
-| `gyblos-desktop-<version>-win32-x64.zip`    | `gyblos-desktop-win32-x64.zip`    |
 | `gyblos-desktop-<version>-linux-x64.tar.gz` | `gyblos-desktop-linux-x64.tar.gz` |
 | `gyblos-desktop-<version>-linux-x64.deb`    | `gyblos-desktop-linux-x64.deb`    |
 
@@ -734,17 +856,18 @@ packages first; its signing jobs then wait for any approval the
 finishes, or if it fails, those links fail and running apps show no update
 notice, because the notice needs the latest release to carry the app's build.
 Approve it promptly and re-run it if it fails. The app installs an update only
-when the buyer presses Update, and until signing is set up Windows SmartScreen
-and macOS Gatekeeper ask once before the first start.
+when the buyer presses Update, and until signing is set up macOS Gatekeeper
+asks once before the first start.
 
 ## Limits
 
 - Offline wallet tests use disposable keys and fake OS encryption. They do not
-  prove native Keychain, DPAPI or Linux secret-store behavior, cross-platform
+  prove native Keychain or Linux secret-store behavior, cross-platform
   recovery or signed-update continuity. The manual `desktop-platforms.yml`
   workflow covers the backup exchange between systems.
 - Utility process start and stop have deadlines that request termination. A
   forced exit is never a clean stop, and there is no hard bound if the OS
   refuses to terminate a process.
-- Process-crash recovery, Windows directory fsync and power-loss recovery of the
+- Process-crash recovery and power-loss recovery of the
   wallet library are not established.
+````

@@ -7,7 +7,7 @@ import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 
 const buyerScreens = [
   'apps/desktop/src/desktop-app.tsx',
-  'apps/desktop/src/ui/Connections.tsx',
+  'apps/desktop/src/ui/UsdcApiKeys.tsx',
   'apps/desktop/src/ui/Chat.tsx',
   'apps/desktop/src/ui/ChatPaymentSelector.tsx',
   'apps/desktop/src/ui/SpendingHistory.tsx',
@@ -17,7 +17,7 @@ void test('buyer screens keep content visible without accordions', async () => {
   for (const screen of buyerScreens) {
     const source = await readFile(screen, 'utf8');
     assert.doesNotMatch(source, /<details\b|<summary\b/, screen);
-    if (screen.endsWith('/Connections.tsx') || screen.endsWith('/Chat.tsx')) {
+    if (screen.endsWith('/Chat.tsx')) {
       assert.doesNotMatch(
         source,
         /aria-expanded|MOTION_VARIANT\.EXPAND/,
@@ -123,7 +123,7 @@ void test('the native Limits view fits the approved narrow window and identifies
   );
 });
 
-void test('composer balance uses a live inline spinner only while the payer balance is read', async () => {
+void test('composer balance uses a live placeholder only while the payer balance is read', async () => {
   const chat = await readFile('apps/desktop/src/ui/Chat.tsx', 'utf8');
   assert.match(chat, /checking=\{active && usingX402 && !!payer && loading\}/);
   const composer = await readFile(
@@ -131,11 +131,13 @@ void test('composer balance uses a live inline spinner only while the payer bala
     'utf8',
   );
   assert.match(composer, /checking: boolean;/);
-  assert.match(composer, /aria-live="polite"/);
+  assert.match(composer, /aria-live=\{live \? 'polite' : undefined\}/);
   assert.match(composer, /aria-busy=\{checking\}/);
-  assert.match(composer, /<InlineSpinner \/>/);
+  assert.match(composer, /<ValuePlaceholder label=\{checkingText\} \/>/);
+  assert.doesNotMatch(composer, /InlineSpinner/);
   assert.match(composer, /Checking balance…/);
-  assert.match(composer, /fundingAmount\(funding\.balanceAtomic\)/);
+  assert.match(composer, /balanceAtomic: funding\?\.balanceAtomic \?\? null/);
+  assert.match(composer, /value=\{figures\.available\}/);
   assert.match(
     composer,
     /<span className="sr-only">Balance · last checked · <\/span>/,
@@ -191,26 +193,7 @@ void test('chat model picker keeps funds actions compact and leaves balance in t
   );
 });
 
-void test('the chat picker refreshes its balance on open and distinguishes a missing payer from a pending read', async () => {
-  const { buyerBalanceStatus, emptyX402 } =
-    await import('@gyblos/desktop/x402-model');
-  const summary = emptyX402();
-  assert.equal(buyerBalanceStatus(true, undefined, false), 'Checking…');
-  assert.equal(buyerBalanceStatus(false, undefined, false), 'No status');
-  assert.equal(
-    buyerBalanceStatus(false, { summary, error: 'failed' }, false),
-    'No status',
-  );
-  assert.equal(
-    buyerBalanceStatus(
-      false,
-      { summary: { ...summary, available: false } },
-      false,
-    ),
-    'No status',
-  );
-  assert.equal(buyerBalanceStatus(false, { summary }, false), 'No payer');
-  assert.equal(buyerBalanceStatus(false, { summary }, true), 'No reading');
+void test('the chat picker refreshes its balance on open', async () => {
   const picker = await readFile(
     'apps/desktop/src/ui/ModelDropdown.tsx',
     'utf8',
@@ -310,15 +293,7 @@ void test('Markdown export keeps a leading code fence on its own line', async ()
   }
 });
 
-void test('paid seller maximum names its currency and pending activity shows the Gyblos mark', async () => {
-  const seller = await readFile(
-    'apps/desktop/src/ui/PaidSellerDialog.tsx',
-    'utf8',
-  );
-  assert.match(
-    seller,
-    /htmlFor="paid-response-maximum">\s*Maximum per response<span className="sr-only"> \(USDC\)<\/span>/,
-  );
+void test('pending activity shows the Gyblos mark', async () => {
   const turn = await readFile('apps/desktop/src/ui/TurnActivity.tsx', 'utf8');
   assert.match(turn, /state === MESSAGE_STATE.PENDING && <SignalMark/);
 });

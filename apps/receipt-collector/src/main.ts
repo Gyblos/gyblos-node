@@ -43,4 +43,4 @@ export async function main() {
   }
   return outcome;
 }
-if (isMain(import.meta.url)) process.exitCode = await main();
+if (isMain(import.meta.url, process.argv[1])) process.exitCode = await main();

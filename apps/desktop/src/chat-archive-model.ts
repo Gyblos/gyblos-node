@@ -14,7 +14,6 @@ import {
   type PaymentMethod,
 } from './constants';
 import { parseResponseMetrics } from './response-metrics';
-import { modelArtwork } from './ui/announced-models';
 import {
   createSession,
   type ChatMessage,
@@ -31,7 +30,7 @@ export {
   type ChatArchiveState,
 } from './constants';
 export type ArchivedMessage = Omit<ChatMessage, 'model' | 'activity'> & {
-  model: Omit<ChatModel, 'image'>;
+  model: ChatModel;
 };
 export type ArchivedConversation = Pick<
   ChatSession,
@@ -87,7 +86,7 @@ function sessionId(value: unknown): value is string {
 function integer(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
-function parseModel(value: unknown): Omit<ChatModel, 'image'> | null {
+function parseModel(value: unknown): ChatModel | null {
   const item = object(value, 'free,id,name');
   return item &&
     text(item.id, CHAT_STORAGE.MAX_MODEL_CHARACTERS) &&
@@ -324,7 +323,6 @@ export function restoreChatArchive(archive: ChatArchive): ChatSnapshot {
           message.state === MESSAGE_STATE.PENDING
             ? MESSAGE_STATE.STOPPED
             : message.state,
-        model: { ...message.model, image: modelArtwork(message.model.id) },
       })),
     })),
   };

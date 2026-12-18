@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { DESKTOP_FUSES } from '@gyblos/desktop/package-fuses';
-import { WINDOWS } from '@gyblos/runtime/private-mode';
 
 import { syntheticDesktopPackaging } from './support/desktop-packaging';
 
@@ -39,40 +38,39 @@ void test('desktop fuses disable every runtime escape and load the app only from
   );
 });
 
-void test(
-  'packaging applies the fuse set to the packaged binary and asks for an ASAR with the native binding unpacked',
-  { skip: WINDOWS },
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-fuses-'));
-    try {
-      const fixture = await syntheticDesktopPackaging(root);
-      await fixture.build();
-      const [applied] = (await readFile(fixture.fusesLog, 'utf8'))
-        .trim()
-        .split('\n')
-        .map(
-          (line) =>
-            JSON.parse(line) as {
-              binary: string;
-              config: Record<string, unknown>;
-            },
-        );
-      assert.ok(applied, 'packaging applied no fuses');
-      assert.equal(
-        applied.binary,
-        join(root, 'dist/packages/gyblos-desktop-win32-x64/gyblos-desktop.exe'),
+void test('packaging applies the fuse set to the packaged binary and asks for an ASAR with the native binding unpacked', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gyb-desktop-fuses-'));
+  try {
+    const fixture = await syntheticDesktopPackaging(root);
+    await fixture.build('linux-x64');
+    const [applied] = (await readFile(fixture.fusesLog, 'utf8'))
+      .trim()
+      .split('\n')
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            binary: string;
+            config: Record<string, unknown>;
+          },
       );
-      assert.deepEqual(applied.config, {
-        version: '1',
-        resetAdHocDarwinSignature: true,
-        ...DESKTOP_FUSES,
-      });
-      assert.deepEqual(
-        JSON.parse(await readFile(fixture.packagerOptions, 'utf8')),
-        { asar: { unpack: '**/node_modules/@number0/**/*.node' } },
-      );
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+    assert.ok(applied, 'packaging applied no fuses');
+    assert.equal(
+      applied.binary,
+      join(
+        await realpath(root),
+        'dist/packages/gyblos-desktop-linux-x64/gyblos-desktop',
+      ),
+    );
+    assert.deepEqual(applied.config, {
+      version: '1',
+      resetAdHocDarwinSignature: true,
+      ...DESKTOP_FUSES,
+    });
+    assert.deepEqual(
+      JSON.parse(await readFile(fixture.packagerOptions, 'utf8')),
+      { asar: { unpack: '**/node_modules/@number0/**/*.node' } },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

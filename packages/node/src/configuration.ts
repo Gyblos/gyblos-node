@@ -2,7 +2,13 @@
 // Validation failures use static codes and never include field contents.
 import { isAddress } from '@solana/kit';
 
-import { NODE_CONFIGURATION_LIMITS, type NodeErrorCode } from './constants';
+import { LOOPBACK_HOST_NAMES } from '@gyblos/config';
+
+import {
+  NODE_CONFIGURATION_LIMITS,
+  type ConfigurationSetting,
+  type NodeErrorCode,
+} from './constants';
 import { NodeError } from './errors';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -23,13 +29,17 @@ export function configurationObject(
   return value;
 }
 
-export function configurationString(value: unknown, code: NodeErrorCode) {
+export function configurationString(
+  value: unknown,
+  code: NodeErrorCode,
+  setting?: ConfigurationSetting,
+) {
   if (
     typeof value !== 'string' ||
     !value ||
     value.length > NODE_CONFIGURATION_LIMITS.stringCharacters
   )
-    throw new NodeError(code);
+    throw new NodeError(code, { setting });
   return value;
 }
 
@@ -54,16 +64,36 @@ export function configurationNodeId(value: unknown, code: NodeErrorCode) {
   return text;
 }
 
-export function configurationRpcUrl(value: unknown, code: NodeErrorCode) {
-  const text = configurationString(value, code);
+function loopbackHost(hostname: string) {
+  return LOOPBACK_HOST_NAMES.some((host) => host === hostname);
+}
+
+export function remotePlainHttp(text: string) {
+  try {
+    const url = new URL(text);
+    return url.protocol === 'http:' && !loopbackHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function configurationRpcUrl(
+  value: unknown,
+  code: NodeErrorCode,
+  setting: ConfigurationSetting,
+) {
+  const text = configurationString(value, code, setting);
   let url: URL;
   try {
     url = new URL(text);
   } catch {
-    throw new NodeError(code);
+    throw new NodeError(code, { setting });
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:')
-    throw new NodeError(code);
+  if (
+    url.protocol !== 'https:' &&
+    !(url.protocol === 'http:' && loopbackHost(url.hostname))
+  )
+    throw new NodeError(code, { setting });
   return text;
 }
 

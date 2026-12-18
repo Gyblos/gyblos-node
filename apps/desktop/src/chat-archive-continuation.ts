@@ -1,6 +1,6 @@
+import { isSellerLabel } from '@gyblos/node/catalog-model';
 import { buyerAtomic } from '@gyblos/protocol/buyer-api';
 
-import { isSellerLabel } from './catalog/model';
 import { CHAT_ROLE, MESSAGE_STATE } from './ui/constants';
 
 export function invalidContinuation(

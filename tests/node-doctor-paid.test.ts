@@ -274,6 +274,48 @@ void test('doctor --online: an empty fee payer fails when startup must create ac
     assert.equal(unread.output.includes('rpc.example'), false);
   }));
 
+void test('doctor --online fails when the fee payer cannot pay a channel opening, and warns below the recommended balance', () =>
+  scenario({}, async (run) => {
+    await withOllama(run);
+    await writeFile(join(run.root, 'config.toml'), paidToml(run));
+    const probes = (lamports: bigint, opening: bigint) => ({
+      genesis: async () => DEVNET_GENESIS,
+      paymentAccounts: async () => ({ missing: 0, unusable: 0 }),
+      feePayerLamports: async () => lamports,
+      openingLamports: async () => opening,
+    });
+    const short = await doctor(
+      run,
+      ['--online'],
+      {},
+      probes(4_000_000n, 4_723_920n),
+    );
+    assert.equal(short.code, 1);
+    assert.match(
+      line(short.output, 'payments'),
+      /FAIL\s+payments\s+FEE_PAYER_RENT/,
+    );
+    const low = await doctor(
+      run,
+      ['--online'],
+      {},
+      probes(9_999_999n, 4_723_920n),
+    );
+    assert.equal(low.code, 0);
+    assert.match(
+      line(low.output, 'payments'),
+      /WARN\s+payments\s+FEE_PAYER_UNFUNDED/,
+    );
+    assert.match(
+      line(
+        (await doctor(run, ['--online'], {}, probes(10_000_000n, 4_723_920n)))
+          .output,
+        'payments',
+      ),
+      /^\s*OK\s+payments/,
+    );
+  }));
+
 void test('doctor --online warns without failing when a low balance covers the missing token accounts', () =>
   scenario({}, async (run) => {
     await withOllama(run);

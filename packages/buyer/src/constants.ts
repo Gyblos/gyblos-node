@@ -2,12 +2,24 @@
 // proof bounds, error diagnostic codes and synthetic inference case names.
 import { TRANSPORT_TIMEOUTS, UNITS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { BUYER_SELECTION_FILE } from '@gyblos/node/buyer-init-constants';
-import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import {
+  BUYER_CONFIG_LIMITS,
+  BUYER_SELECTION_FILE,
+} from '@gyblos/node/buyer-init-constants';
+import { NETWORK_CATALOG } from '@gyblos/node/catalog-constants';
+import {
+  BUYER_EXPIRED_CHANNEL_DIAGNOSTICS,
+  BUYER_PAID_TIMEOUTS,
+} from '@gyblos/node/constants';
 import { WITHDRAW_PHASES } from '@gyblos/payments-upto/batch-session';
 import { AGENT_REQUEST_LIMITS } from '@gyblos/protocol/batch-channel';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
-import type { ProtocolErrorCode } from '@gyblos/protocol/constants';
+import {
+  PROTOCOL_ERROR_CODES,
+  type ProtocolErrorCode,
+} from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { PRIVATE_FILE_CODES } from '@gyblos/runtime/constants';
 
 export const BUYER_COMMANDS = {
   START: 'start',
@@ -76,10 +88,26 @@ export const BUYER_MODELS = {
   // How many names a refusal for an unknown model lists.
   listedInErrors: 16,
 } as const;
+export const CATALOG_ROUTES = {
+  refreshMs: NETWORK_CATALOG.REFRESH_MS,
+  retryMs: 5_000,
+  readMs: 30_000,
+} as const;
+export const BUYER_CATALOG_DIAGNOSTICS = {
+  component: 'buyer-catalog',
+  operation: 'routes',
+  phases: {
+    REFRESH: 'refresh',
+  },
+  codes: {
+    REFRESH_FAILED: 'BUYER_CATALOG_REFRESH_FAILED',
+  },
+} as const;
 export const BUYER_SELECTION = {
   statsFile: 'selection-stats.json',
   maxConfigBytes: BUYER_SELECTION_FILE.maxBytes,
   maxSellers: 16,
+  maxConfirmedListings: BUYER_CONFIG_LIMITS.confirmedListings,
   maxDecisions: 1024,
   snapshotMs: 10000,
   windowMs: 3000,
@@ -132,6 +160,19 @@ export const ERROR_DIAGNOSTICS = {
   TIMEOUT: 'REQUEST_TIMEOUT',
   RESPONSE_INVALID: 'RESPONSE_INVALID',
 } as const;
+export const BUYER_OPENING_RECONCILE_DIAGNOSTICS = {
+  component: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.component,
+  operation: 'reconcile-opening',
+  phases: { RECONCILE: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.phases.RECONCILE },
+  codes: [
+    ...Object.values(PROTOCOL_ERROR_CODES),
+    ...Object.values(ERROR_DIAGNOSTICS),
+    ...Object.values(SESSION_CODES),
+    PRIVATE_FILE_CODES.UNAVAILABLE,
+  ],
+} as const;
+export const BUYER_OPENING_RECONCILE = { budgetMs: 5_000 } as const;
+export const BUYER_CHANNEL_OBSERVATION = { openReuseMs: 1_000 } as const;
 
 export type ErrorDiagnosticCode =
   | ProtocolErrorCode
@@ -220,6 +261,10 @@ export const PAID_WITHDRAW_CODES = {
       'PAID_WITHDRAW_SIGNING: a channel’s withdrawal could not be signed or sent; check the wallet SOL and the RPC, then run again',
   },
 } as const;
+export const BUYER_SETTINGS_MESSAGES = {
+  INIT_REQUIRED: 'Run `gyblos buyer init` first.',
+  MISSING: 'Missing buyer settings.',
+} as const;
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
 export const PAID_BUYER = {
   // The whole request, from selection to the seller's terminal.
@@ -271,6 +316,7 @@ export const CHAT_TURN_TIMEOUT_MS =
   UNITS.millisecondsPerSecond;
 // Preserve the existing buyer entry for shared payment outcomes.
 export { PAID_VERDICTS, type PaidVerdict } from '@gyblos/node/constants';
+export * from './requote-constants';
 // The OpenAI-compatible subset the free buyer accepts, and the fixed reasons it gives for refusing one.
 export * from './chat-constants';
 // Why `buyer:free` could not start; printed after FREE_BUYER_CODES.CONFIG with a next step.
@@ -339,5 +385,16 @@ export const BUYER_HTTP_DIAGNOSTICS = {
     COMPLETE: 'HTTP_COMPLETE',
     CLOSED: 'HTTP_CONNECTION_CLOSED',
     REFUSED: 'HTTP_REFUSED',
+  },
+} as const;
+
+export const BUYER_LISTING_DIAGNOSTICS = {
+  component: 'buyer-listing',
+  operation: 'record',
+  phases: { READ: 'read', WRITE: 'write', RELEASE: 'release' },
+  codes: {
+    READ_FAILED: 'BUYER_LISTING_READ_FAILED',
+    RECORD_FAILED: 'BUYER_LISTING_RECORD_FAILED',
+    RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
   },
 } as const;

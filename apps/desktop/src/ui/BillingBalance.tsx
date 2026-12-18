@@ -1,15 +1,17 @@
 import { ArrowsClockwise, Receipt, Vault, Wallet } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 
-import { atomicToUsdc } from '@gyblos/node/node-config-price';
-
+import type { DesktopChannelList } from '../channels-model';
+import { usdcDigits } from '../funding/model';
 import { ActionButton } from './ActionButton';
 import { requestBuyerFundingRefresh } from './buyer-funding-refresh';
+import { channelsOverviewView } from './channel-rows';
 import { BUTTON_VARIANT } from './constants';
+import type { Tab } from './PaymentTabs';
 import { spendingBySource } from './SpendingLimits';
 import {
+  statusBalanceDigits,
   statusBalanceKnown,
-  statusBalanceLabel,
   statusRefreshMessage,
 } from './status-balance';
 import { Button, StatCard, StatGrid } from './UI';
@@ -18,15 +20,18 @@ import { useUsdcApiKeys } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
 
 type Observation = ReturnType<typeof useBuyerFunding>;
+type Channels = { list: DesktopChannelList | null; failed: boolean };
 
 export function BillingBalance({
   buyer,
   observation,
+  channels,
   notify,
   onAddFunds,
 }: {
   buyer?: X402View;
   observation: Observation;
+  channels: Channels;
   notify(message: string): void;
   onAddFunds(): void;
 }) {
@@ -49,7 +54,11 @@ export function BillingBalance({
           </Button>
         </span>
       </div>
-      <BalanceCards observation={observation} spent={spent} />
+      <BalanceCards
+        observation={observation}
+        channels={channels}
+        spent={spent}
+      />
     </section>
   );
 }
@@ -80,42 +89,69 @@ function useBalanceRefresh(
 }
 function BalanceCards({
   observation,
+  channels,
   spent,
 }: {
   observation: Observation;
+  channels: Channels;
   spent: bigint | null;
 }) {
   const { funding, loading } = observation;
-  const known = statusBalanceKnown(funding);
+  const available = statusBalanceDigits(funding);
+  const held = channelsOverviewView(channels.list, channels.failed);
   return (
     <StatGrid>
       <StatCard
-        label="Available"
-        help="USDC in your wallet. The status bar shows the same amount."
-        value={known ? statusBalanceLabel(funding, loading).text : null}
+        label="Available · USDC"
+        help="USDC in your wallet that is not held in a channel. New channels are paid from here."
+        value={available}
         detail={
           loading
             ? 'Checking balance…'
-            : known
+            : available !== null
               ? 'Ready to use'
               : 'Balance unavailable'
         }
         icon={Wallet}
       />
       <StatCard
-        label="In open channels"
-        help="USDC held for sellers in open channels. This app cannot list open channels yet, so no amount is shown."
-        value={null}
-        detail="Not available yet"
+        label="In open channels · USDC"
+        help="Deposits held for sellers you are using. What you do not use comes back when the channel closes."
+        value={held.held}
+        detail={held.detail}
         icon={Vault}
       />
       <StatCard
-        label="Spent"
+        label="Spent · USDC"
         help="USDC paid in the current chat session and by API keys. Free models cost nothing."
-        value={spent === null ? null : atomicToUsdc(spent) + ' USDC'}
+        value={spent === null ? null : usdcDigits(String(spent))}
         detail="Current chat session and API keys"
         icon={Receipt}
       />
     </StatGrid>
+  );
+}
+
+export function ChannelsSummary({
+  channels,
+  onTab,
+}: {
+  channels: Channels;
+  onTab(tab: Tab): void;
+}) {
+  return (
+    <section className="ui-section" aria-label="Channels summary">
+      <div className="preview-settings-rows">
+        <div>
+          <span>
+            Open channels
+            <small className="ui-help-text">
+              {channelsOverviewView(channels.list, channels.failed).row}
+            </small>
+          </span>
+          <Button onClick={() => onTab('channels')}>View channels</Button>
+        </div>
+      </div>
+    </section>
   );
 }

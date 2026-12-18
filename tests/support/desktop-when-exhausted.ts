@@ -1,22 +1,25 @@
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 export const CONTINUE = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
   continueBudgetAtomic: '5000000',
+  maxChannels: 5,
 };
 export const ASK = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
   continueBudgetAtomic: null,
+  maxChannels: 5,
 };
 export const STOP = {
   whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
   continueBudgetAtomic: null,
+  maxChannels: 5,
 };
 export function singleChannel(): BuyerApiPolicy {
   return {
-    version: 1,
+    version: BUYER_API.VERSION,
     policyId: '00000000-0000-4000-8000-000000000001',
     model: 'qwen3-0.6b',
     maxTokens: 128,

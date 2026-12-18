@@ -12,7 +12,6 @@ void test('x402 conversation is retained with its actual payment session', () =>
   const model = {
     id: 'qwen3:0.6b',
     name: 'qwen3:0.6b',
-    image: { src: 'qwen.svg' },
     free: false,
   };
   const paymentSession = '00000000-0000-4000-8000-000000000001';

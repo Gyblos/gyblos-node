@@ -17,15 +17,16 @@ import {
   FILE_MODES,
   homeLayout,
   KEY_LIMITS,
-  LOOPBACK_HOST_NAMES,
+  NODE_ENVIRONMENT,
   ROLE_FILES,
   ROLE_KEY_FILES,
   rolePathIn,
   type HomeEnvironment,
   type RoleKey,
 } from '@gyblos/config';
-import { chainForMint } from '@gyblos/config/chain';
+import { chainForMint, solanaChain } from '@gyblos/config/chain';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { detachedSignerFromNodeSecret } from '@gyblos/identity';
 import { P2P_ROLES, type P2PRole } from '@gyblos/protocol/constants';
 import { saveJson } from '@gyblos/runtime';
@@ -40,6 +41,7 @@ import {
 import {
   NODE_ERROR_CODES,
   NODE_KEY_BYTES,
+  NODE_SETTINGS,
   ROLE_CONFIG_SCHEMA_VERSION,
 } from './constants';
 import { NodeError } from './errors';
@@ -151,7 +153,7 @@ export function parseRoleConfig(value: unknown): RoleConfig {
   ]);
   const common: CommonRole = {
     schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
-    rpcUrl: configurationRpcUrl(config.rpcUrl, code),
+    rpcUrl: configurationRpcUrl(config.rpcUrl, code, NODE_SETTINGS.RPC_URL),
     mint: configurationAddress(config.mint, code),
     assetLabel: CONFIG_ASSET_LABELS.TEST_TOKEN,
     nodeId: configurationNodeId(config.nodeId, code),
@@ -189,6 +191,22 @@ export async function loadRole(
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
   );
   return parseRoleConfig(value);
+}
+
+export async function roleNetwork(
+  role: P2PRole,
+  environment: HomeEnvironment = process.env,
+): Promise<SolanaNetwork | undefined> {
+  try {
+    await lstat(file(role, ROLE_FILES.roleConfig, environment));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  const config = await loadRole(role, environment);
+  return Object.values(SOLANA_NETWORKS).find(
+    (network) => solanaChain(network).usdc === config.mint,
+  );
 }
 
 export async function roleSigner(
@@ -281,15 +299,10 @@ export async function setupRole(options: SetupOptions) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   const rpcUrl = configurationRpcUrl(
-    process.env.GYBLOS_RPC_URL ?? chainForMint(options.mint).rpcUrl,
+    process.env[NODE_ENVIRONMENT.rpcUrl] ?? chainForMint(options.mint).rpcUrl,
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
+    NODE_ENVIRONMENT.rpcUrl,
   );
-  const parsedRpc = new URL(rpcUrl);
-  if (
-    parsedRpc.protocol === 'http:' &&
-    !LOOPBACK_HOST_NAMES.some((host) => host === parsedRpc.hostname)
-  )
-    throw new NodeError(NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION);
   await options.checkRpc?.(rpcUrl);
   await mkdir(roleDirectory(role), {
     recursive: true,

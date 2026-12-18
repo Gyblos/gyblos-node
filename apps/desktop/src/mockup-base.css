@@ -2411,16 +2411,28 @@ kbd {
   flex: 0 0 auto;
   object-fit: contain;
 }
-.agent-model .model-artwork {
-  width: 16px;
-  height: 16px;
-}
-.assistant-heading .model-artwork {
-  width: 22px;
-  height: 22px;
-}
 .light .model-artwork.monochrome {
   filter: brightness(0);
+}
+.model-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.model-mark > span {
+  width: 70%;
+  height: 70%;
+  background: var(--ink);
 }
 .paid-model-summary {
   display: flex;

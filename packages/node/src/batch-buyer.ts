@@ -3,7 +3,6 @@ import { randomBytes } from 'node:crypto';
 
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { canonicalJson } from '@gyblos/protocol';
 import {
   AGENT_REQUEST_LIMITS,
   BATCH_CHANNEL,
@@ -35,27 +34,34 @@ import {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { isBlockBuyer } from './batch-block-ports';
+import { closeBatchChannel } from './batch-buyer-close';
 import {
   batchBuyerSnapshot,
   runBuyerBatch,
   verifyPreparation,
 } from './batch-buyer-execution';
+import { openBuyerBatch } from './batch-buyer-opening';
 import type {
   BuyerBatchContext,
   BuyerBatchSessionOptions,
 } from './batch-buyer-types';
+import { reconcileUnanswered } from './batch-seller-proof';
 import { UnsentChannelRequestError } from './buyer-channel-prepare';
-import { bounded } from './buyer-operation';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
+import { bounded } from './operation';
 
 export { DeclinedChannelRequest } from './buyer-declined-request';
 export {
+  ExpiredFundedQuoteError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 export { UnsentChannelPeerError } from './buyer-channel-prepare';
-export type { BuyerBatchSessionOptions } from './batch-buyer-types';
+export type {
+  BuyerBatchSessionOptions,
+  OpeningProgress,
+} from './batch-buyer-types';
 type ChannelTransport<Remote extends BatchDestination> = Pick<
   BuyerBatchContext<Remote>,
   'client' | 'rpc' | 'approve'
@@ -89,6 +95,7 @@ function channelTransport<Remote extends BatchDestination>(
     signal,
     onDelta,
     blocks,
+    deadlineMs,
   ) => {
     const request = parseBatchChannelRequest({
       version: BATCH_CHANNEL.version,
@@ -96,7 +103,13 @@ function channelTransport<Remote extends BatchDestination>(
       method,
       params,
     });
-    const reply = await client.exchange(request, signal, onDelta, blocks);
+    const reply = await client.exchange(
+      request,
+      signal,
+      onDelta,
+      blocks,
+      deadlineMs,
+    );
     if (!reply.result) return batchFail();
     return reply.result;
   };
@@ -162,7 +175,7 @@ function createContext<Remote extends BatchDestination>(
         codes: [code],
         sink: options.diagnostics,
       }).start();
-      await close(context, signal).catch(() =>
+      await closeBatchChannel(context, signal).catch(() =>
         diagnostic.report({ phase, code }),
       );
     },
@@ -233,7 +246,7 @@ async function recover<Remote extends BatchDestination>(
       signal.throwIfAborted();
       if (settled) return true;
       if (context.options.now() >= context.terms.expiresAt) {
-        await close(context, signal);
+        await closeBatchChannel(context, signal);
         return true;
       }
       const recovered = await bounded(buyer.recoverBlockApproval(), signal);
@@ -258,14 +271,14 @@ async function recover<Remote extends BatchDestination>(
           );
         } catch (error) {
           if (batchError(error).code !== SESSION_CODES.CLOSED) throw error;
-          await close(context, signal);
+          await closeBatchChannel(context, signal);
           return true;
         }
         signal.throwIfAborted();
         await buyer.acknowledgeBlock(intent);
       }
       // Interrupted generation cannot resume safely. Close this exact channel, never the prompt.
-      if (!recovered?.intent.terminal) await close(context, signal);
+      if (!recovered?.intent.terminal) await closeBatchChannel(context, signal);
       return true;
     }
   }
@@ -279,23 +292,6 @@ async function recover<Remote extends BatchDestination>(
   signal.throwIfAborted();
   await context.options.buyer.acknowledge(approval.bill.requestId);
   return true;
-}
-async function close<Remote extends BatchDestination>(
-  context: BuyerBatchContext<Remote>,
-  signal: AbortSignal,
-) {
-  const result = await context.rpc(
-    BATCH_METHODS.CLOSE,
-    { channelId: context.options.buyer.snapshot().channelId },
-    signal,
-  );
-  if (!('settlement' in result)) return batchFail();
-  const observed = await context.options.buyer.reconcile((id) =>
-    bounded(context.options.observe(id), signal),
-  );
-  if (!observed || canonicalJson(observed) !== canonicalJson(result.settlement))
-    return batchFail(SESSION_CODES.UNVERIFIED);
-  return observed;
 }
 function requestTimeout(
   quote: SignedOfferV2,
@@ -334,6 +330,8 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         true,
         requestTimeout(quote, input, context.terms.expiresAt - options.now()),
       ),
+    open: (quote: SignedOfferV2, signal?: AbortSignal) =>
+      openBuyerBatch(context, quote, signal, exclusive),
     checkAgentLimits: (
       quote: SignedOfferV2,
       signal: AbortSignal,
@@ -369,17 +367,16 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
           ),
         signal,
       ),
-    close: (signal?: AbortSignal) =>
-      exclusive(context, (current) => close(context, current), signal),
+    close: (signal?: AbortSignal, deadlineMs?: number) =>
+      exclusive(
+        context,
+        (current) => closeBatchChannel(context, current, deadlineMs),
+        signal,
+      ),
     reconcile: (signal?: AbortSignal) =>
       exclusive(
         context,
-        async (current) => {
-          await options.buyer.releaseAbandoned?.();
-          return options.buyer.reconcile((id) =>
-            bounded(options.observe(id), current),
-          );
-        },
+        (current) => reconcileUnanswered(context, options, current),
         signal,
         false,
       ),

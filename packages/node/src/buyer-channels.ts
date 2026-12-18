@@ -5,11 +5,19 @@ import {
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import {
+  readChannelUsage,
+  recordChannelClosed,
+  type ChannelUsage,
+} from './buyer-channel-usage';
+import {
+  BUYER_CHANNEL_CAUSES,
   BUYER_CHANNEL_LISTING,
   BUYER_CHANNEL_STATES,
+  BUYER_CHANNEL_VIEW_TRANSITIONS,
+  type BuyerChannelCause,
   type BuyerChannelState,
 } from './constants';
 
@@ -20,31 +28,57 @@ export interface BuyerChannelRow {
   state: BuyerChannelState;
   usedAtomic: string;
   depositAtomic: string;
+  depositPending: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
+  withdrawDelaySeconds: number;
   legacy: boolean;
+}
+
+export interface BuyerChannelListing extends BuyerChannelRow {
+  models: string[];
+  closedAt: number | null;
+}
+
+export interface BuyerChannelClose {
+  channelId: string;
+  settlement?: { chargedAtomic: string; refundedAtomic: string };
+}
+
+function depositPending(entry: BatchPoolEntry) {
+  const stored = entry.stored;
+  return (
+    !stored ||
+    (stored.openingPending === true &&
+      stored.snapshot.cumulativeAtomic === '0') ||
+    stored.snapshot.state === SESSION_STATES.OPENING
+  );
 }
 
 function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
   const stored = entry.stored;
-  if (entry.uncertain) return BUYER_CHANNEL_STATES.UNCERTAIN;
-  if (stored?.snapshot.state === SESSION_STATES.CLOSED)
-    return BUYER_CHANNEL_STATES.CLOSED;
-  if (
-    !stored ||
-    stored.openingPending ||
-    stored.snapshot.state === SESSION_STATES.OPENING
-  )
-    return BUYER_CHANNEL_STATES.OPENING;
-  if (stored.snapshot.state === SESSION_STATES.CLOSING)
-    return BUYER_CHANNEL_STATES.RETURNING;
   const expiresAt = entry.terms.expiresAt;
-  if (now >= expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
-    return BUYER_CHANNEL_STATES.RETURNING;
-  if (now >= expiresAt) return BUYER_CHANNEL_STATES.EXPIRED;
-  if (now >= expiresAt - BUYER_CHANNEL_LISTING.expiringMs)
-    return BUYER_CHANNEL_STATES.EXPIRING;
-  return BUYER_CHANNEL_STATES.OPEN;
+  const causes: Record<BuyerChannelCause, boolean> = {
+    [BUYER_CHANNEL_CAUSES.UNCERTAIN_REQUEST]: entry.uncertain,
+    [BUYER_CHANNEL_CAUSES.SESSION_CLOSED]:
+      stored?.snapshot.state === SESSION_STATES.CLOSED,
+    [BUYER_CHANNEL_CAUSES.CHANNEL_OPENING]:
+      !stored ||
+      stored.openingPending === true ||
+      stored.snapshot.state === SESSION_STATES.OPENING,
+    [BUYER_CHANNEL_CAUSES.CHANNEL_CLOSING]:
+      stored?.snapshot.state === SESSION_STATES.CLOSING,
+    [BUYER_CHANNEL_CAUSES.WITHDRAW_WINDOW]:
+      now >= expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs,
+    [BUYER_CHANNEL_CAUSES.CHANNEL_EXPIRED]: now >= expiresAt,
+    [BUYER_CHANNEL_CAUSES.EXPIRING_WINDOW]:
+      now >= expiresAt - BUYER_CHANNEL_LISTING.expiringMs,
+    [BUYER_CHANNEL_CAUSES.CHANNEL_LIVE]: true,
+  };
+  const transition = BUYER_CHANNEL_VIEW_TRANSITIONS.find(
+    (rule) => causes[rule.cause],
+  );
+  return transition === undefined ? sessionFail() : transition.to;
 }
 
 function holdsNoChannel(entry: BatchPoolEntry) {
@@ -80,20 +114,48 @@ export function buyerChannelRows(
         state,
         usedAtomic: entry.stored?.snapshot.cumulativeAtomic ?? '0',
         depositAtomic: entry.terms.depositAtomic,
+        depositPending: depositPending(entry),
         expiresAt: entry.terms.expiresAt,
         returnsAtomic: returns(entry, state),
+        withdrawDelaySeconds: entry.terms.withdrawDelaySeconds,
         legacy: entry.legacy,
       },
     ];
   });
 }
 
+async function usageOf(
+  paths: ReturnType<typeof batchPoolPathsIn>,
+  row: BuyerChannelRow,
+  now: number,
+): Promise<ChannelUsage | null> {
+  if (!row.channelId) return null;
+  if (row.state !== BUYER_CHANNEL_STATES.CLOSED)
+    return readChannelUsage(paths, row.sellerNodeId);
+  return recordChannelClosed(
+    paths,
+    row.sellerNodeId,
+    row.channelId,
+    now,
+    row.expiresAt,
+  ).catch(() => readChannelUsage(paths, row.sellerNodeId));
+}
+
 export async function listBuyerChannels(
   environment: HomeEnvironment,
   now: number,
-) {
-  return buyerChannelRows(
-    await inspectBatchPool(batchPoolPathsIn(environment)),
-    now,
+): Promise<BuyerChannelListing[]> {
+  const paths = batchPoolPathsIn(environment);
+  const rows = buyerChannelRows(await inspectBatchPool(paths), now);
+  return Promise.all(
+    rows.map(async (row) => {
+      const usage = await usageOf(paths, row, now);
+      const own = usage?.channelId === row.channelId ? usage : null;
+      return {
+        ...row,
+        models: own?.models ?? [],
+        closedAt: own?.closedAt ?? null,
+      };
+    }),
   );
 }

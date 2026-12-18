@@ -78,4 +78,4 @@ async function main(): Promise<void> {
   console.log({ agents: agent.total, metadata: metadata.total });
 }
 
-if (isMain(import.meta.url)) await main();
+if (isMain(import.meta.url, process.argv[1])) await main();

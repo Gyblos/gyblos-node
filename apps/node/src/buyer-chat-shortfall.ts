@@ -1,3 +1,4 @@
+import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
@@ -13,28 +14,14 @@ export function usdcAmount(atomic: string): string {
 }
 
 export function networkLabel(network: string): string {
-  if (network.includes('mainnet')) return 'mainnet';
-  if (network.includes('devnet')) return 'devnet';
-  if (network.includes('testnet')) return 'testnet';
-  return network;
+  const name = Object.values(SOLANA_NETWORKS).find(
+    (entry) => SOLANA_NETWORK_CAIP2[entry] === network,
+  );
+  return name ?? network;
 }
 
 export function walletShortfallText(wallet: WalletBalanceShortfall): string {
   return `Not enough USDC to open a channel: need ${usdcAmount(wallet.required_atomic)} USDC, you have ${usdcAmount(wallet.balance_atomic)} USDC (${networkLabel(wallet.network)}).\nDeposit USDC to: ${wallet.deposit_address}\n`;
-}
-
-export function shortfallJson(
-  code: string,
-  neverSent: boolean | undefined,
-  wallet: WalletBalanceShortfall | undefined,
-): string {
-  return (
-    JSON.stringify({
-      code,
-      ...(neverSent !== undefined ? { gyblos_never_sent: neverSent } : {}),
-      ...(wallet ?? {}),
-    }) + '\n'
-  );
 }
 
 export function uncertainMessage(neverSent: boolean | undefined): string {

@@ -1,4 +1,3 @@
-// Wires explicit protected-wallet access to authenticated IPC and native approval.
 // File pickers belong to the host; renderer startup never chooses or exports a wallet.
 import {
   app,
@@ -12,6 +11,7 @@ import {
 import type { HomeEnvironment } from '@gyblos/config/home';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import { desktopOnboardingStore } from '../onboarding-store';
 import { writeClipboardText } from '../secret-clipboard-electron';
 import {
   BACKUP_FLOW,
@@ -26,6 +26,7 @@ import { fundingAllowed } from './model';
 import { walletProtection } from './protection';
 import { createDesktopWalletSession } from './session';
 import { WALLET_SETTINGS } from './settings-model';
+import { unlockMarkedWallet } from './startup';
 
 const RECOVERY_FILE_FILTERS = [
   { name: 'Gyblos recovery file', extensions: ['json'] },
@@ -144,6 +145,26 @@ function registerPrivateKey(
     handlers.copyPrivateKey(event, args),
   );
 }
+function walletChanged(
+  window: BrowserWindow,
+  listeners: Set<() => Promise<unknown>>,
+) {
+  return async () => {
+    if (!window.isDestroyed())
+      window.webContents.mainFrame.send(WALLET_SETTINGS.CHANGED_CHANNEL);
+    await Promise.all([...listeners].map((listener) => listener()));
+  };
+}
+function unlockStartupWallet(
+  session: { unlockExisting(): Promise<unknown> } | null,
+  buyer?: HomeEnvironment,
+) {
+  const profile = buyer?.GYBLOS_HOME;
+  if (session && profile)
+    void unlockMarkedWallet(session, () =>
+      desktopOnboardingStore(profile).read(),
+    );
+}
 export function registerDesktopWallet(
   window: BrowserWindow,
   root: string,
@@ -164,11 +185,11 @@ export function registerDesktopWallet(
         () => approveWalletAccess(window, signal),
         {
           ...(buyer && { buyer }),
-          changed: () =>
-            Promise.all([...listeners].map((listener) => listener())),
+          changed: walletChanged(window, listeners),
         },
         walletFailure(sink),
       );
+  unlockStartupWallet(session, buyer);
   const handlers = createWalletHandlers(
     session,
     {

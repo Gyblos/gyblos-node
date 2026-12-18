@@ -23,12 +23,6 @@ export function fakeSystem(run: Fixture, platform: NodeJS.Platform = 'linux') {
       commands.push([...argv]);
       return 0;
     },
-    windowsUser: async () => 'S-1-5-21-1-2-3-1001',
-    stopWindowsService: async () => {
-      commands.push(['stop-windows-service']);
-      return true;
-    },
-    windowsTaskRunning: async () => false,
     launchAgentLoaded: async () => false,
   };
   return { system, commands };

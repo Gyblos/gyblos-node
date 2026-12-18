@@ -21,8 +21,6 @@ import {
   MAINNET_USDC,
   SOLANA_NETWORKS,
 } from '@gyblos/config/network';
-import { readAnnouncements } from '@gyblos/desktop/network-catalog-reader';
-import { createCatalogSession } from '@gyblos/desktop/network-catalog-session';
 import {
   DESKTOP_NETWORK,
   desktopNetworkName,
@@ -39,6 +37,8 @@ import {
   x402Policy,
   x402PolicyExplorer,
 } from '@gyblos/desktop/x402-model';
+import { readAnnouncements } from '@gyblos/node/catalog-reader';
+import { createCatalogSession } from '@gyblos/node/catalog-session';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
@@ -88,6 +88,8 @@ void test('the devnet profile stays where it is and mainnet gets its own buyer p
 void test('the selected network persists privately and anything unreadable falls back to devnet', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'desktop-network-'));
   const store = desktopNetworkStore(profile);
+  assert.equal(await store.read(), SOLANA_NETWORKS.MAINNET);
+  await store.write(SOLANA_NETWORKS.DEVNET);
   assert.equal(await store.read(), SOLANA_NETWORKS.DEVNET);
   await store.write(SOLANA_NETWORKS.MAINNET);
   assert.equal(await store.read(), SOLANA_NETWORKS.MAINNET);

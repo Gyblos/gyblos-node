@@ -7,8 +7,12 @@ import { SOLANA_NETWORKS, type SolanaNetwork } from './network';
 export const DESKTOP_WALLET_LIBRARY = {
   DIRECTORY: 'wallet-library-v1',
   LOCK: 'wallet-library.lock',
+  RECLAIM: 'wallet-library.lock.reclaim',
+  LOCK_OWNER: 'owner.pid',
   ACTIVE: 'active.enc',
   PENDING: 'active.pending',
+  STAGING: 'staging',
+  RETIRED: 'retired',
 } as const;
 export class ConfigPathError extends Error {
   readonly code = CONFIG_PATH_ERROR.INVALID_WALLET_LIBRARY_ADDRESS;
@@ -24,10 +28,43 @@ export function desktopWalletLibraryPaths(root: string, address?: string) {
   return {
     directory,
     lock: join(root, DESKTOP_WALLET_LIBRARY.LOCK),
+    lockOwner: join(
+      root,
+      DESKTOP_WALLET_LIBRARY.LOCK,
+      DESKTOP_WALLET_LIBRARY.LOCK_OWNER,
+    ),
+    reclaim: join(root, DESKTOP_WALLET_LIBRARY.RECLAIM),
+    reclaimOwner: join(
+      root,
+      DESKTOP_WALLET_LIBRARY.RECLAIM,
+      DESKTOP_WALLET_LIBRARY.LOCK_OWNER,
+    ),
     active: join(directory, DESKTOP_WALLET_LIBRARY.ACTIVE),
     pending: join(directory, DESKTOP_WALLET_LIBRARY.PENDING),
     identityRoot: address === undefined ? root : join(directory, address),
   };
+}
+export function desktopWalletLibraryTemporary(
+  path: string,
+  kind:
+    | typeof DESKTOP_WALLET_LIBRARY.STAGING
+    | typeof DESKTOP_WALLET_LIBRARY.RETIRED,
+  id: string,
+) {
+  return `${path}.${kind}-${id}`;
+}
+const TEMPORARY_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export function desktopWalletLibraryOwnEntry(name: string) {
+  if (name === DESKTOP_WALLET_LIBRARY.LOCK) return true;
+  return [DESKTOP_WALLET_LIBRARY.STAGING, DESKTOP_WALLET_LIBRARY.RETIRED].some(
+    (kind) => {
+      const prefix = `${DESKTOP_WALLET_LIBRARY.LOCK}.${kind}-`;
+      return (
+        name.startsWith(prefix) && TEMPORARY_ID.test(name.slice(prefix.length))
+      );
+    },
+  );
 }
 
 export const DESKTOP_CHAT_FILES = {
@@ -99,5 +136,7 @@ export function desktopAgentPaths(profile: string) {
     claudeSettings: join(profile, DESKTOP_AGENT_FILES.claudeSettings),
     key: (tool: string, id: string) =>
       join(directory, `${tool}-${id}${DESKTOP_AGENT_FILES.keySuffix}`),
+    stored: (id: string) =>
+      join(directory, `${id}${DESKTOP_AGENT_FILES.keySuffix}`),
   };
 }

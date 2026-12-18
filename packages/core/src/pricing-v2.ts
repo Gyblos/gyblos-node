@@ -38,6 +38,22 @@ export function chargeV2(counts: unknown, rates: unknown): bigint {
   const denominator = BigInt(V2_PRICING.tokensPerUnit);
   return boundedAmount((weighted + denominator - 1n) / denominator);
 }
+export function questionMaximumAtomic(
+  inputTokens: number,
+  maxTokens: number,
+  prices: TokenPricesV2,
+  ceiling: string,
+): string {
+  try {
+    const bound = chargeV2(
+      { input: Math.max(1, inputTokens), output: maxTokens },
+      prices,
+    );
+    return bound < BigInt(ceiling) ? String(bound) : ceiling;
+  } catch {
+    return ceiling;
+  }
+}
 // Advertises the existing fixed v1 price exactly in v2 units; not an offer/payment conversion.
 export function atomicPerTokenPricesV2(value: unknown): TokenPricesV2 {
   const prices = controlObject(value, ['inputAtomic', 'outputAtomic']);

@@ -1,12 +1,11 @@
 import { Check, HardDrives, Sparkle } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { MODEL_IDS } from '@gyblos/protocol/constants';
-
 import { networkModelGroups } from './announced-models';
+import { chatModelFamily } from './model-mark';
 import { priceRange } from './model-price';
 import type { ModelOption } from './model-types';
-import { ModelImage } from './ModelImage';
+import { ModelMark } from './ModelMark';
 import { ModelMenuBadges, ModelMenuTrail } from './ModelMenuBadges';
 import { SellerChoices } from './SellerChoices';
 import { SellerStrategies } from './SellerStrategies';
@@ -46,7 +45,7 @@ export function NetworkSellerMenu(props: SellerProps) {
         }}
         aria-haspopup={offers.length > 1 ? 'menu' : undefined}
         aria-expanded={offers.length > 1 ? expanded === name : undefined}
-        leading={<ModelImage artwork={offers[0]!.image} name={name} />}
+        leading={<ModelMark family={chatModelFamily(offers[0]!)} name={name} />}
         trailing={
           <ModelMenuTrail
             selected={
@@ -129,9 +128,9 @@ function SellerOptions({
             </span>
           }
           detail={
-            paid && name === MODEL_IDS.QWEN3_0_6B
+            paid
               ? 'Choose a seller within your limits'
-              : name === MODEL_IDS.QWEN3_0_6B
+              : offers.some((item) => !item.free)
                 ? 'Free offers only · Enable paid offers in Billing'
                 : 'Free offers only'
           }

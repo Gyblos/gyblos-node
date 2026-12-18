@@ -16,6 +16,13 @@ export {
 } from './buyer-api/seller-choice';
 export { BUYER_API } from './buyer-api/constants';
 export {
+  CHANNEL_CLOSE_FAILURES,
+  channelCloseFailure,
+  parseChannelCloseReply,
+  type ChannelCloseFailure,
+  type ChannelCloseReply,
+} from './buyer-api/channel-close';
+export {
   BUYER_SIDECAR,
   BUYER_SIDECAR_EXIT,
   isBuyerSessionConfigFailure,

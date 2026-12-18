@@ -1,0 +1,40 @@
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+
+import { recoverableRetiredGeneration } from './batch-session-history';
+import {
+  channel,
+  context,
+  observerState,
+  type BatchObserverOptions,
+} from './batch-session-observer';
+import type { BatchStore } from './batch-session-store';
+import { BATCH_BUYER_CHECKPOINTS } from './constants';
+
+async function finalizedChannelAccount(
+  options: BatchObserverOptions,
+  external?: AbortSignal,
+) {
+  const state = observerState(options);
+  return channel(state, await context(state, external));
+}
+
+export async function disproveArchivedAbsence(
+  store: BatchStore,
+  options: BatchObserverOptions,
+  signal?: AbortSignal,
+) {
+  const record = store.read();
+  if (!record.opening) return sessionFail(SESSION_CODES.UNVERIFIED);
+  const account = await finalizedChannelAccount(options, signal);
+  if (!account) return sessionFail(SESSION_CODES.UNVERIFIED);
+  const candidate = structuredClone(record);
+  delete candidate.pending[BATCH_BUYER_CHECKPOINTS.OPENING_ABSENT];
+  delete candidate.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
+  if (!recoverableRetiredGeneration(candidate))
+    return sessionFail(SESSION_CODES.UNVERIFIED);
+  signal?.throwIfAborted();
+  await store.update((state) => {
+    delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_ABSENT];
+    delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
+  }, true);
+}

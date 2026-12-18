@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { CHAT_FAILURE } from '@gyblos/desktop/constants';
+import { NEVER_SENT_REASON } from '@gyblos/desktop/never-sent';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { parseX402Result, X402_ACTION } from '@gyblos/desktop/x402-model';
@@ -50,10 +51,12 @@ function runtime(settings: unknown = CONTINUE) {
           ? {
               whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
               continueBudgetAtomic: setting.budgetAtomic,
+              maxChannels: 5,
             }
           : {
               whenExhausted: (setting as { mode: string }).mode,
               continueBudgetAtomic: null,
+              maxChannels: 5,
             };
     },
     readChannelSettings: async () => current,
@@ -108,6 +111,7 @@ void test('changing the choice stops the idle buyer, writes one setting and read
   assert.deepEqual(r.buyer.channelSettings(), {
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
     continueBudgetAtomic: null,
+    maxChannels: 5,
   });
   await r.buyer.configureWhenExhausted(
     { mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE, budgetAtomic: '12000000' },
@@ -116,6 +120,7 @@ void test('changing the choice stops the idle buyer, writes one setting and read
   assert.deepEqual(r.buyer.channelSettings(), {
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
     continueBudgetAtomic: '12000000',
+    maxChannels: 5,
   });
   await r.buyer.close();
 });
@@ -174,6 +179,7 @@ void test('the bridge validates the choice and reports it in the buyer status', 
   assert.deepEqual(saved.channels, {
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.STOP,
     continueBudgetAtomic: null,
+    maxChannels: 5,
   });
   await r.buyer.close();
 });
@@ -187,14 +193,14 @@ for (const [settings, code, reason, automatic] of [
     SESSION_CODES.REPLACEMENT_REQUIRED,
     SESSION_CODES.REPLACEMENT_REQUIRED,
   ],
-  [ASK, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
-  [STOP, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
+  [ASK, SESSION_CODES.LIMIT, NEVER_SENT_REASON.LIMIT],
+  [STOP, SESSION_CODES.LIMIT, NEVER_SENT_REASON.LIMIT],
   [
     null,
     SESSION_CODES.REPLACEMENT_REQUIRED,
     SESSION_CODES.REPLACEMENT_REQUIRED,
   ],
-  [null, SESSION_CODES.LIMIT, CHAT_FAILURE.NOT_SENT],
+  [null, SESSION_CODES.LIMIT, NEVER_SENT_REASON.LIMIT],
   [
     ASK,
     SESSION_CODES.REPLACEMENT_REQUIRED,
@@ -268,6 +274,10 @@ for (const [settings, code, reason, automatic] of [
             action: X402_ACTION.SEND,
             id: 'synthetic-paid',
             offerId: 'confirmed',
+            shownPrices: {
+              inputAtomicPerMtok: '30',
+              outputAtomicPerMtok: '90',
+            },
             policyId: policy.policyId,
             prompt: 'synthetic',
           },

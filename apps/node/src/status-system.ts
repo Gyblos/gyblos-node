@@ -7,7 +7,7 @@ import { constants, lstat, open, readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 
 import { ENVIRONMENT_SWITCH, NODE_ENVIRONMENT } from '@gyblos/config';
-import { homeLayout, ROLE_FILES, rolePathIn } from '@gyblos/config/home';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -22,7 +22,6 @@ import {
   type ServiceState,
 } from './constants';
 import { ServiceError, serviceLocation } from './service';
-import { windowsServiceRunning } from './service-run';
 import { parseDaemonStatus, type DaemonStatus } from './status';
 
 export interface ProbeResult {
@@ -40,8 +39,6 @@ export interface StatusSystem {
   daemonInContainer: () => Promise<boolean>;
   fetch: DiscoveryFetch;
   now: () => number;
-  // Windows: whether the home's service supervisor answers on its pipe.
-  windowsServiceRunning?: (home: string) => Promise<boolean>;
 }
 
 // The job's own state line, one tab deep, reads running only while its process is alive; nested sections
@@ -105,7 +102,6 @@ export function defaultStatusSystem(): StatusSystem {
     daemonInContainer: () => daemonProcess(),
     fetch: (input, init) => fetch(input, init),
     now: Date.now,
-    windowsServiceRunning,
   };
 }
 
@@ -124,19 +120,13 @@ export const inContainer = (
   environment: Readonly<Record<string, string | undefined>>,
 ) => environment[NODE_ENVIRONMENT.container] === ENVIRONMENT_SWITCH.on;
 
-// Windows has no uid; its service is the account's scheduled task.
-const NO_UID = -1;
-
 function serviceKind(system: Pick<StatusSystem, 'platform' | 'uid'>) {
-  if (system.platform === 'win32') return SERVICE_KINDS.SCHEDULED_TASK;
   if (system.uid === undefined || system.uid === 0) return undefined;
   if (system.platform === 'linux') return SERVICE_KINDS.SYSTEMD_USER;
   if (system.platform === 'darwin') return SERVICE_KINDS.LAUNCHD;
   return undefined;
 }
 
-// Units and agents installed from a checkout before bin.ts run this file, kept only as a compatibility
-// shim (apps/node/src/main.ts); status asks their operators to reinstall.
 export const LEGACY_SERVICE_ENTRY = 'apps/node/src/main.ts';
 
 function startsBareDaemon(definition: string, kind: ServiceKind) {
@@ -193,7 +183,11 @@ export async function requireCurrentService(
   if (kind !== SERVICE_KINDS.SYSTEMD_USER && kind !== SERVICE_KINDS.LAUNCHD)
     return;
   const definition = await readFile(path, 'utf8').catch(() => undefined);
-  if (definition === undefined || startsBareDaemon(definition, kind))
+  if (
+    definition === undefined ||
+    definition.includes(LEGACY_SERVICE_ENTRY) ||
+    startsBareDaemon(definition, kind)
+  )
     throw new ServiceError(SERVICE_ERRORS.OUTDATED);
 }
 
@@ -213,22 +207,16 @@ export async function serviceState(
     }
   }
   const kind = serviceKind(system);
-  if (!kind) return SERVICE_STATES.UNKNOWN;
+  if (!kind || system.uid === undefined) return SERVICE_STATES.UNKNOWN;
   try {
     if (
       !(await installed(
-        serviceLocation(kind, system.accountHome, system.uid ?? NO_UID).path,
+        serviceLocation(kind, system.accountHome, system.uid).path,
       ))
     )
       return SERVICE_STATES.NOT_INSTALLED;
   } catch {
     return SERVICE_STATES.UNKNOWN;
-  }
-  if (kind === SERVICE_KINDS.SCHEDULED_TASK) {
-    if (!system.windowsServiceRunning) return SERVICE_STATES.UNKNOWN;
-    return (await system.windowsServiceRunning(homeLayout(environment).root))
-      ? SERVICE_STATES.ACTIVE
-      : SERVICE_STATES.INACTIVE;
   }
   if (kind === SERVICE_KINDS.LAUNCHD) {
     const { code, output } = await system.probe([

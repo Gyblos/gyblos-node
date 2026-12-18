@@ -99,9 +99,13 @@ export async function selectAffordableAutoQuote<
   signal: AbortSignal,
   select: (excluded: Set<string>) => Promise<Winner>,
   preflight: (quote: Winner['quote']) => Promise<void>,
+  riseRefusal?: (winner: Winner) => Promise<Error | undefined>,
 ): Promise<Winner> {
   const skipped = new Set(excluded);
   let preflightFailure: Error | undefined;
+  let riseFailure: Error | undefined;
+  const terminalFailure = (failure: Error) =>
+    riseFailure && unaffordableSessionQuote(failure) ? riseFailure : failure;
   for (;;) {
     signal.throwIfAborted();
     let winner: Winner;
@@ -110,11 +114,12 @@ export async function selectAffordableAutoQuote<
     } catch (error) {
       signal.throwIfAborted();
       if (preflightFailure && error instanceof FreeSelectionFailure)
-        throw preflightFailure;
+        throw terminalFailure(preflightFailure);
       throw error;
     }
     signal.throwIfAborted();
-    if (preflightFailure && skipped.has(winner.nodeId)) throw preflightFailure;
+    if (preflightFailure && skipped.has(winner.nodeId))
+      throw terminalFailure(preflightFailure);
     if (buyerQuoteKind(winner.quote) === OFFER_PRICING_KINDS.FREE)
       return winner;
     try {
@@ -129,11 +134,43 @@ export async function selectAffordableAutoQuote<
       )
         throw error;
       skipped.add(winner.nodeId);
+      if (unaffordableSessionQuote(error))
+        riseFailure = riseFailure ?? (await riseRefusal?.(winner));
       if (skipped.size - excluded.size >= BUYER_SELECTION.maxSellers)
-        throw error;
+        throw terminalFailure(error);
       preflightFailure = error;
     }
   }
+}
+
+export function affordableRouteSelect<
+  Route,
+  Input,
+  Winner extends BuyerQuoteWinner,
+>(
+  select: (
+    excluded: ReadonlySet<string>,
+    signal: AbortSignal,
+    route: Route,
+  ) => Promise<Winner>,
+  manager: {
+    preflight(
+      quote: Winner['quote'],
+      input: Input,
+      signal: AbortSignal,
+    ): Promise<void>;
+  },
+  input: Input,
+  riseRefusal?: (winner: Winner) => Promise<Error | undefined>,
+) {
+  return (excluded: ReadonlySet<string>, signal: AbortSignal, route: Route) =>
+    selectAffordableAutoQuote(
+      excluded,
+      signal,
+      (skip) => select(skip, signal, route),
+      (quote) => manager.preflight(quote, input, signal),
+      riseRefusal,
+    );
 }
 
 export function delegatedFreeResends(enabled: boolean) {

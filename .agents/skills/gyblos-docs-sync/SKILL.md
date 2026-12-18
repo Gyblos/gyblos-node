@@ -70,8 +70,8 @@ For a public docs-site page edit, preview the affected pages with
 `pnpm docs:dev --hostname 127.0.0.1` as the loopback form of the browser
 review `CONTRIBUTING.md` requires; the export tests do not replace that review.
 
-Before handoff, run the authoritative validation loop and review workflow in
-`AGENTS.md` and `gyblos-pr-workflow`. Report any docs validation that was not
+Before handoff, run the local checks and review workflow in `AGENTS.md` and
+`gyblos-pr-workflow`; CI on the final head is the merge gate. Report any docs validation that was not
 run.
 
 ## Editing this skill

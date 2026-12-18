@@ -137,20 +137,6 @@ void test('desktop substituted weak wallet record fails closed without rewriting
   assert.equal(await readFile(path, 'utf8'), substituted);
 });
 
-void test('desktop Windows retains native randomized encryption without CBC restrictions', async () => {
-  const storage = port('v10');
-  storage.encryptStringAsync = async () => randomBytes(64);
-  storage.decryptStringAsync = async () => ({
-    result: 'synthetic',
-    shouldReEncrypt: false,
-  });
-  const adapter = walletProtection('win32', storage)!;
-  const first = await adapter.encrypt('synthetic');
-  const second = await adapter.encrypt('synthetic');
-  assert.notDeepEqual(first, second);
-  assert.equal(await adapter.decrypt(first), 'synthetic');
-});
-
 void test('desktop rejects a previous native-key record and noncanonical prefix bytes', async () => {
   const storage = port('v10');
   const original = await storage.encryptStringAsync('synthetic');

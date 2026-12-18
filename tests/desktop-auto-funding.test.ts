@@ -157,7 +157,11 @@ void test('a confirmed pinned seller requires spendable escrow or a verified and
   for (const funding of [
     { ...wallet, balanceAtomic: null },
     { ...wallet, poolLimited: true as const },
-    { ...wallet, channelRemainingAtomic: '9999' },
+    {
+      ...wallet,
+      channelRemainingAtomic: '9999',
+      channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED,
+    },
   ])
     assert.ok(pinnedFundingNotice(funding, policy));
   assert.equal(pinnedFundingNotice(wallet, policy), undefined);
@@ -172,4 +176,91 @@ void test('a confirmed pinned seller requires spendable escrow or a verified and
     ),
     undefined,
   );
+});
+
+void test('an open channel that covers the next question is usable without a new deposit or a wallet top-up', () => {
+  const policy = { payer, maxAtomic: '1000000', depositAtomic: '1000000' };
+  assert.equal(
+    autoFundingAvailable(policy, [
+      {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        channelRemainingAtomic: '999800',
+        faucetAvailable: true,
+      },
+    ]),
+    true,
+  );
+});
+
+void test('under ask-when-exhausted, a channel the buyer verdict covers is not asked for a new deposit', () => {
+  const policy = { payer, maxAtomic: '1000000', depositAtomic: '1000000' };
+  assert.equal(
+    autoFundingAvailable(policy, [
+      {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        channelRemainingAtomic: '500000',
+        faucetAvailable: true,
+      },
+    ]),
+    true,
+  );
+});
+
+void test('a continue limit does not stop funding while the open channel covers the next question', () => {
+  const policy = { payer, maxAtomic: '1000000', depositAtomic: '1000000' };
+  assert.equal(
+    autoFundingAvailable(policy, [
+      {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        channelRemainingAtomic: '999800',
+        poolLimited: true,
+        faucetAvailable: true,
+      },
+    ]),
+    true,
+  );
+});
+
+void test('a replacement the buyer requires is still asked for when the open channel does not cover the next question', () => {
+  const policy = { payer, maxAtomic: '1000000', depositAtomic: '1000000' };
+  assert.equal(
+    autoFundingAvailable(policy, [
+      {
+        payer,
+        network: DEVNET,
+        balanceAtomic: '0',
+        channelRemainingAtomic: '999800',
+        channelBlocker: SESSION_CODES.REPLACEMENT_REQUIRED,
+        faucetAvailable: true,
+      },
+    ]),
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+});
+
+void test('a wallet below the default deposit opens a new channel with its balance once it covers the minimum deposit', async () => {
+  const { openingShortfall, pinnedFundingNotice } =
+    await import('@gyblos/desktop/funding-model');
+  const policy = { payer, maxAtomic: '10000', depositAtomic: '1000000' };
+  const wallet = {
+    payer,
+    network: DEVNET,
+    balanceAtomic: '999171',
+    channelRemainingAtomic: null,
+    faucetAvailable: true,
+  };
+  assert.equal(autoFundingAvailable(policy, [wallet]), true);
+  assert.equal(pinnedFundingNotice(wallet, policy), undefined);
+  assert.equal(
+    autoFundingAvailable(policy, [{ ...wallet, balanceAtomic: '9999' }]),
+    false,
+  );
+  assert.equal(openingShortfall('999171', '1000000'), '0');
+  assert.equal(openingShortfall('9999', '1000000'), '990001');
 });

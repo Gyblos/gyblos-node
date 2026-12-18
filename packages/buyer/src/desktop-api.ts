@@ -13,7 +13,9 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import {
   inspectChannelRequest,
+  prepareChannelRequest,
   type InspectBuyerChannel,
+  type PrepareBuyerChannel,
 } from './channel-eligibility-http';
 import { CHAT_ROUTES } from './constants';
 import { hasEmptyBody, matchesPolicy } from './policy-request';
@@ -22,6 +24,7 @@ import type { BuyerSelectionConfig } from './selection-config';
 
 export interface BuyerDesktopOptions {
   inspectChannel?: InspectBuyerChannel;
+  prepareChannel?: PrepareBuyerChannel;
   token?: string;
   reconcilePool?: () => Promise<void>;
   preparePaidChat?: () => Promise<void>;
@@ -147,7 +150,7 @@ function metadataRequest(
     (path === BUYER_API.CHANNEL_CHAT_PATH ||
       path === BUYER_API.CHAT_PATH ||
       request.headers['if-match'] !== undefined) &&
-    (!policy || !matchesPolicy(request, policy))
+    (!policy || (!owner && !matchesPolicy(request, policy)))
   ) {
     response
       .writeHead(BUYER_API.POLICY_CHANGED_STATUS, {
@@ -202,6 +205,34 @@ async function prepareRequest(
       response.writeHead(HTTP_STATUS.serviceUnavailable).end();
   }
 }
+async function channelRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  policy: BuyerApiPolicy | undefined,
+  live: boolean,
+  {
+    inspectChannel,
+    prepareChannel,
+  }: Pick<BuyerDesktopOptions, 'inspectChannel' | 'prepareChannel'>,
+): Promise<boolean> {
+  if (request.url === BUYER_API.CHANNEL_PREPARE_PATH) {
+    await prepareChannelRequest(
+      request,
+      response,
+      policy,
+      live ? prepareChannel : undefined,
+    );
+    return true;
+  }
+  if (request.url !== BUYER_API.CHANNEL_ELIGIBILITY_PATH) return false;
+  await inspectChannelRequest(
+    request,
+    response,
+    policy,
+    live ? inspectChannel : undefined,
+  );
+  return true;
+}
 export function createDesktopApi(
   policy: BuyerApiPolicy | undefined,
   authenticated: boolean,
@@ -209,9 +240,10 @@ export function createDesktopApi(
     preparePaidChat,
     reconcilePool,
     inspectChannel,
+    prepareChannel,
   }: Pick<
     BuyerDesktopOptions,
-    'preparePaidChat' | 'reconcilePool' | 'inspectChannel'
+    'preparePaidChat' | 'reconcilePool' | 'inspectChannel' | 'prepareChannel'
   > = {},
 ) {
   const pending: QueuedChats = new Map();
@@ -232,15 +264,19 @@ export function createDesktopApi(
         )
       )
         return true;
-      if (request.url === BUYER_API.CHANNEL_ELIGIBILITY_PATH) {
-        await inspectChannelRequest(
+      if (
+        await channelRequest(
           request,
           response,
           policy,
-          authenticated && owner ? inspectChannel : undefined,
-        );
+          authenticated && owner,
+          {
+            inspectChannel,
+            prepareChannel,
+          },
+        )
+      )
         return true;
-      }
       const reconcile = request.url === BUYER_API.RECONCILE_POOL_PATH;
       if (reconcile || request.url === BUYER_API.PAID_PREPARATION_PATH) {
         await prepareRequest(

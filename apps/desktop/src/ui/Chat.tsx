@@ -8,7 +8,6 @@ import {
 } from 'react';
 
 import { CHAT_STORAGE_STATE } from '../constants';
-import { buyerBalanceStatus } from '../x402-model';
 import type { ChatController } from './chat-controller';
 import type { ReasoningSelection } from './chat-reasoning';
 import { chatSendState } from './chat-send-state';
@@ -35,6 +34,7 @@ import { useChatBridge } from './useChatBridge';
 import { useChatComposer } from './useChatComposer';
 import { useChatNavigation } from './useChatNavigation';
 import { useChatScroller } from './useChatScroller';
+import { useOpenChannels } from './useOpenChannels';
 
 export type ChatHandle = {
   newChat: () => void;
@@ -108,11 +108,7 @@ export function Chat({
     active && usingX402 && !!payer,
     { followRefresh: true },
   );
-  const balanceStatus = buyerBalanceStatus(
-    payer ? loading : !!x402?.busy,
-    x402?.state,
-    !!payer,
-  );
+  const openChannels = useOpenChannels(active && usingX402, loading);
   const notice = session.noticeIsTurnFailure ? '' : session.notice;
   const run = session.run;
   const loadingHistory = storageState === CHAT_STORAGE_STATE.LOADING;
@@ -291,7 +287,7 @@ export function Chat({
             <ComposerFunding
               buyer={x402}
               funding={funding}
-              balanceStatus={balanceStatus}
+              held={openChannels.heldAtomic}
               checking={active && usingX402 && !!payer && loading}
             />
           )}

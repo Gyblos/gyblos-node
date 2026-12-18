@@ -12,6 +12,7 @@ import {
   readBuyerConfigDocument,
   writeBuyerConfigDocument,
 } from './buyer-config-file';
+import { BUYER_SETTINGS_MESSAGES } from './constants';
 import { parseBuyerSelectionConfig } from './selection-config';
 
 export class PromoSettingsError extends Error {}
@@ -46,7 +47,8 @@ export async function setPromoCode(
 ) {
   if (code !== null) checkedCode(code);
   const { exists } = await checkBuyerInit(environment);
-  if (!exists) throw new PromoSettingsError('Run `gyblos buyer init` first.');
+  if (!exists)
+    throw new PromoSettingsError(BUYER_SETTINGS_MESSAGES.INIT_REQUIRED);
   const lock = await acquireProcessLock(
     rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
@@ -55,7 +57,8 @@ export async function setPromoCode(
       removeRetired: true,
       validate: (value) => withPromoCode(value, code),
     });
-    if (!document) throw new PromoSettingsError('Missing buyer settings.');
+    if (!document)
+      throw new PromoSettingsError(BUYER_SETTINGS_MESSAGES.MISSING);
     const next = withPromoCode(document.value, code);
     await lock.verify();
     await writeBuyerConfigDocument(document.path, next);

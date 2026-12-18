@@ -3,6 +3,8 @@
 import type { Context } from 'hono';
 
 import { ipKey } from '@gyblos/runtime/ip-key';
+import { errorResponse } from '@gyblos/worker/envelope';
+import { allowed } from '@gyblos/worker/rate-limit';
 
 import { cachedPage, storePage } from './cache';
 import {
@@ -16,7 +18,7 @@ import {
   type IndexErrorCode,
 } from './constants';
 import { IndexError, statusOf } from './errors';
-import { allowed, type ResolvedLimiters } from './limits';
+import type { ResolvedLimiters } from './limits';
 import type { IndexSettings } from './settings';
 import type { DiscoveryStorage } from './storage';
 
@@ -32,12 +34,17 @@ export interface IndexEnv {
 export type IndexContext = Context<IndexEnv>;
 
 export function rejection(context: Context, code: IndexErrorCode) {
-  if (code === INDEX_ERRORS.RATE_LIMITED)
-    context.header(
-      INDEX_HEADERS.RETRY_AFTER,
-      INDEX_HEADER_VALUES.RETRY_AFTER_SECONDS,
-    );
-  return context.json({ error: code }, statusOf(code));
+  return errorResponse(
+    context,
+    code,
+    statusOf(code),
+    code === INDEX_ERRORS.RATE_LIMITED
+      ? {
+          name: INDEX_HEADERS.RETRY_AFTER,
+          value: INDEX_HEADER_VALUES.RETRY_AFTER_SECONDS,
+        }
+      : undefined,
+  );
 }
 
 export function clientKey(context: Context) {

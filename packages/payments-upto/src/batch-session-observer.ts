@@ -33,16 +33,19 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import {
+  openingProofKey,
+  reusedStatus,
+  verifiedOpeningRecord,
+} from './batch-session-reuse';
+import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
 } from './batch-session-scan';
-import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { BATCH_CHANNEL_STATUS } from './constants';
-import { verifyPaymentNetwork } from './seller-network';
 
 export interface BatchObserverOptions {
   terms: PaymentSessionTerms;
@@ -51,7 +54,7 @@ export interface BatchObserverOptions {
   rpcUrl: string;
   rpc?: ReturnType<typeof createSolanaRpc>;
 }
-interface ObserverState {
+export interface ObserverState {
   options: BatchObserverOptions;
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
@@ -62,9 +65,6 @@ interface ObserverState {
   advanced?: string;
 }
 
-function openingProofKey(record: BatchRecord) {
-  return record.channelId + '\0' + canonicalJson(record.opening);
-}
 function expectedOpening(record: BatchRecord) {
   return getTransactionDecoder().decode(
     Buffer.from(record.opening!.deposit.transaction, 'base64'),
@@ -91,19 +91,13 @@ async function openingTransactionMatches(
   );
   return Buffer.from(decoded.messageBytes).equals(Buffer.from(expected));
 }
-async function context(state: ObserverState, external?: AbortSignal) {
+export async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
   const signal = AbortSignal.any([
     AbortSignal.timeout(TIMEOUTS.rpc),
     ...(external ? [external] : []),
   ]);
-  await verifyPaymentNetwork(rpc, terms.network);
-  const record = await readBatchRecord(
-    options.paths,
-    options.generationChannelId,
-  );
-  if (!record?.opening || canonicalJson(record.terms) !== canonicalJson(terms))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
+  const record = await verifiedOpeningRecord(state);
   const history = createUptoChannelHistory(observationSdk(rpc, signal));
   const tip = await beforeAbort(signal, () => history.tip());
   const key = openingProofKey(record);
@@ -189,7 +183,7 @@ async function originalLanded(
   }
   return false;
 }
-async function channel(
+export async function channel(
   observer: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
 ) {
@@ -312,13 +306,17 @@ function openSettlement(
     return undefined;
   });
 }
-export function batchSessionObserver(options: BatchObserverOptions) {
-  const state: ObserverState = {
+export function observerState(options: BatchObserverOptions): ObserverState {
+  return {
     options,
     rpc: options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
     terms: structuredClone(options.terms),
   };
+}
+export function batchSessionObserver(options: BatchObserverOptions) {
+  const state = observerState(options);
   return {
+    reused: (id: string) => reusedStatus(state, id),
     async status(channelId: string, signal: AbortSignal) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)

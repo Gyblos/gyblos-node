@@ -5,8 +5,10 @@ import {
   DEVNET,
   DEVNET_USDC,
   SOLANA_NETWORKS,
+  usdcNetwork,
   type SolanaNetwork,
 } from '@gyblos/config/network';
+import { isSellerLabel } from '@gyblos/node/catalog-model';
 import {
   sessionApproval,
   type SessionApproval,
@@ -18,16 +20,14 @@ import {
   parseBuyerApiPolicy,
   type BuyerApiPolicy,
 } from '@gyblos/protocol/buyer-api';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { isSellerLabel } from './catalog/model';
 import { parseChannelSettings, type ChannelSettings } from './channel-settings';
 import {
   CHAT_FAILURE,
   chatFailureReason,
   type ChatFailureReason,
 } from './constants';
-import { recordNetwork, usdcMint, usdcNetwork } from './network/model';
+import { recordNetwork, usdcMint } from './network/model';
 import {
   parseX402ResultReply,
   type X402ResultReply,
@@ -86,16 +86,6 @@ export function emptyX402(): X402Summary {
     records: [],
   };
 }
-export function buyerBalanceStatus(
-  checking: boolean,
-  state: Pick<X402Result, 'summary' | 'error'> | undefined,
-  hasPayer: boolean,
-) {
-  if (checking) return 'Checking…';
-  if (hasPayer) return 'No reading';
-  return state?.summary.available && !state.error ? 'No payer' : 'No status';
-}
-
 export function chatBudgetReady(
   active: boolean,
   selectedOffer: boolean,
@@ -108,7 +98,6 @@ export function chatBudgetReady(
 export function paidSellerLimitNotice(
   policy: BuyerApiPolicy | null,
   budget: X402Summary,
-  modelId: string,
 ) {
   if (budget.blocked)
     return 'Review the unfinished payment in Billing before sending another message.';
@@ -118,8 +107,6 @@ export function paidSellerLimitNotice(
     return 'Select the seller and set a maximum per response in the app.';
   if (!policy.depositAtomic || !policy.lifetimeMs || !usdcMint(policy.mint))
     return 'Connect a buyer with a USDC payment channel configured in Billing.';
-  if (modelId !== MODEL_IDS.QWEN3_0_6B)
-    return 'This model is unavailable for paid chat because its token counts cannot be verified.';
   if (!budget.active) return undefined;
   if (budget.policy?.policyId !== policy.policyId)
     return 'Finish the previous chat budget in Billing before using this buyer.';

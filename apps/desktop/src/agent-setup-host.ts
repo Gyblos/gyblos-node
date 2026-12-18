@@ -1,7 +1,6 @@
 // Main-process agent actions reuse the buyer CLI's generators and atomic writer.
 // The renderer chooses a tool, never a file path, arbitrary configuration text or a secret.
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import { desktopAgentPaths } from '@gyblos/config/home-desktop';
 import {
@@ -14,6 +13,7 @@ import {
   writeAgentFile,
   writeClaudeCodeSettings,
 } from '@gyblos/node/agent-setup-host';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { removeAgentKeys, writeAgentKey } from './agent-key-files';
 import type { AgentSetupPreview } from './agent-setup-model';
@@ -23,7 +23,7 @@ export interface AgentSetupFiles {
   home: string;
   environment: Readonly<NodeJS.ProcessEnv>;
   profile: string;
-  powershell?: string;
+  sink?: DiagnosticSink;
 }
 export class AgentKeyError extends Error {
   constructor(
@@ -33,27 +33,12 @@ export class AgentKeyError extends Error {
     this.name = 'AgentKeyError';
   }
 }
-export function desktopPowerShell(
-  environment: Readonly<NodeJS.ProcessEnv>,
-  platform: NodeJS.Platform = process.platform,
-) {
-  return platform === 'win32'
-    ? join(
-        environment.SystemRoot ?? 'C:\\Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
-      )
-    : undefined;
-}
-
 export async function connectAgent(
   tool: AgentTool,
   endpoint: AgentEndpoint,
   key: { id: string; secret: string },
   files: AgentSetupFiles,
-): Promise<AgentSetupPreview> {
+): Promise<{ preview: AgentSetupPreview; previousRemoved: boolean }> {
   const paths = desktopAgentPaths(files.profile);
   const keyPath = paths.key(tool, key.id);
   if (
@@ -63,10 +48,7 @@ export async function connectAgent(
     throw new AgentKeyError('KEY_FILE');
   const keyed = {
     ...endpoint,
-    keyFile: {
-      path: keyPath,
-      ...(files.powershell ? { powershell: files.powershell } : {}),
-    },
+    keyFile: { path: keyPath },
   };
   const written = await writeAgentKey(
     files.profile,
@@ -79,7 +61,11 @@ export async function connectAgent(
   let preview: AgentSetupPreview;
   try {
     if (tool === AGENT_TOOLS.CLAUDE_CODE) {
-      const path = await writeClaudeCodeSettings(keyed, paths.claudeSettings);
+      const path = await writeClaudeCodeSettings(
+        keyed,
+        paths.claudeSettings,
+        files.sink,
+      );
       preview = {
         tool,
         path,
@@ -92,6 +78,7 @@ export async function connectAgent(
         keyed,
         files.home,
         files.environment,
+        files.sink,
       );
       preview = {
         tool,
@@ -105,9 +92,9 @@ export async function connectAgent(
     if (!written.existed) await rm(keyPath, { force: true });
     throw error;
   }
-  await removeAgentKeys(
+  const previousRemoved = await removeAgentKeys(
     files.profile,
     (file) => file.tool === tool && file.path !== keyPath,
-  ).catch(() => undefined);
-  return preview;
+  ).catch(() => false);
+  return { preview, previousRemoved };
 }

@@ -66,20 +66,23 @@ void test('settings offers one three-way choice, Continue by default with a 5 US
   );
   assert.ok(choiceLabel(html, 'Continue with the same seller'));
   assert.ok(choiceLabel(html, 'Ask me'));
-  assert.ok(choiceLabel(html, 'Stop: only use my current channel'));
+  assert.ok(choiceLabel(html, 'Stop: only use my open channels'));
   assert.match(
     choiceLabel(html, 'Continue with the same seller') ?? '',
     /checked/,
   );
   assert.doesNotMatch(choiceLabel(html, 'Ask me') ?? '', /checked/);
   assert.doesNotMatch(
-    choiceLabel(html, 'Stop: only use my current channel') ?? '',
+    choiceLabel(html, 'Stop: only use my open channels') ?? '',
     /checked/,
   );
   assert.match(html, /Continue limit/);
   assert.match(html, /id="continue-limit"[^>]*value="5"/);
   assert.doesNotMatch(html, /id="continue-limit"[^>]*disabled/);
-  assert.match(html, /Total USDC for new channels after this one runs out\./);
+  assert.match(
+    html,
+    /Most USDC held in all open channels at once\. Your wallet balance is also a limit\./,
+  );
 });
 
 void test('the choice selects Ask me or Stop and hides the unused continue limit', async () => {
@@ -98,7 +101,7 @@ void test('the choice selects Ask me or Stop and hides the unused continue limit
     [PREVIEW_EXHAUSTED.QUERY_KEY]: PREVIEW_EXHAUSTED.STOP,
   });
   assert.match(
-    choiceLabel(stop, 'Stop: only use my current channel') ?? '',
+    choiceLabel(stop, 'Stop: only use my open channels') ?? '',
     /checked/,
   );
   assert.doesNotMatch(stop, /id="continue-limit"/);
@@ -153,7 +156,7 @@ void test('chat shows the continue-limit message with raise-limit and Ask me act
   });
   assert.match(
     html,
-    /Continue limit reached: 5\.00 USDC for new channels with 4b91…1f32\./,
+    /Continue limit reached: your open channels already hold 5\.00 USDC, so no new channel opens with 4b91…1f32\./,
   );
   assert.match(html, /Raise limit/);
   assert.match(html, /Ask me/);
@@ -171,7 +174,7 @@ void test('chat shows the continue-limit message with raise-limit and Ask me act
     network: 'mainnet',
     [PREVIEW_CONTINUE.QUERY]: '12',
   });
-  assert.match(raised, /Continue limit reached: 12\.00 USDC/);
+  assert.match(raised, /your open channels already hold 12\.00 USDC/);
 });
 
 void test('chat asks before a replacement channel when Ask me is selected', async () => {
@@ -201,7 +204,7 @@ void test('chat stops without offering a channel when Stop is selected', async (
   });
   assert.match(
     stopped,
-    /Stopped: only your current channel is used\. When it runs out, requests stop instead of opening a new channel\./,
+    /Stop is on: no new channels open\. Requests use only your open channels and stop when they run out\./,
   );
   assert.match(stopped, /Change setting/);
   assert.doesNotMatch(stopped, /Open a channel with 4b91…1f32/);
@@ -210,7 +213,7 @@ void test('chat stops without offering a channel when Stop is selected', async (
     review: PREVIEW_FAILURE.STOP_CURRENT_CHANNEL,
     network: 'mainnet',
   });
-  assert.match(fixture, /only your current channel is used/);
+  assert.match(fixture, /Requests use only your open channels/);
   assert.match(fixture, /Change setting/);
 });
 

@@ -15,7 +15,6 @@ const model = {
   id: 'synthetic',
   name: 'Synthetic model',
   free: true,
-  image: { src: '/synthetic.svg' },
 };
 class Clock implements ChatScheduler {
   private time = 0;

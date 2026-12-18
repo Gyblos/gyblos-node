@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { CLI_E2E } from './cli-e2e-constants';
 
 const CHILD = fileURLToPath(new URL('./cli-e2e-child.ts', import.meta.url));
+const DESKTOP_CHILD = fileURLToPath(
+  new URL('./cli-e2e-desktop-child.ts', import.meta.url),
+);
 
 export interface CliE2eOutcome {
   code: number | null;
@@ -33,16 +36,22 @@ export function cliE2eStart(
     env: NodeJS.ProcessEnv;
     answers?: readonly string[];
     root?: string;
+    desktop?: boolean;
   },
 ) {
+  const name = options.desktop
+    ? 'cli-e2e-desktop-child.ts'
+    : 'cli-e2e-child.ts';
   const child = spawn(
     process.execPath,
     [
       '--import',
       import.meta.resolve('tsx'),
       options.root
-        ? join(options.root, 'tests/support/cli-e2e-child.ts')
-        : CHILD,
+        ? join(options.root, 'tests/support', name)
+        : options.desktop
+          ? DESKTOP_CHILD
+          : CHILD,
       ...args,
     ],
     {
@@ -116,13 +125,17 @@ export async function cliE2eRun(
     env: NodeJS.ProcessEnv;
     answers?: readonly string[];
     root?: string;
+    timeoutMs?: number;
   },
 ) {
   const started = cliE2eStart(args, {
     ...options,
     answers: options.answers ?? [],
   });
-  const timer = setTimeout(() => started.child.kill('SIGKILL'), CLI_E2E.stepMs);
+  const timer = setTimeout(
+    () => started.child.kill('SIGKILL'),
+    options.timeoutMs ?? CLI_E2E.stepMs,
+  );
   try {
     const outcome = await started.exited;
     assert.notEqual(outcome.signal, 'SIGKILL', 'CLI step timed out');

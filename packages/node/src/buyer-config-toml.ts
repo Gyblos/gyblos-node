@@ -6,6 +6,7 @@ import {
 } from '@gyblos/config/batch-session';
 
 import {
+  BUYER_CONFIG_LIMITS,
   BUYER_CONFIG_TOML_CODES,
   BUYER_CONFIG_VERSION,
   CHANNEL_WHEN_EXHAUSTED,
@@ -13,16 +14,19 @@ import {
   type ChannelWhenExhausted,
   type RetiredChannelKey,
 } from './buyer-init-constants';
-import { atomicToUsdc, usdcToAtomic } from './node-config-price';
+import {
+  array,
+  BuyerConfigTomlError,
+  fail,
+  record,
+  table,
+  text,
+  usdc,
+  usdcOut,
+  type Table,
+} from './config-toml-values';
 
-export class BuyerConfigTomlError extends Error {
-  constructor(
-    readonly code: (typeof BUYER_CONFIG_TOML_CODES)[keyof typeof BUYER_CONFIG_TOML_CODES] = BUYER_CONFIG_TOML_CODES.INVALID,
-  ) {
-    super(code);
-    this.name = 'BuyerConfigTomlError';
-  }
-}
+export { array, BuyerConfigTomlError, record, text, usdcOut, type Table };
 
 const MAX_DEPTH = 8;
 const ROOT_KEYS = [
@@ -30,11 +34,13 @@ const ROOT_KEYS = [
   'request',
   'channels',
   'sellers',
+  'confirmed_listings',
   'pinned_node_id',
   'discovery',
   'identity',
   'routing',
   'models',
+  'catalog_models',
   'quote_window_ms',
   'failover',
   'promo_code',
@@ -70,6 +76,13 @@ const SELLER_KEYS = [
   'manual_trust',
   'withdrawal',
 ] as const;
+const CONFIRMED_LISTING_KEYS = [
+  'owner',
+  'node_id',
+  'model_id',
+  'input_usdc_per_mtok',
+  'output_usdc_per_mtok',
+] as const;
 const DISCOVERY_KEYS = ['base_url', 'max_pages', 'open', 'paid_auto'] as const;
 const IDENTITY_KEYS = ['rpc_url', 'reuse_ms'] as const;
 const ROUTING_KEYS = [
@@ -80,25 +93,6 @@ const ROUTING_KEYS = [
 ] as const;
 const MODEL_KEYS = ['id', 'aliases', 'selection', 'max_tokens'] as const;
 
-export type Table = Record<string, unknown>;
-
-function fail(): never {
-  throw new BuyerConfigTomlError();
-}
-export function record(value: unknown): Table {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
-  return value as Table;
-}
-function table(value: unknown, keys: readonly string[]): Table {
-  const row = record(value);
-  for (const key of Reflect.ownKeys(row))
-    if (!keys.includes(key as string)) fail();
-  return row;
-}
-export function text(value: unknown): string {
-  if (typeof value !== 'string' || !value) fail();
-  return value;
-}
 function integer(value: unknown): number {
   if (typeof value !== 'bigint') fail();
   const parsed = Number(value);
@@ -107,10 +101,6 @@ function integer(value: unknown): number {
 }
 function flag(value: unknown): boolean {
   if (typeof value !== 'boolean') fail();
-  return value;
-}
-export function array(value: unknown): unknown[] {
-  if (!Array.isArray(value)) fail();
   return value;
 }
 function numbers(value: unknown): unknown {
@@ -126,21 +116,6 @@ function numbers(value: unknown): unknown {
     return out;
   }
   return value;
-}
-function usdc(value: unknown): string {
-  if (typeof value !== 'string') fail();
-  try {
-    return usdcToAtomic(value).toString();
-  } catch {
-    return fail();
-  }
-}
-export function usdcOut(value: unknown): string {
-  try {
-    return atomicToUsdc(BigInt(text(value)));
-  } catch {
-    return fail();
-  }
 }
 function optionalText(row: Table, key: string): string | null {
   return row[key] === undefined ? null : text(row[key]);
@@ -284,6 +259,26 @@ function sellerToInternal(value: unknown): Table {
     }),
   };
 }
+function confirmedListingRows(value: unknown) {
+  const rows = array(value);
+  if (rows.length > BUYER_CONFIG_LIMITS.confirmedListings) fail();
+  const listings = rows.map(confirmedListingToInternal);
+  const keys = new Set(
+    listings.map((row) => JSON.stringify([row.owner, row.nodeId, row.modelId])),
+  );
+  if (keys.size !== listings.length) fail();
+  return listings;
+}
+function confirmedListingToInternal(value: unknown): Table {
+  const row = table(value, CONFIRMED_LISTING_KEYS);
+  return {
+    owner: text(row.owner),
+    nodeId: text(row.node_id),
+    modelId: text(row.model_id),
+    inputAtomicPerMtok: usdc(row.input_usdc_per_mtok),
+    outputAtomicPerMtok: usdc(row.output_usdc_per_mtok),
+  };
+}
 function discoveryToInternal(value: unknown): Table {
   const row = table(value, DISCOVERY_KEYS);
   const out: Table = {};
@@ -340,6 +335,9 @@ function toInternal(document: unknown): Table {
   return {
     request: requestToInternal(root.request),
     sellers: array(root.sellers).map(sellerToInternal),
+    ...(root.confirmed_listings !== undefined && {
+      confirmedListings: confirmedListingRows(root.confirmed_listings),
+    }),
     ...(root.channels !== undefined && {
       session: channelsToInternal(root.channels),
     }),
@@ -357,6 +355,9 @@ function toInternal(document: unknown): Table {
     }),
     ...(root.models !== undefined && {
       models: array(root.models).map(modelToInternal),
+    }),
+    ...(root.catalog_models !== undefined && {
+      catalogModels: flag(root.catalog_models) ? true : fail(),
     }),
     ...(root.quote_window_ms !== undefined && {
       quoteWindowMs: integer(root.quote_window_ms),

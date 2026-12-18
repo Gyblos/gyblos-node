@@ -1,8 +1,5 @@
 // Signed listing examples for the isolated preview.
-import {
-  CATALOG_STATE,
-  type NetworkCatalog,
-} from '@gyblos/desktop/network-catalog';
+import { CATALOG_STATE, type NetworkCatalog } from '@gyblos/node/catalog-model';
 
 import { PREVIEW } from './constants';
 

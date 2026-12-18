@@ -2139,6 +2139,12 @@ html .app.desktop-frame .pk-tab-item[data-network='mainnet'] .pk-dot {
 html .app.desktop-frame .pk-tab-limit {
   margin-left: auto;
 }
+html .app.desktop-frame .pk-ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  mask: radial-gradient(circle, transparent 4px, #000 4.5px);
+}
 html .app.desktop-frame .composer {
   position: relative;
 }
@@ -2869,7 +2875,7 @@ html[data-density='compact'] .app.desktop-frame .ui-icon-tile {
 html[data-density='compact']
   .app.desktop-frame
   .ui-icon-tile
-  :is(.model-artwork, svg) {
+  :is(.model-artwork, .model-mark, svg) {
   width: 16px;
   height: 16px;
 }
@@ -3099,4 +3105,128 @@ html .app.desktop-frame .pk-empty-line svg {
   color: var(--ink);
   font-size: 13px;
   line-height: 18px;
+}
+.desktop-frame .ui-data-table td .ui-button {
+  width: 100%;
+}
+@container (max-width: 700px) {
+  .desktop-frame .ui-data-table td .ui-button {
+    width: auto;
+    min-width: 96px;
+  }
+  html .app.desktop-frame .content .ui-table-region .ui-data-table td:empty {
+    display: none;
+  }
+  html
+    .app.desktop-frame
+    .content
+    .ui-table-region
+    .ui-data-table
+    tr:not(:has(td button))
+    > th[scope='row'] {
+    grid-column: 1 / -1;
+  }
+}
+.desktop-frame .pk-tag .ui-inline-spinner {
+  width: 8px;
+  height: 8px;
+  border-width: 1.5px;
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+}
+.desktop-frame .channel-model-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.desktop-frame .channel-model-more {
+  color: var(--muted);
+}
+html .app.desktop-frame .pk-composer-tab .pk-tab-value {
+  display: inline-block;
+  min-width: 8ch;
+  font-variant-numeric: tabular-nums;
+}
+html .app.desktop-frame .pk-value-placeholder {
+  display: inline-block;
+  width: 4.5ch;
+  height: 0.9em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted) 24%, transparent);
+  animation: pk-value-pulse 1.4s ease-in-out infinite;
+}
+@keyframes pk-value-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .app.desktop-frame .pk-value-placeholder {
+    animation: none;
+  }
+}
+html .app.desktop-frame .pk-answer-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+html .app.desktop-frame .pk-answer-model .model-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+html .app.desktop-frame .pk-answer-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html .app.desktop-frame .chat-answer .answer-actions {
+  --control-size: 28px;
+  --control-icon: 16px;
+}
+html .app.desktop-frame .chat-answer .answer-actions .ui-icon-button {
+  width: var(--control-size);
+  min-width: var(--control-size);
+  height: var(--control-size);
+  min-height: var(--control-size);
+}
+@media (hover: hover) and (min-width: 900px) {
+  html .app.desktop-frame .chat-answer .answer-actions .ui-icon-button {
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+  html
+    .app.desktop-frame
+    .chat-answer:is(:hover, :focus-within)
+    .answer-actions
+    .ui-icon-button,
+  html
+    .app.desktop-frame
+    .chat-turn:has(> .chat-answer):not(:has(~ .chat-turn > .chat-answer))
+    .answer-actions
+    .ui-icon-button {
+    opacity: 1;
+  }
+  html
+    .app.desktop-frame
+    .chat-answer:is(:hover, :focus-within)
+    .answer-actions
+    .ui-icon-button:disabled,
+  html
+    .app.desktop-frame
+    .chat-turn:has(> .chat-answer):not(:has(~ .chat-turn > .chat-answer))
+    .answer-actions
+    .ui-icon-button:disabled {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .app.desktop-frame .chat-answer .answer-actions .ui-icon-button {
+    transition: none;
+  }
 }

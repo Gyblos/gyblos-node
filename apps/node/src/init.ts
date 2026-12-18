@@ -1,6 +1,4 @@
-// Renders the config.toml that `gyblos seller init` writes: one free devnet offer. Values are written as
-// TOML basic strings through JSON escaping (a subset TOML accepts); the caller validates the result with
-// the same parser node:start uses, so anything the parser refuses is never written.
+import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   MODEL_CLASSIFICATIONS,
   type EngineKind,
@@ -60,7 +58,7 @@ export function ollamaTag(model: string) {
   return model;
 }
 
-export function initToml(answers: InitAnswers) {
+export function initToml(answers: InitAnswers, network: SolanaNetwork) {
   const custom = isCustom(answers.model);
   return [
     '# Written by `gyblos seller init`. Check it with `gyblos doctor`; docs/configuration.md lists every key.',
@@ -68,7 +66,7 @@ export function initToml(answers: InitAnswers) {
     'version = 1',
     '',
     '[node]',
-    'network = "devnet"',
+    `network = ${quote(network)}`,
     '',
     '[discovery]',
     `publish = ${answers.publish}`,

@@ -4,6 +4,7 @@ const OPENING_CONFIRM_MS = 30 * 1000;
 // the opened voucher.
 const OPENING_OPERATIONS = 4;
 const OPEN_MARGIN_MS = 10 * 1000;
+const CLOSE_OPERATIONS = 5;
 
 // Operator defaults for capped client-signed batch sessions; thresholds never change a buyer's price.
 export const BATCH_SESSION_DEFAULTS = {
@@ -14,16 +15,20 @@ export const BATCH_SESSION_DEFAULTS = {
   pollMs: 15 * 1000,
   expiredCheckMs: 60 * 1000,
   expiredWithdrawAfterMs: 10 * 60 * 1000,
-  openingRecheckMs: [0, 1000, 3000],
   operationMs: OPERATION_MS,
+  sellerProofAttempts: 4,
+  sellerProofAttemptMs: 3 * 1000,
+  sellerProofRetryMs: 1000,
   // After this seller sent a deposit, how long it keeps looking for the channel a slow RPC has not
   // shown yet, and how often, before answering unavailable.
   openingConfirmMs: OPENING_CONFIRM_MS,
   openingConfirmPollMs: 2 * 1000,
+  openingProgressMs: 5 * 1000,
   // How long a buyer waits for OPEN: the seller's whole opening window and a margin for the transport.
   // Dropping the connection earlier loses the reply to an opening the seller still completes.
   openMs:
     OPENING_OPERATIONS * OPERATION_MS + OPENING_CONFIRM_MS + OPEN_MARGIN_MS,
+  closeMs: CLOSE_OPERATIONS * OPERATION_MS + OPEN_MARGIN_MS,
   maxOpeningConfirmMs: 120 * 1000,
   maxPendingOperations: 32,
   maxSessions: 16,
@@ -58,9 +63,13 @@ export function channelDepositInRange(atomic: bigint) {
 }
 export const BUYER_DEPOSIT_MINIMUM_HINT = `Set channels.deposit_usdc to at least "${BATCH_SESSION_DEFAULTS.minDepositUsdc}" to open a payment channel.`;
 
+export const NO_SPENDING_CAP_ATOMIC = '18446744073709551615';
+const BUYER_SESSION_CLOCK_MARGIN_MS = 10 * 60 * 1000;
+export const BUYER_SESSION_RETIRED_DEFAULT_LIFETIME_MS = 3_600_000;
 // Written by guided buyer setup. The separate request ceiling still controls spending.
 export const BUYER_SESSION_DEFAULT_POLICY = {
   depositAtomic: BATCH_SESSION_DEFAULTS.maxDepositAtomic,
-  renewalBudgetAtomic: '5000000',
-  lifetimeMs: 3_600_000,
+  renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
+  lifetimeMs:
+    BATCH_SESSION_DEFAULTS.maxLifetimeMs - BUYER_SESSION_CLOCK_MARGIN_MS,
 } as const;

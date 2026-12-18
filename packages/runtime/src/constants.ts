@@ -35,6 +35,7 @@ export const DIAGNOSTIC_CAUSES = {
   ABORT: 'abort',
   TIMEOUT: 'timeout',
   SYNTAX: 'syntax',
+  UNAVAILABLE: 'unavailable',
 } as const;
 export type DiagnosticCause =
   (typeof DIAGNOSTIC_CAUSES)[keyof typeof DIAGNOSTIC_CAUSES];
@@ -46,6 +47,8 @@ export const DIAGNOSTIC_FORMAT = {
   defaultRecords: 100,
   maxRecords: 1000,
   directoryEntryFactor: 4,
+  maxInstructionIndex: 255,
+  maxProgramError: 0xffff_ffff,
 } as const;
 export const DIAGNOSTIC_READ_ERROR = 'DIAGNOSTICS_UNAVAILABLE';
 
@@ -80,5 +83,6 @@ export const PRIVATE_FILE_CODES = {
 // A process lock file holds only its owner record; the guard beside it serializes takeovers.
 export const PROCESS_LOCK = {
   maxBytes: 1024,
+  maxPid: 2_147_483_647,
   guardSuffix: '.takeover',
 } as const;

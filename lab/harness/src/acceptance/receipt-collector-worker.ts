@@ -62,7 +62,7 @@ async function main() {
     await store.close();
   }
 }
-if (isMain(import.meta.url)) {
+if (isMain(import.meta.url, process.argv[1])) {
   try {
     await withCollectorOffline(main);
   } catch {

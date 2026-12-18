@@ -23,7 +23,7 @@ export const PRODUCT_PATH = '^(?:packages/|apps/)';
 const CONFIG_CHAIN_PATH = '^packages/config/src/chain\\.ts$';
 const CHAIN_PATH = `(^|/)@x402/svm(?:/|$)|${CONFIG_CHAIN_PATH}`;
 const BUNDLED_APP_PATH =
-  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|metrics-collector/|explorer/)';
+  '^apps/(?:desktop/src/(?:renderer\\.tsx$|ui/)|discovery-index/|free-credits/|metrics-collector/|explorer/)';
 const SDK_PATH =
   '(^|/)(?:@solana(?:-program)?/|@x402/|@number0/iroh(?:/|$)|@huggingface/tokenizers(?:/|$))';
 
@@ -36,6 +36,7 @@ export const BOUNDARY_LAYERS = {
   BUYER: 'buyer',
   CONFIG: 'config',
   RUNTIME: 'runtime',
+  WORKER: 'worker',
   APPS: 'apps',
   LAB: 'lab',
   VERIFICATION: 'verification',
@@ -69,6 +70,7 @@ export function layerOf(source: string): BoundaryLayer | null {
     name === BOUNDARY_LAYERS.PROTOCOL ||
     name === BOUNDARY_LAYERS.CONFIG ||
     name === BOUNDARY_LAYERS.RUNTIME ||
+    name === BOUNDARY_LAYERS.WORKER ||
     name === BOUNDARY_LAYERS.NODE ||
     name === BOUNDARY_LAYERS.BUYER
   )
@@ -92,6 +94,25 @@ function standaloneRules(name: string): IRegularForbiddenRuleType[] {
         path: `^(?:packages/(?!(?:${PAYMENT_ADAPTER}|${name})/)|apps/|lab/)`,
       },
       { path: own },
+    ),
+  ];
+}
+
+function workerRules(): IRegularForbiddenRuleType[] {
+  return [
+    rule(
+      'worker-is-independent',
+      { path: '^packages/worker/' },
+      {
+        path: '^(?:packages/(?!worker/)|apps/|lab/|tooling/|tests/)',
+      },
+    ),
+    rule(
+      'only-apps-import-the-worker',
+      {
+        path: '^(?:packages/(?!worker/)|apps/(?!(?:discovery-index|metrics-collector|free-credits)/)|lab/|tests/|tooling/)',
+      },
+      { path: '^packages/worker/' },
     ),
   ];
 }
@@ -183,6 +204,7 @@ export function boundaryConfig(
           path: '^(?:packages/(?!(?:config|runtime)/)|apps/|lab/|tooling/)',
         },
       ),
+      ...workerRules(),
       rule(
         'adapters-do-not-import-composition',
         { path: adapterPath },
@@ -197,6 +219,16 @@ export function boundaryConfig(
         'buyer-does-not-import-apps',
         { path: '^packages/buyer/' },
         { path: '^apps/' },
+      ),
+      rule(
+        'seller-modules-do-not-import-buyer-modules',
+        { path: '^packages/node/src/seller(?:-|\\.)' },
+        { path: '^packages/node/src/buyer(?:-|\\.)' },
+      ),
+      rule(
+        'buyer-modules-do-not-import-seller-modules',
+        { path: '^packages/node/src/buyer(?:-|\\.)' },
+        { path: '^packages/node/src/seller(?:-|\\.)' },
       ),
       rule(
         'only-buyer-executables-import-the-buyer-package',

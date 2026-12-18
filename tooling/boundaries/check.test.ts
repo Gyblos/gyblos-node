@@ -28,6 +28,7 @@ void test('current and future names map to the intended layers', () => {
     'packages/buyer/src/a.ts': 'buyer',
     'packages/config/src/a.ts': 'config',
     'packages/runtime/src/a.ts': 'runtime',
+    'packages/worker/src/a.ts': 'worker',
     'lab/harness/src/a.ts': 'lab',
     'lab/tools/nat-regression.mjs': 'lab',
     'tooling/test.mjs': 'verification',

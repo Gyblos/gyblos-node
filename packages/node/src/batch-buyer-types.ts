@@ -13,7 +13,14 @@ import type {
   BatchEndpoint,
 } from '@gyblos/transport-iroh/batch-client';
 
+import type { OPENING_PROGRESS_PHASES } from './constants';
 import type { BuyerReceiptEvidence } from './receipt-buyer';
+
+export interface OpeningProgress {
+  readonly requestId: string;
+  readonly phase: typeof OPENING_PROGRESS_PHASES.OPENING;
+  readonly elapsedMs: number;
+}
 
 export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   // The first quote declares usage: blocks need the model's tokenizer, so a channel it opens runs without
@@ -26,6 +33,8 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
   onDeclined?(): Promise<void>;
   onUndelivered?(nodeId: string): void;
+  onOverbilled?(nodeId: string): void;
+  onOpeningProgress?(progress: OpeningProgress): void;
   beforeInference?(
     requestId: string,
     ref: import('./desktop-opening').DesktopRequestBinding,
@@ -71,6 +80,7 @@ export interface BuyerBatchContext<Remote extends BatchDestination> {
     signal?: AbortSignal,
     onDelta?: (text: string) => Promise<void>,
     blocks?: import('@gyblos/transport-iroh/batch-client').BatchBlockClient,
+    deadlineMs?: number,
   ) => Promise<import('@gyblos/protocol/batch-channel').BatchChannelResult>;
   approve: (
     bill: import('@gyblos/protocol/payment-session').SessionBill,

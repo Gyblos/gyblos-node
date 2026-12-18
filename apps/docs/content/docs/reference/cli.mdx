@@ -25,22 +25,22 @@ Replace `COMMAND` with a command from the table below. The examples on this page
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `gyblos seller start`                       | None                                                                                           | Runs until stopped                                                                                                                     |
 | `gyblos setup`                              | `--role seller --mint MINT`                                                                    | 0 keys ready; non-zero on failure                                                                                                      |
-| `gyblos tokenizer`                          | None                                                                                           | 0 verified; non-zero on failure                                                                                                        |
+| `gyblos tokenizer`                          | `--json`                                                                                       | 0 verified; non-zero on failure                                                                                                        |
 | `gyblos --version`                          | None                                                                                           | 0                                                                                                                                      |
 | `gyblos --help` / `gyblos -h`               | None                                                                                           | 0 prints usage to stdout                                                                                                               |
-| `gyblos config validate`                    | `--config PATH`                                                                                | 0 valid; 1 invalid or usage error                                                                                                      |
-| `gyblos doctor`                             | `--online`                                                                                     | 0 no failed check, even with warnings; 1 a failure                                                                                     |
-| `gyblos seller status`                      | `--online`                                                                                     | 0 only for `RUNNING`; 1 for any other state or error                                                                                   |
+| `gyblos config validate`                    | `--config PATH`, `--json`                                                                      | 0 valid; 1 invalid or usage error                                                                                                      |
+| `gyblos doctor`                             | `--online`, `--json`                                                                           | 0 no failed check, even with warnings; 1 a failure                                                                                     |
+| `gyblos seller status`                      | `--online`, `--json`                                                                           | 0 only for `RUNNING`; 1 for any other state or error                                                                                   |
 | `gyblos seller update`                      | None                                                                                           | 0 updated or already current; 1 failure, or steps printed where it cannot update itself (Docker container, Windows npm install)        |
-| `gyblos seller register`                    | None                                                                                           | 0 registered or already registered; 1 failure                                                                                          |
-| `gyblos seller rpc`, `rpc set`, `rpc reset` | None                                                                                           | 0 shown or saved; 1 failure, nothing changed                                                                                           |
-| `gyblos seller verify github USER`          | `--gist URL`; or `--status`, `--cancel` without `USER`                                         | 0 verified, shown or cancelled; 1 not verified or failure                                                                              |
+| `gyblos seller register`                    | `--json`                                                                                       | 0 registered or already registered; 1 failure                                                                                          |
+| `gyblos seller rpc`, `rpc set`, `rpc reset` | `--json`                                                                                       | 0 shown or saved; 1 failure, nothing changed                                                                                           |
+| `gyblos seller verify github USER`          | `--gist URL`, `--json`; or `--status`, `--cancel` without `USER`                               | 0 verified, shown or cancelled; 1 not verified or failure                                                                              |
 | `gyblos seller promo mint`, `promo list`    | `mint COUNT DISCOUNT_BPS DAYS`; `list --json`                                                  | 0 minted or listed; 1 usage error, `promo-batches.json` unreadable or full, or `PRIVATE_FILE_UNAVAILABLE`                              |
-| `gyblos seller name NAME`                   | Or `--clear`, `--status` without `NAME`                                                        | 0 set, cleared or shown; 1 refused or failure                                                                                          |
-| `gyblos seller init`                        | See [`seller init`](#init-flags-for-a-native-checkout)                                         | 0 written; 1 failure; 130 prompt cancelled                                                                                             |
-| `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`                                                  | 0 success; 1 failure                                                                                                                   |
-| `gyblos seller service uninstall`           | `--dry-run`                                                                                    | 0 success; 1 failure                                                                                                                   |
-| `gyblos seller service restart`             | `--dry-run`                                                                                    | 0 success; 1 failure, not installed or outdated (`SERVICE_OUTDATED`)                                                                   |
+| `gyblos seller name NAME`                   | `--json`; or `--clear`, `--status` without `NAME`                                              | 0 set, cleared or shown; 1 refused or failure                                                                                          |
+| `gyblos seller init`                        | See [`seller init`](#init-flags-for-a-native-checkout); `--json`                               | 0 written; 1 failure; 130 prompt cancelled                                                                                             |
+| `gyblos seller service install`             | `--memory SIZE`, `--cpu PERCENT`, `--dry-run`, `--json`                                        | 0 success; 1 failure                                                                                                                   |
+| `gyblos seller service uninstall`           | `--dry-run`, `--json`                                                                          | 0 success; 1 failure                                                                                                                   |
+| `gyblos seller service restart`             | `--dry-run`, `--json`                                                                          | 0 success; 1 failure, not installed or outdated (`SERVICE_OUTDATED`)                                                                   |
 | `gyblos logs`                               | See [`logs`](#local-operational-logs)                                                          | 0 read completed; 1 usage error or unreadable data                                                                                     |
 | `gyblos buyer update`                       | None                                                                                           | Like `gyblos seller update`                                                                                                            |
 | `gyblos buyer COMMAND`                      | See [Run the buyer without the app](/en/buyers/command-line); `gyblos buyer --help` lists them | `start`, `free` and `chat` run until stopped; `withdraw` exits 2 when it must run again; otherwise 0 success, 1 usage error or failure |
@@ -49,6 +49,28 @@ There is no `gyblos stop`, and no general `--home`, `--relay`, `--rpc-url` or `-
 Stop a Docker seller with Compose and a native seller through its service (see
 [Operate and update](/en/sellers/operate)). Use the
 [environment variables](/en/reference/configuration#environment-overrides) for other overrides.
+
+### Machine-readable output [#json-output]
+
+Every command above that lists `--json` (`tokenizer`, `config validate`, `doctor`, `seller status`,
+`seller register`, `seller rpc`, `seller verify github`, `seller promo list`, `seller name`, `seller init`
+and `seller service`) writes JSON to standard output instead of its usual text:
+`{"ok": true, "version": 1, "data": ...}` on success, or
+`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}`, with an optional `detail`,
+on failure. `code` is one of the `CLI_FAILURE_CODES` values and `detail.code` names the command's own
+reason, so a script can branch without reading the message. The exit code is the same as without `--json`.
+`seller status` and `doctor` report a negative result (`data.result`, `data.ready`) as completed data and
+keep exit code 1; their `ok` stays `true` because the command answered. With `--json` these commands never
+ask a terminal question: they take flags, defaults or the documented environment variables, and a script
+always gets a document. URL values keep only their origin, as in the text output, so a key in a provider
+path never reaches the document.
+
+`seller promo list --json` writes that one document too, with the same rows as its text listing in `data`.
+`logs --json` keeps its stream: one result document per record, one per line, and `--follow` keeps
+printing them until you cancel; a usage or read failure writes one failure document instead.
+
+The buyer commands on [Run the buyer without the app](/en/buyers/command-line) follow the same contract
+when they list `--json`, including `buyer sellers`, `buyer channels` (the list) and `buyer chat`.
 
 ### seller start [#start]
 
@@ -62,8 +84,8 @@ It accepts no arguments; extra ones are rejected with a usage error.
 `gyblos setup --role seller --mint MINT` creates the seller's owner, node and payment keys and prints its
 public role. It keeps keys that already exist, and adds payment keys to a seller that lacks them. It
 contacts no RPC and funds nothing. `gyblos tokenizer` downloads and verifies the pinned public tokenizer
-and prints `Pinned tokenizer verified.` The installer runs both for you. `gyblos tokenizer` accepts no
-arguments; extra ones are rejected with a usage error.
+and prints `Pinned tokenizer verified.` The installer runs both for you. `gyblos tokenizer` accepts only
+`--json`; extra arguments are rejected with a usage error.
 
 ### --version [#version]
 
@@ -134,7 +156,7 @@ the 8004 registry, submits a registration that costs SOL on the seller's configu
 change `config.toml` or publish. Read [Register and publish](/en/sellers/register-publish) before you run it.
 
 `seller rpc` shows the origin of the Solana RPC the seller uses. `seller rpc set` asks for the URL on an
-interactive terminal (a script without one sets `GYBLOS_RPC_URL`), never takes it as an argument, saves it only after it answers as
+interactive terminal (a script without one sets `GYBLOS_RPC_URL`), never takes it as an argument, accepts only an `https` URL or `http` on `localhost`, `127.0.0.1` or `[::1]`, saves it only after it answers as
 the seller's network (mainnet for a seller set up with mainnet USDC, devnet otherwise), and changes nothing else;
 `seller rpc reset` goes back to that network's public RPC. The seller reads
 the saved RPC at startup. After `set` or `reset`, restart it according to how you run it:
@@ -198,36 +220,37 @@ the owner that signed it, and each one binds to the first buyer node that uses i
 
 ## seller init [#init-flags-for-a-native-checkout]
 
-`gyblos seller init` writes a starting `config.toml` with one free devnet offer. It doesn't install Docker,
+`gyblos seller init` writes a starting `config.toml` for mainnet (`network = "mainnet"`) with one free offer. It doesn't install Docker,
 create keys, download models or start an engine. The installer writes its own `config.toml`, so you need
 `seller init` only for a source checkout or a hand-made setup. For the Docker seller, edit the host file
 instead: the container mounts the configuration read-only.
 
-| Flag                                 | Meaning and default                                                                                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `--engine ollama\|openai\|anthropic` | Engine kind; default `ollama`                                                                                      |
-| `--url URL`                          | Default Ollama `http://127.0.0.1:11435`; OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com` |
-| `--model ID`                         | Default `qwen3:0.6b` for Ollama; required, or asked, for remote engines                                            |
-| `--upstream-model NAME`              | The engine's name for the model; defaults to the offered model                                                     |
-| `--context-tokens N`                 | Required, or asked, for OpenAI and Anthropic; omit for Ollama                                                      |
-| `--api-key-env NAME`                 | Name of the API key variable; defaults `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`                                     |
-| `--api-key-env none`                 | No API key, for OpenAI only                                                                                        |
-| `--daily-cap N`                      | Default `200000` tokens                                                                                            |
-| `--per-buyer-cap N`                  | Default `50000` tokens                                                                                             |
-| `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                     |
-| `--force`                            | Replace an existing regular file; never follows a symlink                                                          |
+| Flag                                 | Meaning and default                                                                                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--engine ollama\|openai\|anthropic` | Engine kind; default `ollama`                                                                                                                            |
+| `--url URL`                          | Default Ollama `http://127.0.0.1:11435` (`http://127.0.0.1:11434` on Windows); OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com` |
+| `--model ID`                         | Default `qwen3:0.6b` for Ollama; required, or asked, for remote engines                                                                                  |
+| `--upstream-model NAME`              | The engine's name for the model; defaults to the offered model                                                                                           |
+| `--context-tokens N`                 | Required, or asked, for OpenAI and Anthropic; omit for Ollama                                                                                            |
+| `--api-key-env NAME`                 | Name of the API key variable; defaults `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`                                                                           |
+| `--api-key-env none`                 | No API key, for OpenAI only                                                                                                                              |
+| `--daily-cap N`                      | Default `200000` tokens                                                                                                                                  |
+| `--per-buyer-cap N`                  | Default `50000` tokens                                                                                                                                   |
+| `--network mainnet\|devnet`          | The seller's network; default `mainnet`. A devnet home (its config or seller role) stops unless this flag names devnet                                   |
+| `--publish` / `--no-publish`         | Publication; default off; use one or the other                                                                                                           |
+| `--force`                            | Replace an existing regular file; never follows a symlink                                                                                                |
 
-On a terminal it asks for missing choices; a script gets the flags and defaults. Without `--force` it
+On a terminal, and without `--json`, it asks for missing choices; a script gets the flags and defaults. Without `--force` it
 refuses to replace an existing file. It checks the settings with a placeholder credential, so it doesn't
-prove that your API key works. Its default Ollama port, `11435`, differs from the installers, which use
-`11434`.
+prove that your API key works. Its default Ollama port is `11435` on macOS and Linux, the seller's own Ollama, and
+`11434`, the Ollama app's port, on Windows.
 
 ## Background service [#native-background-services]
 
 `gyblos seller service install` runs a native seller in the background as the account that installs it:
-a user systemd unit on Linux, a launch agent on macOS, or a scheduled task at logon on Windows (packaged
-release only). Run it as the seller's account, never as root, and never inside the Docker container. The
-installer runs it for you.
+a user systemd unit on Linux or a launch agent on macOS. Windows has no background service, so these commands
+are for Linux and macOS only; on Windows they report `SERVICE_PLATFORM_UNSUPPORTED`. Run it as the seller's
+account, never as root, and never inside the Docker container. The installer runs it for you.
 
 - Before it installs, it runs `doctor` with the service's own environment and refuses a seller that
   could not start.
@@ -263,7 +286,7 @@ home, or `journalctl --user -u gyblos-seller`).
 | `--component NAME`, `--operation NAME`, `--correlation-id ID` | Filters                                                     |
 | `--limit N`                                                   | 1 to 1000 records; default 100                              |
 | `--follow`                                                    | After the last records, keep printing new ones until Ctrl+C |
-| `--json`                                                      | Print the same records as JSON lines                        |
+| `--json`                                                      | Print one result document per record, one per line          |
 
 A missing log is an empty result, not an error. Logs are bounded and stay on the machine; a missing
 record doesn't prove that nothing failed. Unreadable or unsafe data exits with `DIAGNOSTICS_UNAVAILABLE`.
@@ -282,12 +305,13 @@ Run the installer again from where you saved it:
 On a native seller, `gyblos seller update` downloads, checks and runs the latest installer for you; a Docker
 seller still updates with `sh install.sh update` on the host.
 
-On Windows, run the same subcommands with
-`powershell -ExecutionPolicy Bypass -File install.ps1 SUBCOMMAND`.
+Windows has no installer script, so these subcommands do not apply there; see the
+[seller guide](/en/sellers/beta-guide#windows) for installing and updating with npm.
 
-Both installers take the network as an option (default devnet): `sh install.sh --network mainnet` on macOS
-and Linux, `install.ps1 -Network mainnet` on Windows; see the
-[mainnet](/en/sellers/get-paid#mainnet-pilot).
+The installer sets up a new seller on [mainnet](/en/sellers/get-paid#mainnet) by default, and takes the
+network as an option: `sh install.sh --network devnet` on macOS and Linux installs a
+[devnet test seller](/en/sellers/beta-guide#devnet). `--network mainnet` is also accepted.
+Without the option, a home whose `config.toml` says `network = "devnet"` stays on devnet.
 
 The installer reads these optional variables:
 
@@ -300,8 +324,6 @@ The installer reads these optional variables:
 | `GYBLOS_RELAY_TOKEN`       | Only for a relay that requires a token                                                                                            |
 | `GYBLOS_REQUIRE_SIGNATURE` | `1` also stops unless cosign verifies the seller image; `0` updates without the installer signature, which is required by default |
 | `GYBLOS_GUIDED=0`          | Print the steps to register and publish instead of asking                                                                         |
-| `GYBLOS_MODIFY_PATH=0`     | `install.ps1` only: don't add `gyblos` to your user `PATH`                                                                        |
-| `GYBLOS_RELEASE_URL`       | `install.ps1` only: where to download releases from; the checksum still applies                                                   |
 
 Both signature checks need cosign 3 or later to verify. Install it with `brew install cosign` on macOS,
 `scoop install cosign` on Windows (or the release binary saved as `cosign.exe` on your `PATH`),

@@ -6,9 +6,12 @@ import {
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
+export class FundedChannelShortfallError extends InsufficientWalletBalanceError {}
+
 export function sellerRefusal(error: unknown, nodeId: string) {
   return (
-    error instanceof InsufficientWalletBalanceError ||
+    (error instanceof InsufficientWalletBalanceError &&
+      !(error instanceof FundedChannelShortfallError)) ||
     ((error instanceof UnsentChannelLimitError ||
       (error instanceof UnsentSellerChoiceError &&
         error.code === SESSION_CODES.REPLACEMENT_REQUIRED)) &&

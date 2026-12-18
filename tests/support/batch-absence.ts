@@ -15,8 +15,10 @@ import { sessionNativeRpc } from './session-native-rpc';
 
 export const ABSENCE_PREPARATIONS = {
   FULL: 'full',
+  LANDED: 'landed',
   UNSIGNED: 'unsigned',
   VOUCHER: 'voucher',
+  HINTS_ONLY: 'hints-only',
 } as const;
 export async function batchAbsenceRig(
   t: TestContext,
@@ -33,18 +35,26 @@ export async function batchAbsenceRig(
   });
   const paths = batchPoolPathsIn({ GYBLOS_HOME: financial.root });
   if (preparation === ABSENCE_PREPARATIONS.FULL) await financial.buyer.open();
-  else {
+  else if (preparation === ABSENCE_PREPARATIONS.LANDED) {
+    const payload = await financial.buyer.open();
+    await financial.seller().open(payload);
+  } else {
     await financial.buyer.dispose();
     const payer = financial.vm.payer;
+    let clock = now;
     const interrupted = await createBatchBuyer({
       terms: financial.terms,
       paths: paths.legacy,
-      now: () => now,
-      hints: async () => ({
-        blockhash: financial.vm.hints().recentBlockhash,
-        lastValidBlockHeight: financial.vm.hints().lastValidBlockHeight,
-        slot: financial.vm.hints().recentSlot,
-      }),
+      now: () => clock,
+      hints: async () => {
+        if (preparation === ABSENCE_PREPARATIONS.HINTS_ONLY)
+          clock = financial.terms.expiresAt;
+        return {
+          blockhash: financial.vm.hints().recentBlockhash,
+          lastValidBlockHeight: financial.vm.hints().lastValidBlockHeight,
+          slot: financial.vm.hints().recentSlot,
+        };
+      },
       payer: {
         ...payer,
         signTransactions: async (...args) => {
@@ -60,7 +70,10 @@ export async function batchAbsenceRig(
     await assert.rejects(interrupted.open());
     await interrupted.dispose();
   }
-  if (preparation === ABSENCE_PREPARATIONS.FULL)
+  if (
+    preparation === ABSENCE_PREPARATIONS.FULL ||
+    preparation === ABSENCE_PREPARATIONS.LANDED
+  )
     await financial.buyer.dispose();
   await financial.seller().dispose();
   const local = sessionNativeRpc(financial.vm);

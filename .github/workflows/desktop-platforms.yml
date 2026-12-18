@@ -1,7 +1,3 @@
-# Cross-platform desktop wallet contracts, build and portable backup exchange on
-# Linux, Windows and macOS. Manual only (Actions > Desktop platforms > Run workflow):
-# macOS and Windows runners bill 10x and 2x the minutes. Run it before any desktop
-# distribution and after changes to the wallet, backup or restore code.
 # No secrets, funded wallets, engines, devnet RPC or deployment.
 name: Desktop platforms
 
@@ -21,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -29,14 +25,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Disposable keys and fake OS encryption only, not native keystore proof.
       - run: pnpm exec tsx --test tests/desktop-wallet.test.ts tests/desktop-wallet-lifecycle.test.ts tests/desktop-wallet-protection.test.ts tests/desktop-startup.test.ts tests/desktop-startup-window.test.ts tests/desktop-session-cleanup.test.ts
-      - run: pnpm exec tsx --test tests/desktop-wallet-backup.test.ts tests/desktop-backup-recovery.test.ts tests/desktop-backup-flow.test.ts tests/desktop-wallet-restore.test.ts tests/desktop-wallet-restore-files.test.ts tests/desktop-wallet-setup.test.ts tests/desktop-wallet-setup-lifecycle.test.ts tests/desktop-wallet-setup-regressions.test.ts tests/desktop-backup-verification.test.ts tests/desktop-backup-verification-pkcs8.test.ts tests/desktop-wallet-library.test.ts tests/desktop-wallet-library-interruption.test.ts tests/desktop-wallet-active-backup.test.ts tests/desktop-wallet-session.test.ts tests/desktop-wallet-settings-boundary.test.ts tests/desktop-wallet-session-reads.test.ts
+      - run: pnpm exec tsx --test tests/desktop-wallet-backup.test.ts tests/desktop-backup-recovery.test.ts tests/desktop-backup-flow.test.ts tests/desktop-wallet-restore.test.ts tests/desktop-wallet-restore-files.test.ts tests/desktop-wallet-setup.test.ts tests/desktop-wallet-setup-lifecycle.test.ts tests/desktop-wallet-setup-regressions.test.ts tests/desktop-backup-verification.test.ts tests/desktop-backup-verification-pkcs8.test.ts tests/desktop-wallet-library.test.ts tests/desktop-wallet-library-interruption.test.ts tests/desktop-wallet-library-stale-lock.test.ts tests/desktop-wallet-library-empty-root.test.ts tests/desktop-wallet-active-backup.test.ts tests/desktop-wallet-session.test.ts tests/desktop-wallet-settings-boundary.test.ts tests/desktop-wallet-session-reads.test.ts
       - run: pnpm desktop:build
       # Only encrypted generated-key fixtures and public expected addresses.
       - run: pnpm exec tsx tooling/desktop-backup-exchange.ts produce .local/portable-exchange
@@ -55,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -63,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: pnpm

@@ -1,0 +1,82 @@
+import { loadRole, nodeSecret } from '@gyblos/node/roles';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+
+import { loadBuyerSelectionConfig } from './buyer-config-file';
+import {
+  BUYER_SELECTION_CODES,
+  FREE_BUYER_STARTUP,
+  type FreeBuyerStartupReason,
+} from './constants';
+import { BuyerSelectionError } from './selection-config';
+import {
+  mergeSelectionOverrides,
+  selectionStateReason,
+  unknownPinnedSeller,
+  type SelectionOverrides,
+} from './selection-overrides';
+import { prepareConfiguredBuyerSelection } from './selection-runtime';
+
+export class FreeBuyerStartupError extends Error {
+  constructor(readonly reason: FreeBuyerStartupReason) {
+    super(reason);
+    this.name = 'FreeBuyerStartupError';
+  }
+}
+export const refuse = (reason: FreeBuyerStartupReason): never => {
+  throw new FreeBuyerStartupError(reason);
+};
+
+export async function buyerRole() {
+  try {
+    return await loadRole(P2P_ROLES.BUYER);
+  } catch (error) {
+    return refuse(
+      (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? FREE_BUYER_STARTUP.ROLE_MISSING
+        : FREE_BUYER_STARTUP.ROLE_INVALID,
+    );
+  }
+}
+async function selectionConfig() {
+  try {
+    return await loadBuyerSelectionConfig(process.env);
+  } catch (error) {
+    if (
+      error instanceof BuyerSelectionError &&
+      (error.code === BUYER_SELECTION_CODES.SESSION_REQUIRED ||
+        error.code === BUYER_SELECTION_CODES.DEPOSIT_MINIMUM ||
+        error.code === BUYER_SELECTION_CODES.CHANNEL_ID_RETIRED ||
+        error.code === BUYER_SELECTION_CODES.TOTAL_DEPOSIT_RETIRED)
+    )
+      return refuse(error.code);
+    return refuse(FREE_BUYER_STARTUP.SELECTION_INVALID);
+  }
+}
+export async function buyerSelection(overrides?: SelectionOverrides) {
+  const config =
+    (await selectionConfig()) ?? refuse(FREE_BUYER_STARTUP.SELECTION_MISSING);
+  const merged = mergeSelectionOverrides(config, overrides);
+  if (unknownPinnedSeller(merged, overrides))
+    return refuse(FREE_BUYER_STARTUP.SELLER_UNKNOWN);
+  try {
+    return await prepareConfiguredBuyerSelection(process.env, merged);
+  } catch (error) {
+    return refuse(selectionStateReason(error));
+  }
+}
+export async function listenOrRefuse<T>(listen: () => Promise<T>) {
+  try {
+    return await listen();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE')
+      refuse(FREE_BUYER_STARTUP.PORT_IN_USE);
+    throw error;
+  }
+}
+export async function buyerNodeSecret() {
+  try {
+    return await nodeSecret(P2P_ROLES.BUYER);
+  } catch {
+    return refuse(FREE_BUYER_STARTUP.NODE_KEY);
+  }
+}

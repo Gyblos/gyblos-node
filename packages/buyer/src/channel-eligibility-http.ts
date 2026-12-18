@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { HTTP_STATUS } from '@gyblos/config';
-import { bounded } from '@gyblos/node/buyer-operation';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
+import { bounded } from '@gyblos/node/operation';
 import {
   BUYER_API,
   parseBuyerSellerChoice,
@@ -19,6 +19,45 @@ export type InspectBuyerChannel = (
   choice: BuyerSellerChoice,
   signal: AbortSignal,
 ) => Promise<PaidChannelEligibility>;
+
+export type PrepareBuyerChannel = (choice: BuyerSellerChoice) => void;
+
+export async function prepareChannelRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  policy: BuyerApiPolicy | undefined,
+  prepare: PrepareBuyerChannel | undefined,
+) {
+  response.setHeader('cache-control', 'no-store');
+  if (!prepare || !policy || request.headers.origin !== undefined) {
+    response.writeHead(HTTP_STATUS.forbidden).end();
+    return;
+  }
+  if (
+    request.method !== 'POST' ||
+    request.headers['content-type']?.split(';')[0] !== 'application/json'
+  ) {
+    response.writeHead(HTTP_STATUS.badRequest).end();
+    return;
+  }
+  if (!matchesPolicy(request, policy)) {
+    response.writeHead(BUYER_API.POLICY_CHANGED_STATUS).end();
+    return;
+  }
+  const signal = AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs);
+  let choice: BuyerSellerChoice;
+  try {
+    choice = parseBuyerSellerChoice(
+      await bounded(readBody(request, signal), signal),
+      Date.now(),
+    );
+  } catch {
+    response.writeHead(HTTP_STATUS.badRequest).end();
+    return;
+  }
+  prepare(choice);
+  response.writeHead(HTTP_STATUS.accepted).end();
+}
 
 export async function inspectChannelRequest(
   request: IncomingMessage,

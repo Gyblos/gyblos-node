@@ -9,6 +9,7 @@ import type { WhenExhaustedSetting } from '../channel-settings';
 import { channelDepositAtomic } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import { AmountField } from './AmountField';
+import { MaxChannelsSetting } from './MaxChannelsSetting';
 import { ChoiceCard, IconButton } from './UI';
 import type { X402View } from './useX402';
 import { continueLimitError, WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
@@ -77,7 +78,8 @@ function ContinueLimitRow({
       <span>
         Continue limit
         <small id="continue-limit-help" className="ui-help-text">
-          Total USDC for new channels after this one runs out.
+          Most USDC held in all open channels at once. Your wallet balance is
+          also a limit.
         </small>
       </span>
       <div className="preview-setting-control">
@@ -139,14 +141,14 @@ export function WhenExhaustedSettings({ buyer }: { buyer: X402View }) {
             <IconButton
               className="preview-info-tip"
               label="About when a channel runs out"
-              title="Continue reuses the same seller in a new channel up to the continue limit. Ask me stops and asks first. Stop uses only the current channel."
+              title="Continue opens a new channel with the same seller within the continue limit. Ask me asks before replacing a channel. Stop opens no new channels."
             >
               <Question size={14} />
             </IconButton>
           </span>
           <small className="ui-help-text">
-            Choose what happens when the open channel can&apos;t cover the next
-            reply.
+            Choose what happens when a seller&apos;s channel can&apos;t cover
+            the next reply.
           </small>
         </span>
         <fieldset
@@ -179,6 +181,7 @@ export function WhenExhaustedSettings({ buyer }: { buyer: X402View }) {
       {mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE && (
         <ContinueLimitRow setting={setting} />
       )}
+      <MaxChannelsSetting buyer={buyer} />
     </>
   );
 }

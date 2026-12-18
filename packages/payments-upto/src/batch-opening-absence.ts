@@ -2,6 +2,8 @@
 import {
   address,
   blockhash,
+  getSignatureFromTransaction,
+  getTransactionDecoder,
   isSignature,
   type createSolanaRpc,
 } from '@solana/kit';
@@ -11,20 +13,97 @@ import {
 } from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
+import {
+  batchPoolChannelPaths,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { originalBatchOpening } from './batch-opening-original';
 import {
   batchOpeningAbsent,
   openingDigest,
+  openingMessage,
   unfundedOpening,
   type BatchOpeningAbsence,
+  type BatchOpeningFailure,
 } from './batch-opening-proof';
-import type { BatchStore } from './batch-session-store';
+import type { BatchPoolEntry } from './batch-pool-types';
+import { initialRecord } from './batch-session-common';
+import { openBatchStore, type BatchStore } from './batch-session-store';
+import type { BatchPaths } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
-import { BATCH_BUYER_CHECKPOINTS } from './constants';
+import { createBuyerObservationRpc } from './buyer-observation-transport';
+import {
+  BATCH_BUYER_CHECKPOINTS,
+  BATCH_OPENING_FAILURE,
+  FAILED_OPENING_SCAN_LIMIT,
+} from './constants';
 import { verifyPaymentNetwork } from './seller-network';
+
+export type UnsentOpeningFlights = Map<
+  string,
+  { proof: Promise<boolean>; owner: AbortSignal }
+>;
+export function proveUnsentBatchOpening(
+  options: {
+    pool: BatchPoolPaths;
+    row: BatchPoolEntry;
+    now: () => number;
+    rpcUrl: string;
+    rpc?: ReturnType<typeof createSolanaRpc>;
+    flights: UnsentOpeningFlights;
+    release: (channelId: string) => Promise<boolean>;
+  },
+  signal: AbortSignal,
+): Promise<boolean> {
+  const { pool, row, flights } = options;
+  const paths = row.legacy
+    ? pool.legacy
+    : batchPoolChannelPaths(pool, row.terms.sellerNodeId);
+  const running = flights.get(paths.state);
+  if (running)
+    return running.proof.catch((error: unknown) => {
+      if (!running.owner.aborted || signal.aborted) throw error;
+      return proveUnsentBatchOpening(options, signal);
+    });
+  const proof = proveAt(options, paths, signal)
+    .then(async (channelId) => {
+      if (channelId === undefined) return false;
+      signal.throwIfAborted();
+      return options.release(channelId);
+    })
+    .finally(() => flights.delete(paths.state));
+  flights.set(paths.state, { proof, owner: signal });
+  return proof;
+}
+
+async function proveAt(
+  options: Parameters<typeof proveUnsentBatchOpening>[0],
+  paths: BatchPaths,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const store = await openBatchStore(
+    { terms: options.row.terms, paths, now: options.now },
+    initialRecord(options.row.terms, options.now()),
+    true,
+  );
+  let absent: boolean;
+  try {
+    absent = await resolveAbsentBatchOpening(
+      store,
+      options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
+      signal,
+    );
+  } catch (error) {
+    await store.dispose().catch(() => undefined);
+    throw error;
+  }
+  const channelId = store.read().channelId;
+  await store.dispose();
+  return absent && typeof channelId === 'string' ? channelId : undefined;
+}
 
 export async function resolveAbsentBatchOpening(
   store: BatchStore,
@@ -33,6 +112,7 @@ export async function resolveAbsentBatchOpening(
 ) {
   const record = store.read();
   if (batchOpeningAbsent(record)) return true;
+  if (await finalizedOpeningFailure(store, rpc, external)) return true;
   if (!record.hints || !unfundedOpening(record)) return false;
   const signal = AbortSignal.any([
     AbortSignal.timeout(TIMEOUTS.rpc),
@@ -96,6 +176,102 @@ export async function resolveAbsentBatchOpening(
   });
   signal.throwIfAborted();
   return true;
+}
+
+async function finalizedOpeningFailure(
+  store: BatchStore,
+  rpc: ReturnType<typeof createSolanaRpc>,
+  external?: AbortSignal,
+) {
+  const record = store.read();
+  if (!record.hints || !unfundedOpening(record)) return false;
+  if (
+    !record.opening &&
+    !record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_TRANSACTION]
+  )
+    return false;
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(TIMEOUTS.rpc),
+    ...(external ? [external] : []),
+  ]);
+  const since = BigInt(record.hints.slot);
+  const rows = await beforeAbort(signal, () =>
+    rpc
+      .getSignaturesForAddress(address(record.terms.buyer), {
+        commitment: UPTO_FINAL_COMMITMENT,
+        limit: FAILED_OPENING_SCAN_LIMIT,
+      })
+      .send({ abortSignal: signal }),
+  ).catch(() => undefined);
+  external?.throwIfAborted();
+  if (!rows) return false;
+  const oldest = rows.at(-1);
+  if (
+    rows.length >= FAILED_OPENING_SCAN_LIMIT &&
+    (!oldest || oldest.slot >= since)
+  )
+    return false;
+  const message = openingMessage(record);
+  for (const row of rows) {
+    if (
+      row.slot < since ||
+      row.err === null ||
+      row.confirmationStatus !== UPTO_FINAL_COMMITMENT
+    )
+      continue;
+    const found = await beforeAbort(signal, () =>
+      rpc
+        .getTransaction(row.signature, {
+          encoding: 'base64',
+          commitment: UPTO_FINAL_COMMITMENT,
+          maxSupportedTransactionVersion: 0,
+        })
+        .send({ abortSignal: signal }),
+    ).catch(() => undefined);
+    external?.throwIfAborted();
+    if (!found || !found.meta || !found.meta.err) continue;
+    const decoded = getTransactionDecoder().decode(
+      Buffer.from(found.transaction[0], 'base64'),
+    );
+    if (!Buffer.from(decoded.messageBytes).equals(Buffer.from(message)))
+      continue;
+    if (firstSignature(decoded) !== row.signature) continue;
+    const original = await originalBatchOpening(record);
+    const proof: BatchOpeningFailure = {
+      channelId: original.channelId,
+      messageDigest: openingDigest(message),
+      signature: row.signature,
+      slot: String(row.slot),
+      reason: rentFailure(found.meta.err)
+        ? BATCH_OPENING_FAILURE.FEE_PAYER_RENT
+        : BATCH_OPENING_FAILURE.FAILED,
+    };
+    external?.throwIfAborted();
+    await store.update((state) => {
+      state.channelId = original.channelId;
+      state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_ABSENT] =
+        JSON.stringify(proof);
+    });
+    return true;
+  }
+  return false;
+}
+function firstSignature(
+  transaction: Parameters<typeof getSignatureFromTransaction>[0],
+) {
+  try {
+    return getSignatureFromTransaction(transaction);
+  } catch {
+    return undefined;
+  }
+}
+function rentFailure(error: unknown) {
+  if (typeof error !== 'object' || error === null) return false;
+  if (!Object.hasOwn(error, 'InsufficientFundsForRent')) return false;
+  const detail: unknown = Reflect.get(error, 'InsufficientFundsForRent');
+  if (typeof detail !== 'object' || detail === null) return false;
+  const index: unknown = Reflect.get(detail, 'account_index');
+  return index === 0 || index === 0n;
 }
 
 async function absentAtBank(

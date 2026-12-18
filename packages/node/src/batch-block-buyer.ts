@@ -24,7 +24,6 @@ import {
   sessionBlockRequestDigest,
   type SessionBlockBuyer,
 } from '@gyblos/protocol/session-blocks';
-import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 import type {
   BatchBlockClient,
   BatchDestination,
@@ -37,8 +36,8 @@ import {
   sessionReceiptPayment,
 } from './batch-receipts';
 import { verifyDecline } from './buyer-declined-request';
-import { bounded } from './buyer-operation';
 import { PaidUndeliveredError } from './buyer-paid-error';
+import { bounded } from './operation';
 import { sessionApproval } from './session-accounting';
 
 function priced(
@@ -136,9 +135,6 @@ function blockCallbacks<Remote extends BatchDestination>(
       depositAtomic: options.terms.depositAtomic,
       maxTokens: request.input.maxTokens,
       blockTargetTokens: BATCH_SESSION_DEFAULTS.blockTargetTokens,
-      toolCalls:
-        Boolean(request.input.tools) &&
-        request.input.toolChoice !== TOOL_CHOICES.NONE,
       async verify(text, terminal) {
         if (!terminal) check();
         let usage;
