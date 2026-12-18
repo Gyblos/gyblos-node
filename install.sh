@@ -994,13 +994,16 @@ validate_rpc_url() {
   case "$GYBLOS_RPC_URL" in
     http://*)
       rpc_authority=${GYBLOS_RPC_URL#http://}
-      rpc_authority=${rpc_authority%%[/\\?#]*}
+      rpc_authority=${rpc_authority%%[/?#]*}
       rpc_authority=${rpc_authority##*@}
       case "$rpc_authority" in
         localhost | 127.0.0.1 | '[::1]') rpc_port= ;;
         'localhost:'* | '127.0.0.1:'*) rpc_port=${rpc_authority#*:} ;;
         '[::1]:'*) rpc_port=${rpc_authority#'[::1]:'} ;;
-        *) rpc_port=x ;;
+        *) rpc_port=not-loopback ;;
+      esac
+      case "$GYBLOS_RPC_URL" in
+        *\\*) rpc_port=not-loopback ;;
       esac
       case "$rpc_port" in
         *[!0-9]*) die 'GYBLOS_RPC_URL over http:// must name localhost, 127.0.0.1 or [::1]; a remote endpoint needs https://.' ;;
