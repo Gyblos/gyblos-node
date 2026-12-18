@@ -46,10 +46,10 @@ export async function checkMinimumLayout() {
   });
   funding.balance = () => pending;
   picker.click();
-  const spinner = await visible(
-    '.pk-composer-tab .pk-tab-item[aria-live="polite"] .ui-inline-spinner',
+  const placeholder = await visible(
+    '.pk-composer-tab .pk-tab-item[aria-live="polite"] .pk-value-placeholder',
   );
-  const live = spinner.closest('.pk-tab-item');
+  const live = placeholder.closest('.pk-tab-item');
   if (!live) throw new Error('Missing live balance region');
   if (
     live.getAttribute('aria-live') !== 'polite' ||
@@ -57,7 +57,7 @@ export async function checkMinimumLayout() {
     !live.textContent?.includes('Checking balance…')
   )
     throw new Error('Missing checking balance state');
-  fits(spinner, live);
+  fits(placeholder, live);
   const actions = await visible('.preview-menu-actions');
   const menu = actions.closest('.compact-dropdown');
   if (!menu) throw new Error('Missing model menu');
@@ -79,8 +79,8 @@ export async function checkMinimumLayout() {
   );
   if (!balance.textContent.includes('1234567890123.456789'))
     throw new Error('Missing long balance');
-  if (balance.querySelector('.ui-inline-spinner'))
-    throw new Error('Balance spinner did not resolve');
+  if (balance.querySelector('.pk-value-placeholder'))
+    throw new Error('Balance placeholder did not resolve');
   fits(balance, balance.closest('.pk-composer-tab'));
   picker.click();
 
@@ -201,7 +201,7 @@ export async function checkMinimumLayout() {
   )
     throw new Error('Stale balance presented during revalidation');
   const rechecking = await visible(
-    '.pk-composer-tab .pk-tab-item[aria-live="polite"] .ui-inline-spinner',
+    '.pk-composer-tab .pk-tab-item[aria-live="polite"] .pk-value-placeholder',
   );
   const recheckLive = rechecking.closest('.pk-tab-item');
   if (

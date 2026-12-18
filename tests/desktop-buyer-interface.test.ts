@@ -123,7 +123,7 @@ void test('the native Limits view fits the approved narrow window and identifies
   );
 });
 
-void test('composer balance uses a live inline spinner only while the payer balance is read', async () => {
+void test('composer balance uses a live placeholder only while the payer balance is read', async () => {
   const chat = await readFile('apps/desktop/src/ui/Chat.tsx', 'utf8');
   assert.match(chat, /checking=\{active && usingX402 && !!payer && loading\}/);
   const composer = await readFile(
@@ -133,7 +133,8 @@ void test('composer balance uses a live inline spinner only while the payer bala
   assert.match(composer, /checking: boolean;/);
   assert.match(composer, /aria-live=\{live \? 'polite' : undefined\}/);
   assert.match(composer, /aria-busy=\{checking\}/);
-  assert.match(composer, /<InlineSpinner \/>/);
+  assert.match(composer, /<ValuePlaceholder label=\{checkingText\} \/>/);
+  assert.doesNotMatch(composer, /InlineSpinner/);
   assert.match(composer, /Checking balance…/);
   assert.match(composer, /balanceAtomic: funding\?\.balanceAtomic \?\? null/);
   assert.match(composer, /value=\{figures\.available\}/);

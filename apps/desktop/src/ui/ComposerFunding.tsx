@@ -1,6 +1,5 @@
 import type { BuyerFunding } from '../funding/model';
 import { composerFigures, type ComposerLimit } from './composer-funding';
-import { InlineSpinner } from './UI';
 import type { X402View } from './useX402';
 
 const DEGREES_PER_PERCENT = 3.6;
@@ -17,6 +16,7 @@ export function ComposerFunding({
   held: string | null;
 }) {
   const { policy, summary, error } = buyer.state;
+  const pending = checking || (!policy && !error && !buyer.settled);
   const matchingBudget =
     !!policy && summary.policy?.policyId === policy.policyId;
   const capped =
@@ -38,20 +38,20 @@ export function ComposerFunding({
       <ComposerFigure
         label="Total · USDC"
         value={figures.total}
-        checking={checking}
+        checking={pending}
         checkingText="Checking…"
       />
       <ComposerFigure
         label="Available · USDC"
         value={figures.available}
-        checking={checking}
+        checking={pending}
         checkingText="Checking balance…"
         live
       />
       <ComposerFigure
         label="In open channels · USDC"
         value={figures.held}
-        checking={checking}
+        checking={pending}
         checkingText="Checking…"
       />
       {figures.limit && <ComposerLimitItem limit={figures.limit} />}
@@ -80,14 +80,21 @@ function ComposerFigure({
     >
       {live && <span className="sr-only">Balance · last checked · </span>}
       {label}{' '}
-      {checking ? (
-        <>
-          <InlineSpinner />
-          {checkingText}
-        </>
-      ) : (
-        <strong data-value>{value ?? 'Unknown'}</strong>
-      )}
+      <span className="pk-tab-value">
+        {checking ? (
+          <ValuePlaceholder label={checkingText} />
+        ) : (
+          <strong data-value>{value ?? 'Unknown'}</strong>
+        )}
+      </span>
+    </span>
+  );
+}
+
+function ValuePlaceholder({ label }: { label: string }) {
+  return (
+    <span className="pk-value-placeholder">
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
