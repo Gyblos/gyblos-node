@@ -17,8 +17,8 @@ import { canonicalJson } from '@gyblos/protocol';
 import {
   PaymentSessionError,
   SESSION_CODES,
+  SESSION_STATES,
   type PaymentSessionTerms,
-  type SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 import {
   DIAGNOSTIC_LEVELS,
@@ -32,6 +32,7 @@ import {
 
 import { paidChannelEligibility } from './channel-eligibility';
 import {
+  BUYER_CHANNEL_OBSERVATION,
   BUYER_OPENING_RECONCILE,
   BUYER_OPENING_RECONCILE_DIAGNOSTICS,
 } from './constants';
@@ -279,10 +280,27 @@ export type ObserveChannel = (
   | typeof SESSION_STATES.CLOSED
   | typeof BATCH_CHANNEL_STATUS.ADVANCED
 >;
+const openReads = new Map<string, number>();
+function openReadFresh(key: string) {
+  const at = openReads.get(key);
+  return (
+    at !== undefined &&
+    performance.now() - at < BUYER_CHANNEL_OBSERVATION.openReuseMs
+  );
+}
+function rememberOpenRead(key: string) {
+  openReads.delete(key);
+  openReads.set(key, performance.now());
+  if (openReads.size > BATCH_SESSION_DEFAULTS.maxSessions) {
+    const oldest = openReads.keys().next();
+    if (!oldest.done) openReads.delete(oldest.value);
+  }
+}
 export function observeChannelAt(rpcUrl: string): ObserveChannel {
   const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
-  return (paths, terms, channelId, signal) => {
+  return async (paths, terms, channelId, signal) => {
     const key = [paths.state, channelId, canonicalJson(terms)].join('\0');
+    if (openReadFresh(key)) return SESSION_STATES.OPEN;
     let observer = observers.get(key);
     if (!observer) {
       if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
@@ -292,7 +310,9 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
       observer = batchSessionObserver({ paths, terms, rpcUrl });
       observers.set(key, observer);
     }
-    return observer.status(channelId, signal);
+    const status = await observer.status(channelId, signal);
+    if (status === SESSION_STATES.OPEN) rememberOpenRead(key);
+    return status;
   };
 }
 

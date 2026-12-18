@@ -172,6 +172,7 @@ export const BUYER_OPENING_RECONCILE_DIAGNOSTICS = {
   ],
 } as const;
 export const BUYER_OPENING_RECONCILE = { budgetMs: 5_000 } as const;
+export const BUYER_CHANNEL_OBSERVATION = { openReuseMs: 1_000 } as const;
 
 export type ErrorDiagnosticCode =
   | ProtocolErrorCode
