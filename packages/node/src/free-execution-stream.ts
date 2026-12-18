@@ -21,11 +21,10 @@ function checkStreamed(
     FreeExecutionResponse,
     'version' | 'requestId' | 'requestDigest'
   >,
-  meter: FreeMeter,
+  tokens: number,
   inputTokens: number,
   text: string,
 ) {
-  const tokens = meter.streamed(text);
   if (
     !Number.isSafeInteger(tokens) ||
     tokens < 0 ||
@@ -53,6 +52,7 @@ export function createFreeStreamOutput(
   signal: AbortSignal,
   deliver: (text: string) => Promise<void>,
 ) {
+  const counter = meter.streamCounter?.();
   let text = '';
   // Upper bounds of the text's tokens and of its escaped JSON size, summed per fragment.
   let tokenBound = 0;
@@ -86,7 +86,13 @@ export function createFreeStreamOutput(
           tokenBound > request.input.maxTokens ||
           wireBound > FREE_EXECUTION.outputBytes
         )
-          checkStreamed(request, header, meter, inputTokens, combined);
+          checkStreamed(
+            request,
+            header,
+            counter ? counter.count(combined) : meter.streamed(combined),
+            inputTokens,
+            combined,
+          );
         text = combined;
         await deliver(delta);
         deliveredText = combined;
