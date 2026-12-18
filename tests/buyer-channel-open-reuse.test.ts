@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { openReuseWindow } from '@gyblos/buyer/channel-observer';
+import {
+  observeReusing,
+  openReuseWindow,
+} from '@gyblos/buyer/channel-observer';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 const clockAt = (read: () => number) => ({ monotonic: read, wall: read });
+const signal = new AbortController().signal;
 
 void test('a reused open read lasts one second from the start of the read and never longer', () => {
   let now = 10_000;
@@ -74,7 +79,7 @@ void test('an older read that finishes later cannot replace the outcome of a new
   assert.equal(reuse.fresh('channel'), false);
 });
 
-void test('an older read that finishes after a newer open read keeps the newer open read', () => {
+void test('an older read that finishes not open clears a newer open read, since a channel that closed stays closed', () => {
   let now = 0;
   const reuse = openReuseWindow(clockAt(() => now));
   const older = reuse.begin('channel');
@@ -84,7 +89,93 @@ void test('an older read that finishes after a newer open read keeps the newer o
   reuse.settle('channel', newer, true);
   now = 200;
   reuse.settle('channel', older, false);
-  assert.equal(reuse.fresh('channel'), true);
-  now = 1_100;
   assert.equal(reuse.fresh('channel'), false);
+});
+
+void test('a clock whose monotonic part is past the window does not reuse an open read the wall clock keeps inside it', () => {
+  let monotonic = 0;
+  let wall = 0;
+  const reuse = openReuseWindow({
+    monotonic: () => monotonic,
+    wall: () => wall,
+  });
+  reuse.settle('channel', reuse.begin('channel'), true);
+  monotonic = 5_000;
+  wall = 300;
+  assert.equal(reuse.fresh('channel'), false);
+});
+
+void test('a reuse that throws falls back to one full status read and returns its result', async () => {
+  let now = 0;
+  const reads = openReuseWindow(clockAt(() => now));
+  reads.settle('channel', reads.begin('channel'), true);
+  let statusCalls = 0;
+  const observer = {
+    reused: async () => {
+      throw new Error('rpc unavailable');
+    },
+    status: async () => {
+      statusCalls += 1;
+      return SESSION_STATES.CLOSED;
+    },
+  };
+  const result = await observeReusing(reads, 'channel', observer, 'id', signal);
+  assert.equal(result, SESSION_STATES.CLOSED);
+  assert.equal(statusCalls, 1);
+  assert.equal(reads.fresh('channel'), false);
+});
+
+void test('a reuse that returns open inside the window does not read the status again', async () => {
+  let now = 0;
+  const reads = openReuseWindow(clockAt(() => now));
+  reads.settle('channel', reads.begin('channel'), true);
+  let statusCalls = 0;
+  const observer = {
+    reused: async () => SESSION_STATES.OPEN,
+    status: async () => {
+      statusCalls += 1;
+      return SESSION_STATES.CLOSED;
+    },
+  };
+  const result = await observeReusing(reads, 'channel', observer, 'id', signal);
+  assert.equal(result, SESSION_STATES.OPEN);
+  assert.equal(statusCalls, 0);
+});
+
+void test('a reuse that resolves after the window has passed is not returned, and the status read runs', async () => {
+  let now = 0;
+  const reads = openReuseWindow(clockAt(() => now));
+  reads.settle('channel', reads.begin('channel'), true);
+  let statusCalls = 0;
+  const observer = {
+    reused: async () => {
+      now = 2_000;
+      return SESSION_STATES.OPEN;
+    },
+    status: async () => {
+      statusCalls += 1;
+      return SESSION_STATES.CLOSED;
+    },
+  };
+  const result = await observeReusing(reads, 'channel', observer, 'id', signal);
+  assert.equal(result, SESSION_STATES.CLOSED);
+  assert.equal(statusCalls, 1);
+});
+
+void test('a status read that throws leaves no open read to reuse', async () => {
+  let now = 0;
+  const reads = openReuseWindow(clockAt(() => now));
+  reads.settle('channel', reads.begin('channel'), true);
+  now = 2_000;
+  const observer = {
+    reused: async () => SESSION_STATES.OPEN,
+    status: async () => {
+      throw new Error('rpc unavailable');
+    },
+  };
+  await assert.rejects(
+    observeReusing(reads, 'channel', observer, 'id', signal),
+  );
+  now = 2_100;
+  assert.equal(reads.fresh('channel'), false);
 });

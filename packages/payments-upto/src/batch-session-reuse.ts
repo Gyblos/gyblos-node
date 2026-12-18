@@ -7,7 +7,12 @@ import {
 
 import type { ObserverState } from './batch-session-observer';
 import { readBatchRecord } from './batch-session-state';
+import type { BatchRecord } from './batch-session-types';
 import { verifyPaymentNetwork } from './seller-network';
+
+export function openingProofKey(record: BatchRecord) {
+  return record.channelId + '\0' + canonicalJson(record.opening);
+}
 
 export async function verifiedOpeningRecord(state: ObserverState) {
   await verifyPaymentNetwork(state.rpc, state.terms.network);
@@ -25,7 +30,9 @@ export async function verifiedOpeningRecord(state: ObserverState) {
 
 export async function reusedStatus(state: ObserverState, channelId: string) {
   const record = await verifiedOpeningRecord(state);
-  if (channelId !== record.channelId)
+  if (record.state !== SESSION_STATES.OPEN || channelId !== record.channelId)
     return sessionFail(SESSION_CODES.UNVERIFIED);
+  if (state.provenSettlement === openingProofKey(record))
+    return SESSION_STATES.CLOSED;
   return SESSION_STATES.OPEN;
 }

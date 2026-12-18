@@ -32,18 +32,20 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
-import { reusedStatus, verifiedOpeningRecord } from './batch-session-reuse';
+import {
+  openingProofKey,
+  reusedStatus,
+  verifiedOpeningRecord,
+} from './batch-session-reuse';
 import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
 } from './batch-session-scan';
-import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
 import { observationSdk } from './buyer-observation-sdk';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { BATCH_CHANNEL_STATUS } from './constants';
-import { verifyPaymentNetwork } from './seller-network';
 
 export interface BatchObserverOptions {
   terms: PaymentSessionTerms;
@@ -63,9 +65,6 @@ export interface ObserverState {
   advanced?: string;
 }
 
-function openingProofKey(record: BatchRecord) {
-  return record.channelId + '\0' + canonicalJson(record.opening);
-}
 function expectedOpening(record: BatchRecord) {
   return getTransactionDecoder().decode(
     Buffer.from(record.opening!.deposit.transaction, 'base64'),
