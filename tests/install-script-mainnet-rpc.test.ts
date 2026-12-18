@@ -272,8 +272,16 @@ void test('mainnet install refuses an http URL whose host is not loopback, even 
         'mainnet',
       ]);
       assert.equal(result.status, 1, url);
-      assert.match(result.stderr, /GYBLOS_RPC_URL over http:\/\/ must name localhost/, url);
-      assert.equal(existsSync(join(install.directory, 'seller.env')), false, url);
+      assert.match(
+        result.stderr,
+        /GYBLOS_RPC_URL over http:\/\/ must name localhost/,
+        url,
+      );
+      assert.equal(
+        existsSync(join(install.directory, 'seller.env')),
+        false,
+        url,
+      );
     }
   } finally {
     await install.cleanup();
