@@ -1,5 +1,3 @@
-// Plain http is accepted for an RPC URL only on a loopback host, wherever the URL is read or written.
-// A refusal names the setting, never the value. Offline and synthetic: no endpoint is contacted.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

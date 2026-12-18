@@ -53,7 +53,8 @@ already on chain.
 - A buyer role stores one RPC URL (`rpcUrl` in role.json) when it is created:
   `GYBLOS_RPC_URL` if set then, otherwise the chain default (on mainnet,
   `https://api.mainnet-beta.solana.com`). Changing the variable later does not
-  change an existing role.
+  change an existing role. The URL must be `https`, or plain `http` on a
+  loopback host (ADR 0020).
 - Maintainer decision, 2026-12-16: the buyer's configured RPC endpoint is the
   trust root for both paths, the failed-deposit proof and the blockhash-expiry
   absence. Release does not wait for a second endpoint.

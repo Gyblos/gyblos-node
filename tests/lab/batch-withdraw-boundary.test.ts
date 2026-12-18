@@ -57,7 +57,7 @@ async function withdrawRig(t: TestContext) {
   const options = {
     paths,
     payer,
-    rpcUrl: 'http://local.invalid',
+    rpcUrl: 'https://local.invalid',
     policy: { network: DEVNET, mint: mint.address },
     rpc: local.rpc,
   };

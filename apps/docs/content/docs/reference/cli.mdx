@@ -156,7 +156,7 @@ the 8004 registry, submits a registration that costs SOL on the seller's configu
 change `config.toml` or publish. Read [Register and publish](/en/sellers/register-publish) before you run it.
 
 `seller rpc` shows the origin of the Solana RPC the seller uses. `seller rpc set` asks for the URL on an
-interactive terminal (a script without one sets `GYBLOS_RPC_URL`), never takes it as an argument, saves it only after it answers as
+interactive terminal (a script without one sets `GYBLOS_RPC_URL`), never takes it as an argument, accepts only an `https` URL or `http` on `localhost`, `127.0.0.1` or `[::1]`, saves it only after it answers as
 the seller's network (mainnet for a seller set up with mainnet USDC, devnet otherwise), and changes nothing else;
 `seller rpc reset` goes back to that network's public RPC. The seller reads
 the saved RPC at startup. After `set` or `reset`, restart it according to how you run it:

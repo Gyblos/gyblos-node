@@ -57,7 +57,7 @@ void test('with no file, flags or variables the settings equal today defaults', 
 void test('environment-only resolution reproduces each current reader', () => {
   const environment = {
     GYBLOS_HOME: '/srv/gyblos',
-    GYBLOS_RPC_URL: 'http://rpc.internal.example:8899',
+    GYBLOS_RPC_URL: 'https://rpc.internal.example:8899',
     GYBLOS_RELAYS:
       'https://na1.relay.gyblos.com, https://na2.relay.gyblos.com/,https://na1.relay.gyblos.com',
     GYBLOS_RELAY_ONLY: '1',
@@ -70,7 +70,7 @@ void test('environment-only resolution reproduces each current reader', () => {
     resolveNodeConfig({ env: environment }),
   );
   assert.equal(settings.home, homeLayout(environment).root);
-  assert.equal(settings.rpcUrl, 'http://rpc.internal.example:8899');
+  assert.equal(settings.rpcUrl, 'https://rpc.internal.example:8899');
   assert.deepEqual(settings.relayUrls, [
     'https://na1.relay.gyblos.com/',
     'https://na2.relay.gyblos.com/',

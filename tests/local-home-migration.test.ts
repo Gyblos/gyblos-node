@@ -42,7 +42,7 @@ async function fixture(
       await mkdir(join(directory, path), { recursive: true });
     const original = JSON.stringify({
       keys: { buyer: join(directory, '.local/devnet/buyer.json') },
-      rpcUrl: 'http://synthetic.invalid',
+      rpcUrl: 'https://synthetic.invalid',
     });
     await writeFile(join(directory, '.local/devnet/config.json'), original);
     await writeFile(join(directory, '.local/devnet/buyer.json'), 'synthetic');
@@ -102,7 +102,7 @@ for (const custom of [false, true]) {
       );
       assert.deepEqual(value, {
         keys: { buyer: join(destination, 'buyer.json') },
-        rpcUrl: 'http://synthetic.invalid',
+        rpcUrl: 'https://synthetic.invalid',
       });
       assert.equal(
         await readFile(join(destination, 'config.json.bak'), 'utf8'),

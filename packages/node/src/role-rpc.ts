@@ -20,6 +20,7 @@ export async function setRoleRpcUrl(
   const url = configurationRpcUrl(
     rpcUrl,
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
+    'rpcUrl',
   );
   // The home and file checks loadRole makes, then one read that is validated and rewritten as is.
   await loadRole(role, environment);

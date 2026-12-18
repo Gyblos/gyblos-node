@@ -8,18 +8,24 @@ export interface NodeErrorContext {
   missingLamports?: bigint;
   // The underlying error, kept for debugging and never part of the message.
   cause?: unknown;
+  setting?: string;
 }
 export class NodeError extends Error {
   // Declared only, so the field is absent when there is no offer.
   declare readonly offer?: number;
   declare readonly requiredLamports?: bigint;
   declare readonly missingLamports?: bigint;
+  declare readonly setting?: string;
   constructor(
     readonly code: NodeErrorCode,
     context: NodeErrorContext = {},
   ) {
-    super(code, context.cause === undefined ? {} : { cause: context.cause });
+    super(
+      context.setting === undefined ? code : `${code}: ${context.setting}`,
+      context.cause === undefined ? {} : { cause: context.cause },
+    );
     this.name = 'NodeError';
+    if (context.setting !== undefined) this.setting = context.setting;
     if (context.requiredLamports !== undefined)
       this.requiredLamports = context.requiredLamports;
     if (context.missingLamports !== undefined)
