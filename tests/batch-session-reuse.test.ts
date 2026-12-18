@@ -9,6 +9,7 @@ import {
   batchSessionObserver,
   createBatchBuyer,
 } from '@gyblos/payments-upto/batch-session';
+import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -59,8 +60,11 @@ async function journaled(state: BatchRecord['state']) {
   return { rig, channelId };
 }
 
-async function observerFor(t: TestContext, rig: Rig) {
-  const genesis = rig.terms.network.slice('solana:'.length) + '111111111111';
+async function observerFor(
+  t: TestContext,
+  rig: Rig,
+  genesis = rig.terms.network.slice('solana:'.length) + '111111111111',
+) {
   const server = createServer((request, response) => {
     let body = '';
     request.setEncoding('utf8');
@@ -119,4 +123,12 @@ void test('a reused read reports open while the journal records this channel ope
   const { rig, channelId } = await journaled(SESSION_STATES.OPEN);
   const observer = await observerFor(t, rig);
   assert.equal(await observer.reused(channelId), SESSION_STATES.OPEN);
+});
+
+void test('a reused read refuses a genesis hash from another network, even while the journal shows the channel open', async (t) => {
+  const { rig, channelId } = await journaled(SESSION_STATES.OPEN);
+  const observer = await observerFor(t, rig, 'wrong-network');
+  await assert.rejects(observer.reused(channelId), {
+    code: PAYMENT_ERROR_CODES.UNTRUSTED_TERMS,
+  });
 });

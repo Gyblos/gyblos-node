@@ -6,16 +6,18 @@
 
 ## Context
 
-After a paid channel is open, every paid request on it made 14 chain reads
-(measured with the CLI end-to-end host: three genesis checks, three epoch reads,
-six account reads, one signature listing and one transaction read). Ten of them
-came from the buyer's channel observer: two status reads per request, one per
-selection, and one settlement reconcile per request. Four came from the seller's
-voucher verifications.
+After a paid channel is open, every paid request on it made 14 chain reads on
+develop, measured at human pace by the lab budget test
+(`tests/lab/paid-warm-rpc-budget.test.ts`): three genesis checks, three epoch
+reads, six account reads, one signature listing and one transaction read. By the
+code path, ten of them came from the buyer's channel observer (two status reads
+per request, one per selection, and one settlement reconcile per request) and
+four from the seller's voucher verifications. The test counts per method, not
+per role, so this split is inferred.
 
 The observer reads at finalized commitment, so a seller's settlement or close is
-reported only after finality. The public RPC rate-limits by IP, and the desktop
-balance reads share that RPC.
+reported only after finality. Each chain read is an RPC request, and reads go
+through the client-side rate limit in `rpc-rate-limit.ts`.
 
 ## Decision
 
@@ -23,9 +25,9 @@ Within one process, the buyer reuses an open-channel status read for at most one
 second from the start of that read. The window is
 `BUYER_CHANNEL_OBSERVATION.openReuseMs` (1000 ms). A reuse is allowed only when
 both a monotonic clock (`performance.now`) and the wall clock (`Date.now`) are
-inside the window. The monotonic clock stops during system sleep and the wall
-clock catches that; a backwards wall-clock step fails the check and disables
-reuse until the next read.
+inside the window. On some platforms the monotonic clock stops during system
+sleep, and the wall clock catches that; a backwards wall-clock step fails the
+check and disables reuse until the next read.
 
 - A status read is keyed by RPC URL, state path, channel and terms. Starting a
   read clears the entry for its key, so nothing is reused while it runs. Only
@@ -67,12 +69,14 @@ pre-service check.
 - A seller's settlement or close can be seen up to one second later than a fresh
   read would show it.
 - A close on chain that the journal does not yet record, such as the seller's,
-  can read as `OPEN` until the entry expires, one second after its read began. A
-  close the journal records (`closing` or `closed`) is not masked, because a
-  reuse needs the journal to read `open`. The memo has no invalidation hook:
-  closes run in the node package and in the payments package, and the node
-  package cannot import the buyer package. Clearing the memo from those paths
-  needs a port from buyer; that is a follow-up.
+  can read as `OPEN` until the entry expires, one second after its read began.
+  The same holds for an advance by the seller: a stale `OPEN` can hide an
+  `ADVANCED` read inside the window. A close the journal records (`closing` or
+  `closed`) is not masked, because a reuse needs the journal to read `open`. The
+  memo has no invalidation hook: closes run in the node package and in the
+  payments package, and the node package cannot import the buyer package.
+  Clearing the memo from those paths needs a port from buyer; that is a
+  follow-up.
 - In a switch to another seller, a stale `OPEN` inside the window can make the
   switch report `REPLACEMENT_REQUIRED`, or no blocker when the replacement is
   authorized, where a fresh read would see the old channel closed and take the
