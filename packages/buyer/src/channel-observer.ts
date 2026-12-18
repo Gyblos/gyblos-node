@@ -280,23 +280,40 @@ export type ObserveChannel = (
   | typeof SESSION_STATES.CLOSED
   | typeof BATCH_CHANNEL_STATUS.ADVANCED
 >;
-export function openReuseWindow(now: () => number = () => performance.now()) {
+const SYSTEM_CLOCK = {
+  monotonic: () => performance.now(),
+  wall: () => Date.now(),
+};
+function withinReuseWindow(started: number, now: number) {
+  const elapsed = now - started;
+  return elapsed >= 0 && elapsed < BUYER_CHANNEL_OBSERVATION.openReuseMs;
+}
+export function openReuseWindow(
+  clock: { monotonic: () => number; wall: () => number } = SYSTEM_CLOCK,
+) {
   const reads = new Map<
     string,
-    { token: number; started: number; open: boolean }
+    {
+      token: number;
+      started: { monotonic: number; wall: number };
+      open: boolean;
+    }
   >();
   let issued = 0;
+  const stamp = () => ({ monotonic: clock.monotonic(), wall: clock.wall() });
   return {
     fresh(key: string) {
       const read = reads.get(key);
       if (read === undefined || !read.open) return false;
-      const elapsed = now() - read.started;
-      return elapsed >= 0 && elapsed < BUYER_CHANNEL_OBSERVATION.openReuseMs;
+      return (
+        withinReuseWindow(read.started.monotonic, clock.monotonic()) &&
+        withinReuseWindow(read.started.wall, clock.wall())
+      );
     },
     begin(key: string) {
       issued += 1;
       reads.delete(key);
-      reads.set(key, { token: issued, started: now(), open: false });
+      reads.set(key, { token: issued, started: stamp(), open: false });
       if (reads.size > BATCH_SESSION_DEFAULTS.maxSessions) {
         const oldest = reads.keys().next();
         if (!oldest.done) reads.delete(oldest.value);
@@ -327,7 +344,10 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
       observer = batchSessionObserver({ paths, terms, rpcUrl });
       observers.set(key, observer);
     }
-    if (openReads.fresh(key)) return observer.reused(channelId);
+    if (openReads.fresh(key)) {
+      const reused = await observer.reused(channelId).catch(() => undefined);
+      if (reused !== undefined) return reused;
+    }
     const token = openReads.begin(key);
     const status = await observer.status(channelId, signal);
     openReads.settle(key, token, status === SESSION_STATES.OPEN);

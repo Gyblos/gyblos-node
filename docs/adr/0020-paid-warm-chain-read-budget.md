@@ -20,24 +20,31 @@ balance reads share that RPC.
 ## Decision
 
 Within one process, the buyer reuses an open-channel status read for at most one
-second, measured on a monotonic clock (`performance.now`) from the moment that
-read started.
+second from the start of that read. The window is
+`BUYER_CHANNEL_OBSERVATION.openReuseMs` (1000 ms). A reuse is allowed only when
+both a monotonic clock (`performance.now`) and the wall clock (`Date.now`) are
+inside the window: the monotonic clock stops during system sleep, and the wall
+clock catches that; a backwards wall-clock step fails the check and disables
+reuse until the next read.
 
-- A status read is keyed by RPC URL, state path, channel and terms. When a read
-  starts, the entry for its key is replaced by an unsettled entry, so nothing is
-  reused while it runs. A read settles with its own token. Only the newest read
-  started for a key can settle it, so an older read finishing later cannot
-  overwrite a newer outcome.
-- Only an `OPEN` outcome is kept. A `CLOSED`, `ADVANCED` or failed read clears
-  the entry, and the next call reads the chain again.
-- A reuse does not read the chain for the status. It runs the same genesis check
-  as a read (`verifyPaymentNetwork`), then the same local checks `context()`
-  runs before any chain read: the journal record must exist and carry the same
-  terms and channel, and a settlement this observer has already proven is
-  reported as `CLOSED`. A failed check throws, as a read does.
-- What a reuse skips: the tip read, the checkpoint and history scan, the channel
-  account read, the opening proof and the status decision. The settlement
-  reconcile and the opening re-proof run on every call, unchanged.
+- A status read is keyed by RPC URL, state path, channel and terms. It takes a
+  token when it starts, which clears any entry for its key, so nothing is reused
+  while it runs. It settles with that token. Only the newest read started for a
+  key can settle it, so an older read finishing later cannot overwrite a newer
+  outcome.
+- Only an `OPEN` outcome is kept. A `CLOSED`, `ADVANCED` or failed status read
+  clears the entry, and the next call reads the chain again.
+- A reuse does not read the chain for the status. It runs the genesis check
+  (`verifyPaymentNetwork`) and the same journal check the status read runs
+  before any chain read (`verifiedOpeningRecord`, in `batch-session-reuse.ts`):
+  the opening record must exist with the same terms, and the channel must match.
+  If either check fails, the reuse is abandoned and a full status read runs,
+  which clears the entry and reports the failure as it always has.
+- A reuse skips the chain reads of the status read: the tip read, the checkpoint
+  and history scan, the channel account read and the opening proof, and the
+  status decision. It does not read the caller's abort signal; the caller's
+  timeout bounds it. The settlement reconcile and the opening re-proof run on
+  every call, unchanged.
 
 Caching the genesis check per observer, or the opening proof, was rejected: the
 native tests require a changed genesis, and a hidden opening transaction, to be
@@ -48,20 +55,21 @@ pre-service check.
 
 ## Consequences
 
-- A warm paid request on an open channel makes 12 chain reads (from 14): buyer 8
-  (three genesis checks, two epoch reads, one account read, one signature
-  listing, one transaction read for the opening re-proof) plus the seller's 4.
-  `tests/lab/paid-warm-rpc-budget.test.ts` asserts the total and the three
+- A warm paid request on an open channel makes 12 chain reads (from 14). The lab
+  test `tests/lab/paid-warm-rpc-budget.test.ts` asserts the total and the three
   genesis checks per request, so a new read on the warm path, or a dropped
-  genesis check, fails the test.
+  genesis check, fails the test. The split by role (buyer 8, seller 4) follows
+  from the code path; the test counts per method across both roles.
 - A seller's settlement or close can be seen up to one second later than a fresh
   read would show it, plus the read's own latency.
-- A close that this process completes can still read as `OPEN` for up to one
-  second after it completes, if a status read ran while the close was in
-  progress. The memo is not invalidated by `closing()`, because that method runs
-  in the payments package, which the buyer memo does not reach. A status read
-  made after the close finishes within that second is the exposure.
-- In a switch to another seller, a stale `OPEN` read within the window can
-  report no switching channel or replacement required, where a fresh read would
-  report closed.
+- A close that completes inside the window can read as `OPEN` until the entry
+  expires, one second after its read began. The buyer's eligibility path checks
+  the journal before it observes, so a close the buyer has journaled as closed
+  is not masked. The memo has no invalidation hook: closes run in the node
+  package and in the payments package, and the node package cannot reach the
+  buyer memo. Invalidating it through a port is a follow-up.
+- In a switch to another seller, a read that is stale by up to one second can
+  change the blocker a switch reports (replacement required, or none when
+  authorized) compared with a fresh read (closed, or none for an advanced
+  channel).
 - Not changed: the seller's 4 voucher reads per request.

@@ -32,7 +32,7 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
-import { reusedStatus } from './batch-session-reuse';
+import { reusedStatus, verifiedOpeningRecord } from './batch-session-reuse';
 import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
@@ -98,13 +98,7 @@ export async function context(state: ObserverState, external?: AbortSignal) {
     AbortSignal.timeout(TIMEOUTS.rpc),
     ...(external ? [external] : []),
   ]);
-  await verifyPaymentNetwork(rpc, terms.network);
-  const record = await readBatchRecord(
-    options.paths,
-    options.generationChannelId,
-  );
-  if (!record?.opening || canonicalJson(record.terms) !== canonicalJson(terms))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
+  const record = await verifiedOpeningRecord(state);
   const history = createUptoChannelHistory(observationSdk(rpc, signal));
   const tip = await beforeAbort(signal, () => history.tip());
   const key = openingProofKey(record);
@@ -323,7 +317,7 @@ export function observerState(options: BatchObserverOptions): ObserverState {
 export function batchSessionObserver(options: BatchObserverOptions) {
   const state = observerState(options);
   return {
-    reused: (id: string) => reusedStatus(state, id, openingProofKey),
+    reused: (id: string) => reusedStatus(state, id),
     async status(channelId: string, signal: AbortSignal) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)
