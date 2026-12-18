@@ -4,6 +4,8 @@
 // requests to the offer's base URL, which never follow redirects. Failures follow the Engine port
 // contract in @gyblos/protocol/engine; provider bodies, headers and text never reach them.
 import {
+  BoundFailure,
+  callerCallback,
   engineFailure,
   FrameFailure,
   statusFailure,
@@ -29,7 +31,9 @@ import {
   ENGINE_DONE_REASONS,
   ENGINE_ERROR_CODES,
   MODEL_IDENTITIES,
+  REASONING_LEVELS,
   type EngineDoneReason,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import {
   EngineError,
@@ -43,10 +47,14 @@ import {
   OPENAI_FINISH_REASONS,
   OPENAI_HOST,
   OPENAI_LIMITS,
+  OPENAI_NO_REASONING_EFFORT,
   OPENAI_QUOTA_CODE,
   OPENAI_ROUTES,
   OPENAI_STREAM_END,
+  OPENAI_THINKING_BUDGETS,
+  OPENAI_THINKING_SWITCHES,
   OPENAI_TIMEOUTS,
+  type OpenAiThinkingSwitch,
 } from './constants';
 import { applyToolDeltas, openAiMessages, openAiTools } from './tools';
 
@@ -60,10 +68,7 @@ export interface OpenAiEngineSettings {
   apiKey?: string;
   // True when the seller recounts this model's output with its pinned public tokenizer.
   recountable: boolean;
-  // Ask the server to keep a Qwen3 hybrid's thinking off, as the recount renders it. Only the seller's own
-  // local server gets the switch: a strict hosted provider could refuse an unknown field.
-  disableThinking?: boolean;
-  providerThinkingOff?: boolean;
+  thinking?: OpenAiThinkingSwitch;
 }
 
 export interface OpenAiOptions {
@@ -135,13 +140,15 @@ async function describeModel(
 // What the stream has said so far; a completion needs a finish reason and the provider's usage.
 interface Completion {
   text: string;
+  reasoning: string;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
   usage?: { inputTokens: number; outputTokens: number };
   toolProgress: boolean;
   calls: { id: string; name: string; arguments: string }[];
 }
 
-// Applies one streamed event; returns the visible text it carried. Hidden reasoning is never delivered.
+const NO_FRAGMENTS = { text: '', reasoning: '' } as const;
+
 function applyEvent(event: JsonFields, completion: Completion) {
   if (event.error !== undefined) throw new FrameFailure(true);
   if (isJsonFields(event.usage))
@@ -151,10 +158,10 @@ function applyEvent(event: JsonFields, completion: Completion) {
     };
   const { choices } = event;
   // Some servers send the final usage alone, without choices.
-  if (choices === undefined && isJsonFields(event.usage)) return '';
+  if (choices === undefined && isJsonFields(event.usage)) return NO_FRAGMENTS;
   if (!Array.isArray(choices) || choices.length > 1) throw new FrameFailure();
   const choice: unknown = choices[0];
-  if (choice === undefined) return '';
+  if (choice === undefined) return NO_FRAGMENTS;
   if (!isJsonFields(choice)) throw new FrameFailure();
   const delta = isJsonFields(choice.delta) ? choice.delta : {};
   const content = delta.content;
@@ -162,12 +169,39 @@ function applyEvent(event: JsonFields, completion: Completion) {
     content === undefined || content === null
       ? ''
       : visibleFragment(content, !!completion.finish);
+  const reasoning = visibleFragment(
+    delta.reasoning_content ?? delta.reasoning ?? '',
+    !!completion.finish,
+  );
   completion.toolProgress = applyToolDeltas(delta.tool_calls, completion.calls);
   if (choice.finish_reason !== undefined && choice.finish_reason !== null)
     completion.finish = TOOL_FINISHES.includes(String(choice.finish_reason))
       ? TOOL_CALLS_DONE
       : doneReasonFrom(FINISH_REASONS, choice.finish_reason);
-  return text;
+  return { text, reasoning };
+}
+
+function boundOutput(completion: Completion, fragment: string) {
+  if (
+    completion.text.length + completion.reasoning.length + fragment.length >
+    OPENAI_LIMITS.outputCharacters
+  )
+    throw new BoundFailure();
+}
+
+async function deliverReasoning(
+  fragment: string,
+  completion: Completion,
+  input: EngineInput,
+  signal: AbortSignal,
+  attempt: EngineAttempt,
+) {
+  completion.reasoning += fragment;
+  attempt.fragments++;
+  await providerProgress(input, attempt);
+  signal.throwIfAborted();
+  const onReasoning = input.onReasoning;
+  await callerCallback(attempt, onReasoning && (() => onReasoning(fragment)));
 }
 
 async function readCompletion(
@@ -176,36 +210,87 @@ async function readCompletion(
   signal: AbortSignal,
   attempt: EngineAttempt,
 ): Promise<Required<Completion>> {
-  const completion: Completion = { text: '', calls: [], toolProgress: false };
+  const completion: Completion = {
+    text: '',
+    reasoning: '',
+    calls: [],
+    toolProgress: false,
+  };
+  const thinks =
+    (input.reasoning ?? REASONING_LEVELS.OFF) !== REASONING_LEVELS.OFF;
   for await (const data of serverSentData(body, OPENAI_LIMITS.stream)) {
     signal.throwIfAborted();
     if (data === OPENAI_STREAM_END) break;
     const event = jsonFields(data);
     completion.toolProgress = false;
-    const fragment = applyEvent(event, completion);
-    if (!fragment && completion.toolProgress)
+    const fragments = applyEvent(event, completion);
+    if (!fragments.text && !fragments.reasoning && completion.toolProgress)
       await providerProgress(input, attempt);
-    if (fragment)
+    if (thinks && fragments.reasoning) {
+      boundOutput(completion, fragments.reasoning);
+      await deliverReasoning(
+        fragments.reasoning,
+        completion,
+        input,
+        signal,
+        attempt,
+      );
+    }
+    if (fragments.text) {
+      boundOutput(completion, fragments.text);
       await deliverText(
-        fragment,
+        fragments.text,
         completion,
         OPENAI_LIMITS.outputCharacters,
         input,
         signal,
         attempt,
       );
+    }
     // Finished, then counted by this event: a proxy that keeps the stream open cannot hold a complete
     // answer, and an earlier running count is never taken for the final one.
     if (completion.finish && isJsonFields(event.usage)) break;
   }
-  const { text, finish, usage, calls } = completion;
+  const { text, reasoning, finish, usage, calls } = completion;
   if (!finish || (finish === TOOL_CALLS_DONE) !== calls.length > 0)
     throw new FrameFailure();
   // Declared usage is the provider's or nothing: a completion without it is not served.
   // So is a completion with neither visible text nor calls: its budget went to hidden reasoning.
-  if (!usage || (!text && !calls.length))
+  if (!usage || (!text && !reasoning && !calls.length))
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
-  return { text, finish, usage, calls, toolProgress: completion.toolProgress };
+  return {
+    text,
+    reasoning,
+    finish,
+    usage,
+    calls,
+    toolProgress: completion.toolProgress,
+  };
+}
+
+// vLLM, SGLang and llama.cpp honor the template switch; Ollama's /v1 ignores it and turns thinking
+// off from reasoning effort "none" instead. Each server ignores the other's field. LM Studio
+// honors neither, so thinking must be off there (docs/configuration.md).
+function thinkingFields(
+  thinking: OpenAiThinkingSwitch | undefined,
+  level: ReasoningLevel,
+) {
+  if (thinking === OPENAI_THINKING_SWITCHES.ENABLE_THINKING)
+    return level === REASONING_LEVELS.OFF
+      ? { enable_thinking: false }
+      : {
+          enable_thinking: true,
+          thinking_budget: OPENAI_THINKING_BUDGETS[level],
+        };
+  if (thinking === OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE)
+    return {
+      chat_template_kwargs: { enable_thinking: level !== REASONING_LEVELS.OFF },
+      reasoning: {
+        effort:
+          level === REASONING_LEVELS.OFF ? OPENAI_NO_REASONING_EFFORT : level,
+      },
+    };
+  return {};
 }
 
 async function generate(
@@ -242,22 +327,16 @@ async function generate(
             input.maxTokens,
           stream: true,
           stream_options: { include_usage: true },
-          // vLLM, SGLang and llama.cpp honor the template switch; Ollama's /v1 ignores it and turns thinking
-          // off from reasoning effort "none" instead. Each server ignores the other's field. LM Studio
-          // honors neither, so thinking must be off there (docs/configuration.md).
-          ...(settings.disableThinking
-            ? {
-                chat_template_kwargs: { enable_thinking: false },
-                reasoning: { effort: 'none' },
-              }
-            : {}),
-          ...(settings.providerThinkingOff ? { enable_thinking: false } : {}),
+          ...thinkingFields(
+            settings.thinking,
+            input.reasoning ?? REASONING_LEVELS.OFF,
+          ),
         }),
         signal,
       },
     );
     if (!response.ok || !response.body) throw await refusal(response);
-    const { text, finish, usage, calls } = await readCompletion(
+    const { text, reasoning, finish, usage, calls } = await readCompletion(
       response.body,
       input,
       signal,
@@ -265,6 +344,7 @@ async function generate(
     );
     return {
       text,
+      ...(reasoning ? { reasoning } : {}),
       finishReason: finish,
       ...(calls.length
         ? { toolCalls: finishedToolCalls(calls, input.tools) }

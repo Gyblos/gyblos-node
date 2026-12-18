@@ -11,7 +11,14 @@ import {
 import type { Engine, EngineInput, EngineResult } from '@gyblos/protocol/engine';
 import type { InferenceBuildInput } from '@gyblos/protocol/inference';
 
-const usage = { inputTokens: 3, outputTokens: 4 };
+const usage = {
+  inputTokens: 3,
+  outputTokens: 4,
+  totalDurationNs: 0,
+  loadDurationNs: 0,
+  inputDurationNs: 0,
+  outputDurationNs: 0,
+};
 
 function engine(seen: EngineInput[], result: EngineResult): Engine {
   return {

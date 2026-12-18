@@ -7,7 +7,11 @@
 // 3. any engine or upstream failure rejects with EngineError;
 // 4. programming errors (invalid maxTokens, unsupported messages) stay plain Error.
 import { isConversation, type ChatMessage } from './chat';
-import type { EngineDoneReason, EngineErrorCode } from './constants';
+import type {
+  EngineDoneReason,
+  EngineErrorCode,
+  ReasoningLevel,
+} from './constants';
 import {
   hasToolTurns,
   isToolConversation,
@@ -64,6 +68,7 @@ export type EngineInput = (
   | { prompt?: never; messages: readonly ToolChatMessage[] }
 ) & {
   maxTokens: number;
+  reasoning?: ReasoningLevel;
   // The seller's count of the prompt, when known: the engine's deadline grows with it, so a long prompt has
   // time to be read before the answer's own time starts.
   inputTokens?: number;
