@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { harness } from './support/install-harness';
+import { nativeHarness } from './support/install-native-harness';
 
 const OWNER = '11111111111111111111111111111112';
 const FEE_PAYER = '11111111111111111111111111111113';
@@ -251,6 +252,27 @@ void test('mainnet install refuses a remote plain-http GYBLOS_RPC_URL before any
     assert.equal(result.stderr.includes('secret123'), false);
     assert.equal(existsSync(join(install.directory, 'config.toml')), false);
     assert.equal(existsSync(join(install.directory, 'seller.env')), false);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('mainnet install refuses an http URL whose host is not loopback, even with a backslash or a non-numeric port', async () => {
+  const install = await nativeHarness();
+  try {
+    for (const url of [
+      'http://evil.example\\@localhost',
+      'http://localhost:evil.example',
+      'http://127.0.0.1:evil',
+    ]) {
+      const result = install.run({ GYBLOS_RPC_URL: url }, [
+        '--network',
+        'mainnet',
+      ]);
+      assert.equal(result.status, 1, url);
+      assert.match(result.stderr, /GYBLOS_RPC_URL over http:\/\/ must name localhost/, url);
+      assert.equal(existsSync(join(install.directory, 'seller.env')), false, url);
+    }
   } finally {
     await install.cleanup();
   }
