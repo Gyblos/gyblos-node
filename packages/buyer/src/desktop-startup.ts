@@ -66,7 +66,7 @@ function migratedSetupSettings(value: Record<string, unknown>) {
   const session = migratedSetupLifetime(value.session);
   return session === value.session ? value : { ...value, session };
 }
-function settlesChange(document: {
+function needsSettlement(document: {
   value: Record<string, unknown>;
   removed: unknown[];
 }) {
@@ -136,15 +136,19 @@ async function settleDesktopSettings(options: BuyerInitOptions) {
   const current = await readBuyerConfigFile(options.environment, {
     removeRetired: true,
   }).catch(() => undefined);
-  if (current && !settlesChange(current)) return;
+  if (current && !needsSettlement(current)) return;
   const lock = await acquireProcessLock(
     rolePathIn(options.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
-  );
+  ).catch((error: unknown) => {
+    if (current === undefined || current.removed.length > 0) throw error;
+    return undefined;
+  });
+  if (!lock) return;
   try {
     const document = await readBuyerConfigDocument(options.environment, {
       removeRetired: true,
     }).catch(() => undefined);
-    if (!document || !settlesChange(document)) return;
+    if (!document || !needsSettlement(document)) return;
     await lock.verify();
     options.signal?.throwIfAborted();
     await writeBuyerConfigDocument(

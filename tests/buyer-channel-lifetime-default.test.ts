@@ -4,11 +4,14 @@ import test, { type TestContext } from 'node:test';
 
 import { setBuyerMaxChannels } from '@gyblos/buyer/auto-settings';
 import { prepareDesktopBuyer } from '@gyblos/buyer/desktop-startup';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import {
   BATCH_SESSION_DEFAULTS,
   BUYER_SESSION_DEFAULT_POLICY,
 } from '@gyblos/config/batch-session';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, role } from './support/buyer-init';
@@ -57,6 +60,23 @@ void test('the default buyer lifetime leaves a clock margin under the seller lim
 
 void test('an ordinary desktop start moves the one-hour setup lifetime to the default', async (t) => {
   const fixture = await setupHome(t, OLD_SETUP_LIFETIME_MS);
+  await prepareDesktopBuyer(desktopOptions(fixture.environment));
+  const saved = await readBuyerConfig<Config>(fixture.path);
+  assert.equal(saved.session.lifetimeMs, NEW_DEFAULT_LIFETIME_MS);
+});
+
+void test('an ordinary desktop start with the one-hour setup lifetime still starts while a settings command holds the lock', async (t) => {
+  const fixture = await setupHome(t, OLD_SETUP_LIFETIME_MS);
+  const lock = await acquireProcessLock(
+    rolePathIn(fixture.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
+  );
+  try {
+    await prepareDesktopBuyer(desktopOptions(fixture.environment));
+  } finally {
+    await lock.release();
+  }
+  const kept = await readBuyerConfig<Config>(fixture.path);
+  assert.equal(kept.session.lifetimeMs, OLD_SETUP_LIFETIME_MS);
   await prepareDesktopBuyer(desktopOptions(fixture.environment));
   const saved = await readBuyerConfig<Config>(fixture.path);
   assert.equal(saved.session.lifetimeMs, NEW_DEFAULT_LIFETIME_MS);
