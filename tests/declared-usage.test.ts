@@ -240,3 +240,24 @@ void test('the input ceiling counts a multi-byte prompt in UTF-8 bytes, not char
     { inputTokens: ceiling, outputTokens: 2 },
   );
 });
+
+void test('streamed reasoning is delivered output: an honest declared count is accepted and not reported as overbilled', () => {
+  const honest = {
+    text: 'respuesta',
+    reasoning: 'z'.repeat(400),
+    usage: { inputTokens: 3, outputTokens: 110 },
+  } as never;
+  const usage = verifyDeclaredUsage(input, honest);
+  assert.equal(declaredInflated(usage, honest), false);
+});
+
+void test('the seller keeps a declared count that includes streamed reasoning, within the bounds', () => {
+  assert.deepEqual(
+    boundDeclaredUsage(input, {
+      text: 'respuesta',
+      reasoning: 'z'.repeat(400),
+      usage: { inputTokens: 3, outputTokens: 110 },
+    } as never),
+    { inputTokens: 3, outputTokens: 110 },
+  );
+});
