@@ -280,22 +280,34 @@ export type ObserveChannel = (
   | typeof SESSION_STATES.CLOSED
   | typeof BATCH_CHANNEL_STATUS.ADVANCED
 >;
-export function openReuseWindow(now: () => number = Date.now) {
-  const started = new Map<string, number>();
+export function openReuseWindow(now: () => number = () => performance.now()) {
+  const reads = new Map<
+    string,
+    { token: number; started: number; open: boolean }
+  >();
+  let issued = 0;
   return {
     fresh(key: string) {
-      const at = started.get(key);
-      if (at === undefined) return false;
-      const elapsed = now() - at;
+      const read = reads.get(key);
+      if (read === undefined || !read.open) return false;
+      const elapsed = now() - read.started;
       return elapsed >= 0 && elapsed < BUYER_CHANNEL_OBSERVATION.openReuseMs;
     },
-    remember(key: string, startedAt: number) {
-      started.delete(key);
-      started.set(key, startedAt);
-      if (started.size > BATCH_SESSION_DEFAULTS.maxSessions) {
-        const oldest = started.keys().next();
-        if (!oldest.done) started.delete(oldest.value);
+    begin(key: string) {
+      issued += 1;
+      reads.delete(key);
+      reads.set(key, { token: issued, started: now(), open: false });
+      if (reads.size > BATCH_SESSION_DEFAULTS.maxSessions) {
+        const oldest = reads.keys().next();
+        if (!oldest.done) reads.delete(oldest.value);
       }
+      return issued;
+    },
+    settle(key: string, token: number, open: boolean) {
+      const read = reads.get(key);
+      if (read === undefined || read.token !== token) return;
+      if (open) read.open = true;
+      else reads.delete(key);
     },
   };
 }
@@ -315,13 +327,10 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
       observer = batchSessionObserver({ paths, terms, rpcUrl });
       observers.set(key, observer);
     }
-    if (openReads.fresh(key)) {
-      await observer.network();
-      return SESSION_STATES.OPEN;
-    }
-    const started = Date.now();
+    if (openReads.fresh(key)) return observer.reused(channelId);
+    const token = openReads.begin(key);
     const status = await observer.status(channelId, signal);
-    if (status === SESSION_STATES.OPEN) openReads.remember(key, started);
+    openReads.settle(key, token, status === SESSION_STATES.OPEN);
     return status;
   };
 }

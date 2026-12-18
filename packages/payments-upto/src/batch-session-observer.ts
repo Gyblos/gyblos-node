@@ -32,6 +32,7 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { reusedStatus } from './batch-session-reuse';
 import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
@@ -51,7 +52,7 @@ export interface BatchObserverOptions {
   rpcUrl: string;
   rpc?: ReturnType<typeof createSolanaRpc>;
 }
-interface ObserverState {
+export interface ObserverState {
   options: BatchObserverOptions;
   rpc: NonNullable<BatchObserverOptions['rpc']>;
   terms: PaymentSessionTerms;
@@ -322,9 +323,7 @@ export function observerState(options: BatchObserverOptions): ObserverState {
 export function batchSessionObserver(options: BatchObserverOptions) {
   const state = observerState(options);
   return {
-    async network() {
-      await verifyPaymentNetwork(state.rpc, state.terms.network);
-    },
+    reused: (id: string) => reusedStatus(state, id, openingProofKey),
     async status(channelId: string, signal: AbortSignal) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)
