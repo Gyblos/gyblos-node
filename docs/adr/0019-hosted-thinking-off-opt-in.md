@@ -12,7 +12,8 @@ billed its hidden reasoning in `completion_tokens` while the delivered text held
 none of it. A declared offer's output check then flagged an honest seller as
 overbilling (#1372). Only the seller's own loopback server got the
 `chat_template_kwargs` switch (ADR 0001 keeps provider defaults from enabling
-unpriced work; the offer already declares `reasoning = ["off"]`).
+reasoning that a recounted bill does not cover; the offer already declares
+`reasoning = ["off"]`).
 
 Hosted providers may refuse an unknown request field, and the switch names
 differ by provider, so the seller cannot assume one. Alibaba's deep-thinking
