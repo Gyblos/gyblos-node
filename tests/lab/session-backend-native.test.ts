@@ -1,6 +1,6 @@
 // Startup financial backends and independent observers over the pinned SDK/native program in LiteSVM.
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -30,7 +30,7 @@ void test(
   'startup backends prove original native opening, cumulative usage and actual finalized refund independently',
   {},
   async (t) => {
-    let now = 1800000000000;
+    const now = 1800000000000;
     t.mock.method(Date, 'now', () => now);
     t.mock.method(globalThis, 'fetch', async () =>
       assert.fail('External RPC forbidden'),
@@ -190,6 +190,7 @@ void test(
       address(opened.channelId),
       vm.network,
     );
+    const openJournal = await readFile(sellerPaths.state);
     const settled = await seller.close();
     assert.equal(settled.chargedAtomic, '40');
     assert.equal(settled.refundedAtomic, '960');
@@ -390,8 +391,10 @@ void test(
       code: SESSION_CODES.UNVERIFIED,
     });
     local.incomplete(false);
+    await writeFile(sellerPaths.state, openJournal);
+    const reused = await observer.reused(opened.channelId);
+    assert.equal(reused, SESSION_STATES.CLOSED);
     local.wrongGenesis(true);
     await assert.rejects(observer.settlement(opened.channelId));
-    now++;
   },
 );

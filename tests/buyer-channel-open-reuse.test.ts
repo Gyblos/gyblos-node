@@ -162,13 +162,15 @@ void test('a reuse that resolves after the window has passed is not returned, an
   assert.equal(statusCalls, 1);
 });
 
-void test('a status read that throws leaves no open read to reuse', async () => {
+void test('a status read that throws leaves no open read to reuse, while the old open read is still inside its window', async () => {
   let now = 0;
   const reads = openReuseWindow(clockAt(() => now));
   reads.settle('channel', reads.begin('channel'), true);
-  now = 2_000;
+  now = 100;
   const observer = {
-    reused: async () => SESSION_STATES.OPEN,
+    reused: async () => {
+      throw new Error('reuse unavailable');
+    },
     status: async () => {
       throw new Error('rpc unavailable');
     },
@@ -176,6 +178,6 @@ void test('a status read that throws leaves no open read to reuse', async () => 
   await assert.rejects(
     observeReusing(reads, 'channel', observer, 'id', signal),
   );
-  now = 2_100;
+  now = 200;
   assert.equal(reads.fresh('channel'), false);
 });
