@@ -58,7 +58,6 @@ export const DIAGNOSTIC_STEP_CODES = {
   ABORTED: 'STEP_ABORTED',
   TIMEOUT: 'STEP_TIMEOUT',
 } as const;
-// Marks and the phases derived from them are the envelope's standard layout; owners add their own steps.
 export const REQUEST_TIMING_MARKS = {
   START: 'start',
   WINNER: 'winner',

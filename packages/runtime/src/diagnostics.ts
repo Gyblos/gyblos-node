@@ -21,7 +21,6 @@ export {
   followDiagnostics,
   type DiagnosticFilter,
 } from './diagnostic-reader';
-// Durations, counts and closed tokens only: an owner's phase and code catalogs name every value.
 export interface DiagnosticTimingStep {
   phase: string;
   code: string;

@@ -1,10 +1,14 @@
-// The buyer's chat boundary seals one timing per request: the same block reaches the diagnostic record and
-// the in-process observer, and no prompt, answer or error text enters either.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FREE_CHAT_ROLES, ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
-import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
+import type {
+  DiagnosticRecord,
+  DiagnosticTiming,
+} from '@gyblos/runtime/diagnostics';
 import { timedStep } from '@gyblos/runtime/request-timing';
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
@@ -70,7 +74,7 @@ void test('a completed request seals one timing shared by the diagnostic record 
 void test('a failed request records the failing step with a closed code and no error text', async () => {
   const api = await import('@gyblos/buyer/free-http');
   const records: DiagnosticRecord[] = [];
-  const timings: { steps: { phase: string; code: string }[] }[] = [];
+  const timings: DiagnosticTiming[] = [];
   const server = await api.startFreeBuyerHttp(
     async () => {
       await timedStep({ phase: 'quote-winner' }, async () => {

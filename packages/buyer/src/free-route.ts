@@ -1,5 +1,7 @@
 // How one selection is set up: the policy for this request and route, and the sellers discovery confirms.
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
+import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
+import { timedStep } from '@gyblos/runtime/request-timing';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { discoverBuyerSellers, type DiscoverOptions } from './discovery';
@@ -13,12 +15,15 @@ export async function withDiscovered(
   options: DiscoverOptions,
   excluded: ReadonlySet<string> | undefined,
 ) {
-  if (!base.discovery || !prepared.discovery) return base;
-  const open = base.discovery.open && excluded;
-  return discoverBuyerSellers(
-    { ...base, discovery: base.discovery },
-    prepared.discovery,
-    { ...options, ...(open ? { openRelay: primaryRelayUrl(), excluded } : {}) },
+  const configured = base.discovery;
+  const found = prepared.discovery;
+  if (!configured || !found) return base;
+  const open = configured.open && excluded;
+  return timedStep({ phase: REQUEST_TIMING.phases.CATALOG }, () =>
+    discoverBuyerSellers({ ...base, discovery: configured }, found, {
+      ...options,
+      ...(open ? { openRelay: primaryRelayUrl(), excluded } : {}),
+    }),
   );
 }
 

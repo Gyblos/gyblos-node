@@ -1,4 +1,3 @@
-// Request timing: injected clock, closed step codes, ambient per-request scope and content-free parsing.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -183,7 +182,9 @@ void test('parsing keeps only the closed envelope fields and rejects values that
   assert.equal(
     parseDiagnosticTiming({
       totalMs: 1,
-      steps: [{ phase: `${CANARY} with spaces`, code: 'STEP_OK', durationMs: 0 }],
+      steps: [
+        { phase: `${CANARY} with spaces`, code: 'STEP_OK', durationMs: 0 },
+      ],
     }),
     undefined,
   );

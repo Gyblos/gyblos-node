@@ -1,4 +1,6 @@
 // Public construction boundary for private buyer-authorized reusable channels, separate from upto.
+export { createBuyerObservationRpc } from './buyer-observation-transport';
+export type { BuyerObservationFetch } from './buyer-observation-transport';
 export { createBatchBuyer } from './batch-session-buyer';
 export { createBatchSeller } from './batch-session-seller';
 export { batchFacilitatorFor } from './batch-session-facilitator';

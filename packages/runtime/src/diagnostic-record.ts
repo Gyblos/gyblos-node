@@ -34,7 +34,6 @@ function optionalInteger(
 ): value is number | undefined {
   return value === undefined || (integer(value) && value <= max);
 }
-// Timing is measurement: a malformed block is dropped and the record it belongs to is kept.
 export function parseDiagnosticTiming(
   value: unknown,
 ): DiagnosticTiming | undefined {
@@ -97,7 +96,7 @@ export function parseDiagnosticTiming(
     return undefined;
   }
 }
-function chainFields(field: (name: string) => unknown) {
+function optionalFields(field: (name: string) => unknown) {
   const chainError = field('chainError');
   const instructionIndex = field('instructionIndex');
   const programError = field('programError');
@@ -107,15 +106,13 @@ function chainFields(field: (name: string) => unknown) {
     !optionalInteger(programError, DIAGNOSTIC_FORMAT.maxProgramError)
   )
     throw new TypeError('invalid chain fields');
+  const timing = parseDiagnosticTiming(field('timing'));
   return {
     ...(chainError === undefined ? {} : { chainError }),
     ...(instructionIndex === undefined ? {} : { instructionIndex }),
     ...(programError === undefined ? {} : { programError }),
+    ...(timing === undefined ? {} : { timing }),
   };
-}
-function timingField(value: unknown): { timing?: DiagnosticTiming } {
-  const timing = parseDiagnosticTiming(value);
-  return timing === undefined ? {} : { timing };
 }
 export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
   try {
@@ -192,8 +189,7 @@ export function diagnosticRecord(input: unknown): DiagnosticRecord | undefined {
         : { signal: signal as NodeJS.Signals | null }),
       ...(stdoutBytes === undefined ? {} : { stdoutBytes }),
       ...(stderrBytes === undefined ? {} : { stderrBytes }),
-      ...chainFields(field),
-      ...timingField(field('timing')),
+      ...optionalFields(field),
     };
   } catch {
     return undefined;

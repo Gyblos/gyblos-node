@@ -25,7 +25,10 @@ import type {
   DiagnosticTiming,
 } from '@gyblos/runtime/diagnostics';
 import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
-import { runWithRequestTimer } from '@gyblos/runtime/request-timing';
+import {
+  createRequestTimer,
+  runWithRequestTimer,
+} from '@gyblos/runtime/request-timing';
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
@@ -257,23 +260,21 @@ export function freeBuyerHandler(
     diagnostic.input();
     active++;
     try {
-      await runWithRequestTimer(diagnostic.timer, () =>
-        serveChat(
-          request,
-          response,
-          visible,
-          scheduledExecutors(
-            schedule,
-            buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
-          ),
-          mask,
-          api,
-          requestMs,
-          diagnostic,
-          selectedSellerAllowed,
-          classify,
-          cancellation,
+      await serveChat(
+        request,
+        response,
+        visible,
+        scheduledExecutors(
+          schedule,
+          buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
         ),
+        mask,
+        api,
+        requestMs,
+        diagnostic,
+        selectedSellerAllowed,
+        classify,
+        cancellation,
       );
     } finally {
       cancellation?.close();
@@ -329,7 +330,9 @@ export async function startFreeBuyerHttp(
       }
       inflight++;
       try {
-        await handle(request, response);
+        await runWithRequestTimer(createRequestTimer(), () =>
+          handle(request, response),
+        );
       } finally {
         inflight--;
       }

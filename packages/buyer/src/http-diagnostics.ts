@@ -39,7 +39,11 @@ import {
   type DiagnosticTiming,
 } from '@gyblos/runtime/diagnostics';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
-import { createRequestTimer, stepCodeFor } from '@gyblos/runtime/request-timing';
+import {
+  createRequestTimer,
+  currentRequestTimer,
+  stepCodeFor,
+} from '@gyblos/runtime/request-timing';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import {
@@ -94,7 +98,6 @@ function failureCode(error: unknown) {
   }
   return errorDiagnostic(error);
 }
-// Observers see the sealed timing even when diagnostics are off; a failing observer changes nothing.
 function observeTiming(
   observer: ((timing: DiagnosticTiming) => void) | undefined,
   timing: DiagnosticTiming,
@@ -102,7 +105,7 @@ function observeTiming(
   try {
     observer?.(timing);
   } catch {
-    /* Measurement never changes the answer. */
+    return;
   }
 }
 export function httpDiagnostics(
@@ -118,7 +121,7 @@ export function httpDiagnostics(
   });
   return () => {
     const operation = channel.start();
-    const timer = createRequestTimer();
+    const timer = currentRequestTimer() ?? createRequestTimer();
     let phase: (typeof BUYER_HTTP_DIAGNOSTICS.phases)[keyof typeof BUYER_HTTP_DIAGNOSTICS.phases] =
       BUYER_HTTP_DIAGNOSTICS.phases.ADMISSION;
     let terminal = false;
@@ -135,7 +138,6 @@ export function httpDiagnostics(
       operation.report({ ...event, timing });
     };
     return {
-      timer,
       input: () => {
         phase = BUYER_HTTP_DIAGNOSTICS.phases.INPUT;
       },

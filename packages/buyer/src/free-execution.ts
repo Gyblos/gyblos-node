@@ -6,6 +6,12 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
+import {
+  markRequestDispatch,
+  markRequestFirstByte,
+  markRequestLastByte,
+  markRequestWinner,
+} from '@gyblos/node/request-timing';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
@@ -20,6 +26,7 @@ import {
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
+import type { DispatchPath } from '@gyblos/transport-iroh/types';
 
 import type { IndexListing } from './confirmed-listing';
 import { FREE_BUYER, FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
@@ -107,7 +114,7 @@ export interface FreeBuyerDependencies {
     request: FreeExecutionRequest,
     signal: AbortSignal,
     onDelta?: (text: string) => Promise<void>,
-    beforeExecute?: () => void,
+    beforeExecute?: (path: DispatchPath) => void,
   ): Promise<FreeExecutionResult>;
 }
 export async function executeBuyerFree(
@@ -237,7 +244,7 @@ export async function executeSelectedBuyerFree(
   winner: FreeWinner,
   signal: AbortSignal,
   onDelta?: (text: string) => Promise<void>,
-  beforeExecute?: () => void,
+  beforeExecute?: (path: DispatchPath) => void,
   onUnfit?: () => void,
   onResend?: (error: FreeClientError) => void,
 ): Promise<FreeExecutionResult | undefined> {
@@ -269,7 +276,7 @@ async function attemptSelectedFree(
   winner: FreeWinner,
   signal: AbortSignal,
   onDelta: ((text: string) => Promise<void>) | undefined,
-  beforeExecute: (() => void) | undefined,
+  beforeExecute: ((path: DispatchPath) => void) | undefined,
   resend: boolean,
 ): Promise<FreeExecutionResult | Resent | Unfit | undefined> {
   const maxTokens = fittedAnswer(input, winner.quote.offer);
@@ -287,11 +294,21 @@ async function attemptSelectedFree(
   const receipt = buyerReceiptObservation(dependencies, Boolean(onDelta));
   let delivered = false;
   let visible = false;
+  let answered = false;
+  markRequestWinner();
+  const dispatch = (path: DispatchPath) => {
+    markRequestDispatch(path);
+    beforeExecute?.(path);
+  };
   const emit = onDelta
     ? async (text: string) => {
         signal.throwIfAborted();
         delivered = true;
         if (text) visible = true;
+        if (text && !answered) {
+          answered = true;
+          markRequestFirstByte();
+        }
         receipt?.text(text);
         await onDelta(text);
         signal.throwIfAborted();
@@ -304,9 +321,10 @@ async function attemptSelectedFree(
       request,
       signal,
       emit,
-      beforeExecute,
+      dispatch,
     );
     signal.throwIfAborted();
+    markRequestLastByte(answered);
     completeBuyerTelemetry(observer, request, result);
     await receipt?.finish(winner, request, result, signal);
     return result;

@@ -42,7 +42,7 @@ import { readBatchStreamResponse } from './batch-stream-client';
 import { HTTP_OVER_IROH } from './constants';
 import { controlDeadline } from './control-io';
 import { withDeadline } from './deadline';
-import { relayOnlyAllows } from './paths';
+import { observedRoute, relayOnlyAllows } from './paths';
 
 export type { BatchBlockClient } from './batch-block-types';
 
@@ -195,7 +195,10 @@ async function requestReply<Remote extends BatchDestination>(
       (state.options.now ?? Date.now)(),
     );
   if (request.method === BATCH_METHODS.EXECUTE)
-    state.options.beforeExecute?.(request.params);
+    state.options.beforeExecute?.(request.params, {
+      route: observedRoute(current),
+      relayUrl: state.destination.relayUrl() ?? null,
+    });
   if (
     request.method === BATCH_METHODS.EXECUTE &&
     state.options.blocks &&

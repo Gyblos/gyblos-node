@@ -4,9 +4,12 @@ import {
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import { bounded } from '@gyblos/node/operation';
+import { timedRpcFetch } from '@gyblos/node/request-timing';
+import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
+  createBuyerObservationRpc,
   inspectBatchPool,
   poolFundingPending,
   proveUnsentBatchOpening,
@@ -30,6 +33,7 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 import { PrivateFileError } from '@gyblos/runtime/private-file';
+import { timedStep } from '@gyblos/runtime/request-timing';
 
 import { paidChannelEligibility } from './channel-eligibility';
 import { observeReusing, openReuseWindow } from './channel-reuse';
@@ -295,10 +299,17 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
         const oldest = observers.keys().next();
         if (!oldest.done) observers.delete(oldest.value);
       }
-      observer = batchSessionObserver({ paths, terms, rpcUrl });
+      observer = batchSessionObserver({
+        paths,
+        terms,
+        rpcUrl,
+        rpc: createBuyerObservationRpc(rpcUrl, timedRpcFetch(globalThis.fetch)),
+      });
       observers.set(key, observer);
     }
-    return observeReusing(openReads, key, observer, channelId, signal);
+    return timedStep({ phase: REQUEST_TIMING.phases.CHANNEL_CHECK }, () =>
+      observeReusing(openReads, key, observer, channelId, signal),
+    );
   };
 }
 

@@ -6,7 +6,6 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
-  REQUEST_TIMING_PHASES,
 } from '@gyblos/runtime/constants';
 
 export const NODE_STATES = {
@@ -641,22 +640,4 @@ export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
 );
 export const OPENING_PROGRESS_PHASES = {
   OPENING: 'opening',
-} as const;
-// Phases the buyer and node record per request. The standard layout (dispatch, first byte, generation,
-// close) comes from the runtime envelope so every owner names those phases the same way.
-export const REQUEST_TIMING = {
-  phases: {
-    CATALOG: 'catalog',
-    QUOTE: 'quote',
-    QUOTE_WINNER: 'quote-winner',
-    CHANNEL_CHECK: 'channel-check',
-    RPC_READ: 'rpc-read',
-    CHANNEL_OPEN: 'channel-open',
-    ...REQUEST_TIMING_PHASES,
-  },
-  relays: {
-    NA1: 'na1',
-    NA2: 'na2',
-    OTHER: 'other',
-  },
 } as const;

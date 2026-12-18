@@ -26,7 +26,8 @@ import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
 import { FreeClientError, freeClientIo } from './free-client-errors';
 import { readFreeStreamResponse } from './free-stream-client';
-import { relayOnlyAllows } from './paths';
+import { observedRoute, relayOnlyAllows } from './paths';
+import type { DispatchPath } from './types';
 
 export { FreeClientError } from './free-client-errors';
 
@@ -67,7 +68,7 @@ async function trailing(stream: ControlStream, state: FreeClientState) {
 }
 interface FreeClientOptions {
   // Trusted host guard runs synchronously after authentication and immediately before transmission.
-  beforeExecute?(): void;
+  beforeExecute?(path: DispatchPath): void;
   onDelta?: (text: string) => Promise<void>;
   now?: () => number;
   requestMs?: number;
@@ -144,7 +145,10 @@ async function runFreeRequest(
   } catch {
     throw new FreeExecutionError(FREE_EXECUTION_CODES.EXPIRED);
   }
-  options.beforeExecute?.();
+  options.beforeExecute?.({
+    route: observedRoute(connected),
+    relayUrl: relay ?? null,
+  });
   state.sent = true;
   await stage(
     (async () => {
