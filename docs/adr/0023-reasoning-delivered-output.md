@@ -25,7 +25,8 @@ quote that was signed for the request.
 - A session/4 quote carries its reasoning level (`off`, `low`, `medium`,
   `high`). Only a quote whose level is not `off` may deliver reasoning. A buyer
   refuses a `reasoning` stream event, or a terminal `reasoning` value, on an
-  `off` quote.
+  `off` quote. Until the buyer surfaces reasoning, a buyer also refuses a
+  `reasoning` stream event on a non-`off` quote (interim: see Consequences).
 - The stream gains a `reasoning` event with the same shape, event bound and
   sequence as `delta`. The terminal's `reasoning` must equal the joined
   reasoning events, and its `text` must equal the joined `delta` events in the

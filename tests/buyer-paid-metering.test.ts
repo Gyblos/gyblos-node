@@ -65,3 +65,48 @@ void test('the whole Qwen3 family shares the pinned tokenizer: recounted yes, de
   assert.doesNotThrow(check('qwen3-4b', CONTROL_METERING_MODES.RECOUNTED));
   refusedModel(check('qwen3-4b', CONTROL_METERING_MODES.DECLARED));
 });
+
+void test('a non-off reasoning level is refused before payment, on the request and on the quote', () => {
+  const highRequest = {
+    maxTokens: 100,
+    reasoning: REASONING_LEVELS.HIGH,
+    lowestReasoning: null,
+    selection: {
+      modelId: 'acme/chat-small',
+      variant: null,
+      quantization: null,
+    },
+    network: DEVNET,
+    asset: MINT,
+  } as never;
+  const highQuote = {
+    offer: {
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+      selection: {
+        modelId: 'acme/chat-small',
+        variant: null,
+        quantization: null,
+      },
+      reasoning: REASONING_LEVELS.HIGH,
+      network: DEVNET,
+      mint: MINT,
+    },
+  } as never;
+  const refusedReasoning = (run: () => void) =>
+    assert.throws(
+      run,
+      (error) =>
+        error instanceof FreeBuyerStartupError &&
+        error.reason === FREE_BUYER_STARTUP.REASONING,
+    );
+  refusedReasoning(() =>
+    checkPaidSellerRequest(
+      highRequest,
+      role,
+      quote('acme/chat-small', CONTROL_METERING_MODES.DECLARED),
+    ),
+  );
+  refusedReasoning(() =>
+    checkPaidSellerRequest(request('acme/chat-small'), role, highQuote),
+  );
+});
