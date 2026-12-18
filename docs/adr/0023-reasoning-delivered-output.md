@@ -57,8 +57,10 @@ change. New vectors are added as `batch-stream-reasoning-v4.json`.
   level only when the operator configures one, and the buyer selects a level
   only when the seller offers it.
 - Billing that counts delivered reasoning is a separate change, the third part
-  of the umbrella issue. Release order matters: no declared offer may be
-  configured with a non-`off` level before that billing change is released.
+  of the umbrella issue, recorded in
+  [ADR 0025](0025-bill-streamed-reasoning-as-declared-output.md). Release order
+  matters: no declared offer may be configured with a non-`off` level before
+  that billing change is released.
 
 ## References
 

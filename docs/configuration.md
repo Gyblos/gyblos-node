@@ -339,16 +339,16 @@ model with only a thinking on/off switch uses `off` and `high`.
 | Catalog model with verified levels          | Every level must be supported, else `REASONING_UNSUPPORTED` at `offers[i].reasoning[j]` | The model's default     |
 | Custom model, or catalog model not verified | Any list from the closed set, with the warning `REASONING_UNVERIFIED`                   | `["off"]`, same warning |
 
-A paid offer runs with reasoning `off` in this release. A non-`off` level makes
-the seller stream the reasoning to the buyer, but a paid declared offer does not
-bill that reasoning as output until the billing change that counts it is
-released, so until then configure `off` only. If a provider emits hidden
-reasoning anyway, a paid declared offer bills the output tokens the provider
-reports, which then include that reasoning. The bill is at most the UTF-8 bytes
-of the delivered text and tool calls, plus 64 tokens for the answer and for each
-tool call, and at most the request's `maxTokens`. The charge never exceeds
-`maxAtomic`. A count above twice Gyblos's estimate of the answer is still paid,
-but the buyer then stops choosing that seller for later paid requests (see
+A paid offer runs with reasoning `off` in this release. A non-`off` level
+streams the reasoning to the buyer, and a paid declared offer bills that
+streamed reasoning as output tokens. Under `off`, reasoning the engine emits is
+refused, so the answer fails rather than being billed. Buyers that cannot show
+streamed reasoning refuse it, so keep `off` until buyer support is released. The
+bill is at most the UTF-8 bytes of the delivered text, streamed reasoning and
+tool calls, plus 64 tokens for the answer and for each tool call, and at most
+the request's `maxTokens`. The charge never exceeds `maxAtomic`. A count above
+twice Gyblos's estimate of the answer is still paid, but the buyer then stops
+choosing that seller for later paid requests (see
 [limitations](limitations.md)). A recounted offer, the catalog's Qwen3 hybrids,
 bills the tokenizer's count of the delivered output, so hidden thinking it emits
 is never counted. Offer defaults keep thinking off where a model allows it,

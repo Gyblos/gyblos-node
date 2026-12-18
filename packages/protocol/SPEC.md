@@ -1470,6 +1470,10 @@ changes; the change is carried by the level already bound in the quote.
   recounted quote with a level other than `off` is refused with
   `PAID_EXECUTION_UNSUPPORTED` before any reservation, whether or not it uses
   blocks.
+- Billing is not part of the wire contract. A declared bill counts the streamed
+  reasoning in the delivered bytes it is checked against, the same as the text,
+  and keeps a provider's reported reasoning token count only when it is a safe
+  integer no larger than the completion tokens (ADR 0025).
 
 New independent vectors are `batch-stream-reasoning-v4.json`: a `high` quote
 with a `progress` event, one `reasoning` event, two `delta` events and a
