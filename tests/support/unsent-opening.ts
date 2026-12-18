@@ -144,6 +144,7 @@ export function reconciler(
   release: ReleaseOpening,
   records: Records,
   retired?: () => ReadonlySet<string>,
+  checkHeld?: (sellerNodeId: string, signal: AbortSignal) => Promise<boolean>,
 ) {
   return reconcileOpeningAt({
     rpcUrl: OFFLINE_RPC_URL,
@@ -152,6 +153,7 @@ export function reconciler(
     release,
     flights: new Map(),
     retired,
+    checkHeld,
   });
 }
 
