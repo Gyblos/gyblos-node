@@ -280,27 +280,32 @@ export type ObserveChannel = (
   | typeof SESSION_STATES.CLOSED
   | typeof BATCH_CHANNEL_STATUS.ADVANCED
 >;
-const openReads = new Map<string, number>();
-function openReadFresh(key: string) {
-  const at = openReads.get(key);
-  return (
-    at !== undefined &&
-    performance.now() - at < BUYER_CHANNEL_OBSERVATION.openReuseMs
-  );
+export function openReuseWindow(now: () => number = Date.now) {
+  const started = new Map<string, number>();
+  return {
+    fresh(key: string) {
+      const at = started.get(key);
+      if (at === undefined) return false;
+      const elapsed = now() - at;
+      return elapsed >= 0 && elapsed < BUYER_CHANNEL_OBSERVATION.openReuseMs;
+    },
+    remember(key: string, startedAt: number) {
+      started.delete(key);
+      started.set(key, startedAt);
+      if (started.size > BATCH_SESSION_DEFAULTS.maxSessions) {
+        const oldest = started.keys().next();
+        if (!oldest.done) started.delete(oldest.value);
+      }
+    },
+  };
 }
-function rememberOpenRead(key: string) {
-  openReads.delete(key);
-  openReads.set(key, performance.now());
-  if (openReads.size > BATCH_SESSION_DEFAULTS.maxSessions) {
-    const oldest = openReads.keys().next();
-    if (!oldest.done) openReads.delete(oldest.value);
-  }
-}
+const openReads = openReuseWindow();
 export function observeChannelAt(rpcUrl: string): ObserveChannel {
   const observers = new Map<string, ReturnType<typeof batchSessionObserver>>();
   return async (paths, terms, channelId, signal) => {
-    const key = [paths.state, channelId, canonicalJson(terms)].join('\0');
-    if (openReadFresh(key)) return SESSION_STATES.OPEN;
+    const key = [rpcUrl, paths.state, channelId, canonicalJson(terms)].join(
+      '\0',
+    );
     let observer = observers.get(key);
     if (!observer) {
       if (observers.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
@@ -310,8 +315,13 @@ export function observeChannelAt(rpcUrl: string): ObserveChannel {
       observer = batchSessionObserver({ paths, terms, rpcUrl });
       observers.set(key, observer);
     }
+    if (openReads.fresh(key)) {
+      await observer.network();
+      return SESSION_STATES.OPEN;
+    }
+    const started = Date.now();
     const status = await observer.status(channelId, signal);
-    if (status === SESSION_STATES.OPEN) rememberOpenRead(key);
+    if (status === SESSION_STATES.OPEN) openReads.remember(key, started);
     return status;
   };
 }

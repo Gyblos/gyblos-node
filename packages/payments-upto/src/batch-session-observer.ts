@@ -322,6 +322,9 @@ export function observerState(options: BatchObserverOptions): ObserverState {
 export function batchSessionObserver(options: BatchObserverOptions) {
   const state = observerState(options);
   return {
+    async network() {
+      await verifyPaymentNetwork(state.rpc, state.terms.network);
+    },
     async status(channelId: string, signal: AbortSignal) {
       const current = await context(state, signal);
       if (channelId !== current.record.channelId)

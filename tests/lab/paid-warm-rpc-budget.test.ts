@@ -11,7 +11,8 @@ import {
 const ONE_USDC = '1000000';
 const WARMUP_ASKS = 1;
 const WARM_ASKS = 3;
-const WARM_CHAIN_READ_BUDGET = 11;
+const WARM_CHAIN_READ_BUDGET = 12;
+const OBSERVATIONS_PER_ASK = 3;
 const HUMAN_PACE_MS = 1_100;
 
 const diff = (after: Map<string, number>, before: Map<string, number>) => {
@@ -56,6 +57,11 @@ void test(
         assert.equal(reply.execution, 'paid');
       }
       console.log(`WARM_RPC_BUDGET ${JSON.stringify(rows)}`);
+      for (const row of rows)
+        assert.equal(
+          (row.rpc as Record<string, number>).getGenesisHash ?? 0,
+          OBSERVATIONS_PER_ASK,
+        );
       for (const row of rows)
         assert.ok(
           (row.total as number) <= WARM_CHAIN_READ_BUDGET,
