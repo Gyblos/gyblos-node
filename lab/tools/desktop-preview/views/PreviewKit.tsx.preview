@@ -25,8 +25,9 @@ import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
-import { BUTTON_VARIANT, MODEL_CATEGORY, MODEL_SOURCE, PRIVATE_KEY, UI_VIEW } from './constants';
+import { BUTTON_VARIANT, MODEL_CATEGORY, MODEL_SOURCE, PRIVATE_KEY, TURN_ACTIVITY, UI_VIEW } from './constants';
 import { similarFreeModel } from './market';
+import { PREVIEW_THINKING_TEXT, previewThinkingState, subscribePreviewThinking, thinkingLabel } from './thinking';
 import { Modal } from './Modal';
 import { usdPerMtok } from './model-price';
 import type { CatalogModel, View } from './model-types';
@@ -41,6 +42,7 @@ export { statusTone, TONE } from './status-tone';
 export type { Tone } from './status-tone';
 export { comparableMedian, feeLabel, similarFreeModel } from './market';
 export { CODE_LANGUAGE } from './code-highlight';
+export { previewOutputSplit, previewReasoningName, previewThinkingLive, previewThinkingState } from './thinking';
 
 export function Tag({ tone = TONE.NEUTRAL, dot = false, busy = false, pill = false, children }: { tone?: Tone; dot?: boolean; busy?: boolean; pill?: boolean; children: ReactNode }) {
   return (
@@ -317,6 +319,54 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   );
 }
 
+export function PreviewDisclosure({ label, live = false, defaultOpen = false, children }: { label: string; live?: boolean; defaultOpen?: boolean; children: ReactNode }) {
+  return (
+    <details className="preview-disclosure" open={defaultOpen || undefined}>
+      <summary>
+        <CaretRight size={13} aria-hidden="true" />
+        {live && <PreviewInlineSpinner />}
+        {label}
+      </summary>
+      <div className="preview-reveal">
+        <div>{children}</div>
+      </div>
+    </details>
+  );
+}
+
+export function PreviewReasoning({ text, live = false }: { text: string; live?: boolean }) {
+  const region = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (live && region.current) region.current.scrollTop = region.current.scrollHeight;
+  }, [live, text]);
+  return (
+    <div ref={region} className="preview-reasoning" role="region" aria-label="Reasoning" tabIndex={0}>
+      {text}
+    </div>
+  );
+}
+
+function usePreviewClock(running: boolean) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(performance.now()), TURN_ACTIVITY.TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [running]);
+  return now;
+}
+
+export function PreviewThinking({ messageId }: { messageId: string }) {
+  const state = useSyncExternalStore(subscribePreviewThinking, () => previewThinkingState(messageId));
+  const now = usePreviewClock(state?.live === true);
+  if (!state) return null;
+  return (
+    <PreviewDisclosure label={thinkingLabel(state, now)} live={state.live}>
+      <PreviewReasoning text={state.text} live={state.live} />
+    </PreviewDisclosure>
+  );
+}
+
 export function PreviewKitShowcase() {
   const [filter, setFilter] = useState<'all' | 'chat' | 'api'>('all');
   const [exhausted, setExhausted] = useState<PreviewExhaustedChoice>(PREVIEW_EXHAUSTED.CONTINUE);
@@ -403,6 +453,14 @@ export function PreviewKitShowcase() {
           <PreviewUpdateButton version="0.2.0" onClick={() => {}} />
           <PreviewCopyButton label="Copy example" onCopy={() => true} />
         </div>
+      </Panel>
+      <Panel title="Thinking disclosure">
+        <PreviewDisclosure label="Thinking… 7 s" live>
+          <PreviewReasoning text={PREVIEW_THINKING_TEXT.SHORT} live />
+        </PreviewDisclosure>
+        <PreviewDisclosure label="Thought for 12 s">
+          <PreviewReasoning text={PREVIEW_THINKING_TEXT.SHORT} />
+        </PreviewDisclosure>
       </Panel>
       <Panel title="Filter chips">
         <FilterChips

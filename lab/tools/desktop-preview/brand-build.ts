@@ -100,6 +100,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     'UsdcApiKeys',
     'UsdcApiKeyDetails',
     'ModelDropdown',
+    'ReasoningDropdown',
     'Settings',
     'SystemStatus',
   ]) {
@@ -153,6 +154,10 @@ export function transformBrand(source: string, id: string, desktop: string) {
       [
         '  const navigation = MAIN_NAV;\n',
         '  const navigation = MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
+      ],
+      [
+        "  const [chatController] = useState(() => new ChatController('first-chat'));\n",
+        "  const [chatController] = useState(() => new ChatController('first-chat'));\n  useEffect(() => { Object.assign(window, { previewChatController: chatController }); });\n",
       ],
       [
         'const [light, setLight] = useState(prefersLightTheme)',
@@ -249,7 +254,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     ]);
   if (target === `${base}/src/ui/ChatAnswer.tsx`)
     return (
-      "import { PreviewContinuedNote } from './PreviewKit';\n" +
+      "import { PreviewContinuedNote, PreviewThinking, previewThinkingLive } from './PreviewKit';\n" +
       replaceEach(source, [
         [
           '      {responseDetailsAvailable(message) && (',
@@ -261,7 +266,68 @@ export function transformBrand(source: string, id: string, desktop: string) {
             JSON.stringify(PREVIEW_CONTINUED_TURN.ANSWER_ID) +
             ' && <PreviewContinuedNote />}\n      {props.recovery}',
         ],
+        [
+          '      {message.text ? (\n',
+          '      <PreviewThinking messageId={message.id} />\n      {message.text ? (\n',
+        ],
+        [
+          '          hasText={!!message.text}\n',
+          '          hasText={!!message.text || previewThinkingLive(message.id)}\n',
+        ],
       ])
+    );
+  if (target === `${base}/src/ui/announced-models.ts`)
+    return replaceOnce(
+      "import { previewCatalogId } from '../../../../lab/tools/desktop-preview/thinking';\n" +
+        source,
+      '        name: item.modelId,\n',
+      '        name: item.modelId,\n        catalogId: previewCatalogId(item.modelId),\n',
+    );
+  if (target === `${base}/src/ui/chat-send-state.ts`)
+    return replaceOnce(
+      "import { previewCatalogId } from '../../../../lab/tools/desktop-preview/thinking';\n" +
+        source,
+      '    thinking: usingX402\n      ? null\n      : chatReasoningChoice(composerModel, props.reasoning),\n',
+      '    thinking: chatReasoningChoice(\n      { ...composerModel, catalogId: previewCatalogId(composerModel.id) },\n      props.reasoning,\n    ),\n',
+    );
+  if (target === `${base}/src/ui/ResponseMetrics.tsx`)
+    return replaceEach(
+      "import { DetailSummary, previewOutputSplit, previewThinkingState } from './PreviewKit';\n" +
+        source,
+      [
+        [
+          '  const output = message.metrics?.outputTokens ?? null;\n',
+          '  const output = message.metrics?.outputTokens ?? null;\n  const split = previewOutputSplit(output, previewThinkingState(message.id)?.reasoningTokens ?? null);\n',
+        ],
+        [
+          `      <dl className="ui-meter-legend">
+        <div>
+          <dt>Input</dt>
+          <dd>{input ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>Output</dt>
+          <dd>{output ?? '—'}</dd>
+        </div>
+      </dl>
+`,
+          `      <DetailSummary
+        totals={[
+          { label: 'Input', value: input ?? '—' },
+          { label: 'Output', value: output ?? '—' },
+        ]}
+        rows={
+          split
+            ? [
+                { label: 'Thinking', value: split.thinking, note: 'Billed as output' },
+                { label: 'Answer', value: split.answer },
+              ]
+            : []
+        }
+      />
+`,
+        ],
+      ],
     );
   if (target === `${base}/src/theme.ts`) {
     for (const [name, value] of Object.entries(brand.themeTokens)) {
@@ -273,7 +339,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
   }
 }
 // Browser-only modules that the preview kit imports beside the desktop sources.
-const PREVIEW_KIT_HELPERS = ['status-tone', 'market'] as const;
+const PREVIEW_KIT_HELPERS = ['status-tone', 'market', 'thinking'] as const;
 
 const PREVIEW_ONLY_VIEWS = ['PreviewKit', 'BillingChannels'] as const;
 

@@ -76,6 +76,17 @@ limit item is omitted. `limit=used` (2 USDC spent against a 1 USDC cap) shows
 100% of limit, the percentage capped at 100. `review=failed-turn` (an unfinished
 payment) shows Review payment.
 
+Open `?screen=chat&answer=thinking-streaming` for a turn that is still in
+progress: the thinking section counts seconds from 7, reveals its text over
+about a minute, and stays live because the answer has not started.
+`answer=thinking-done` shows the finished turn with **Thought for 12 s**
+collapsed above the answer, and its Response details split the output tokens
+into thinking and answer. `answer=thinking-long` shows a reasoning text that
+scrolls inside its section. Thinking is off by default. The composer's Thinking
+menu lists only the levels the selected model declares, with a one-line note
+that thinking costs more output tokens; a model without thinking shows no menu.
+All reasoning text is synthetic.
+
 ## Approved brand assets
 
 The browser build applies the approved brand kit 3.0.0 terminal symbol and the

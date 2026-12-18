@@ -3,6 +3,9 @@ export const PREVIEW_ANSWER = {
   MARKDOWN: 'markdown',
   STREAMING_CODE: 'streaming-code',
   STREAMING_TABLE: 'streaming-table',
+  THINKING_STREAMING: 'thinking-streaming',
+  THINKING_DONE: 'thinking-done',
+  THINKING_LONG: 'thinking-long',
 } as const;
 
 const FENCE = '```';
