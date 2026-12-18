@@ -236,20 +236,21 @@ export async function browseAnnouncements(
   const models: AnnouncedModel[] = [];
   let truncated = names.length > NETWORK_CATALOG.MAX_MODELS;
   let loaded = false;
-  for (
-    let offset = 0;
-    offset < Math.min(names.length, NETWORK_CATALOG.MAX_MODELS);
-    offset += NETWORK_CATALOG.PAGE_CONCURRENCY
-  ) {
-    const batch = names.slice(
-      offset,
-      offset + NETWORK_CATALOG.PAGE_CONCURRENCY,
-    );
-    const pages = await Promise.allSettled(
-      batch.map((name) =>
-        readAnnouncements(
+  const limit = Math.min(names.length, NETWORK_CATALOG.MAX_MODELS);
+  const pages: (NetworkCatalog | undefined)[] = [];
+  let next = 0;
+  let rows = 0;
+  async function reader() {
+    while (
+      !signal.aborted &&
+      next < limit &&
+      rows < NETWORK_CATALOG.MAX_MODELS
+    ) {
+      const index = next++;
+      try {
+        const page = await readAnnouncements(
           fetch,
-          name,
+          names[index]!,
           now,
           signal,
           network,
@@ -258,27 +259,28 @@ export async function browseAnnouncements(
           undefined,
           listed,
           baseUrl,
-        ),
-      ),
-    );
-    for (const [index, page] of pages.entries()) {
-      if (page.status === 'rejected') {
-        truncated = true;
-        const name = batch[index];
-        if (name !== undefined) options.onReadFailure?.(name);
-        continue;
+        );
+        pages[index] = page;
+        rows += page.models.length;
+      } catch {
+        pages[index] = undefined;
       }
-      loaded = true;
-      truncated ||= page.value.truncated;
-      models.push(...page.value.models);
-    }
-    if (signal.aborted || models.length >= NETWORK_CATALOG.MAX_MODELS) {
-      truncated ||=
-        models.length > NETWORK_CATALOG.MAX_MODELS ||
-        offset + batch.length < names.length;
-      break;
     }
   }
+  const concurrency = Math.min(limit, NETWORK_CATALOG.PAGE_CONCURRENCY);
+  await Promise.all(Array.from({ length: concurrency }, reader));
+  for (const [index, page] of pages.entries()) {
+    if (!page) {
+      truncated = true;
+      options.onReadFailure?.(names[index]!);
+      continue;
+    }
+    loaded = true;
+    truncated ||= page.truncated;
+    models.push(...page.models);
+  }
+  truncated ||=
+    next < names.length || models.length > NETWORK_CATALOG.MAX_MODELS;
   if (!loaded && names.length) return emptyCatalog(CATALOG_STATE.ERROR);
   const checkedAt = now();
   const live = models
