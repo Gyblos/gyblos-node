@@ -15,15 +15,18 @@ overbilling (#1372). Only the seller's own loopback server got the
 unpriced work; the offer already declares `reasoning = ["off"]`).
 
 Hosted providers may refuse an unknown request field, and the switch names
-differ by provider, so the seller cannot assume one.
+differ by provider, so the seller cannot assume one. Alibaba's deep-thinking
+documentation (https://help.aliyun.com/en/model-studio/deep-thinking) documents
+`enable_thinking` for the OpenAI-compatible API on its hybrid models, and says a
+thinking-only model cannot turn thinking off.
 
 ## Decision
 
 An `openai` engine may set `disable_thinking = true`. The seller then adds
-`enable_thinking: false` at the top level of each request and nothing else. The
-field is off by default and is refused on other engine kinds. The loopback
-switch for recounted Qwen3 models is unchanged. The overbill guard and its 2x
-ratio are unchanged.
+`enable_thinking: false` at the top level of each request. A hosted engine gets
+no other new field; a loopback server with a recounted Qwen3 model also keeps
+its existing switch. The field is off by default and is refused on other engine
+kinds. The overbill guard and its 2x ratio are unchanged.
 
 ## Consequences
 
