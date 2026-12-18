@@ -8,13 +8,13 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_CONTINUE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
+import { CHAT_FILTER, CHAT_STATE, PREVIEW_CHANNEL_LIMIT, PREVIEW_CHANNELS, PREVIEW_CHANNEL_DIALOG, PREVIEW_CHANNEL_STATE, PREVIEW_DENSITY, PREVIEW_EXHAUSTED, PREVIEW_FUNDING, PREVIEW_NETWORK, PREVIEW_NETWORK_EVENT, PREVIEW, PREVIEW_FOOTER, PREVIEW_INSTALL, PREVIEW_ONBOARDING, PREVIEW_POOL, PREVIEW_PROMPT, PREVIEW_QUERY, PREVIEW_REPORT_BUG, PREVIEW_REFRESH, PREVIEW_SHORT_WALLET, type PreviewChannelState, type PreviewExhaustedChoice, type PreviewSettings } from '../../../../lab/tools/desktop-preview/constants';
 import { previewChannelDepositAtomic, previewContinueAtomic, previewExhaustedDefault, previewFundingAtomic, previewMaxChannels } from '../../../../lab/tools/desktop-preview/funding';
 import { applicationsPromptCopy, parseInstallSource, parseInstalledCopy } from '../../../../lab/tools/desktop-preview/install-location';
 import { previewSellerLabel } from '../../../../lab/tools/desktop-preview/seller-listings';
 import { DESKTOP_UPDATE } from '../constants';
 import { observeDesktopUpdates } from '../update-session';
-import { fundingAmount, type BuyerFunding } from '../funding/model';
+import { type BuyerFunding } from '../funding/model';
 import { fundingAllowed } from '../wallet/model';
 import { AddFundsBody } from './BuyerFunding';
 import type { ChatController } from './chat-controller';
@@ -25,11 +25,11 @@ import { useDesktopWallet, useDesktopWalletActions } from './WalletState';
 import { Facts, Pair } from './Management';
 import { HoldButton } from './HoldButton';
 import { CODE_LANGUAGE, codeLanguageLabel, highlightCode, type CodeLanguage, type CodeToken } from './code-highlight';
-import { BUTTON_VARIANT, PRIVATE_KEY, UI_VIEW } from './constants';
+import { BUTTON_VARIANT, MODEL_CATEGORY, MODEL_SOURCE, PRIVATE_KEY, UI_VIEW } from './constants';
 import { similarFreeModel } from './market';
 import { Modal } from './Modal';
 import { usdPerMtok } from './model-price';
-import type { View } from './model-types';
+import type { CatalogModel, View } from './model-types';
 import { ServiceLogo } from './ServiceLogo';
 import { MotionPresence } from './Motion';
 import { TONE, type Tone } from './status-tone';
@@ -267,16 +267,6 @@ export function CodeBlock({ code, language, title, onCopy, copyDisabled = false 
     </figure>
   );
 }
-const FENCE_LANGUAGE: Record<string, CodeLanguage> = {
-  sh: CODE_LANGUAGE.SHELL, bash: CODE_LANGUAGE.SHELL, zsh: CODE_LANGUAGE.SHELL, shell: CODE_LANGUAGE.SHELL, console: CODE_LANGUAGE.SHELL,
-  json: CODE_LANGUAGE.JSON, toml: CODE_LANGUAGE.TOML,
-  ts: CODE_LANGUAGE.TS, tsx: CODE_LANGUAGE.TS, typescript: CODE_LANGUAGE.TS, js: CODE_LANGUAGE.TS, javascript: CODE_LANGUAGE.TS,
-};
-/** Language of a Markdown fence such as "```json"; unlabeled fences stay plain text. */
-export function fenceLanguage(fence: string): CodeLanguage {
-  return FENCE_LANGUAGE[/^```\s*([\w-]*)/.exec(fence)?.[1]?.toLowerCase() ?? ''] ?? CODE_LANGUAGE.TEXT;
-}
-
 export type DetailItem = { label: string; value: ReactNode; note?: string };
 /** The one detail-dialog summary: status line, headline numbers, then a key/value list. */
 export function DetailSummary({ status, meta, totals, rows = [] }: {
@@ -362,10 +352,6 @@ export function PreviewKitShowcase() {
             <PreviewChannelTag key={state} channel={{ ...OPEN_CHANNEL, usedAtomic: 580_000n, state }} />
           ))}
         </div>
-      </Panel>
-      <Panel title="Seller confirmation channel terms">
-        <p className="ui-help-text">{PREVIEW_COPY.channelTermsOpen('0.75', '1.00', 60)}</p>
-        <p className="ui-help-text">{PREVIEW_COPY.channelTermsFirst('1.00', 60)}</p>
       </Panel>
       <Panel title="Danger and hold to reveal">
         <div className="pk-row">
@@ -514,8 +500,6 @@ export const PREVIEW_COPY = {
   exhaustedTip: 'Continue opens a new channel with the same seller within the continue limit. Ask me asks before replacing a channel. Stop opens no new channels.',
   maxChannels: 'Most channels open at once',
   maxChannelsHelp: 'One channel per seller, from 1 to 16. At this number, a new seller waits until a channel returns its deposit.',
-  channelTermsOpen: (remaining: string, deposit: string, minutes: number) => 'Your channel with this seller has ' + remaining + ' USDC left. When it runs out, a new one can hold up to ' + deposit + ' USDC for ' + minutes + ' minutes.',
-  channelTermsFirst: (deposit: string, minutes: number) => 'Your first message opens a channel with this seller: a ' + deposit + ' USDC deposit for ' + minutes + ' minutes. Channels with other sellers stay open.',
   channelsHelp: "Each seller you pay gets its own channel with a deposit. What you don't use comes back to your wallet on its own after the channel ends.",
   channelsEmpty: 'No channels yet. Your first paid request opens one with its seller.',
   channelsStop: 'Stop is on: no new channels open. Requests use only the open channels below.',
@@ -804,6 +788,10 @@ export type PreviewChannel = { id: string; seller: string; nodeId: string; model
 const previewChannel = (id: string, seller: string, model: string, usedAtomic: bigint, endsInMinutes: number, state: PreviewChannelState): PreviewChannel =>
   ({ id, seller, nodeId: seller.replace('…', '0'.repeat(56)), model, depositAtomic: 1_000_000n, usedAtomic, endsInMinutes, state });
 const OPEN_CHANNEL = previewChannel('c1', 'df01…a565', 'qwen3-0.6b', 250_000n, 42, PREVIEW_CHANNEL_STATE.OPEN);
+const CHANNEL_LIMIT_CHANNELS: readonly PreviewChannel[] = [
+  previewChannel('c1', 'df01…a565', 'qwen3-0.6b', 0n, 42, PREVIEW_CHANNEL_STATE.OPEN),
+  previewChannel('c2', '7ab1…61f0', 'llama-3.2-3b', 0n, 8, PREVIEW_CHANNEL_STATE.OPEN),
+];
 const PREVIEW_POOL_FIXTURES: Record<string, readonly PreviewChannel[]> = {
   [PREVIEW_POOL.EMPTY]: [],
   [PREVIEW_POOL.SEVERAL]: [
@@ -834,7 +822,8 @@ const PREVIEW_POOL_FIXTURES: Record<string, readonly PreviewChannel[]> = {
 let previewChannels: readonly PreviewChannel[] | undefined;
 const channelListeners = new Set<() => void>();
 function channelsState() {
-  previewChannels ??= PREVIEW_POOL_FIXTURES[new URLSearchParams(location.search).get(PREVIEW_POOL.QUERY) ?? ''] ?? [{ ...OPEN_CHANNEL, usedAtomic: 9n }];
+  const review = new URLSearchParams(location.search).get(PREVIEW_CHANNEL_LIMIT.QUERY);
+  previewChannels ??= review === PREVIEW_CHANNEL_LIMIT.LIMIT || review === PREVIEW_CHANNEL_LIMIT.OPENING ? CHANNEL_LIMIT_CHANNELS : PREVIEW_POOL_FIXTURES[new URLSearchParams(location.search).get(PREVIEW_POOL.QUERY) ?? ''] ?? [{ ...OPEN_CHANNEL, usedAtomic: 9n }];
   return previewChannels;
 }
 export function usePreviewChannels() {
@@ -876,8 +865,7 @@ export function PreviewChannelTag({ channel }: { channel: PreviewChannel }) {
   return <Tag tone={tag.tone} dot={channel.state !== PREVIEW_CHANNEL_STATE.CLOSED} busy={PREVIEW_BUSY_CHANNEL_STATES.has(channel.state)}>{tag.text}</Tag>;
 }
 function PreviewStatusBalance() {
-  const held = Number(previewHeldAtomic(usePreviewChannels()));
-  const atomic = Math.max(0, usePreviewBalance() - held);
+  const atomic = usePreviewBalance();
   const [checking, setChecking] = useState(false);
   const refresh = () => {
     if (checking) return;
@@ -989,92 +977,50 @@ export function useSpending() {
   return { keys, spent, limit, limited, freeOnly: limited && limit === 0n, remaining: limit > spent ? limit - spent : 0n };
 }
 
-/** Context tab attached above the composer: network, balance and limit, or the funds-needed notice. */
-export function PreviewComposerTab({
-  funds,
-  funding,
-  models,
-  onSelectModel,
-  checking = false,
-  refreshFunding,
-}: {
+export function PreviewComposerTab({ funds, models, onSelectModel, refreshFunding }: {
   funds: ReturnType<typeof usePreviewFunds>;
-  funding: BuyerFunding | null;
   models: readonly { id: string; name: string; free: boolean }[];
   onSelectModel: (id: string) => void;
-  checking?: boolean;
   refreshFunding?(): void;
 }) {
-  const atomic = usePreviewBalance();
-  const { spent, limit, limited, freeOnly } = useSpending();
-  const percent = limited && limit > 0n ? Math.min(100, Number((spent * 100n) / limit)) : 0;
-  const network = usePreviewNetwork();
   const free = funds.free;
+  const fallbackWarning = !!(funds.fallback && free);
+  const blockedWarning = !fallbackWarning && funds.blocked;
   return (
     <>
-      <div className="pk-composer-tab" data-warning={funds.blocked || funds.fallback || undefined}>
-        {funds.fallback && free ? (
-          <>
-            <Info size={15} weight="fill" aria-hidden="true" />
-            <p role="status">{PREVIEW_COPY.fallbackNext(free.name)}</p>
-            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
-              Add funds
-            </Button>
-          </>
-        ) : funds.blocked ? (
-          <>
-            <Warning size={15} weight="fill" aria-hidden="true" />
-            <p role="status">
-              <strong>{funds.model.name}</strong> needs USDC to send. Your draft is kept.
-            </p>
-            {free && (
-              <Button onClick={() => onSelectModel(free.id)}>
-                {free.name === funds.model.name ? 'Use a free seller' : 'Use ' + free.name}
+      {(fallbackWarning || blockedWarning) && (
+        <div className="pk-composer-tab" data-warning>
+          {fallbackWarning && free ? (
+            <>
+              <Info size={15} weight="fill" aria-hidden="true" />
+              <p role="status">{PREVIEW_COPY.fallbackNext(free.name)}</p>
+              <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
+                Add funds
               </Button>
-            )}
-            <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
-              Add funds
-            </Button>
-          </>
-        ) : (
-          <>
-            <span className="pk-tab-item" data-network={network.toLowerCase()}>
-              <span className="pk-dot" aria-hidden="true" />
-              {network}
-            </span>
-            <span className="pk-tab-item" aria-live="polite" aria-busy={checking}>
-              <Wallet size={14} aria-hidden="true" />
-              {checking ? (
-                <>
-                  <PreviewInlineSpinner />
-                  Checking balance…
-                </>
-              ) : (
-                <>
-                  <span className="sr-only">Balance · last checked · </span>
-                  {funding?.balanceAtomic == null
-                    ? previewUsdc(atomic)
-                    : fundingAmount(funding.balanceAtomic)}
-                </>
+            </>
+          ) : (
+            <>
+              <Warning size={15} weight="fill" aria-hidden="true" />
+              <p role="status">
+                <strong>{funds.model.name}</strong> needs USDC to send. Your draft is kept.
+              </p>
+              {free && (
+                <Button onClick={() => onSelectModel(free.id)}>
+                  {free.name === funds.model.name ? 'Use a free seller' : 'Use ' + free.name}
+                </Button>
               )}
-            </span>
-            <span className="pk-tab-item pk-tab-limit" title="Spending limit used">
-              <span
-                className="pk-ring"
-                aria-hidden="true"
-                style={{ background: `conic-gradient(var(--ink) ${percent * 3.6}deg, var(--line) 0deg)` }}
-              />
-              {!limited ? 'No limit' : freeOnly ? 'Free models only' : percent + '% of limit'}
-            </span>
-          </>
-        )}
-      </div>
+              <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds()}>
+                Add funds
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <PreviewFundsDialog host={FUNDS_HOST.CHAT} description="Your draft stays in the chat." refreshFunding={refreshFunding} />
     </>
   );
 }
 
-/* Testnet funds come from the Circle faucet; Mainnet funds are real USDC, so the faucet never appears there. */
 export function PreviewFundsDialog({ host, description, refreshFunding }: { host: FundsHost; description?: string; refreshFunding?(): void }) {
   const open = useSyncExternalStore(subscribeFunds, () => fundsState().open && (fundsState().host ?? FUNDS_HOST.CHAT) === host);
   const network = usePreviewNetwork();
@@ -1128,6 +1074,31 @@ export function PreviewChannelDialog({ seller, deposit, open, close, confirm }: 
       )}
     </MotionPresence>
   );
+}
+
+export function previewChannelLimitOffer(): CatalogModel | null {
+  const review = new URLSearchParams(location.search).get(PREVIEW_CHANNEL_LIMIT.QUERY);
+  if (
+    review !== PREVIEW_CHANNEL_LIMIT.LIMIT &&
+    review !== PREVIEW_CHANNEL_LIMIT.OPENING &&
+    review !== PREVIEW_CHANNEL_LIMIT.PENDING &&
+    review !== PREVIEW_CHANNEL_LIMIT.SELLER_CHANNEL &&
+    review !== PREVIEW_CHANNEL_LIMIT.NEUTRAL
+  )
+    return null;
+  return {
+    id: 'qwen3-4b',
+    name: 'Qwen3 4B',
+    source: MODEL_SOURCE.ANNOUNCED,
+    family: 'Qwen',
+    category: MODEL_CATEGORY.EVERYDAY,
+    context: '256K',
+    providers: 16,
+    free: false,
+    offerId: '83ce' + '0'.repeat(56) + 'a019',
+    input: 0.25,
+    output: 0.39,
+  };
 }
 
 export function PreviewShortWalletTurn({ onResendDraft, onRefreshBalance }: { onResendDraft?(): void; onRefreshBalance?(): void }) {

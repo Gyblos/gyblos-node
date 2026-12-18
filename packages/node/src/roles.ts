@@ -24,8 +24,9 @@ import {
   type HomeEnvironment,
   type RoleKey,
 } from '@gyblos/config';
-import { chainForMint } from '@gyblos/config/chain';
+import { chainForMint, solanaChain } from '@gyblos/config/chain';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { detachedSignerFromNodeSecret } from '@gyblos/identity';
 import { P2P_ROLES, type P2PRole } from '@gyblos/protocol/constants';
 import { saveJson } from '@gyblos/runtime';
@@ -189,6 +190,22 @@ export async function loadRole(
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
   );
   return parseRoleConfig(value);
+}
+
+export async function roleNetwork(
+  role: P2PRole,
+  environment: HomeEnvironment = process.env,
+): Promise<SolanaNetwork | undefined> {
+  try {
+    await lstat(file(role, ROLE_FILES.roleConfig, environment));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  const config = await loadRole(role, environment);
+  return Object.values(SOLANA_NETWORKS).find(
+    (network) => solanaChain(network).usdc === config.mint,
+  );
 }
 
 export async function roleSigner(

@@ -72,6 +72,11 @@ export const CLI_COMMAND_OWNERS: readonly CliTableOwner[] =
 export const CLI_COMMAND_TABLE_EXEMPTIONS: readonly CliCommandTableExemption[] =
   [
     {
+      name: 'CHAT_COMMANDS',
+      file: 'packages/buyer/src/constants.ts',
+      reason: 'Slash commands inside buyer chat are not CLI dispatch commands.',
+    },
+    {
       name: 'UPDATE_COMMANDS',
       file: 'apps/node/src/cli-update.ts',
       reason:
@@ -96,17 +101,28 @@ export function cliWords(
 }
 
 const SERVICE_MANAGER =
-  'Registers the seller with the operating system service manager (systemd user unit, launchd agent or scheduled task), which the E2E harness does not run; tests/node-service-cli.test.ts, tests/node-service-restart.test.ts and the Windows service tests cover it.';
+  'Registers the seller with the operating system service manager (systemd user unit or launchd agent), which the E2E harness does not run; tests/node-service-cli.test.ts and tests/node-service-restart.test.ts cover it.';
 
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
     setup: ['tests/support/cli-e2e-host.ts'],
     'seller start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
-    'buyer init': ['tests/support/cli-e2e-host.ts'],
+    'buyer init': [
+      'tests/support/cli-e2e-host.ts',
+      'tests/lab/cli-e2e-network-choice.test.ts',
+    ],
+    'seller init': ['tests/lab/cli-e2e-network-choice.test.ts'],
     'buyer start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
-    'buyer chat': ['tests/lab/cli-e2e-renewal.test.ts'],
+    'buyer chat': [
+      'tests/lab/cli-e2e-renewal.test.ts',
+      'tests/lab/cli-e2e-chat-journey.test.ts',
+      'tests/lab/cli-e2e-chat-funding.test.ts',
+      'tests/lab/cli-e2e-chat-prices.test.ts',
+      'tests/lab/cli-e2e-chat-shortfall.test.ts',
+    ],
     'buyer when-exhausted': ['tests/lab/cli-e2e-pool-exhausted.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
+    'buyer channels': ['tests/lab/cli-e2e-channel-close.test.ts'],
     'buyer channels close': ['tests/lab/cli-e2e-channel-close.test.ts'],
     'buyer agent': [
       'tests/lab/cli-e2e-agent-setup.test.ts',
@@ -114,11 +130,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     ],
   },
   exceptions: {
-    'service-run': {
-      kind: OUT_OF_HARNESS,
-      reason:
-        'Internal supervisor that the Windows scheduled task runs, not a command a person types; tests/windows-service.test.ts and tests/windows-task.test.ts cover it on Windows CI.',
-    },
     'seller service install': { kind: OUT_OF_HARNESS, reason: SERVICE_MANAGER },
     'seller service uninstall': {
       kind: OUT_OF_HARNESS,
@@ -149,11 +160,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: OUT_OF_HARNESS,
       reason:
         'Prepares the pinned tokenizer for the buyer over the network, which the E2E child forbids; tests/buyer-setup.test.ts covers it.',
-    },
-    'seller init': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that runs seller init and then seller start on the file it writes.',
     },
     'seller status': {
       kind: PENDING,
@@ -224,11 +230,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: PENDING,
       reason:
         'Follow-up: an E2E case that lists sellers with model, price and status.',
-    },
-    'buyer channels': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that lists payment channels; the close subcommand has its own coverage.',
     },
     'buyer auto': {
       kind: PENDING,

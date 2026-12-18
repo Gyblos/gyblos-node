@@ -33,6 +33,8 @@ import {
 } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { desktopListingOptions } from './desktop-listing-options';
+
 async function recoverChannel(
   port: Parameters<typeof runBuyerRecovery>[0],
   payer: ReturnType<typeof memoryBuyerPayer>,
@@ -156,6 +158,7 @@ export async function startBuyerWorker() {
             desktopChosenPrices: true,
             preparePaidTokenizer: true,
             payer: payer.payer,
+            ...desktopListingOptions(process.env),
           }),
         process.argv[2],
         process.argv[3] === undefined

@@ -2,6 +2,8 @@ import type { PaidChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+const LISTING_CHANGED =
+  'The selected seller or terms changed. Refresh the listing before sending.';
 const messages = {
   [BUYER_KEY_CODES.REVIEW]:
     'A spending reservation needs review. Both Desktop and delegated clients are paused. Check payment status in Desktop.',
@@ -15,8 +17,8 @@ const messages = {
     'Channel status could not be verified. Check payment status before sending.',
   [SESSION_CODES.REPLACEMENT_REQUIRED]:
     'Confirm the replacement channel and its deposit before sending.',
-  [SESSION_CODES.BINDING]:
-    'The selected seller or terms changed. Refresh the listing before sending.',
+  [SESSION_CODES.BINDING]: LISTING_CHANGED,
+  [SESSION_CODES.PRICE_CHANGED]: LISTING_CHANGED,
   [SESSION_CODES.LIMIT]:
     'The continuation limit is reached. Raise it before authorizing another channel.',
 } satisfies Record<PaidChannelBlocker, string>;

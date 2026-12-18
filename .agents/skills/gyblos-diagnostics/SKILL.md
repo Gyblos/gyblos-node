@@ -45,6 +45,7 @@ contributor and PR workflows for implementation and review.
    failure where relevant. Verify unchanged responses, no-retry decisions and
    execution/financial call counts.
 5. Update the coverage/operation guide and both public documentation languages.
-   Run all local validation checks and obtain the three independent reviews. Report dropped
+   Run all local validation checks and obtain the independent reviews
+   `AGENTS.md` scopes to the changed paths. Report dropped
    evidence or uninstrumented paths honestly; never describe bounded logging as
    complete capture or proof of production reliability.

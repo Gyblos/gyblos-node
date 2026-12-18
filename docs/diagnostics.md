@@ -26,11 +26,14 @@ From a checkout, use `pnpm gyblos` instead of `gyblos`. Replace `CORRELATION_ID`
 with the `correlationId` of a record you already found.
 
 - `--role` is `buyer`, `seller` or `lab`; the default is `seller`. The seller
-  records only failed payment-channel operations (see [Coverage](#coverage)).
+  records only failed payment-channel operations and failed rent sweeps (see
+  [Coverage](#coverage)).
 - `--level` is `debug`, `info`, `warn` or `error`.
 - `--limit` accepts 1 to 1000 records (default 100). With `--follow`, it bounds
   the initial tail; new matching records then print until you cancel.
-- Human and `--json` output show the same projected fields.
+- Human and `--json` output show the same projected fields. `--json` writes one
+  result document per record, one per line, so the stream keeps working with
+  `--follow`; a usage or read failure writes one failure document.
 
 The command is local and read-only. It doesn't create a missing home, refuses
 unsafe paths and files with a static error, and treats a missing directory as an
@@ -70,8 +73,18 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Buyer key ledger.** A failed durable write emits
   `BUYER_KEY_LEDGER_WRITE_FAILED` with component `buyer-key-ledger`, operation
   `persist` and phase `write`. The record omits key and request identifiers.
+- **Buyer listing record.** Component `buyer-listing`, operation `record`. When
+  the confirmed-listing store cannot be read, it records
+  `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be
+  written to the buyer config, it records `BUYER_LISTING_RECORD_FAILED` in phase
+  `write`. When the config lock cannot be released after a recording, it records
+  `BUYER_LISTING_LOCK_RELEASE_FAILED` in phase `release`. A release failure
+  never replaces the write failure, and a listing written before a release
+  failure still counts as recorded. The records omit owner, seller, model, price
+  and error text.
 - **Buyer catalog routes.** A failed refresh of the network catalog that serves
-  `catalog_models` emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
+  the buyer's model list (open discovery with no pinned seller, or
+  `catalog_models`) emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
   component `buyer-catalog`, operation `routes` and phase `refresh`. The record
   omits model names, seller identifiers, URLs and error text.
 - **Lab tool acceptance workers.** Validated phase frames while starting,
@@ -84,14 +97,78 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Overbilled declared usage.** Component `buyer-channel`, operation
+  `declared-usage`, phase `verify`: when a declared seller's output count is
+  above twice the buyer's own estimate of the delivered text, the buyer records
+  `DECLARED_USAGE_OVERBILLED` as a warning on a delivered answer, still pays the
+  approved bill, and stops choosing that seller for later paid requests while
+  its free offers stay available, until the buyer restarts or the bounded list
+  of stopped sellers releases it. The record holds no model id, channel id,
+  count or text.
 - **Buyer channel close.** Component `buyer-channel`, operation `close`, phase
   `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
   started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still
   prints and no error text is kept.
+- **Unanswered buyer requests.** Component `buyer-channel`, operation
+  `seller-proof`, phase `verify`: when the seller gives no usable snapshot
+  through the bounded retries (silent, unreachable, or answering with an error,
+  including a different channel), the buyer records `SELLER_PROOF_UNREACHABLE`,
+  and the pool stays blocked until the channel settles on chain. The record
+  holds no reply, channel id or error text.
 - **Buyer channel usage.** Component `buyer-channel`, operation `record-usage`,
   phase `write`: when the buyer cannot write the models used on a pool channel,
   it records `CHANNEL_USAGE_WRITE_FAILED`. The record holds no model id, channel
   id or error text, and never changes the paid request.
+- **Expired buyer payment channels.** Component `buyer-channel`, operation
+  `return-expired`, phases `reconcile` and `withdraw`: when the seller reconcile
+  of an expired open channel throws while the expiry check is still running, the
+  buyer records `EXPIRED_CHANNEL_RECONCILE_FAILED` and then applies the usual
+  withdrawal rule. A seller reconcile stopped by an abort, for example at
+  shutdown, or a seller host that cannot be looked up, records the same code and
+  withdraws nothing. A channel whose withdrawal the buyer has already started
+  (journal state closing) skips the reconcile, so an abort there can record
+  `EXPIRED_CHANNEL_WITHDRAW_FAILED` instead. A withdrawal that throws records
+  `EXPIRED_CHANNEL_WITHDRAW_FAILED`; a withdrawal that returns an unverified or
+  refused result records nothing. The records hold no channel id, seller id or
+  error text, and a diagnostics failure never changes the withdrawal.
+- **Buyer paid re-quote.** Component `buyer-paid`, operation `requote`. When a
+  re-quote of a paid answer fails, it records one diagnostic per failed step: in
+  phase `select` when asking the same seller for a new quote fails, in phase
+  `reread` when the price re-read that follows a refused re-quote fails (the
+  `select` record is kept), and in phase `attempt` when the re-quoted attempt
+  fails. An abort during the `select` or `reread` step is not recorded, while an
+  abort of the re-quoted attempt is. The code is the session, paid-execution,
+  protocol or fixed diagnostic code of that error; the error text is never
+  recorded. A diagnostics failure never changes the outcome. A new quote refused
+  after it is received (another seller or kind, a higher maximum or price) is
+  not recorded.
+- **Idle buyer deposits freed for a new seller.** Component `buyer-channel`,
+  operation `free-idle-deposit`, phase `close`: `IDLE_DEPOSIT_CLOSE_FAILED` when
+  observing or closing an idle channel throws, and
+  `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time.
+  The record holds no error text.
+- **Buyer payment channel preparations.** Component `buyer-channel`, operation
+  `prepare-channel`, phase `prepare`: when a preparation started by the desktop
+  or `gyblos buyer start --prepare` fails while the buyer is running, it records
+  one `failure` at level `warn` with the typed session or protocol code when the
+  error carries one, otherwise the buyer error code. The record holds no error
+  text, seller address or amount.
+- **Unsent buyer payment channel openings.** Component `buyer-channel`,
+  operation `reconcile-opening`, phase `reconcile`: when a seller is picked, the
+  probe runs, under the gates in `packages/buyer/src/channel-observer.ts`, for
+  the pool entries that `openingProbeable` accepts, and checks whether the
+  opening provably never landed. At level `debug`, a proven absence records one
+  `success` with `PAYMENT_SESSION_OPENING_ABSENT` when the reservation is
+  released through the pool the buyer already holds, once per released opening
+  however many checks waited on it. A probe that cannot prove absence and throws
+  records one `failure` per probed opening: the typed session code when the
+  error carries one, otherwise the buyer error code
+  (`EXECUTION_INTERRUPTED_OR_UNKNOWN` when no mapping applies). A refused
+  release records nothing and keeps spending blocked. A probe stopped by an
+  abort or by the pass budget records nothing. The background start pass runs
+  the same probe and writes the same records; a start pass that cannot read the
+  pool records one `failure` for the same phase. The records hold no channel id,
+  seller id, signature, address or error text.
 - **Buyer pool recovery.** Component `buyer-pool`, operation `recover`, phase
   `catalog`: a channel catalog that still refuses after journal-hint
   reconciliation records one `error` — the typed session code when the failure
@@ -166,6 +243,18 @@ unreadable file falls back to the defaults and never stops a withdraw.
   not establish the outcome of earlier attempts. Check confirmed chain state and
   local recovery status before considering a retry.
 
+- **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
+  record per failed step of the sweep that returns the rent of finished channel
+  accounts to the fee payer. Phase `scan` records `SELLER_RENT_SCAN_FAILED`;
+  `reclaim` records `SELLER_RENT_RECLAIM_FAILED` for each refused or failed
+  reclaim, each failed status lookup and each sent reclaim that did not land;
+  the channel is tried again on every later sweep; `record` records
+  `SELLER_RENT_RECORD_FAILED` when a landed reclaim's receipt could not be read
+  or its total could not be added (the channels still count, with zero lamports
+  for an unreadable receipt); `sweep` records `SELLER_RENT_SWEEP_FAILED` for an
+  unexpected failure. Records hold no address, signature or error text, and a
+  failed sweep never changes payment, settlement or admission.
+
 - **Desktop buyer API key files.** Component `desktop-usdc-api`, operation
   `agent-key-file`. A failed save of a new key's file records one
   `USDC_API_KEY_FILE_STORE_FAILED` (`warn`) in phase `store`, when a create,
@@ -175,24 +264,62 @@ unreadable file falls back to the defaults and never stops a withdraw.
   tool replaces records the same code in phase `remove` when a connect command
   runs. Records carry no key, path or error text.
 
+- **Desktop channel inspection.** Component `desktop-funding`, operation
+  `channel-inspect`. A failed inspection of the buyer's channel records one code
+  in the phase where it failed: `connection` (`CHANNEL_INSPECT_NO_CONNECTION`,
+  `CHANNEL_INSPECT_STALE_CONNECTION`); `request` (`CHANNEL_INSPECT_TIMEOUT` and
+  `CHANNEL_INSPECT_REQUEST_FAILED`, including a body that breaks or times out
+  while it is read); and `response` (`CHANNEL_INSPECT_POLICY_CHANGED` for 412,
+  `CHANNEL_INSPECT_REJECTED` for 400, `CHANNEL_INSPECT_UNAUTHORIZED` for 401,
+  `CHANNEL_INSPECT_FORBIDDEN` for 403, `CHANNEL_INSPECT_UNAVAILABLE` for 503,
+  `CHANNEL_INSPECT_UNEXPECTED_STATUS` for any other refusal, and
+  `CHANNEL_INSPECT_INVALID_RESPONSE` for an answer that is not JSON, is too
+  large or does not match the schema). Every code is `warn` except
+  `CHANNEL_INSPECT_INVALID_RESPONSE`, which is `error`. Records hold no request,
+  response or error text, and a diagnostics failure never changes the
+  inspection: the channel status stays unverified.
+
 - **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
   the phase it reached: `protect` (encryption or its verification), `publish`
   (claiming `wallet-v1` and writing the record) or `verify` (reading the
-  published record back, so this phase follows the write). An attempt that only
-  reads an existing wallet records nothing, including one whose record cannot be
-  decrypted. When the attempt's own directory cannot be discarded — it holds a
-  record or another file, the path no longer names the directory the attempt
-  created, or the removal itself fails — a second `WALLET_CREATE_CLEANUP_FAILED`
-  with phase `cleanup` follows and the directory is kept. Records hold no key,
-  path, address or error text, and a diagnostics failure never changes the
-  reported wallet status.
+  published record back, so this phase follows the write). An explicit attempt
+  that only reads an existing wallet records nothing, including one whose record
+  cannot be decrypted. When the attempt's own directory cannot be discarded — it
+  holds a record or another file, the path no longer names the directory the
+  attempt created, or the removal itself fails — a second
+  `WALLET_CREATE_CLEANUP_FAILED` with phase `cleanup` follows and the directory
+  is kept. Records hold no key, path, address or error text, and a diagnostics
+  failure never changes the reported wallet status.
+- **Desktop wallet library lock.** Component `desktop-wallet`, with the
+  operation of the wallet diagnostics. `WALLET_LIBRARY_OWNER_INVALID` (level
+  `warn`, phase `lock`) records a lock whose owner record is malformed,
+  oversized or unreadable: the lock stays busy. `WALLET_LIBRARY_CLEANUP_FAILED`
+  (level `error`, phase `cleanup`) records a failed removal of a temporary lock
+  directory, or a failed release after the work finished. When the work itself
+  failed, its original error is kept and the release failure is only recorded.
+  Records hold no owner record content, path or error text.
+
+- **Desktop startup unlock.** Component `desktop-wallet`, operation `unlock`.
+  When the app opens a stored wallet and cannot unlock it (the OS denies access,
+  secure storage is unavailable, or the read fails), one
+  `WALLET_AUTO_UNLOCK_FAILED` is recorded in phase `read` at warning level.
+  Nothing is recorded when no wallet record exists, when a readable legacy key
+  file holds the wallet locked, when the wallet has no onboarding marker, or
+  when the app is closing. The record holds no key, path, address or error text.
 
 - **Desktop catalog lookup.** If a signed search result has more pages and the
   next page fails, the main process writes one local warning to stderr. The code
   is `CATALOG_PAGE_FAILED`, operation `lookup`, phase `continuation`. The record
   omits model and seller identifiers, URLs, cursors and error text. The picker
   can still use verified listings from pages it received.
+
+- **Desktop catalog refresh.** If a background refresh of the network catalog
+  fails, the main process writes one local warning to stderr and tries again
+  after five seconds. While the index stays down, there is one warning per
+  attempt. The code is `CATALOG_REFRESH_FAILED`, component `desktop-catalog`,
+  operation `browse`, phase `refresh`. The record omits model and seller
+  identifiers, URLs and error text.
 
 - **Model verifier output publication.** Component `model-verifier`, operation
   `publish-output`, phase `cleanup`: failure to remove the temporary staging
@@ -222,8 +349,9 @@ unreadable file falls back to the defaults and never stops a withdraw.
   cleanup is not instrumented, so a cleanup failure there can hide its original
   startup error.
 
-Other seller, transport, discovery and payment paths write no diagnostics. Other
-service output does not pass through this channel unless listed above.
+Other seller, transport, discovery and payment paths write no diagnostics,
+except the buyer paid re-quote above. Other service output does not pass through
+this channel unless listed above.
 
 ## Record contract
 
@@ -240,7 +368,13 @@ A record holds:
   (`source` for source runs) and level;
 - component, operation, phase, canonical code, outcome, cause category and
   monotonic elapsed milliseconds;
-- optionally, scenario, child exit code, signal and output byte counts.
+- optionally, scenario, child exit code, signal and output byte counts;
+- for a failed seller settlement, optionally a chain error kind from a closed
+  list (`instruction_error`, `insufficient_funds_for_fee`,
+  `blockhash_not_found`, `blockhash_expired`, `account_not_found`,
+  `insufficient_funds`, `other`), the failing instruction index (0 to 255) and
+  the custom program error number (0 to 4294967295). The SDK's settle message is
+  read only to choose these values and is never stored.
 
 IDs are generated locally, never taken from client headers, receipt digests or
 identities. Records never hold prompts, responses, model names, payloads,

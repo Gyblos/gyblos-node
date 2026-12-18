@@ -7,13 +7,13 @@ import { setRoleRpcUrl } from '@gyblos/node/role-rpc';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { failureEntry, RPC_ERRORS } from './cli-failure';
 import { urlOrigin } from './cli-format';
 import type { Prompt } from './cli-init';
 import { jsonSuccess } from './cli-json';
 import { failureDocument, successDocument, writeResult } from './cli-result';
 import {
-  CLI_FAILURE_CODES,
   CLI_JSON_FLAG,
   EXIT,
   RPC_COMMANDS,
@@ -28,12 +28,17 @@ export interface RpcCommandContext {
   // The chain an RPC serves; tests inject one so they never reach the network.
   genesis?: GenesisReader;
   json?: boolean;
+  platform?: NodeJS.Platform;
 }
 
 const USAGE =
   'Usage: gyblos seller rpc          (shows the RPC this seller uses)\n       gyblos seller rpc set      (asked for on a terminal; scripts set GYBLOS_RPC_URL)\n       gyblos seller rpc reset    (back to the public RPC of the seller network)\n';
 const RESTART =
   'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; background service, `gyblos seller service restart`, which keeps its settings; otherwise stop `gyblos seller start` and run it again.\n';
+const FOREGROUND_RESTART =
+  'Restart the seller to use it: Docker, `docker compose restart seller` where you installed it; otherwise stop `gyblos seller start` and run it again.\n';
+const restartAdvice = (platform: NodeJS.Platform | undefined) =>
+  (platform ?? process.platform) === 'win32' ? FOREGROUND_RESTART : RESTART;
 const NO_SELLER =
   'gyblos seller rpc: no seller is set up in this home; run setup first.\n';
 const UNWRITABLE =
@@ -142,7 +147,9 @@ async function save(
       },
     };
   }
-  context.stdout(`Saved: this seller now uses ${urlOrigin(url)}.\n${RESTART}`);
+  context.stdout(
+    `Saved: this seller now uses ${urlOrigin(url)}.\n${restartAdvice(context.platform)}`,
+  );
   return {
     exit: EXIT.ok,
     data: {

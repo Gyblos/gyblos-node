@@ -6,6 +6,10 @@ import {
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  BUYER_POOL_REFUSAL,
+  type BuyerPoolRefusal,
+} from '@gyblos/node/constants';
 import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
 import {
   isPaidChannelBlocker,
@@ -28,6 +32,7 @@ export const FUNDING = {
   channelLimit: 'channel-limit',
   copy: 'desktop:copy-funding-address',
   faucet: 'desktop:open-devnet-faucet',
+  prepare: 'desktop:prepare-paid-channel',
   circle: 'https://faucet.circle.com/',
 } as const;
 export interface BuyerFunding {
@@ -41,6 +46,8 @@ export interface BuyerFunding {
   channelRemainingAtomic: string | null;
   renewalDepositAtomic?: string;
   poolLimited?: true;
+  poolRefusal?: BuyerPoolRefusal;
+  poolCommittedAtomic?: string;
   channelBlocker?: PaidChannelBlocker;
   solLamports?: string | null;
 }
@@ -155,16 +162,25 @@ export function sellerChannelStatus(funding: BuyerFunding | null) {
     description: 'Review the seller and deposit terms before sending.',
   };
 }
-function fundedRenewal(funding: BuyerFunding) {
+export function renewalShortfall(
+  funding: Pick<
+    BuyerFunding,
+    'balanceAtomic' | 'channelRemainingAtomic' | 'renewalDepositAtomic'
+  >,
+) {
   if (
     !funding.renewalDepositAtomic ||
     funding.channelRemainingAtomic === null ||
     funding.balanceAtomic === null
   )
     return undefined;
-  return BigInt(funding.balanceAtomic) +
-    BigInt(funding.channelRemainingAtomic) >=
-    BigInt(funding.renewalDepositAtomic)
+  const funds =
+    BigInt(funding.balanceAtomic) + BigInt(funding.channelRemainingAtomic);
+  const renewal = BigInt(funding.renewalDepositAtomic);
+  return funds >= renewal ? '0' : String(renewal - funds);
+}
+function fundedRenewal(funding: BuyerFunding) {
+  return renewalShortfall(funding) === '0'
     ? funding.renewalDepositAtomic
     : undefined;
 }
@@ -184,6 +200,19 @@ type FundingPolicy = {
   maxAtomic: string;
   automaticChannels?: boolean;
 };
+export function channelCovered(
+  funding: Pick<
+    BuyerFunding,
+    'channelBlocker' | 'channelRemainingAtomic' | 'renewalDepositAtomic'
+  >,
+) {
+  return (
+    !funding.channelBlocker &&
+    !funding.renewalDepositAtomic &&
+    funding.channelRemainingAtomic != null &&
+    BigInt(funding.channelRemainingAtomic) > 0n
+  );
+}
 export function autoFundingAvailable(
   policy: FundingPolicy,
   observations: readonly (BuyerFunding | null)[],
@@ -193,10 +222,9 @@ export function autoFundingAvailable(
   const capacity = observations.map((item) => {
     if (!item || item.payer !== policy.payer) return null;
     if (item.channelBlocker) return item.channelBlocker;
-    if (item.poolLimited) return FUNDING.channelLimit;
     const escrow = item.channelRemainingAtomic;
-    if (escrow != null && BigInt(escrow) >= BigInt(policy.maxAtomic))
-      return true;
+    if (channelCovered(item)) return true;
+    if (item.poolLimited) return FUNDING.channelLimit;
     if (
       item.renewalDepositAtomic &&
       BigInt(item.renewalDepositAtomic) >= BigInt(policy.maxAtomic)
@@ -204,7 +232,7 @@ export function autoFundingAvailable(
       return item.balanceAtomic === null ? null : Boolean(fundedRenewal(item));
     if (escrow != null) return FUNDING.channelLimit;
     if (item.balanceAtomic === null) return null;
-    return BigInt(item.balanceAtomic) >= BigInt(deposit);
+    return channelOpensWith(item.balanceAtomic, deposit);
   });
   if (capacity.includes(true)) return true;
   const blocker = capacity.find(isPaidChannelBlocker);
@@ -255,12 +283,36 @@ export function depositShortfall(balanceAtomic: string, depositAtomic: string) {
     BigInt(controlAtomic(depositAtomic)) - BigInt(controlAtomic(balanceAtomic));
   return difference > 0n ? String(difference) : '0';
 }
+export function channelOpensWith(balanceAtomic: string, depositAtomic: string) {
+  const balance = BigInt(balanceAtomic);
+  return (
+    balance >= BigInt(depositAtomic) ||
+    balance >= BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic)
+  );
+}
+export function openingShortfall(balanceAtomic: string, depositAtomic: string) {
+  return channelOpensWith(balanceAtomic, depositAtomic)
+    ? '0'
+    : depositShortfall(balanceAtomic, depositAtomic);
+}
+export function poolRefusalOf(value: unknown): BuyerPoolRefusal | undefined {
+  return Object.values(BUYER_POOL_REFUSAL).find((reason) => reason === value);
+}
+function poolCommittedOf(value: unknown) {
+  try {
+    return typeof value === 'string' ? controlAtomic(value) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export function parseBuyerFunding(value: unknown): BuyerFunding | null {
   try {
     const optional = [
       'channelId',
       'channelBlocker',
       'poolLimited',
+      'poolRefusal',
+      'poolCommittedAtomic',
       'renewalDepositAtomic',
       'solLamports',
     ];
@@ -307,7 +359,15 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       ...(fundingBlocker(row.channelBlocker) && {
         channelBlocker: fundingBlocker(row.channelBlocker),
       }),
-      ...(row.poolLimited === true && { poolLimited: true }),
+      ...(row.poolLimited === true && {
+        poolLimited: true,
+        ...(poolRefusalOf(row.poolRefusal) && {
+          poolRefusal: poolRefusalOf(row.poolRefusal),
+        }),
+        ...(poolCommittedOf(row.poolCommittedAtomic) && {
+          poolCommittedAtomic: poolCommittedOf(row.poolCommittedAtomic),
+        }),
+      }),
       ...(row.solLamports !== undefined && {
         solLamports:
           row.solLamports === null ? null : controlAtomic(row.solLamports),
@@ -331,6 +391,7 @@ declare global {
       balance(offerId?: string): Promise<BuyerFunding | null>;
       copyAddress(expectedPayer: string): Promise<boolean>;
       openFaucet(expectedPayer: string): Promise<boolean>;
+      prepareChannel(offerId: string): Promise<boolean>;
     };
   }
 }

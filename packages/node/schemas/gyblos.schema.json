@@ -306,6 +306,25 @@
       "then": {
         "required": ["context_tokens"]
       },
+      "allOf": [
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "not": {
+                  "const": "openai"
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": ["disable_thinking"]
+            }
+          }
+        }
+      ],
       "properties": {
         "kind": {
           "description": "API shape of the engine.",
@@ -335,6 +354,10 @@
           "minimum": 1024,
           "maximum": 2000000,
           "description": "The model's context size in tokens; required for openai and anthropic engines, whose APIs do not report it; optional for ollama, where it sets num_ctx (default 8192, at most 32768)."
+        },
+        "disable_thinking": {
+          "type": "boolean",
+          "description": "Only for kind openai: sends enable_thinking = false with each request, so a hosted thinking model answers without hidden reasoning. The provider must accept that field; Alibaba Model Studio's compatible mode documents it for its hybrid thinking models. A loopback server with a recounted Qwen3 model also keeps its existing switch."
         }
       }
     },

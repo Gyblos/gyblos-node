@@ -1,108 +1,42 @@
-// The first paid message opens the channel after the selected seller and maximum are confirmed.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import {
-  BATCH_SESSION_DEFAULTS,
-  BUYER_SESSION_DEFAULT_POLICY,
-} from '@gyblos/config/batch-session';
-import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
-import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
+import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
+  autoFundingAvailable,
+  autoFundingNotice,
+  channelCovered,
   depositShortfall,
   fundingAmount,
-  sellerResponseLimit,
+  pinnedFundingNotice,
+  type BuyerFunding,
 } from '../funding/model';
-import { paidSellerLimitNotice, X402_ACTION } from '../x402-model';
-import { AmountField } from './AmountField';
+import { X402_ACTION } from '../x402-model';
 import { WalletBalanceNotice } from './BuyerFunding';
+import { PoolNoticeStep } from './ChannelLimitNotice';
 import { BUTTON_VARIANT } from './constants';
-import { FormActions } from './Form';
-import { Facts, Pair } from './Management';
 import { Modal } from './Modal';
-import { usdPerMtok } from './model-price';
 import type { CatalogModel } from './model-types';
+import {
+  PAID_PICK_STEP,
+  paidPickFunded,
+  paidPickMaximum,
+  paidPickShortfall,
+  paidPickStep,
+} from './paid-pick';
 import { ChannelReviewDetails } from './SellerChannelReview';
-import { SellerIdentity } from './SellerIdentity';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
+import { useOpenChannels } from './useOpenChannels';
 import type { X402View } from './useX402';
 
-function useSellerConfirmation(props: TermsProps) {
-  const { model, buyer, confirm, availableMaximum } = props;
-  const { policy } = buyer.state;
-  const [maximum, setMaximum] = useState(() =>
-    policy && policy.maxAtomic !== '0'
-      ? atomicToUsdc(BigInt(policy.maxAtomic))
-      : '',
-  );
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  async function select() {
-    const amount = parseMaximum(maximum);
-    if (amount === null || amount === 0n) {
-      setError('Enter a positive USDC maximum with up to six decimal places.');
-      return;
-    }
-    const maxAtomic = String(amount);
-    if (
-      availableMaximum !== undefined &&
-      BigInt(maxAtomic) > BigInt(availableMaximum)
-    ) {
-      setError(
-        'Choose a maximum up to ' +
-          fundingAmount(availableMaximum) +
-          ' for this channel.',
-      );
-      return;
-    }
-    setSaving(true);
-    try {
-      const result =
-        policy?.maxAtomic === maxAtomic &&
-        policy.depositAtomic &&
-        policy.lifetimeMs
-          ? { policy, summary: buyer.state.summary, error: undefined }
-          : await buyer.run({
-              action: X402_ACTION.CONFIGURE_PAID,
-              maxAtomic,
-              ...(policy ? { policyId: policy.policyId } : {}),
-            });
-      if (!result?.policy || result.error) {
-        setError(
-          result?.error ?? 'Could not apply the spending maximum. Try again.',
-        );
-        return;
-      }
-      const notice = paidSellerLimitNotice(
-        result.policy,
-        result.summary,
-        model.name,
-      );
-      if (
-        result.policy.depositAtomic !==
-          (policy?.depositAtomic ??
-            BUYER_SESSION_DEFAULT_POLICY.depositAtomic) ||
-        result.policy.lifetimeMs !==
-          (policy?.lifetimeMs ?? BUYER_SESSION_DEFAULT_POLICY.lifetimeMs)
-      )
-        setError(
-          'The channel terms were updated. Review them and confirm the seller.',
-        );
-      else if (notice) setError(notice);
-      else confirm(result.policy.policyId);
-    } finally {
-      setSaving(false);
-    }
-  }
-  return { maximum, setMaximum, error, setError, saving, select };
-}
 interface SellerDialogProps {
   model: CatalogModel;
   buyer: X402View;
   close(): void;
   confirm(policyId: string): void;
+  review(): void;
 }
 export function PaidSellerDialog(
   props: SellerDialogProps & { addFunds(): void },
@@ -111,8 +45,20 @@ export function PaidSellerDialog(
   const configured = !!policy?.depositAtomic && !!policy.lifetimeMs;
   const check = useBuyerFunding(policy?.payer, props.model.offerId, configured);
   const { funding, loading, refresh } = check;
-  // A legacy profile must acquire valid channel settings before its payer can be verified.
-  if (!configured) return <SellerTerms {...props} confirm={refresh} />;
+  const pool = useOpenChannels(true, loading);
+  if (
+    paidPickStep({ configured, maxAtomic: policy?.maxAtomic ?? '0' }) ===
+    PAID_PICK_STEP.CONFIGURE
+  )
+    return (
+      <SavePaidTerms
+        policy={policy}
+        buyer={props.buyer}
+        close={props.close}
+        saved={refresh}
+      />
+    );
+  if (!policy) return null;
   if (
     funding?.channelBlocker &&
     funding.channelBlocker !== SESSION_CODES.REPLACEMENT_REQUIRED
@@ -128,19 +74,30 @@ export function PaidSellerDialog(
         backLabel="Back"
       />
     );
-  const remaining = funding?.channelRemainingAtomic;
-  if (funding?.poolLimited)
+  const step = paidPickStep({
+    configured,
+    maxAtomic: policy.maxAtomic,
+    poolLimited: funding?.poolLimited,
+    opening: pool.opening,
+    covered: funding ? channelCovered(funding) : false,
+  });
+  if (step === PAID_PICK_STEP.OPENING || step === PAID_PICK_STEP.LIMIT)
     return (
-      <MinimumDepositNotice
-        close={props.close}
-        deposit={policy.depositAtomic}
+      <PoolNoticeStep
+        props={props}
+        policy={policy}
+        funding={funding}
+        pool={pool}
+        loading={loading}
+        refresh={refresh}
       />
     );
-  if (remaining === '0' && !funding?.renewalDepositAtomic)
+  if (funding?.channelRemainingAtomic === '0' && !funding?.renewalDepositAtomic)
     return <UsedChannelNotice close={props.close} refresh={refresh} />;
-  const hasEscrow = remaining != null && BigInt(remaining) > 0n;
-  const balance = funding?.balanceAtomic;
-  if (!hasEscrow && (loading || balance == null))
+  const available = autoFundingAvailable(policy, [funding ?? null]);
+  if (paidPickFunded(available))
+    return <FundedPick {...props} funding={funding} policy={policy} />;
+  if (available === null)
     return (
       <WalletBalanceNotice
         close={props.close}
@@ -148,204 +105,139 @@ export function PaidSellerDialog(
         refresh={refresh}
       />
     );
-  const deposit =
-    funding?.renewalDepositAtomic ??
-    policy.depositAtomic ??
-    BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
-  const missing = balance == null ? null : depositShortfall(balance, deposit);
-  if (!hasEscrow && missing && missing !== '0' && balance != null)
+  const shortfall = paidPickShortfall(funding, policy.depositAtomic);
+  if (available === false && shortfall)
     return (
-      <Modal title="Insufficient balance" close={props.close}>
-        <div className="ui-form">
-          <p>
-            Your balance is {fundingAmount(balance)}. Add{' '}
-            {fundingAmount(missing)} to open a channel with this seller.
-          </p>
-          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={props.addFunds}>
-            Add funds
-          </Button>
-        </div>
+      <InsufficientBalanceNotice
+        {...shortfall}
+        close={props.close}
+        addFunds={props.addFunds}
+      />
+    );
+  return (
+    <FundingNotice message={autoFundingNotice(available)} close={props.close} />
+  );
+}
+
+function FundedPick(
+  props: SellerDialogProps & {
+    funding: BuyerFunding | null;
+    policy: NonNullable<X402View['state']['policy']>;
+  },
+) {
+  const notice = pinnedFundingNotice(
+    props.funding,
+    props.policy,
+    props.buyer.state.channels,
+  );
+  if (notice) return <FundingNotice message={notice} close={props.close} />;
+  return (
+    <PaidPickReady policyId={props.policy.policyId} confirm={props.confirm} />
+  );
+}
+
+function FundingNotice({ message, close }: { message: string; close(): void }) {
+  return (
+    <Modal title="Channel funds" close={close}>
+      <p>{message}</p>
+    </Modal>
+  );
+}
+
+function InsufficientBalanceNotice({
+  balance,
+  missing,
+  close,
+  addFunds,
+}: {
+  balance: string;
+  missing: string;
+  close(): void;
+  addFunds(): void;
+}) {
+  return (
+    <Modal title="Insufficient balance" close={close}>
+      <div className="ui-form">
+        <p>
+          Your balance is {fundingAmount(balance)}. Add {fundingAmount(missing)}{' '}
+          to open a channel with this seller.
+        </p>
+        <Button variant={BUTTON_VARIANT.PRIMARY} onClick={addFunds}>
+          Add funds
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+function SavePaidTerms({
+  policy,
+  buyer,
+  close,
+  saved,
+}: {
+  policy: X402View['state']['policy'];
+  buyer: X402View;
+  close(): void;
+  saved(): void;
+}) {
+  const [error, setError] = useState('');
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !policy) return;
+    started.current = true;
+    void buyer
+      .run({
+        action: X402_ACTION.CONFIGURE_PAID,
+        maxAtomic: paidPickMaximum(
+          policy.maxAtomic,
+          policy.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
+        ),
+        policyId: policy.policyId,
+      })
+      .then(
+        (result) => {
+          if (!result?.policy || result.error)
+            setError(
+              result?.error ?? 'Could not save the paid settings. Try again.',
+            );
+          else saved();
+        },
+        () => setError('Could not save the paid settings. Try again.'),
+      );
+  }, [buyer, policy, saved]);
+  if (!policy)
+    return (
+      <Modal title="Paid model" close={close}>
+        <p>Connect the local buyer in Billing to use a paid seller.</p>
       </Modal>
     );
   return (
-    <SellerTerms
-      {...props}
-      remaining={remaining ?? undefined}
-      availableMaximum={sellerResponseLimit(funding, deposit)}
-    />
-  );
-}
-type TermsProps = SellerDialogProps & {
-  remaining?: string;
-  availableMaximum?: string;
-};
-function SellerTerms(props: TermsProps) {
-  const { model, buyer, close } = props;
-  const { maximum, setMaximum, error, setError, saving, select } =
-    useSellerConfirmation(props);
-  const { policy } = buyer.state;
-  const deposit =
-    policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
-  const minutes =
-    (policy?.lifetimeMs ?? BUYER_SESSION_DEFAULT_POLICY.lifetimeMs) /
-    MILLISECONDS_PER_MINUTE;
-  return (
-    <Modal
-      title="Confirm seller"
-      close={() => {
-        if (!saving) close();
-      }}
-    >
-      <form
-        className="ui-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!buyer.busy && !saving) void select();
-        }}
-      >
-        <SellerIdentity
-          verified={!!policy}
-          model={model}
-          remaining={props.remaining}
-        />
-        <SellerMaximum
-          value={maximum}
-          invalid={!!error}
-          disabled={saving || buyer.busy}
-          onChange={(value) => {
-            setMaximum(value);
-            setError('');
-          }}
-        />
-        {policy ? (
-          <ChannelTerms
-            remaining={props.remaining}
-            deposit={deposit}
-            minutes={minutes}
-          />
-        ) : (
-          <p className="ui-help-text">
-            Channel and deposit requirements are checked after buyer
-            configuration.
-          </p>
-        )}
-        <SellerRates model={model} />
-        {error && (
-          <p
-            id="seller-confirmation-error"
-            className="preview-field-error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <FormActions>
-          <Button disabled={saving} onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant={BUTTON_VARIANT.PRIMARY}
-            disabled={!maximum || saving || buyer.busy}
-          >
-            {saving ? 'Saving…' : 'Confirm seller'}
-          </Button>
-        </FormActions>
-      </form>
+    <Modal title="Paid model" close={close}>
+      <div className="ui-form">
+        <p role={error ? 'alert' : 'status'}>
+          {error || 'Saving the payment channel settings…'}
+        </p>
+        {error && <Button onClick={close}>Close</Button>}
+      </div>
     </Modal>
   );
 }
 
-function SellerMaximum({
-  value,
-  invalid,
-  disabled,
-  onChange,
+function PaidPickReady({
+  policyId,
+  confirm,
 }: {
-  value: string;
-  invalid: boolean;
-  disabled: boolean;
-  onChange(value: string): void;
+  policyId: string;
+  confirm(policyId: string): void;
 }) {
-  return (
-    <div className="preview-amount-editor">
-      <label className="preview-limit-label" htmlFor="paid-response-maximum">
-        Maximum per response<span className="sr-only"> (USDC)</span>
-      </label>
-      <AmountField
-        id="paid-response-maximum"
-        unit="USDC"
-        value={value}
-        parse={parseMaximum}
-        format={atomicToUsdc}
-        step={usdcToAtomic('0.01')}
-        placeholder="0.00"
-        invalid={invalid}
-        disabled={disabled}
-        describedBy={invalid ? 'seller-confirmation-error' : undefined}
-        onChange={onChange}
-      />
-    </div>
-  );
-}
-function parseMaximum(value: string) {
-  try {
-    return usdcToAtomic(value);
-  } catch {
-    return null;
-  }
-}
-function ChannelTerms({
-  remaining,
-  deposit,
-  minutes,
-}: {
-  remaining?: string;
-  deposit: string;
-  minutes: number;
-}) {
-  return remaining ? (
-    <p className="ui-help-text">
-      Your existing channel has {fundingAmount(remaining)} available. If it
-      needs replacing before your message, the new deposit can be up to{' '}
-      {fundingAmount(deposit)} for {minutes} minutes.{' '}
-    </p>
-  ) : (
-    <p className="ui-help-text">
-      Sending your first message settles any previous single-seller channel
-      before opening this one with a {atomicToUsdc(BigInt(deposit))} USDC
-      deposit for {minutes} minutes.
-    </p>
-  );
-}
-
-function SellerRates({ model }: { model: CatalogModel }) {
-  return (
-    <details>
-      <summary>Seller rates</summary>
-      <Facts compact>
-        <Pair label="Input · 1M tokens" value={usdPerMtok(model.input)} />
-        <Pair label="Output · 1M tokens" value={usdPerMtok(model.output)} />
-      </Facts>
-    </details>
-  );
-}
-function MinimumDepositNotice({
-  close,
-  deposit,
-}: {
-  close: () => void;
-  deposit?: string;
-}) {
-  return (
-    <Modal title="Channel spending limit reached" close={close}>
-      <p>
-        The remaining spending allowance is below the required deposit of{' '}
-        {fundingAmount(deposit ?? BATCH_SESSION_DEFAULTS.minDepositAtomic)} for
-        a new channel.
-      </p>
-    </Modal>
-  );
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    confirm(policyId);
+  }, [confirm, policyId]);
+  return null;
 }
 
 function UsedChannelNotice({

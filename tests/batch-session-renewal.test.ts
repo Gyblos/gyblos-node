@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
+  BATCH_RENEWAL_STATE,
   createBatchBuyer,
   createBatchSeller,
   inspectBatchPool,
@@ -309,7 +310,7 @@ void test('closed history is bounded without evicting generations or manufacturi
     return found?.channelId === channelId ? found : undefined;
   };
   try {
-    for (let index = 0; index <= 16; index++) {
+    for (let index = 0; index <= BATCH_RENEWAL_STATE.maxHistory; index++) {
       await seller.open(await buyer.open());
       const settlement = await seller.close();
       await buyer.reconcile(rig.sellerOptions.observe);
@@ -323,7 +324,7 @@ void test('closed history is bounded without evicting generations or manufacturi
         now: rig.now,
         observe,
       };
-      if (index === 16) {
+      if (index === BATCH_RENEWAL_STATE.maxHistory) {
         assert.equal(
           (await inspectBatchSession(options.paths))?.renewalLimitReached,
           true,
@@ -333,7 +334,10 @@ void test('closed history is bounded without evicting generations or manufacturi
           code: SESSION_CODES.LIMIT,
         });
         assert.equal(await readFile(options.paths.state, 'utf8'), full);
-        assert.equal(JSON.parse(full).history.length, 16);
+        assert.equal(
+          JSON.parse(full).history.length,
+          BATCH_RENEWAL_STATE.maxHistory,
+        );
         break;
       }
       await renewBatchSession(options);

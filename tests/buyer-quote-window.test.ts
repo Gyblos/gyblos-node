@@ -138,3 +138,154 @@ void test('a seller that never answers before the window closes is cooled down',
     await run.wire.close();
   }
 });
+
+void test('counting a question input does not spend the quote window', async () => {
+  const run = await selectionFixture();
+  try {
+    const { windowMs: _default, ...dependencies } = run.dependencies;
+    const question = {
+      maxTokens: 64,
+      inputTokens: async () => {
+        await delay(1500);
+        return 5;
+      },
+    };
+    assert.equal(
+      (
+        await selectVerifiedBuyerQuote(
+          {
+            ...run.config,
+            quoteWindowMs: 500,
+            question,
+          },
+          {
+            ...dependencies,
+            stats: new Map(),
+            connect: async () => run.client,
+          },
+        )
+      ).ok,
+      true,
+    );
+  } finally {
+    await run.wire.close();
+  }
+});
+
+void test('counting a question input does not spend the selection race', async () => {
+  const run = await selectionFixture();
+  try {
+    const question = {
+      maxTokens: 64,
+      inputTokens: async () => {
+        await delay(2700);
+        return 5;
+      },
+    };
+    assert.equal(
+      (
+        await selectVerifiedBuyerQuote(
+          { ...run.config, quoteWindowMs: 2000, question },
+          {
+            ...run.dependencies,
+            snapshotMs: 500,
+            stats: new Map(),
+            connect: async () => run.client,
+          },
+        )
+      ).ok,
+      true,
+    );
+  } finally {
+    await run.wire.close();
+  }
+});
+
+void test('a question whose count fails is counted once, not again inside the race', async () => {
+  const run = await selectionFixture();
+  try {
+    let calls = 0;
+    const question = {
+      maxTokens: 64,
+      inputTokens: () => {
+        calls += 1;
+        return Promise.reject(new Error('synthetic tokenizer failure'));
+      },
+    };
+    const result = await selectVerifiedBuyerQuote(
+      { ...run.config, question },
+      {
+        ...run.dependencies,
+        stats: new Map(),
+        connect: async () => run.client,
+      },
+    );
+    assert.equal(result.ok, true);
+    assert.equal(calls, 1);
+    assert.equal(
+      result.ok && result.winner.quote.offer.maxAtomic,
+      run.config.request.maxAtomic,
+    );
+  } finally {
+    await run.wire.close();
+  }
+});
+
+void test('a count that never settles ends with the caller signal', async () => {
+  const run = await selectionFixture();
+  try {
+    const controller = new AbortController();
+    const question = {
+      maxTokens: 64,
+      inputTokens: () => new Promise<number>(() => {}),
+    };
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const outcome = await Promise.race([
+      selectVerifiedBuyerQuote(
+        { ...run.config, question },
+        {
+          ...run.dependencies,
+          stats: new Map(),
+          connect: async () => run.client,
+        },
+        controller.signal,
+      ).then(
+        () => 'settled' as const,
+        () => 'settled' as const,
+      ),
+      delay(3000).then(() => 'hung' as const),
+    ]);
+    assert.equal(outcome, 'settled');
+    assert.ok(Date.now() - started < 2000);
+  } finally {
+    await run.wire.close();
+  }
+});
+
+void test('a selection whose candidates need no count does not wait for one', async () => {
+  const run = await selectionFixture(true);
+  try {
+    const question = {
+      maxTokens: 64,
+      inputTokens: () => new Promise<number>(() => {}),
+    };
+    const outcome = await Promise.race([
+      selectVerifiedBuyerQuote(
+        { ...run.config, question },
+        {
+          ...run.dependencies,
+          stats: new Map(),
+          connect: async () => run.client,
+        },
+      ).then(
+        (result) => (result.ok ? 'quoted' : 'refused'),
+        () => 'refused',
+      ),
+      delay(3000).then(() => 'hung'),
+    ]);
+    assert.equal(outcome, 'quoted');
+  } finally {
+    await run.wire.close();
+  }
+});

@@ -6,6 +6,7 @@ import type { GenesisReader } from '@gyblos/node/chain-payments';
 import { NODE_CONFIG_FILENAME } from '@gyblos/node/constants';
 import type { DoctorProbes } from '@gyblos/node/seller-doctor';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import type { CliContext } from './cli-context';
 import { doctor } from './cli-doctor';
 import { initCommand, terminalPrompt, type Prompt } from './cli-init';
@@ -22,7 +23,6 @@ import { validate } from './cli-validate';
 import { verifyCommand, type VerifyOptions } from './cli-verify-github';
 import {
   CLI_COMMANDS,
-  CLI_FAILURE_CODES,
   CONFIG_COMMANDS,
   EXIT,
   SELLER_COMMANDS,
@@ -37,7 +37,7 @@ export type { CliContext } from './cli-context';
 
 // `seller init`'s flags, declared once for parsing and for refusing them on other commands.
 const USAGE =
-  'Usage: gyblos seller start   (runs the seller daemon)\n       gyblos logs [--role buyer|seller|lab] [--follow] [--json]\n       gyblos setup --role seller --mint <mint>\n       gyblos tokenizer [--json]\n       gyblos --version\n       gyblos config validate [--config <path>] [--json]\n       gyblos doctor [--online] [--json]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n       gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run] [--json]   (as the seller account, never root)\n       gyblos seller service uninstall [--dry-run] [--json]\n       gyblos seller service restart [--dry-run] [--json]   (keeps the installed service settings)\n       gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--publish|--no-publish] [--force] [--json]\n       gyblos seller status [--online] [--json]   (--online also looks the seller up in the discovery index)\n       gyblos seller update   (installs the latest release in place, keeping this home, its keys and settings)\n       gyblos seller register [--json]\n       gyblos seller rpc [set|reset] [--json]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n       gyblos seller verify github <user> [--gist <url|id>] [--json]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller verify github --status | --cancel [--json]\n       gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n       gyblos seller name "<name>" | --clear | --status [--json]   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n       gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
+  'Usage: gyblos seller start   (runs the seller daemon)\n       gyblos logs [--role buyer|seller|lab] [--follow] [--json]\n       gyblos setup --role seller --mint <mint>\n       gyblos tokenizer [--json]\n       gyblos --version\n       gyblos config validate [--config <path>] [--json]\n       gyblos doctor [--online] [--json]   (reads GYBLOS_CONFIG or config.toml, like gyblos seller start; --online also calls remote engines)\n       gyblos seller service install [--memory 3G] [--cpu 100%] [--dry-run] [--json]   (as the seller account, never root)\n       gyblos seller service uninstall [--dry-run] [--json]\n       gyblos seller service restart [--dry-run] [--json]   (keeps the installed service settings)\n       gyblos seller init [--engine ollama|openai|anthropic] [--url <url>] [--model <id>] [--upstream-model <name>] [--context-tokens <n>] [--api-key-env <NAME>|none] [--daily-cap <n>] [--per-buyer-cap <n>] [--network mainnet|devnet] [--publish|--no-publish] [--force] [--json]\n       gyblos seller status [--online] [--json]   (--online also looks the seller up in the discovery index)\n       gyblos seller update   (installs the latest release in place, keeping this home, its keys and settings)\n       gyblos seller register [--json]\n       gyblos seller rpc [set|reset] [--json]   (the Solana RPC; set asks on a terminal, or takes GYBLOS_RPC_URL in scripts)\n       gyblos seller verify github <user> [--gist <url|id>] [--json]   (links this seller to a GitHub account through a public or unlisted gist; its id becomes public)\n       gyblos seller verify github --status | --cancel [--json]\n       gyblos seller promo mint <count> <discountBps> <days> | list [--json]   (signed codes: 10000 bps is 100% free; a buyer redeems one at quote time)\n       gyblos seller name "<name>" | --clear | --status [--json]   (an optional public name, not verified and not unique; put -- before a name that starts with -)\n       gyblos buyer <command>   (the buyer; gyblos buyer --help lists its commands)\n';
 
 const INIT_OPTIONS = {
   engine: { type: 'string' },
@@ -48,6 +48,7 @@ const INIT_OPTIONS = {
   'api-key-env': { type: 'string' },
   'daily-cap': { type: 'string' },
   'per-buyer-cap': { type: 'string' },
+  network: { type: 'string' },
   publish: { type: 'boolean' },
   'no-publish': { type: 'boolean' },
   force: { type: 'boolean' },
@@ -98,6 +99,7 @@ function runInit(values: CommandValues, context: CliContext) {
       apiKeyEnv: values['api-key-env'],
       dailyCap: values['daily-cap'],
       perBuyerCap: values['per-buyer-cap'],
+      network: values.network,
       publish: values.publish ?? (values['no-publish'] ? false : undefined),
       force: values.force === true,
     },
@@ -107,6 +109,7 @@ function runInit(values: CommandValues, context: CliContext) {
       stdout: context.stdout,
       stderr: context.stderr,
       json: values.json === true,
+      platform: context.service?.platform,
     },
     context.prompt,
   );
@@ -205,7 +208,10 @@ function usageFailure(context: CliContext, json: boolean) {
 function sellerRoute(args: readonly string[], context: CliContext) {
   if (args[0] !== ENTRY_COMMANDS.SELLER) return undefined;
   if (args[1] === SELLER_COMMANDS.RPC)
-    return rpcCommand(args.slice(2), context);
+    return rpcCommand(args.slice(2), {
+      ...context,
+      platform: context.service?.platform,
+    });
   if (args[1] === SELLER_COMMANDS.VERIFY)
     return verifyCommand(args.slice(2), context);
   if (args[1] === SELLER_COMMANDS.NAME)

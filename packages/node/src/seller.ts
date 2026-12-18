@@ -19,6 +19,7 @@ import {
 import { ControlError } from '@gyblos/protocol/control-validation';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { saveJson } from '@gyblos/runtime';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { assertMemoryHeadroom, memorySnapshot } from '@gyblos/runtime/memory';
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
@@ -121,7 +122,11 @@ export async function startSeller(
     // refuse startup with SELLER_PAID_EXECUTION_UNAVAILABLE.
     payments?: (
       role: RoleConfig,
-      context: { network: SolanaNetwork; maxSessions: number },
+      context: {
+        network: SolanaNetwork;
+        maxSessions: number;
+        diagnostics: DiagnosticSink;
+      },
     ) => Promise<SellerPayments>;
   } = {},
 ) {
@@ -210,6 +215,7 @@ export async function startSeller(
       paid = await payments(config, {
         network: settings.chain.network,
         maxSessions: settings.limits.maxSessions,
+        diagnostics: diagnostics.write,
       });
       disposers.push(paid.close);
       assertSellerPaymentTerms(paid.description, config.mint, settings.chain);

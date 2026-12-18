@@ -17,7 +17,6 @@ export const ID_PREFIX_CHARS = 8;
 export const SERVICE_KINDS = {
   SYSTEMD_USER: 'systemd-user',
   LAUNCHD: 'launchd',
-  SCHEDULED_TASK: 'scheduled-task',
 } as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[keyof typeof SERVICE_KINDS];
 
@@ -81,22 +80,7 @@ const SERVICE_UMASK = 0o077;
 export const SERVICE = {
   unit: 'gyblos-seller.service',
   label: 'com.gyblos.seller',
-  // How long restart waits for a stopped Windows task to end, and how often restart checks any stopped
-  // service.
-  taskStopWaitMs: 30_000,
-  taskStopPollMs: 500,
-  taskStateProbeMs: 5_000,
-  taskStates: {
-    running: 'Running',
-    queued: 'Queued',
-    ready: 'Ready',
-    disabled: 'Disabled',
-  },
-  stopOutcomes: {
-    confirmed: 'confirmed',
-    legacySignaled: 'legacy-signaled',
-    none: 'none',
-  },
+  stopPollMs: 500,
   // How long one launchctl status probe may take before it is cut off.
   agentProbeMs: 5_000,
   description: 'Gyblos seller',
@@ -124,25 +108,6 @@ export const SERVICE = {
   // systemd's UMask= spelling of the same value.
   umaskOctal: SERVICE_UMASK.toString(8).padStart(4, '0'),
   environmentMaxBytes: 64 * 1024,
-  // Windows: a per-user scheduled task started at logon runs `service-run`, a supervisor that keeps the
-  // daemon running and stops it gracefully when asked through its named pipe.
-  taskName: 'Gyblos\\Seller',
-  taskDirectory: 'AppData/Local/Gyblos',
-  taskFile: 'seller-task.xml',
-  taskScript: 'seller-service.cmd',
-  run: 'service-run',
-  pipePrefix: '\\\\.\\pipe\\gyblos-seller-',
-  stopRequest: 'stop',
-  stopResponse: 'stopped',
-  controlRequestMaxBytes: 64,
-  controlResponseMaxBytes: 64,
-  controlIdleMs: 1_000,
-  controlPendingConnections: 8,
-  pipeConnectRetryMs: 2_000,
-  pipeConnectRetryDelayMs: 25,
-  logMode: 0o600,
-  taskHashCharacters: 16,
-  pipeSecretBytes: 16,
 } as const;
 
 // Names seller.env may not set: the unit and launch agent set these themselves, and systemd's
@@ -203,7 +168,6 @@ export const SERVICE_ERRORS = {
   ALREADY_INSTALLED: 'SERVICE_ALREADY_INSTALLED',
   NOT_INSTALLED: 'SERVICE_NOT_INSTALLED',
   RESTART_INCOMPLETE: 'SERVICE_RESTART_INCOMPLETE',
-  UNINSTALL_INCOMPLETE: 'SERVICE_UNINSTALL_INCOMPLETE',
   DOCTOR_NOT_READY: 'SERVICE_DOCTOR_NOT_READY',
   COMMAND_FAILED: 'SERVICE_COMMAND_FAILED',
   EPHEMERAL_INSTALL: 'SERVICE_EPHEMERAL_INSTALL',
@@ -216,6 +180,7 @@ export type ServiceErrorCode =
 export const INIT_DEFAULTS = {
   // The dedicated selling Ollama of docs/running-a-node.md, apart from the Ollama app's 11434.
   ollamaUrl: 'http://127.0.0.1:11435',
+  ollamaUrlWindows: 'http://127.0.0.1:11434',
   ollamaModel: 'qwen3:0.6b',
   openaiUrl: 'https://api.openai.com/v1',
   anthropicUrl: 'https://api.anthropic.com',
@@ -231,6 +196,8 @@ export const INIT_ERRORS = {
   MISSING_VALUE: 'INIT_MISSING_VALUE',
   INVALID_ENGINE: 'INIT_INVALID_ENGINE',
   INVALID_NUMBER: 'INIT_INVALID_NUMBER',
+  INVALID_NETWORK: 'INIT_INVALID_NETWORK',
+  NETWORK_CHANGE: 'INIT_NETWORK_CHANGE',
   CONFIG_INVALID: 'INIT_CONFIG_INVALID',
   FILE_EXISTS: 'INIT_FILE_EXISTS',
   UNSAFE_PATH: 'INIT_UNSAFE_PATH',
@@ -282,8 +249,6 @@ export type SellerRoleErrorCode =
 
 export const REGISTER = {
   timeoutMs: 15_000,
-  lamportsPerSol: 1_000_000_000n,
-  solDecimals: 9,
   // What to wait for when the registration cannot be estimated without SOL: 0.02, which covers the
   // one-time 8004 registration (about 0.01 SOL) with margin.
   simulationFundingLamports: 20_000_000n,
@@ -373,50 +338,6 @@ export const NAME_ERRORS = {
   CONFIG_INVALID: 'NAME_CONFIG_INVALID',
   SIGNING_FAILED: 'NAME_SIGNING_FAILED',
 } as const;
-export const CLI_RESULT_VERSION = 1;
-
-export const CLI_FAILURE_CODES = {
-  USAGE: { code: 'CLI_USAGE', remediation: 'Run the command with --help.' },
-  CONFIG_MISSING: {
-    code: 'CLI_CONFIG_MISSING',
-    remediation: 'Run `gyblos seller init` or `gyblos buyer init` first.',
-  },
-  CONFIG_INVALID: {
-    code: 'CLI_CONFIG_INVALID',
-    remediation: 'Correct the reported settings and run the command again.',
-  },
-  PRIVATE_FILE_UNREADABLE: {
-    code: 'CLI_PRIVATE_FILE_UNREADABLE',
-    remediation: 'Check that the home directory belongs to this account.',
-  },
-  ALREADY_RUNNING: {
-    code: 'CLI_ALREADY_RUNNING',
-    remediation: 'Stop the other process using this home.',
-  },
-  SERVICE_UNSUPPORTED: {
-    code: 'CLI_SERVICE_UNSUPPORTED',
-    remediation: 'Install the background service by hand on this platform.',
-  },
-  REMOTE_FAILED: {
-    code: 'CLI_REMOTE_FAILED',
-    remediation: 'Check the network and the configured endpoint.',
-  },
-  CREDENTIALS_REJECTED: {
-    code: 'CLI_CREDENTIALS_REJECTED',
-    remediation: 'Supply valid credentials for this provider.',
-  },
-  INTERRUPTED: {
-    code: 'CLI_INTERRUPTED',
-    remediation: 'The command was stopped with Ctrl-C. Run it again.',
-  },
-  UNEXPECTED: {
-    code: 'CLI_UNEXPECTED',
-    remediation: 'Report this with the command you ran; nothing changed.',
-  },
-} as const;
-export type CliFailureEntry =
-  (typeof CLI_FAILURE_CODES)[keyof typeof CLI_FAILURE_CODES];
-export type CliFailureCode = CliFailureEntry['code'];
 
 export const SELLER_NAME = {
   indexTimeoutMs: 15_000,
@@ -429,4 +350,9 @@ export const SELLER_NAME = {
   msPerSecond: 1000,
   garbled: /[?\ufffd]/,
   quoteMarks: /[\u2018\u201b\u2032`\u00b4]/,
+} as const;
+
+export const SOL_UNITS = {
+  lamportsPerSol: 1_000_000_000n,
+  decimals: 9,
 } as const;

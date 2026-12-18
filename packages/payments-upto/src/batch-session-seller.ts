@@ -4,6 +4,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
@@ -41,13 +42,15 @@ import {
   reserve,
   snapshot,
 } from './batch-session-common';
-import { confirmSentOpening } from './batch-session-opening-confirm';
 import {
-  depositSettlementsRunning,
-  releaseUnsentOpening,
+  confirmSentOpening,
+  depositMayBeSent,
+} from './batch-session-opening-confirm';
+import {
   reserveReleasedSlot,
-  trackDepositSettlement,
+  withOpeningLease,
   type BatchOpening,
+  type OpeningLease,
 } from './batch-session-opening-release';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import type {
@@ -186,7 +189,7 @@ async function verifyOpenedVoucher(
   requireVerifiedPayer(verdict, options.terms.buyer);
 }
 async function openSeller(context: BatchSellerContext, payload: string) {
-  const { options, store, facilitator, requirements } = context;
+  const { options, store } = context;
   if (options.now() >= options.terms.expiresAt)
     sessionFail(SESSION_CODES.CLOSED);
   if (Buffer.byteLength(payload) > BATCH_SESSION_DEFAULTS.stateBytes)
@@ -202,13 +205,16 @@ async function openSeller(context: BatchSellerContext, payload: string) {
     sessionFail(SESSION_CODES.CLOSED);
   if (state.state === SESSION_STATES.OPEN) return snapshot(store);
   if (!state.opening) await verifyFirstOpening(context, opening);
-  await store.update((state) => {
-    state.opening = opening;
-    state.channelId = opening.voucher!.channelId;
-    state.voucher = opening.voucher!;
-    // Normally cleared when the session was created for this opening; kept so no opening is stored marked.
-    delete state.released;
-  });
+  return withOpeningLease(store, opening, (lease) =>
+    sendOpening(context, opening, lease),
+  );
+}
+async function sendOpening(
+  context: BatchSellerContext,
+  opening: BatchOpening,
+  lease: OpeningLease,
+) {
+  const { options, store, facilitator, requirements } = context;
   // waitBatch stops waiting but cannot cancel the SDK: a settlement still running may yet send the deposit.
   // The opening is forgotten only when the chain never showed the channel, no settlement for the session
   // is still running and this one, if started, has finished.
@@ -217,27 +223,28 @@ async function openSeller(context: BatchSellerContext, payload: string) {
       structuredClone(opening),
       structuredClone(options.terms),
     );
-  let observed = false;
-  let settled = () => true;
   try {
-    observed = await waitBatch(observe(), options.operationMs);
+    const observed = lease.depositProven(
+      await waitBatch(observe(), options.operationMs),
+    );
     if (observed) await verifyOpenedVoucher(context, opening);
     else {
-      const tracked = trackDepositSettlement(
-        store,
+      if (options.openingFunds)
+        await waitBatch(options.openingFunds(), options.operationMs);
+      const settlement = lease.settle(
         facilitator.settle(
           { x402Version: 2, accepted: requirements, payload: opening },
           requirements,
         ),
       );
-      settled = tracked.finished;
       requireSettlementResponse(
-        await waitBatch(tracked.settlement, options.operationMs),
+        await waitBatch(settlement, options.operationMs),
         requirements.network,
       );
+      lease.depositProven(true);
     }
   } catch (error) {
-    if (observed) throw error;
+    if (lease.depositProven()) throw error;
     // A deposit already sent may land after the SDK stopped looking: observe it before giving up. A
     // failed first observation lands here too; the wait only runs if a deposit may have been sent.
     const confirmed = await confirmSentOpening(store, opening, {
@@ -246,10 +253,17 @@ async function openSeller(context: BatchSellerContext, payload: string) {
       confirmMs: options.openingConfirmMs,
     });
     if (!confirmed) {
-      if (settled() && !depositSettlementsRunning(store))
-        await releaseUnsentOpening(store, opening, error);
+      const mayBeSent = depositMayBeSent(store, opening);
+      await lease.release(error);
+      if (
+        mayBeSent &&
+        error instanceof PaymentSessionError &&
+        error.code === SESSION_CODES.FEE_PAYER_RENT
+      )
+        sessionFail(SESSION_CODES.UNAVAILABLE);
       throw error;
     }
+    lease.depositProven(true);
     await verifyOpenedVoucher(context, opening);
   }
   await store.update((state) => {
@@ -317,7 +331,7 @@ async function acceptSeller(
     facilitator.verify(
       {
         x402Version: 2,
-        accepted: requirements,
+        accepted: { ...requirements, amount: bill.chargedAtomic },
         payload: {
           type: 'voucher',
           channelConfig: state.opening!.channelConfig,

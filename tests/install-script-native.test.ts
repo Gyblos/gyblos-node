@@ -32,7 +32,7 @@ const TOKEN = NATIVE_TOKEN;
 const OWNER = NATIVE_OWNER;
 
 void test('install.sh without Docker installs the pinned packaged seller as a user service on the machine Ollama', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     const result = install.run();
     assert.equal(result.status, 0, result.output);
@@ -84,7 +84,7 @@ void test('install.sh without Docker installs the pinned packaged seller as a us
 });
 
 void test('a download that does not match the pinned checksum installs nothing', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     writeFileSync(install.archive, 'tampered');
     const result = install.run();
@@ -101,7 +101,7 @@ void test('a download that does not match the pinned checksum installs nothing',
 });
 
 void test('without a running Ollama it says how to start one, and a rerun continues', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     const stopped = install.run({ FAKE_OLLAMA_EXIT: '7' });
     assert.equal(stopped.status, 1);
@@ -118,7 +118,7 @@ void test('without a running Ollama it says how to start one, and a rerun contin
 });
 
 void test('publish changes the packaged seller home and restarts its service', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     assert.equal(install.run().status, 0);
     const result = install.run({}, ['publish']);
@@ -146,7 +146,7 @@ void test('publish changes the packaged seller home and restarts its service', a
 });
 
 void test('machines without a packaged seller are told to use Docker', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     const intel = install.run({
       FAKE_UNAME_S: 'Darwin',
@@ -167,7 +167,7 @@ void test('machines without a packaged seller are told to use Docker', async () 
 });
 
 void test('with Docker running a new install uses Docker, noting the GPU on Apple Silicon', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     const result = install.run({
       FAKE_DOCKER_INFO_EXIT: '0',
@@ -188,7 +188,7 @@ void test('with Docker running a new install uses Docker, noting the GPU on Appl
 });
 
 void test('the repository copy has no packaged seller and keeps the Docker messages', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     const unpinned = spawnSync('sh', [join(REPOSITORY_ROOT, 'install.sh')], {
       encoding: 'utf8',
@@ -207,7 +207,7 @@ void test('the repository copy has no packaged seller and keeps the Docker messa
 });
 
 void test('a rerun keeps the release it replaced, and a leftover partial unpack is replaced, not trusted', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     assert.equal(install.run().status, 0);
     install.publish('0.1.0-beta.10');
@@ -240,7 +240,7 @@ void test('a rerun keeps the release it replaced, and a leftover partial unpack 
 });
 
 void test('a failed doctor keeps the running release current', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     assert.equal(install.run().status, 0);
     install.publish('0.1.0-beta.10');
@@ -253,7 +253,7 @@ void test('a failed doctor keeps the running release current', async () => {
 });
 
 void test('a seller whose signature does not verify is refused', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     const result = install.run({ FAKE_COSIGN_EXIT: '1' });
     assert.equal(result.status, 1);
@@ -268,20 +268,23 @@ void test('a seller whose signature does not verify is refused', async () => {
 });
 
 void test('a packaged install beside a Docker one prints commands that reach the packaged seller', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     mkdirSync(install.directory, { recursive: true });
     writeFileSync(join(install.directory, 'compose.yaml'), 'services: {}\n');
     const forced = install.run({ GYBLOS_MODE: 'native' });
     assert.equal(forced.status, 0, forced.output);
-    assert.match(forced.output, /GYBLOS_MODE=native sh '[^']+' update/);
+    assert.match(
+      forced.output,
+      /GYBLOS_MODE=native sh '[^']+' --network devnet update/,
+    );
   } finally {
     await install.cleanup();
   }
 });
 
 void test('installed but unusable Docker is said, then the packaged seller is installed', async () => {
-  const install = await nativeHarness();
+  const install = await nativeHarness({ network: 'devnet' });
   try {
     const result = install.run();
     assert.match(

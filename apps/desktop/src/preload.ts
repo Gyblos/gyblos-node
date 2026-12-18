@@ -120,6 +120,8 @@ contextBridge.exposeInMainWorld('desktopFunding', {
     (await ipcRenderer.invoke(FUNDING.copy, payer)) === true,
   openFaucet: async (payer: string) =>
     (await ipcRenderer.invoke(FUNDING.faucet, payer)) === true,
+  prepareChannel: async (offerId: string) =>
+    (await ipcRenderer.invoke(FUNDING.prepare, offerId)) === true,
 });
 contextBridge.exposeInMainWorld('desktopNetwork', {
   current: async () => {
@@ -257,6 +259,12 @@ contextBridge.exposeInMainWorld('desktopWallet', {
     (await ipcRenderer.invoke(WALLET.GUIDE_CHANNEL)) === true,
   summary: async () =>
     parseWalletSummary(await ipcRenderer.invoke(WALLET.CHANNEL)),
+  onChanged: (listener: () => void) => {
+    const receive = () => listener();
+    ipcRenderer.on(WALLET_SETTINGS.CHANGED_CHANNEL, receive);
+    return () =>
+      ipcRenderer.removeListener(WALLET_SETTINGS.CHANGED_CHANNEL, receive);
+  },
 });
 
 contextBridge.exposeInMainWorld('desktopUpdate', {
@@ -270,4 +278,7 @@ contextBridge.exposeInMainWorld('desktopInstall', {
     ),
   run: async (action: unknown) =>
     (await ipcRenderer.invoke(INSTALL_LOCATION.RUN_CHANNEL, action)) === true,
+  dismiss: async () => {
+    await ipcRenderer.invoke(INSTALL_LOCATION.DISMISS_CHANNEL);
+  },
 });

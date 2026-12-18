@@ -30,12 +30,6 @@ export const DESKTOP_TARGETS = [
     binding: 'darwin-arm64',
   },
   {
-    name: 'win32-x64',
-    platform: 'win32',
-    arch: 'x64',
-    binding: 'win32-x64-msvc',
-  },
-  {
     name: 'linux-x64',
     platform: 'linux',
     arch: 'x64',
@@ -49,11 +43,6 @@ export const DESKTOP_SIGNING_ENV = {
   macNotaryKey: 'GYBLOS_MACOS_NOTARY_KEY',
   macNotaryKeyId: 'GYBLOS_MACOS_NOTARY_KEY_ID',
   macNotaryIssuer: 'GYBLOS_MACOS_NOTARY_ISSUER',
-  windowsStoreType: 'GYBLOS_WINDOWS_SIGN_STORETYPE',
-  windowsKeystore: 'GYBLOS_WINDOWS_SIGN_KEYSTORE',
-  windowsAlias: 'GYBLOS_WINDOWS_SIGN_ALIAS',
-  windowsStorePass: 'GYBLOS_WINDOWS_SIGN_STOREPASS',
-  windowsKeyPass: 'GYBLOS_WINDOWS_SIGN_KEYPASS',
 } as const;
 
 export const DESKTOP_MAC_ENTITLEMENTS = 'resources/entitlements.mac.plist';

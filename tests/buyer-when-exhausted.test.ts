@@ -10,6 +10,7 @@ import {
   writeWhenExhaustedJson,
 } from '@gyblos/buyer/sidecar-settings';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
+import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
@@ -32,7 +33,7 @@ import { readBuyerConfig } from './support/buyer-config';
 import { answers, home, role } from './support/buyer-init';
 import { multisellerLoopback } from './support/multiseller-session';
 
-void test('an omitted when_exhausted means continue with the default 5 USDC authority without rewriting the file', async () => {
+void test('an omitted when_exhausted means continue with the default no-cap authority without rewriting the file', async () => {
   const base = buildBuyerInit(answers());
   const text = serializeBuyerConfigDocument(base)
     .replace(/^when_exhausted = .*\n/m, '')
@@ -42,7 +43,7 @@ void test('an omitted when_exhausted means continue with the default 5 USDC auth
   assert.deepEqual(parsed.session, {
     ...base.session,
     whenExhausted: 'continue',
-    renewalBudgetAtomic: '5000000',
+    renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
   });
   assert.equal(text.includes('continue_budget_usdc'), false);
 });
@@ -108,6 +109,35 @@ void test('ask mode requires one explicit replacement authorization and reports 
   const confirmed = await decide(true);
   assert.equal(confirmed.blocker, null);
   assert.equal(confirmed.renewalDepositAtomic, '10000');
+});
+
+void test('continue mode with the default no-cap authority renews an open channel that cannot cover one response, with its deposit', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  await rig.open();
+  for (let index = 1; index <= 25; index++) await rig.serve(index, '200');
+  const route = {
+    payer: rig.terms.buyer,
+    network: rig.terms.network,
+    mint: rig.terms.mint,
+    nodeId: rig.terms.sellerNodeId,
+    owner: rig.terms.owner,
+    maxAtomic: '5001',
+    renewalPolicy: {
+      depositAtomic: '10000',
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
+    },
+  };
+  const decided = await paidChannelEligibility(
+    { GYBLOS_HOME: rig.root },
+    route,
+    rig.now,
+    async () => SESSION_STATES.OPEN,
+    new AbortController().signal,
+  );
+  assert.equal(decided.blocker, null);
+  assert.equal(decided.renewalDepositAtomic, '10000');
 });
 
 void test('the continuation limit counts only live deposits and refuses a renewal that does not fit', async (t) => {

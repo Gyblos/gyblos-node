@@ -1,18 +1,19 @@
-// `gyblos seller init`: writes config.toml with one free devnet offer, asking for each value on a terminal
-// and taking flags or defaults otherwise. It writes the file node:start and doctor read (GYBLOS_CONFIG, else
-// ./config.toml), checks it with startup's own offer rules, never replaces one without --force, never
-// follows a symlink, and handles no secret: API keys and the relay token stay in seller.env, so only their
-// variable names appear.
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 
 import { FILE_MODES, RUN_MODES, runMode } from '@gyblos/config';
+import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { NodeError } from '@gyblos/node/errors';
 import { parseNodeConfig, type NodeConfig } from '@gyblos/node/node-config';
 import { nodeConfigPath } from '@gyblos/node/node-config-file';
+import { roleNetwork } from '@gyblos/node/roles';
 import { sellerSettings } from '@gyblos/node/seller-settings';
-import { ENGINE_KINDS, type EngineKind } from '@gyblos/protocol/constants';
+import {
+  ENGINE_KINDS,
+  P2P_ROLES,
+  type EngineKind,
+} from '@gyblos/protocol/constants';
 import { WINDOWS } from '@gyblos/runtime/private-mode';
 import { restrictDirectory } from '@gyblos/runtime/windows-acl';
 
@@ -41,6 +42,7 @@ export interface InitOptions {
   apiKeyEnv?: string;
   dailyCap?: string;
   perBuyerCap?: string;
+  network?: string;
   publish?: boolean;
   force: boolean;
 }
@@ -51,6 +53,7 @@ interface InitOutput {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   json?: boolean;
+  platform?: NodeJS.Platform;
 }
 
 // Typed for "no API key" (a local OpenAI-compatible server such as LM Studio).
@@ -65,6 +68,9 @@ const HINTS: Readonly<Record<InitErrorCode, string>> = {
   [INIT_ERRORS.INVALID_ENGINE]: 'the engine is ollama, openai or anthropic',
   [INIT_ERRORS.INVALID_NUMBER]:
     'caps and context sizes are whole numbers above zero',
+  [INIT_ERRORS.INVALID_NETWORK]: 'the network is mainnet or devnet',
+  [INIT_ERRORS.NETWORK_CHANGE]:
+    'this home names another network, or its network cannot be read from config.toml or seller/role.json; pass --network with the network the home uses to continue it, or use another home (GYBLOS_HOME) or config path (GYBLOS_CONFIG). Nothing was written.',
   [INIT_ERRORS.CONFIG_INVALID]:
     'node:start would refuse these values (docs/configuration.md#seller-startup); nothing was written',
   [INIT_ERRORS.FILE_EXISTS]:
@@ -188,6 +194,7 @@ async function freeAnswers(options: InitOptions, prompt: Prompt | undefined) {
 async function answersFrom(
   options: InitOptions,
   prompt: Prompt | undefined,
+  platform: NodeJS.Platform,
 ): Promise<InitAnswers> {
   const engine = await ask(
     prompt,
@@ -199,8 +206,12 @@ async function answersFrom(
   if (!isEngine(engine))
     throw new InitError(INIT_ERRORS.INVALID_ENGINE, '--engine');
   const local = engine === ENGINE_KINDS.OLLAMA;
+  const ollamaUrl =
+    platform === 'win32'
+      ? INIT_DEFAULTS.ollamaUrlWindows
+      : INIT_DEFAULTS.ollamaUrl;
   const defaultUrl = local
-    ? INIT_DEFAULTS.ollamaUrl
+    ? ollamaUrl
     : engine === ENGINE_KINDS.OPENAI
       ? INIT_DEFAULTS.openaiUrl
       : INIT_DEFAULTS.anthropicUrl;
@@ -238,7 +249,7 @@ function startupRefusal(config: NodeConfig, answers: InitAnswers) {
   }
 }
 
-function nextSteps(answers: InitAnswers) {
+function nextSteps(answers: InitAnswers, platform: NodeJS.Platform) {
   const steps: string[] = [];
   if (answers.apiKeyEnv)
     steps.push(
@@ -249,7 +260,9 @@ function nextSteps(answers: InitAnswers) {
       `Pull the model into that Ollama: OLLAMA_HOST=${new URL(answers.url).host} ollama pull ${ollamaTag(answers.model)}`,
     );
   steps.push(
-    'Run `gyblos doctor`, then `gyblos seller start` or `gyblos seller service install`.',
+    platform === 'win32'
+      ? 'Run `gyblos doctor`, then `gyblos seller start`.'
+      : 'Run `gyblos doctor`, then `gyblos seller start` or `gyblos seller service install`.',
   );
   return steps;
 }
@@ -277,12 +290,14 @@ function initFailure(
 function initSuccess(
   output: InitOutput,
   path: string,
+  network: SolanaNetwork,
   version: number,
   answers: InitAnswers,
   steps: readonly string[],
 ) {
   jsonSuccess(output, {
     path,
+    network,
     version,
     offer: {
       engine: answers.engine,
@@ -292,6 +307,52 @@ function initSuccess(
     discovery: { publish: answers.publish },
     next: steps.map((step) => commandsFor(runMode(output.env), step)),
   });
+}
+
+async function configNetwork(path: string) {
+  let text: string;
+  try {
+    text = await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw new InitError(INIT_ERRORS.NETWORK_CHANGE);
+  }
+  const parsed = parseNodeConfig(text);
+  if (!parsed.ok) throw new InitError(INIT_ERRORS.NETWORK_CHANGE);
+  return parsed.config.node.network;
+}
+
+async function sellerRoleNetwork(environment: InitOutput['env']) {
+  return roleNetwork(P2P_ROLES.SELLER, environment).catch(() => {
+    throw new InitError(INIT_ERRORS.NETWORK_CHANGE);
+  });
+}
+
+async function checkTargetNetwork(
+  options: InitOptions,
+  path: string,
+  environment: InitOutput['env'],
+): Promise<SolanaNetwork> {
+  await checkTarget(path, options.force);
+  if (options.network !== undefined) {
+    const network = Object.values(SOLANA_NETWORKS).find(
+      (name) => name === options.network,
+    );
+    if (network === undefined)
+      throw new InitError(INIT_ERRORS.INVALID_NETWORK, '--network');
+    return network;
+  }
+  const named = [
+    await configNetwork(path),
+    await sellerRoleNetwork(environment),
+  ];
+  if (
+    named.some(
+      (network) => network !== undefined && network !== SOLANA_NETWORKS.MAINNET,
+    )
+  )
+    throw new InitError(INIT_ERRORS.NETWORK_CHANGE);
+  return SOLANA_NETWORKS.MAINNET;
 }
 
 export async function initCommand(
@@ -309,10 +370,14 @@ export async function initCommand(
   ) => initFailure(output, json, code, message, exit, detail);
   const { path, explicit } = nodeConfigPath(output.env, output.cwd);
   try {
-    await checkTarget(path, options.force);
+    const network = await checkTargetNetwork(options, path, output.env);
     let answers: InitAnswers;
     try {
-      answers = await answersFrom(options, prompt);
+      answers = await answersFrom(
+        options,
+        prompt,
+        output.platform ?? process.platform,
+      );
     } catch (error) {
       if (error instanceof InitError) throw error;
       return fail(
@@ -321,7 +386,7 @@ export async function initCommand(
         EXIT.interrupted,
       );
     }
-    const text = initToml(answers);
+    const text = initToml(answers, network);
     const parsed = parseNodeConfig(text);
     if (!parsed.ok) {
       for (const issue of parsed.issues) write(issueLine(issue));
@@ -354,9 +419,9 @@ export async function initCommand(
       if (created && WINDOWS) await restrictDirectory(dirname(path));
     }
     await writeConfigFile(path, text, options.force);
-    const steps = nextSteps(answers);
+    const steps = nextSteps(answers, output.platform ?? process.platform);
     if (json) {
-      initSuccess(output, path, parsed.config.version, answers, steps);
+      initSuccess(output, path, network, parsed.config.version, answers, steps);
       return EXIT.ok;
     }
     output.stdout(

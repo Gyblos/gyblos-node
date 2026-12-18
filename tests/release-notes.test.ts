@@ -21,9 +21,43 @@ void test('a release is titled for the product and its notes cover the desktop a
     '## Verify a download',
   ])
     assert.ok(notes.includes(heading), heading);
-  for (const target of ['darwin-arm64.dmg', 'win32-x64.zip', 'linux-x64.deb'])
+  for (const target of ['darwin-arm64.dmg', 'linux-x64.deb'])
     assert.ok(notes.includes(`gyblos-desktop-$version-${target}`), target);
   assert.match(notes, /cosign verify-blob/);
-  assert.match(notes, /Get-AuthenticodeSignature/);
   assert.match(notes, /spctl --assess/);
+});
+
+void test('the beta.19 notes keep a beta.18 Windows home, state the wallet and CLI facts, and link each reference', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const notes = publish.slice(
+    publish.indexOf('cat >"$out/notes.md" <<EOF'),
+    publish.indexOf('\nEOF\n'),
+  );
+  assert.match(
+    notes,
+    /custom \\`GYBLOS_HOME\\`/,
+    'Windows seller migration keeps a custom GYBLOS_HOME',
+  );
+  assert.match(notes, /later releases do not attach/, 'retry reason');
+  assert.match(
+    notes,
+    /foreground \\`gyblos seller start\\` does not read/,
+    'foreground start does not read seller.env, so API keys must be exported',
+  );
+  assert.match(
+    notes,
+    /does not see the desktop app's wallet/,
+    'desktop wallet is separate',
+  );
+  assert.match(notes, /beta\.18 defaulted to devnet/, 'mainnet default change');
+  assert.match(
+    notes,
+    /does not settle/,
+    'channels close needs --yes only when the seller does not settle',
+  );
+  assert.match(
+    notes,
+    /\[buyer command line page\]\(https:\/\/docs\.gyblos\.com\/en\/buyers\/command-line\)/,
+    'buyer commands link their own page',
+  );
 });

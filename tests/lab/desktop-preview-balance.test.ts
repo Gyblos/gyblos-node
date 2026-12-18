@@ -10,17 +10,18 @@ const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const views = new URL('views/', preview);
 const view = (name: string) => readFile(new URL(name, views), 'utf8');
 
-void test('preview composer shows an inline spinner while the buyer balance is checked', async () => {
+void test('preview composer shows a value placeholder while the buyer balance is checked', async () => {
   const kit = await view('PreviewKit.tsx.preview');
-  assert.match(kit, /export function PreviewInlineSpinner\(/);
-  assert.match(kit, /className="ui-inline-spinner"/);
-  assert.match(kit, /checking = false/);
-  assert.match(kit, /<PreviewInlineSpinner \/>/);
-  assert.match(kit, /aria-busy=\{checking\}/);
-  assert.match(kit, /Checking balance…/);
-  assert.match(kit, /fundingAmount\(funding\.balanceAtomic\)/);
+  const composer = await readFile(
+    new URL('../../apps/desktop/src/ui/ComposerFunding.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(composer, /<ValuePlaceholder label=\{checkingText\} \/>/);
+  assert.doesNotMatch(composer, /InlineSpinner/);
+  assert.match(composer, /aria-busy=\{checking\}/);
+  assert.match(composer, /checkingText="Checking balance…"/);
   assert.match(
-    kit,
+    composer,
     /<span className="sr-only">Balance · last checked · <\/span>/,
   );
   const { CHAT_FUNDS_REWRITES } =
@@ -204,4 +205,26 @@ void test('preview re-enabling testnet clears the hidden network flags', async (
   );
   assert.doesNotMatch(showBranch, /params\.set\(PREVIEW_QUERY/);
   assert.doesNotMatch(hideBranch, /params\.delete\(PREVIEW_QUERY/);
+});
+
+void test('preview Available is the wallet balance, never reduced by open channels', async () => {
+  const kit = await view('PreviewKit.tsx.preview');
+  const payments = await view('Payments.tsx.preview');
+  const figures = await readFile(
+    new URL('../../apps/desktop/src/ui/composer-funding.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    figures,
+    /available: balance === null \? null : usdcDigits\(String\(balance\)\),/,
+  );
+  assert.doesNotMatch(figures, /balance\s*-\s*held\b/);
+  assert.doesNotMatch(kit, /balance\s*-\s*held\b/);
+  assert.match(kit, /const atomic = usePreviewBalance\(\);/);
+  assert.doesNotMatch(kit, /usePreviewBalance\(\)\s*-/);
+  assert.match(
+    payments,
+    /value=\{usdcShort\(balance\)\} detail="Ready to use"/,
+  );
+  assert.doesNotMatch(payments, /balance\s*-\s*locked\b/);
 });

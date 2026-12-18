@@ -32,8 +32,8 @@ between a buyer and a seller, and where local data lives.
 | `packages/engine-ollama`     | adapter    | Ollama client as an `Engine`, with the pinned tokenizer and model constants.                                                                                                                                                                                                                     |
 | `packages/engine-openai`     | adapter    | OpenAI-compatible chat completions client as an `Engine` (also LM Studio and other compatible servers).                                                                                                                                                                                          |
 | `packages/engine-anthropic`  | adapter    | Anthropic Messages API client as an `Engine`.                                                                                                                                                                                                                                                    |
-| `packages/payments-upto`     | adapter    | `PaymentServer` over `x402-upto-metered`: maps Gyblos terms to upto terms, admits only this seller's terms, keeps the durable seller ledger and the reusable payment session. See [payments.md](payments.md).                                                                                    |
-| `packages/x402-upto-metered` | standalone | Metered x402 `upto` payments over any transport (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                                                                                                |
+| `packages/payments-upto`     | adapter    | Payment sessions over the x402 SDK's batch-settlement scheme: buyer and seller channels, renewal, recovery and their durable journals, and the payer's withdrawal through `x402-upto-metered`. See [payments.md](payments.md).                                                                   |
+| `packages/x402-upto-metered` | standalone | Reads and withdrawal for x402 payment channels on Solana (Apache-2.0). Imports no workspace package; only `payments-*` adapters import it.                                                                                                                                                       |
 | `packages/transport-iroh`    | adapter    | Iroh endpoint, HTTP over QUIC and its framing limits, relay policy, admission, and the client and server side of every channel.                                                                                                                                                                  |
 | `packages/identity`          | adapter    | Bounded read-only resolution in the 8004 agent registry ([identity.md](identity.md)).                                                                                                                                                                                                            |
 | `packages/discovery-http`    | adapter    | Discovery index client; re-verifies every untrusted record ([discovery.md](discovery.md)).                                                                                                                                                                                                       |
@@ -43,8 +43,8 @@ between a buyer and a seller, and where local data lives.
 | `packages/node`              | node       | The local-node library for both roles. It composes adapters into the seller (offers, free execution, payment sessions, control, receipts, registration) and the buyer runtime, and owns `config.toml` parsing.                                                                                   |
 | `packages/buyer`             | buyer      | Buyer orchestration over node: selection, discovery, routing, payment sessions, the buyer endpoint and buyer API keys. Imports no app.                                                                                                                                                           |
 
-The local `@x402/svm` patch that `x402-upto-metered` relies on is described next
-to its entry in `pnpm-workspace.yaml`.
+The local `@x402/svm` patch that payment sessions rely on is described in
+[payments.md](payments.md#local-x402svm-patch).
 
 ## Apps
 
@@ -57,7 +57,7 @@ entrypoint; the exception is not an import license.
 
 | App                      | Run with                                                 | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/node`              | `pnpm gyblos <command>`, `pnpm node:start`, `pnpm buyer` | The seller daemon and the `gyblos` CLI (`seller start`, `doctor`, `logs`, `config validate`, `seller init/status/register/service`). Installs a systemd, launchd or Windows service. Its `buyer-*.ts` modules are the buyer command line over `packages/buyer`, which owns the buyer endpoint ([buyer-init.md](buyer-init.md)).                                                                                                                                                                                                                                                                |
+| `apps/node`              | `pnpm gyblos <command>`, `pnpm node:start`, `pnpm buyer` | The seller daemon and the `gyblos` CLI (`seller start`, `doctor`, `logs`, `config validate`, `seller init/status/register/service`). Installs a systemd or launchd service. Its `buyer-*.ts` modules are the buyer command line over `packages/buyer`, which owns the buyer endpoint ([buyer-init.md](buyer-init.md)).                                                                                                                                                                                                                                                                         |
 | `apps/buyer`             | `pnpm desktop:build`                                     | The desktop app's buyer utility process over `packages/buyer` ([desktop.md](desktop.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `apps/desktop`           | `pnpm desktop:start`, `pnpm desktop:package`             | The desktop app (Electron): Chat, wallet, buyer API keys, activity and payments over a separately bundled local buyer ([desktop.md](desktop.md)).                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `apps/discovery-index`   | Cloudflare Worker                                        | The discovery index, one per network: `discovery.gyblos.com` (devnet) and `discovery-mainnet.gyblos.com` (mainnet) (Hono, D1). Verifies records only through protocol ([discovery-index.md](discovery-index.md)).                                                                                                                                                                                                                                                                                                                                                                              |
@@ -105,9 +105,9 @@ Deploying a Worker or publishing a site is a maintainer action; see
 | `tooling/`                              | The boundary checker, lint rules, skills tooling, native and npm builds, the D1 load scripts (`d1:analytics`, `d1:bench`), and the [AI security review](../tooling/security-review/README.md). |
 | `examples/`                             | Sample seller `config.toml` files ([configuration.md](configuration.md)).                                                                                                                      |
 | `Dockerfile`, `docker/`, `compose.yaml` | The Docker seller image and its entrypoint ([running-a-node.md](running-a-node.md#docker)).                                                                                                    |
-| `install.sh`, `install.ps1`             | The seller install scripts ([running-a-node.md](running-a-node.md#install-script)).                                                                                                            |
+| `install.sh`                            | The seller install script ([running-a-node.md](running-a-node.md#install-script)).                                                                                                             |
 | `scripts/`                              | Release and installer publishing scripts, run by maintainers.                                                                                                                                  |
-| `patches/`                              | Dependency patches, each justified in `pnpm-workspace.yaml`.                                                                                                                                   |
+| `patches/`                              | Dependency patches, each justified in `docs/payments.md`.                                                                                                                                      |
 
 ### `design/boardui`
 
@@ -188,15 +188,28 @@ structured report; `pnpm tooling:test` tests the checker and the lint rules.
 `pnpm reachability` reports the opposite direction: every module under `apps/`
 and `packages/` that no product entrypoint reaches. Entrypoints are the seller
 daemon and `gyblos` CLI, the buyer and desktop executables, the Workers, the
-Next application directories, framework `*.config.ts` files, and the app script
-directories plus any local script under `apps/` that a root or `apps/*`
-`package.json` command names; a declared entrypoint that does not exist fails
-the report (exit 1) instead of silently orphaning its imports. Each unreachable
-module is listed with its byte size, the non-product roots that do reach it
-(`tests`, `lab`, `tooling`) or `no root` when nothing imports it, and the number
-of test files that reach it. It is a report, not a gate: whenever the analysis
-completes its findings never change the exit status, and it is not part of
-`pnpm check`.
+Next application directories, the Next `middleware.ts` and `next.config.ts`
+convention files of every app whose manifest depends on `next`, framework
+`*.config.ts` files, and the app script directories plus any local script under
+`apps/` that a root or `apps/*` `package.json` command names; a declared
+entrypoint that does not exist fails the report (exit 1) instead of silently
+orphaning its imports. Each unreachable module is listed with its byte size, the
+non-product roots that do reach it (`tests`, `lab`, `tooling`) or `no root` when
+nothing imports it, and the number of test files that reach it. The report
+itself never changes the exit status.
+
+`pnpm reachability:check` (`--gate`) is the same analysis as a gate, and
+`pnpm lint` runs it. It fails on every module under `apps/` or `packages/` that
+no product entrypoint reaches, whether or not tests, lab or tooling import it,
+and on every exemption that no longer covers an unreachable module. An
+unreachable module that cannot be deleted yet goes in `REACHABILITY_EXEMPTIONS`
+in
+[tooling/boundaries/reachability-exemptions.ts](../tooling/boundaries/reachability-exemptions.ts)
+with the module path, a one-line reason and the date the exemption was added; an
+entry with no reason or no `YYYY-MM-DD` date fails the gate, and so does a stale
+entry. A module nobody references is deleted with its tests, exports,
+documentation and workspace entries in the same change; the gate is where the
+backlog becomes visible, not where it is parked.
 
 ### Where `@gyblos/*` comes from
 
@@ -237,8 +250,11 @@ A request flows like this:
 4. The seller admits the request, generates within the permit and measures what
    it delivered ([Seller execution policies](#seller-execution-policies)).
 5. The buyer recounts usage for models with a pinned tokenizer. For other models
-   it checks the provider's declared usage against byte-based bounds before
-   approving a charge.
+   it refuses a declared input count above a byte-based bound before approving a
+   charge, and checks the output count against twice its own estimate of the
+   delivered text; an output count above that is paid, recorded as overbilled,
+   and stops that seller for later paid requests
+   ([limitations](limitations.md)).
 6. Both sides write signed receipts locally; release builds upload them to the
    metrics collector ([receipts.md](receipts.md)).
 
@@ -350,15 +366,14 @@ of the environment or of a directory their caller passes. No other module builds
 file names and the lab home; the other files hold one area each:
 
 - `home-payments.ts`: receipts stay in the private per-role receipt directory.
-  The seller's durable upto payment ledger and the buyer's journal of the
-  channels it authorized stay in the private per-role payments directory. Each
-  role has one bounded reusable channel journal with no prompts, answers or
-  signing keys. A bounded scan cursor beside that journal holds only finalized
-  channel-history checkpoints whose deltas were fully evaluated; it is auxiliary
-  evidence, not a financial journal. The buyer keeps a buyer-wide budget catalog
-  with a deterministic private slot per seller, and its legacy root files stay
-  in place. The seller keeps a bounded financial directory, and its legacy
-  journals remain at their original private path.
+  Each role has one bounded reusable channel journal in the private per-role
+  payments directory with no prompts, answers or signing keys. A bounded scan
+  cursor beside that journal holds only finalized channel-history checkpoints
+  whose deltas were fully evaluated; it is auxiliary evidence, not a financial
+  journal. The buyer keeps a buyer-wide budget catalog with a deterministic
+  private slot per seller, and its legacy root files stay in place. The seller
+  keeps a bounded financial directory, and its legacy journals remain at their
+  original private path.
 - `home-desktop.ts`: the wallet library is isolated from the node role homes and
   names identities by public base58 address. Desktop activity is private,
   descriptive history, separate from payment journals. Conversations live in the
@@ -372,15 +387,13 @@ file names and the lab home; the other files hold one area each:
 ```text
 $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
               release, /data in the Docker image)
-  seller.env, service.log, service-pipe,
-             service-supervisor.lock
-                           the seller service's private environment, log and
-                           Windows control state
+  seller.env, service.log
+                           the seller service's private environment and log
   buyer/     role.json, node.key, config.toml, api-keys.json,
              journals, locks, status, telemetry/, diagnostics/, receipts/,
              payments/, measurements
   seller/    role.json, node.key, owner key (a paid seller also has payment
-             keys), payments/ (ledger and lock), status, receipts/, public
+             keys), payments/ (channel journal and lock), status, receipts/, public
              sequence
   artifacts/ tokenizer/ (public, hash-pinned, shared), ollama-models/ (lab cache)
 $GYBLOS_LAB_HOME (default .local/lab)

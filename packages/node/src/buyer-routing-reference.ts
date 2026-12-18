@@ -15,12 +15,19 @@ import { PAID_BUYER_CODES } from './constants';
 // A busy seller's price reference bounds another request's fallback only when both keys match.
 export interface BuyerRouteScope {
   key: string;
+  priceCeilings?: TokenPricesV2;
 }
 export interface BuyerRouteSelection {
   // Host may ignore only a known busy cooldown while refreshing this exact queued seller.
   waitingFor?: string;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
+  maxAtomic?: string;
+  question?: QuestionBound | undefined;
+}
+export interface QuestionBound {
+  maxTokens: number;
+  inputTokens(): Promise<number>;
 }
 
 export function createRoutingReferences(now: () => number = Date.now) {

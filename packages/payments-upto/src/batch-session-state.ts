@@ -26,7 +26,9 @@ import { BATCH_BUYER_CHECKPOINTS, BATCH_RENEWAL_STATE } from './constants';
 export interface BatchStoredSession {
   terms: PaymentSessionTerms;
   snapshot: SessionSnapshot;
+  lastActivity: number;
   archivedProof?: true;
+  settled?: true;
   settledPartial?: true;
   interruptedQuestions?: string[];
   renewalLimitReached?: true;
@@ -67,7 +69,6 @@ async function readRecord(paths: BatchPaths, generationChannelId?: string) {
       record: generationChannelId
         ? retiredBatchGeneration(record, generationChannelId)
         : record,
-      bytes: Buffer.byteLength(text),
     };
   } catch {
     return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -93,18 +94,28 @@ export async function inspectBatchSession(
 ): Promise<BatchStoredSession | undefined> {
   const read = await readState(paths);
   if (!read) return undefined;
-  const stored = storedBatchSession(read.record);
-  const unsettledRetired = (read.record.history ?? []).filter(
+  return storedBatchSession(read.record);
+}
+export function renewalFull(record: BatchRecord, closingBytes = 0) {
+  const unsettledRetired = (record.history ?? []).filter(
     (entry) => entry.retired && entry.settlement === null,
   ).length;
-  if (
-    read.bytes +
-      BATCH_RENEWAL_STATE.settlementAndPreparationBytes +
+  return (
+    (record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory ||
+    Buffer.byteLength(JSON.stringify(record)) +
+      BATCH_RENEWAL_STATE.generationBytes +
+      closingBytes +
       unsettledRetired * BATCH_RENEWAL_STATE.retiredWithdrawalBytes >
-    BATCH_SESSION_DEFAULTS.stateBytes
-  )
-    stored.renewalLimitReached = true;
-  return stored;
+      BATCH_SESSION_DEFAULTS.stateBytes
+  );
+}
+export function renewalLimitReached(record: BatchRecord) {
+  return renewalFull(
+    record,
+    record.state === SESSION_STATES.CLOSED
+      ? 0
+      : BATCH_RENEWAL_STATE.closingBytes,
+  );
 }
 function settledPartial(
   record: BatchRecord | NonNullable<BatchRecord['history']>[number],
@@ -166,7 +177,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     record.settlement.chargedAtomic === record.cumulativeAtomic &&
     !recoverable;
   return {
-    ...((record.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory && {
+    ...(renewalLimitReached(record) && {
       renewalLimitReached: true as const,
     }),
     ...(partial && { settledPartial: true as const }),
@@ -177,10 +188,13 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       openingPending: true as const,
     }),
     ...(archivedProof ? { archivedProof: true as const } : {}),
+    ...(record.state === SESSION_STATES.CLOSED &&
+      record.settlement !== null && { settled: true as const }),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
     terms: record.terms,
+    lastActivity: record.lastActivity,
     ...(record.history
       ? { priorSpentAtomic: String(priorBatchSpent(record)) }
       : {}),
@@ -240,5 +254,34 @@ export function batchSessionTerminal(stored: BatchStoredSession | undefined) {
     (stored.notCreated === true ||
       stored.released === true ||
       stored.snapshot.state === SESSION_STATES.CLOSED)
+  );
+}
+export function hasRetiredGeneration(record: BatchRecord) {
+  return (record.history ?? []).some((entry) => entry.retired);
+}
+function withdrawalAndRetirementClear(record: BatchRecord) {
+  return (
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
+    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
+    !hasRetiredGeneration(record)
+  );
+}
+export function batchRecordSettled(record: BatchRecord) {
+  const stored = storedBatchSession(record);
+  return (
+    !stored.pending &&
+    !stored.recoverable &&
+    withdrawalAndRetirementClear(record)
+  );
+}
+export function legacyWithdrawable(record: BatchRecord) {
+  const stored = storedBatchSession(record);
+  return (
+    stored.archivedProof === true &&
+    batchRecordSettled(record) &&
+    stored.interruptedQuestions === undefined &&
+    [record, ...(record.history ?? [])].every((generation) =>
+      Object.values(generation.requests).every((request) => request.accepted),
+    )
   );
 }

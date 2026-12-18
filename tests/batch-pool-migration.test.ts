@@ -94,8 +94,8 @@ void test('a migrated channel with charged history rotates within the live limit
   });
   try {
     assert.deepEqual(await pool.budget(), {
-      committedAtomic: '1000',
-      availableAtomic: '1000',
+      committedAtomic: '0',
+      availableAtomic: '2000',
     });
     assert.equal(await pool.resolve(gen2.sellerNodeId), true);
     assert.deepEqual(await pool.budget(), {

@@ -9,6 +9,7 @@ import type { ModelSelection } from './control-types';
 import type { EngineUsage } from './engine';
 import {
   hasToolTurns,
+  TOOL_CHOICES,
   type TOOL_CALLS_DONE,
   type ToolCall,
   type ToolChatMessage,
@@ -68,6 +69,9 @@ export interface InferenceMeter {
     calls?: readonly ToolCall[],
   ): InferenceUsage | undefined;
 }
+
+export const inferenceAllowsToolCalls = (input: InferenceBuildInput): boolean =>
+  Boolean(input.tools) && input.toolChoice !== TOOL_CHOICES.NONE;
 
 // One capability predicate for definitions and tool-result history, independent of pricing.
 export const inferenceNeedsTools = (input: InferenceBuildInput): boolean =>

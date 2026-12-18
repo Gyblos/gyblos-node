@@ -1,5 +1,5 @@
 // SDK construction for startup-owned single sessions; restoring never replaces a durable financial attempt.
-import type { KeyPairSigner } from '@solana/kit';
+import type { createSolanaRpc, KeyPairSigner } from '@solana/kit';
 import { toFacilitatorSvmSigner, type FacilitatorSvmSigner } from '@x402/svm';
 
 import { TIMEOUTS } from '@gyblos/config';
@@ -13,6 +13,8 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { resolveAbsentBatchOpening } from './batch-opening-absence';
+import { selfFundedOpeningFunds } from './batch-opening-funds';
+import { batchOpeningAbsent, isOpeningFailure } from './batch-opening-proof';
 import { requireVerifiedPayer } from './batch-sdk-diagnostics';
 import { createBatchBuyer } from './batch-session-buyer';
 import { openingFor, requirementsFor, termsFor } from './batch-session-checks';
@@ -24,6 +26,7 @@ import {
 import { renewBatchSession } from './batch-session-renewal';
 import { createBatchSeller } from './batch-session-seller';
 import { inspectBatchSession } from './batch-session-state';
+import type { BatchStore } from './batch-session-store';
 import type {
   BatchBuyerBackend,
   BatchPaths,
@@ -32,9 +35,12 @@ import type {
 import { waitBatch } from './batch-session-wait';
 import { paymentTokenBalance } from './buyer-funding';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
-import { BATCH_OPENING_LIMITS } from './constants';
+import { BATCH_OPENING_FAILURE, BATCH_OPENING_LIMITS } from './constants';
 import { assertFeeWire, limitedFeePayer } from './fee-payer';
-import { rateLimitedFacilitatorRpc } from './rpc-rate-limit';
+import {
+  rateLimitedFacilitatorRpc,
+  rateLimitedSolanaRpc,
+} from './rpc-rate-limit';
 import { verifyPaymentNetwork } from './seller-network';
 
 interface Options {
@@ -54,6 +60,27 @@ async function compatible(options: Options, terms: PaymentSessionTerms) {
     return sessionFail(SESSION_CODES.BINDING);
   return existing;
 }
+async function openingStatusOf(
+  store: BatchStore,
+  current: ReturnType<typeof batchSessionObserver>,
+  rpc: ReturnType<typeof createSolanaRpc>,
+  signal: AbortSignal,
+) {
+  const record = store.read();
+  if (!record.opening) return OPENING_STATUS.UNKNOWN;
+  if (await current.opening(record.opening, signal))
+    return OPENING_STATUS.PRESENT;
+  signal.throwIfAborted();
+  if (!(await resolveAbsentBatchOpening(store, rpc, signal)))
+    return OPENING_STATUS.UNKNOWN;
+  const proof = batchOpeningAbsent(store.read());
+  return proof &&
+    isOpeningFailure(proof) &&
+    proof.reason === BATCH_OPENING_FAILURE.FEE_PAYER_RENT
+    ? OPENING_STATUS.FEE_PAYER_RENT
+    : OPENING_STATUS.ABSENT;
+}
+
 export function openBatchBuyerBackend(
   options: Options & { payer: KeyPairSigner },
 ): BatchBuyerBackend {
@@ -96,16 +123,8 @@ export function openBatchBuyerBackend(
         paths: options.paths,
         payer: options.payer,
         now: options.now ?? Date.now,
-        openingStatus: async (store, signal) => {
-          const record = store.read();
-          if (!record.opening) return OPENING_STATUS.UNKNOWN;
-          if (await current.opening(record.opening, signal))
-            return OPENING_STATUS.PRESENT;
-          signal.throwIfAborted();
-          return (await resolveAbsentBatchOpening(store, rpc, signal))
-            ? OPENING_STATUS.ABSENT
-            : OPENING_STATUS.UNKNOWN;
-        },
+        openingStatus: (store, signal) =>
+          openingStatusOf(store, current, rpc, signal),
         hints: async () => {
           const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
           const block = await rpc
@@ -176,6 +195,11 @@ export function openBatchSellerBackend(
       limitedFeePayer(options.feePayer),
       rateLimitedFacilitatorRpc(options.rpcUrl),
     );
+  const openingFunds = (terms: PaymentSessionTerms) =>
+    selfFundedOpeningFunds({
+      rpc: options.rpc ?? rateLimitedSolanaRpc(options.rpcUrl),
+      feePayer: terms.feePayer,
+    });
   return {
     inspect: () => inspectBatchSession(options.paths),
     async renew(
@@ -227,6 +251,7 @@ export function openBatchSellerBackend(
         facilitator,
         observe: observer.settlement,
         observeOpening: (opening) => observer.opening(opening),
+        openingFunds: openingFunds(terms),
         closing: observer.closing,
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,

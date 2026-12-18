@@ -14,6 +14,7 @@ export const NETWORK_CATALOG = {
   MAX_LOOKUP_PAGES: 8,
   REQUEST_MS: 5000,
   REFRESH_MS: 30_000,
+  RETRY_MS: 5_000,
   PAGE_CONCURRENCY: 4,
   POLL_MS: 1000,
   MODEL_PATTERN:
@@ -25,4 +26,11 @@ export const CATALOG_DIAGNOSTICS = {
   operation: 'lookup',
   phase: 'continuation',
   code: 'CATALOG_PAGE_FAILED',
+} as const;
+
+export const CATALOG_REFRESH_DIAGNOSTICS = {
+  component: CATALOG_DIAGNOSTICS.component,
+  operation: 'browse',
+  phase: 'refresh',
+  code: 'CATALOG_REFRESH_FAILED',
 } as const;

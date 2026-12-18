@@ -26,6 +26,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
 import { failureEntry, WITHDRAW_ERRORS, withdrawCode } from './cli-failure';
 import {
   jsonArguments,
@@ -33,7 +34,7 @@ import {
   jsonSuccess,
   stdoutOutput,
 } from './cli-json';
-import { CLI_FAILURE_CODES, EXIT, type CliFailureEntry } from './constants';
+import { EXIT } from './constants';
 
 const WITHDRAW_ENTRIES: Readonly<Record<string, CliFailureEntry>> = {
   [WITHDRAW_ERRORS.USAGE]: CLI_FAILURE_CODES.USAGE,

@@ -20,22 +20,22 @@ void test('error codes are static, unique and namespaced', () => {
 });
 
 void test('package errors keep their code; anything else becomes internal', () => {
-  const settled = new UptoError(UPTO_ERROR_CODES.ALREADY_SETTLED);
-  assertClean(settled, UPTO_ERROR_CODES.ALREADY_SETTLED);
-  assertClean(uptoError(settled), UPTO_ERROR_CODES.ALREADY_SETTLED);
+  const settled = new UptoError(UPTO_ERROR_CODES.CHAIN_REJECTED);
+  assertClean(settled, UPTO_ERROR_CODES.CHAIN_REJECTED);
+  assertClean(uptoError(settled), UPTO_ERROR_CODES.CHAIN_REJECTED);
   for (const foreign of [
     new Error(SECRET),
     SECRET,
     null,
-    { code: UPTO_ERROR_CODES.ALREADY_SETTLED },
+    { code: UPTO_ERROR_CODES.CHAIN_REJECTED },
   ])
     assertClean(uptoError(foreign), UPTO_ERROR_CODES.INTERNAL);
 });
 
 void test('forged or rewritten package errors never carry foreign text out', () => {
-  const rewritten = new UptoError(UPTO_ERROR_CODES.CHANNEL_REUSED);
+  const rewritten = new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
   rewritten.message = SECRET;
-  assertClean(uptoError(rewritten), UPTO_ERROR_CODES.CHANNEL_REUSED);
+  assertClean(uptoError(rewritten), UPTO_ERROR_CODES.UNAVAILABLE);
   const forged = Object.create(UptoError.prototype, {
     code: { value: SECRET },
     message: { value: SECRET },

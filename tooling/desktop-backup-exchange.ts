@@ -66,11 +66,11 @@ async function consume(directory: string) {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-backup-exchange-'));
   try {
     const entries = await readdir(directory);
-    const producerPlatforms = ['darwin', 'linux', 'win32'];
+    const producerPlatforms = ['darwin', 'linux'];
     assert.equal(
       entries.length,
       producerPlatforms.length,
-      'All three producer artifacts are required',
+      'Both producer artifacts are required',
     );
     const sources = new Set<string>();
     for (const entry of entries) {

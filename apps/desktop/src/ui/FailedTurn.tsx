@@ -2,11 +2,11 @@ import { useState } from 'react';
 
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
+import { isSellerRefusal, neverSentCopy, NOT_SENT_TEXT } from '../never-sent';
 import { X402_ACTION } from '../x402-model';
-import type { ChatMessage } from './chat-state';
+import { sellerReviewBlocker, type ChatMessage } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
 import { ExhaustedTurn } from './ExhaustedTurn';
 import { Notice } from './Notice';
@@ -27,7 +27,9 @@ function beforeSending(reason: ChatMessage['failureReason']) {
     case CHAT_FAILURE.STALE_OFFER:
       return 'Refresh the model list to verify the seller and its current price before sending.';
     case CHAT_FAILURE.NOT_SENT:
-      return 'The buyer stopped this question before sending it.';
+      return NOT_SENT_TEXT;
+    default:
+      return neverSentCopy(reason);
   }
 }
 
@@ -145,9 +147,7 @@ function RecoverableTurn({
     isChannelBlocker(reason) && reason !== CHAT_FAILURE.KEY_REVIEW
       ? reason
       : undefined;
-  const seller =
-    channel === SESSION_CODES.BINDING ||
-    channel === SESSION_CODES.REPLACEMENT_REQUIRED;
+  const seller = sellerReviewBlocker(channel);
   const stopped = channel
     ? channelBlockerMessage(channel)
     : beforeSending(reason);
@@ -164,6 +164,10 @@ function RecoverableTurn({
             onClick={seller ? onSellers : onReview}
           >
             {seller ? 'Review sellers' : 'Review in Billing'}
+          </Button>
+        ) : isSellerRefusal(reason) ? (
+          <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onSellers}>
+            Review sellers
           </Button>
         ) : declined || stopped || (free && !shared) ? (
           <Button variant={BUTTON_VARIANT.SECONDARY} onClick={onEdit}>

@@ -62,12 +62,16 @@ export function retirableGeneration(record: BatchRecord) {
   );
 }
 
+export function isRecoverableGeneration(generation: BatchGeneration) {
+  return generation.retired === true || !!batchOpeningAbsent(generation);
+}
 export function retiredBatchGeneration(
   record: BatchRecord,
   channelId: string,
 ): BatchRecord {
   const entry = record.history?.find(
-    (generation) => generation.retired && generation.channelId === channelId,
+    (generation) =>
+      isRecoverableGeneration(generation) && generation.channelId === channelId,
   );
   if (!entry) return sessionFail(SESSION_CODES.UNVERIFIED);
   const { retired: _retired, ...generation } = entry;
@@ -105,7 +109,7 @@ export function batchGenerationChannelIds(record: BatchRecord): string[] {
   return [
     record.channelId,
     ...(record.history ?? [])
-      .filter((entry) => entry.retired)
+      .filter(isRecoverableGeneration)
       .map((entry) => entry.channelId),
   ];
 }

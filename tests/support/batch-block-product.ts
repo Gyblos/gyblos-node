@@ -72,6 +72,7 @@ export async function blockProduct(
     blockTargetTokens?: number;
     depositAtomic?: string;
     onUndelivered?: (nodeId: string) => void;
+    onOverbilled?: (nodeId: string) => void;
   } = {},
 ) {
   const f = await sessionRig({
@@ -117,6 +118,7 @@ export async function blockProduct(
     settleInterrupted: options.settleInterrupted,
     diagnostics: options.diagnostics,
     onUndelivered: options.onUndelivered,
+    onOverbilled: options.onOverbilled,
   });
   return {
     f,

@@ -236,7 +236,6 @@ void test('the pin script pins the packaged sellers only with all three targets,
       assert.match(result.stderr, error);
       assert.equal(readFileSync(file, 'utf8'), original);
     }
-    // install.sh does not install on Windows: the release's win32-x64 pin is install.ps1's.
     const pinned = pin(
       `darwin-arm64=${b} win32-x64=${'e'.repeat(64)} linux-x64=${c} linux-arm64=${d}`,
     );
@@ -259,46 +258,6 @@ void test('the pin script pins the packaged sellers only with all three targets,
   }
 });
 
-void test('install.ps1 is pinned to one Windows seller: its version and checksum, nothing else', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'gyblos-pin-windows-'));
-  try {
-    const file = join(directory, 'install.ps1');
-    const original = read('install.ps1');
-    writeFileSync(file, original);
-    const pin = (...args: string[]) =>
-      spawnSync(
-        'sh',
-        [
-          join(REPOSITORY_ROOT, 'scripts/pin-installer-windows.sh'),
-          ...args,
-          file,
-        ],
-        { encoding: 'utf8', env: { PATH: process.env.PATH } },
-      );
-    for (const [args, error] of [
-      [['0.1', 'a'.repeat(64)], /not a semantic version/],
-      [['0.1.0-beta.9', 'xyz'], /not a SHA-256/],
-    ] as const) {
-      const result = pin(...args);
-      assert.equal(result.status, 1);
-      assert.match(result.stderr, error);
-      assert.equal(readFileSync(file, 'utf8'), original);
-    }
-    assert.equal(pin('0.1.0-beta.9', 'b'.repeat(64)).status, 0);
-    // Pinning again replaces the earlier pin.
-    const pinned = pin('0.1.0-beta.10', 'c'.repeat(64));
-    assert.equal(pinned.status, 0, pinned.stderr);
-    assert.equal(
-      readFileSync(file, 'utf8'),
-      original
-        .replace("$NativeVersion = ''", "$NativeVersion = '0.1.0-beta.10'")
-        .replace("$NativeSha256 = ''", `$NativeSha256 = '${'c'.repeat(64)}'`),
-    );
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
 void test('the packaged sellers are built and signed only in the release workflow, after the image', () => {
   const outside = spawnSync(
     'sh',
@@ -310,6 +269,17 @@ void test('the packaged sellers are built and signed only in the release workflo
   const workflow = read(WORKFLOW);
   assert.match(workflow, /native:\n {4}needs: release\n/);
   assert.match(workflow, /publish:\n {4}needs: \[release, native\]\n/);
+});
+
+void test('the release attaches only the Unix packaged sellers; win32-x64 is built for npm only', () => {
+  const publish = read('scripts/publish-installer.sh');
+  assert.ok(publish.includes('[ "${pin%%=*}" != win32-x64 ] || continue'));
+  assert.ok(!publish.includes('windows_sha'));
+  assert.ok(publish.includes('native_files="$native_files $archive'));
+  const native = read('scripts/release-native.sh');
+  assert.ok(native.includes('if [ "$target" != win32-x64 ]; then'));
+  assert.ok(native.includes('pins="$pins${pins:+ }$target=$sha"'));
+  assert.ok(native.includes('pnpm -s build:npm --version "$version"'));
 });
 
 void test('npm packages are published only by the release workflow, and only when turned on', () => {

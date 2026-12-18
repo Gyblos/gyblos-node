@@ -26,7 +26,13 @@ function issuesFor(
 
 void test('a reviewed site for a declaration does not absorb a comparison of the same word', () => {
   const issues = issuesFor("if (args[0] === 'status') run();\n", [
-    { path: FILE, value: 'status', holder: 'WORD', count: 1, reason: REASON },
+    {
+      path: FILE,
+      value: 'status',
+      holder: 'WORD',
+      lines: ["const WORD = 'status';"],
+      reason: REASON,
+    },
   ]);
   assert.ok(issues.some((issue) => /is stale/.test(issue)));
   assert.ok(issues.some((issue) => /:1: .*'status'/.test(issue)));

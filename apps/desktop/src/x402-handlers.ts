@@ -1,4 +1,3 @@
-import { autoMayPayFor } from '@gyblos/core/auto-policy';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   BUYER_API,
@@ -29,6 +28,7 @@ import {
   type X402Result,
 } from './x402-model';
 import { replacementConfirmation, selectedSeller } from './x402-replacement';
+import { requireShownPrice } from './x402-shown-price';
 import { managedChannelBuyer, type ChannelTermsPort } from './x402-startup';
 import { X402_ACTION } from './x402/constants';
 
@@ -146,9 +146,7 @@ async function selectedOffer(
         'This buyer cannot serve the selected model.',
       );
     if (policy.maxAtomic === '0') return undefined;
-    return autoMayPayFor(route.modelId, policy.paidAuto === true)
-      ? BUYER_API.AUTO
-      : OFFER_PRICING_KINDS.FREE;
+    return policy.paidAuto === true ? BUYER_API.AUTO : OFFER_PRICING_KINDS.FREE;
   }
   if (input.freeOnly === true) {
     if (input.offerId || !policy || input.policyId !== policy.policyId)
@@ -156,9 +154,7 @@ async function selectedOffer(
     return OFFER_PRICING_KINDS.FREE;
   }
   if (!input.offerId && policy && policy.maxAtomic !== '0')
-    throw new PaidSellerLimitError(
-      'Select a seller and confirm its prices before sending.',
-    );
+    throw new PaidSellerLimitError('Select a seller before sending.');
   const selected =
     typeof input.offerId === 'string'
       ? await resolveOffer?.(input.offerId)
@@ -171,6 +167,7 @@ async function selectedOffer(
     throw new PaidSellerLimitError(
       'Select the seller again to confirm the current channel terms.',
     );
+  if (selected) requireShownPrice(input.shownPrices, selected);
   return selected;
 }
 async function selectionFor(

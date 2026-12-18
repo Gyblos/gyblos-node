@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     "./buyer-api-keys": "./src/buyer-api-keys.ts",
+    "./vectors/buyer-api-v1.json": "./vectors/buyer-api-v1.json",
+    "./vectors/buyer-api-v2.json": "./vectors/buyer-api-v2.json",
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
     "./buyer-api": "./src/buyer-api.ts",
@@ -54,6 +56,7 @@
     "./payment-binding": "./src/payment-binding.ts",
     "./paid/constants": "./src/paid/constants.ts",
     "./payment-session": "./src/payment-session.ts",
+    "./payments/constants": "./src/payments/constants.ts",
     "./batch-channel": "./src/batch-channel.ts",
     "./batch-stream": "./src/batch-stream.ts",
     "./vectors/batch-channel-v1.json": "./vectors/batch-channel-v1.json",

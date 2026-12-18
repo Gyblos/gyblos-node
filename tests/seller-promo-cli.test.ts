@@ -39,6 +39,7 @@ import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 import { runCli } from '../apps/node/src/cli';
 import { promoCommand } from '../apps/node/src/cli-promo';
 import { SELLER_PROMO_COMMANDS } from '../apps/node/src/constants';
+import { documentOf } from './support/cli-json-document';
 import { sellerHome, writeRedemptions } from './support/seller-promo-home';
 
 void test('minting writes nonces only and prints codes signed by the seller owner', async (t) => {
@@ -175,7 +176,7 @@ void test('the seller CLI router runs promo against the environment it is given'
     stderr: (text) => err.push(text),
   });
   assert.equal(code, 0, err.join(''));
-  assert.equal(JSON.parse(out.join(''))[0].count, 1);
+  assert.deepEqual(JSON.parse(out.join('')).data[0].count, 1);
   out.length = 0;
   assert.equal(
     await promoCommand(['mint', '1', '5000', '1'], {
@@ -348,7 +349,7 @@ void test('gyblos seller promo mints and lists through the command line', async 
   const [batch] = await readPromoBatches(fixture.environment);
   const json = run(SELLER_PROMO_COMMANDS.LIST, '--json');
   assert.equal(json.status, 0, json.stderr);
-  assert.deepEqual(JSON.parse(json.stdout), [
+  assert.deepEqual(documentOf(json.stdout).data, [
     {
       id: batch!.id,
       discountBps: PROMO_CODE.maxDiscountBps,
@@ -394,5 +395,5 @@ void test('gyblos seller promo mints and lists through the command line', async 
   assert.deepEqual(printed, ['No promo codes minted.\n']);
   printed.length = 0;
   assert.equal(await call([SELLER_PROMO_COMMANDS.LIST, '--json']), 0);
-  assert.deepEqual(JSON.parse(printed.join('')), []);
+  assert.deepEqual(documentOf(printed.join('')).data, []);
 });

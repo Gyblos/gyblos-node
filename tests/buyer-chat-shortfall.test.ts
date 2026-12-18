@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { chatTurn, type ChatTurnOptions } from '@gyblos/buyer/chat-cli-turn';
+import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 
 const noRequest: typeof fetch = async () => assert.fail('no request expected');
@@ -23,7 +24,7 @@ void test('a 402 INSUFFICIENT_WALLET_BALANCE body parses the structured shortfal
           gyblos_never_sent: true,
           required_atomic: '1000000',
           balance_atomic: '200000',
-          network: 'solana:devnet',
+          network: SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.DEVNET],
           mint: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
           deposit_address: 'BuyerAddress111111111111111111111111111',
         },
@@ -37,7 +38,7 @@ void test('a 402 INSUFFICIENT_WALLET_BALANCE body parses the structured shortfal
   assert.deepEqual(result.wallet, {
     required_atomic: '1000000',
     balance_atomic: '200000',
-    network: 'solana:devnet',
+    network: SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.DEVNET],
     mint: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
     deposit_address: 'BuyerAddress111111111111111111111111111',
   });
@@ -48,7 +49,7 @@ void test('the chat prints the shortfall with the deposit address and never says
   const wallet = {
     required_atomic: '1000000',
     balance_atomic: '200000',
-    network: 'solana:devnet',
+    network: SOLANA_NETWORK_CAIP2[SOLANA_NETWORKS.DEVNET],
     mint: 'mint',
     deposit_address: 'BuyerAddress111111111111111111111111111',
   };
@@ -56,7 +57,7 @@ void test('the chat prints the shortfall with the deposit address and never says
     model: 'synthetic',
     maxTokens: 8,
     maxAtomic: '1000000',
-    network: 'devnet',
+    network: SOLANA_NETWORKS.DEVNET,
     request: noRequest,
     read: async () => 'hello',
     write: (text) => output.push(text),

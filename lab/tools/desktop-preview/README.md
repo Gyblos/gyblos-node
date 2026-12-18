@@ -53,6 +53,29 @@ unknown fixture reveals a synthetic final settlement. Add `wallet=unknown` or
 `reservation=pending` fixture shows the reserved amount, usage approval and
 settlement separately.
 
+The paid-seller channel limit notice opens on load with `review=channel-limit`.
+It uses `continue=2.5` (a 2.50 USDC continue limit) over the two open channels
+(2.00 USDC of deposits, one of them 0.40 USDC spent), so 0.50 USDC is free,
+under the 1 USDC deposit; the notice shows **Deposits in channels** 2.00 USDC
+while the composer shows In open channels 1.60 USDC. `funding=ready` gives the
+wallet 2 USDC. **Raise limit** saves the limit and selects the seller; **Review
+channels** opens Billing. `review=channel-opening` shows the still-opening state
+instead, with its own short text. `review=channel-pending` (no limit needed)
+shows **An earlier request is not finished**; `review=channel-seller` shows
+**This seller can't open a new channel yet**; `review=channel-neutral` shows the
+neutral **A new channel can't open yet** with no reason from the pool.
+
+The composer bar above the message box is the shipped `ComposerFunding`: Total,
+Available and In open channels in USDC, with the Billing labels. Available is
+the wallet balance: an open channel's deposit has already left the wallet, so
+nothing is subtracted, and Total is Available plus In open channels. The network
+stays in the title bar only. `funding=unknown` (balance not observed) and
+`channels=unknown` (channel holdings not observed) show Unknown in place of a
+figure, never 0. `limit=set` shows the percentage of a cap; with no cap the
+limit item is omitted. `limit=used` (2 USDC spent against a 1 USDC cap) shows
+100% of limit, the percentage capped at 100. `review=failed-turn` (an unfinished
+payment) shows Review payment.
+
 ## Approved brand assets
 
 The browser build applies the approved brand kit 3.0.0 terminal symbol and the
@@ -259,3 +282,17 @@ Equal readings show a neutral 0% pill, including two measured zeroes. A dash
 marks an unavailable percentage. Usage compares calendar periods; the USDC
 spending cards show no comparison. An unavailable measurement is distinct from a
 measured zero.
+
+## Headless screenshots
+
+```sh
+pnpm lab:screenshots
+pnpm lab:screenshots --screen payments --out /tmp/preview-shots
+```
+
+The command builds this preview and captures every screen at 1440 and 720 wide
+in the dark and light themes into `<screen>-<viewport>-<theme>.png` under the
+output directory (a new temporary directory by default). It drives the same
+headless Chrome DevTools session as the layout probes and adds
+`Page.captureScreenshot`; no server is needed. Set `CHROME_BIN` when Chrome or
+Chromium is not `google-chrome` on `PATH`.

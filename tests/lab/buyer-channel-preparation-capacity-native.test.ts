@@ -7,6 +7,8 @@ import {
 } from '@gyblos/protocol/buyer-api-keys';
 
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { PAID_ACCEPTANCE } from '../support/paid-acceptance-constants';
+import { depletingConversation } from '../support/paid-acceptance-engine';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
@@ -18,9 +20,10 @@ void test(
     const host = await sessionProductHost(
       undefined,
       undefined,
-      undefined,
+      depletingConversation(),
       undefined,
       { depositAtomic: '10000', renewalBudgetAtomic: '30000' },
+      PAID_ACCEPTANCE.depletingOutputPerMtok,
     );
     t.after(host.close);
     const { ask, owner } = await buyerClient(host, request, '50000');
@@ -32,7 +35,7 @@ void test(
       'permits',
       async () => false,
     );
-    const rejected = await ask(64);
+    const rejected = await ask(PAID_ACCEPTANCE.depletingMaxTokens);
     assert.ok(!rejected.ok);
     await rejected.text();
     assert.ok(permit.mock.callCount() > 0);
@@ -45,7 +48,7 @@ void test(
       1,
     );
     permit.mock.restore();
-    const resumed = await ask(64);
+    const resumed = await ask(PAID_ACCEPTANCE.depletingMaxTokens);
     assert.equal(resumed.status, 200, await resumed.clone().text());
     assert.equal(
       host.finance.calls.filter((call) => call === 'deposit').length,

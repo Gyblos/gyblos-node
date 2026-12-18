@@ -34,6 +34,7 @@ import {
   nextQuoteCeilings,
   type BuyerRouteScope,
   type BuyerRouteSelection,
+  type QuestionBound,
 } from './buyer-routing-reference';
 import {
   busy,
@@ -48,7 +49,7 @@ import {
 import { PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
 
-export type { BuyerRouteScope, BuyerRouteSelection };
+export type { BuyerRouteScope, BuyerRouteSelection, QuestionBound };
 
 export { UnsentSellerBusyError } from './buyer-paid-error';
 export interface BuyerRouteOptions<
@@ -311,7 +312,7 @@ function run<T>(
     owner: Symbol(),
     scope,
     pinnedNodeId: state.options.pinnedNodeId,
-    priceCeilings: { ...state.options.priceCeilings },
+    priceCeilings: { ...(scope?.priceCeilings ?? state.options.priceCeilings) },
   };
   const signal = AbortSignal.any([external, state.lifetime.signal]);
   const operation = executeBuyerQuote(

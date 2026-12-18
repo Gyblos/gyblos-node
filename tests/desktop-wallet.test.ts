@@ -251,7 +251,7 @@ void test('desktop wallet rejects tampered ciphertext and mismatched provider wi
     await readFile(path, 'utf8'),
   );
   for (const invalid of [
-    { ...record, provider: WALLET_PROVIDER.WINDOWS },
+    { ...record, provider: 'windows-dpapi' },
     { ...record, ciphertext: 'AAAA' },
   ]) {
     const bytes = JSON.stringify(invalid);
@@ -377,24 +377,20 @@ void test('desktop wallet selects platform-specific protected providers and hand
       'synthetic',
     );
   }
-  for (const platform of ['darwin', 'win32'] as const) {
-    const adapter = walletProtection(platform, storageDouble('unknown'))!;
-    assert.equal(
-      adapter.provider,
-      platform === 'darwin' ? WALLET_PROVIDER.MAC : WALLET_PROVIDER.WINDOWS,
-    );
-    assert.equal(await adapter.available(), true);
-    assert.equal(
-      await adapter.decrypt(await adapter.encrypt('synthetic')),
-      'synthetic',
-    );
-    assert.equal(
-      await walletProtection(
-        platform,
-        storageDouble('unknown', false),
-      )!.available(),
-      false,
-    );
-  }
+  const macos = walletProtection('darwin', storageDouble('unknown'))!;
+  assert.equal(macos.provider, WALLET_PROVIDER.MAC);
+  assert.equal(await macos.available(), true);
+  assert.equal(
+    await macos.decrypt(await macos.encrypt('synthetic')),
+    'synthetic',
+  );
+  assert.equal(
+    await walletProtection(
+      'darwin',
+      storageDouble('unknown', false),
+    )!.available(),
+    false,
+  );
+  assert.equal(walletProtection('win32', storageDouble('unknown')), null);
   assert.equal(walletProtection('freebsd', storageDouble('unknown')), null);
 });

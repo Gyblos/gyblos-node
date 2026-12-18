@@ -74,6 +74,17 @@ Node finds test files by glob; there is no allowlist. Every case is a top-level
   canonical bytes and error codes. Add new vectors for a new version; never
   change the bytes of an existing one.
 
+### Property suites
+
+`tests/batch-pool-invariants.test.ts` is a model-based
+[`fast-check`](https://fast-check.dev) suite: generated command sequences drive
+the real buyer pool over the loopback and assert the payment-channel invariants
+after every command. `fast-check` stays a root development dependency. Run one
+sequence budget with `GYBLOS_INVARIANTS_RUNS`, replay a reported failure with
+`GYBLOS_INVARIANTS_SEED`, and use `pnpm invariants:deep` for a longer sweep
+outside the merge gate. The invariant list and the command table are in
+[Buyer channel pool invariants](../docs/payment-pool-invariants.md).
+
 ## What the suites need
 
 No funded wallet, Ollama, Docker, Python, devnet funds or network. The suites
@@ -119,20 +130,21 @@ job supplies the pinned single-slot revision
 
 ## Fixtures policy
 
-- `fixtures/finalized-payment-pair.json`: selected public metadata of one real
-  finalized deposit and claim pair. Current-account responses and mutated
+- `tests/fixtures/finalized-payment-pair.json`: selected public metadata of one
+  real finalized deposit and claim pair. Current-account responses and mutated
   variants are labelled synthetic. Never add payment payloads, logs or
   credentials.
-- `fixtures/chain/devnet-*.json`: raw `getTransaction` answers of real devnet
-  payment-channel transactions (open, settle_and_seal + distribute, reclaim),
-  captured for the chain decoder tests. Public chain data only; never add keys,
-  payment payloads beyond what the chain itself publishes, or credentials.
-- `fixtures/surplus-sweep-devnet.json`: selected public metadata of one real
-  finalized devnet open and settle_and_seal + distribute pair whose recipient
-  token accounts were missing, so the program treasury swept the settled charge
-  including the indivisible dust atom. Curated from `fixtures/chain/` raw devnet
-  transactions; public chain data only.
-- `fixtures/identity-devnet-accounts.json`: two public registry accounts,
+- `tests/fixtures/chain/devnet-*.json`: raw `getTransaction` answers of real
+  devnet payment-channel transactions (open, settle_and_seal + distribute,
+  reclaim), captured for the chain decoder tests. Public chain data only; never
+  add keys, payment payloads beyond what the chain itself publishes, or
+  credentials.
+- `tests/fixtures/surplus-sweep-devnet.json`: selected public metadata of one
+  real finalized devnet open and settle_and_seal + distribute pair whose
+  recipient token accounts were missing, so the program treasury swept the
+  settled charge including the indivisible dust atom. Curated from
+  `tests/fixtures/chain/` raw devnet transactions; public chain data only.
+- `tests/fixtures/identity-devnet-accounts.json`: two public registry accounts,
   captured by `lab/tools/identity-fixtures.ts`. `pnpm identity:fixtures`
   recaptures them from devnet with read-only RPC calls and overwrites the file.
 - `packages/protocol/vectors/public-discovery-v1.json`: synthetic keys and
@@ -155,7 +167,7 @@ a skip is never a successful acceptance.
 | Free streaming and cancellation              | `pnpm --filter @gyblos/lab-harness acceptance:free-stream`                                | [Free streaming](../lab/docs/node-discovery-acceptance.md#free-streaming-acceptance)                                |
 | Read-only 8004 identity                      | `pnpm --filter @gyblos/lab-harness acceptance:identity`                                   | [Identity acceptance](../lab/docs/node-discovery-acceptance.md#complete-acceptance-with-read-only-8004-identity)    |
 | Product startup to confirmed receipts        | `pnpm acceptance:receipts`                                                                | [Receipt acceptance](../lab/docs/node-discovery-acceptance.md#product-startup-through-private-receipt-confirmation) |
-| Payment-channel program                      | `tests/lab/paid-native.test.ts`                                                           | [Payment-channel program acceptance](../lab/docs/paid-native-acceptance.md)                                         |
+| Payment-channel program                      | `tests/lab/batch-session-native.test.ts`                                                  | [Payment-channel program acceptance](../lab/docs/paid-native-acceptance.md)                                         |
 | Abrupt exit and journal recovery             | `tests/lab/batch-recovery-crash.test.ts`, `batch-recovery-locks.test.ts`                  | [Offline abrupt-exit acceptance](../docs/recovery.md#offline-abrupt-exit-acceptance)                                |
 | Two concurrent sellers                       | `tests/lab/http-multiseller-acceptance.test.ts`                                           | Below                                                                                                               |
 | Paid-channel recovery, two delegated clients | `tests/lab/paid-channel-recovery-acceptance.test.ts`                                      | Below                                                                                                               |
@@ -163,7 +175,7 @@ a skip is never a successful acceptance.
 | Agent tool loop                              | `tests/lab/tools-acceptance.test.ts`                                                      | Below                                                                                                               |
 
 Run a file-based acceptance with
-`node --import tsx --test tests/lab/FILE.test.ts`. The standalone
+`node --import tsx --test tests/lab/<file>.test.ts`. The standalone
 `acceptance:identity` command fails, rather than skips, when native transport is
 unavailable.
 

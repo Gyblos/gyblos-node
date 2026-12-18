@@ -13,6 +13,7 @@ import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import {
   InsufficientWalletBalanceError,
   PaidBuyerError,
+  UnsentBalanceFreeingError,
 } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
@@ -30,7 +31,10 @@ import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
-import { PaymentSessionError } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+} from '@gyblos/protocol/payment-session';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
@@ -38,6 +42,7 @@ import { freeErrorView } from './chat-errors';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
 import type { ChatErrorView } from './free-http';
+import { UnpricedSellerError } from './listing-record';
 import type { ChatRequestDispatch } from './model-routes';
 
 const unavailable = (
@@ -93,6 +98,14 @@ export async function unsentSessionPreflight<T>(
   }
 }
 
+function unpricedView(error: UnpricedSellerError): ChatErrorView {
+  return {
+    ...unavailable(error.code, true),
+    status: HTTP_STATUS.badRequest,
+    detail:
+      'This seller has no confirmed price for this buyer, and no complete discovery index read by this buyer lists it (none is configured, or the read stopped before the last page), so its price cannot be checked. Choose another seller. In the command line, pass --accept-price-change to pay its current price; `gyblos buyer sellers` lists the sellers.',
+  };
+}
 // Paid errors only; anything else is left to the free answer.
 export function classifyPaidError(
   error: unknown,
@@ -114,11 +127,13 @@ export function classifyPaidError(
           : view.status,
     };
   }
+  if (error instanceof UnpricedSellerError) return unpricedView(error);
   if (error instanceof UnsentSellerChoiceError && isChannelBlocker(error.code))
     return {
       ...unavailable(error.code, true),
       status: HTTP_STATUS.badRequest,
       detail: channelBlockerMessage(error.code),
+      ...(error.priceChange && { priceChange: error.priceChange }),
     };
   if (error instanceof UnsentChannelCountError)
     return {
@@ -138,11 +153,25 @@ export function classifyPaidError(
       detail:
         'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, require paying in parts on a channel opened without them, or be pausing long requests from this buyer after unpaid cuts. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
+  if (
+    error instanceof UnsentOpeningError &&
+    error.code === SESSION_CODES.FEE_PAYER_RENT
+  )
+    return {
+      ...unavailable(error.code, true),
+      detail:
+        'The seller cannot open payment channels right now: its fee payer cannot pay the network rent, so the channel deposit failed. No funds moved. Choose another seller, or ask the seller to add SOL to its fee payer.',
+    };
   if (isUnsentChannelError(error)) return unavailable(error.code, true);
   if (error instanceof DeclinedChannelRequest)
     return unavailable(error.code, false);
   const keyError = buyerApiKeyErrorView(error);
   if (keyError) return keyError;
+  if (error instanceof UnsentBalanceFreeingError)
+    return {
+      ...unavailable(error.code, true),
+      status: HTTP_STATUS.tooManyRequests,
+    };
   if (
     error instanceof BuyerRoutingError ||
     error instanceof UnsentSellerBusyError

@@ -1,7 +1,10 @@
 // Routes an independently verified signed quote without reselecting inside either execution port.
 // Only a proven-unsent attempt may return undefined; every other failure ends this request.
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
-import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type {
+  SignedOfferV2,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 import { parseOfferV2 } from '@gyblos/protocol/offer-v2';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
@@ -34,11 +37,14 @@ export interface BuyerQuoteDependencies<T> {
     progress: () => void,
   ): Promise<T | undefined>;
 }
+export function isFreePrices(prices: TokenPricesV2): boolean {
+  return (
+    prices.inputAtomicPerMtok === '0' && prices.outputAtomicPerMtok === '0'
+  );
+}
 export function buyerQuoteKind(quote: SignedOfferV2) {
   const offer = parseOfferV2(quote.offer);
-  const free =
-    offer.prices.inputAtomicPerMtok === '0' &&
-    offer.prices.outputAtomicPerMtok === '0';
+  const free = isFreePrices(offer.prices);
   if (free !== (offer.maxAtomic === '0'))
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
   return free ? OFFER_PRICING_KINDS.FREE : OFFER_PRICING_KINDS.PAID;

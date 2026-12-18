@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
-import { listCatalogRoutes } from '@gyblos/buyer/catalog-routes';
+import { catalogServed, listCatalogRoutes } from '@gyblos/buyer/catalog-routes';
 import { BUYER_COMMANDS } from '@gyblos/buyer/constants';
 import { endpointRoutes, type ModelRoute } from '@gyblos/buyer/model-routes';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
@@ -42,8 +42,12 @@ export async function agentEndpoint(
   );
   if (!config) throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
   const routes =
-    config.catalogModels && config.discovery
-      ? await catalogAgentRoutes(config.request, config.discovery)
+    config.discovery && catalogServed(config)
+      ? await catalogAgentRoutes(
+          config.request,
+          config.discovery,
+          config.models,
+        )
       : endpointRoutes({
           selection: config.request.selection,
           maxTokens: config.request.maxTokens,
@@ -62,9 +66,10 @@ export async function agentEndpoint(
 
 async function catalogAgentRoutes(
   request: BuyerSelectionConfig['request'],
-  discovery: { baseUrl: string },
+  discovery: { baseUrl: string; paidAuto?: true },
+  configured?: readonly ModelRoute[],
 ): Promise<readonly ModelRoute[]> {
-  return listCatalogRoutes(request, discovery).catch(() => {
+  return listCatalogRoutes(request, discovery, configured).catch(() => {
     throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
   });
 }

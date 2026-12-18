@@ -1,17 +1,21 @@
 import { DISCOVERY_ERROR_CODES } from '@gyblos/discovery-http';
 import { AGENT_SETUP_CODES } from '@gyblos/node/agent-setup';
 import { BUYER_INIT_CODES } from '@gyblos/node/buyer-init-constants';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
-
 import {
-  CLI_FAILURE_CODES,
+  DIAGNOSTIC_READ_ERROR,
+  PRIVATE_FILE_CODES,
+} from '@gyblos/runtime/constants';
+
+import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
+import {
   INIT_ERRORS,
   NAME_ERRORS,
   REGISTER_ERRORS,
   SELLER_ROLE_ERRORS,
   SERVICE_ERRORS,
   VERIFY_ERRORS,
-  type CliFailureEntry,
 } from './constants';
 
 export const RPC_ERRORS = {
@@ -51,6 +55,22 @@ export const CHANNEL_CLOSE_ERRORS = {
 
 export const WITHDRAW_ERRORS = { USAGE: 'PAID_WITHDRAW_USAGE' } as const;
 
+export const SELLERS_ERRORS = {
+  USAGE: 'BUYER_SELLERS_USAGE',
+  CONFIG: 'BUYER_SELLERS_CONFIG_MISSING',
+} as const;
+
+export const CHANNEL_LIST_ERRORS = {
+  USAGE: 'CHANNEL_LIST_USAGE',
+  UNREADABLE: 'CHANNEL_LIST_UNREADABLE',
+} as const;
+
+export const CHAT_ERRORS = { USAGE: 'BUYER_CHAT_USAGE' } as const;
+
+export const LOG_ERRORS = { USAGE: 'LOGS_USAGE' } as const;
+
+export const PROMO_BATCH_ERRORS = { USAGE: 'PROMO_BATCH_USAGE' } as const;
+
 export function withdrawCode(message: string) {
   const end = message.indexOf(':');
   return end === -1 ? message : message.slice(0, end);
@@ -61,6 +81,8 @@ const USAGE_CODES: ReadonlySet<string> = new Set([
   INIT_ERRORS.MISSING_VALUE,
   INIT_ERRORS.INVALID_ENGINE,
   INIT_ERRORS.INVALID_NUMBER,
+  INIT_ERRORS.INVALID_NETWORK,
+  INIT_ERRORS.NETWORK_CHANGE,
   INIT_ERRORS.FILE_EXISTS,
   SERVICE_ERRORS.UNSAFE_PATH,
   SERVICE_ERRORS.MEMORY_INVALID,
@@ -82,6 +104,11 @@ const USAGE_CODES: ReadonlySet<string> = new Set([
   AGENT_ERRORS.USAGE,
   BUYER_SETTINGS_ERRORS.INVALID,
   PROMO_CODE_ERRORS.INVALID,
+  SELLERS_ERRORS.USAGE,
+  CHANNEL_LIST_ERRORS.USAGE,
+  CHAT_ERRORS.USAGE,
+  LOG_ERRORS.USAGE,
+  PROMO_BATCH_ERRORS.USAGE,
 ]);
 
 const MISSING_CODES: ReadonlySet<string> = new Set([
@@ -90,6 +117,7 @@ const MISSING_CODES: ReadonlySet<string> = new Set([
   BUYER_SETTINGS_ERRORS.MISSING,
   PROMO_CODE_ERRORS.MISSING,
   AGENT_SETUP_CODES.ENDPOINT,
+  SELLERS_ERRORS.CONFIG,
 ]);
 
 const CONFIG_CODES: ReadonlySet<string> = new Set([
@@ -104,6 +132,7 @@ const CONFIG_CODES: ReadonlySet<string> = new Set([
   SERVICE_ERRORS.DOCTOR_NOT_READY,
   BUYER_INIT_CODES.EXISTS,
   BUYER_INIT_CODES.NETWORK,
+  BUYER_INIT_CODES.NETWORK_CHANGE,
   AGENT_SETUP_CODES.FILE,
   CHANNEL_CLOSE_ERRORS.START,
   CHANNEL_CLOSE_ERRORS.UNSUPPORTED,
@@ -120,6 +149,11 @@ const UNREADABLE_CODES: ReadonlySet<string> = new Set([
   BUYER_INIT_CODES.UNAVAILABLE,
   AGENT_ERRORS.WRITE,
   CHANNEL_CLOSE_ERRORS.UNREADABLE,
+  CHANNEL_LIST_ERRORS.UNREADABLE,
+  NODE_ERROR_CODES.PROMO_BATCHES_UNAVAILABLE,
+  NODE_ERROR_CODES.PROMO_BATCHES_LIMIT_REACHED,
+  PRIVATE_FILE_CODES.UNAVAILABLE,
+  DIAGNOSTIC_READ_ERROR,
 ]);
 
 const SERVICE_CODES: ReadonlySet<string> = new Set([

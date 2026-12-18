@@ -35,6 +35,7 @@ declare global {
       activate(): Promise<WalletCollection>;
       summary(): Promise<WalletSummary>;
       collection(): Promise<WalletCollection>;
+      onChanged(listener: () => void): () => void;
       manage(request: WalletSettingsRequest): Promise<WalletSettingsResult>;
       copyAddress(address: string): Promise<boolean>;
       backup(request: ActiveBackupRequest): Promise<BackupResult>;
@@ -119,8 +120,10 @@ export function DesktopWalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     active.current = true;
     void refresh();
+    const stop = window.desktopWallet?.onChanged(() => void refresh());
     return () => {
       active.current = false;
+      stop?.();
     };
   }, [refresh]);
   return (

@@ -31,6 +31,7 @@ export async function withBuyerApiKeys(
       await apiKeys.close();
       throw error;
     }
+    runtime.bindKeysBlocked?.(async () => (await apiKeys.snapshot()).blocked);
     return {
       ...runtime,
       apiKeys,

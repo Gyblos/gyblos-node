@@ -7,7 +7,7 @@ import { AGENT_CHAT, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import { devnetClient } from './desktop-network';
 
 export const policy: BuyerApiPolicy = {
-  version: 1,
+  version: BUYER_API.VERSION,
   policyId: '00000000-0000-4000-8000-000000000001',
   model: 'synthetic',
   maxTokens: 128,

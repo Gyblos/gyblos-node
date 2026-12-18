@@ -3,32 +3,18 @@
 import {
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
-  TRANSACTION_SIZE_LIMIT,
+  LEGACY_TRANSACTION_SIZE_LIMIT,
   type KeyPairSigner,
   type ReadonlyUint8Array,
 } from '@solana/kit';
-import {
-  COMPUTE_BUDGET_PROGRAM_ADDRESS,
-  toFacilitatorSvmSigner,
-} from '@x402/svm';
-import {
-  createUptoFacilitator,
-  createUptoVerifier,
-  decodeUptoPayload,
-  type UptoChainStore,
-  type UptoVerifier,
-} from 'x402-upto-metered';
+import { COMPUTE_BUDGET_PROGRAM_ADDRESS } from '@x402/svm';
 
 import { PAYMENT_TRANSACTION_LIMITS } from '@gyblos/config/payment-fees';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 
-import { rateLimitedFacilitatorRpc } from './rpc-rate-limit';
+import { COMPUTE_BUDGET_INSTRUCTIONS as BUDGET } from './constants';
 
-const SET_COMPUTE_UNIT_LIMIT = 2;
-const SET_COMPUTE_UNIT_PRICE = 3;
-const LIMIT_BYTES = 5;
-const PRICE_BYTES = 9;
 function refused(): never {
   throw new PaymentError(PAYMENT_ERROR_CODES.UNTRUSTED_TERMS);
 }
@@ -45,9 +31,10 @@ function feeMessage(
   { allowSimulation = false } = {},
 ) {
   try {
-    if (bytes.byteLength > TRANSACTION_SIZE_LIMIT) return refused();
+    if (bytes.byteLength > LEGACY_TRANSACTION_SIZE_LIMIT) return refused();
     const message = getCompiledTransactionMessageDecoder().decode(bytes);
     if (
+      message.version === 1 ||
       message.staticAccounts[0] !== feePayer ||
       message.header.numSignerAccounts < 1 ||
       message.header.numSignerAccounts >
@@ -69,8 +56,8 @@ function feeMessage(
       const data = Uint8Array.from(instruction.data);
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       if (
-        data[0] === SET_COMPUTE_UNIT_LIMIT &&
-        data.length === LIMIT_BYTES &&
+        data[0] === BUDGET.setComputeUnitLimit &&
+        data.length === BUDGET.limitBytes &&
         !limit
       ) {
         const units = view.getUint32(1, true);
@@ -78,8 +65,8 @@ function feeMessage(
           return refused();
         limit = true;
       } else if (
-        data[0] === SET_COMPUTE_UNIT_PRICE &&
-        data.length === PRICE_BYTES &&
+        data[0] === BUDGET.setComputeUnitPrice &&
+        data.length === BUDGET.priceBytes &&
         !price
       ) {
         if (
@@ -116,49 +103,19 @@ export function limitedFeePayer(signer: KeyPairSigner): KeyPairSigner {
 }
 export function assertFeeWire(wire: unknown, feePayer: string): void {
   try {
-    if (typeof wire !== 'string' || wire.length > TRANSACTION_SIZE_LIMIT * 2)
+    if (
+      typeof wire !== 'string' ||
+      wire.length > LEGACY_TRANSACTION_SIZE_LIMIT * 2
+    )
       return refused();
     const raw = Buffer.from(wire, 'base64');
-    if (raw.length > TRANSACTION_SIZE_LIMIT || raw.toString('base64') !== wire)
+    if (
+      raw.length > LEGACY_TRANSACTION_SIZE_LIMIT ||
+      raw.toString('base64') !== wire
+    )
       return refused();
     feeMessage(getTransactionDecoder().decode(raw).messageBytes, feePayer);
   } catch {
     return refused();
   }
-}
-export function feeBoundedUptoVerifier(
-  feePayer: string,
-  verify: UptoVerifier,
-): UptoVerifier {
-  return async (authorization, terms) => {
-    try {
-      assertFeeWire(decodeUptoPayload(authorization).openTransaction, feePayer);
-    } catch {
-      return false;
-    }
-    return verify(authorization, terms);
-  };
-}
-
-export function sellerUptoFeePolicy(options: {
-  feePayer: KeyPairSigner;
-  rpcUrl: string;
-  store: UptoChainStore;
-  slot: () => Promise<bigint>;
-}) {
-  const { feePayer, rpcUrl, store, slot } = options;
-  return {
-    facilitator: createUptoFacilitator(
-      toFacilitatorSvmSigner(
-        limitedFeePayer(feePayer),
-        rateLimitedFacilitatorRpc(rpcUrl),
-      ),
-      store,
-      PAYMENT_TRANSACTION_LIMITS,
-    ),
-    verify: feeBoundedUptoVerifier(
-      feePayer.address,
-      createUptoVerifier(feePayer.address, slot, PAYMENT_TRANSACTION_LIMITS),
-    ),
-  };
 }

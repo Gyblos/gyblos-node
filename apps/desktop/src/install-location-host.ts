@@ -11,7 +11,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { INSTALL_LOCATION } from './constants';
 import { desktopDiagnostics } from './desktop-diagnostics';
 import {
-  installLocationPrompt,
+  installPromptSession,
   parseInstallRun,
   runInstallLocation,
   runsApplicationsCopy,
@@ -135,12 +135,18 @@ export function registerInstallLocation(
   sink: DiagnosticSink | undefined,
 ) {
   const deps = installLocationDeps(installLocationReport(sink));
+  const session = installPromptSession(deps);
   const trusted = (senderFrame: unknown) =>
     senderFrame === window.webContents.mainFrame;
   ipcMain.handle(INSTALL_LOCATION.PROMPT_CHANNEL, (event) => {
     if (!trusted(event.senderFrame))
       throw new Error('Unsupported install request.');
-    return installLocationPrompt(deps);
+    return session.prompt();
+  });
+  ipcMain.handle(INSTALL_LOCATION.DISMISS_CHANNEL, (event) => {
+    if (!trusted(event.senderFrame))
+      throw new Error('Unsupported install request.');
+    session.dismiss();
   });
   ipcMain.handle(
     INSTALL_LOCATION.RUN_CHANNEL,
@@ -156,6 +162,7 @@ export function registerInstallLocation(
     () => {
       ipcMain.removeHandler(INSTALL_LOCATION.PROMPT_CHANNEL);
       ipcMain.removeHandler(INSTALL_LOCATION.RUN_CHANNEL);
+      ipcMain.removeHandler(INSTALL_LOCATION.DISMISS_CHANNEL);
     },
     { once: true },
   );

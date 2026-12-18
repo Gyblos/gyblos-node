@@ -1,0 +1,78 @@
+# ADR 0016: Free an idle channel's deposit when a new seller needs it
+
+- Status: Accepted
+- Date: 2026-12-17
+- Owners: Gyblos maintainers
+
+## Context
+
+Once the wallet's USDC was locked in open channels, a new seller's opening could
+not be funded, even when every channel was idle and nearly unspent. The question
+was refused until a channel expired, up to an hour later.
+
+## Decision
+
+When a fresh opening cannot be funded from the spendable balance (ADR 0015), the
+buyer closes idle open channels one at a time, least recently used first, and
+stops once the balance reaches the opening floor: the minimum deposit or the
+question reserve (ADR 0014). It then opens the new channel with the freed
+balance.
+
+- A channel is idle when it is open and has no request in flight, no
+  reservation, no uncertain or unsettled payment, no pending opening, is not
+  being renewed, is not retired and has not expired. The seller being opened is
+  never closed.
+- Before any channel closes, the buyer observes the idle channels in least
+  recently used order, until the channels still open can reach the floor.
+  Observing a channel runs inside the seller's touch and resolves a settled
+  channel there, so no request can start in between. A channel the seller
+  already settled counts as zero: its refund is already in the wallet balance.
+- Only then the channel count (`max_channels`) and the continue limit are
+  checked. The channel count treats the new channel as open and still counts the
+  planned channels, which close only after the check passes. The continue limit
+  is checked as if the planned channels were closed and the new channel were
+  open, and it counts the full deposit of the new channel. If either refuses,
+  nothing is closed.
+- The close is the existing cooperative close, bounded by its existing deadline.
+  Each refund counts once, from its settlement. If a planned close refunds less
+  than its estimate, the buyer may observe and close the next idle channels in
+  the same order, including ones beyond the checked plan, and the question is
+  refused if the floor is still not reached. If a close fails, the question is
+  refused after the closes that already ran.
+- The planned closes start only when the wallet balance plus their estimated
+  refunds reaches the floor. Otherwise nothing is closed and the opening is
+  refused as before.
+- If an observation or a close fails or does not return in time, the question is
+  not sent. It is refused as never sent with `PAID_BUYER_BALANCE_FREEING` (HTTP
+  429). The question does not retry the close, and no journal or lock is
+  cleared. The channel may still be closing: the seller may settle it, and a
+  later observation counts that settlement at zero.
+- A failed or unsettled close records a diagnostic with the code
+  `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`. It never
+  records the error text.
+- An unpinned request frees idle channels for its chosen seller only when no
+  other seller holds a usable open channel; otherwise a short wallet refuses and
+  the request moves to such a seller. The buyer never retries the same quote,
+  because a retry would repeat its authorization. A pinned request, or one for a
+  seller the user chose, frees on its first attempt.
+- Stop mode, ask mode and automatic opening off never close a channel for an
+  opening.
+
+## Consequences
+
+- The new channel can be smaller than the default deposit: freeing stops at the
+  floor, not at the full deposit.
+- A closed seller gets a new channel the next time it is needed, under the same
+  settings.
+- If the quote expires while a close runs, the question is refused after the
+  close and the refund stays in the wallet.
+- Ask mode does not free channels, because closing another channel needs a
+  confirmation the command line cannot give.
+- The desktop shows the refusal with its existing busy reason; a dedicated line
+  needs a copy decision.
+- Known limit: the next new-seller question starts with the same least recently
+  used channel. A seller that never closes costs each such question one close
+  wait, until it settles or the channel expires. Skipping that channel for one
+  question is the follow-up option; it is not implemented here.
+- An unpinned request closes an idle channel only when no other seller holds a
+  usable open channel, so automatic routing does not churn channels.

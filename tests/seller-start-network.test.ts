@@ -63,7 +63,7 @@ void test('a mainnet seller hands mainnet to payments and refuses payment terms 
           networks.push(context.network);
           const real = await sellerChainPayments(
             async () => MAINNET.genesis,
-            offline({ genesis: MAINNET.genesis }).rpc,
+            offline().rpc,
           )(sellerRole, context);
           return { ...real, description: { ...real.description, ...change } };
         },

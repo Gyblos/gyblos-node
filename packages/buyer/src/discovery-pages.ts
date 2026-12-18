@@ -52,12 +52,12 @@ export async function readIndexPages<T extends Listed>(
   maxPages: number,
   random: () => number,
   visit: VisitPage<T>,
-) {
+): Promise<{ complete: boolean }> {
   const first = await readPass(read, undefined, 1, visit);
-  if (first.next === null) return;
+  if (first.next === null) return { complete: true };
   if (!NODE_CURSOR.test(first.next)) {
-    await readPass(read, first.next, maxPages - 1, visit);
-    return;
+    const rest = await readPass(read, first.next, maxPages - 1, visit);
+    return { complete: rest.next === null };
   }
   const start = randomStart(random);
   const tail = await readPass(
@@ -66,8 +66,14 @@ export async function readIndexPages<T extends Listed>(
     maxPages,
     visit,
   );
-  if (tail.next === null) {
-    if (first.next < start)
-      await readPass(read, first.next, maxPages - tail.used, visit, start);
-  }
+  if (tail.next !== null) return { complete: false };
+  if (first.next >= start) return { complete: true };
+  const head = await readPass(
+    read,
+    first.next,
+    maxPages - tail.used,
+    visit,
+    start,
+  );
+  return { complete: head.next === null };
 }

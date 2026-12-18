@@ -5,6 +5,7 @@
 // call) the most output; no token holds more than declaredMaxTokenBytes either. The seller bills within the
 // same bounds and never past the quote's maxAtomic, so an honest bill is always approved; the buyer refuses
 // anything else, and the seller is not paid for it. Pure.
+import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { INFERENCE_CODES } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
@@ -16,7 +17,7 @@ import {
 } from '@gyblos/protocol/inference';
 import { checkToolCalls } from '@gyblos/protocol/tools';
 
-import { FREE_METERING } from './constants';
+import { DECLARED_OVERBILL, FREE_METERING } from './constants';
 import { DECLARED_METER } from './free-meter';
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -24,14 +25,23 @@ const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
 type Delivered = Pick<InferenceResult, 'text' | 'toolCalls'>;
 
+function deliveredBytes(result: Delivered) {
+  const calls = result.toolCalls ?? [];
+  return bytes(
+    result.text + calls.map((call) => call.name + call.arguments).join(''),
+  );
+}
+
+function inputCeiling(input: InferenceBuildInput) {
+  return DECLARED_METER.chat(input.messages, input.tools);
+}
+
 // The most and fewest tokens an honest count of this request and delivery can reach.
 function declaredBounds(input: InferenceBuildInput, result: Delivered) {
   const calls = result.toolCalls ?? [];
-  const delivered = bytes(
-    result.text + calls.map((call) => call.name + call.arguments).join(''),
-  );
+  const delivered = deliveredBytes(result);
   return {
-    input: DECLARED_METER.chat(input.messages, input.tools),
+    input: inputCeiling(input),
     output: Math.min(
       input.maxTokens,
       delivered + FREE_METERING.declaredTemplateTokens * (1 + calls.length),
@@ -96,3 +106,15 @@ export const declaredCharge = (
   const ceiling = BigInt(offer.maxAtomic);
   return String(charge < ceiling ? charge : ceiling);
 };
+
+function declaredOutputEstimate(result: Delivered) {
+  const calls = result.toolCalls ?? [];
+  return (
+    Math.ceil(deliveredBytes(result) / DECLARED_ESTIMATE.bytesPerToken) +
+    FREE_METERING.declaredTemplateTokens * (1 + calls.length)
+  );
+}
+
+export const declaredInflated = (usage: InferenceUsage, result: Delivered) =>
+  usage.outputTokens >
+  declaredOutputEstimate(result) * DECLARED_OVERBILL.maxRatio;

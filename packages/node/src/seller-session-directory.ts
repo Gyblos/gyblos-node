@@ -7,8 +7,13 @@ import {
   BATCH_METHODS,
   batchError,
   batchFail,
+  type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type {
+  BatchBlockExchange,
+  BatchExchangeTail,
+} from '@gyblos/transport-iroh/batch-server';
 
 import { createLongRequestBudget } from './seller-long-requests';
 import {
@@ -84,6 +89,76 @@ async function close(state: State) {
     [...state.hosts.values()].map((current) => current.close()),
   );
 }
+function observeOutput(
+  onDelta: ((text: string) => Promise<void>) | undefined,
+  blocks: BatchBlockExchange | undefined,
+) {
+  let published = false;
+  return {
+    published: () => published,
+    onDelta: onDelta
+      ? async (text: string) => {
+          await onDelta(text);
+          if (text) published = true;
+        }
+      : undefined,
+    blocks: blocks
+      ? async (
+          checkpoint: Parameters<BatchBlockExchange>[0],
+          accept: Parameters<BatchBlockExchange>[1],
+        ) => {
+          if (!checkpoint.terminal && checkpoint.text) published = true;
+          await blocks(checkpoint, accept);
+        }
+      : undefined,
+  };
+}
+function exchange(
+  state: State,
+  request: BatchChannelRequest,
+  peer: string,
+  signal: AbortSignal,
+  ...tail: BatchExchangeTail
+) {
+  const [onDelta, blocks, blockMode, route, onFragment] = tail;
+  return run(state, signal, async () => {
+    signal.throwIfAborted();
+    const cut = state.long.admit(request, peer);
+    const current = await host(state, peer);
+    const charged = current.chargedAtomic?.();
+    const output = observeOutput(onDelta, blocks);
+    try {
+      const reply = await current.service.exchange(
+        request,
+        peer,
+        signal,
+        output.onDelta,
+        output.blocks,
+        blockMode,
+        route,
+        onFragment,
+      );
+      if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
+      if (request.method === BATCH_METHODS.APPROVE)
+        state.long.approved(
+          peer,
+          request.params.bill.requestId,
+          request.params.voucher.channelId,
+        );
+      return reply;
+    } catch (error) {
+      if (cut && current.chargedAtomic?.() === charged)
+        cut.failed(batchError(error).code, output.published());
+      throw error;
+    } finally {
+      // An OPEN with a lost acknowledgement still owns its live recovery timer.
+      if (!current.ownsSession?.()) {
+        state.hosts.delete(peer);
+        await current.close();
+      }
+    }
+  });
+}
 export async function startSellerSessionHost(
   options: Options,
 ): Promise<SellerSessionHost> {
@@ -106,34 +181,7 @@ export async function startSellerSessionHost(
   return {
     service: {
       exchange: (request, peer, signal, ...tail) =>
-        run(state, signal, async () => {
-          signal.throwIfAborted();
-          const cut = state.long.admit(request, peer);
-          const current = await host(state, peer);
-          const charged = current.chargedAtomic?.();
-          try {
-            const reply = await current.service.exchange(
-              request,
-              peer,
-              signal,
-              ...tail,
-            );
-            if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
-            if (request.method === BATCH_METHODS.APPROVE)
-              state.long.approved(peer);
-            return reply;
-          } catch (error) {
-            if (cut && current.chargedAtomic?.() === charged)
-              cut.failed(batchError(error).code);
-            throw error;
-          } finally {
-            // An OPEN with a lost acknowledgement still owns its live recovery timer.
-            if (!current.ownsSession?.()) {
-              state.hosts.delete(peer);
-              await current.close();
-            }
-          }
-        }),
+        exchange(state, request, peer, signal, ...tail),
       resumeBlock: (approval, peer, signal) =>
         run(state, signal, async () => {
           if (
@@ -144,7 +192,9 @@ export async function startSellerSessionHost(
           const current = await host(state, peer);
           if (!current.service.resumeBlock)
             return batchFail(SESSION_CODES.UNAVAILABLE);
-          return current.service.resumeBlock(approval, peer, signal);
+          const ack = await current.service.resumeBlock(approval, peer, signal);
+          state.long.approved(peer, approval.requestId, approval.channelId);
+          return ack;
         }),
     },
     close: () => close(state),

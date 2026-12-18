@@ -2,15 +2,16 @@ import { Check, CheckCircle, X } from '@phosphor-icons/react';
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
 } from 'react';
 
 import { listingFitsBudget } from '@gyblos/core/seller-selection';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import manifest from '../package.json';
+import { channelPreparationTrigger } from './channel-preparation';
 import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
@@ -45,6 +46,7 @@ import { ConversationDetails } from './ui/ConversationDetails';
 import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
 import { FormField, FormInput } from './ui/Form';
+import { InstallLocationPrompt } from './ui/InstallLocationPrompt';
 import { Modal } from './ui/Modal';
 import { chatModelFamily } from './ui/model-mark';
 import { usdPerMtok } from './ui/model-price';
@@ -205,6 +207,18 @@ export function DesktopApp() {
   >(null);
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const preparation = useMemo(
+    () =>
+      channelPreparationTrigger({
+        prepare: (offerId) => {
+          void window.desktopFunding
+            ?.prepareChannel(offerId)
+            .catch(() => undefined);
+        },
+      }),
+    [],
+  );
+  useEffect(() => preparation.dispose, [preparation]);
   const [marker, setMarker] = useState<OnboardingMarker | null | undefined>(
     undefined,
   );
@@ -308,17 +322,15 @@ export function DesktopApp() {
     const listing = offers[0];
     if (!listing) return;
     const attempt = ++autoAttempt.current;
-    const paid =
-      name === MODEL_IDS.QWEN3_0_6B &&
-      policy.paidAuto &&
-      policy.maxAtomic !== '0';
+    const paid = policy.paidAuto && policy.maxAtomic !== '0';
+    const payableOnly = !paid && offers.some((item) => !item.free);
     if (!automaticOffersAvailable(name, offers, !!paid)) {
       setToast(
-        name === MODEL_IDS.QWEN3_0_6B
+        payableOnly
           ? 'Only paid offers are listed. Enable paid Auto in Billing.'
           : 'No free offers are listed for this model.',
       );
-      if (name === MODEL_IDS.QWEN3_0_6B) navigate(UI_VIEW.PAYMENTS);
+      if (payableOnly) navigate(UI_VIEW.PAYMENTS);
       return;
     }
     let partial = false;
@@ -383,6 +395,7 @@ export function DesktopApp() {
   }
   function choose(next: Model) {
     autoAttempt.current++;
+    if (next.free) preparation.select(undefined);
     if (next.id === model.id && (!next.offerId || next.free)) return;
     if (!next.free) {
       setPaidModel(next);
@@ -664,9 +677,14 @@ export function DesktopApp() {
               navigate(UI_VIEW.PAYMENTS);
               setModal(UI_DIALOG.ADD_FUNDS);
             }}
+            review={() => {
+              setPaidModel(null);
+              navigate(UI_VIEW.PAYMENTS);
+            }}
             close={() => setPaidModel(null)}
             confirm={(policyId) => {
               setConfirmedPolicy(policyId);
+              preparation.select(paidModel.offerId);
               setModel(paidModel);
               setPaidModel(null);
               setToast('Model selected');
@@ -729,6 +747,7 @@ export function DesktopApp() {
           </div>
         )}
       </MotionPresence>
+      <InstallLocationPrompt />
     </div>
   );
 }

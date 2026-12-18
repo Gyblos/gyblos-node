@@ -9,6 +9,7 @@ import test from 'node:test';
 
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { openReceiptStore } from '@gyblos/node/receipts';
+import { addSellerRentRecovery } from '@gyblos/payments-upto/seller-rent-state';
 import {
   ENGINE_DONE_REASONS,
   FREE_EXECUTION_CODES,
@@ -191,6 +192,20 @@ void test('seller status: without a service, or on root or another platform, the
     }
   }));
 
+void test('seller status: Windows has no service to read, so it never looks for a scheduled task', () =>
+  withHome(async (home) => {
+    await daemonReady(home);
+    const fake = system(home, {
+      platform: 'win32',
+      accountHome: 'C:\\Users\\gyblos',
+    });
+    const result = await status(home, fake);
+    assert.equal(result.code, 1);
+    assert.deepEqual(fake.probes, []);
+    assert.match(result.stdout, /service\s+unknown/);
+    assert.match(result.stdout, /^Result: NOT_CONFIRMED$/m);
+  }));
+
 void test('seller status: a seller that never ran or stored a receipt reports so and nothing is created', () =>
   withHome(async (home) => {
     const before = await snapshot(home.root);
@@ -204,4 +219,19 @@ void test('seller status: a seller that never ran or stored a receipt reports so
     assert.match(result.stdout, /last request\s+none/);
     assert.deepEqual(await snapshot(home.root), before);
     assert.deepEqual(await readdir(home.seller), ['role.json']);
+  }));
+
+void test('seller status shows the rent the seller node has recovered', () =>
+  withHome(async (home) => {
+    await daemonReady(home, [{ listed: true }]);
+    await installUnit(home);
+    await addSellerRentRecovery(
+      { GYBLOS_HOME: home.home },
+      { lamports: 1_977_600n, channels: 2 },
+    );
+    const result = await status(home, system(home));
+    assert.match(
+      result.stdout,
+      /^\s+rent\s+recovered 0\.001977600 SOL from 2 channel\(s\)$/m,
+    );
   }));

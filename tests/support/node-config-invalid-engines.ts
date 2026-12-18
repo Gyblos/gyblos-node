@@ -58,4 +58,37 @@ export const ENGINE_FIXTURES: readonly InvalidConfigFixture[] = [
     code: 'WRONG_TYPE',
     path: 'offers[0].engine.context_tokens',
   },
+  {
+    name: 'thinking switch on an anthropic engine',
+    toml:
+      BASE +
+      offer({
+        engine:
+          '{ kind = "anthropic", url = "https://api.example.com", context_tokens = 200000, disable_thinking = true }',
+      }),
+    code: 'INVALID_VALUE',
+    path: 'offers[0].engine.disable_thinking',
+  },
+  {
+    name: 'thinking switch on an ollama engine',
+    toml:
+      BASE +
+      offer({
+        engine:
+          '{ kind = "ollama", url = "http://127.0.0.1:11434", disable_thinking = true }',
+      }),
+    code: 'INVALID_VALUE',
+    path: 'offers[0].engine.disable_thinking',
+  },
+  {
+    name: 'thinking switch as a string',
+    toml:
+      BASE +
+      offer({
+        engine:
+          '{ kind = "openai", url = "https://api.example.com/v1", context_tokens = 131072, disable_thinking = "true" }',
+      }),
+    code: 'WRONG_TYPE',
+    path: 'offers[0].engine.disable_thinking',
+  },
 ];

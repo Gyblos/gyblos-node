@@ -18,7 +18,7 @@ const VALIDATE =
 const RECREATE = 'compose up -d --force-recreate seller';
 
 async function guided(answers: string, env: Record<string, string> = {}) {
-  const install = await harness();
+  const install = await harness({ network: 'devnet' });
   const terminal = join(install.root, 'terminal');
   writeFileSync(terminal, answers);
   const result = install.run({
@@ -75,7 +75,7 @@ void test('a failed registration publishes nothing and says to run the script ag
     assert.match(result.stdout, /Registration did not finish\./);
     assert.ok(
       result.stdout.includes(
-        `  GYBLOS_DIR='${install.directory}' sh '${SCRIPT}'\n`,
+        `  GYBLOS_DIR='${install.directory}' sh '${SCRIPT}' --network devnet\n`,
       ),
       result.stdout,
     );
@@ -94,7 +94,7 @@ void test('declining to publish keeps it unlisted and prints the publish command
       assert.match(result.stdout, /Not published\. When you are ready:/);
       assert.ok(
         result.stdout.includes(
-          `GYBLOS_DIR='${install.directory}' sh '${SCRIPT}' publish`,
+          `GYBLOS_DIR='${install.directory}' sh '${SCRIPT}' --network devnet publish`,
         ),
       );
     } finally {

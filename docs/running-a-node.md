@@ -2,8 +2,8 @@
 
 This is the engineering and self-hosting reference for running a seller node or
 a local buyer from a source checkout, and for how the installers and release
-packages work. Devnet is the default; sections name mainnet where behavior or
-setup differs.
+packages work. Mainnet is the default; devnet is the optional test network, and
+sections name it where behavior or setup differs.
 
 If you install a seller with the installer, Docker image or npm package, follow
 the public handbook instead:
@@ -151,19 +151,20 @@ leaves the moved config and the original backup for manual recovery.
 
 `pnpm node:setup --role <buyer|seller> --mint <mint>` creates the role
 directory, `role.json`, the Iroh node key (`node.key`) and the role's Solana
-keys with private permissions. The devnet USDC mint is:
+keys with private permissions. The USDC mints are:
 
 ```text
-4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+mainnet  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
+devnet   4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
 ```
 
-This is `DEVNET_USDC` in `packages/config/src/network.ts`; the installers use
-the same value (`install.sh` and `install.ps1`), and `pnpm buyer:init` uses it
-unless `--network mainnet`. Setup never overwrites existing keys. An existing
-role with a different role or mint stops with an error; a different mint needs
-its own `GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` as the role's `rpcUrl`
-when one is set; otherwise the default RPC follows the mint: mainnet USDC uses
-the mainnet RPC and other mints use the devnet RPC.
+These are `MAINNET_USDC` and `DEVNET_USDC` in `packages/config/src/network.ts`;
+the installer uses the same values (`install.sh`), and `pnpm buyer:init` uses
+mainnet USDC unless `--network devnet`. Setup never overwrites existing keys. An
+existing role with a different role or mint stops with an error; a different
+mint needs its own `GYBLOS_HOME`. Setup records `GYBLOS_RPC_URL` as the role's
+`rpcUrl` when one is set; otherwise the default RPC follows the mint: mainnet
+USDC uses the mainnet RPC and other mints use the devnet RPC.
 
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
@@ -179,7 +180,7 @@ setup on every run for this reason.
 | `owner.json`, `authorizer.json`, `facilitator.json` | seller | Owner, authorizer and fee payer keys.                                                                                  |
 | `config.toml`                                       | buyer  | Which sellers and terms the buyer accepts ([reference](#optional-buyer-config-toml-and-discovery)).                    |
 | `api-token`                                         | buyer  | Bearer token of the automatic buyer endpoint ([paid endpoint](#paid-v2-buyer-endpoint)).                               |
-| `payments/`                                         | both   | Buyer channel journal, or the seller's payment ledger.                                                                 |
+| `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
 | `receipts/`                                         | both   | Signed free-inference receipts ([Receipts](#private-free-inference-receipts)).                                         |
@@ -207,7 +208,7 @@ In another terminal, set up the seller and start it:
 
 ```sh
 OLLAMA_HOST=127.0.0.1:11435 ollama pull qwen3:0.6b
-pnpm node:setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+pnpm node:setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
 pnpm node:tokenizer
 pnpm gyblos seller init
 pnpm gyblos doctor
@@ -217,8 +218,12 @@ pnpm node:start
 1. `ollama pull` downloads the pinned model. `ollama list` must show ID
    `7df6b6e09427` for `qwen3:0.6b`; another digest makes doctor report
    `ENGINE_UNAVAILABLE`.
-2. `node:setup` creates the seller keys (see
-   [Roles and files](#roles-and-files)).
+2. `node:setup` creates the seller keys for mainnet USDC, matching the
+   `network = "mainnet"` that `seller init` writes (see
+   [Roles and files](#roles-and-files)). Set `GYBLOS_RPC_URL` to a dependable
+   mainnet RPC first; the public one is rate-limited. To test on devnet instead,
+   use the devnet mint here and set `network = "devnet"` in the written
+   `config.toml`.
 3. `node:tokenizer` downloads and verifies the pinned public tokenizer. Doctor
    reports it as `NOT_NEEDED` when every offer's usage is declared by its
    provider.
@@ -243,10 +248,15 @@ for an offer, see [Get paid](https://docs.gyblos.com/en/sellers/get-paid).
 
 Without a terminal, `seller init` takes flags and defaults: `--engine`, `--url`,
 `--model`, `--upstream-model`, `--context-tokens`, `--api-key-env <NAME>|none`,
-`--daily-cap`, `--per-buyer-cap`, `--publish` or `--no-publish`, and `--force`.
-It writes the file with mode 0600, because an engine URL may carry a key in its
-path. It replaces an existing file only with `--force` and never writes through
-a symlink. It writes nothing when the file format or startup's offer rules would
+`--daily-cap`, `--per-buyer-cap`, `--network mainnet|devnet`, `--publish` or
+`--no-publish`, and `--force`. Without `--network`, a home whose `config.toml`
+or seller role (`seller/role.json` in the home, which is `GYBLOS_HOME` or the
+default `.local/gyblos` folder of a source checkout) is on devnet, or cannot be
+read, is left as it was: the command stops and writes nothing, even with
+`--force`. Pass `--network` with that home's network to continue it. It writes
+the file with mode 0600, because an engine URL may carry a key in its path. It
+replaces an existing file only with `--force` and never writes through a
+symlink. It writes nothing when the file format or startup's offer rules would
 refuse the values. It handles no secret: API keys and the optional relay token
 stay in the environment or `seller.env`, and it prints only their variable
 names. `examples/seller-daemon.toml` is an equivalent file to copy instead.
@@ -319,11 +329,11 @@ pnpm gyblos seller service uninstall
   this checkout with the Node that ran `install`, so reinstall after moving
   either.
 
-| Platform | Service                                                                                              | Logs                                 | Limits                                                                                      |
-| -------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Linux    | systemd user unit `~/.config/systemd/user/gyblos-seller.service`                                     | `journalctl --user -u gyblos-seller` | `MemoryMax` (`--memory`, default and minimum `2048M`), `CPUQuota` (`--cpu`, default `100%`) |
-| macOS    | launch agent `~/Library/LaunchAgents/com.gyblos.seller.plist`, while you are logged in               | `<home>/service.log`                 | none; the startup headroom check still applies                                              |
-| Windows  | scheduled task `Gyblos\Seller-<id>` at your logon (packaged release only, from `install.ps1` or npm) | `<home>/service.log`                 | none; the startup headroom check still applies                                              |
+| Platform | Service                                                                                | Logs                                 | Limits                                                                                      |
+| -------- | -------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Linux    | systemd user unit `~/.config/systemd/user/gyblos-seller.service`                       | `journalctl --user -u gyblos-seller` | `MemoryMax` (`--memory`, default and minimum `2048M`), `CPUQuota` (`--cpu`, default `100%`) |
+| macOS    | launch agent `~/Library/LaunchAgents/com.gyblos.seller.plist`, while you are logged in | `<home>/service.log`                 | none; the startup headroom check still applies                                              |
+| Windows  | none: no background service. Run `gyblos seller start` in a terminal you keep open     | the terminal running the seller      | not applicable                                                                              |
 
 On Linux the unit stops the seller with SIGINT and waits 120 s for withdrawal.
 It restarts the seller on failure but gives up after 5 failed starts in 10
@@ -334,23 +344,10 @@ the seller has its own account, enable lingering, then run the commands in a
 login shell of that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that
 account's name.
 
-On Windows the task runs `gyblos service-run` with least privilege and no window
-(`conhost --headless`); its XML and script live in `%LOCALAPPDATA%\Gyblos`. That
-supervisor loads `seller.env` (Notepad's CRLF lines are accepted; reserved names
-are matched in any case and also include `SystemRoot`, `ComSpec`, `PATHEXT`,
-`USERPROFILE` and `PSModulePath`), appends the seller's output to
-`<home>/service.log` and restarts it on failure with the same 5-in-10-minutes
-limit. On uninstall it stops the seller like a first Ctrl-C, through its named
-pipe, before removing the task. The supervisor writes a fresh random pipe secret
-in the private home on every start and, on a successful orderly stop, withdraws
-that publication and its lock; after a crash or cleanup failure, a later start
-replaces them. A private lock file keeps one supervisor per home, and status,
-restart and uninstall trust the pipe only when its published secret is the one
-carried by the live supervisor's lock. When a service installed before that lock
-is still running and no lock file or takeover marker exists, restart or
-uninstall makes one migration stop attempt through its old pipe, and status
-probes it read-only; a stopped service's unmarked pipe is not trusted. The task
-stops when you log out.
+On Windows there is no background service: `gyblos seller service` (install,
+uninstall and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run the seller in
+the foreground with `gyblos seller start` in a terminal you keep open; it runs
+only while that terminal stays open.
 
 <a id="seller-registration-beta-registration"></a>
 
@@ -654,19 +651,30 @@ Subcommands: `sh install.sh` installs or updates, then on a terminal finishes
 onboarding; `publish` and `unpublish` set `publish` in the installed
 `config.toml`; `update` downloads and runs the latest release's installer.
 
-`sh install.sh --network mainnet` (on Windows, `install.ps1 -Network mainnet`)
-installs the mainnet seller instead (open seller registration and no independent
-security audit; see [Network](configuration.md#network)). Mainnet mode never
-reuses or converts a home that is not already mainnet: it refuses a devnet,
-foreign or partial home, and continues only in a home whose `config.toml`
-already says `network = "mainnet"`, so a failed install or an `update` resumes
-there; the reverse is refused too — a plain devnet run (including `update`) on a
-mainnet home stops and tells you to pass `--network mainnet` (on Windows,
-`-Network mainnet`). A new mainnet seller needs an empty folder (`GYBLOS_DIR`
-with Docker, `GYBLOS_HOME` with the packaged seller); with Docker the keys live
-in the `<folder>_gyblos` compose volume, so a reused folder name reuses its
-keys. The installer writes `network = "mainnet"` into `config.toml` and creates
-fresh seller keys with the mainnet USDC mint (`MAINNET_USDC` in
+Without a network option, `sh install.sh` installs a new seller home on mainnet
+(open seller registration and no independent security audit; see
+[Network](configuration.md#network)). An existing home keeps its network: one
+whose `config.toml` says `network = "devnet"`, or that has seller files but no
+`config.toml` and no mainnet `seller/role.json`, stays on devnet, including
+`update`, `publish` and `unpublish`. A home with a mainnet `seller/role.json`
+but no `config.toml` stops the install, also with `--network devnet`. A
+`config.toml` that names no network stops the install unless `--network` is
+given, and one whose network line the installer cannot read (anything but
+`network = "mainnet"` or `"devnet"` under `[node]`), or a `config.toml` that
+cannot be read, stops it even with `--network`. With Docker, a volume that
+already holds seller keys, in a folder without seller files, stops the install
+even with `--network`. `--network devnet` installs a devnet test seller; a
+devnet run on a mainnet home stops, including `publish` and `unpublish`.
+`--network mainnet` is still accepted. Mainnet mode never reuses or converts a
+home that is not already mainnet: it refuses a devnet, foreign or partial home,
+and continues only in a home whose `config.toml` already says
+`network = "mainnet"`, so a failed install or an `update` resumes there. A new
+mainnet seller needs an empty folder (`GYBLOS_DIR` with Docker, `GYBLOS_HOME`
+with the packaged seller); with Docker the keys live in the `<folder>_gyblos`
+compose volume, so a reused folder name reuses its keys (with no network option,
+a kept volume and no seller files stops the installer until you pass the network
+of those keys). The installer writes `network = "mainnet"` into `config.toml`
+and creates fresh seller keys with the mainnet USDC mint (`MAINNET_USDC` in
 `packages/config/src/network.ts`) before any key exists, and states that a
 dependable mainnet RPC is required — set `GYBLOS_RPC_URL` in the run's
 environment (with Docker the installer writes it into the private `seller.env`,
@@ -675,23 +683,22 @@ the environment directly), and a rerun on a home that already has seller keys
 saves it as the seller's RPC through `gyblos seller rpc set`, which reads the
 variable in scripts — or run `gyblos seller rpc set` on the installed seller.
 Registration, funding and every signing step stay interactive and explicit, with
-real SOL instead of the devnet faucet. `update` keeps the network of the install
-it updates. Without the flag, the install is devnet, unchanged.
+real SOL. `update` keeps the network of the install it updates.
 
 With Docker, it:
 
 - writes `compose.yaml` (this repository's, with the published image),
   `config.toml` (`examples/seller-docker.toml`) and `seller.env` into
   `~/gyblos-seller` (mode 0700; `GYBLOS_DIR` changes it);
-- pulls the images and the model, creates the seller keys with the devnet USDC
-  mint, downloads the tokenizer and runs `gyblos doctor`;
+- pulls the images and the model, creates the seller keys with the network's
+  USDC mint, downloads the tokenizer and runs `gyblos doctor`;
 - starts the seller only when doctor is `READY`.
 
 On a terminal, an unpublished seller then finishes onboarding, asking before
 each step: it runs `gyblos seller register` in the container, then asks to
 publish. A failed or declined step prints how to continue, and a rerun picks up
 where it stopped. With `GYBLOS_GUIDED=0`, or without a terminal, it prints the
-steps instead (fund the owner with devnet SOL, `gyblos seller register`,
+steps instead (fund the owner with SOL, `gyblos seller register`,
 `sh install.sh publish`). `GYBLOS_TERMINAL` names another answer source; tests
 use it.
 
@@ -745,16 +752,17 @@ Behavior worth knowing when you change the script:
   `GYBLOS_VERSION` checks nothing, and `gyblos --version` prints the version.
 - **One-command update.** `gyblos seller update` (`gyblos buyer update` for the
   buyer) updates a native install in place. For a home installed by `install.sh`
-  or `install.ps1` it downloads the latest release's installer with its checksum
-  and signature bundle, checks the checksum, requires cosign 3 or later to
-  verify the signature (install it as the Update bullet above explains), and
-  runs it for the same `GYBLOS_HOME` and network, unguided. It refuses an
-  installer it cannot verify unless `GYBLOS_REQUIRE_SIGNATURE=0`. It then
-  confirms that `app/current` is the new release. For an npm install on macOS or
-  Linux it runs `npm install -g gyblos@VERSION`, confirms the installed version
-  with `npm ls` and restarts an installed service. Windows locks a running npm
-  install, so there and inside the seller container it only prints the steps
-  (for Docker, `sh install.sh update` on the host).
+  it downloads the latest release's installer with its checksum and signature
+  bundle, checks the checksum, requires cosign 3 or later to verify the
+  signature (install it as the Update bullet above explains), and runs it for
+  the same `GYBLOS_HOME` and network, unguided. It refuses an installer it
+  cannot verify unless `GYBLOS_REQUIRE_SIGNATURE=0`. It then confirms that
+  `app/current` is the new release. For an npm install on macOS or Linux it runs
+  `npm install -g gyblos@VERSION`, confirms the installed version with `npm ls`
+  and restarts an installed service. Windows locks a running npm install, so
+  there and inside the seller container it only prints the steps (on Windows:
+  stop `gyblos`, run `npm install -g gyblos@latest`, start it again; for Docker,
+  `sh install.sh update` on the host).
 
 #### Image signature
 
@@ -811,9 +819,9 @@ A release's `install.sh` installs the packaged seller of the same release on
 macOS Apple Silicon or Linux (x64, arm64, glibc) when Docker does not run for
 this account, or with `GYBLOS_MODE=native`. It says so when Docker is installed
 but not usable. Intel Macs and musl Linux are told to use Docker, and Windows to
-use [`install.ps1`](#windows). With Docker running, a new install uses Docker;
-on Apple Silicon it notes that Docker cannot use the Mac's GPU. An existing
-install keeps its mode.
+use [npm](#windows). With Docker running, a new install uses Docker; on Apple
+Silicon it notes that Docker cannot use the Mac's GPU. An existing install keeps
+its mode.
 
 - It downloads `gyblos-<version>-<target>.tar.gz` and its `.sigstore.json` from
   the release, checks the SHA-256 the installer pins (`NATIVE_SHA256_<TARGET>`)
@@ -836,35 +844,38 @@ install keeps its mode.
 
 #### Windows
 
-A release's `install.ps1` installs the same release's packaged seller on Windows
-10 (1803) or later, x64. The operator steps are in the
-[seller handbook](https://docs.gyblos.com/en/sellers/beta-guide#windows). The
-script:
+Windows has no install script. The seller is installed with
+`npm install -g gyblos`, as in the [npm package](#npm-package) section, on
+Windows x64. The home is `%USERPROFILE%\.gyblos` (`GYBLOS_HOME` changes it).
 
-- downloads `gyblos-<version>-win32-x64.tar.gz`, checks the SHA-256 it pins
-  (`$NativeSha256`, set by `scripts/pin-installer-windows.sh` in the release)
-  and, with cosign, the release signature, and unpacks it with Windows' own
-  `tar` into `%LOCALAPPDATA%\Gyblos\app\` the same way as `install.sh`;
-- once doctor passes, points the `app\current` junction at it, writes
-  `%LOCALAPPDATA%\Gyblos\bin\gyblos.cmd` and adds that folder to your user
-  `PATH` (not with `GYBLOS_MODIFY_PATH=0`);
-- uses the home `%USERPROFILE%\.gyblos` (`GYBLOS_HOME`), created readable only
-  by your account, SYSTEM and Administrators, which `gyblos setup` and doctor
-  check, and writes `config.toml` and `seller.env` there once, as UTF-8 without
-  a byte order mark.
+The seller runs in the foreground: run `gyblos seller start` in a terminal you
+keep open, and it runs only while that terminal stays open. There is no
+background service on Windows: `gyblos seller service` (install, uninstall and
+restart) is supported on Linux and macOS only, and reports
+`SERVICE_PLATFORM_UNSUPPORTED` on Windows.
 
-`install.ps1 -Network mainnet` installs the mainnet launch seller with the same
-home checks, mainnet mint, RPC handling and resume rules as
-`install.sh --network mainnet` above (set `$env:GYBLOS_RPC_URL` before the run;
-a rerun on a home that already has seller keys saves it as the seller's RPC with
-`gyblos seller rpc set`).
+A Windows seller installed with the earlier installer may still have the
+scheduled task `Gyblos\Seller-<id>`, which starts it at logon. Find `<id>` with
+`schtasks /Query /FO LIST | findstr /i Gyblos`, run
+`schtasks /End /TN "Gyblos\Seller-<id>"` and
+`schtasks /Delete /TN "Gyblos\Seller-<id>" /F`, then check that no `node.exe`
+runs `gyblos`: in PowerShell, run
+`Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine`
+and look for `gyblos` in the output.
 
-Ollama, the keys, the tokenizer, doctor, the
-[service](#running-the-seller-as-a-service), registering and `publish` work as
-in [Without Docker](#without-docker). `update` downloads the latest
-`install.ps1`, checks its checksum (and signature, with cosign) and runs it.
-`GYBLOS_RELEASE_URL` changes where releases are downloaded from (a mirror); the
-pinned checksum still applies.
+`gyblos seller init` writes `network = "mainnet"`, so these steps set up a
+mainnet Windows seller; set a mainnet RPC with `gyblos seller rpc set` before
+registering. For a devnet test seller, use a new empty folder, because a folder
+keeps the mint it was set up with: set `GYBLOS_HOME` to that folder, run
+`gyblos seller init`, change `network = "mainnet"` to `network = "devnet"` under
+`[node]` in `config.toml`, and run
+`gyblos setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`
+instead.
+
+Ollama, the keys, the tokenizer, doctor, registering and `publish` work as in
+[Without Docker](#without-docker). The `--network` option is part of
+`install.sh` only; the Windows npm install does not take it. Updates are
+described in the npm package section.
 
 #### npm package
 
@@ -876,22 +887,25 @@ never runs on the user's Node; npm installs the pinned iroh binding as its
 dependency.
 
 Then run `gyblos seller init`,
-`gyblos setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`,
-`gyblos tokenizer`, `gyblos doctor` and `gyblos seller service install`, with
-the machine's own Ollama as in [Without Docker](#without-docker).
-`gyblos seller status` says to update with `gyblos seller update`, which runs
-`npm install -g gyblos@VERSION` and restarts the service on the new code (a
-service from an nvm-managed Node follows that Node version). On Windows it says
-to uninstall the service, run `npm install -g gyblos@latest` and install the
-service again, because Windows locks the running seller. On Linux and macOS, a
-service that still starts the seller through the removed `gyblos start` command
-or the retired pre-`bin.ts` checkout entry is flagged by `gyblos seller status`,
-and `gyblos seller service restart` refuses it, or a definition it cannot read,
-with `SERVICE_OUTDATED`; reinstall it (uninstall, then install with the same
-`--memory` and `--cpu`). An npm update names the same reinstall path instead of
-restarting such a service. A checkout service left on the retired entry cannot
-start from the missing file when the service manager next starts it: launchd
-keeps retrying it and systemd stops restarting it after its start limit.
+`gyblos setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`
+(the mainnet mint that matches `seller init`; for devnet, the devnet mint and
+`network = "devnet"`), `gyblos tokenizer`, `gyblos doctor` and
+`gyblos seller service install` (Linux and macOS; on Windows run the seller in
+the foreground, see [Windows](#windows)), with the machine's own Ollama as in
+[Without Docker](#without-docker). `gyblos seller status` says to update with
+`gyblos seller update`, which runs `npm install -g gyblos@VERSION` and restarts
+the service on the new code (a service from an nvm-managed Node follows that
+Node version). On Windows it says to stop `gyblos`, run
+`npm install -g gyblos@latest` and start it again, because Windows locks the
+running seller. On Linux and macOS, a service that still starts the seller
+through the removed `gyblos start` command or the retired pre-`bin.ts` checkout
+entry is flagged by `gyblos seller status`, and `gyblos seller service restart`
+refuses it, or a definition it cannot read, with `SERVICE_OUTDATED`; reinstall
+it (uninstall, then install with the same `--memory` and `--cpu`). An npm update
+names the same reinstall path instead of restarting such a service. A checkout
+service left on the retired entry cannot start from the missing file when the
+service manager next starts it: launchd keeps retrying it and systemd stops
+restarting it after its start limit.
 
 `npx gyblos` runs commands, but the service refuses to run from a temporary
 cache (npx, pnpm dlx, bunx).
@@ -913,10 +927,9 @@ nothing is committed to the repository:
 2. `scripts/release-native.sh` builds and signs the
    [packaged sellers](#building-the-packaged-seller).
 3. `scripts/publish-installer.sh` pins a copy of `install.sh` to that image and
-   to the packaged sellers (`scripts/pin-installer.sh`), pins `install.ps1` to
-   the Windows seller, signs both keyless with the same identity, and creates
-   the GitHub release with the installers, their SHA-256 files and Sigstore
-   bundles, and the packaged sellers. Only a version newer than the latest
+   to the packaged sellers (`scripts/pin-installer.sh`), signs it keyless, and
+   creates the GitHub release with the installer, its SHA-256 file and Sigstore
+   bundle, and the packaged sellers. Only a version newer than the latest
    release by semantic-version precedence (`scripts/semver-newer.ts`) becomes
    latest, which is what `https://gyblos.com/install.sh` serves, and moves the
    `:beta` tag. An older line's patch never replaces either. Releases are never
@@ -985,8 +998,8 @@ pnpm buyer:init
 pnpm buyer:chat
 ```
 
-1. `buyer:init` creates the buyer identity with the devnet USDC mint (mainnet
-   USDC with `--network mainnet`) and saves `config.toml`. By default it accepts
+1. `buyer:init` creates the buyer identity with the mainnet USDC mint (devnet
+   USDC with `--network devnet`) and saves `config.toml`. By default it accepts
    free quotes from any seller registered in the index. See
    [buyer-init.md](buyer-init.md).
 2. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
@@ -1011,11 +1024,14 @@ with a subcommand. Its subcommands are `start`, `free`, `chat`, `init`, `setup`,
 `auto`, `budget`, `agent`, `withdraw` and `sellers`; `budget` has no script of
 its own. `sellers` lists the configured and discovered sellers (`--model`,
 `--json`), and `chat`, `start` and `free` accept `--seller <nodeId>` and
-`--no-auto-channel` (`chat` also `--json`). The packaged release runs the same
-commands as `gyblos buyer <command>`, with its home in `~/.gyblos`.
-`pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does not, because
-that script already passes `start`. Client setup, formats, tools, coding agents
-and errors are in
+`--no-auto-channel` (`chat` also `--json`, one result document per turn;
+`start --seller <nodeId> --prepare` opens that seller's channel before the first
+question; with `chat` and `start` also take `--accept-price-change` to accept a
+seller's price rise, see [payment sessions](payment-sessions.md)). The packaged
+release runs the same commands as `gyblos buyer <command>`, with its home in
+`~/.gyblos`. `pnpm gyblos buyer --help` lists them; `pnpm buyer --help` does
+not, because that script already passes `start`. Client setup, formats, tools,
+coding agents and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
@@ -1115,22 +1131,41 @@ at the buyer's own prices; with open discovery, also the index's free sellers),
 so a prompt sized to it fits whichever seller is chosen. One read that finds it
 serves 30 seconds; the field is left out when no seller's catalog can be read
 within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
-modes refuse to start unless every listed model meets the paid limits.
-`catalog_models = true` (a root key that needs `[discovery]`, cannot be combined
-with `[[models]]`, and needs `max_usdc = "0"`: a catalog buyer is free-only)
-serves up to 64 free models the discovery index lists with an available seller,
-instead of a fixed list. Each model is named by its id, with `:variant` and
-`@quantization` added when the seller sets them; a name that two different
-selections produce is left out. The list is read from the index at most once
-every 30 seconds, with at most 4 model reads at a time, and a read that does not
-finish within 30 seconds is abandoned. A failed read keeps the last list, and a
-model whose own read failed keeps its last route, unless a listing now claims
-its name. After a failed read, the next read waits 5 seconds; with no list yet,
-requests get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A request that
-names no model gets the 404 with the names served: there is no default model.
-With no free model listed, every name gets the 404. `[channels]` is required for
-a positive `max_usdc`; guided setup includes a deposit of 1 USDC and a one-hour
-lifetime, and existing paid profiles can
+modes refuse to start unless every listed model meets the paid limits. With open
+`[discovery]` and no `pinned_node_id` or `[[sellers]]`, the endpoint also serves
+up to 64 models the discovery index lists with an available seller, without any
+flag; `catalog_models = true` (a root key that needs `[discovery]`) serves that
+list with any discovery. A `[[models]]` name keeps its own selection, aliases
+and `max_tokens` and stays listed even when the index does not list it; the
+other catalog models are added. Configured names come first, in file order, so
+the first visible one stays the default that Claude Code setup uses; with no
+configured names, the first served name by name is. With a pinned seller
+(`pinned_node_id` or `[[sellers]]`) and no `catalog_models`, the endpoint serves
+only its configured routes, or the single request model when it has none. A key
+whose spending limit is `0` (Free only) sees only the free ones, plus the
+`[[models]]` names the index does not list, which only a free offer can answer.
+When `paid_auto` is on and `max_usdc` is above `0`, the owner and a key with a
+limit above `0` also see the paid-only models. A catalog name the caller cannot
+see gets the same 404 as an unknown one, unless a route the caller can see
+answers to one of its OpenRouter spellings. A bare model id such as `qwen3-0.6b`
+also names the variant that carries it, when the index announces no other name
+with that id, served or not. `buyer agent` lists the owner's view: the free
+models and, when `paid_auto` is on and `max_usdc` is above `0`, the paid-only
+models. A paid-only model it lists works only in a tool whose key has a limit
+above `0`; a free key gets the same 404 as an unknown name. It stops with an
+error when the catalog cannot be read, or when no model is visible to the owner.
+Each model is named by its id, with `:variant` and `@quantization` added when
+the seller sets them; a name that two different selections produce is left out.
+The list is read from the index at most once every 30 seconds, with at most 4
+model reads at a time, and a read that does not finish within 30 seconds is
+abandoned. A failed read keeps the last list, and a model whose own read failed
+keeps its last route and announced names, unless a listing now claims its name.
+After a failed read, the next read waits 5 seconds; with no list yet, requests
+get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A request that names no
+model gets the 404 with the names served: there is no default model. With no
+model the caller can see, every name gets the 404. `[channels]` is required for
+a positive `max_usdc` or with `paid_auto`; guided setup includes a deposit of 1
+USDC and a one-hour lifetime, and existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
@@ -1145,12 +1180,30 @@ optional `promo_code`. Root keys come before the first table, so
 `continue_budget_usdc` (automatic same-seller replacement while the deposits of
 channels still open stay within that limit), `"ask"` alone (one owner
 confirmation per replacement), or `"stop"` alone (only channels already open; no
-new deposit). An omitted key means `"continue"` with a 5 USDC limit when the
-file is read, without rewriting the file. The command-line buyer refuses to
-start from a `[channels]` table that still sets `total_deposit_usdc` or
-`channel_id`, with a message to remove that line; any buyer settings command
-rewrites the file without it, and the desktop app removes it by itself when it
-starts the buyer. `routing` optionally configures busy-seller handling.
+new deposit). An omitted key means `"continue"` with no continue limit (your
+wallet balance is the limit) when the file is read, without rewriting the file.
+The command-line buyer refuses to start from a `[channels]` table that still
+sets `total_deposit_usdc` or `channel_id`, with a message to remove that line;
+any buyer settings command rewrites the file without it, and the desktop app
+removes it by itself when it starts the buyer. `routing` optionally configures
+busy-seller handling.
+
+The desktop app also records the prices of each listing you choose. When it
+prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`
+entry per owner, seller and model, with `owner`, `node_id`, `model_id`,
+`input_usdc_per_mtok` and `output_usdc_per_mtok`. Choosing the same listing
+again replaces its prices. The file keeps at most 256 entries: the desktop app
+does not record a new listing once the file is full. The buyer refuses a file
+that lists the same owner, seller and model twice. The command-line buyer
+(`chat` and `start`) and the desktop app's Auto route write these entries too.
+Without `--accept-price-change`, the first price of a seller and model is
+written before its question is sent; with it, the first price and any accepted
+rise are written after the question is sent. A write names the row it replaces,
+and the file refuses it when that row has changed since the question read it, so
+two questions that start together cannot both record a price: the refused one is
+not sent, or, after it was sent, is not recorded. A full file refuses a
+question. An index read that stopped before its last page refuses a first
+question unless `--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
@@ -1319,8 +1372,8 @@ price opens a payment channel, within the `config.toml` ceilings. A positive
 Payment preparation starts only when a positive quote wins.
 
 Paid execution runs on the network of the buyer role's mint: mainnet for a buyer
-set up with mainnet USDC (`buyer:init --network mainnet`), devnet otherwise. It
-needs:
+set up with mainnet USDC (the `buyer:init` default), devnet otherwise
+(`buyer:init --network devnet`). It needs:
 
 - a buyer role whose `rpcUrl` serves that network (checked by its genesis hash)
   and whose wallet holds its SOL and USDC. On devnet, get them from the
@@ -1333,7 +1386,11 @@ needs:
   `off`, `request.network` the role's network and `request.asset` the role's
   mint, with `request.max_usdc` the maximum charge for one response and
   `request.price_ceilings` the highest prices it accepts (protocol fee
-  included).
+  included). A seller you pick in the desktop app is paid at its listed rates or
+  lower for that request instead (a live quote of zero for both input and output
+  is answered free), and `request.max_usdc` still caps the charge. A seller
+  whose input or output rate rises above the listed rates is refused before
+  anything is sent.
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
@@ -1577,14 +1634,14 @@ turns a successful answer into a failure. Each role keeps its receipts in
 hold signed metadata, not prompts, responses or keys.
 
 Release builds (`GYBLOS_VERSION` set) upload receipts to the metrics collector
-of the seller's network: `https://collector.gyblos.com/v1` on devnet,
-`https://collector-mainnet.gyblos.com/v1` on mainnet. There is no opt-out for
-receipts. They also send telemetry observations unless
-`GYBLOS_OBSERVATIONS=off`. A build without `GYBLOS_VERSION`, such as a checkout,
-uploads only when `GYBLOS_COLLECTOR_URL` is set. Receipts include the seller's
-owner address, and the collector sees the uploader's IP address. Construction,
-storage bounds and the upload cursor are in [receipts.md](receipts.md); the
-collector is described in [metrics-collector.md](metrics-collector.md).
+of the seller's network: `https://collector-mainnet.gyblos.com/v1` on mainnet,
+`https://collector.gyblos.com/v1` on devnet. There is no opt-out for receipts.
+They also send telemetry observations unless `GYBLOS_OBSERVATIONS=off`. A build
+without `GYBLOS_VERSION`, such as a checkout, uploads only when
+`GYBLOS_COLLECTOR_URL` is set. Receipts include the seller's owner address, and
+the collector sees the uploader's IP address. Construction, storage bounds and
+the upload cursor are in [receipts.md](receipts.md); the collector is described
+in [metrics-collector.md](metrics-collector.md).
 
 ## Other settings
 

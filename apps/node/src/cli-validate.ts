@@ -11,10 +11,11 @@ import {
 } from '@gyblos/node/node-config-resolve';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import type { CliContext } from './cli-context';
 import { COLUMN, issueLine, URL_HIDDEN, urlOrigin } from './cli-format';
 import { jsonFailure, jsonSuccess } from './cli-json';
-import { CLI_FAILURE_CODES, EXIT } from './constants';
+import { EXIT } from './constants';
 
 const URL_SETTINGS: ReadonlySet<NodeSettingKey> = new Set([
   NODE_SETTINGS.RPC_URL,

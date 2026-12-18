@@ -7,8 +7,48 @@ import { lstat, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import type { ServiceSystem } from '@gyblos/node-app/cli-service';
+
 import { configOf, inDirectory, INIT, run } from './support/init-fixture';
 import { FAKE_SECRET, REPOSITORY_ROOT } from './support/node-config-fixtures';
+
+void test('seller init on Windows: the next step is the foreground seller, because services are not supported there', () =>
+  inDirectory(async (directory) => {
+    const windows: ServiceSystem = {
+      platform: 'win32',
+      uid: undefined,
+      accountHome: directory,
+      nodePath: process.execPath,
+      repository: directory,
+      run: () => Promise.resolve(0),
+      launchAgentLoaded: () => Promise.resolve(false),
+    };
+    const result = await run(directory, [], { service: windows });
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.stdout, /gyblos seller start/);
+    assert.doesNotMatch(result.stdout, /seller service/);
+  }));
+
+void test('seller init on Windows: the default Ollama URL is the Ollama app port 11434, which the Windows docs name', () =>
+  inDirectory(async (directory) => {
+    const windows: ServiceSystem = {
+      platform: 'win32',
+      uid: undefined,
+      accountHome: directory,
+      nodePath: process.execPath,
+      repository: directory,
+      run: () => Promise.resolve(0),
+      launchAgentLoaded: () => Promise.resolve(false),
+    };
+    const result = await run(directory, [], { service: windows });
+    assert.equal(result.code, 0, result.output);
+    const { settings } = await configOf(join(directory, 'config.toml'));
+    const [entry] = settings.offers;
+    assert.deepEqual(entry!.engine, {
+      kind: 'ollama',
+      url: 'http://127.0.0.1:11434',
+    });
+  }));
 
 void test('seller init: without a terminal it writes the default free Ollama offer that node:start reads', () =>
   inDirectory(async (directory) => {
@@ -16,7 +56,7 @@ void test('seller init: without a terminal it writes the default free Ollama off
     assert.equal(result.code, 0, result.output);
     const path = join(directory, 'config.toml');
     const { file, settings } = await configOf(path);
-    assert.equal(settings.network, 'devnet');
+    assert.equal(settings.network, 'mainnet');
     assert.equal(file.discovery?.publish, false);
     assert.equal(settings.offers.length, 1);
     const [entry] = settings.offers;
@@ -162,6 +202,18 @@ void test('seller init: a catalog id is pulled by its Ollama alias', () =>
     assert.match(result.stdout, /ollama pull qwen3:0\.6b\n/);
   }));
 
+void test('seller init: --network writes the chosen network, and --force replaces a devnet home only with it', () =>
+  inDirectory(async (directory) => {
+    const path = join(directory, 'config.toml');
+    const created = await run(directory, ['--network', 'devnet']);
+    assert.equal(created.code, 0, created.output);
+    assert.match(await readFile(path, 'utf8'), /^network = "devnet"$/m);
+    const replaced = await run(directory, ['--force', '--network', 'devnet']);
+    assert.equal(replaced.code, 0, replaced.output);
+    assert.match(await readFile(path, 'utf8'), /^network = "devnet"$/m);
+    await configOf(path);
+  }));
+
 void test('seller init: an existing file is kept without --force and replaced with it', () =>
   inDirectory(async (directory) => {
     const path = join(directory, 'config.toml');
@@ -173,10 +225,17 @@ void test('seller init: an existing file is kept without --force and replaced wi
     // Refused before any question is asked.
     const asked = await run(directory, [], { answers: ['ollama'] });
     assert.deepEqual(asked.questions, []);
-    const replaced = await run(directory, ['--force']);
+    const replaced = await run(directory, ['--force', '--network', 'mainnet']);
     assert.equal(replaced.code, 0, replaced.output);
     await configOf(path);
     assert.deepEqual(await readdir(directory), ['config.toml']);
+  }));
+
+void test('seller init: --json reports the network it wrote', () =>
+  inDirectory(async (directory) => {
+    const result = await run(directory, ['--network', 'devnet', '--json']);
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.stdout, /"network":\s*"devnet"/);
   }));
 
 void test('seller init: writes to GYBLOS_CONFIG, relative to the working directory', () =>
@@ -234,7 +293,11 @@ void test('seller init: the script entry takes defaults without a terminal and s
         ['--import', 'tsx', 'apps/node/src/bin.ts', ...INIT, ...args],
         {
           cwd: REPOSITORY_ROOT,
-          env: { ...process.env, GYBLOS_CONFIG: path },
+          env: {
+            ...process.env,
+            GYBLOS_CONFIG: path,
+            GYBLOS_HOME: join(directory, 'no-home'),
+          },
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
         },

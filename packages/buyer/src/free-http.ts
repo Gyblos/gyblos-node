@@ -38,21 +38,16 @@ import {
 } from './chat-api';
 import { readBody } from './chat-body';
 import { replyError, replyJson, type ChatErrorClassifier } from './chat-errors';
+import { expireChat, streamFormat } from './chat-expiry';
 import { routedInput, type ChatSettings } from './chat-route-input';
 import { stoppedResult, stoppingStream } from './chat-stop';
-import {
-  CHAT_ROUTES,
-  FREE_BUYER,
-  FREE_BUYER_CODES,
-  PAID_BUYER,
-} from './constants';
+import { CHAT_ROUTES, FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import {
   createDesktopApi,
   desktopApiPolicy,
   type BuyerDesktopOptions,
 } from './desktop-api';
 import { FreeBuyerError } from './free-chat';
-import { UnsentAdmissionTimeout } from './free-chat-error';
 import {
   executeFreeSse,
   type ChatExecutors,
@@ -71,6 +66,7 @@ import {
   type PersonalMask,
 } from './personal-data';
 import { queuedRequest, scheduledExecutors } from './queued-cancellation';
+import { routeVisibility } from './route-visibility';
 import { executionSlots } from './session-serial';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
@@ -83,6 +79,18 @@ const asksTokenCount = (request: IncomingMessage) =>
   request.method === 'POST' &&
   isCountTokensRoute(request.url) &&
   request.headers.origin === undefined;
+function visibleSettings(
+  settings: ChatSettings,
+  keyId: string | undefined,
+  apiKeys: BuyerApiKeys | undefined,
+): ChatSettings {
+  const freeOnly = keyId !== undefined && (apiKeys?.freeOnly(keyId) ?? true);
+  return {
+    ...settings,
+    freeOnlyCaller: freeOnly,
+    routeVisible: routeVisibility(freeOnly, settings.paidAuto === true),
+  };
+}
 // Anthropic's count_tokens, which Claude Code may call to size its context; an estimate, never a seller call.
 async function countTokens(
   request: IncomingMessage,
@@ -109,50 +117,6 @@ function stopping(scoped: ChatExecutors, stops: string[] | undefined) {
       stoppedResult(await execute(...args), stops),
     stream: stream && stoppingStream(stream, stops),
   };
-}
-function expireRequest(
-  request: IncomingMessage,
-  response: ServerResponse,
-  cancel: () => void,
-  reply: () => void,
-) {
-  cancel();
-  response.shouldKeepAlive = false;
-  reply();
-  if (response.writableEnded) response.once('close', () => request.destroy());
-  else {
-    request.destroy();
-    response.destroy();
-  }
-}
-function streamFormat(api: ChatApi, model: string, request: IncomingMessage) {
-  return api.stream(
-    model,
-    request.headers[PAID_BUYER.observationHeader] ===
-      PAID_BUYER.observationValue,
-  );
-}
-function expireChat(
-  request: IncomingMessage,
-  response: ServerResponse,
-  scoped: ReturnType<typeof scheduledExecutors>,
-  classify: ChatErrorClassifier | undefined,
-  api: ChatApi,
-  format: ChatStreamFormat | undefined,
-  cancel: () => void,
-) {
-  expireRequest(request, response, cancel, () =>
-    replyError(
-      response,
-      scoped.queued()
-        ? new UnsentAdmissionTimeout()
-        : new FreeBuyerError(FREE_BUYER_CODES.TIMEOUT),
-      classify,
-      api,
-      format,
-      scoped.dispatch,
-    ),
-  );
 }
 async function serveChat(
   request: IncomingMessage,
@@ -242,17 +206,15 @@ export function freeBuyerHandler(
   desktopPolicy?: BuyerApiPolicy,
   apiKeys?: BuyerApiKeys,
   diagnostics?: DiagnosticSink,
-  preparePaidChat?: () => Promise<void>,
-  reconcilePool?: () => Promise<void>,
-  inspectChannel?: BuyerDesktopOptions['inspectChannel'],
+  desktopPorts: Parameters<typeof createDesktopApi>[2] = {},
   identity?: PersonalIdentity,
 ) {
   const mask = personalMask(identity ?? localIdentity());
-  const desktop = createDesktopApi(desktopPolicy, authorize !== undefined, {
-    preparePaidChat,
-    reconcilePool,
-    inspectChannel,
-  });
+  const desktop = createDesktopApi(
+    desktopPolicy,
+    authorize !== undefined,
+    desktopPorts,
+  );
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy);
   const observe = httpDiagnostics(diagnostics);
   let active = 0;
@@ -263,14 +225,15 @@ export function freeBuyerHandler(
     const diagnostic = observe();
     const caller = await accept(request, response);
     if (!caller) {
-      diagnostic.refused();
+      if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
     if (await desktop.handled(request, response, caller.owner)) {
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
-    if (asksModels(request)) return listModels(response, settings);
+    const visible = visibleSettings(settings, caller.keyId, apiKeys);
+    if (asksModels(request)) return listModels(response, visible);
     if (asksTokenCount(request))
       return countTokens(request, response, requestMs, diagnostic);
     const admission = admitChat(
@@ -292,7 +255,7 @@ export function freeBuyerHandler(
       await serveChat(
         request,
         response,
-        settings,
+        visible,
         scheduledExecutors(
           schedule,
           buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
@@ -336,9 +299,12 @@ export async function startFreeBuyerHttp(
     desktopApiPolicy(options, settings),
     options.apiKeys,
     options.diagnostics,
-    options.preparePaidChat,
-    options.reconcilePool,
-    options.inspectChannel,
+    {
+      preparePaidChat: options.preparePaidChat,
+      reconcilePool: options.reconcilePool,
+      inspectChannel: options.inspectChannel,
+      prepareChannel: options.prepareChannel,
+    },
     options.identity,
   );
   const server = createServer(

@@ -11,7 +11,8 @@ lifetime spending limit. Two credentials are involved:
 
 You create and manage keys in the [desktop app](desktop.md). Keep the app and
 its local buyer running while a client uses a key. Paid requests also need the
-desktop wallet unlocked since the app started; until then they fail with
+desktop wallet unlocked since the app started. The app unlocks an existing
+wallet at startup; if it stays locked, paid requests fail with
 `PAID_BUYER_PAYER_LOCKED` before anything is sent. Keys are bound to the paying
 wallet, so the local buyer keeps that wallet once a key has spent (see
 [Paying wallet](desktop.md#paying-wallet)).
@@ -87,8 +88,10 @@ its limit.
    created** dialog, and then copies the Base URL.
 
 The app reads `GET /v1/models` from the same local buyer and configures every
-model it serves, with its output limit. That list is the buyer's configured
-routes, not every model on the network. An empty, invalid or unavailable list
+model it serves, with its output limit. That list is the network catalog the key
+can use, plus any `[[models]]` routes in the buyer's configuration. A buyer with
+a pinned seller and no `catalog_models` lists only what it is configured to
+serve. No model is chosen as a default. An empty, invalid or unavailable list
 stops setup; no model is invented.
 
 The main process writes the key to a private key file when the key is created,
@@ -189,9 +192,21 @@ afterwards.
 | Code                          | HTTP                                                        | Meaning                                                                                                                                                                                                                                         |
 | ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
+| `PAID_BUYER_BALANCE_FREEING`  | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
 | `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
+
+The review covers the whole key ledger, not one key. While the ledger requires
+review, the buyer API does not probe pending channel openings for absence.
+Explicit recovery (the withdraw command) still runs that proof on them. Channel
+close refuses a channel that is still opening, so it does not run the proof on
+one. Every chat request that reaches execution is refused with
+`BUYER_KEY_NEEDS_REVIEW` before seller selection, including a request pinned to
+one seller and a request that does not use a key. A request rejected by
+validation or admission first gets its own error instead. The model list and
+token count routes are not chat requests and are not refused with
+`BUYER_KEY_NEEDS_REVIEW`.
 
 The table gives the HTTP status before the response headers are sent. For a key
 review, the buyer sends `x-should-retry: false`. Configure your client to stop
@@ -289,3 +304,11 @@ to `/v1/gyblos/channel-eligibility` carrying the selected listing. It returns a
 refusal code and available escrow for that route. The lookup never reserves
 funds or dispatches a request. A verified response ceiling above the available
 escrow requires replacement authorization.
+
+When the user confirms a paid listing, Desktop sends the same
+owner-authenticated, policy-bound POST, carrying that listing, to
+`/v1/gyblos/prepare-channel`. The buyer answers `202` once the request is valid
+and opens that seller's channel in the background, under the same checks and
+policy as a question, with no question attached. A failed preparation is
+recorded as a diagnostic and leaves the first question to open the channel as
+usual.

@@ -71,12 +71,13 @@ prove identity.
 
 ## Network
 
-Setup prepares a devnet buyer by default. `pnpm buyer:init --network mainnet`
-prepares a buyer that pays on Solana mainnet. The network sets the request's
-network and asset (mainnet USDC on mainnet), the 8004 registry the buyer checks
-sellers in, the default discovery index (`https://discovery.gyblos.com/v1` on
-devnet, `https://discovery-mainnet.gyblos.com/v1` on mainnet) and the default
-RPC: `https://api.devnet.solana.com` on devnet and
+Setup prepares a buyer that pays on Solana mainnet by default.
+`pnpm buyer:init --network devnet` prepares a test buyer that pays on devnet.
+The network sets the request's network and asset (mainnet USDC on mainnet), the
+8004 registry the buyer checks sellers in, the default discovery index
+(`https://discovery.gyblos.com/v1` on devnet,
+`https://discovery-mainnet.gyblos.com/v1` on mainnet) and the default RPC:
+`https://api.devnet.solana.com` on devnet and
 `https://api.mainnet-beta.solana.com` on mainnet.
 
 A buyer home stays on one network, because its role's mint binds it: mainnet
@@ -184,6 +185,11 @@ it never resets payment uncertainty or discovery replay history.
 - `BUYER_INIT_UNAVAILABLE`: unsafe local paths, another setup running, state
   that cannot be read, cancellation during setup, or an existing role with
   another mint. A different mint needs a separate `GYBLOS_HOME`.
+- `BUYER_INIT_NETWORK_CHANGE`: the home's `role.json` uses another network's
+  USDC mint. Nothing is saved. Run with `--network` set to the network the home
+  already uses (for a devnet home, `--network devnet`), or use a separate
+  `GYBLOS_HOME`. Without `--network` the default is mainnet, so the home is not
+  changed silently.
 - `BUYER_INIT_NETWORK_MISMATCH`: the role's RPC did not answer or serves another
   network than `--network`. Nothing is saved; point `rpcUrl` in `role.json` at
   an RPC of that network, or use a separate `GYBLOS_HOME`.

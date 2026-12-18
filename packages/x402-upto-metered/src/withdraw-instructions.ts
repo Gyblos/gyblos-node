@@ -72,6 +72,16 @@ export function sealInstruction(channelId: string): UptoProgramInstruction {
   return instruction(UPTO_PROGRAM.discriminators.SEAL, [writable(channelId)]);
 }
 
+export function reclaimInstruction(
+  channelId: string,
+  rentPayer: string,
+): UptoProgramInstruction {
+  return instruction(UPTO_PROGRAM.discriminators.RECLAIM, [
+    writable(channelId),
+    writable(rentPayer),
+  ]);
+}
+
 // The SHA-256 the program stores at open: recipient count, then each recipient and its bps.
 export function uptoDistributionHash(splits: readonly UptoSplit[]): Uint8Array {
   const bytes = (value: ReadonlyUint8Array) => Uint8Array.from(value);

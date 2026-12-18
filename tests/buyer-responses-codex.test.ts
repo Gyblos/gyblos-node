@@ -1,7 +1,3 @@
-// What a real Codex CLI session needs from the Responses route: its always-offered web search left out,
-// reasoning and search records from another provider skipped, images kept as a placeholder so the session
-// goes on, one turn's calls checked together before any seller, a full context reported so Codex compacts,
-// and a paid endpoint refusing its tools plainly. Injected executors and loopback ports only.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -134,13 +130,16 @@ void test('a conversation over the size the network carries is a full context, s
   }
 });
 
-void test('an endpoint that may route to paid execution refuses Codex tools plainly', async () => {
+void test('an endpoint without tool support refuses Codex tools plainly', async () => {
   const seen: FreeExecutionBuildInput[] = [];
   const server = await host(TEXT, seen, false);
   try {
     const response = await post(server.url, { ...CODEX, input: [user('hi')] });
     assert.equal(response.status, 400);
-    assert.match((await response.json()).error.message, /free offers only/);
+    assert.match(
+      (await response.json()).error.message,
+      /not served on this endpoint/,
+    );
     assert.equal(seen.length, 0);
   } finally {
     await server.close();

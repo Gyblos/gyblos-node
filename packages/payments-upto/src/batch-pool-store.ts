@@ -35,6 +35,7 @@ import { sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
+  legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
   watermarkBatchSpent,
@@ -184,11 +185,12 @@ async function readPoolState(
   const known = record.entries.find((entry) => entry.legacy);
   if (
     legacy &&
-    (!known ||
-      (canonicalJson(known.terms) !== canonicalJson(legacy.terms) &&
+    (known
+      ? canonicalJson(known.terms) !== canonicalJson(legacy.terms) &&
         (known.ready ||
           known.replacing !== legacy.channelId ||
-          !replaceableOpening(legacy))))
+          !replaceableOpening(legacy))
+      : !legacyWithdrawable(legacy))
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (known && !legacy) return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -206,6 +208,33 @@ function refundedConsistent(record: BatchRecord, row: PoolRow) {
     (record.state === SESSION_STATES.CLOSED &&
       record.settlement?.refundedAtomic === row.refundedAtomic)
   );
+}
+export function listedIn(entries: PoolRow[], nodeId: string) {
+  return entries.some(
+    (entry) => entry.terms.sellerNodeId === controlHex(nodeId),
+  );
+}
+export async function retiredLegacy(
+  paths: BatchPoolPaths,
+  store: { read(): PoolRecord },
+  nodeId: string,
+) {
+  if (listedIn(store.read().entries, nodeId)) return undefined;
+  const record = await readBatchRecord(paths.legacy);
+  if (
+    !record ||
+    record.terms.sellerNodeId !== controlHex(nodeId) ||
+    !record.settlement ||
+    !legacyWithdrawable(record)
+  )
+    return undefined;
+  return {
+    channelId: record.channelId,
+    settlement: {
+      chargedAtomic: record.settlement.chargedAtomic,
+      refundedAtomic: record.settlement.refundedAtomic,
+    },
+  };
 }
 export function withPrior(entry: PoolRow, prior: bigint) {
   if (prior > 0n) entry.priorSpentAtomic = String(prior);

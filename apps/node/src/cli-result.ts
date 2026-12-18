@@ -1,14 +1,14 @@
-import { URL_HIDDEN, urlOrigin } from './cli-format';
 import {
   CLI_FAILURE_CODES,
   CLI_RESULT_VERSION,
-  EXIT,
   type CliFailureCode,
   type CliFailureEntry,
-} from './constants';
+} from './cli-constants';
+import { URL_HIDDEN, urlOrigin } from './cli-format';
+import { EXIT } from './constants';
 
-export { CLI_FAILURE_CODES, CLI_RESULT_VERSION } from './constants';
-export type { CliFailureCode, CliFailureEntry } from './constants';
+export { CLI_FAILURE_CODES, CLI_RESULT_VERSION } from './cli-constants';
+export type { CliFailureCode, CliFailureEntry } from './cli-constants';
 
 export interface CliSuccess {
   readonly ok: true;
@@ -101,27 +101,50 @@ export function failureDocument(
   return detail === undefined ? document : { ...document, detail };
 }
 
-function serialize(document: CliResult): string {
-  return `${JSON.stringify(harden(document, new Set()), null, 2)}\n`;
+function serialize(document: CliResult, compact: boolean): string {
+  return `${JSON.stringify(harden(document, new Set()), null, compact ? 0 : 2)}\n`;
 }
 
-function render(document: CliResult): string | undefined {
+function render(document: CliResult, compact: boolean): string | undefined {
   try {
-    return serialize(document);
+    return serialize(document, compact);
   } catch {
     if (document.ok) return undefined;
     try {
-      return serialize({
-        ok: false,
-        version: document.version,
-        code: document.code,
-        message: document.message,
-        remediation: document.remediation,
-      });
+      return serialize(
+        {
+          ok: false,
+          version: document.version,
+          code: document.code,
+          message: document.message,
+          remediation: document.remediation,
+        },
+        compact,
+      );
     } catch {
       return undefined;
     }
   }
+}
+
+function write(
+  context: { stdout: (text: string) => void },
+  result: CliResult,
+  failureExit: number,
+  compact: boolean,
+): number {
+  const text = render(result, compact);
+  if (text !== undefined) {
+    context.stdout(text);
+    return result.ok ? EXIT.ok : failureExit;
+  }
+  context.stdout(
+    serialize(
+      failureDocument(CLI_FAILURE_CODES.UNEXPECTED, RENDER_FAILED),
+      compact,
+    ),
+  );
+  return failureExit;
 }
 
 export function writeResult(
@@ -129,13 +152,13 @@ export function writeResult(
   result: CliResult,
   failureExit: number = EXIT.failure,
 ): number {
-  const text = render(result);
-  if (text !== undefined) {
-    context.stdout(text);
-    return result.ok ? EXIT.ok : failureExit;
-  }
-  context.stdout(
-    serialize(failureDocument(CLI_FAILURE_CODES.UNEXPECTED, RENDER_FAILED)),
-  );
-  return failureExit;
+  return write(context, result, failureExit, false);
+}
+
+export function writeResultLine(
+  context: { stdout: (text: string) => void },
+  result: CliResult,
+  failureExit: number = EXIT.failure,
+): number {
+  return write(context, result, failureExit, true);
 }

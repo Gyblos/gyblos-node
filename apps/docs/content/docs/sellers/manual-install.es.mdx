@@ -5,11 +5,12 @@ description: Verifica tú mismo la imagen firmada del vendedor y prepara a mano 
 
 El [instalador](/es/sellers/beta-guide) hace todo esto por ti. Usa esta página para verificar tú mismo la
 firma de la imagen o para escribir a mano cada archivo del vendedor Docker. Solo cubre el vendedor Docker; los
-vendedores nativo y de Windows se instalan únicamente con el instalador.
+el vendedor nativo se instala únicamente con el instalador, y Windows se instala con npm (mira la
+[guía del vendedor](/es/sellers/beta-guide#windows)).
 
 ## Requisitos previos
 
-- Docker con Compose v2.17 o posterior, en un equipo que cumpla los [requisitos de la beta](/es/getting-started/beta).
+- Docker con Compose v2.17 o posterior, en un equipo que cumpla los [requisitos](/es/getting-started/beta).
 - [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 o posterior, para verificar la imagen.
   Instálalo con `brew install cosign` en macOS, `scoop install cosign` en Windows (o el binario del
   release guardado como `cosign.exe` en tu `PATH`), `sudo apt install cosign` en Debian testing o
@@ -118,12 +119,12 @@ Guarda esto como `~/gyblos-seller/config.toml`:
 # Ollama, given away free within daily token caps. Copy it next to compose.yaml as config.toml; the seller
 # shares Ollama's network namespace, so 127.0.0.1:11434 is that Ollama (docs/running-a-node.md#docker).
 # Free by default. To charge, give an offer `price = {...}` instead of `free` (docs/configuration.md) and
-# fund the fee payer `gyblos doctor` prints with devnet SOL.
+# fund the fee payer `gyblos doctor` prints with real SOL.
 
 version = 1
 
 [node]
-network = "devnet"
+network = "mainnet"
 
 [discovery]
 # Off so a test node is not listed by accident; set publish = true to appear in discovery.
@@ -171,10 +172,10 @@ docker compose exec -T ollama ollama pull qwen3:0.6b
 Si la línea de espera no termina, detenla con Ctrl+C y lee `docker compose logs ollama` en privado.
 
 Después crea las llaves del vendedor, instala el tokenizador e inicia el vendedor cuando doctor lo apruebe. El
-valor de `--mint` es el mint público de USDC de devnet; no es un secreto, así que déjalo tal cual:
+valor de `--mint` es el mint público de USDC de mainnet; no es un secreto, así que déjalo tal cual:
 
 ```sh
-docker compose run --rm seller setup --role seller --mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+docker compose run --rm seller setup --role seller --mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
 docker compose run --rm seller tokenizer
 docker compose run --rm seller gyblos doctor && docker compose up -d --force-recreate seller
 ```
@@ -191,4 +192,14 @@ Comprueba que el vendedor está en marcha:
 docker compose exec seller gyblos seller status
 ```
 
-Muestra `Result: RUNNING`. Continúa con [Registra y publica](/es/sellers/register-publish).
+Muestra `Result: RUNNING`. Un vendedor de mainnet necesita un RPC de mainnet fiable: configúralo con
+`docker compose exec seller gyblos seller rpc set`, y luego `docker compose restart seller`
+([Cambiar el RPC](/es/sellers/beta-guide#cambiar-rpc)). Continúa con
+[Registra y publica](/es/sellers/register-publish).
+
+### Prueba sin fondos reales (devnet) [#devnet]
+
+Para un vendedor de prueba en devnet, escribe `network = "devnet"` en `config.toml` y usa el mint público de
+USDC de devnet en el paso de configuración: `--mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`. Carga sus
+llaves con SOL de devnet gratis de [faucet.solana.com](https://faucet.solana.com) (elige **devnet**). Un hogar
+de vendedor se queda en la red para la que se configuraron sus llaves.

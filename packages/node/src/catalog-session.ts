@@ -1,8 +1,13 @@
 // Owns lazy in-memory lookup, replacement cancellation and signed expiry; never touches custody.
 import type { SolanaNetwork } from '@gyblos/config/network';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
-import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  createDiagnostics,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 
+import { CATALOG_REFRESH_DIAGNOSTICS } from './catalog-constants';
 import {
   CATALOG_STATE,
   emptyCatalog,
@@ -94,6 +99,30 @@ function createCatalogView(
   }
   if (!closed) signal.addEventListener('abort', close, { once: true });
   let nextRefresh = 0;
+  let kept = false;
+  const diagnostics = createDiagnostics({
+    component: CATALOG_REFRESH_DIAGNOSTICS.component,
+    operation: CATALOG_REFRESH_DIAGNOSTICS.operation,
+    phases: [CATALOG_REFRESH_DIAGNOSTICS.phase],
+    codes: [CATALOG_REFRESH_DIAGNOSTICS.code],
+    sink,
+  });
+  function keepsListings(model: string, next: NetworkCatalog | null) {
+    return (
+      model === '' &&
+      (next === null || next.state !== CATALOG_STATE.READY) &&
+      expireListings(snapshot, now()).models.length > 0
+    );
+  }
+  function refreshFailed(failed: boolean) {
+    if (!failed) return;
+    nextRefresh = now() + NETWORK_CATALOG.RETRY_MS;
+    diagnostics.start().report({
+      phase: CATALOG_REFRESH_DIAGNOSTICS.phase,
+      code: CATALOG_REFRESH_DIAGNOSTICS.code,
+      level: DIAGNOSTIC_LEVELS.WARN,
+    });
+  }
   async function load(model: string) {
     if (closed) return emptyCatalog(CATALOG_STATE.ERROR);
     if (pending?.query === model) return pending.result;
@@ -116,13 +145,20 @@ function createCatalogView(
           sink,
         );
         if (!closed && sequence === current) {
-          choices = offers;
-          sellers = listed;
-          snapshot = loaded;
+          kept = keepsListings(model, loaded);
+          refreshFailed(model === '' && loaded.state === CATALOG_STATE.ERROR);
+          if (!kept) {
+            choices = offers;
+            sellers = listed;
+            snapshot = loaded;
+          }
         }
       } catch {
-        if (!closed && sequence === current)
-          snapshot = emptyCatalog(CATALOG_STATE.ERROR, model);
+        if (!closed && sequence === current) {
+          kept = keepsListings(model, null);
+          refreshFailed(model === '');
+          if (!kept) snapshot = emptyCatalog(CATALOG_STATE.ERROR, model);
+        }
       } finally {
         if (pending?.controller === controller) pending = null;
       }
@@ -144,6 +180,7 @@ function createCatalogView(
     async sellers() {
       const catalog = await browse();
       if (
+        kept ||
         catalog.query !== '' ||
         catalog.truncated ||
         (catalog.state !== CATALOG_STATE.READY &&
@@ -207,11 +244,12 @@ export function createCatalogSession(
   sink: DiagnosticSink | undefined,
   network: SolanaNetwork,
 ) {
-  const visible = createCatalogView(fetch, now, signal, network, sink);
+  const browse = createCatalogView(fetch, now, signal, network, sink);
+  const manual = createCatalogView(fetch, now, signal, network, sink);
   const renewal = createCatalogView(fetch, now, signal, network, sink);
   let auto: ReturnType<typeof createCatalogView> | undefined;
   const listed = {
-    visible: new Map<string, string>(),
+    manual: new Map<string, string>(),
     auto: new Map<string, string>(),
   };
   const renew = renewalReader(renewal, now);
@@ -223,13 +261,13 @@ export function createCatalogSession(
     return catalog;
   };
   return {
-    ...visible,
+    ...browse,
     lookup(model: string, automatic = false) {
       if (!automatic)
-        return visible
+        return manual
           .lookup(model)
           .then((found) =>
-            found.query === model ? remember(listed.visible, found) : found,
+            found.query === model ? remember(listed.manual, found) : found,
           );
       auto ??= createCatalogView(fetch, now, signal, network, sink);
       return auto
@@ -238,9 +276,10 @@ export function createCatalogSession(
           found.query === model ? remember(listed.auto, found) : found,
         );
     },
-    resolve: (id: string) => visible.resolve(id) ?? auto?.resolve(id),
+    resolve: (id: string) =>
+      browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
     async refresh(id: string) {
-      const query = listed.visible.get(id) ?? listed.auto.get(id);
+      const query = listed.manual.get(id) ?? listed.auto.get(id);
       return query === undefined ? undefined : renew(query, id);
     },
   };

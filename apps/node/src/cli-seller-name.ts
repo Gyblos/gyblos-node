@@ -18,6 +18,7 @@ import {
   type SellerNameIssue,
 } from '@gyblos/protocol/profile-claim';
 
+import { CLI_FAILURE_CODES } from './cli-constants';
 import { failureEntry } from './cli-failure';
 import { URL_HIDDEN } from './cli-format';
 import { documents, jsonFailure, jsonSuccess } from './cli-json';
@@ -33,7 +34,7 @@ import {
   TERMINAL_HINT,
   UNVERIFIED,
 } from './cli-seller-name-text';
-import { CLI_FAILURE_CODES, EXIT, NAME_ERRORS, SELLER_NAME } from './constants';
+import { EXIT, NAME_ERRORS, SELLER_NAME } from './constants';
 import {
   discoverySettings,
   homeEnvironmentOf,

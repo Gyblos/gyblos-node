@@ -102,15 +102,6 @@ export async function checkPinnedSeller(
     );
     await choosePaidSeller();
     await click('Use this model');
-    const amount = await until(() =>
-      document.querySelector<HTMLInputElement>('#paid-response-maximum'),
-    );
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      'value',
-    )?.set?.call(amount, '0.01');
-    amount.dispatchEvent(new Event('input', { bubbles: true }));
-    await click('Confirm seller');
     await until(() =>
       document.querySelector('dialog')?.textContent.includes('Settled'),
     );
@@ -120,7 +111,6 @@ export async function checkPinnedSeller(
       );
     blocker = undefined;
     await click('Check status');
-    await click('Confirm seller');
     await until(() => !document.querySelector('dialog[open]'));
     if (
       actions.filter((action) => action === configureAction).length !== 1 ||
@@ -137,7 +127,6 @@ export async function checkPinnedSeller(
   );
   await choosePaidSeller();
   await click('Use this model');
-  await click('Confirm seller');
   await until(() => !document.querySelector('dialog[open]'));
   await click('Chat');
   const form = await until(() =>

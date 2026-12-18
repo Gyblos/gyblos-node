@@ -20,31 +20,6 @@ export function receiptPathsIn(environment: HomeEnvironment, role: HomeRole) {
   };
 }
 
-export const PAYMENT_FILES = {
-  state: 'upto-ledger-v1.json',
-  lock: 'upto-ledger-v1.lock',
-} as const;
-export const BUYER_JOURNAL_FILES = {
-  state: 'upto-journal-v1.json',
-  lock: 'upto-journal-v1.lock',
-} as const;
-export function buyerJournalPathsIn(environment: HomeEnvironment) {
-  const directory = rolePathIn(environment, 'buyer', ROLE_FILES.payments);
-  return {
-    directory,
-    state: join(directory, BUYER_JOURNAL_FILES.state),
-    lock: join(directory, BUYER_JOURNAL_FILES.lock),
-  };
-}
-export function paymentPathsIn(environment: HomeEnvironment, role: HomeRole) {
-  const directory = rolePathIn(environment, role, ROLE_FILES.payments);
-  return {
-    directory,
-    state: join(directory, PAYMENT_FILES.state),
-    lock: join(directory, PAYMENT_FILES.lock),
-  };
-}
-
 export const BATCH_SESSION_FILES = {
   state: 'batch-session-v1.json',
   lock: 'batch-session.lock',
@@ -108,6 +83,7 @@ export const BATCH_SELLER_FILES = {
   state: 'batch-sellers-v1.json',
   lock: 'batch-sellers.lock',
   children: 'batch-buyers',
+  rentTotals: 'batch-sellers-rent-v1.json',
 } as const;
 export function batchSellerPathsIn(environment: HomeEnvironment) {
   const legacy = batchSessionPathsIn(environment, 'seller');
@@ -116,6 +92,7 @@ export function batchSellerPathsIn(environment: HomeEnvironment) {
     children: join(legacy.directory, BATCH_SELLER_FILES.children),
     state: join(legacy.directory, BATCH_SELLER_FILES.state),
     lock: join(legacy.directory, BATCH_SELLER_FILES.lock),
+    rentTotals: join(legacy.directory, BATCH_SELLER_FILES.rentTotals),
     legacy,
   };
 }

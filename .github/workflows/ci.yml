@@ -8,12 +8,14 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  schedule:
+    - cron: '17 3 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -22,27 +24,28 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      attempt: ${{ github.run_attempt }}
+      tier: ${{ steps.diff.outputs.tier }}
+      cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
-      windows_full: ${{ steps.diff.outputs.windows_full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - run: bash .github/scripts/test-ci-changes.sh
-      - run: bash .github/scripts/test-wait-windows-package.sh
+      - run: bash .github/scripts/test-ci-check-result.sh
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
           TARGET: ${{ github.base_ref }}
         run: bash .github/scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
 
-  # Formatting, the docs site and the tests that read its pages; every run.
-  docs:
+  static:
+    needs: changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,64 +53,80 @@ jobs:
           fetch-depth: 0
       # Version comes from the packageManager field in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           # The packaged seller's runtime (tooling/native-build.ts); its build test reuses this Node.
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm comments:check
-        env:
-          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
-      - run: pnpm typescript:check
-      - run: pnpm exec prettier --check .
-      - run: pnpm docs:build
-      - run: pnpm docs:test
-      - run: node --import tsx --test "tests/docs-*.test.ts"
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm typecheck
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm workers:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm exec eslint .
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm exec prettier . --check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm typescript:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm skills:check
+      - if: needs.changes.outputs.code != 'true'
+        run: |
+          pnpm typescript:check
+          pnpm exec prettier --check .
 
-  cli-coverage:
+  static-tools:
+    needs: changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 24.22.1
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm cli-e2e:check
-
-  static:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
           fetch-depth: 0
-      # Version comes from the packageManager field in package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          # The packaged seller's runtime (tooling/native-build.ts); its build test reuses this Node.
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm workers:check
-      - run: pnpm lint
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm warnings:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm comments:check
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm tooling:test
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm statechart:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm adr:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm boundaries
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm reachability:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm node-kit:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm cli-e2e:check
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm db:check
+      - if: needs.changes.outputs.code != 'true'
+        run: |
+          pnpm comments:check
+          pnpm cli-e2e:check
+        env:
+          COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.before }}
+      - run: pnpm docs:build
+      - run: pnpm docs:test
+      - run: node --import tsx --test "tests/docs-*.test.ts"
 
   # `pnpm test` split by file; the patterns match its script in package.json.
   test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -120,7 +139,7 @@ jobs:
           persist-credentials: false
       # Version comes from the packageManager field in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           # The packaged seller's runtime (tooling/native-build.ts); its build test reuses this Node.
           node-version: 24.22.1
@@ -133,39 +152,49 @@ jobs:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      LAB_PATTERN: ${{ needs.changes.outputs.cli_e2e_only == 'true' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Version comes from the packageManager field in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           # The packaged seller's runtime (tooling/native-build.ts); its build test reuses this Node.
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Select this shard's files
+        id: selection
+        run: |
+          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/3 "$LAB_PATTERN")
+          case "$selected" in
+            *tests/lab/cli-e2e-*) echo 'cli_e2e=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.selection.outputs.cli_e2e == 'true'
         with:
           persist-credentials: false
           ref: a936f8403199fc1e317010b9b3bf75ca5d324aaf
           path: legacy-buyer
-      - run: |
+      - if: steps.selection.outputs.cli_e2e == 'true'
+        run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/2 "$LAB_PATTERN"
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/3 "$LAB_PATTERN"
         env:
           CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
-          LAB_PATTERN: ${{ needs.changes.outputs.code == 'false' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
-          ORDINARY_LAB_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && needs.changes.outputs.windows_full == 'false' }}
 
   build:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -174,7 +203,7 @@ jobs:
           persist-credentials: false
       # Version comes from the packageManager field in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           # The packaged seller's runtime (tooling/native-build.ts); its build test reuses this Node.
           node-version: 24.22.1
@@ -189,83 +218,40 @@ jobs:
           tar -xzf "$RUNNER_TEMP/native/gyblos-0.0.0-ci.1-linux-x64.tar.gz" -C "$RUNNER_TEMP"
           test "$("$RUNNER_TEMP/gyblos-0.0.0-ci.1-linux-x64/bin/gyblos" --version)" = 0.0.0-ci.1
 
-  # The packaged seller for Windows, built as the release builds it: on Linux, from Node's pinned zip and
-  # the lockfile's iroh binding. The windows job installs and runs it.
-  windows-package:
-    needs: changes
-    if: needs.changes.outputs.windows_full == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      attempt: ${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:native --version 0.0.0-ci.1 --target win32-x64 --out dist/windows
-      - run: pnpm build:npm --version 0.0.0-ci.1 --target win32-x64 --archives dist/windows --out dist/windows
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-package-${{ github.run_attempt }}
-          path: dist/windows
-          retention-days: 1
-          if-no-files-found: error
-
-  # The seller on Windows (#235): private files and keys protected by the folder ACL, setup, init and
-  # doctor, the packaged seller from its archive and from npm, its service and installer, and the
-  # running daemon. Windows runners bill at twice Linux, so
-  # only the Windows-specific tests run here.
   windows:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      attempt: ${{ steps.package.outputs.attempt }}
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier != 'post-merge'
     runs-on: windows-2022
-    timeout-minutes: ${{ needs.changes.outputs.windows_full == 'true' && 40 || 20 }}
+    timeout-minutes: 20
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Wait for the Windows package
-        id: package
-        if: needs.changes.outputs.windows_full == 'true'
-        timeout-minutes: 20
+      - name: Build the win32-x64 npm packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $node = (Get-Command node).Source
+          pnpm build:native --version 0.0.0-ci.1 --target win32-x64 --node $node --out dist/windows
+          pnpm build:npm --version 0.0.0-ci.1 --target win32-x64 --archives dist/windows --out dist/windows
+      - name: Install the npm packages globally
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SELECTION_ATTEMPT: ${{ needs.changes.outputs.attempt }}
-        run: bash .github/scripts/wait-windows-package.sh >> "$GITHUB_OUTPUT"
-      - if: needs.changes.outputs.windows_full == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.run_id }}
-          name: windows-package-${{ steps.package.outputs.attempt }}
-          path: ${{ runner.temp }}/windows-package
-      - name: Windows, desktop seller selection, channel chat and paying wallet
-        if: needs.changes.outputs.windows_full == 'false'
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
-      - name: Windows package and installer, desktop seller selection, channel chat and paying wallet
-        if: needs.changes.outputs.windows_full == 'true'
-        run: node --import tsx --test tests/windows-install.test.ts tests/windows-install-mainnet.test.ts tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/windows-package.test.ts tests/windows-service.test.ts tests/windows-service-pipe.test.ts tests/windows-service-control.test.ts tests/windows-task.test.ts tests/desktop-network-catalog-paid.test.ts tests/desktop-buyer-stream-loopback.test.ts tests/desktop-paying-key.test.ts tests/buyer-payer.test.ts tests/agent-key-file.test.ts tests/desktop-agent-setup.test.ts
-        env:
-          GYBLOS_WINDOWS_PACKAGE: ${{ runner.temp }}/windows-package
-          GYBLOS_WINDOWS_VERSION: 0.0.0-ci.1
+        run: npm install -g ./dist/windows/gyblos-0.0.0-ci.1.tgz ./dist/windows/gyblos-seller-win32-x64-0.0.0-ci.1.tgz
+      - name: Smoke the gyblos CLI
+        shell: bash
+        run: |
+          test "$(gyblos --version)" = 0.0.0-ci.1
+          gyblos buyer --help
+      - name: Windows CLI owner-only keys, buyer discovery storage and seller setup
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts
       # The running seller on Windows: the real daemon over native loopback with a synthetic engine, its
       # files, and the free transport. No network or devnet. The buyer-side lab acceptance joins once the
       # buyer's own files work on Windows.
@@ -275,41 +261,18 @@ jobs:
   # docs-only change count as passed.
   check:
     if: always()
-    needs:
-      [
-        changes,
-        docs,
-        cli-coverage,
-        static,
-        test,
-        lab,
-        build,
-        windows-package,
-        windows,
-      ]
+    needs: [changes, static, static-tools, test, lab, build, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - env:
+          TIER: ${{ needs.changes.outputs.tier }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           CODE: ${{ needs.changes.outputs.code }}
-          FULL: ${{ needs.changes.outputs.windows_full }}
           WINDOWS: ${{ needs.windows.result }}
-          PACKAGE: ${{ needs.windows-package.result }}
-          BUILT_ATTEMPT: ${{ needs.windows-package.outputs.attempt }}
-          TESTED_ATTEMPT: ${{ needs.windows.outputs.attempt }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          if [[ "$FULL" == true && ( -z "$BUILT_ATTEMPT" || "$BUILT_ATTEMPT" != "$TESTED_ATTEMPT" ) ]]; then
-            echo "Windows must test the current package. Re-run all jobs."
-            exit 1
-          fi
-          case "$CODE/$FULL/$WINDOWS/$PACKAGE" in
-            true/true/success/success | true/false/success/skipped | false/false/skipped/skipped) ;;
-            *) echo "Unexpected Windows check results"; exit 1 ;;
-          esac
-          for result in $RESULTS; do
-            case "$result" in
-              success | skipped) ;;
-              *) echo "A CI part ended with: $result"; exit 1 ;;
-            esac
-          done
+        run: bash .github/scripts/ci-check-result.sh

@@ -29,6 +29,7 @@ export interface SessionBlockIntent {
   terminal: boolean;
 }
 export interface SessionBlockBuyer extends SessionBuyer {
+  open(check?: () => void, blocks?: boolean): Promise<string>;
   usesBlocks(): boolean;
   pendingBlockRequest(): SessionRequest | undefined;
   beginBlocks(request: SessionRequest, questionDigest?: string): Promise<void>;

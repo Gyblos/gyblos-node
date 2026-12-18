@@ -20,6 +20,7 @@ export const PREVIEW_FUNDING = {
   CHECKING: 'checking',
   UNDER: 'under',
   CAP: 'cap',
+  UNKNOWN: 'unknown',
   READY_ATOMIC: 2_000_000,
   UNDER_ATOMIC: 400_000,
   ATOMIC_PER_USDC: 1_000_000,
@@ -103,6 +104,16 @@ export const PREVIEW_CHANNELS = {
   QUERY: 'channels',
   OFF: 'off',
   DEPOSIT: 'deposit',
+  UNKNOWN: 'unknown',
+} as const;
+
+export const PREVIEW_CHANNEL_LIST = {
+  SELLER: '22222222222222222222222222222222',
+  CHANNEL_ID: '33333333333333333333333333333333',
+  NODE_ID: '0'.repeat(64),
+  DEPOSIT_ATOMIC: String(1_000_000),
+  EXPIRES_IN_MS: 3_600_000,
+  SOL_LAMPORTS: '1000000000',
 } as const;
 
 export const PREVIEW_REPORT_BUG = {
@@ -182,9 +193,33 @@ export interface PreviewExhausted {
   state: (typeof PREVIEW_EXHAUSTED_STATE)[keyof typeof PREVIEW_EXHAUSTED_STATE];
   seller: string;
 }
+export const PREVIEW_CHANNEL_LIMIT = {
+  QUERY: 'review',
+  LIMIT: 'channel-limit',
+  OPENING: 'channel-opening',
+  PENDING: 'channel-pending',
+  SELLER_CHANNEL: 'channel-seller',
+  NEUTRAL: 'channel-neutral',
+  COMMITTED_ATOMIC: 2 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
+  LIMIT_ATOMIC: 2_500_000,
+  USED_ATOMIC: 400_000,
+} as const;
+export const PREVIEW_CHANNEL_LIMIT_STATE = {
+  LIMIT: 'limit',
+  OPENING: 'opening',
+  PENDING: 'pending',
+  SELLER_CHANNEL: 'seller-channel',
+  NEUTRAL: 'neutral',
+} as const;
+export interface PreviewChannelLimit {
+  state: (typeof PREVIEW_CHANNEL_LIMIT_STATE)[keyof typeof PREVIEW_CHANNEL_LIMIT_STATE];
+  committedAtomic: number;
+}
 declare global {
   interface Window {
     previewExhausted?: PreviewExhausted;
+    previewChannelLimit?: PreviewChannelLimit;
+    previewContinueLimit?: string;
   }
 }
 
@@ -244,6 +279,7 @@ export const PREVIEW_FAILURE = {
   EXPIRED: 'expired-quote',
   CLOSED: 'closed-channel',
   BINDING: 'seller-changed',
+  PRICE_CHANGED: 'price-changed',
   OTHER_TURN: 'unbound-review',
   REVIEW_ERROR: 'review-error',
   INTERRUPTED: 'uncertain-turn',

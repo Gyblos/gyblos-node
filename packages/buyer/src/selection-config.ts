@@ -13,6 +13,7 @@ import {
   selectSellers,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
+import type { QuestionBound } from '@gyblos/node/buyer-routing';
 import {
   parseBuyerSessionPolicy,
   type BuyerSessionPolicy,
@@ -77,11 +78,20 @@ export interface StaticControlSeller {
 export const BUYER_FAILOVER = { SAFE: 'safe', NEVER: 'never' } as const;
 export type BuyerFailover =
   (typeof BUYER_FAILOVER)[keyof typeof BUYER_FAILOVER];
+export interface ConfirmedListing {
+  owner: string;
+  nodeId: string;
+  modelId: string;
+  inputAtomicPerMtok: string;
+  outputAtomicPerMtok: string;
+}
+export type { QuestionBound };
 export interface BuyerSelectionConfig {
   routing?: BuyerRoutingPolicy;
   session?: BuyerSessionPolicy;
   request: SellerRequest;
   sellers: StaticControlSeller[];
+  confirmedListings?: ConfirmedListing[];
   pinnedNodeId?: string;
   discovery?: BuyerDiscoveryConfig;
   identity?: BuyerIdentityConfig;
@@ -97,6 +107,7 @@ export interface BuyerSelectionConfig {
   // Set per request: that seller, while its prompt cache likely still holds the conversation.
   warmSeller?: string;
   promoCode?: string;
+  question?: QuestionBound;
 }
 function parseRequest(value: unknown): SellerRequest {
   const row = controlObject(value, [
@@ -201,6 +212,39 @@ function configuredSession(value: unknown) {
   return parseBuyerSessionPolicy(value);
 }
 
+function parseConfirmedListing(value: unknown): ConfirmedListing {
+  const row = optionalObject(
+    value,
+    ['owner', 'nodeId', 'modelId', 'inputAtomicPerMtok', 'outputAtomicPerMtok'],
+    [],
+  );
+  return {
+    owner: controlAddress(row.owner),
+    nodeId: controlHex(row.nodeId),
+    modelId: controlText(row.modelId),
+    inputAtomicPerMtok: controlAtomic(row.inputAtomicPerMtok),
+    outputAtomicPerMtok: controlAtomic(row.outputAtomicPerMtok),
+  };
+}
+
+function parseConfirmedListings(value: unknown): ConfirmedListing[] {
+  return controlArray(value, BUYER_SELECTION.maxConfirmedListings).map(
+    parseConfirmedListing,
+  );
+}
+const SELECTION_OPTIONAL_KEYS = [
+  'pinnedNodeId',
+  'discovery',
+  'identity',
+  'quoteWindowMs',
+  'session',
+  'routing',
+  'models',
+  'catalogModels',
+  'failover',
+  'promoCode',
+  'confirmedListings',
+];
 export function parseBuyerSelectionConfig(
   value: unknown,
 ): BuyerSelectionConfig {
@@ -208,18 +252,7 @@ export function parseBuyerSelectionConfig(
     const row = optionalObject(
       value,
       ['request', 'sellers'],
-      [
-        'pinnedNodeId',
-        'discovery',
-        'identity',
-        'quoteWindowMs',
-        'session',
-        'routing',
-        'models',
-        'catalogModels',
-        'failover',
-        'promoCode',
-      ],
+      SELECTION_OPTIONAL_KEYS,
     );
     const request = parseRequest(row.request);
     if (row.catalogModels !== undefined && row.catalogModels !== true)
@@ -244,7 +277,7 @@ export function parseBuyerSelectionConfig(
     // Open discovery trusts no index claim: every seller it adds must prove a registered identity, so it
     // needs `identity`, and it may then start with no configured seller at all.
     validateDiscovery(row, sellers, discovery, request);
-    validateCatalogModels(row, models !== undefined, discovery, request);
+    validateCatalogModels(row, discovery);
     return {
       request,
       ...(models ? { models } : {}),
@@ -256,6 +289,9 @@ export function parseBuyerSelectionConfig(
         ? {}
         : { session: configuredSession(row.session) }),
       sellers,
+      ...(row.confirmedListings === undefined
+        ? {}
+        : { confirmedListings: parseConfirmedListings(row.confirmedListings) }),
       ...(row.identity === undefined
         ? {}
         : { identity: parseBuyerIdentityConfig(row.identity) }),
@@ -352,11 +388,8 @@ function validateDiscovery(
 
 function validateCatalogModels(
   row: Record<string, unknown>,
-  hasModels: boolean,
   discovery: BuyerSelectionConfig['discovery'],
-  request: BuyerSelectionConfig['request'],
 ) {
-  if (row.catalogModels !== true) return;
-  if (!discovery || hasModels || request.maxAtomic !== '0')
+  if (row.catalogModels === true && !discovery)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
 }

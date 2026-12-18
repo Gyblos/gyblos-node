@@ -65,6 +65,14 @@ export const SELLER_SELECTION_CODES = {
 export type SellerSelectionCode =
   (typeof SELLER_SELECTION_CODES)[keyof typeof SELLER_SELECTION_CODES];
 
+export const PRICE_GUARD_VERDICTS = {
+  SAME: 'same',
+  DROP: 'drop',
+  RISE: 'rise',
+} as const;
+export type PriceGuardVerdict =
+  (typeof PRICE_GUARD_VERDICTS)[keyof typeof PRICE_GUARD_VERDICTS];
+
 // Checkability badges (GYB-DOC-001). The v2 catalog carries none, so the caller derives them.
 export const SELLER_BADGES = {
   DECLARED_USAGE: 'declared-usage',

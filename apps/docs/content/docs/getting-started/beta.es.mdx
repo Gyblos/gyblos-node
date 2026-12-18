@@ -4,32 +4,34 @@ description: Qué admite Gyblos y qué necesitas para usarlo como comprador o ej
 ---
 
 Revisa esta página antes de instalar nada. Resume qué admite Gyblos para cada rol y qué equipo, cuenta y
-fondos necesita cada uno. Mainnet es la red real; devnet es una red de prueba opcional que cualquiera
-puede usar.
+fondos necesita cada uno. Gyblos funciona en mainnet de Solana, con USDC y SOL reales y registro abierto de
+vendedores. Devnet es una red de prueba opcional para desarrolladores que quieren probar Gyblos sin fondos
+reales.
 
 ## Qué puedes hacer hoy [#qué-puedes-hacer-hoy]
 
-| Tarea                           | Hoy                                                                                                                                                                                                                                                      |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversar con modelos           | App de escritorio, ofertas gratuitas. No necesitas billetera ni fondos.                                                                                                                                                                                  |
-| Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                                                                                                                |
-| Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                                                                                                               |
-| Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                                                                                                                     |
-| Cobrar por la inferencia        | Canales de pago reutilizables en devnet, pagadas en USDC de devnet. Consulta [Cobrar](/es/sellers/get-paid).                                                                                                                                             |
-| Registrarte y publicar          | Registrarte en el registro de agentes 8004 cuesta un poco de SOL de devnet.                                                                                                                                                                              |
-| Usar otros motores y modelos    | Configuración avanzada. Que el archivo pase la validación no demuestra que el modelo funcione bien.                                                                                                                                                      |
-| Mainnet                         | El [mainnet](/es/sellers/get-paid#piloto-de-mainnet) abre el 2026-12-09, con registro abierto de vendedores. Los compradores eligen **Mainnet** en la app de escritorio o usan [`gyblos buyer init --network mainnet`](/es/buyers/command-line#mainnet). |
+| Tarea                           | Hoy                                                                                                                                                                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversar con modelos           | App de escritorio, ofertas gratuitas. No necesitas billetera ni fondos.                                                                                                                                                            |
+| Conectar herramientas de código | Una API key de la app de escritorio, con límite de gasto. Ofertas gratuitas y con precio.                                                                                                                                          |
+| Ejecutar un vendedor            | Vendedor Docker, o vendedor nativo sin Docker. El instalador sirve Qwen3 0.6B en Ollama, sin razonamiento.                                                                                                                         |
+| Ofrecer inferencia gratuita     | Límites diarios de tokens, en total y por comprador.                                                                                                                                                                               |
+| Cobrar por la inferencia        | Canales de pago reutilizables en [mainnet](/es/sellers/get-paid#mainnet), pagados en USDC real. Consulta [Cobrar](/es/sellers/get-paid).                                                                                           |
+| Registrarte y publicar          | Registrarte en el registro de agentes 8004 cuesta unos 0,01 SOL una sola vez.                                                                                                                                                      |
+| Usar otros motores y modelos    | Configuración avanzada. Que el archivo pase la validación no demuestra que el modelo funcione bien.                                                                                                                                |
+| Probar sin fondos reales        | Devnet, con SOL y USDC de devnet gratis. Los compradores eligen **Testnet** en la app de escritorio o usan [`gyblos buyer init --network devnet`](/es/buyers/command-line#devnet); los vendedores instalan con `--network devnet`. |
 
 Gyblos no ha tenido una auditoría de seguridad independiente. Cualquiera puede vender. Cada canal de pago se abre con 1 USDC. Por seguridad, 1 USDC también es el máximo por ahora; puedes bajarlo hasta 0.01 USDC. Está previsto poder elegir un monto mayor. Guarda en una billetera de mainnet solo lo que necesitas.
 
-El SOL y el USDC de devnet no tienen valor de mercado. La electricidad, el alojamiento e internet sí
-cuestan, y un motor remoto puede cobrarte aunque la oferta sea gratuita.
+La app de escritorio abre en **Mainnet**, y [`gyblos buyer init`](/es/buyers/command-line) prepara un comprador
+de mainnet. La electricidad, el alojamiento e internet cuestan, y un motor remoto puede cobrarte aunque la
+oferta sea gratuita.
 
 ## Usa Gyblos como comprador [#requisitos-del-comprador]
 
 Para la [app de escritorio](/es/buyers/desktop-app):
 
-- macOS en Apple Silicon (M1 o posterior), Windows 10 u 11 (x64) o Linux (x64). No hay versión para Mac
+- macOS en Apple Silicon (M1 o posterior) o Linux (x64). No hay versión para Mac
   con Intel.
 - Acceso a internet hacia el índice de descubrimiento, Solana y los relays de Gyblos.
 
@@ -43,11 +45,11 @@ API key y la Base URL.
 - Uno de estos tipos de instalación. El instalador usa Docker si tu cuenta puede ejecutarlo y, si no, el
   vendedor nativo:
 
-| Tipo de instalación | Plataformas                                        | Qué pones tú                                                         |
-| ------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
-| Vendedor Docker     | Linux (x86-64 o ARM64) o macOS                     | Docker Engine con Compose **v2.17 o posterior**, o Docker Desktop    |
-| Vendedor nativo     | macOS en Apple Silicon, Linux (x64 o arm64, glibc) | Tu propio [Ollama](https://ollama.com/download)                      |
-| Vendedor nativo     | Windows 10 u 11 (x64), con `install.ps1`           | Tu propio [Ollama para Windows](https://ollama.com/download/windows) |
+| Tipo de instalación | Plataformas                                                                       | Qué pones tú                                                         |
+| ------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Vendedor Docker     | Linux (x86-64 o ARM64) o macOS                                                    | Docker Engine con Compose **v2.17 o posterior**, o Docker Desktop    |
+| Vendedor nativo     | macOS en Apple Silicon, Linux (x64 o arm64, glibc)                                | Tu propio [Ollama](https://ollama.com/download)                      |
+| Vendedor nativo     | Windows 10 u 11 (x64), con `npm install -g gyblos`; sin servicio en segundo plano | Tu propio [Ollama para Windows](https://ollama.com/download/windows) |
 
 Los Mac con Intel y Linux con musl (Alpine) necesitan Docker. En un Mac con Apple Silicon el vendedor
 nativo es más rápido, porque Docker no puede usar la GPU. Consulta la guía [Inicio rápido para vendedores](/es/sellers/beta-guide)
@@ -61,15 +63,18 @@ En Linux, pertenecer al grupo `docker` da a una cuenta control de nivel root sob
 instalador no puede usar Docker, te sugiere añadir tu cuenta a ese grupo. Hazlo solo si esa cuenta puede
 tener ese poder; si no, deja que el instalador configure el vendedor nativo.
 
-También necesitas un poco de **SOL de devnet** del [faucet de devnet](https://faucet.solana.com): unos
-0,02 SOL en la dirección del dueño (owner) para registrarte, y unos 0,05 SOL en el pagador de comisiones (fee payer) si cobras por la
-inferencia. El instalador muestra ambas direcciones. En esta instalación de devnet, nunca uses fondos ni claves de mainnet. [SOL y comisiones
-de red](/es/getting-started/sol-and-fees) explica quién necesita SOL y para qué.
+También necesitas un poco de **SOL**: unos 0,02 SOL en la dirección del dueño (owner) para registrarte, y unos
+0,05 SOL en el pagador de comisiones (fee payer) si cobras por la inferencia. El instalador muestra ambas
+direcciones. Mainnet no tiene faucet. Para probar sin fondos reales, instala un
+[vendedor de devnet](/es/sellers/beta-guide#devnet) y usa SOL de devnet gratis del
+[faucet de devnet](https://faucet.solana.com); el SOL y el USDC de devnet no tienen valor de mercado. Nunca
+mezcles fondos ni llaves de mainnet y devnet. [SOL y comisiones de red](/es/getting-started/sol-and-fees)
+explica quién necesita SOL y para qué.
 
 ## Datos que salen de tu equipo [#datos-que-salen-de-tu-equipo]
 
 Las versiones publicadas del vendedor y de la app de escritorio suben recibos firmados y sin contenido al
-recolector de métricas de Gyblos, `collector.gyblos.com` (`collector-mainnet.gyblos.com` para un vendedor o comprador en mainnet). Los recibos no se pueden desactivar. También
+recolector de métricas de Gyblos, `collector-mainnet.gyblos.com` (`collector.gyblos.com` para un vendedor o comprador en devnet). Los recibos no se pueden desactivar. También
 suben observaciones de telemetría sin contenido, que `GYBLOS_OBSERVATIONS=off` desactiva. Ninguno incluye
 mensajes ni respuestas. Consulta [Datos y privacidad](/es/reference/data-and-privacy) para la lista
 completa.

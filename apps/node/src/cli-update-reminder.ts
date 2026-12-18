@@ -71,7 +71,7 @@ export async function remindUpdate(
         ? (await discoverySettings({ env: environment, cwd }))?.network
         : undefined;
     system.write(
-      `Update: ${updateAdvice(latest, current, environment, mode, system.platform, network, role)}\n`,
+      `Update: ${updateAdvice(latest, current, mode, system.platform, network, role)}\n`,
     );
   } catch {
     return;

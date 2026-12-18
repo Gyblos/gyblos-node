@@ -15,6 +15,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { SolanaNetwork } from '@gyblos/config/network';
+
 import { REPOSITORY_ROOT } from './node-config-fixtures';
 
 export const SCRIPT = join(REPOSITORY_ROOT, 'install.sh');
@@ -26,6 +28,7 @@ printf '%s\\n' "$*" >>"$FAKE_DOCKER_LOG"
 case "$*" in
   'compose version --short') printf '%s\\n' "\${FAKE_COMPOSE_VERSION:-2.29.1}" ;;
   info) exit "\${FAKE_DOCKER_INFO_EXIT:-0}" ;;
+  'volume inspect '*) [ "$3" = "\${FAKE_VOLUME:-}" ]; exit $? ;;
   'compose run --rm seller gyblos doctor')
     [ -z "\${FAKE_DOCTOR_OUTPUT:-}" ] || printf '%s\\n' "$FAKE_DOCTOR_OUTPUT"
     exit "\${FAKE_DOCTOR_EXIT:-0}" ;;
@@ -110,8 +113,17 @@ const scriptFlavor = (): ScriptFlavor | null => {
 
 // `copy` runs a copy of install.sh in the temporary directory, for commands that replace the script.
 export async function harness(
-  options: { cosign?: boolean; curl?: boolean; copy?: boolean } = {},
+  options: {
+    cosign?: boolean;
+    curl?: boolean;
+    copy?: boolean;
+    network?: SolanaNetwork;
+  } = {},
 ) {
+  const withNetwork = (args: string[]) =>
+    options.network && !args.includes('--network')
+      ? ['--network', options.network, ...args]
+      : args;
   const root = await mkdtemp(join(tmpdir(), 'gyblos-install-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -144,7 +156,11 @@ export async function harness(
     FAKE_RELEASE_DIR: release,
     ...env,
   });
-  const run = (env: Record<string, string> = {}, args: string[] = []) => {
+  const run = (
+    env: Record<string, string> = {},
+    args: string[] = [],
+    cwd?: string,
+  ) => {
     const options: SpawnSyncOptionsWithStringEncoding & { detached: boolean } =
       {
         encoding: 'utf8',
@@ -153,15 +169,18 @@ export async function harness(
         // options type omits it.
         detached: true,
         env: baseEnv(env),
+        cwd,
       };
-    const result = spawnSync('sh', [script, ...args], options);
+    const result = spawnSync('sh', [script, ...withNetwork(args)], options);
     return { ...result, output: result.stdout + result.stderr };
   };
   const runPty = (env: Record<string, string> = {}, args: string[] = []) => {
     const flavor = scriptFlavor();
     if (!flavor) return null;
     const quoted = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
-    const command = `test -t 0 && echo PTY-OK; exec sh ${quoted(script)} ${args
+    const command = `test -t 0 && echo PTY-OK; exec sh ${quoted(script)} ${withNetwork(
+      args,
+    )
       .map(quoted)
       .join(' ')}`;
     const argv =

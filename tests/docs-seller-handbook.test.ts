@@ -32,6 +32,7 @@ const JOURNEY = [
   'reference/configuration',
   'reference/data-and-privacy',
   'reference/explorer',
+  'reference/local-buyer-api',
   'help/troubleshooting',
 ];
 

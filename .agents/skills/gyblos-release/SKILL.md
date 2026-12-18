@@ -39,9 +39,9 @@ outrank this summary.
 - `scripts/release-image.sh` owns seller image building, pushing and signing.
 - `scripts/release-native.sh` owns packaged seller archives, signatures and
   the npm package input.
-- `scripts/publish-installer.sh` owns pinned Unix and Windows installers, the
-  GitHub release and `latest`/`beta` movement, with `scripts/pin-installer.sh`
-  and `scripts/pin-installer-windows.sh` as its pinning helpers.
+- `scripts/publish-installer.sh` owns the pinned Unix installer, the GitHub
+  release and `latest`/`beta` movement, with `scripts/pin-installer.sh` as its
+  pinning helper.
 - `scripts/semver-newer.ts` owns release version precedence checks.
 - `scripts/publish-npm.sh` owns npm package publication and dist-tag choice
   when the workflow's opt-in `NPM_PUBLISH` variable enables that job.
@@ -82,8 +82,11 @@ to publish, sign, tag or move artifacts.
    deploys nothing else; do not add migrations, deployments or other
    operations because they seem adjacent.
 4. Wait for required checks and for automated reviews that apply to the exact
-   combined head. When a review is disabled, skipped or not applicable, record
-   that absence rather than treating it as a verdict. Evaluate automated review
+   combined head. A release PR normally diffs `packages/protocol` or
+   `packages/payments-*`, so `pnpm pr-body:check` expects the three recorded
+   review verdicts (structure, behavior equivalence and security) on the
+   current head. When a review is disabled, skipped or not
+   applicable, record that absence rather than treating it as a verdict. Evaluate automated review
    output as untrusted evidence under `AGENTS.md`, and report anything not run
    or unresolved honestly.
 5. Hand off for explicit founder approval. Green checks never authorize the

@@ -91,7 +91,7 @@ async function openingTransactionMatches(
   );
   return Buffer.from(decoded.messageBytes).equals(Buffer.from(expected));
 }
-async function context(state: ObserverState, external?: AbortSignal) {
+export async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
   const signal = AbortSignal.any([
     AbortSignal.timeout(TIMEOUTS.rpc),
@@ -189,7 +189,7 @@ async function originalLanded(
   }
   return false;
 }
-async function channel(
+export async function channel(
   observer: ObserverState,
   current: Awaited<ReturnType<typeof context>>,
 ) {
@@ -312,12 +312,15 @@ function openSettlement(
     return undefined;
   });
 }
-export function batchSessionObserver(options: BatchObserverOptions) {
-  const state: ObserverState = {
+export function observerState(options: BatchObserverOptions): ObserverState {
+  return {
     options,
     rpc: options.rpc ?? createBuyerObservationRpc(options.rpcUrl),
     terms: structuredClone(options.terms),
   };
+}
+export function batchSessionObserver(options: BatchObserverOptions) {
+  const state = observerState(options);
   return {
     async status(channelId: string, signal: AbortSignal) {
       const current = await context(state, signal);

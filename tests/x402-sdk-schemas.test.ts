@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { parsePaymentPayload } from '@x402/core/schemas';
-import { UPTO } from 'x402-upto-metered';
+import { BATCH_SETTLEMENT_SCHEME } from '@x402/svm';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 
@@ -34,9 +34,9 @@ function packageVersion(specifier: string, requireModule: NodeRequire) {
 
 void test('x402 SDK parses nonempty authorization and extension records', () => {
   const value = {
-    x402Version: UPTO.x402Version,
+    x402Version: 2,
     accepted: {
-      scheme: UPTO.scheme,
+      scheme: BATCH_SETTLEMENT_SCHEME,
       network: DEVNET,
       amount: '1',
       asset: DEVNET_USDC,
@@ -53,10 +53,11 @@ void test('x402 SDK parses nonempty authorization and extension records', () => 
   assert.equal(parsePaymentPayload({ ...value, payload: null }).success, false);
 });
 
-void test('the offline payment contract resolves the pinned mixed x402 versions', () => {
+void test('the offline payment contract resolves the pinned x402 versions', () => {
   const rootRequire = createRequire(import.meta.url);
   const svmDirectory = packageDirectory('@x402/svm', rootRequire);
   const svmRequire = createRequire(join(svmDirectory, 'package.json'));
-  assert.equal(packageVersion('@x402/svm', rootRequire), '2.28.0');
-  assert.equal(packageVersion('@x402/core', svmRequire), '2.29.0');
+  assert.equal(packageVersion('@x402/svm', rootRequire), '2.34.0');
+  assert.equal(packageVersion('@x402/core', svmRequire), '2.34.0');
+  assert.equal(packageVersion('@x402/core', rootRequire), '2.34.0');
 });

@@ -38,6 +38,7 @@ import {
   releasedField,
   releasedKey,
 } from './batch-session-opening-release';
+import { requestsField, requestsKey } from './batch-session-released-requests';
 import type { BatchRecord } from './batch-session-types';
 import {
   BATCH_BLOCK_STATE,
@@ -226,7 +227,7 @@ function recordFields(value: unknown) {
       ? ['blocks']
       : []),
     ...(renewalVersion ? ['history'] : []),
-    ...releasedKey(value),
+    ...releasedKey(value).concat(requestsKey(value)),
   ]);
   return { row, blockVersion, renewalVersion };
 }
@@ -302,6 +303,7 @@ export function parseRecord(
           ),
         }
       : {}),
+    ...requestsField(row, parsed),
     ...releasedField(row),
   };
   coherentRecord(record);

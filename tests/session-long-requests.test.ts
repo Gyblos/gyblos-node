@@ -39,13 +39,23 @@ async function requests() {
       },
     },
   };
+  const tool: BatchChannelRequest = {
+    ...short,
+    params: {
+      ...short.params,
+      input: {
+        ...input,
+        tools: [{ name: 'get_time', parameters: '{"type":"object"}' }],
+      },
+    },
+  };
   const prepare = parseBatchChannelRequest({
     version: BATCH_CHANNEL.version,
     requestId: 'cd'.repeat(16),
     method: BATCH_METHODS.PREPARE,
     params: { quote: short.params.quote, agentLimits: true },
   });
-  return { short, long, prepare, input };
+  return { short, long, tool, prepare, input };
 }
 
 function code(expected: string) {
@@ -120,6 +130,20 @@ void test('a buyer that keeps cutting long requests unpaid is refused long reque
   assert.ok(budget.admit(long, BUYER));
 });
 
+void test('short callable-tool requests count toward the unpaid budget', async () => {
+  const { short, tool } = await requests();
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = budget.admit(tool, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+  }
+  assert.throws(() => budget.admit(tool, BUYER), code(SESSION_CODES.LIMIT));
+  assert.equal(budget.admit(short, BUYER), undefined);
+});
+
 void test('long requests that end without being cut never count against the buyer', async () => {
   const { long } = await requests();
   let now = 0;
@@ -131,14 +155,26 @@ void test('long requests that end without being cut never count against the buye
   assert.ok(budget.admit(long, BUYER));
 });
 
+void test('a long request deadline counts toward the unpaid budget', async () => {
+  const { long } = await requests();
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  const cut = budget.admit(long, BUYER);
+  assert.ok(cut);
+  now += SELLER_LONG_REQUESTS.unpaidBudgetMs;
+  cut.failed(PAID_EXECUTION_CODES.TIMEOUT);
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+});
+
 void test('many quick unpaid cuts reach the budget and seller faults never count', async () => {
   const { long } = await requests();
   let now = 0;
   const budget = createLongRequestBudget(true, () => now);
   for (const code of [
-    PAID_EXECUTION_CODES.TIMEOUT,
     PAID_EXECUTION_CODES.ENGINE,
+    PAID_EXECUTION_CODES.INTERNAL,
     SESSION_CODES.UNAVAILABLE,
+    SESSION_CODES.BUSY,
   ]) {
     const cut = budget.admit(long, BUYER);
     assert.ok(cut);
@@ -163,10 +199,58 @@ void test('a long answer that completes without approval counts until its approv
     assert.ok(cut);
     now += 1;
     cut.unpaid();
-    budget.approved(BUYER);
+    budget.approved(BUYER, long.params.requestId, long.params.channelId);
   }
   assert.ok(budget.admit(long, BUYER));
   for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = budget.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+  }
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+});
+
+void test('an approval clears only the unpaid execution for its own request', async () => {
+  const { long } = await requests();
+  const approvedId = long.params.requestId;
+  const otherId = '02'.repeat(16);
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  const first = budget.admit(long, BUYER);
+  assert.ok(first);
+  first.unpaid();
+  budget.approved(BUYER, otherId, long.params.channelId);
+  for (let index = 1; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = budget.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+  }
+  assert.throws(() => budget.admit(long, BUYER), code(SESSION_CODES.LIMIT));
+
+  const recovered = createLongRequestBudget(true, () => now);
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
+    const cut = recovered.admit(long, BUYER);
+    assert.ok(cut);
+    now += 1;
+    cut.unpaid();
+    recovered.approved(BUYER, approvedId, long.params.channelId);
+  }
+  assert.ok(recovered.admit(long, BUYER));
+});
+
+void test('an approval clears only the unpaid execution for its own channel', async () => {
+  const { long } = await requests();
+  const replacementChannel = '11111111111111111111111111111112';
+  assert.notEqual(long.params.channelId, replacementChannel);
+  let now = 0;
+  const budget = createLongRequestBudget(true, () => now);
+  const first = budget.admit(long, BUYER);
+  assert.ok(first);
+  first.unpaid();
+  budget.approved(BUYER, long.params.requestId, replacementChannel);
+  for (let index = 1; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
     const cut = budget.admit(long, BUYER);
     assert.ok(cut);
     now += 1;

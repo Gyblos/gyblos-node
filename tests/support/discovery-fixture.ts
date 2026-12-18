@@ -50,13 +50,17 @@ export async function discoverySeller(options: SellerOptions = {}) {
     })),
   };
   const { models: _models, dataPolicy: _policy, ...header } = catalog;
-  async function presenceFor(target: PublicCatalogV2, sequence = 2) {
+  async function presenceFor(
+    target: PublicCatalogV2,
+    sequence = 2,
+    issuedAt = PUBLIC_TEST_NOW + 500,
+  ) {
     const presence: PublicPresenceV2 = {
       ...header,
       kind: PUBLIC_RECORD_KINDS.PRESENCE,
       sequence,
-      issuedAt: PUBLIC_TEST_NOW + 500,
-      expiresAt: PUBLIC_TEST_NOW + 500 + (options.presenceLifetimeMs ?? 60_000),
+      issuedAt,
+      expiresAt: issuedAt + (options.presenceLifetimeMs ?? 60_000),
       catalogDigest: await catalogDigestV2(target),
       state: PUBLIC_PRESENCE_STATE,
     };
@@ -150,7 +154,11 @@ export function rejectsWith(code: DiscoveryErrorCode, status?: number) {
   };
 }
 
-export async function pricedSeller(modelId: string) {
+export async function pricedSeller(
+  modelId: string,
+  atomicPerMtok = '0',
+  issuedAt?: number,
+) {
   const source = await discoverySeller({ modelId });
   const signedCatalog = {
     ...source.catalog,
@@ -160,15 +168,15 @@ export async function pricedSeller(modelId: string) {
         ...model.pricing,
         network: DEVNET,
         asset: DEVNET_USDC,
-        inputAtomicPerMtok: '0',
-        outputAtomicPerMtok: '0',
+        inputAtomicPerMtok: atomicPerMtok,
+        outputAtomicPerMtok: atomicPerMtok,
       },
     })),
   };
   return {
     signed: {
       catalog: await signPublicV2(signedCatalog, source.signer),
-      presence: await source.presenceFor(signedCatalog),
+      presence: await source.presenceFor(signedCatalog, 2, issuedAt),
     },
   };
 }

@@ -4,6 +4,7 @@
 import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
+import type { PriceGuardResult } from '@gyblos/core/price-guard';
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -29,6 +30,7 @@ import {
   type ChatStreamFormat,
 } from './free-sse';
 import type { ChatRequestDispatch } from './model-routes';
+import { priceChangeWire } from './price-change-wire';
 import { slowSellerMessage } from './slow-seller';
 
 // How an error is answered: its code and status, whether the prompt certainly never left this
@@ -43,6 +45,7 @@ export interface ChatErrorView {
   cooldownUntil?: number;
   payment?: ChatPayment;
   wallet?: WalletBalanceShortfall;
+  priceChange?: PriceGuardResult;
 }
 // Answers the errors of another executor (the paid one); undefined leaves the free answer.
 export type ChatErrorClassifier = (
@@ -173,6 +176,9 @@ export function replyError(
           ...(stop.reason ? { reason: stop.reason } : {}),
           ...(view.cooldownUntil !== undefined
             ? { cooldownUntil: view.cooldownUntil }
+            : {}),
+          ...(view.priceChange
+            ? { price_change: priceChangeWire(view.priceChange) }
             : {}),
         },
         payment: view.payment,

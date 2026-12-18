@@ -22,8 +22,16 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { buyerChannel } from '../support/buyer-channel';
 import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
+
+const LONG_ANSWER = {
+  meter: paidAcceptanceMeter,
+  observe: () => {},
+  maxTokens: 4096,
+  contextTokens: 8192,
+};
 
 for (const expired of [false, true])
   void test(
@@ -129,7 +137,14 @@ void test(
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const request = globalThis.fetch;
-    const host = await sessionProductHost();
+    const host = await sessionProductHost(
+      undefined,
+      undefined,
+      LONG_ANSWER,
+      undefined,
+      { depositAtomic: '10000', renewalBudgetAtomic: '30000' },
+      '2.34',
+    );
     t.after(host.close);
     const first = await buyerClient(host, request);
     const accepted = await first.ask(64);
@@ -178,8 +193,8 @@ void test(
         nodeId: stored.terms.sellerNodeId,
         owner: stored.terms.owner,
         contextTokens: 2048,
-        inputAtomicPerMtok: '1',
-        outputAtomicPerMtok: '1',
+        inputAtomicPerMtok: '1040000',
+        outputAtomicPerMtok: '2433600',
         expiresAt: Date.now() + 60000,
       }),
     };
@@ -195,7 +210,7 @@ void test(
       headers: { ...init.headers, authorization: 'Bearer ' + delegated },
     });
     assert.equal(forbidden.status, 403);
-    const denied = await ask(64);
+    const denied = await ask(4096);
     const reply = await denied.json();
     assert.equal(reply.error?.code, SESSION_CODES.REPLACEMENT_REQUIRED);
     assert.equal(reply.error[BUYER_API.NEVER_SENT_FIELD], true);
@@ -242,9 +257,10 @@ void test(
     const host = await sessionProductHost(
       undefined,
       undefined,
-      undefined,
+      LONG_ANSWER,
       undefined,
       { depositAtomic: '10000', renewalBudgetAtomic: '10060' },
+      '2.34',
     );
     t.after(host.close);
     const { ask, owner } = await buyerClient(host, request, '50000');
@@ -267,7 +283,7 @@ void test(
     changed.session.withdrawDelaySeconds = 1800;
     await writeFile(configPath, serializeBuyerConfigDocument(changed));
     await host.restartBuyer();
-    const mismatch = await ask(64);
+    const mismatch = await ask(4096);
     const error = (await mismatch.json()).error;
     assert.equal(error.code, SESSION_CODES.BINDING);
     assert.equal(error[BUYER_API.NEVER_SENT_FIELD], true);
@@ -276,7 +292,7 @@ void test(
     await host.restartBuyer();
     for (const balance of [null, '0']) {
       host.finance.walletBalance(balance);
-      const unready = await ask(64);
+      const unready = await ask(4096);
       assert.equal(unready.ok, false);
       assert.equal(
         (await unready.json()).error.code,
@@ -286,14 +302,14 @@ void test(
     }
     host.finance.walletBalance('1000000');
     await host.restartBoth();
-    const second = await ask(64);
+    const second = await ask(4096);
     assert.equal(second.status, 200, await second.clone().text());
     const renewed = await buyerChannel();
     assert.ok(renewed?.snapshot.channelId);
     assert.notEqual(initial.snapshot.channelId, renewed.snapshot.channelId);
     assert.equal(renewed.priorSpentAtomic, initial.snapshot.cumulativeAtomic);
     assert.equal(host.finance.calls.filter((x) => x === 'deposit').length, 2);
-    const third = await ask(64);
+    const third = await ask(4096);
     assert.equal(third.status, 200, await third.clone().text());
     assert.equal(host.engine.attempts(), 3);
     assert.equal(host.finance.calls.filter((x) => x === 'deposit').length, 3);
@@ -343,9 +359,10 @@ void test(
     const host = await sessionProductHost(
       undefined,
       undefined,
-      undefined,
+      LONG_ANSWER,
       undefined,
       { depositAtomic: '10000', renewalBudgetAtomic: '30000' },
+      '2.34',
     );
     t.after(host.close);
     const { ask } = await buyerClient(host, request, '50000');
@@ -362,7 +379,7 @@ void test(
         return recordSettlement(...args);
       },
     );
-    const stale = await ask(64);
+    const stale = await ask(4096);
     assert.equal(stale.ok, false);
     const stored = await buyerChannel();
     assert.equal(stored?.empty, true);

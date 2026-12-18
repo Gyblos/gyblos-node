@@ -103,6 +103,15 @@ async function inFlightAtomic(context: PoolContext, sellerNodeId: string) {
   }
   return String(total);
 }
+export async function spendableAtomic(
+  context: PoolContext,
+  sellerNodeId: string,
+  balance: string,
+) {
+  const free =
+    BigInt(balance) - BigInt(await inFlightAtomic(context, sellerNodeId));
+  return String(free > 0n ? free : 0n);
+}
 export async function fundDeposit(
   context: PoolContext,
   terms: PaymentSessionTerms,
@@ -118,9 +127,9 @@ function renewalSpent(
   record: Awaited<ReturnType<typeof poolChild>>,
   retire: boolean,
 ) {
-  if (retire) return BigInt(record.cumulativeAtomic);
   if (record.state === SESSION_STATES.CLOSED && record.settlement)
     return BigInt(record.settlement.chargedAtomic);
+  if (retire) return BigInt(record.cumulativeAtomic);
   if (emptyPreparation(record)) return 0n;
   return sessionFail(SESSION_CODES.UNVERIFIED);
 }

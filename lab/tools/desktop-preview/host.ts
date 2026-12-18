@@ -29,6 +29,7 @@ import {
   type X402Record,
 } from '@gyblos/desktop/x402-model';
 import { AGENT_TOOLS } from '@gyblos/node/agent-setup-constants';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { BUYER_API_KEYS } from '@gyblos/protocol/buyer-api-keys';
 
@@ -39,18 +40,24 @@ import {
   previewChatTitles,
   seedContinuedTurn,
   seedFailedTurn,
+  seedMarkdownAnswer,
   sharedReviewFailure,
 } from './chat-seed';
 import { PREVIEW, PREVIEW_FAILURE } from './constants';
 import { exampleKeys } from './example-keys';
 import {
+  previewChannelBudgetAtomic,
+  previewChannelLimitReviewed,
+  previewChannelsBridge,
   previewExhaustedFixture,
   previewExhaustedSendGate,
   previewFunding,
+  previewMaxChannels,
   previewShortWalletFixture,
   previewShortWalletSendGate,
 } from './funding';
 import { requestObject as read } from './input';
+import { PREVIEW_ANSWER } from './markdown-sample';
 import { previewOnboarding } from './onboarding-bridge';
 import { previewNetwork, previewRecovery } from './recovery';
 import { previewDesktopCatalog, previewSellerLabel } from './seller-listings';
@@ -76,6 +83,7 @@ export function createPreviewHost(search: string) {
     model,
     maxTokens: 256,
     ...BUYER_SESSION_DEFAULT_POLICY,
+    renewalBudgetAtomic: '5000000',
     maxAtomic: query.get('seller-budget') === 'ready' ? '10000' : '0',
     ...scope,
   };
@@ -85,9 +93,13 @@ export function createPreviewHost(search: string) {
   let authorized = ready;
   const limitQuery = query.get('limit');
   let limitAtomic = limitQuery === '0' ? '0' : '1000000';
-  let limited = limitQuery === 'set' || limitQuery === '0';
+  let limited =
+    limitQuery === 'set' || limitQuery === '0' || limitQuery === 'used';
   let generation = 0;
   let selectedHome = ready;
+  let continueAtomic: string | null = previewChannelLimitReviewed(query)
+    ? previewChannelBudgetAtomic(query)
+    : null;
   let keys = exampleKeys(query.get('keys') === 'empty');
   let setup: UsdcApiState['setup'];
   const clone = <T>(value: T) => structuredClone(value);
@@ -153,7 +165,13 @@ export function createPreviewHost(search: string) {
       sessionId,
       query.get('review'),
     ) &&
-    !seedFailedTurn(conversations, chatModel, sessionId, query.get('review'))
+    !seedFailedTurn(conversations, chatModel, sessionId, query.get('review')) &&
+    !seedMarkdownAnswer(
+      conversations,
+      chatModel,
+      sessionId,
+      query.get(PREVIEW_ANSWER.QUERY),
+    )
   )
     exampleChat(
       'How can I use Gyblos in my coding tools?',
@@ -214,8 +232,10 @@ export function createPreviewHost(search: string) {
   const desktopUpdate = { run: async () => update };
   const desktopCatalog = previewDesktopCatalog(model, now);
 
-  const accountBudget = () =>
-    accountBudgetSnapshot(limitAtomic, records, limited);
+  const accountBudget = () => ({
+    ...accountBudgetSnapshot(limitAtomic, records, limited),
+    ...(limitQuery === 'used' && { spentAtomic: '2000000' }),
+  });
   function buyerState() {
     return parseX402Result({
       summary: {
@@ -225,10 +245,18 @@ export function createPreviewHost(search: string) {
         policy: connected ? policy : null,
         sessionId: authorized ? sessionId : null,
         limitAtomic,
+        spentAtomic: accountBudget().spentAtomic,
         records: authorized ? records : [],
       },
       policy: connected ? policy : null,
       homeSelected: selectedHome,
+      ...(continueAtomic !== null && {
+        channels: {
+          whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+          continueBudgetAtomic: continueAtomic,
+          maxChannels: previewMaxChannels(query),
+        },
+      }),
     });
   }
   const desktopX402 = {
@@ -250,6 +278,16 @@ export function createPreviewHost(search: string) {
         policy.policyId = crypto.randomUUID();
         active = false;
         connected = true;
+      }
+      if (request.action === X402_ACTION.CONFIGURE_WHEN_EXHAUSTED) {
+        const setting = read(request.setting);
+        if (
+          setting.mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
+          typeof setting.budgetAtomic === 'string'
+        ) {
+          continueAtomic = setting.budgetAtomic;
+          Object.assign(window, { previewContinueLimit: continueAtomic });
+        }
       }
       if (request.action === X402_ACTION.AUTHORIZE) {
         if (!connected || typeof request.limitAtomic !== 'string')
@@ -380,7 +418,8 @@ export function createPreviewHost(search: string) {
   };
 
   return {
-    desktopFunding: previewFunding(payer),
+    desktopFunding: previewFunding(payer, () => continueAtomic),
+    desktopChannels: previewChannelsBridge(),
     desktopNetwork: previewNetwork(),
     desktopOnboarding: previewOnboarding(query),
     desktopRecovery: previewRecovery(),

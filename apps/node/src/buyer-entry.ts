@@ -15,7 +15,7 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.START}      (the buyer endpoint: free or paid, chosen from each signed quote)
        gyblos buyer ${BUYER_COMMANDS.FREE}       (the buyer endpoint for free quotes only)
        gyblos buyer ${BUYER_COMMANDS.CHAT}       (a terminal chat over the buyer)
-       gyblos buyer ${BUYER_COMMANDS.INIT} [--advanced] [--network devnet|mainnet] [--json] [--help]
+       gyblos buyer ${BUYER_COMMANDS.INIT} [--advanced] [--network mainnet|devnet] [--json] [--help]
        gyblos buyer ${BUYER_COMMANDS.SETUP}      (prepares the pinned tokenizer)
        gyblos buyer ${BUYER_COMMANDS.AUTO} <max input USDC/Mtok> <max output USDC/Mtok> | off [--json]
        gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop [--json]
@@ -28,7 +28,7 @@ const USAGE = `Usage: gyblos buyer <command> [options]
        gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
        gyblos buyer ${BUYER_COMMANDS.UPDATE}     (installs the latest gyblos release, keeping the buyer home, wallet and settings)
 
-The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json].
+The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json]. start with --seller <nodeId> --prepare opens that seller's paid channel before the first question. chat and start accept [--accept-price-change] for a price a seller raised above its confirmed one.
 `;
 
 export const isBuyerUpdate = (command: string | undefined) =>

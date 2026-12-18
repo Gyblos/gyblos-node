@@ -42,6 +42,7 @@ function mockedStartup() {
         unresolved:async()=>false,
         prepareChoice:async()=>{},
         previousSeller:()=>undefined,
+        questionFor:()=>undefined,
         reconcile:async()=>({}),
         settle:async()=>({}),
         close:async()=>{},

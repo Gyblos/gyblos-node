@@ -1,5 +1,8 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
+import {
+  batchPoolChannelPaths,
+  type BatchPoolPaths,
+} from '@gyblos/config/home-payments';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -18,31 +21,45 @@ import {
   noteLive,
   returnedRow,
 } from './batch-pool-live';
-import { poolChild, withPrior } from './batch-pool-store';
+import { listedIn, poolChild, readPool, withPrior } from './batch-pool-store';
 import type { PoolRecord, PoolRow } from './batch-pool-types';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
-  inspectBatchSession,
+  batchRecordSettled,
+  hasRetiredGeneration,
+  legacyWithdrawable,
   priorBatchSpent,
   readBatchRecord,
-  storedBatchSession,
+  renewalLimitReached,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
-import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
-function settled(record: BatchRecord) {
-  const stored = storedBatchSession(record);
-  return (
-    !stored.pending &&
-    !stored.recoverable &&
-    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL) &&
-    !Object.hasOwn(record.pending, BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT) &&
-    !(record.history ?? []).some((entry) => entry.retired)
-  );
-}
 export function unfundedReplaceable(record: BatchRecord) {
   return emptyPreparation(record) || replaceableOpening(record);
+}
+function closedWithSettlement(record: BatchRecord) {
+  return record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+}
+function adoptableSettlement(record: BatchRecord) {
+  return (
+    (closedWithSettlement(record) || unfundedReplaceable(record)) &&
+    batchRecordSettled(record)
+  );
+}
+export async function rowlessDepositRefused(
+  paths: BatchPoolPaths,
+  sellerNodeId: string,
+) {
+  const record = await readBatchRecord(
+    batchPoolChannelPaths(paths, sellerNodeId),
+  );
+  if (!record) return false;
+  return (
+    hasRetiredGeneration(record) ||
+    !adoptableSettlement(record) ||
+    (!emptyPreparation(record) && renewalLimitReached(record))
+  );
 }
 async function freeable(context: PoolContext, row: PoolRow) {
   if (
@@ -54,7 +71,7 @@ async function freeable(context: PoolContext, row: PoolRow) {
   )
     return false;
   const record = await poolChild(context.options.paths, row);
-  if (!settled(record)) return false;
+  if (!batchRecordSettled(record)) return false;
   return (
     returnedRow(row, context.live) ||
     (context.live.unfunded.has(row.terms.sellerNodeId) &&
@@ -94,6 +111,46 @@ export async function addRow(
   forgetLive(context.live, freed);
   context.backends.delete(freed);
 }
+async function retireLegacy(
+  context: PoolContext,
+  row: PoolRow,
+  record: BatchRecord,
+) {
+  const id = row.terms.sellerNodeId;
+  if (
+    !row.legacy ||
+    !row.ready ||
+    row.requestId !== null ||
+    row.uncertain ||
+    !legacyWithdrawable(record) ||
+    row.refundedAtomic !== record.settlement!.refundedAtomic
+  )
+    return false;
+  await context.store.update((next: PoolRecord) => {
+    next.entries = next.entries.filter(
+      (entry) => entry.terms.sellerNodeId !== id,
+    );
+  });
+  forgetLive(context.live, id);
+  context.backends.delete(id);
+  return true;
+}
+export async function withdrawLegacy(context: PoolContext, id: string) {
+  const { options, store, rowFor } = context;
+  if (!listedIn(store.read().entries, id)) return false;
+  const row = rowFor(id);
+  return retireLegacy(context, row, await poolChild(options.paths, row));
+}
+export async function retiredLegacyTotal(paths: BatchPoolPaths) {
+  const record = await readBatchRecord(paths.legacy);
+  if (!record?.settlement || !legacyWithdrawable(record)) return undefined;
+  if (listedIn((await readPool(paths)).entries, record.terms.sellerNodeId))
+    return undefined;
+  return {
+    chargedAtomic: record.settlement.chargedAtomic,
+    refundedAtomic: record.settlement.refundedAtomic,
+  };
+}
 export async function readoptRow(
   context: PoolContext,
   checked: PaymentSessionTerms,
@@ -102,21 +159,16 @@ export async function readoptRow(
   const paths = batchPoolChannelPaths(context.options.paths, id);
   const record = await readBatchRecord(paths);
   if (!record) return undefined;
-  const closed =
-    record.state === SESSION_STATES.CLOSED && record.settlement !== null;
-  if ((record.history ?? []).some((entry) => entry.retired))
-    throw new UnsentChannelLimitError(id);
-  if (!(closed || unfundedReplaceable(record)) || !settled(record))
+  const closed = closedWithSettlement(record);
+  if (hasRetiredGeneration(record)) throw new UnsentChannelLimitError(id);
+  if (!adoptableSettlement(record))
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (
     !sameBatchParties(record.terms, checked) ||
     checked.expiresAt <= record.terms.expiresAt
   )
     return sessionFail(SESSION_CODES.BINDING);
-  if (
-    !emptyPreparation(record) &&
-    (await inspectBatchSession(paths))?.renewalLimitReached
-  )
+  if (!emptyPreparation(record) && renewalLimitReached(record))
     throw new UnsentChannelLimitError(id);
   if (
     !covers(

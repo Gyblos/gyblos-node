@@ -18,6 +18,7 @@ import {
   refreshLive,
   renewPoolEntry,
   replacePoolEntry,
+  spendableAtomic,
   type PoolContext,
 } from './batch-pool-authority';
 import {
@@ -28,16 +29,22 @@ import {
   poolLive,
   returnedRow,
 } from './batch-pool-live';
-import { addRow, readoptRow, slotFor } from './batch-pool-slots';
 import {
+  addRow,
+  readoptRow,
+  slotFor,
+  withdrawLegacy,
+} from './batch-pool-slots';
+import {
+  listedIn,
   openPoolStore,
   poolChild,
   poolPaths,
   readPool,
+  retiredLegacy as retired,
 } from './batch-pool-store';
 import type {
   BatchBuyerPool,
-  BatchPoolEntry,
   BatchPoolOptions,
   PoolRow,
 } from './batch-pool-types';
@@ -60,38 +67,6 @@ export async function inspectBatchPool(
       return { ...row, stored };
     }),
   );
-}
-export function poolFundingPending(row: BatchPoolEntry) {
-  return (
-    !row.stored ||
-    row.uncertain ||
-    row.requestId !== null ||
-    row.stored.pending ||
-    (row.stored.recoverable &&
-      row.stored.snapshot.state !== SESSION_STATES.CLOSED)
-  );
-}
-export async function poolAllowsSellerDeposit(
-  paths: BatchPoolOptions['paths'],
-  sellerNodeId: string,
-  total: string | undefined,
-  deposit: string,
-) {
-  const entries = await inspectBatchPool(paths);
-  if (entries.some(poolFundingPending)) return false;
-  const funds = budget(entries, total, await poolLive(paths, entries));
-  if (total !== undefined && BigInt(funds.committedAtomic) > BigInt(total))
-    return false;
-  const existing = entries.find(
-    (row) => row.terms.sellerNodeId === sellerNodeId,
-  );
-  if (
-    existing &&
-    !existing.stored?.notCreated &&
-    !existing.stored?.openingReturned
-  )
-    return existing.stored?.empty === true;
-  return covers(funds.availableAtomic, deposit);
 }
 export async function poolRenewalFits(
   paths: BatchPoolOptions['paths'],
@@ -205,10 +180,17 @@ async function resolve(
   context: PoolContext,
   id: string,
   unsentRequestId?: string,
+  expectedChannelId?: string,
+  expectedRequestId?: string | null,
 ) {
   const { options, store, rowFor } = context;
+  if (!listedIn(store.read().entries, id)) return true;
   const row = rowFor(id);
+  if (expectedRequestId !== undefined && row.requestId !== expectedRequestId)
+    return false;
   const record = await poolChild(options.paths, row);
+  if (expectedChannelId !== undefined && record.channelId !== expectedChannelId)
+    return false;
   const notCreated = batchOpeningAbsent(record) !== undefined;
   const closed =
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
@@ -352,13 +334,22 @@ export async function openBatchBuyerPool(
           row.uncertain = true;
         });
       }),
-    resolve: (id, unsentRequestId) =>
-      exclusive(() => resolve(context, id, unsentRequestId)),
+    resolve: (id, unsentRequestId, expectedChannelId, expectedRequestId) =>
+      exclusive(() =>
+        resolve(
+          context,
+          id,
+          unsentRequestId,
+          expectedChannelId,
+          expectedRequestId,
+        ),
+      ),
+    withdrawLegacy: (id) => exclusive(() => withdrawLegacy(context, id)),
+    retiredLegacy: (id) => exclusive(() => retired(options.paths, store, id)),
     backend: (id) => exclusive(() => cachedBackend(context, id)),
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),
-    availableBalance: (terms, signal) =>
-      exclusive(() => poolAvailableBalance(options, terms, signal)),
+    ...balanceReaders(options, context, exclusive),
     dispose: () => exclusive(store.dispose),
   };
 }
@@ -376,6 +367,23 @@ async function cachedBackend(context: PoolContext, id: string) {
     });
   }
   return pending;
+}
+function balanceReaders(
+  options: BatchPoolOptions,
+  context: PoolContext,
+  exclusive: ReturnType<typeof serial>,
+): Pick<BatchBuyerPool, 'availableBalance' | 'spendableBalance'> {
+  return {
+    availableBalance: (terms, signal) =>
+      exclusive(() => poolAvailableBalance(options, terms, signal)),
+    spendableBalance: (terms, signal) =>
+      exclusive(async () => {
+        const balance = await poolAvailableBalance(options, terms, signal);
+        return balance === null
+          ? null
+          : spendableAtomic(context, terms.sellerNodeId, balance);
+      }),
+  };
 }
 async function poolAvailableBalance(
   options: BatchPoolOptions,

@@ -8,12 +8,12 @@ API (see the [glossary](/en/getting-started/glossary)). This page explains the c
 their defaults, and where you can see or change them: in the [desktop app](/en/buyers/desktop-app) or with the
 [`gyblos` command](/en/buyers/command-line).
 
-| Setting                                        | Default                    | Desktop app                                                                      | Command line                                                          |
-| ---------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Open channels automatically (`automatic`)      | On                         | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
-| Deposit per channel (`deposit_usdc`)           | 1 USDC                     | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC)           | Fixed at 1 USDC for new profiles                                      |
-| When a channel runs out: continue / ask / stop | Continue up to 5 USDC open | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
-| Most channels open at once (`max_channels`)    | 5                          | Not in the app yet                                                               | `gyblos buyer max-channels <1-16>`                                    |
+| Setting                                        | Default                     | Desktop app                                                                      | Command line                                                          |
+| ---------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Open channels automatically (`automatic`)      | On                          | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
+| Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC)           | Fixed at 1 USDC for new profiles                                      |
+| When a channel runs out: continue / ask / stop | Continue, no continue limit | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
+| Most channels open at once (`max_channels`)    | 5                           | Not in the app yet                                                               | `gyblos buyer max-channels <1-16>`                                    |
 
 ## Where these settings live [#config-file]
 
@@ -30,22 +30,23 @@ lifetime_ms = 3600000
 withdraw_delay_seconds = 900
 ```
 
-`when_exhausted` records what happens when a channel runs out: `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone. When the key is absent, the buyer treats it as `"continue"` with a 5 USDC limit without rewriting the file. Amounts are decimal USDC strings.
+`when_exhausted` records what happens when a channel runs out: `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone. When the key is absent, the buyer treats it as `"continue"` with no continue limit, so your wallet balance is the limit, without rewriting the file. Amounts are decimal USDC strings.
 Every command and every desktop change rewrites the whole
 file, so edit it only while the buyer is stopped, and expect comments you add by hand to be dropped.
 
+The desktop app keeps the prices of each listing you choose as `[[confirmed_listings]]` entries in the same file, one per seller and model. Choosing a listing again replaces its prices. The command line (`gyblos buyer chat` and `start`) and the desktop app's Auto route record in the same entries the first price they check for each seller and model. The command line replaces a stored price only with `--accept-price-change`, and the Auto route never replaces one: a higher price is refused. A write that finds its entry changed since the question read it is refused. The file keeps at most 256 of them.
+
 ## Open channels automatically [#automatic]
 
-A paid answer needs a funded channel. By default your buyer opens one automatically: after you confirm a paid
-seller in the desktop app, your first paid message opens the channel with no extra prompt, and the buyer can
-also replace a channel that ran out. With automatic opening off, the buyer never opens or replaces a channel on
-its own: the request stops with a "channel needed" refusal until you choose to open a channel. The desktop app
-has no confirmation step yet, so there you turn the switch back on; with the command line, run the command
+A paid answer needs a funded channel. By default your buyer opens one automatically: after you pick a paid model in the desktop app, the buyer opens that seller's channel in advance, when the wallet
+can fund it, with no extra prompt, at the saved deposit and duration, and the buyer can also replace a channel
+that ran out. With automatic opening off, the buyer never opens or replaces a channel on
+its own: the request stops with a "channel needed" refusal until you choose to open a channel. In the desktop app you turn the switch back on in Settings, since the app asks nothing before it opens a channel; with the command line, run the command
 without `--no-auto-channel` and with `automatic` on in `config.toml`.
 
 In the desktop app, open **Settings → Payment channels** and use the **Open payment channels automatically**
 switch. The app saves the change in `config.toml` once pending requests finish, and restarts the local buyer, so
-confirm your paid seller again afterwards.
+pick your paid model again afterwards.
 
 With the command line, add `--no-auto-channel` to `gyblos buyer chat`, `gyblos buyer start` or
 `gyblos buyer free` to run that command without automatic opening. That flag overrides the file for one run:
@@ -53,19 +54,20 @@ With the command line, add `--no-auto-channel` to `gyblos buyer chat`, `gyblos b
 
 ## Deposit per channel [#deposit]
 
-Each channel with one seller holds one deposit. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned.
+Each channel with one seller holds one deposit. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned. If the wallet holds less than the deposit, the channel opens with the USDC the wallet has available when that is at least 0.01 USDC and covers the answer's maximum; otherwise nothing is sent. A channel keeps serving answers while its unspent deposit covers what the next answer can cost at most: its input plus up to 4096 output tokens, at the seller's prices. Otherwise the channel is replaced under the when-exhausted setting below. If the input cannot be counted in time, the full configured maximum is reserved for that answer. While a pinned tokenizer loads for the first time, the answer waits for it, up to a fixed limit.
 The deposit is not spent up front: you approve each answer's
 usage, and the unspent part returns to your wallet when the channel closes.
 
-A new buyer profile uses 1 USDC: guided setup (`gyblos buyer init`) writes `deposit_usdc = "1"`. The desktop app
-shows the configured deposit when you confirm a paid seller in the model menu. To change it, open **Settings →
+If your USDC is locked in idle channels, the buyer closes the least recently used ones first, only as many as the new channel's opening needs, and only if the wallet balance plus their estimated refunds reach the opening floor. Then it opens the new channel with the refund. A close can refund less than estimated; then it may close another idle channel, and the question is refused if the floor is still not reached. If a close fails, the question is refused after earlier closes ran. A channel with an answer in flight or an unsettled payment is never closed. This applies to `continue`, not to `ask` or `stop`, and not with automatic opening off. If an idle channel can't be checked or closed in time, the answer is not sent and that channel may still be closing: send it again later, or close the channel with `gyblos buyer channels close`.
+
+A new buyer profile uses 1 USDC: guided setup (`gyblos buyer init`) writes `deposit_usdc = "1"`. The desktop app opens each channel with the configured deposit when you pick a paid model. To change it, open **Settings →
 Payment channels** and enter a new **Deposit per channel** from 0.01 to 1 USDC, then press Enter or leave the
 field. The field is disabled while automatic opening is off. A deposit above your continuation limit or below
 your maximum per response is refused, and so is a deposit below that of a channel still open. Like the switch, the change restarts the local buyer.
 
 ## When a channel runs out [#runs-out]
 
-A new profile continues with the same seller by default, up to 5 USDC. The limit counts what is open, not what you spent: the full deposit of every channel that isn't closed and returned yet, across sellers, plus the full deposit of the next channel. A channel that was closed and whose refund is back stops counting. An older `config.toml` whose `when_exhausted` key is absent uses the same default when the buyer reads it; the file is not rewritten just to add the default.
+A new profile continues with the same seller by default, with no continue limit: your wallet balance is the limit. When you set one, it counts what is open, not what you spent: the full deposit of every channel that isn't closed and returned yet, across sellers, plus the full deposit of the next channel. A channel that was closed and whose refund is back stops counting. A `config.toml` whose `when_exhausted` key is absent, for example one you wrote by hand, now continues with no continue limit when the buyer reads it; the file is not rewritten just to add the default. Migrating a legacy JSON config writes the default into the new `config.toml`. A `when_exhausted` key you wrote yourself is kept as it is.
 
 In the desktop app, open **Settings → Payment channels** and pick one option under **When a channel runs out**:
 **Continue with the same seller**, **Ask me** or **Stop: only use my open channels**. With **Continue with the
@@ -89,13 +91,13 @@ gyblos buyer when-exhausted stop
 
 A seller whose channel was closed, by `/settle` or after it expired and its deposit came back, isn't lost: under `continue` the next request to that seller opens a new channel, `ask` waits for your confirmation, and `stop` refuses the request before any deposit.
 
-Changing behavior never silently pins an open channel. Each mode applies to every channel your buyer holds, one per seller. Your wallet balance, the continue limit and `max_channels` now bound deposits across sellers. If a `config.toml` from an older version still has `total_deposit_usdc`, the desktop app removes that line by itself when it starts, and you don't need to do anything. `gyblos buyer` refuses to start with a message to remove that line. Running any buyer settings command (`gyblos buyer when-exhausted`, `max-channels`, `auto` or `code`) rewrites the file without it. The command prints `Removed the retired total_deposit_usdc setting.` and that the continue limit (`continue_budget_usdc`, 5 USDC by default) now bounds open deposits. If your old total was lower than that limit, your buyer can now keep more in open channels; run `gyblos buyer when-exhausted continue <total USDC>` with your old total to keep the lower cap.
+Changing behavior never silently pins an open channel. Each mode applies to every channel your buyer holds, one per seller. Your wallet balance, the continue limit and `max_channels` now bound deposits across sellers. If a `config.toml` from an older version still has `total_deposit_usdc`, the desktop app removes that line by itself when it starts, and you don't need to do anything. `gyblos buyer` refuses to start with a message to remove that line. Running any buyer settings command (`gyblos buyer when-exhausted`, `max-channels`, `auto` or `code`) rewrites the file without it. The command prints `Removed the retired total_deposit_usdc setting.` and that the continue limit (`continue_budget_usdc`) now bounds open deposits. Without a continue limit, your buyer can keep up to your wallet balance in open channels; run `gyblos buyer when-exhausted continue <total USDC>` with your old total to keep the old cap.
 
 ## Most channels open at once [#max-channels]
 
 Your buyer keeps one channel per seller. `max_channels` caps how many of those channels can be open at the same time: 5 by default, from 1 to 16. A channel counts until it is closed and its deposit is back, including an expired channel the buyer is still returning. A seller whose channel is closed counts as new when it comes back. When that many are open, a paid request to a seller you have no channel with stops before any deposit, with a limit refusal that names `max_channels`; requests to sellers you already have an open channel with keep working, and so does replacing a channel with the same seller. Your buyer remembers up to 16 sellers; when all 16 are taken, it makes room by forgetting a seller whose channel is closed and returned, and that seller can come back later. Your wallet balance and the continue limit still cap the deposits themselves.
 
-When the seller Gyblos picks for a request can't take it before anything is sent (its channel ran out under `ask` or `stop`, your wallet can't fund a new deposit, or the continue limit or `max_channels` is reached), the request moves to another seller you already have an open channel with, if one fits the same price limit. A request pinned to one seller keeps the refusal. When two of your requests want the same seller and no other seller fits, the second one waits its turn instead of failing.
+When the seller Gyblos picks for a request can't take it before anything is sent (its channel ran out under `ask` or `stop`, your wallet can't fund a new deposit, or the continue limit or `max_channels` is reached), the request moves to another seller you already have an open channel with, if one fits the same price limit. An unpinned request closes idle channels to free a deposit only when no such seller can take it. A request pinned to one seller keeps the refusal. When two of your requests want the same seller and no other seller fits, the second one waits its turn instead of failing.
 
 In the desktop app, open **Settings → Payment channels**, enter a number from 1 to 16 in **Most channels open at once**, then press Enter or leave the field. Like the other channel settings, the change waits for pending requests and restarts the local buyer. With the command line, run `gyblos buyer max-channels <1-16>` with the buyer stopped; it writes `max_channels` in `config.toml`.
 

@@ -88,6 +88,8 @@ void test('the devnet profile stays where it is and mainnet gets its own buyer p
 void test('the selected network persists privately and anything unreadable falls back to devnet', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'desktop-network-'));
   const store = desktopNetworkStore(profile);
+  assert.equal(await store.read(), SOLANA_NETWORKS.MAINNET);
+  await store.write(SOLANA_NETWORKS.DEVNET);
   assert.equal(await store.read(), SOLANA_NETWORKS.DEVNET);
   await store.write(SOLANA_NETWORKS.MAINNET);
   assert.equal(await store.read(), SOLANA_NETWORKS.MAINNET);

@@ -60,9 +60,12 @@ proven settled charge then replaces the watermark in the catalog and the retired
 deposit stops counting. A seller close is reconciled without sending another
 buyer transaction. Finalized evidence outside the normal settle/distribute shape
 stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at the observation boundary.
-Missing evidence keeps the channel blocked. A crash between settling a retired
-generation and crediting it in the catalog leaves the buyer blocked until
-`gyblos buyer withdraw` runs again.
+Missing evidence keeps the channel blocked. An unanswered request is released
+only after the seller's snapshot shows the channel open with the buyer's total,
+so the seller has charged nothing the buyer does not know about; while that
+seller stays unreachable the block reports `PAYMENT_SESSION_STATUS_UNKNOWN`. A
+crash between settling a retired generation and crediting it in the catalog
+leaves the buyer blocked until `gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable
@@ -110,6 +113,24 @@ clears uncertainty. The pool releases only that unfunded reservation and keeps
 deposits and consumed amounts remain committed. The common buyer startup guard
 recognizes this terminal outcome, and the original slot cannot reopen.
 
+The buyer's eligibility check runs the same proof, without the command, for a
+sent opening that is still pending, or whose absence is already recorded but not
+yet released. The proof needs the finalized blockhash expiry, so the reservation
+stays blocked until then. A proven absence releases only that reservation,
+through the pool the buyer process already holds. A refused release is retried
+on the next check. Requests owned by a live local request, and sellers that are
+retired in this process, are not probed, so this check leaves a pending opening
+of such a seller unchanged. While the buyer's key ledger requires review, this
+check probes no opening: the key state is read again before each probe and
+before the eligibility result, so a ledger that turns to review during a check
+stops the next probe. If this process still holds the opening's journal open,
+its own session runs the same status check on that journal and closes it only
+after a proven absence, then the probe runs again. All probes of one check share
+one budget of five seconds, so a slow RPC cannot hold a spend decision longer.
+Any uncertain result keeps spending blocked. The check never signs or broadcasts
+a transaction; it writes the absence checkpoint to the buyer's journal before it
+releases.
+
 No prompt is replayed and no replacement channel is opened. Automatic
 same-seller channel rotation, protection against an older home backup and
 automatic top-up are not part of recovery. Older binaries do not recognize the
@@ -124,10 +145,6 @@ checkpoints before dispatch, in flight and after inclusion, then reopens the
 same home without deleting a journal or lock. A parent process holds the
 payment-channel program in LiteSVM and the synthetic wallet keys; an accepted
 send can land after the child dies.
-
-The older per-request buyer has separate crash suites. Ordinary code PRs into
-develop run the batch suites. Full CI and local lab runs also exercise the
-retired buyer adapter.
 
 What these tests don't prove:
 

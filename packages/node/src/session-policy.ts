@@ -2,6 +2,7 @@
 import { PROTOCOL_FEE } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { gyblosFeeTreasury } from '@gyblos/config/chain';
+import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
@@ -163,6 +164,88 @@ export function newSessionTerms(
   return sessionTerms(quote, policy, now);
 }
 
+export function openingDepositAtomic(
+  depositAtomic: string,
+  spendableAtomic: string,
+  questionAtomic: string,
+): string | null {
+  const spendable = BigInt(spendableAtomic);
+  if (spendable >= BigInt(depositAtomic)) return depositAtomic;
+  return spendable >= openingFloorAtomic(questionAtomic)
+    ? String(spendable)
+    : null;
+}
+
+export function openingFloorAtomic(questionAtomic: string): bigint {
+  const minimum = BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
+  const question = BigInt(questionAtomic);
+  return question > minimum ? question : minimum;
+}
+
+export function mayFreeIdleDeposits(
+  policy: Pick<BuyerSessionPolicy, 'whenExhausted' | 'automaticChannels'>,
+) {
+  return !opensNoChannel(policy) && !replacementNeedsConsent(policy);
+}
+
+type Policy = Parameters<typeof newSessionTerms>[1];
+
+async function spendableOf(
+  pool: BatchBuyerPool,
+  terms: PaymentSessionTerms,
+  signal: AbortSignal,
+) {
+  try {
+    return (await pool.spendableBalance?.(terms, signal)) ?? null;
+  } catch {
+    signal.throwIfAborted();
+    return null;
+  }
+}
+
+export async function openingTerms(
+  state: {
+    admission: { reserved: Map<string, bigint> };
+    options: { policy: Policy; now: () => number };
+  },
+  pool: BatchBuyerPool,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+  release?: (available: bigint, target: bigint) => Promise<bigint>,
+) {
+  const { options } = state;
+  const { reserved } = state.admission;
+  const full = newSessionTerms(quote, options.policy, options.now());
+  const spendable = await spendableOf(pool, full, signal);
+  if (spendable === null) return full;
+  let held = 0n;
+  for (const [id, atomic] of reserved)
+    if (id !== quote.offer.nodeId) held += atomic;
+  let available = BigInt(spendable) - held;
+  let deposit = openingDepositAtomic(
+    options.policy.depositAtomic,
+    String(available),
+    quote.offer.maxAtomic,
+  );
+  if (deposit === null && release) {
+    available = await release(
+      available,
+      openingFloorAtomic(quote.offer.maxAtomic),
+    );
+    deposit = openingDepositAtomic(
+      options.policy.depositAtomic,
+      String(available),
+      quote.offer.maxAtomic,
+    );
+  }
+  if (deposit === null) return full;
+  reserved.set(quote.offer.nodeId, BigInt(deposit));
+  return newSessionTerms(
+    quote,
+    { ...options.policy, depositAtomic: deposit },
+    options.now(),
+  );
+}
 function positiveTotal(value: unknown) {
   const total = controlAtomic(value);
   if (total === '0') return sessionFail();

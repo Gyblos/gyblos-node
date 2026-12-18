@@ -36,7 +36,7 @@ void test('native: --network mainnet installs a fresh mainnet home with the main
 void test('native: a second mainnet run continues the mainnet home; a devnet home is refused naming GYBLOS_HOME', async () => {
   const install = await nativeHarness();
   try {
-    assert.equal(install.run().status, 0);
+    assert.equal(install.run({}, ['--network', 'devnet']).status, 0);
     const before = install.gyblos().length;
     const refused = install.run({}, ['--network', 'mainnet']);
     assert.equal(refused.status, 1, refused.output);

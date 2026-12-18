@@ -11,6 +11,7 @@ import {
   inspectBatchSession,
   openBatchBuyerPool,
   renewBatchSession,
+  retiredLegacyTotal,
   type BatchPoolOptions,
 } from '@gyblos/payments-upto/batch-session';
 import {
@@ -30,6 +31,7 @@ export async function multisellerSession(
   totalDepositAtomic: string | null = '20000',
   depositAtomic = '10000',
   fund?: BatchPoolOptions['fund'],
+  wallet?: string,
 ) {
   const a = await sessionRig({
     depositAtomic,
@@ -65,6 +67,8 @@ export async function multisellerSession(
         let sellerId = '';
         return {
           inspect: () => inspectBatchSession(child),
+          availableBalance:
+            wallet === undefined ? undefined : async () => wallet,
           create: async (terms) => {
             prepared++;
             sellerId = terms.sellerNodeId;
@@ -123,6 +127,7 @@ export async function multisellerSession(
         withdrawDelaySeconds: 900,
       },
       inspect: () => inspectBatchPool(paths),
+      retiredTotals: () => retiredLegacyTotal(paths),
       pool,
       now: a.now,
       meter: offers[0]!.meter,
@@ -140,12 +145,14 @@ export async function multisellerLoopback(
   depositAtomic?: string,
   fund?: BatchPoolOptions['fund'],
   nodes?: Parameters<typeof multisellerSession>[0],
+  wallet?: string,
 ) {
   const fixture = await multisellerSession(
     nodes,
     totalDepositAtomic,
     depositAtomic,
     fund,
+    wallet,
   );
   const wires = await Promise.all(
     fixture.rigs.map((rig, index) =>

@@ -21,7 +21,7 @@ import { parseRecord, termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { retirableGeneration, sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
-import { readBatchRecord } from './batch-session-state';
+import { readBatchRecord, renewalFull } from './batch-session-state';
 import type {
   BatchGeneration,
   BatchPaths,
@@ -71,8 +71,7 @@ export async function renewBatchSession(
     if (
       terms.expiresAt <= previous.terms.expiresAt ||
       terms.expiresAt <= options.now() ||
-      (!unsigned &&
-        (previous.history?.length ?? 0) >= BATCH_RENEWAL_STATE.maxHistory)
+      (!unsigned && renewalFull(previous))
     )
       return sessionFail(SESSION_CODES.LIMIT);
     const observed = exempt
@@ -148,6 +147,7 @@ function unsignedPreparation(record: BatchRecord) {
     record.voucher === null &&
     record.cumulativeAtomic === '0' &&
     Object.keys(record.requests).length === 0 &&
+    Object.keys(record.releasedRequests ?? {}).length === 0 &&
     Object.keys(record.pending).length === 0 &&
     record.closing === null &&
     record.settlement === null &&

@@ -5,7 +5,7 @@
 // node_modules, so the iroh binding is a pinned dependency that npm installs instead.
 import { execFile } from 'node:child_process';
 import { chmod, copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import { promisify } from 'node:util';
 
 import {
@@ -38,6 +38,27 @@ export const NPM = {
 
 export const platformPackage = (target: NativeTarget) =>
   `${NPM.scope}/seller-${target}`;
+
+export function npmInvocation(
+  platform: NodeJS.Platform,
+  args: readonly string[],
+  nodeExecPath: string,
+) {
+  if (platform !== 'win32') return { file: 'npm', args: [...args] };
+  return {
+    file: nodeExecPath,
+    args: [
+      win32.join(
+        win32.dirname(nodeExecPath),
+        'node_modules',
+        'npm',
+        'bin',
+        'npm-cli.js',
+      ),
+      ...args,
+    ],
+  };
+}
 
 // The wrapper npm links as `gyblos`. It runs on the user's Node only to find and start this machine's
 // packaged seller. Ctrl-C at a terminal reaches the seller from the terminal itself; any other stop signal
@@ -217,11 +238,12 @@ export async function buildNpmPackages(build: NpmBuild) {
   );
   const tarballs = [];
   for (const directory of directories) {
-    const { stdout } = await run(
-      'npm',
+    const npm = npmInvocation(
+      process.platform,
       ['pack', '--json', '--pack-destination', options.out],
-      { cwd: directory },
+      process.execPath,
     );
+    const { stdout } = await run(npm.file, npm.args, { cwd: directory });
     const [packed] = JSON.parse(stdout) as { filename: string }[];
     tarballs.push(join(options.out, packed!.filename));
     await rm(directory, { recursive: true, force: true });

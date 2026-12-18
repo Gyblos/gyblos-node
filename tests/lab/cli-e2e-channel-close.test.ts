@@ -39,6 +39,11 @@ void test(
     const host = await cliE2eHost();
     try {
       const { buyer, funded, prefix } = await openedChannel(host);
+      const listing = await buyer.run(['buyer', 'channels', '--json']);
+      assert.equal(listing.code, 0, listing.stderr);
+      const [channelRow] = JSON.parse(listing.stdout).data.channels;
+      assert.equal(channelRow.state, 'open');
+      assert.equal(channelRow.depositPending, false);
       const closed = await buyer.run(['buyer', 'channels', 'close', prefix]);
       assert.equal(closed.code, 0, closed.stdout + closed.stderr);
       assert.equal(
@@ -115,6 +120,39 @@ void test(
       );
       assert.equal(returned.uncertain, false);
       assert.equal(await buyer.balance(), funded);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'after gyblos buyer channels close settles and returns the deposit, the same seller is paid again on a new channel',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const { seller, buyer, funded, prefix } = await openedChannel(host);
+      const closed = await buyer.run(['buyer', 'channels', 'close', prefix]);
+      assert.equal(closed.code, 0, closed.stdout + closed.stderr);
+      const [old] = await buyer.pool();
+      const oldChannel = old?.stored?.snapshot.channelId;
+      assert.ok(oldChannel);
+      const sent = host.chain.sent().length;
+
+      await buyer.start(['--seller', seller.role.nodeId]);
+      const reply = await buyer.ask('synthetic question after the close');
+      assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+      assert.equal(reply.payment?.depositAtomic, String(DEPOSIT));
+      assert.equal(reply.payment?.cumulativeAtomic, String(CHARGE));
+      assert.equal(host.chain.sent().length, sent + 1);
+      assert.equal((await buyer.current().stop()).code, 0);
+
+      const [row] = await buyer.pool();
+      assert.equal(row?.stored?.snapshot.state, 'open');
+      assert.notEqual(row?.stored?.snapshot.channelId, oldChannel);
+      assert.equal(await buyer.balance(), funded - CHARGE - DEPOSIT);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();

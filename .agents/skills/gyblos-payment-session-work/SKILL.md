@@ -112,10 +112,10 @@ node --import tsx --test tests/lab/<file>.test.ts
 | Block checkpoints, sealing or resume                 | `tests/session-block*.test.ts`, `tests/batch-block*.test.ts`                                                                                                                                                                                                                                                              |
 | Long paid requests, deadlines or progress            | `tests/session-long-*.test.ts`                                                                                                                                                                                                                                                                                            |
 | Buyer pool, routing, renewal or uncertainty          | `tests/batch-pool*.test.ts`, `tests/session-pool-*.test.ts`, `tests/batch-session-renewal.test.ts`, `tests/session-renewal-pool.test.ts`, `tests/session-uncertainty.test.ts`                                                                                                                                             |
-| Financial store, settlement or withdrawal recovery   | `packages/x402-upto-metered/test/*.test.ts`, `tests/payments-upto-*.test.ts`, `tests/buyer-withdrawal-*.test.ts`                                                                                                                                                                                                          |
+| Financial store, settlement or withdrawal recovery   | `tests/x402-upto-withdraw*.test.ts`, `tests/batch-opening-recovery.test.ts`, `tests/buyer-withdraw-*.test.ts`                                                                                                                                                                                                             |
 | Crash, lock and opening recovery                     | `tests/batch-opening-recovery.test.ts`, `tests/lab/batch-opening-absence*.test.ts`, `tests/lab/batch-recovery*.test.ts`, `tests/lab/batch-buyer-recovery.test.ts`, `tests/lab/batch-pool-recovery.test.ts`                                                                                                                |
 | Native/product paid-session acceptance               | `tests/lab/batch-session-native.test.ts`, `tests/lab/paid-conversation-startup.test.ts`, `tests/lab/paid-session-streaming.test.ts`, `tests/lab/http-multiseller-acceptance.test.ts`, `tests/lab/session-block-native.test.ts`, `tests/lab/session-block-iroh-native.test.ts`, `tests/lab/session-renewal-native.test.ts` |
-| Native payment-channel program evidence              | `tests/lab/paid-native.test.ts`                                                                                                                                                                                                                                                                                           |
+| Native payment-channel program evidence              | `tests/lab/batch-session-native.test.ts`                                                                                                                                                                                                                                                                                  |
 | Opt-in certified-prefix tokenizer evidence           | `tests/lab/session-block-tokenizer.test.ts`                                                                                                                                                                                                                                                                               |
 
 Use `tests/README.md` to interpret acceptance evidence. A skipped native or
@@ -125,8 +125,8 @@ temporary homes and local synthetic services only.
 ## Required validation and handoff
 
 For a behavior change, record the focused regression failing before the fix and
-passing after it. Before handoff, run `pnpm typecheck` and `pnpm lint`, then
-rely on CI on the final head, the merge gate in `AGENTS.md`, for the exact
+passing after it. Before handoff, run `pnpm typecheck` and the test files that
+cover the change, then rely on CI on the final head, the merge gate in `AGENTS.md`, for the exact
 counts of `pnpm test`, `pnpm test:lab` and `pnpm tooling:test`. Report exact
 passed/failed/cancelled/skipped counts, lint warnings compared with `develop`,
 unverified areas and every safety limit. Green tests never authorize a payment,

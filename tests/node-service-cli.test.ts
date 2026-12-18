@@ -233,6 +233,23 @@ void test('a dry run prints the unit and commands and changes nothing', () =>
     await assert.rejects(stat(join(run.root, 'account')));
   }));
 
+void test('a JSON dry run lists its files, none on macOS and Linux, and changes nothing', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const { system, commands } = fakeSystem(run);
+    const result = await service(
+      run,
+      ['install', '--dry-run', '--json'],
+      system,
+    );
+    assert.equal(result.code, 0, result.output);
+    const document = JSON.parse(result.output) as {
+      data: { files?: unknown };
+    };
+    assert.deepEqual(document.data.files, []);
+    assert.deepEqual(commands, []);
+  }));
+
 void test('install writes the user unit once and enables it; uninstall stops and removes it', () =>
   scenario({ free: true }, async (run) => {
     await readySeller(run);
@@ -329,6 +346,26 @@ void test('root and unsupported platforms are refused; uninstall needs no option
     assert.equal(removed.code, 0, removed.output);
     assert.match(removed.output, /Not installed/);
     assert.equal(root.commands.length + windows.commands.length, 0);
+  }));
+
+void test('seller.env: a carriage return is refused, and reserved names are matched exactly', () => {
+  assert.throws(() => parseEnvironmentFile('A=b\r\n'));
+  assert.deepEqual(parseEnvironmentFile('Path=x\n'), { Path: 'x' });
+});
+
+void test('a packaged Windows seller has no service: every service command is unsupported and writes no task', () =>
+  scenario({ free: true }, async (run) => {
+    await readySeller(run);
+    const packaged = fakeSystem(run, 'win32');
+    packaged.system.launcher = '/opt/gyblos/app/current/bin/gyblos';
+    for (const command of ['install', 'uninstall', 'restart']) {
+      const result = await service(run, [command], packaged.system);
+      assert.equal(result.code, 1, command);
+      assert.match(result.output, /SERVICE_PLATFORM_UNSUPPORTED/);
+      assert.match(result.output, /npm install -g gyblos/);
+      assert.match(result.output, /gyblos seller start/);
+    }
+    assert.deepEqual(packaged.commands, []);
   }));
 
 void test('service flags are refused outside `seller service`', async () => {

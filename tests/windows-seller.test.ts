@@ -174,7 +174,7 @@ void test(
         ]),
         ACL_VERDICTS.PRIVATE,
       );
-      const init = gyblos('seller', 'init');
+      const init = gyblos('seller', 'init', '--network', 'devnet');
       assert.equal(init.status, 0, init.stderr);
       const doctor = gyblos('doctor');
       assert.match(doctor.stdout, /OK\s+role/, doctor.stdout + doctor.stderr);

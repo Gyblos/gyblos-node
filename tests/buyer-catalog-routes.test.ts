@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  catalogModelRoutes,
   createCatalogRoutes,
   routedSettings,
 } from '@gyblos/buyer/catalog-routes';
@@ -28,10 +27,15 @@ import {
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { selectionFixture } from './support/buyer-selection';
-import { announced, catalog, within } from './support/catalog-routes-fixtures';
+import {
+  announced,
+  catalog,
+  routesFor,
+  within,
+} from './support/catalog-routes-fixtures';
 
-void test('each free catalog model is a route named after it, with its variant and quantization; paid rows are not routes', () => {
-  const routes = catalogModelRoutes(
+void test('each free catalog model is a route named after it, with its variant and quantization; paid rows are not routes', async () => {
+  const routes = await routesFor(
     [
       announced('qwen3-0.6b'),
       announced('llama-3.3-70b', { variant: 'instruct' }),
@@ -59,6 +63,7 @@ void test('each free catalog model is a route named after it, with its variant a
         quantization: null,
       },
       maxTokens: 512,
+      offers: { free: true, paid: false },
     },
     {
       id: 'llama-3.3-70b:instruct@Q4_K_M',
@@ -69,18 +74,20 @@ void test('each free catalog model is a route named after it, with its variant a
         quantization: 'Q4_K_M',
       },
       maxTokens: 512,
+      offers: { free: true, paid: false },
     },
     {
       id: 'qwen3-0.6b',
       aliases: [],
       selection: { modelId: 'qwen3-0.6b', variant: null, quantization: null },
       maxTokens: 512,
+      offers: { free: true, paid: false },
     },
   ]);
 });
 
-void test('a catalog name the buyer cannot send as `model` is left out instead of failing the whole list', () => {
-  const routes = catalogModelRoutes(
+void test('a catalog name the buyer cannot send as `model` is left out instead of failing the whole list', async () => {
+  const routes = await routesFor(
     [announced('bad name with spaces'), announced('ok-model')],
     100,
   );
@@ -90,16 +97,16 @@ void test('a catalog name the buyer cannot send as `model` is left out instead o
   );
 });
 
-void test('the same selection announced by several sellers is one route', () => {
-  const routes = catalogModelRoutes([announced('a'), announced('a')], 100);
+void test('the same selection announced by several sellers is one route', async () => {
+  const routes = await routesFor([announced('a'), announced('a')], 100);
   assert.deepEqual(
     routes.map((route) => route.id),
     ['a'],
   );
 });
 
-void test('a name that two different selections produce is left out, so no request reaches an unintended model', () => {
-  const routes = catalogModelRoutes(
+void test('a name that two different selections produce is left out, so no request reaches an unintended model', async () => {
+  const routes = await routesFor(
     [
       announced('llama3', { variant: '8b' }),
       announced('llama3:8b'),
@@ -315,14 +322,14 @@ void test('a model whose read failed keeps the route it had until a read finds i
   );
 });
 
-void test('in catalog mode a request that names no model is refused with the served names, not sent to the first one', () => {
-  const routes = catalogModelRoutes([announced('a'), announced('b')], 100);
+void test('in catalog mode a request that names no model is refused with the served names, not sent to the first one', async () => {
+  const routes = await routesFor([announced('a'), announced('b')], 100);
   assert.equal(namesNoModel({ messages: [] }), true);
   assert.equal(namesNoModel({ model: 'b', messages: [] }), false);
   assert.equal(unknownModelError(routes).code, FREE_BUYER_CODES.MODEL);
 });
 
-void test('catalog routes are opt-in: they need discovery, cannot be combined with a configured model list, and need a free buyer', async (t) => {
+void test('catalog_models needs discovery and may be combined with a configured model list', async (t) => {
   const host = await selectionFixture();
   t.after(host.wire.close);
   const free = await selectionFixture(true);
@@ -332,36 +339,22 @@ void test('catalog routes are opt-in: they need discovery, cannot be combined wi
     () => parseBuyerSelectionConfig({ ...host.config, catalogModels: true }),
     BuyerSelectionError,
   );
-  assert.throws(
-    () =>
-      parseBuyerSelectionConfig({
-        ...free.config,
-        catalogModels: true,
-        discovery,
-        models: [
-          {
-            id: 'qwen3-0.6b',
-            aliases: [],
-            selection: host.config.request.selection,
-            maxTokens: 100,
-          },
-        ],
-      }),
-    BuyerSelectionError,
-  );
-  assert.throws(
-    () =>
-      parseBuyerSelectionConfig({
-        ...host.config,
-        catalogModels: true,
-        discovery,
-      }),
-    BuyerSelectionError,
-  );
   const config = parseBuyerSelectionConfig({
     ...free.config,
     catalogModels: true,
     discovery,
+    models: [
+      {
+        id: 'qwen3-0.6b',
+        aliases: [],
+        selection: host.config.request.selection,
+        maxTokens: 100,
+      },
+    ],
   });
   assert.equal(config.catalogModels, true);
+  assert.deepEqual(
+    config.models?.map((model) => model.id),
+    ['qwen3-0.6b'],
+  );
 });

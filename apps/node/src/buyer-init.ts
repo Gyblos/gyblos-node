@@ -14,7 +14,7 @@ import {
   BuyerInitError,
   buyerInitFields,
   buyerInitModelNeedsConfirmation,
-  checkBuyerInit,
+  checkBuyerHome,
   checkBuyerRpc,
   initializeBuyer,
   validateBuyerInitField,
@@ -163,7 +163,7 @@ function isConfirmation(value: string | undefined) {
 export async function runBuyerInit(
   terminal: BuyerInitTerminal,
   mode: BuyerInitMode = BUYER_INIT_MODES.SHORT,
-  network: SolanaNetwork = SOLANA_NETWORKS.DEVNET,
+  network: SolanaNetwork = SOLANA_NETWORKS.MAINNET,
 ): Promise<void> {
   const fields = buyerInitFields(mode);
   const preflight = await terminal.preflight();
@@ -219,6 +219,8 @@ const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
     'Existing settings were preserved. Edit the buyer config.toml to reconfigure; keep the buyer home, keys and journals.',
   [BUYER_INIT_CODES.UNAVAILABLE]:
     'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery. See docs/buyer-init.md.',
+  [BUYER_INIT_CODES.NETWORK_CHANGE]:
+    "This buyer home was set up on another network (its role.json uses that network's USDC mint). Run this command with --network set to that network, or use a separate GYBLOS_HOME. Nothing was saved.",
   [BUYER_INIT_CODES.NETWORK]:
     'The buyer RPC in role.json (GYBLOS_RPC_URL when the role was created) must answer and serve the network chosen with --network. The buyer settings were not saved; point rpcUrl in role.json at an RPC of that network, or use a separate GYBLOS_HOME. See docs/buyer-init.md.',
 };
@@ -253,7 +255,7 @@ export function terminalInitialize(
 }
 function initNetwork(args: readonly string[]) {
   const rest: string[] = [];
-  let network: SolanaNetwork = SOLANA_NETWORKS.DEVNET;
+  let network: SolanaNetwork = SOLANA_NETWORKS.MAINNET;
   for (let index = 0; index < args.length; index++) {
     if (args[index] !== BUYER_INIT_FLAGS.NETWORK) {
       rest.push(args[index]!);
@@ -275,9 +277,9 @@ function initNetwork(args: readonly string[]) {
     : undefined;
 }
 const USAGE =
-  'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json] [--help]';
+  'Usage: gyblos buyer init [--advanced] [--network mainnet|devnet] [--json] [--help]';
 const BUYER_INIT_HELP =
-  'Usage: gyblos buyer init [--advanced] [--network devnet|mainnet] [--json]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, devnet by default. A home stays on one network.\n--json: save the default answers and write one result document; nothing is asked.\nInteractive setup. Existing buyer settings are never overwritten.\n';
+  'Usage: gyblos buyer init [--advanced] [--network mainnet|devnet] [--json]\nDefault: Seller NodeId, owner wallet, then confirm free defaults.\n--advanced: configure the exact model, limits and endpoints.\n--network: the Solana network this buyer home pays on, mainnet by default; devnet tests without real funds. A home stays on one network.\n--json: save the default answers and write one result document; nothing is asked.\nInteractive setup. Existing buyer settings are never overwritten.\n';
 
 export interface BuyerInitHost {
   preflight(): Promise<{ path: string; exists: boolean }>;
@@ -347,7 +349,7 @@ export async function main(args: string[]) {
     process.exitCode = await buyerInitCommand(
       network,
       {
-        preflight: () => checkBuyerInit(process.env),
+        preflight: () => checkBuyerHome(process.env, network),
         initialize: terminalInitialize(network),
       },
       output,
@@ -367,7 +369,7 @@ export async function main(args: string[]) {
   try {
     await runBuyerInit(
       {
-        preflight: () => checkBuyerInit(process.env),
+        preflight: () => checkBuyerHome(process.env, network),
         read: async (question) => {
           try {
             return await input.question(question, {

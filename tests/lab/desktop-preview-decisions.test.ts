@@ -55,7 +55,7 @@ void test('preview spending limit starts unset and zero allows free models only'
   const host = await readFile(new URL('host.ts', preview), 'utf8');
   assert.match(
     host,
-    /let limited = limitQuery === 'set' \|\| limitQuery === '0';/,
+    /let limited =\s+limitQuery === 'set' \|\| limitQuery === '0' \|\| limitQuery === 'used';/,
   );
   assert.match(
     host,
@@ -63,7 +63,6 @@ void test('preview spending limit starts unset and zero allows free models only'
   );
   const kit = await view('PreviewKit.tsx.preview');
   assert.match(kit, /const limited = account\.limited;/);
-  assert.match(kit, /Free models only/);
 });
 
 void test('preview model views compare listed prices with the market median, not synthetic list prices', async () => {

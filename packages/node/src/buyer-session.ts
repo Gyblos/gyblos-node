@@ -37,7 +37,9 @@ import {
   checkPreviousOpening,
   disconnectChannel,
   disposeAbsent,
+  releaseHeld,
 } from './buyer-opening-state';
+import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import {
   checkInterruptedQuestion,
@@ -78,9 +80,13 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   credentialId?: BuyerBatchSessionOptions<Remote>['credentialId'];
   unsentRelease?: BuyerBatchSessionOptions<Remote>['unsentRelease'];
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
+  onOverbilled?: BuyerBatchSessionOptions<Remote>['onOverbilled'];
+  onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   retired?(channelId: string): boolean;
+  freeIdle?(requestId: string): boolean;
+  retiredTotals?(): Promise<SummaryResult | undefined>;
   switchingAllowed?(requestId: string): Promise<boolean>;
   replacementAllowed?(requestId: string): Promise<boolean>;
   openingSupportsBlocks?: boolean;
@@ -362,10 +368,15 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
         state.active = false;
       }
     },
+    async open(quote: SignedOfferV2, signal: AbortSignal) {
+      const opened = await current(state, quote, signal);
+      await opened.host.open(quote, signal);
+    },
     async checkOpening(signal: AbortSignal) {
       const opened = await current(state, undefined, signal);
       return checkPreviousOpening(state, opened, signal);
     },
+    releaseHeldOpening: (signal: AbortSignal) => releaseHeld(state, signal),
     async reconcile(signal: AbortSignal) {
       const stored = await options.inspect();
       if (!stored || stored.notCreated) return undefined;

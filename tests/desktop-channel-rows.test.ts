@@ -17,6 +17,8 @@ import {
   channelSummary,
   channelTag,
   channelView,
+  hasOpeningChannel,
+  openChannelsAtomic,
   sellerFingerprintHex,
   visibleChannels,
 } from '@gyblos/desktop/channel-rows';
@@ -38,6 +40,7 @@ const row = (patch: Partial<DesktopChannel> = {}): DesktopChannel => ({
   state: BUYER_CHANNEL_STATES.OPEN,
   usedAtomic: '250000',
   depositAtomic: '1000000',
+  depositPending: false,
   expiresAt: NOW + 42 * MINUTE,
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,
@@ -305,4 +308,80 @@ void test('each refused close reads with its own reason and the approved text st
   assert.equal(failed(SESSION_CODES.UNAVAILABLE), CHANNEL_COPY.closeFailed);
   assert.equal(channelCloseMessage(null), CHANNEL_COPY.closeFailed);
   for (const text of texts) assert.doesNotMatch(text, /gyblos |`/);
+});
+
+void test('the open-channel amount is the same sum Billing shows, without closed or opening channels', () => {
+  const rows = [
+    row({ depositAtomic: '2000000', usedAtomic: '500000' }),
+    row({
+      channelId: '',
+      state: BUYER_CHANNEL_STATES.OPENING,
+      depositPending: true,
+      depositAtomic: '1000000',
+      usedAtomic: '0',
+    }),
+    row({
+      state: BUYER_CHANNEL_STATES.CLOSED,
+      depositAtomic: '9000000',
+      usedAtomic: '0',
+      closedAt: NOW,
+    }),
+  ];
+  assert.equal(openChannelsAtomic(rows), 1500000n);
+  assert.equal(channelHoldings(rows).held, '1.50');
+});
+
+void test('an opening whose deposit is not confirmed on chain stays listed but is not held, even after its terms expired', () => {
+  const opening = row({
+    state: BUYER_CHANNEL_STATES.OPENING,
+    depositPending: true,
+    depositAtomic: '1000000',
+    usedAtomic: '0',
+    returnsAtomic: '1000000',
+    expiresAt: NOW - MINUTE,
+  });
+  const open = row({ depositAtomic: '1000000', usedAtomic: '250000' });
+  assert.equal(openChannelsAtomic([opening]), 0n);
+  assert.equal(openChannelsAtomic([open, opening]), 750000n);
+  assert.deepEqual(channelHoldings([opening]), {
+    count: 1,
+    held: '0.00',
+    channels: '1 channel',
+  });
+  assert.equal(
+    channelsOverview([opening]),
+    '1 channel · 0.00 USDC held for sellers',
+  );
+});
+
+void test('an uncertain request whose first payment is not recorded is not held, while a channel whose first payment is recorded still is', () => {
+  const pending = row({
+    state: BUYER_CHANNEL_STATES.UNCERTAIN,
+    depositPending: true,
+    usedAtomic: '0',
+    returnsAtomic: null,
+  });
+  const accepted = row({
+    state: BUYER_CHANNEL_STATES.UNCERTAIN,
+    depositPending: false,
+    usedAtomic: '250000',
+    returnsAtomic: null,
+  });
+  assert.equal(openChannelsAtomic([pending]), 0n);
+  assert.equal(openChannelsAtomic([accepted]), 750000n);
+});
+
+void test('an opening channel is pending in the pool; a channel that is only open is not', () => {
+  assert.equal(
+    hasOpeningChannel([
+      row(),
+      row({ state: BUYER_CHANNEL_STATES.OPENING, depositPending: true }),
+    ]),
+    true,
+  );
+  assert.equal(
+    hasOpeningChannel([row(), row({ state: BUYER_CHANNEL_STATES.CLOSED })]),
+    false,
+  );
+  assert.equal(hasOpeningChannel([]), false);
 });

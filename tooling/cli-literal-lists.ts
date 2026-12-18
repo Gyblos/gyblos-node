@@ -7,19 +7,33 @@ import {
   unwrapOperand,
 } from './cli-literal-holder';
 
+type ResolveList = (identifier: ts.Identifier) => readonly ts.Expression[];
+
 export function arrayElements(
   node: ts.Expression,
+  resolveList?: ResolveList,
 ): readonly ts.Expression[] | undefined {
   const expression = unwrapOperand(node);
+  if (resolveList && ts.isIdentifier(expression))
+    return resolveList(expression);
   if (ts.isArrayLiteralExpression(expression))
-    return expression.elements.flatMap(elementValues);
+    return expression.elements.flatMap((element) =>
+      elementValues(element, resolveList),
+    );
   const branches = branchOperands(expression);
   if (branches !== undefined)
-    return branches.flatMap((branch) => arrayElements(branch) ?? []);
+    return branches.flatMap(
+      (branch) => arrayElements(branch, resolveList) ?? [],
+    );
   const constructed = arrayConstructorArguments(expression);
-  if (constructed !== undefined) return constructed.flatMap(elementValues);
+  if (constructed !== undefined)
+    return constructed.flatMap((element) =>
+      elementValues(element, resolveList),
+    );
   const argument = listArgument(expression);
-  return argument === undefined ? undefined : arrayElements(argument);
+  return argument === undefined
+    ? undefined
+    : arrayElements(argument, resolveList);
 }
 
 export function propertyArrayElements(
@@ -57,9 +71,12 @@ function listArgument(expression: ts.Expression): ts.Expression | undefined {
   return isArrayFromCall(expression) ? expression.arguments[0] : undefined;
 }
 
-function elementValues(element: ts.Expression): readonly ts.Expression[] {
+function elementValues(
+  element: ts.Expression,
+  resolveList?: ResolveList,
+): readonly ts.Expression[] {
   if (ts.isSpreadElement(element))
-    return arrayElements(element.expression) ?? [];
+    return arrayElements(element.expression, resolveList) ?? [];
   return branchValues(element);
 }
 

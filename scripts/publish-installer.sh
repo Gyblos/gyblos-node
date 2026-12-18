@@ -47,6 +47,7 @@ native_files=
   die 'NATIVE_PINS and NATIVE_DIR (from the native job) are required.'
 if [ -n "${NATIVE_PINS:-}" ]; then
   for pin in $NATIVE_PINS; do
+    [ "${pin%%=*}" != win32-x64 ] || continue
     archive=$NATIVE_DIR/gyblos-$version-${pin%%=*}.tar.gz
     [ "$(sha256sum "$archive" | cut -d ' ' -f 1)" = "${pin#*=}" ] ||
       die "$archive does not match its pinned checksum."
@@ -57,15 +58,11 @@ if [ -n "${NATIVE_PINS:-}" ]; then
       "$archive" >/dev/null ||
       die "the signature of $archive does not verify."
     native_files="$native_files $archive $archive.sha256 $archive.sigstore.json"
-    [ "${pin%%=*}" != win32-x64 ] || windows_sha=${pin#*=}
   done
 fi
-[ -n "${windows_sha:-}" ] || die 'NATIVE_PINS has no win32-x64 seller for install.ps1.'
 cp install.sh "$out/install.sh"
 sh scripts/pin-installer.sh "$reference" "$out/install.sh" >/dev/null
-cp install.ps1 "$out/install.ps1"
-sh scripts/pin-installer-windows.sh "$version" "$windows_sha" "$out/install.ps1" >/dev/null
-for installer in install.sh install.ps1; do
+for installer in install.sh; do
   (cd "$out" && sha256sum "$installer" >"$installer.sha256")
   cosign sign-blob --yes --bundle "$out/$installer.sigstore.json" "$out/$installer" >/dev/null
   cosign verify-blob \
@@ -114,19 +111,40 @@ attaches the desktop files a few minutes after the release appears.
 | System | File |
 | --- | --- |
 | macOS, Apple Silicon (M1 or newer) | \`gyblos-desktop-$version-darwin-arm64.dmg\` |
-| Windows 10/11, x64 | \`gyblos-desktop-$version-win32-x64.zip\` |
 | Ubuntu or Debian, x64 | \`gyblos-desktop-$version-linux-x64.deb\` |
 | Other Linux, x64 | \`gyblos-desktop-$version-linux-x64.tar.gz\` |
+
+Windows: the desktop app is no longer shipped on Windows. Keep your recovery file and its recovery password.
+\`gyblos\` does not see the desktop app's wallet or open recovery files, so restore the wallet in the Gyblos desktop
+app on macOS or Linux. Without a recovery file, the wallet exists only on this computer: do not delete the desktop
+app's data. \`gyblos buyer init\` creates a new, empty wallet.
 
 ## Seller node
 
 - Install or update: \`curl -fsSL https://gyblos.com/install.sh -o install.sh && sh install.sh\`
-  (gyblos.com serves the installer of the latest release). On Windows, in PowerShell:
-  \`irm $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/install.ps1 -OutFile install.ps1; powershell -ExecutionPolicy Bypass -File install.ps1\`
+  (gyblos.com serves the installer of the latest release).
 - \`install.sh\` installs the image \`$reference\`, or without Docker the packaged seller
   \`gyblos-$version-<target>.tar.gz\` (macOS arm64, Linux x64 and arm64), pinned by checksum.
-- \`install.ps1\` installs \`gyblos-$version-win32-x64.tar.gz\` on Windows x64; the same seller is on npm
-  for every platform.
+- Windows: \`npm install -g gyblos\`; the same seller is on npm for every platform. If \`gyblos seller update\`
+  on a Windows seller set up with beta.18's \`install.ps1\` stops with \`could not download install.ps1 from the
+  latest release; try again later\`, retrying does not help: later releases do not attach \`install.ps1\`. Install
+  with \`npm install -g gyblos\` instead. If your seller used a custom \`GYBLOS_HOME\`, set the same folder before you
+  run \`gyblos seller start\`. The foreground \`gyblos seller start\` does not read \`seller.env\`, so set each variable
+  in \`seller.env\` (for example an API key) in the same PowerShell window first: \`\$env:NAME = 'value'\`. Remove the
+  old scheduled task (next item) before you start the npm seller.
+- Windows seller service: the Windows installer and its service are removed. A Windows seller runs from the \`gyblos\` CLI in the foreground (\`gyblos seller start\`). If you set up an earlier Windows seller, end and delete its scheduled task \`Gyblos\Seller-<id>\`: find \`<id>\` with \`schtasks /Query /FO LIST | findstr /i Gyblos\`, then run \`schtasks /End /TN "Gyblos\Seller-<id>"\` and \`schtasks /Delete /TN "Gyblos\Seller-<id>" /F\`. Check that no \`node.exe\` runs \`gyblos\`: in PowerShell, run \`Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine\` and look for \`gyblos\` in the output.
+
+## CLI changes for scripts
+
+- \`--json\` writes a result document: \`{"ok": true, "version": 1, "data": ...}\`, or \`{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}\` on failure, with an optional \`detail\`. This covers every command that lists \`--json\`, including \`buyer sellers\`, \`buyer channels\`, \`buyer chat\` and \`seller promo list\`. \`logs --json\` writes one document per record instead.
+- On mainnet, \`buyer withdraw --json\` needs \`--yes\`. \`buyer channels close <seller id prefix> --json\` needs it only when the seller does not settle and the buyer closes on chain. Without it in those cases, the \`--json\` command refuses.
+- New homes default to mainnet, where beta.18 defaulted to devnet: \`buyer init\` and \`seller init\` use mainnet unless you pass \`--network devnet\`, which is for tests.
+
+Seller and installer flags and exit codes are in the [CLI reference](https://docs.gyblos.com/en/reference/cli); buyer commands are on the [buyer command line page](https://docs.gyblos.com/en/buyers/command-line).
+
+## Going back
+
+Going back to beta.18 or earlier is not supported once a payment journal holds more than 16 closed generations: those releases refuse such a journal. A seller on beta.18 or earlier also refuses a renewal past 16 generations before it takes a deposit, so update sellers before their buyers renew past 16 generations. Releases before beta.11 cannot read any renewed journal.
 
 ## Verify a download
 
@@ -139,10 +157,8 @@ attaches the desktop files a few minutes after the release appears.
 - Seller image: \`cosign verify $reference --certificate-identity $identity --certificate-oidc-issuer $ISSUER\`
 - Desktop app on macOS: \`spctl --assess --type execute -vv Gyblos.app\` prints
   \`source=Notarized Developer ID\` for a signed build.
-- Desktop app on Windows, in PowerShell: \`Get-AuthenticodeSignature .\\gyblos-desktop.exe\` prints
-  \`Valid\` and the publisher for a signed build.
 EOF
-files="$out/install.sh $out/install.sh.sha256 $out/install.sh.sigstore.json $out/install.ps1 $out/install.ps1.sha256 $out/install.ps1.sigstore.json$native_files"
+files="$out/install.sh $out/install.sh.sha256 $out/install.sh.sigstore.json$native_files"
 if [ -z "$existing" ]; then
   # shellcheck disable=SC2086 # paths without spaces
   gh release create "$tag" $files \

@@ -15,14 +15,16 @@ import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { requestAgentEndpoint } from './agent-endpoint';
 import { desktopBuyerFailure } from './buyer-error';
-import { inspectDesktopChannel } from './funding/client';
+import { inspectDesktopChannel, prepareDesktopChannel } from './funding/client';
 import { requestBuyerApiKeys } from './usdc-api-client';
 import { X402Budget } from './x402-budget';
 import { DesktopChatRequest } from './x402-chat-request';
 import {
+  assertBuyerOwner,
   assertFreeBudget,
   buyerConnection,
   buyerEndpoint,
+  buyerToken,
   policyForRoute,
   policyForSeller,
   readJson,
@@ -55,6 +57,7 @@ export class X402Client {
     readonly budget: X402Budget,
     private readonly request: typeof fetch = fetch,
     private readonly network: SolanaNetwork,
+    private readonly sink?: import('@gyblos/runtime/diagnostics').DiagnosticSink,
   ) {}
   managed() {
     return this.connection?.managed === true;
@@ -73,19 +76,7 @@ export class X402Client {
       throw new PaidSellerLimitError(
         'Wait for the current buyer request to finish.',
       );
-    if (
-      this.connection &&
-      (!owner ||
-        this.connection.token !== owner.token ||
-        this.connection.url.href !== owner.url)
-    )
-      throw new PaidSellerLimitError(
-        'Only the buyer managed by this app can be configured here.',
-      );
-    if (this.connection?.policy.policyId !== policyId)
-      throw new PaidSellerLimitError(
-        'The buyer changed. Select the seller again.',
-      );
+    assertBuyerOwner(this.connection, owner, policyId);
   }
   disconnectForPolicyChange(
     owner: { url: string; token: string } | undefined,
@@ -103,24 +94,18 @@ export class X402Client {
     if (this.busy || this.closed || this.keyRequests.size > 0)
       throw new Error('Wait for the current response');
     const url = buyerEndpoint(input);
-    if (
-      typeof token !== 'string' ||
-      token.length < DESKTOP_X402.MIN_TOKEN_LENGTH ||
-      token.length > DESKTOP_X402.MAX_TOKEN_LENGTH ||
-      /[\s\r\n]/.test(token)
-    )
-      throw new Error('Enter the local buyer API key');
+    const key = buyerToken(token);
     this.busy = true;
     try {
       const response = await this.request(new URL(BUYER_API.STATUS_PATH, url), {
-        headers: { authorization: 'Bearer ' + token },
+        headers: { authorization: 'Bearer ' + key },
         redirect: 'error',
         signal: AbortSignal.timeout(DESKTOP_X402.STATUS_MS),
       });
       this.connection = await buyerConnection(
         response,
         url,
-        token,
+        key,
         managed,
         this.network,
       );
@@ -141,6 +126,16 @@ export class X402Client {
   inspectChannel(seller: BuyerSellerChoice) {
     const connection = this.connection;
     return inspectDesktopChannel(
+      connection,
+      seller,
+      this.request,
+      () => !this.closed && connection === this.connection,
+      this.sink,
+    );
+  }
+  prepareChannel(seller: BuyerSellerChoice) {
+    const connection = this.connection;
+    return prepareDesktopChannel(
       connection,
       seller,
       this.request,
@@ -267,7 +262,7 @@ export class X402Client {
         'Buyer policy changed. Finish the previous budget before authorizing another.',
       );
     const seller = typeof choice === 'object' ? choice : undefined;
-    validateChoice(choice, connection.policy, current, route?.modelId);
+    validateChoice(choice, connection.policy, current);
     await waitForPaidBuyer(
       connection,
       this.request,
@@ -366,7 +361,7 @@ export class X402Client {
     if (
       choice &&
       choice !== OFFER_PRICING_KINDS.FREE &&
-      !(choice === BUYER_API.AUTO && reply.free) &&
+      !reply.free &&
       !reply.sessionApproval
     )
       throw new Error('Missing channel approval');

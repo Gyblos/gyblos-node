@@ -38,6 +38,7 @@ import {
   type Instruction,
   type Transaction,
 } from '@solana/kit';
+import type { Network } from '@x402/core/types';
 import {
   SOLANA_DEVNET_CAIP2,
   SOLANA_MAINNET_CAIP2,
@@ -45,11 +46,7 @@ import {
   type FacilitatorSvmSigner,
 } from '@x402/svm';
 import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
-import {
-  UPTO_PROGRAM,
-  uptoTokenAccount,
-  type UptoTerms,
-} from 'x402-upto-metered';
+import { UPTO_PROGRAM, uptoTokenAccount } from 'x402-upto-metered';
 
 import manifest from '../fixtures/payment-channels-native.json';
 import { nativeHistory } from './paid-native-history';
@@ -88,7 +85,7 @@ function nativeCode(failure: FailedTransactionMetadata): number | undefined {
 
 export async function nativeVm(
   now: () => number,
-  requestedNetwork: UptoTerms['network'] = SOLANA_MAINNET_CAIP2,
+  requestedNetwork: Network = SOLANA_MAINNET_CAIP2,
   supplied: {
     payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
     mint?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
@@ -241,6 +238,13 @@ export async function nativeVm(
       const found = svm.getTransaction(asSignature(signature));
       assert.ok(found && !(found instanceof FailedTransactionMetadata));
     },
+    async getConfirmedTransaction(signature) {
+      if (confirmationLost)
+        throw new Error('Synthetic confirmation unavailable');
+      const found = history.transaction(asSignature(signature));
+      const status = history.status(asSignature(signature));
+      return found && status ? { ...found, slot: status.slot } : null;
+    },
   };
   const mintBytes = BigInt(getMintSize());
   if (!('keyPair' in mint))
@@ -341,6 +345,12 @@ export async function nativeVm(
       svm.setClock(current);
     },
     balance,
+    setLamports: (owner: string, value: bigint) => {
+      const found = svm.getAccount(address(owner));
+      assert.ok(found.exists);
+      svm.setAccount({ ...found, lamports: lamports(value) });
+    },
+    rentExemption: (bytes: bigint) => svm.minimumBalanceForRentExemption(bytes),
     requireAccount: async (owner: string) => {
       assert.ok(await tokenAccount(owner));
     },
@@ -353,13 +363,10 @@ export async function nativeVm(
       recentSlot: String(svm.getClock().slot),
     }),
     network,
-    atInclusion: (seconds: number) => {
-      inclusion = seconds;
-    },
-    loseConfirmation: (lost: boolean) => {
-      confirmationLost = lost;
-    },
+    atInclusion: (seconds: number) => void (inclusion = seconds),
+    loseConfirmation: (lost: boolean) => void (confirmationLost = lost),
     sends: () => wires.length,
+    lastWire: () => wires.at(-1),
     failureCode: () => (lastFailure ? nativeCode(lastFailure) : undefined),
     signatureSucceeded: (signature: string) => {
       const found = svm.getTransaction(asSignature(signature));

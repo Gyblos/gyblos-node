@@ -5,6 +5,9 @@ export const BUYER_CONFIG_TOML_CODES = {
   CHANNEL_ID_RETIRED: 'BUYER_CONFIG_CHANNEL_ID_RETIRED',
   TOTAL_DEPOSIT_RETIRED: 'BUYER_CONFIG_TOTAL_DEPOSIT_RETIRED',
 } as const;
+export const BUYER_CONFIG_LIMITS = {
+  confirmedListings: 256,
+} as const;
 export const RETIRED_CHANNEL_KEYS = {
   CHANNEL_ID: 'channel_id',
   TOTAL_DEPOSIT: 'total_deposit_usdc',
@@ -24,6 +27,7 @@ export const BUYER_INIT_CODES = {
   EXISTS: 'BUYER_INIT_EXISTS',
   UNAVAILABLE: 'BUYER_INIT_UNAVAILABLE',
   NETWORK: 'BUYER_INIT_NETWORK_MISMATCH',
+  NETWORK_CHANGE: 'BUYER_INIT_NETWORK_CHANGE',
 } as const;
 export const BUYER_INIT_LIMITS = { inputCharacters: 2048 } as const;
 export const BUYER_INIT_FIELDS = {

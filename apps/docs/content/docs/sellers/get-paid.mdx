@@ -3,9 +3,8 @@ title: Get paid
 description: Set a price on your offer, fund the fee payer, and see where your USDC arrives.
 ---
 
-A seller can charge for its model on Solana **mainnet**, in real USDC. Devnet remains available as a test
-network: devnet USDC has no market value, but it uses the same payment path without real funds. See
-[Mainnet](#mainnet-pilot) for the live network.
+A seller charges for its model on Solana [mainnet](#mainnet), in real USDC. To try the same payment path
+without real funds, use [devnet](#devnet).
 
 ## What you can sell [#beta-scope]
 
@@ -20,14 +19,19 @@ Reusable channels support conversations with tools.
 
 - A registered seller ([Register and publish](/en/sellers/register-publish)).
 - An offer for any model your engine serves. For the catalog's Qwen3 models (`qwen3-0.6b`, `1.7b`, `4b`,
-  `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, the buyer recounts the tokens. For any other model you are paid the usage your provider reports, and the
-  buyer only approves a bill that the text's size allows: never more tokens than bytes, and never past the
-  answer's maximum. A larger bill is not paid.
+  `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, the buyer recounts the tokens. For any other model you are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
+  the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
+  at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
+  maximum. Gyblos's seller code keeps the counts it sends within these bounds, so a larger count from your provider
+  is billed at the bound. A buyer that sees your declared output count above twice its own estimate of your answer
+  stops sending you paid requests until it restarts or its list of stopped sellers releases you. Your free offers
+  stay available. Honest answers with many digits or code can also pass that line: the bill is still paid, and the
+  buyer then stops sending you paid requests the same way.
 - The seller's payment keys, which the installer creates: the **owner** receives your USDC and the
   **fee payer** pays the transaction costs. What each key does, and how to back them up, is in
   [Identity and backups](/en/sellers/identity#keys).
 
-You need no USDC to sell. Buyers pay you in devnet USDC.
+You need no USDC to sell. Buyers pay you in USDC.
 
 ## 1. Set a price [#set-a-price]
 
@@ -47,13 +51,21 @@ never both. You set the net price; buyers see it **plus the 4% Gyblos fee**, sub
 ## 2. Fund the fee payer [#fund-the-fee-payer]
 
 Run `gyblos doctor` (Docker seller: `docker compose run --rm seller gyblos doctor`) and copy the `fee payer`
-address. Send it about 0.05 devnet SOL from [the devnet faucet](https://faucet.solana.com).
+address. Send it about 0.05 SOL. On mainnet this is real SOL, and there is no faucet.
 
-The fee payer needs devnet SOL for channel transactions. With less than 0.01 SOL, `gyblos doctor --online`
+The fee payer needs SOL for channel transactions. With less than 0.01 SOL, `gyblos doctor --online`
 reports `FEE_PAYER_UNFUNDED`: a failure if the balance is zero and startup still has to create
-payment token accounts, a warning otherwise.
+payment token accounts, a warning otherwise, unless the balance is below the channel requirement (`FEE_PAYER_RENT`,
+below).
 
-A seller that charges needs a dependable devnet RPC: see [Your own devnet RPC](/en/sellers/beta-guide#own-rpc) before the first install, or [change it later](/en/sellers/beta-guide#change-rpc).
+A new payment channel also costs rent: the channel account and its token account, plus the transaction fees and
+the fee payer's own rent minimum.
+When the fee payer can't pay that, `gyblos doctor --online` fails with `FEE_PAYER_RENT`, and your seller refuses
+new channel openings (buyers see the reason and can choose another seller) until the fee payer holds enough SOL.
+
+A channel that finishes more than about 10 minutes (1,500 slots) after it opened gets its rent back in the same transaction. One that finishes sooner keeps about 0.001 SOL of rent in its account until it is reclaimed. The seller node sends that reclaim itself, about every hour, once the window has passed. `gyblos doctor` and `gyblos seller status` show the total recovered.
+
+A seller that charges needs a dependable mainnet RPC: see [Your own RPC](/en/sellers/beta-guide#own-rpc) before the first install, or [change it later](/en/sellers/beta-guide#change-rpc).
 
 ## 3. Apply and verify
 
@@ -69,9 +81,8 @@ The buyer opens a channel with your seller. Each answer is priced by usage. At s
 
 ## See your earnings [#see-earnings]
 
-Your earnings are the devnet USDC balance of the **owner** address. Search for that address on
-[Solana Explorer](https://explorer.solana.com/?cluster=devnet) with the devnet cluster selected. A payment
-can take a few minutes to appear.
+Your earnings are the USDC balance of the **owner** address. Search for that address on
+[Solana Explorer](https://explorer.solana.com). A payment can take a few minutes to appear.
 
 <span id="reusable-channel-pilot" aria-hidden="true" />
 
@@ -97,19 +108,28 @@ conversation and tools and up to 4,096 output tokens per answer. A request above
 of input is a long request, and only an updated seller accepts one: update your seller before buyers send
 them, or buyers go to another seller.
 
-When your model is recounted with its public tokenizer (Ollama models, for example), your seller sends a long
-answer in parts, and the buyer pays for each part before it gets the next one. A long request that is not paid
-in parts is refused. Tool calls, and text with no spaces between words, come in the last part. The buyer pays
-for the last part before your seller sends it, at the count your seller states, and then checks that count. A
-model whose usage its provider reports, such as a hosted API, answers in one piece and is billed at the end.
+When your model is one of the catalog's Qwen3 models, recounted with its public tokenizer, and the request
+cannot call tools, your seller sends a long answer in parts, and the buyer pays for each part before it gets the
+next one. A long request that cannot call tools and is not paid in parts is refused. Text with no spaces between
+words comes in the last part. The buyer pays for the last part before your seller sends it only when its claimed
+increase over already certified output is within the protocol bound; a larger uncertified ending fails before
+payment. Within that bound, the buyer pays at the count your seller states and then checks that count.
+
+A request that offers callable tools does not use those parts: your seller generates the answer before any
+approval, and the buyer signs only after verifying the complete result. Your seller does not start that buyer's
+next request on the channel while the answer waits for approval. If one ends without payment, that time counts
+toward the per-buyer budget below. Tool choice `none` can still use payment in parts. A model whose
+usage its provider reports, such as a hosted API, answers in one piece and is billed at the end.
 
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
 Update your seller before buyers update their apps.
 
 Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first
 part of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing.
-Your seller counts that unpaid time per buyer, at least 75 seconds for each long request that ends without
-payment. After 10 minutes of it in one hour, it refuses that buyer's long requests until the hour passes.
+Your seller counts that unpaid time per buyer, at least 75 seconds for each long or callable-tool request that
+ends without payment, except a seller-side failure before any output reaches the buyer. A request that reaches
+its time limit counts even when no output reached the buyer. After 10 minutes of it in one hour, it refuses
+those requests from that buyer until the hour passes.
 
 To refuse long requests altogether:
 
@@ -128,9 +148,11 @@ Gyblos if anything stays unresolved.
 
 Then replace `price = {...}` with `free = {...}` and apply the change.
 
-## Mainnet [#mainnet-pilot]
+<span id="mainnet-pilot" aria-hidden="true" />
 
-Gyblos runs on Solana mainnet, with real USDC and real SOL. Seller registration is open. To test without real funds, keep `network = "devnet"`.
+## Mainnet [#mainnet]
+
+Gyblos runs on Solana mainnet, with real USDC and real SOL. Seller registration is open. To test without real funds, use [devnet](#devnet).
 
 Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount is planned. Keep only what you need in a mainnet wallet.
 
@@ -146,17 +168,16 @@ On mainnet, the seller works like this:
   0.01 SOL, once. It shows the estimate and asks before it signs. It registers with the mainnet discovery index, the default
   on mainnet. If `discovery.url` is the devnet index, or the seller isn't set up for mainnet USDC, the command refuses
   with `REGISTER_NETWORK_MISMATCH` and sends or signs nothing.
-- Free offers work as on devnet. A priced offer needs a price above zero; to sell for nothing, list the offer as free.
+- Free offers work the same on both networks. A priced offer needs a price above zero; to sell for nothing, list the offer as free.
 - The fee payer holds real SOL.
 - The buyer and the seller each refuse a deposit above 1 USDC, or any
   token other than mainnet USDC.
 
-The installer can run this setup for you: `sh install.sh --network mainnet` (on Windows,
-`powershell -ExecutionPolicy Bypass -File install.ps1 -Network mainnet`) needs a new, empty seller home (it
-refuses a home that is not already mainnet, and continues in one whose `config.toml` already says
-`network = "mainnet"`, so a failed install resumes there; a plain devnet run on a mainnet home is refused and
-tells you to pass `--network mainnet` (on Windows, `-Network mainnet`)), writes `network = "mainnet"` and sets up fresh keys
-with the mainnet USDC mint above before any key exists, and states that a dependable mainnet RPC is required:
+The installer runs this setup for you. With no network option, `sh install.sh` installs a new seller home on
+mainnet: it writes `network = "mainnet"` and sets up fresh keys with the mainnet USDC mint above before any key
+exists. It continues in a home whose `config.toml` already says `network = "mainnet"`, so a failed install
+resumes there. `--network mainnet` is still accepted and refuses to reuse or convert a devnet home, so start
+mainnet in an empty folder. The installer states that a dependable mainnet RPC is required:
 set `GYBLOS_RPC_URL` in the environment for the run (with Docker the installer writes it into the private
 `seller.env`, updating the saved value on a rerun; the packaged seller's setup reads it from the environment
 directly), and a rerun on a home that already has seller keys saves it as the seller's saved RPC with
@@ -165,6 +186,21 @@ with real SOL.
 
 If the RPC answers as another network, or a mainnet seller is set up with another token, the seller refuses to
 sell with `SELLER_PAYMENT_NETWORK_MISMATCH` before it creates any account.
+
+## Test without real funds (devnet) [#devnet]
+
+Devnet uses the same payment path with devnet USDC and devnet SOL, which have no market value. A devnet seller:
+
+- says `network = "devnet"` under `[node]` and has keys for the devnet USDC mint. The installer sets this up in
+  its own seller home with `sh install.sh --network devnet`; see
+  [Test without real funds](/en/sellers/beta-guide#devnet).
+- funds the fee payer with about 0.05 devnet SOL from [faucet.solana.com](https://faucet.solana.com) (choose
+  **devnet**).
+- uses the public devnet RPC by default, which works for most sellers.
+- is paid in devnet USDC by devnet buyers.
+
+Its earnings show on [Solana Explorer](https://explorer.solana.com/?cluster=devnet) with the devnet cluster
+selected.
 
 ## Next steps
 

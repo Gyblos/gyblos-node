@@ -1,6 +1,7 @@
 // Public local-buyer API names; these do not change the signed inference protocol.
 export const BUYER_API = {
   CHANNEL_ELIGIBILITY_PATH: '/v1/gyblos/channel-eligibility',
+  CHANNEL_PREPARE_PATH: '/v1/gyblos/prepare-channel',
   STATUS_PATH: '/v1/gyblos/status',
   RECONCILE_POOL_HEADER: 'gyblos-pool-reconciliation',
   RECONCILE_POOL_PATH: '/v1/gyblos/reconcile-pool',
@@ -23,7 +24,7 @@ export const BUYER_API = {
   ERROR_CODE_FIELD: 'gyblos_code',
   CONTEXT_LENGTH_EXCEEDED: 'context_length_exceeded',
   NEVER_SENT_FIELD: 'gyblos_never_sent',
-  VERSION: 1,
+  VERSION: 2,
   POLICY_CHANGED_STATUS: 412,
   POLICY_CHANGED_CODE: 'BUYER_POLICY_CHANGED',
   TOKENIZER_UNAVAILABLE: 'BUYER_TOKENIZER_UNAVAILABLE',

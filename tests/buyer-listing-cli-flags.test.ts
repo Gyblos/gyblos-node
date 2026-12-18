@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { Readable, Writable } from 'node:stream';
+import test, { type TestContext } from 'node:test';
+
+import { main } from '@gyblos/node-app/buyer-chat-cli';
+
+const NODE = 'node-a';
+
+async function startOptions(context: TestContext, argv: string[]) {
+  const previous = process.exitCode;
+  let received: Record<string, unknown> | undefined;
+  context.mock.method(console, 'error', () => undefined);
+  try {
+    await main(
+      {
+        start: async (options) => {
+          received = options;
+          throw new Error('stop before a buyer starts');
+        },
+        input: Readable.from([]),
+        output: new Writable({
+          write(_chunk, _encoding, done) {
+            done();
+          },
+        }),
+      },
+      argv,
+    );
+  } finally {
+    process.exitCode = previous;
+  }
+  assert.ok(received, 'the chat handed its options to the starter');
+  return received;
+}
+
+void test('chat with --seller guards paid prices against the confirmed listing', async (context) => {
+  const options = await startOptions(context, ['--seller', NODE]);
+  assert.equal(options.pinnedNodeId, NODE);
+  assert.equal(typeof options.readListings, 'function');
+  assert.equal(typeof options.recordListing, 'function');
+  assert.equal(options.acceptPriceChange, undefined);
+});
+
+void test('chat --accept-price-change with --seller accepts the seller price rise explicitly', async (context) => {
+  const options = await startOptions(context, [
+    '--seller',
+    NODE,
+    '--accept-price-change',
+  ]);
+  assert.equal(options.pinnedNodeId, NODE);
+  assert.equal(options.acceptPriceChange, true);
+});
+
+void test('chat reports a seller price drop on its progress output and does not refuse the question', async (context) => {
+  const previous = process.exitCode;
+  const lines: string[] = [];
+  context.mock.method(console, 'error', () => undefined);
+  try {
+    await main(
+      {
+        start: async (options) => {
+          const notify: unknown =
+            'onPriceDrop' in options ? options.onPriceDrop : undefined;
+          assert.equal(typeof notify, 'function');
+          if (typeof notify === 'function')
+            notify({
+              nodeId: NODE,
+              modelId: 'model-a',
+              listed: { inputAtomicPerMtok: '100', outputAtomicPerMtok: '200' },
+              live: { inputAtomicPerMtok: '80', outputAtomicPerMtok: '150' },
+            });
+          throw new Error('stop before a buyer starts');
+        },
+        progress: (text) => {
+          lines.push(text);
+        },
+        input: Readable.from([]),
+        output: new Writable({
+          write(_chunk, _encoding, done) {
+            done();
+          },
+        }),
+      },
+      ['--seller', NODE],
+    );
+  } finally {
+    process.exitCode = previous;
+  }
+  assert.equal(lines.length, 1);
+  assert.match(lines[0] ?? '', new RegExp(`${NODE} lowered its price`));
+  assert.match(lines[0] ?? '', /input 100 -> 80/);
+  assert.match(lines[0] ?? '', /paid at the lower price/);
+});

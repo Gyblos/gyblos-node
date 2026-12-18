@@ -4,32 +4,34 @@ description: What Gyblos supports and what you need to use it as a buyer or to r
 ---
 
 Check this page before you install anything. It lists what Gyblos supports for each role and the
-machine, account and funds each role needs. Mainnet is the live network; devnet is an optional test
-network anyone can use.
+machine, account and funds each role needs. Gyblos runs on Solana mainnet, with real USDC and real SOL and
+open seller registration. Devnet is an optional test network for developers who want to try Gyblos without
+real funds.
 
 ## What you can do today [#what-you-can-do-today]
 
-| Task                         | Today                                                                                                                                                                                                                               |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chat with models             | Desktop app, free offers. No wallet or funds needed.                                                                                                                                                                                |
-| Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                                                                                                        |
-| Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                                           |
-| Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                                               |
-| Charge for inference         | Reusable payment channels on devnet, paid in devnet USDC. See [Get paid](/en/sellers/get-paid).                                                                                                                                     |
-| Register and publish         | Registering in the 8004 agent registry costs a little devnet SOL.                                                                                                                                                                   |
-| Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                                                                                                         |
-| Mainnet                      | The [mainnet](/en/sellers/get-paid#mainnet-pilot) opens on 2026-12-09, with open seller registration. Buyers choose **Mainnet** in the desktop app or use [`gyblos buyer init --network mainnet`](/en/buyers/command-line#mainnet). |
+| Task                         | Today                                                                                                                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Chat with models             | Desktop app, free offers. No wallet or funds needed.                                                                                                                                                               |
+| Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                                                                                       |
+| Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                          |
+| Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                              |
+| Charge for inference         | Reusable payment channels on [mainnet](/en/sellers/get-paid#mainnet), paid in real USDC. See [Get paid](/en/sellers/get-paid).                                                                                     |
+| Register and publish         | Registering in the 8004 agent registry costs about 0.01 SOL once.                                                                                                                                                  |
+| Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                                                                                        |
+| Test without real funds      | Devnet, with free devnet SOL and devnet USDC. Buyers choose **Testnet** in the desktop app or use [`gyblos buyer init --network devnet`](/en/buyers/command-line#devnet); sellers install with `--network devnet`. |
 
 Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned. Keep only what you need in a mainnet wallet.
 
-Devnet SOL and devnet USDC have no market value. Your electricity, hosting and internet still cost
-money, and a remote engine may charge you even for a free offer.
+The desktop app opens on **Mainnet**, and [`gyblos buyer init`](/en/buyers/command-line) sets up a mainnet
+buyer. Your electricity, hosting and internet cost money, and a remote engine may charge you even for a free
+offer.
 
 ## Use Gyblos as a buyer [#buyer-requirements]
 
 For the [desktop app](/en/buyers/desktop-app):
 
-- macOS on Apple Silicon (M1 or newer), Windows 10 or 11 (x64), or Linux (x64). There is no build for
+- macOS on Apple Silicon (M1 or newer) or Linux (x64). There is no build for
   Intel Macs.
 - Internet access to the discovery index, Solana and the Gyblos relays.
 
@@ -43,11 +45,11 @@ key and Base URL.
 - One of these install types. The installer uses Docker when your account can run it, and the native
   seller otherwise:
 
-| Install type  | Platforms                                           | You provide                                                        |
-| ------------- | --------------------------------------------------- | ------------------------------------------------------------------ |
-| Docker seller | Linux (x86-64 or ARM64) or macOS                    | Docker Engine with Compose **v2.17 or later**, or Docker Desktop   |
-| Native seller | macOS on Apple Silicon, Linux (x64 or arm64, glibc) | Your own [Ollama](https://ollama.com/download)                     |
-| Native seller | Windows 10 or 11 (x64), with `install.ps1`          | Your own [Ollama for Windows](https://ollama.com/download/windows) |
+| Install type  | Platforms                                                                   | You provide                                                        |
+| ------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Docker seller | Linux (x86-64 or ARM64) or macOS                                            | Docker Engine with Compose **v2.17 or later**, or Docker Desktop   |
+| Native seller | macOS on Apple Silicon, Linux (x64 or arm64, glibc)                         | Your own [Ollama](https://ollama.com/download)                     |
+| Native seller | Windows 10 or 11 (x64), with `npm install -g gyblos`; no background service | Your own [Ollama for Windows](https://ollama.com/download/windows) |
 
 Intel Macs and Linux with musl (Alpine) need Docker. On a Mac with Apple Silicon the native seller is
 faster, because Docker cannot use the GPU. See [Seller quickstart](/en/sellers/beta-guide) for each path.
@@ -59,15 +61,17 @@ On Linux, membership in the `docker` group gives an account root-level control o
 installer cannot use Docker it suggests adding your account to that group. Do that only if this account
 may hold that power; otherwise let the installer set up the native seller.
 
-You also need a little **devnet SOL** from the [devnet faucet](https://faucet.solana.com): about 0.02 SOL
-on the owner address to register, and about 0.05 SOL on the fee payer if you charge for inference. The
-installer prints both addresses. For this devnet setup, never use mainnet funds or keys. [SOL and network
-fees](/en/getting-started/sol-and-fees) explains who needs SOL and why.
+You also need a little **SOL**: about 0.02 SOL on the owner address to register, and about 0.05 SOL on the
+fee payer if you charge for inference. The installer prints both addresses. Mainnet has no faucet. To test
+without real funds, install a [devnet seller](/en/sellers/beta-guide#devnet) and use free devnet SOL from the
+[devnet faucet](https://faucet.solana.com); devnet SOL and devnet USDC have no market value. Never mix mainnet
+and devnet funds or keys. [SOL and network fees](/en/getting-started/sol-and-fees) explains who needs SOL and
+why.
 
 ## Data that leaves your machine [#data-that-leaves-your-machine]
 
 Release builds of the seller and the desktop app upload signed, content-free receipts to the Gyblos
-metrics collector, `collector.gyblos.com` (`collector-mainnet.gyblos.com` for a mainnet seller or buyer). Receipts have no opt-out. They also upload content-free
+metrics collector, `collector-mainnet.gyblos.com` (`collector.gyblos.com` for a devnet seller or buyer). Receipts have no opt-out. They also upload content-free
 telemetry observations, which `GYBLOS_OBSERVATIONS=off` turns off. Neither contains prompts or answers.
 See [Data and privacy](/en/reference/data-and-privacy) for the full list.
 
