@@ -6,11 +6,17 @@ import {
   BATCH_STREAM,
   createBatchStreamVerifier,
 } from '@gyblos/protocol/batch-stream';
-import { CONTROL_CODES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  ENGINE_DONE_REASONS,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import { parseFreeExecutionResult } from '@gyblos/protocol/execution-wire';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { parseSessionBlock } from '@gyblos/protocol/session-blocks';
 
 import { batchStreamFixture } from './support/batch-stream-fixture';
+import { block } from './support/session-blocks';
 
 const KIB = 1024;
 
@@ -21,7 +27,7 @@ void test('an off quote refuses a reasoning event as a binding failure', async (
     verifier.accept({
       ...f.header,
       sequence: 0,
-      type: 'reasoning',
+      type: BATCH_STREAM.events.REASONING,
       text: 'think',
     }),
     { code: SESSION_CODES.BINDING },
@@ -35,7 +41,7 @@ void test('a high quote streams reasoning before text, and the terminal repeats 
     await verifier.accept({
       ...f.header,
       sequence: 0,
-      type: 'reasoning',
+      type: BATCH_STREAM.events.REASONING,
       text: 'think',
     }),
     { reasoning: 'think' },
@@ -63,7 +69,7 @@ void test('the terminal reasoning must equal the joined reasoning deltas', async
   await verifier.accept({
     ...f.header,
     sequence: 0,
-    type: 'reasoning',
+    type: BATCH_STREAM.events.REASONING,
     text: 'think',
   });
   const response = await batchChannelResponse(f.request, {
@@ -87,7 +93,7 @@ void test('reasoning streamed without any terminal reasoning is a binding failur
   await verifier.accept({
     ...f.header,
     sequence: 0,
-    type: 'reasoning',
+    type: BATCH_STREAM.events.REASONING,
     text: 'think',
   });
   const response = await batchChannelResponse(f.request, {
@@ -162,14 +168,14 @@ void test('reasoning and text share one output bound on the stream', async () =>
     await verifier.accept({
       ...f.header,
       sequence: sequence++,
-      type: 'reasoning',
+      type: BATCH_STREAM.events.REASONING,
       text: chunk,
     });
   await assert.rejects(
     verifier.accept({
       ...f.header,
       sequence: sequence++,
-      type: 'reasoning',
+      type: BATCH_STREAM.events.REASONING,
       text: 'b',
     }),
     { code: SESSION_CODES.LIMIT },
@@ -194,7 +200,7 @@ void test('a reasoning event over the delta bound is refused like an oversized t
     reasoningVerifier.accept({
       ...f.header,
       sequence: 0,
-      type: 'reasoning',
+      type: BATCH_STREAM.events.REASONING,
       text: oversized,
     }),
     { code: SESSION_CODES.INVALID },
@@ -207,7 +213,7 @@ void test('a reasoning-only answer is valid when its reasoning was delivered', a
   await verifier.accept({
     ...f.header,
     sequence: 0,
-    type: 'reasoning',
+    type: BATCH_STREAM.events.REASONING,
     text: 'think',
   });
   const response = await batchChannelResponse(f.request, {
@@ -251,5 +257,119 @@ void test('the free execution result never carries reasoning', () => {
         reasoning: 'think',
       }),
     { code: CONTROL_CODES.INVALID },
+  );
+});
+
+void test('an off refusal leaves the stream refusing every later event and the finish', async () => {
+  const f = await batchStreamFixture();
+  const verifier = await createBatchStreamVerifier(f.request);
+  await assert.rejects(
+    verifier.accept({
+      ...f.header,
+      sequence: 0,
+      type: BATCH_STREAM.events.REASONING,
+      text: 'think',
+    }),
+    { code: SESSION_CODES.BINDING },
+  );
+  await assert.rejects(verifier.accept(f.delta), {
+    code: SESSION_CODES.INVALID,
+  });
+  assert.throws(() => verifier.finish(), { code: SESSION_CODES.INVALID });
+});
+
+void test('a lone surrogate in reasoning is refused on the stream and in the terminal', async () => {
+  const f = await batchStreamFixture(REASONING_LEVELS.HIGH);
+  const verifier = await createBatchStreamVerifier(f.request);
+  await assert.rejects(
+    verifier.accept({
+      ...f.header,
+      sequence: 0,
+      type: BATCH_STREAM.events.REASONING,
+      text: '\uD800',
+    }),
+    { code: SESSION_CODES.INVALID },
+  );
+  await assert.rejects(
+    batchChannelResponse(f.request, {
+      value: { ...f.value, reasoning: 'ok\uDC00' },
+      bill: f.bill,
+    }),
+    { code: SESSION_CODES.INVALID },
+  );
+});
+
+void test('a reasoning event with a wrong sequence or request digest is a binding failure', async () => {
+  const f = await batchStreamFixture(REASONING_LEVELS.HIGH);
+  const skipped = await createBatchStreamVerifier(f.request);
+  await assert.rejects(
+    skipped.accept({
+      ...f.header,
+      sequence: 1,
+      type: BATCH_STREAM.events.REASONING,
+      text: 'think',
+    }),
+    { code: SESSION_CODES.BINDING },
+  );
+  const otherDigest = await createBatchStreamVerifier(f.request);
+  await assert.rejects(
+    otherDigest.accept({
+      ...f.header,
+      requestDigest: '44'.repeat(32),
+      sequence: 0,
+      type: BATCH_STREAM.events.REASONING,
+      text: 'think',
+    }),
+    { code: SESSION_CODES.BINDING },
+  );
+});
+
+void test('reasoning counts UTF-8 bytes against the stream bound', async () => {
+  const f = await batchStreamFixture(REASONING_LEVELS.HIGH);
+  const verifier = await createBatchStreamVerifier(f.request);
+  const ascii = 'a'.repeat(BATCH_STREAM.deltaBytes);
+  const wide = 'é'.repeat(BATCH_STREAM.deltaBytes / 2);
+  let sequence = 0;
+  for (let index = 0; index < 16; index++)
+    await verifier.accept({
+      ...f.header,
+      sequence: sequence++,
+      type: BATCH_STREAM.events.DELTA,
+      text: ascii,
+    });
+  for (let index = 0; index < 16; index++)
+    await verifier.accept({
+      ...f.header,
+      sequence: sequence++,
+      type: BATCH_STREAM.events.REASONING,
+      text: wide,
+    });
+  await assert.rejects(
+    verifier.accept({
+      ...f.header,
+      sequence: sequence++,
+      type: BATCH_STREAM.events.REASONING,
+      text: 'b',
+    }),
+    { code: SESSION_CODES.LIMIT },
+  );
+});
+
+void test('a session block checkpoint never carries terminal reasoning', () => {
+  const terminal = {
+    text: 'a',
+    usage: block.usage,
+    finishReason: ENGINE_DONE_REASONS.STOP,
+  };
+  const salt = 'ab'.repeat(32);
+  assert.ok(parseSessionBlock({ ...block, terminal, salt }));
+  assert.throws(
+    () =>
+      parseSessionBlock({
+        ...block,
+        terminal: { ...terminal, reasoning: 'think' },
+        salt,
+      }),
+    { code: SESSION_CODES.INVALID },
   );
 });
