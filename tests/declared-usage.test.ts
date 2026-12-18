@@ -261,3 +261,16 @@ void test('the seller keeps a declared count that includes streamed reasoning, w
     { inputTokens: 3, outputTokens: 110 },
   );
 });
+
+void test('a reported reasoning token count within the output count is kept in the verified usage', () => {
+  const honest = {
+    text: 'respuesta',
+    reasoning: 'z'.repeat(400),
+    usage: { inputTokens: 3, outputTokens: 110, reasoningTokens: 100 },
+  } as never;
+  assert.deepEqual(verifyDeclaredUsage(input, honest), {
+    inputTokens: 3,
+    outputTokens: 110,
+    reasoningTokens: 100,
+  });
+});
