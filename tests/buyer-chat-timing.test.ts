@@ -28,6 +28,7 @@ const run = async (options: {
   json?: boolean;
   timing?: ReturnType<typeof createTurnTiming>;
   turn?: ChatTurnResult;
+  during?: DiagnosticTiming;
 }) => {
   const output: string[] = [];
   const prompts: (string | undefined)[] = [CANARY, undefined];
@@ -40,7 +41,10 @@ const run = async (options: {
     write: (text) => output.push(text),
     json: options.json,
     timing: options.timing,
-    turn: async () => options.turn ?? complete,
+    turn: async () => {
+      if (options.during !== undefined) options.timing?.deliver(options.during);
+      return options.turn ?? complete;
+    },
   });
   return output.join('');
 };
@@ -54,9 +58,11 @@ const lastDocument = (text: string) =>
   );
 
 void test('a JSON answer carries the delivered request timing when timing was requested', async () => {
-  const timings = createTurnTiming(50);
-  timings.deliver(timing);
-  const text = await run({ json: true, timing: timings });
+  const text = await run({
+    json: true,
+    timing: createTurnTiming(50),
+    during: timing,
+  });
   const document = lastDocument(text);
   assert.equal(document.ok, true);
   assert.deepEqual(document.data.timing, timing);
@@ -80,9 +86,7 @@ void test('a JSON answer reports timing as null when the request timing did not 
 });
 
 void test('human output adds one timing summary line with the route and every recorded phase', async () => {
-  const timings = createTurnTiming(50);
-  timings.deliver(timing);
-  const text = await run({ timing: timings });
+  const text = await run({ timing: createTurnTiming(50), during: timing });
   assert.equal(text.includes(CANARY), false);
   assert.ok(
     text
@@ -108,17 +112,22 @@ void test('an uncertain answer carries its failing close step in the JSON detail
     code: 'UNKNOWN_TEST',
     neverSent: false,
   };
-  const timings = createTurnTiming(50);
-  timings.deliver(failed);
   const document = lastDocument(
-    await run({ json: true, timing: timings, turn: uncertain }),
+    await run({
+      json: true,
+      timing: createTurnTiming(50),
+      turn: uncertain,
+      during: failed,
+    }),
   );
   assert.equal(document.ok, false);
   assert.deepEqual(document.detail.timing, failed);
 
-  const human = createTurnTiming(50);
-  human.deliver(failed);
-  const text = await run({ timing: human, turn: uncertain });
+  const text = await run({
+    timing: createTurnTiming(50),
+    turn: uncertain,
+    during: failed,
+  });
   assert.ok(
     text.split('\n').includes('Timing: 9 ms total; close 9 ms STEP_FAILED.'),
   );

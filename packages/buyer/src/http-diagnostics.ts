@@ -134,8 +134,8 @@ export function httpDiagnostics(
           event.cause ?? DIAGNOSTIC_CAUSES.UNKNOWN,
         ),
       );
-      observeTiming(onTiming, timing);
-      operation.report({ ...event, timing });
+      if (timing !== undefined) observeTiming(onTiming, timing);
+      operation.report(timing === undefined ? event : { ...event, timing });
     };
     return {
       input: () => {

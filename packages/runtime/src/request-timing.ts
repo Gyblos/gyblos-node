@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import {
   DIAGNOSTIC_CAUSES,
+  DIAGNOSTIC_FORMAT,
   DIAGNOSTIC_OUTCOMES,
   DIAGNOSTIC_STEP_CODES,
   REQUEST_TIMING_MARKS,
@@ -26,7 +27,7 @@ export interface RequestTimer {
   ): void;
   tally(phase: string, durationMs: number): void;
   route(transport: string, relay?: string): void;
-  seal(code: string): DiagnosticTiming;
+  seal(code: string): DiagnosticTiming | undefined;
 }
 
 const { START, WINNER, DISPATCH, FIRST_BYTE, LAST_BYTE } = REQUEST_TIMING_MARKS;
@@ -36,6 +37,8 @@ const DERIVED = [
   [REQUEST_TIMING_PHASES.FIRST_BYTE, DISPATCH, FIRST_BYTE],
   [REQUEST_TIMING_PHASES.GENERATION, FIRST_BYTE, LAST_BYTE],
 ] as const;
+const PRODUCER_STEP_LIMIT =
+  DIAGNOSTIC_FORMAT.maxTimingSteps - DERIVED.length - 1;
 
 const elapsed = (from: number, to: number) =>
   Math.max(0, Math.floor(to - from));
@@ -65,26 +68,42 @@ function derivedSteps(
   return steps;
 }
 
+function guardedClock(clock: () => number) {
+  const state = { failed: false };
+  const read = (): number => {
+    if (state.failed) return Number.NaN;
+    try {
+      return clock();
+    } catch {
+      state.failed = true;
+      return Number.NaN;
+    }
+  };
+  return { read, state };
+}
+
 export function createRequestTimer(
   clock: () => number = () => performance.now(),
 ): RequestTimer {
-  const started = clock();
+  const { read, state } = guardedClock(clock);
+  const started = read();
   const marks = new Map<string, number>([[START, started]]);
   let latest: string = START;
   const steps: DiagnosticTimingStep[] = [];
   let route: { transport: string; relay?: string } | undefined;
   let sealed: DiagnosticTiming | undefined;
+  const live = () => !state.failed && sealed === undefined;
   return {
-    now: clock,
+    now: read,
     mark(name) {
-      if (sealed !== undefined) return;
+      if (!live()) return;
       if (name === WINNER)
         for (const stale of ATTEMPT_MARKS) marks.delete(stale);
-      marks.set(name, clock());
+      marks.set(name, read());
       latest = name;
     },
     step(phase, code, durationMs, options) {
-      if (sealed !== undefined) return;
+      if (!live() || steps.length >= PRODUCER_STEP_LIMIT) return;
       steps.push({
         phase,
         code,
@@ -93,12 +112,13 @@ export function createRequestTimer(
       });
     },
     tally(phase, durationMs) {
-      if (sealed !== undefined) return;
+      if (!live()) return;
       const at = steps.findIndex(
         (step) => step.phase === phase && step.index === undefined,
       );
       const total = Math.max(0, Math.floor(durationMs));
       if (at < 0) {
+        if (steps.length >= PRODUCER_STEP_LIMIT) return;
         steps.push({
           phase,
           code: DIAGNOSTIC_STEP_CODES.OK,
@@ -115,12 +135,13 @@ export function createRequestTimer(
       };
     },
     route(transport, relay) {
-      if (sealed !== undefined) return;
+      if (!live()) return;
       route = relay === undefined ? { transport } : { transport, relay };
     },
     seal(code) {
       if (sealed !== undefined) return sealed;
-      const end = clock();
+      const end = read();
+      if (state.failed) return undefined;
       sealed = {
         totalMs: elapsed(started, end),
         ...(route ?? {}),

@@ -223,6 +223,7 @@ export async function chatSession(
       write: options.write,
       signal: options.signal,
     };
+    options.timing?.begin();
     const result = await (options.turn
       ? options.turn(input)
       : chatTurn(input, options.request));

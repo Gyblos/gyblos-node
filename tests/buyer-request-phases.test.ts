@@ -10,13 +10,21 @@ import {
 } from '@gyblos/node/request-timing';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 import {
   createRequestTimer,
   runWithRequestTimer,
+  type RequestTimer,
 } from '@gyblos/runtime/request-timing';
 import { TRANSPORT_ROUTES } from '@gyblos/transport-iroh/constants';
 
 const quote = { offer: {}, signature: '' } as SignedOfferV2;
+
+function sealedTiming(timer: RequestTimer, code: string): DiagnosticTiming {
+  const timing = timer.seal(code);
+  assert.ok(timing);
+  return timing;
+}
 
 function candidate(nodeId: string): SellerCandidate {
   return {
@@ -68,7 +76,7 @@ void test('the quote race records each candidate in order and the winner, failed
   exact.resolve(quote);
   const winner = await race;
   assert.equal(winner?.candidate.nodeId, 'exact');
-  const steps = timer.seal('STEP_OK').steps;
+  const steps = sealedTiming(timer, 'STEP_OK').steps;
   assert.deepEqual(
     steps
       .slice(0, 3)
@@ -97,7 +105,7 @@ void test('a race that closes without a winner records the winner step as failed
     ),
   );
   assert.equal(winner, undefined);
-  const steps = timer.seal('STEP_OK').steps;
+  const steps = sealedTiming(timer, 'STEP_OK').steps;
   assert.deepEqual(
     steps.slice(0, 2).map((step) => [step.phase, step.code]),
     [
@@ -128,8 +136,8 @@ void test('a relayed dispatch records the relay label, a direct dispatch records
   );
   assert.deepEqual(
     {
-      transport: relayed.seal('STEP_OK').transport,
-      relay: relayed.seal('STEP_OK').relay,
+      transport: sealedTiming(relayed, 'STEP_OK').transport,
+      relay: sealedTiming(relayed, 'STEP_OK').relay,
     },
     { transport: TRANSPORT_ROUTES.RELAY, relay: 'na2' },
   );
@@ -140,7 +148,7 @@ void test('a relayed dispatch records the relay label, a direct dispatch records
       relayUrl: 'https://na1.relay.gyblos.com/',
     }),
   );
-  const sealed = direct.seal('STEP_OK');
+  const sealed = sealedTiming(direct, 'STEP_OK');
   assert.equal(sealed.transport, TRANSPORT_ROUTES.DIRECT);
   assert.equal(sealed.relay, undefined);
 });
@@ -161,7 +169,7 @@ void test('RPC reads through the timed fetcher tally one count and their total t
       /synthetic read failure/,
     );
   });
-  const steps = timer.seal('STEP_OK').steps;
+  const steps = sealedTiming(timer, 'STEP_OK').steps;
   assert.deepEqual(steps[0], {
     phase: 'rpc-read',
     code: 'STEP_OK',

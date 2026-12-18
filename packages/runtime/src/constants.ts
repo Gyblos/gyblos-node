@@ -49,7 +49,7 @@ export const DIAGNOSTIC_FORMAT = {
   directoryEntryFactor: 4,
   maxInstructionIndex: 255,
   maxProgramError: 0xffff_ffff,
-  maxTimingSteps: 64,
+  maxTimingSteps: 24,
   maxTimingIndex: 64,
 } as const;
 export const DIAGNOSTIC_STEP_CODES = {
@@ -66,10 +66,21 @@ export const REQUEST_TIMING_MARKS = {
   LAST_BYTE: 'last-byte',
 } as const;
 export const REQUEST_TIMING_PHASES = {
+  CATALOG: 'catalog',
+  QUOTE: 'quote',
+  QUOTE_WINNER: 'quote-winner',
+  CHANNEL_CHECK: 'channel-check',
+  RPC_READ: 'rpc-read',
+  CHANNEL_OPEN: 'channel-open',
   DISPATCH: 'dispatch',
   FIRST_BYTE: 'first-byte',
   GENERATION: 'generation',
   CLOSE: 'close',
+} as const;
+export const REQUEST_TIMING_RELAYS = {
+  NA1: 'na1',
+  NA2: 'na2',
+  OTHER: 'other',
 } as const;
 export const DIAGNOSTIC_READ_ERROR = 'DIAGNOSTICS_UNAVAILABLE';
 

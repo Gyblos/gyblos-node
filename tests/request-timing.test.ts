@@ -11,16 +11,24 @@ import {
 import {
   diagnosticRecord,
   parseDiagnosticTiming,
+  type DiagnosticTiming,
 } from '@gyblos/runtime/diagnostics';
 import {
   createRequestTimer,
   runWithRequestTimer,
   timedStep,
+  type RequestTimer,
 } from '@gyblos/runtime/request-timing';
 
 function manualClock(start = 0) {
   const clock = { now: start };
   return { clock, read: () => clock.now };
+}
+
+function sealedTiming(timer: RequestTimer, code: string): DiagnosticTiming {
+  const timing = timer.seal(code);
+  assert.ok(timing);
+  return timing;
 }
 
 const CANARY = 'SYNTHETIC-CANARY-prompt-answer-address-endpoint';
@@ -38,7 +46,7 @@ void test('the sealed record derives dispatch, first byte, generation and close 
   clock.now = 100;
   timer.mark('last-byte');
   clock.now = 120;
-  const sealed = timer.seal('STEP_OK');
+  const sealed = sealedTiming(timer, 'STEP_OK');
   assert.equal(sealed.totalMs, 120);
   assert.deepEqual(sealed.steps, [
     { phase: 'dispatch', code: 'STEP_OK', durationMs: 5 },
@@ -54,7 +62,7 @@ void test('a failure before the answer closes the record at the last mark with t
   clock.now = 7;
   timer.mark('winner');
   clock.now = 9;
-  const sealed = timer.seal('STEP_FAILED');
+  const sealed = sealedTiming(timer, 'STEP_FAILED');
   assert.deepEqual(sealed.steps, [
     { phase: 'close', code: 'STEP_FAILED', durationMs: 2 },
   ]);
@@ -70,7 +78,7 @@ void test('explicit steps keep their order and index, and tallies sum into one s
   timer.tally('rpc-read', 5);
   timer.tally('rpc-read', 2);
   clock.now = 20;
-  const sealed = timer.seal('STEP_OK');
+  const sealed = sealedTiming(timer, 'STEP_OK');
   assert.deepEqual(sealed.steps.slice(0, 3), [
     { phase: 'quote', code: 'STEP_OK', durationMs: 4, index: 1 },
     { phase: 'quote', code: 'STEP_FAILED', durationMs: 9, index: 2 },
@@ -82,7 +90,7 @@ void test('the route is recorded once as a closed transport and relay label', ()
   const { read } = manualClock();
   const timer = createRequestTimer(read);
   timer.route('relay', 'na1');
-  const sealed = timer.seal('STEP_OK');
+  const sealed = sealedTiming(timer, 'STEP_OK');
   assert.equal(sealed.transport, 'relay');
   assert.equal(sealed.relay, 'na1');
   assert.deepEqual(parseDiagnosticTiming(sealed), sealed);
@@ -92,7 +100,7 @@ void test('marks, steps and routes after seal change nothing, and seal is idempo
   const { clock, read } = manualClock();
   const timer = createRequestTimer(read);
   clock.now = 5;
-  const first = timer.seal('STEP_OK');
+  const first = sealedTiming(timer, 'STEP_OK');
   clock.now = 50;
   timer.mark('dispatch');
   timer.step('quote', 'STEP_OK', 99, { index: 1 });
@@ -129,7 +137,7 @@ void test('timedStep records the outcome of the step and rethrows the same error
       (error: unknown) => error === abort,
     );
   });
-  const sealed = timer.seal('STEP_OK');
+  const sealed = sealedTiming(timer, 'STEP_OK');
   assert.deepEqual(sealed.steps.slice(0, 3), [
     { phase: 'catalog', code: 'STEP_OK', durationMs: 4 },
     { phase: 'channel-check', code: 'STEP_FAILED', durationMs: 5 },
@@ -167,11 +175,11 @@ void test('concurrent requests keep their own timers in the ambient scope', asyn
     }),
   ]);
   assert.deepEqual(
-    left.seal('STEP_OK').steps.map((step) => step.phase),
+    sealedTiming(left, 'STEP_OK').steps.map((step) => step.phase),
     ['catalog', 'close'],
   );
   assert.deepEqual(
-    right.seal('STEP_OK').steps.map((step) => step.phase),
+    sealedTiming(right, 'STEP_OK').steps.map((step) => step.phase),
     ['quote-winner', 'close'],
   );
 });
@@ -234,7 +242,7 @@ void test('a step whose value reports failure is recorded as failed without thro
     );
     assert.equal(value, undefined);
   });
-  assert.deepEqual(timer.seal('STEP_OK').steps.slice(0, 1), [
+  assert.deepEqual(sealedTiming(timer, 'STEP_OK').steps.slice(0, 1), [
     { phase: 'quote-winner', code: 'STEP_FAILED', durationMs: 4 },
   ]);
 });

@@ -4,6 +4,9 @@ import {
   DIAGNOSTIC_FORMAT,
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
+  DIAGNOSTIC_STEP_CODES,
+  REQUEST_TIMING_PHASES,
+  REQUEST_TIMING_RELAYS,
 } from './constants';
 import type {
   DiagnosticRecord,
@@ -21,6 +24,12 @@ function token(value: unknown): value is string {
     value.length <= DIAGNOSTIC_FORMAT.tokenCharacters &&
     TOKEN.test(value)
   );
+}
+function catalogValue<T extends string>(
+  catalog: Readonly<Record<string, T>>,
+  value: unknown,
+): value is T {
+  return Object.values(catalog).some((item) => item === value);
 }
 function integer(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -49,7 +58,7 @@ export function parseDiagnosticTiming(
     if (
       !integer(totalMs) ||
       (transport !== undefined && !token(transport)) ||
-      (relay !== undefined && !token(relay)) ||
+      (relay !== undefined && !catalogValue(REQUEST_TIMING_RELAYS, relay)) ||
       !Array.isArray(steps) ||
       steps.length > DIAGNOSTIC_FORMAT.maxTimingSteps
     )
@@ -66,15 +75,15 @@ export function parseDiagnosticTiming(
       const count = step('count');
       const index = step('index');
       if (
-        !token(phase) ||
-        !token(code) ||
+        !catalogValue(REQUEST_TIMING_PHASES, phase) ||
+        !catalogValue(DIAGNOSTIC_STEP_CODES, code) ||
         !integer(durationMs) ||
         (count !== undefined && !integer(count)) ||
         (index !== undefined &&
           !(
-            Number.isSafeInteger(index) &&
-            (index as number) >= 1 &&
-            (index as number) <= DIAGNOSTIC_FORMAT.maxTimingIndex
+            integer(index) &&
+            index >= 1 &&
+            index <= DIAGNOSTIC_FORMAT.maxTimingIndex
           ))
       )
         return undefined;
