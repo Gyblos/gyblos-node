@@ -123,9 +123,9 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - `context_tokens` is what buyers are told; it does not change Ollama. Ollama's OpenAI API serves the
   context its server is set to (`OLLAMA_CONTEXT_LENGTH`), which `ollama ps` shows while the model is
   loaded (on Docker, `docker compose exec ollama ollama ps`). Keep `context_tokens` at or below it.
-- Reasoning must be `off` on this engine. Turn thinking off in the model if it has a switch. On a
-  declared offer, hidden reasoning tokens the engine reports count against the bill's cap, and usage past
-  the cap is not paid; a recounted Qwen3 bill never includes them.
+- Keep reasoning `off` on this engine until reasoning billing is released. Turn thinking off in the model if it has a switch.
+  A non-`off` level already streams reasoning to the buyer, but a declared offer does not bill it yet: hidden reasoning tokens
+  the engine reports count against the bill's cap, and usage past the cap is not paid; a recounted Qwen3 bill never includes them.
 - For a hosted model that thinks by default, set `thinking = "enable_thinking"` on the engine. For `off` the
   seller sends `enable_thinking: false` at the top level of each request; a non-`off` level sends
   `enable_thinking: true` with a `thinking_budget` of 1024, 2048 or 3072 tokens. Use it only with a provider
