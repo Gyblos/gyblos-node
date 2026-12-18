@@ -264,6 +264,8 @@ void test('mainnet install refuses an http URL whose host is not loopback, even 
       'http://evil.example\\@localhost',
       'http://localhost:evil.example',
       'http://127.0.0.1:evil',
+      'http://localhost\\@evil.com',
+      'http://[::1]\\x',
     ]) {
       const result = install.run({ GYBLOS_RPC_URL: url }, [
         '--network',
