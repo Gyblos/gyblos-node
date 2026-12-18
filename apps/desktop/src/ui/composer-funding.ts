@@ -1,6 +1,7 @@
 import { usdcDigits } from '../funding/model';
 
 const FULL_PERCENT = 100n;
+const LAST_CHECKED = ' · last checked';
 
 export type ComposerCap = { spentAtomic: string; limitAtomic: string };
 export type ComposerLimit =
@@ -8,24 +9,32 @@ export type ComposerLimit =
 
 export function composerFigures({
   balanceAtomic,
+  lastBalanceAtomic = null,
   heldAtomic,
   cap,
   blocked,
 }: {
   balanceAtomic: string | null;
+  lastBalanceAtomic?: string | null;
   heldAtomic: string | null;
   cap: ComposerCap | null;
   blocked: boolean;
 }) {
-  const balance = balanceAtomic === null ? null : BigInt(balanceAtomic);
+  const current = balanceAtomic === null ? null : BigInt(balanceAtomic);
+  const last =
+    current === null && lastBalanceAtomic !== null
+      ? BigInt(lastBalanceAtomic)
+      : null;
+  const balance = current ?? last;
+  const stale = current === null && last !== null ? LAST_CHECKED : '';
   const held = heldAtomic === null ? null : BigInt(heldAtomic);
   return {
-    available: balance === null ? null : usdcDigits(String(balance)),
+    available: balance === null ? null : usdcDigits(String(balance)) + stale,
     held: held === null ? null : usdcDigits(String(held)),
     total:
-      balance === null || held === null
+      current === null || held === null
         ? null
-        : usdcDigits(String(balance + held)),
+        : usdcDigits(String(current + held)),
     limit: composerLimit(cap, blocked),
   };
 }

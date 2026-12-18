@@ -51,8 +51,9 @@ export function startupFailure(error: unknown) {
   if (!(error instanceof NodeError)) return undefined;
   const offer =
     error.offer === undefined ? '' : ` in [[offers]] entry ${error.offer + 1}`;
+  const setting = error.setting === undefined ? '' : `: ${error.setting}`;
   const help = codeHint(error.code);
-  return `gyblos seller: startup failed${offer}: ${error.code}${help ? ` (${help})` : ''}\n`;
+  return `gyblos seller: startup failed${offer}: ${error.code}${setting}${help ? ` (${help})` : ''}\n`;
 }
 
 export async function start() {

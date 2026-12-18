@@ -27,6 +27,7 @@ export function ComposerFunding({
     !summary.blocked;
   const figures = composerFigures({
     balanceAtomic: funding?.balanceAtomic ?? null,
+    lastBalanceAtomic: funding?.lastBalanceAtomic ?? null,
     heldAtomic: held,
     cap: capped
       ? { spentAtomic: summary.spentAtomic, limitAtomic: summary.limitAtomic }
