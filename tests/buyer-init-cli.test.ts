@@ -58,7 +58,7 @@ void test('wizard confirms an explicit USDC ceiling and passes validated answers
           assert.match(output, /Budget ceiling: 0.01 USDC per request/);
           assert.match(
             output,
-            /Channel deposit: 1 USDC. Channel lifetime: 60 minutes/,
+            /Channel deposit: 1 USDC. Channel lifetime: 1430 minutes/,
           );
           return 'yes';
         }

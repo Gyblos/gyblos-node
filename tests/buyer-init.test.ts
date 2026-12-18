@@ -184,7 +184,7 @@ void test('guided setup writes the default channel policy even with a zero reque
   assert.deepEqual(config.session, {
     depositAtomic: '1000000',
     renewalBudgetAtomic: PUBLIC_RECORD_LIMITS.maxAtomic,
-    lifetimeMs: 3600000,
+    lifetimeMs: 85_800_000,
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
   });
   assert.equal(config.request.maxAtomic, '0');
