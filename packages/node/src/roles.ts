@@ -17,6 +17,7 @@ import {
   FILE_MODES,
   homeLayout,
   KEY_LIMITS,
+  NODE_ENVIRONMENT,
   ROLE_FILES,
   ROLE_KEY_FILES,
   rolePathIn,
@@ -40,6 +41,7 @@ import {
 import {
   NODE_ERROR_CODES,
   NODE_KEY_BYTES,
+  NODE_SETTINGS,
   ROLE_CONFIG_SCHEMA_VERSION,
 } from './constants';
 import { NodeError } from './errors';
@@ -151,7 +153,7 @@ export function parseRoleConfig(value: unknown): RoleConfig {
   ]);
   const common: CommonRole = {
     schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
-    rpcUrl: configurationRpcUrl(config.rpcUrl, code, 'rpcUrl'),
+    rpcUrl: configurationRpcUrl(config.rpcUrl, code, NODE_SETTINGS.RPC_URL),
     mint: configurationAddress(config.mint, code),
     assetLabel: CONFIG_ASSET_LABELS.TEST_TOKEN,
     nodeId: configurationNodeId(config.nodeId, code),
@@ -299,7 +301,7 @@ export async function setupRole(options: SetupOptions) {
   const rpcUrl = configurationRpcUrl(
     process.env.GYBLOS_RPC_URL ?? chainForMint(options.mint).rpcUrl,
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
-    'GYBLOS_RPC_URL',
+    NODE_ENVIRONMENT.rpcUrl,
   );
   await options.checkRpc?.(rpcUrl);
   await mkdir(roleDirectory(role), {

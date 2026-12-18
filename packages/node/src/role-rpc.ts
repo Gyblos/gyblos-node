@@ -9,7 +9,7 @@ import type { P2PRole } from '@gyblos/protocol/constants';
 import { saveJson } from '@gyblos/runtime';
 
 import { configurationJson, configurationRpcUrl } from './configuration';
-import { NODE_ERROR_CODES } from './constants';
+import { NODE_ERROR_CODES, NODE_SETTINGS } from './constants';
 import { loadRole, parseRoleConfig } from './roles';
 
 export async function setRoleRpcUrl(
@@ -20,7 +20,7 @@ export async function setRoleRpcUrl(
   const url = configurationRpcUrl(
     rpcUrl,
     NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
-    'rpcUrl',
+    NODE_SETTINGS.RPC_URL,
   );
   // The home and file checks loadRole makes, then one read that is validated and rewritten as is.
   await loadRole(role, environment);

@@ -1,5 +1,6 @@
 // Seller node lifecycle states and the local role-config schema version. Values only; no wallet,
 // network or process actions.
+import { NODE_ENVIRONMENT } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
@@ -315,6 +316,9 @@ export const NODE_SETTINGS = {
   TELEMETRY_FILE: 'telemetryFile',
   OFFERS: 'offers',
 } as const;
+
+export type ConfigurationSetting =
+  typeof NODE_SETTINGS.RPC_URL | typeof NODE_ENVIRONMENT.rpcUrl;
 export type NodeSettingKey = (typeof NODE_SETTINGS)[keyof typeof NODE_SETTINGS];
 
 // Future CLI flag spellings for each overridable setting; the resolver names them in explanations.

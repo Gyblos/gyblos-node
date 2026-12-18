@@ -4,7 +4,11 @@ import { isAddress } from '@solana/kit';
 
 import { LOOPBACK_HOST_NAMES } from '@gyblos/config';
 
-import { NODE_CONFIGURATION_LIMITS, type NodeErrorCode } from './constants';
+import {
+  NODE_CONFIGURATION_LIMITS,
+  type ConfigurationSetting,
+  type NodeErrorCode,
+} from './constants';
 import { NodeError } from './errors';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -28,7 +32,7 @@ export function configurationObject(
 export function configurationString(
   value: unknown,
   code: NodeErrorCode,
-  setting?: string,
+  setting?: ConfigurationSetting,
 ) {
   if (
     typeof value !== 'string' ||
@@ -76,7 +80,7 @@ export function remotePlainHttp(text: string) {
 export function configurationRpcUrl(
   value: unknown,
   code: NodeErrorCode,
-  setting: string,
+  setting: ConfigurationSetting,
 ) {
   const text = configurationString(value, code, setting);
   let url: URL;

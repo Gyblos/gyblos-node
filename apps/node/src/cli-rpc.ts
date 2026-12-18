@@ -2,7 +2,7 @@ import { NODE_ENVIRONMENT } from '@gyblos/config';
 import { chainForMint, type SolanaChain } from '@gyblos/config/chain';
 import { readGenesis, type GenesisReader } from '@gyblos/node/chain-payments';
 import { configurationRpcUrl } from '@gyblos/node/configuration';
-import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { NODE_ERROR_CODES, NODE_SETTINGS } from '@gyblos/node/constants';
 import { setRoleRpcUrl } from '@gyblos/node/role-rpc';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -98,7 +98,7 @@ async function save(
     url = configurationRpcUrl(
       raw,
       NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
-      'rpcUrl',
+      NODE_SETTINGS.RPC_URL,
     );
   } catch {
     url = '';
