@@ -7,6 +7,7 @@ import { NODE_CONFIG_ISSUE_CODES, NODE_CONFIG_LIMITS } from './constants';
 import {
   ENGINE_URL_POLICY,
   envName,
+  flag,
   integer,
   oneOf,
   optional,
@@ -28,6 +29,7 @@ export interface OfferEngine {
   // Required for remote engine kinds, whose APIs do not report it; optional for Ollama, whose num_ctx it
   // sets.
   contextTokens?: number;
+  disableThinking?: boolean;
 }
 
 const ENGINE_KEYS = [
@@ -36,6 +38,7 @@ const ENGINE_KEYS = [
   'api_key_env',
   'upstream_model',
   'context_tokens',
+  'disable_thinking',
 ];
 
 export function offerEngine(
@@ -61,6 +64,12 @@ export function offerEngine(
   const contextTokens = optional(engine, 'context_tokens', path, (item, at) =>
     contextSize(item, at, issues),
   );
+  const disableThinking = optional(
+    engine,
+    'disable_thinking',
+    path,
+    (item, at) => flag(item, at, issues),
+  );
   unknownKeys(engine, path, ENGINE_KEYS, issues);
   if (!issues.cleanSince(mark) || kind === undefined || url === undefined)
     return undefined;
@@ -71,12 +80,18 @@ export function offerEngine(
       ...path,
       'context_tokens',
     ]);
+  if (disableThinking !== undefined && kind !== ENGINE_KINDS.OPENAI)
+    return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, [
+      ...path,
+      'disable_thinking',
+    ]);
   return withoutUndefined({
     kind,
     url,
     apiKeyEnv,
     upstreamModel,
     contextTokens,
+    disableThinking,
   });
 }
 

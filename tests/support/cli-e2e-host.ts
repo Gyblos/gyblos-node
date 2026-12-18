@@ -100,6 +100,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
     feePayerLamports: bigint = CLI_E2E.sellerLamports,
     completion: Completion = contractCompletion('ok'),
+    options: { disableThinking?: boolean } = {},
   ) {
     const engine = await startFakeOpenAi(completion);
     engines.push(engine);
@@ -149,6 +150,7 @@ export async function cliE2eHost(extra: Readonly<Record<string, string>> = {}) {
         engine.base,
         offer,
         price,
+        options,
       ),
       {
         mode: FILE_MODES.privateFile,

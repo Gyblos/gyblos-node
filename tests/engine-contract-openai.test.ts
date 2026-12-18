@@ -41,6 +41,7 @@ function engineAt(
     apiKey?: string;
     generationTimeoutMs?: number;
     disableThinking?: boolean;
+    providerThinkingOff?: boolean;
   } = {},
 ): Engine {
   return createOpenAiEngine(
@@ -50,6 +51,7 @@ function engineAt(
       contextTokens: CONTEXT,
       recountable: false,
       ...(options.disableThinking ? { disableThinking: true } : {}),
+      ...(options.providerThinkingOff ? { providerThinkingOff: true } : {}),
       ...(options.apiKey ? { apiKey: options.apiKey } : {}),
     },
     fetch,
@@ -142,6 +144,22 @@ void test('engine-openai leaves reasoning untouched when thinking is not disable
     const body = JSON.parse(request.body);
     assert.equal('reasoning' in body, false);
     assert.equal('chat_template_kwargs' in body, false);
+  }));
+
+void test('engine-openai sends the top-level enable_thinking switch only when the offer opts in', () =>
+  withServer(stream(COMPLETE), async (server) => {
+    await engineAt(server.base, { providerThinkingOff: true }).generate({
+      prompt: 'synthetic',
+      maxTokens: 8,
+    });
+    await engineAt(server.base).generate({ prompt: 'synthetic', maxTokens: 8 });
+    const [optedIn, plain] = server.seen
+      .filter((seen) => seen.url.endsWith('/chat/completions'))
+      .map((seen) => JSON.parse(seen.body));
+    assert.equal(optedIn.enable_thinking, false);
+    assert.equal('chat_template_kwargs' in optedIn, false);
+    assert.equal('reasoning' in optedIn, false);
+    assert.equal('enable_thinking' in plain, false);
   }));
 
 void test('engine-openai sends no authorization without a key', () =>

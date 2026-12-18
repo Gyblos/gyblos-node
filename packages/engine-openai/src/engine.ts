@@ -63,6 +63,7 @@ export interface OpenAiEngineSettings {
   // Ask the server to keep a Qwen3 hybrid's thinking off, as the recount renders it. Only the seller's own
   // local server gets the switch: a strict hosted provider could refuse an unknown field.
   disableThinking?: boolean;
+  providerThinkingOff?: boolean;
 }
 
 export interface OpenAiOptions {
@@ -250,6 +251,7 @@ async function generate(
                 reasoning: { effort: 'none' },
               }
             : {}),
+          ...(settings.providerThinkingOff ? { enable_thinking: false } : {}),
         }),
         signal,
       },

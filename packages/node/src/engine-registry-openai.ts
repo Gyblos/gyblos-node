@@ -62,6 +62,7 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
           contextTokens,
           recountable: recounted,
           disableThinking: recounted && isLocalEngineUrl(url),
+          providerThinkingOff: offer.engine.disableThinking === true,
           ...(apiKey ? { apiKey } : {}),
         },
         fetch,
