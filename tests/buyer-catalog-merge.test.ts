@@ -112,7 +112,9 @@ void test('the configured names keep their config order first, then the catalog 
 });
 
 void test('a free-only caller gets the free-only route on every model, including a configured name the catalog does not list', async () => {
+  const noModels: ModelRoute[] = [];
   const settings = await routedSettings({
+    models: noModels,
     catalogRoutes: {
       routes: async () =>
         mergeConfiguredRoutes(
@@ -132,8 +134,8 @@ void test('a free-only caller gets the free-only route on every model, including
   assert.deepEqual(
     settings.models?.map((route) => [route.id, route.freeOnly]),
     [
-      ['alpha', true],
       ['local', true],
+      ['alpha', true],
     ],
   );
 });

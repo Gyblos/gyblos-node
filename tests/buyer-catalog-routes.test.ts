@@ -86,7 +86,26 @@ void test('each free catalog model is a route named after it, with its variant a
   ]);
 });
 
-void test('a catalog name the buyer cannot send as `model` is left out instead of failing the whole list', async () => {
+void test('a bare model id names the one served variant that carries it, and is not listed', async () => {
+  const routes = await routesFor(
+    [
+      announced('qwen3-0.6b', { quantization: 'Q4_K_M' }),
+      announced('llama-3.3-70b', { quantization: 'Q4_K_M' }),
+      announced('llama-3.3-70b', { quantization: 'Q8_0' }),
+    ],
+    512,
+  );
+  assert.deepEqual(
+    routes.map((route) => [route.id, route.aliases]),
+    [
+      ['llama-3.3-70b@Q4_K_M', []],
+      ['llama-3.3-70b@Q8_0', []],
+      ['qwen3-0.6b@Q4_K_M', ['qwen3-0.6b']],
+    ],
+  );
+});
+
+void test('a catalog name the buyer cannot send as `model` is left out instead of failing the whole list',async () => {
   const routes = await routesFor(
     [announced('bad name with spaces'), announced('ok-model')],
     100,
