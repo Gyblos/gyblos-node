@@ -99,7 +99,7 @@ environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 | --------------------- | --------------------------- | ------------------------- | -------------------------------------------------------------------- |
 | network               |                             | `node.network`            | `devnet`                                                             |
 | home                  | `GYBLOS_HOME`               | `node.data_dir`           | `.local/gyblos`                                                      |
-| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC                                             |
+| RPC URL               | `GYBLOS_RPC_URL`            | `node.rpc_url`            | the network's public RPC; `https`, or `http` on loopback             |
 | payout wallet         |                             | `node.payout_wallet`      | unset                                                                |
 | relays                | `GYBLOS_RELAYS`             | `relays.urls`             | `https://na1.relay.gyblos.com/` and `https://na2.relay.gyblos.tech/` |
 | relay token variable  |                             | `relays.relay_token_env`  | `GYBLOS_RELAY_TOKEN`                                                 |

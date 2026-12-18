@@ -10,12 +10,14 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { harness } from './support/install-harness';
+import { nativeHarness } from './support/install-native-harness';
 
 const OWNER = '11111111111111111111111111111112';
 const FEE_PAYER = '11111111111111111111111111111113';
 const DOCTOR = `Seller doctor (read-only)\n  OK    config\nSeller identity (public; \`gyblos seller register\` enrolls it in discovery):\n  nodeId  ${'a'.repeat(64)}\n  owner   ${OWNER}\n  fee payer  ${FEE_PAYER}  (pays channel transactions once an offer has a price; send it about 0.05 devnet SOL first)\nResult: READY`;
 const RPC = 'https://rpc.example.com/v1?key=secret123';
 const RPC2 = 'https://other.example.com/v2?key=other456';
+const REMOTE_HTTP = 'http://rpc.example.com/v1?key=secret123';
 
 void test('in mainnet mode an invalid GYBLOS_RPC_URL stops before anything is written', async () => {
   const install = await harness();
@@ -232,6 +234,55 @@ void test('an unreadable seller.env is never replaced on a mainnet rerun', async
     assert.equal(rerun.status, 1, rerun.output);
     assert.match(rerun.stderr, /cannot read .*seller\.env/);
     assert.equal(readFileSync(path, 'utf8'), original);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('mainnet install refuses a remote plain-http GYBLOS_RPC_URL before anything is written, naming the setting and never the value', async () => {
+  const install = await harness();
+  try {
+    const result = install.run({ GYBLOS_RPC_URL: REMOTE_HTTP }, [
+      '--network',
+      'mainnet',
+    ]);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /GYBLOS_RPC_URL/);
+    assert.match(result.stderr, /localhost/);
+    assert.equal(result.stderr.includes('secret123'), false);
+    assert.equal(existsSync(join(install.directory, 'config.toml')), false);
+    assert.equal(existsSync(join(install.directory, 'seller.env')), false);
+  } finally {
+    await install.cleanup();
+  }
+});
+
+void test('mainnet install refuses an http URL whose host is not loopback, even with a backslash or a non-numeric port', async () => {
+  const install = await nativeHarness();
+  try {
+    for (const url of [
+      'http://evil.example\\@localhost',
+      'http://localhost:evil.example',
+      'http://127.0.0.1:evil',
+      'http://localhost\\@evil.com',
+      'http://[::1]\\x',
+    ]) {
+      const result = install.run({ GYBLOS_RPC_URL: url }, [
+        '--network',
+        'mainnet',
+      ]);
+      assert.equal(result.status, 1, url);
+      assert.match(
+        result.stderr,
+        /GYBLOS_RPC_URL over http:\/\/ must name localhost/,
+        url,
+      );
+      assert.equal(
+        existsSync(join(install.directory, 'seller.env')),
+        false,
+        url,
+      );
+    }
   } finally {
     await install.cleanup();
   }

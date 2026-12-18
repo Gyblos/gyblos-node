@@ -9,7 +9,7 @@ import {
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { relayOrigins } from '@gyblos/transport-iroh/relay-origins';
 
-import { configurationRpcUrl } from './configuration';
+import { configurationRpcUrl, remotePlainHttp } from './configuration';
 import {
   NODE_CONFIG_FLAGS,
   NODE_CONFIG_ISSUE_CODES,
@@ -197,10 +197,16 @@ export function rpcFromEnvironment(
     return configurationRpcUrl(
       value,
       NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
+      NODE_ENVIRONMENT.rpcUrl,
     );
   } catch (error) {
     if (!(error instanceof NodeError)) throw error;
-    return resolution.issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_URL, path);
+    return resolution.issues.add(
+      remotePlainHttp(value)
+        ? NODE_CONFIG_ISSUE_CODES.INSECURE_URL
+        : NODE_CONFIG_ISSUE_CODES.INVALID_URL,
+      path,
+    );
   }
 }
 

@@ -1,8 +1,8 @@
-import { LOOPBACK_HOST_NAMES, NODE_ENVIRONMENT } from '@gyblos/config';
+import { NODE_ENVIRONMENT } from '@gyblos/config';
 import { chainForMint, type SolanaChain } from '@gyblos/config/chain';
 import { readGenesis, type GenesisReader } from '@gyblos/node/chain-payments';
 import { configurationRpcUrl } from '@gyblos/node/configuration';
-import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import { NODE_ERROR_CODES, NODE_SETTINGS } from '@gyblos/node/constants';
 import { setRoleRpcUrl } from '@gyblos/node/role-rpc';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -50,7 +50,6 @@ const STALE = Symbol('stale');
 const UNREADABLE =
   "gyblos seller rpc: this seller's role file cannot be read; nothing was changed.\n";
 const HELP = new Set(['--help', '-h']);
-const LOCAL_HOSTS: ReadonlySet<string> = new Set(LOOPBACK_HOST_NAMES);
 
 const environment = (values: RpcCommandContext['env']) =>
   values as Record<string, string | undefined>;
@@ -96,16 +95,17 @@ async function save(
 }> {
   let url: string;
   try {
-    url = configurationRpcUrl(raw, NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION);
+    url = configurationRpcUrl(
+      raw,
+      NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION,
+      NODE_SETTINGS.RPC_URL,
+    );
   } catch {
     url = '';
   }
   // The URL carries the provider's key and every answer the fee payer relies on: plain http only locally.
   const parsed = url ? new URL(url) : undefined;
-  if (
-    !parsed ||
-    (parsed.protocol === 'http:' && !LOCAL_HOSTS.has(parsed.hostname))
-  ) {
+  if (!parsed) {
     const message =
       'gyblos seller rpc: not an https URL (http only on this computer); nothing was changed.';
     context.stderr(`${message}\n`);
