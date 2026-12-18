@@ -60,10 +60,7 @@ void test('an off quote never streams reasoning, even when its engine emits it',
   t.after(f.close);
   f.offers.live.meter = DECLARED_METER;
   f.offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
-  f.offers.live.offer.reasoning = [
-    REASONING_LEVELS.OFF,
-    REASONING_LEVELS.HIGH,
-  ];
+  f.offers.live.offer.reasoning = [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH];
   f.offers.generate(async (input) => {
     await input.onReasoning?.('think');
     await input.onText?.('ok');

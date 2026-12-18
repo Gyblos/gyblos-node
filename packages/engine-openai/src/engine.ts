@@ -149,7 +149,11 @@ interface Completion {
 
 const NO_FRAGMENTS = { text: '', reasoning: '' } as const;
 
-function applyEvent(event: JsonFields, completion: Completion, thinks: boolean) {
+function applyEvent(
+  event: JsonFields,
+  completion: Completion,
+  thinks: boolean,
+) {
   if (event.error !== undefined) throw new FrameFailure(true);
   if (isJsonFields(event.usage))
     completion.usage = {
