@@ -10,9 +10,10 @@ changes nothing.
 
 Each buyer chat request seals one `timing` block when it finishes, on its
 `buyer-http` terminal record (component `buyer-http`, operation `chat`). The
-block holds only integers and closed tokens:
+block holds integers and closed values as the buyer writes them. The parser
+checks only the token syntax of `transport`:
 
-- `totalMs`: admission to seal.
+- `totalMs`: from the start of the buyer's request handler to the seal.
 - `transport`: `iroh-direct`, `iroh-relay` or `unknown`; `relay` (`na1`, `na2`
   or `other`) only with `iroh-relay`.
 - `steps`: each entry has `phase`, `code`, `durationMs`, and optionally `index`
