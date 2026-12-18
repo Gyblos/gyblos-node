@@ -149,7 +149,7 @@ export function parseExecutionResult(
 export function parseFreeExecutionResult(value: unknown): FreeExecutionResult {
   return parseExecutionResult(value);
 }
-function parseResult(value: unknown, reasoning: boolean): FreeExecutionResult {
+function parseResult(value: unknown, reasoning: boolean): ExecutionResult {
   const calls = hasField(value, 'toolCalls');
   const thinks = reasoning && hasField(value, 'reasoning');
   const input = controlObject(value, [
