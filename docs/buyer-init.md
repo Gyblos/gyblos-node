@@ -20,7 +20,7 @@ Model: qwen3-0.6b; reasoning: off.
 Variant: [none]; Quantization: Q4_K_M.
 Maximum output tokens: 4096.
 Budget ceiling: 0 USDC per request. Prices: 0 input / 0 output USDC per million tokens.
-Channel deposit: 1 USDC. Channel lifetime: 60 minutes.
+Channel deposit: 1 USDC. Channel lifetime: 1430 minutes.
 Sellers: any seller registered in the index, free answers only.
 Free signed quotes cause no payment transactions, including with a positive ceiling.
 8004 identity verification remains enabled. Existing settings will be refused.
@@ -49,11 +49,11 @@ seller's owner wallet. `pnpm buyer:init --advanced` asks for every field:
 | Seller relay URL                                          | uses the default             | `https://na1.relay.gyblos.com/` |
 | 8004 registry RPC URL                                     | uses the default             | the network's public RPC        |
 
-Guided setup and desktop setup both save a payment session with a one-hour
-lifetime. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the
-maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher amount
-is planned. The initial request ceiling is zero. Existing paid profiles must add
-the session settings before starting. See
+Guided setup and desktop setup both save a payment session with a lifetime of 23
+hours 50 minutes. Each payment channel opens with 1 USDC. For safety, 1 USDC is
+also the maximum for now; the buyer can lower it to 0.01 USDC. Choosing a higher
+amount is planned. The initial request ceiling is zero. Existing paid profiles
+must add the session settings before starting. See
 [updating an existing payment profile](payment-sessions.md#explicit-startup-policy).
 
 With no seller, setup saves an open-network buyer: no configured sellers and

@@ -4,6 +4,7 @@ import { PORTS, ROLE_FILES, rolePathIn } from '@gyblos/config';
 import {
   BATCH_SESSION_DEFAULTS,
   BUYER_SESSION_DEFAULT_POLICY,
+  BUYER_SESSION_RETIRED_DEFAULT_LIFETIME_MS,
 } from '@gyblos/config/batch-session';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { readBuyerConfigFile } from '@gyblos/node/buyer-config-file';
@@ -51,6 +52,29 @@ function desktopSession(raw: object) {
   }
   return session;
 }
+function migratedSetupLifetime(session: unknown) {
+  if (
+    !session ||
+    typeof session !== 'object' ||
+    !('lifetimeMs' in session) ||
+    session.lifetimeMs !== BUYER_SESSION_RETIRED_DEFAULT_LIFETIME_MS
+  )
+    return session;
+  return { ...session, lifetimeMs: BUYER_SESSION_DEFAULT_POLICY.lifetimeMs };
+}
+function migratedSetupSettings(value: Record<string, unknown>) {
+  const session = migratedSetupLifetime(value.session);
+  return session === value.session ? value : { ...value, session };
+}
+function settlesChange(document: {
+  value: Record<string, unknown>;
+  removed: unknown[];
+}) {
+  return (
+    document.removed.length > 0 ||
+    migratedSetupSettings(document.value) !== document.value
+  );
+}
 function desktopPolicy(
   raw: unknown,
   maximum: string,
@@ -69,7 +93,7 @@ function desktopPolicy(
   const updated = {
     ...raw,
     request: { ...raw.request, maxAtomic: maximum },
-    session: desktopSession(raw),
+    session: migratedSetupLifetime(desktopSession(raw)),
   };
   const next =
     autoPrices === undefined ? updated : withAutoPrices(updated, autoPrices);
@@ -108,11 +132,11 @@ async function configureDesktopPolicy(
     await lock.release();
   }
 }
-async function removeRetiredSettings(options: BuyerInitOptions) {
+async function settleDesktopSettings(options: BuyerInitOptions) {
   const current = await readBuyerConfigFile(options.environment, {
     removeRetired: true,
   }).catch(() => undefined);
-  if (current?.removed.length === 0) return;
+  if (current && !settlesChange(current)) return;
   const lock = await acquireProcessLock(
     rolePathIn(options.environment, P2P_ROLES.BUYER, ROLE_FILES.buyerInitLock),
   );
@@ -120,10 +144,13 @@ async function removeRetiredSettings(options: BuyerInitOptions) {
     const document = await readBuyerConfigDocument(options.environment, {
       removeRetired: true,
     }).catch(() => undefined);
-    if (!document || document.removed.length === 0) return;
+    if (!document || !settlesChange(document)) return;
     await lock.verify();
     options.signal?.throwIfAborted();
-    await writeBuyerConfigDocument(document.path, document.value);
+    await writeBuyerConfigDocument(
+      document.path,
+      migratedSetupSettings(document.value),
+    );
   } finally {
     await lock.release();
   }
@@ -141,7 +168,7 @@ export async function prepareDesktopBuyer(
     await initializeBuyer(buyerInitDefaults(options.network), options);
   if (maximum !== undefined)
     await configureDesktopPolicy(options, maximum, autoPrices);
-  else await removeRetiredSettings(options);
+  else await settleDesktopSettings(options);
 }
 
 // The caller owns transport creation. Ordinary starts preserve existing settings.

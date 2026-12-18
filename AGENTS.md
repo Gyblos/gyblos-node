@@ -119,7 +119,7 @@ Checks run in three tiers: while you iterate, run the files that cover the chang
 ## Founder decisions
 
 - Windows gets the `gyblos` CLI from npm only (`npm install -g gyblos`); the desktop app and the seller installer and service are not shipped on Windows. macOS and Linux keep all their features.
-- Payment sessions default to a 1 USDC deposit and a 1-hour lifetime; both values live in `packages/config/src/batch-session.ts`.
+- Payment sessions default to a 1 USDC deposit and a 24-hour lifetime, set as 23 hours 50 minutes (`lifetime_ms = 85800000`) so that a buyer whose clock runs ahead still fits the seller's 24-hour limit; both values live in `packages/config/src/batch-session.ts`.
 - Keep `telemetry-file` and `telemetry-otel` unless the founder approves removing them.
 
 ## Public decisions and internal vault
