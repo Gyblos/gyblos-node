@@ -144,3 +144,25 @@ void test('the beta.19 notes state the buyer, RPC and offer changes that users s
     'the stop lasts until a restart',
   );
 });
+
+void test('the beta.19 notes say a pinned seller is the only one asked and the model catalog loads without waiting for each batch', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const notes = publish.slice(
+    publish.indexOf('cat >"$out/notes.md" <<EOF'),
+    publish.indexOf('\nEOF\n'),
+  );
+  const changes = notes.slice(
+    notes.indexOf('## Changes\n'),
+    notes.indexOf('## Desktop app'),
+  );
+  assert.match(
+    changes,
+    /with a seller pinned, a request asks only that seller for its quote/,
+    'pinned quote asks only the pinned seller',
+  );
+  assert.match(
+    changes,
+    /model catalog loads faster/,
+    'catalog pages refill as each one finishes',
+  );
+});
