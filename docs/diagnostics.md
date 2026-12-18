@@ -83,7 +83,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   failure still counts as recorded. The records omit owner, seller, model, price
   and error text.
 - **Buyer catalog routes.** A failed refresh of the network catalog that serves
-  `catalog_models` emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
+  the buyer's model list (open discovery with no pinned seller, or
+  `catalog_models`) emits one `BUYER_CATALOG_REFRESH_FAILED` warning with
   component `buyer-catalog`, operation `routes` and phase `refresh`. The record
   omits model names, seller identifiers, URLs and error text.
 - **Lab tool acceptance workers.** Validated phase frames while starting,

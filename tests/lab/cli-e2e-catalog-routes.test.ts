@@ -185,3 +185,123 @@ void test(
     }
   },
 );
+
+const CONFIGURED_SUBSET_MODEL = 'configured-subset';
+const CONFIGURED_SUBSET_TOKENS = 64;
+
+void test(
+  'a paid buyer whose config lists a model subset still lists every catalog model on /v1/models and in buyer agent',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(CLI_E2E_OFFERS.PAID);
+      const buyer = await host.buyer([paid], (config) => {
+        delete config.pinnedNodeId;
+        config.sellers = [];
+        config.discovery = {
+          baseUrl: host.index.baseUrl,
+          maxPages: BUYER_DISCOVERY.maxPages,
+          open: true,
+          paidAuto: true,
+        };
+        config.request.selection = {
+          modelId: CONFIGURED_SUBSET_MODEL,
+          variant: null,
+          quantization: null,
+        };
+        config.models = [
+          {
+            id: CONFIGURED_SUBSET_MODEL,
+            aliases: [],
+            selection: config.request.selection,
+            maxTokens: CONFIGURED_SUBSET_TOKENS,
+          },
+        ];
+      });
+      const every = [CLI_E2E_MODEL, CONFIGURED_SUBSET_MODEL].sort();
+      const printed = await buyer.run(['buyer', 'agent', 'codex', '--json']);
+      assert.equal(printed.code, 0, printed.stdout + printed.stderr);
+      const answer = JSON.parse(printed.stdout) as {
+        data: { models: { id: string }[] };
+      };
+      assert.deepEqual(
+        answer.data.models.map((model) => model.id).sort(),
+        every,
+      );
+
+      await buyer.start();
+      const listed = await fetch(`${buyer.url}/v1/models`, {
+        headers: {
+          authorization: `${PAID_BUYER.authScheme} ${await buyer.token()}`,
+        },
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+      });
+      assert.equal(listed.status, 200);
+      const { data } = (await listed.json()) as {
+        data: { id: string; max_output_tokens: number }[];
+      };
+      assert.deepEqual(data.map((model) => model.id).sort(), every);
+      assert.equal(
+        data.find((model) => model.id === CONFIGURED_SUBSET_MODEL)
+          ?.max_output_tokens,
+        CONFIGURED_SUBSET_TOKENS,
+      );
+
+      const unnamed = await fetch(`${buyer.url}/v1/chat/completions`, {
+        method: 'POST',
+        headers: {
+          authorization: `${PAID_BUYER.authScheme} ${await buyer.token()}`,
+          'content-type': 'application/json',
+        },
+        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'synthetic question' }],
+          max_tokens: 16,
+          stream: false,
+        }),
+      });
+      assert.equal(unnamed.status, 404);
+      assert.equal((await buyer.current().stop()).code, 0);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a buyer that pins its seller keeps exactly its configured model list in buyer agent',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(CLI_E2E_OFFERS.PAID);
+      const buyer = await host.buyer([paid], (config) => {
+        config.request.selection = {
+          modelId: CONFIGURED_SUBSET_MODEL,
+          variant: null,
+          quantization: null,
+        };
+        config.models = [
+          {
+            id: CONFIGURED_SUBSET_MODEL,
+            aliases: [],
+            selection: config.request.selection,
+            maxTokens: CONFIGURED_SUBSET_TOKENS,
+          },
+        ];
+      });
+      const printed = await buyer.run(['buyer', 'agent', 'codex', '--json']);
+      assert.equal(printed.code, 0, printed.stdout + printed.stderr);
+      const answer = JSON.parse(printed.stdout) as {
+        data: { models: { id: string }[] };
+      };
+      assert.deepEqual(
+        answer.data.models.map((model) => model.id),
+        [CONFIGURED_SUBSET_MODEL],
+      );
+    } finally {
+      await host.close();
+    }
+  },
+);

@@ -88,8 +88,10 @@ its limit.
    created** dialog, and then copies the Base URL.
 
 The app reads `GET /v1/models` from the same local buyer and configures every
-model it serves, with its output limit. That list is the buyer's configured
-routes, not every model on the network. An empty, invalid or unavailable list
+model it serves, with its output limit. That list is the network catalog the key
+can use, plus any `[[models]]` routes in the buyer's configuration. A buyer with
+a pinned seller and no `catalog_models` lists only what it is configured to
+serve. No model is chosen as a default. An empty, invalid or unavailable list
 stops setup; no model is invented.
 
 The main process writes the key to a private key file when the key is created,
