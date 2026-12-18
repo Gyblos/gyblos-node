@@ -18,7 +18,6 @@ import {
   createLocalTelemetry,
   loadLocalTelemetry,
 } from '@gyblos/node/telemetry-startup';
-import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
@@ -65,10 +64,7 @@ export type BuyerExecutionFactory = (context: {
   ): Promise<ChatResult>;
   sellerChoice?: boolean;
   preparePaidChat?: () => Promise<void>;
-  prepareChannel?: (
-    choice: BuyerSellerChoice,
-    signal: AbortSignal,
-  ) => Promise<void>;
+  prepareChannel?: import('./channel-eligibility-http').PrepareBuyerChannel;
   inspectChannel?: import('./channel-eligibility-http').InspectBuyerChannel;
   reconcilePool?: () => Promise<void>;
   closeChannel?(

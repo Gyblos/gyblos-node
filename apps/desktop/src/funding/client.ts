@@ -86,7 +86,7 @@ export async function prepareDesktopChannel(
       },
     );
     await response.body?.cancel();
-    return response.status === HTTP_STATUS.noContent;
+    return response.status === HTTP_STATUS.accepted;
   } catch {
     return false;
   }

@@ -20,10 +20,7 @@ export type InspectBuyerChannel = (
   signal: AbortSignal,
 ) => Promise<PaidChannelEligibility>;
 
-export type PrepareBuyerChannel = (
-  choice: BuyerSellerChoice,
-  signal: AbortSignal,
-) => Promise<void>;
+export type PrepareBuyerChannel = (choice: BuyerSellerChoice) => void;
 
 export async function prepareChannelRequest(
   request: IncomingMessage,
@@ -58,12 +55,8 @@ export async function prepareChannelRequest(
     response.writeHead(HTTP_STATUS.badRequest).end();
     return;
   }
-  try {
-    await bounded(prepare(choice, signal), signal);
-    response.writeHead(HTTP_STATUS.noContent).end();
-  } catch {
-    response.writeHead(HTTP_STATUS.serviceUnavailable).end();
-  }
+  prepare(choice);
+  response.writeHead(HTTP_STATUS.accepted).end();
 }
 
 export async function inspectChannelRequest(
