@@ -38,25 +38,26 @@ Behavior changes and moves go in separate PRs.
 
 ## 3. Validation checks and exact-count report
 
-Run the authoritative local validation loop on the final head before asking for
-merge approval, not on every push: `pnpm check`. Its exact composition is the
-`check` script in `package.json`; do not copy that composition here. It includes
-the docs build and export tests that CI runs on every PR. Before pushing, run
-`pnpm typecheck` and the suite the change lives in. For the exact count report,
-run `pnpm test`, `pnpm test:lab` and `pnpm tooling:test` separately.
+The merge gate is CI on the exact final head. For a code PR it runs the
+`pnpm check` suite (the `check` script in `package.json`; do not copy its
+composition here), split across the jobs in `docs/ci-tiers.md`, including the
+docs build and export tests. Do not run the full `pnpm check` locally before a
+merge, except for a stacked child PR with no hosted run. Before pushing, run
+`pnpm typecheck` and the test files that cover the change. Take the exact
+counts for the report from the CI job logs of the final head.
 
-Compare lint warnings with `develop` (`pnpm exec eslint .` on both). Report in the
-PR body and to the caller using this template:
+Compare lint warnings with `develop` from the CI logs of the final head and of
+develop's latest run. Report in the PR body and to the caller using this template:
 
 ```text
 Validation checks on <head SHA>:
 - install --frozen-lockfile: pass
-- validation (`pnpm check`): pass
+- CI on <head SHA>: pass (run <id>)
 - lint: 0 errors / <N> warnings (develop: <N>) / <M> modules, 0 boundary violations
 - product (pnpm test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - lab (pnpm test:lab): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (<reason for skips>)
 - tooling (pnpm tooling:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
-- docs export tests (inside pnpm check): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
+- docs export tests (CI static-tools job): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - automated reviews on <head SHA>: Devin <n findings, each fixed or dismissed in the PR body | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
 - red -> green: <test name> failed on <SHA>, passes on <SHA>   (behavior changes only)
 Not verified: <anything not run, and why>
