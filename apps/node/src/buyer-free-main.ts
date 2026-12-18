@@ -129,12 +129,13 @@ function parseFreeArgs(argv: readonly string[] | undefined) {
         seller: { type: 'string' },
         'no-auto-channel': { type: 'boolean', default: false },
         'accept-price-change': { type: 'boolean', default: false },
+        prepare: { type: 'boolean', default: false },
       },
       allowPositionals: false,
     });
   } catch {
     console.error(
-      'Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change]\n',
+      "Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change]; start --seller <nodeId> --prepare opens that seller's paid channel before the first question\n",
     );
     process.exitCode = 1;
     return undefined;
@@ -147,12 +148,26 @@ export async function main(
 ) {
   const parsed = parseFreeArgs(argv);
   if (!parsed) return;
+  if (parsed.values.prepare && parsed.values.seller === undefined) {
+    console.error(
+      'Usage: gyblos buyer start --seller <nodeId> --prepare (the channel to prepare needs a seller)\n',
+    );
+    process.exitCode = 1;
+    return;
+  }
   let host: Awaited<ReturnType<BuyerStarter>>;
   try {
     host = await start({
       onSellerFailure: (failure) => console.error(sellerFailureLine(failure)),
       ...(parsed.values.seller !== undefined
         ? { pinnedNodeId: parsed.values.seller }
+        : {}),
+      ...(parsed.values.prepare
+        ? {
+            prepareChannel: true,
+            onPreparationFailure: (code: string) =>
+              console.error(`Channel not prepared: ${code}`),
+          }
         : {}),
       ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
       ...listingOptions(parsed.values, (line) => console.error(line)),

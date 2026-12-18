@@ -30,6 +30,7 @@ import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import { withOpeningPorts } from './opening-ports';
 import { bounded } from './operation';
+import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 import {
   catalog,
   maintained,
@@ -205,6 +206,81 @@ async function run<Remote extends BatchDestination>(
     }),
   );
 }
+async function prepare<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  caller: AbortSignal,
+) {
+  const id = quote.offer.nodeId;
+  const signal = AbortSignal.any([caller, state.lifetime.signal]);
+  state.admission.check();
+  return state.admission.prepare(id, quote.offer.requestId, async () => {
+    try {
+      await state.options.verify(quote, signal);
+      const existing = (await (await catalog(state)).list()).find(
+        (entry) => entry.terms.sellerNodeId === id,
+      );
+      if (existing?.stored?.openingPending)
+        await manager(state, existing).checkOpening(signal);
+      const { terms, fresh, quoted } = await poolTerms(
+        state,
+        quote,
+        signal,
+        unresolved,
+      );
+      if (!fresh) return false;
+      if (
+        opensNoChannel(state.options.policy) ||
+        replacementNeedsConsent(state.options.policy)
+      )
+        return sessionFail(SESSION_CODES.REPLACEMENT_REQUIRED);
+      try {
+        const preparation = await prepareOpening(
+          state.options,
+          quote,
+          terms,
+          signal,
+          false,
+          (work) => work(),
+        );
+        const entry = await state.admission.serial(async () => {
+          if (await unresolved(state))
+            return sessionFail(state.admission.reason());
+          signal.throwIfAborted();
+          await verifyUnsentPoolQuote(
+            quote,
+            quoted,
+            state.options.endpoint.id().toString(),
+            state.options.now(),
+          );
+          const pool = await countedPool(
+            state.options,
+            catalog(state),
+            terms,
+            true,
+          );
+          const allocated = await allocateFunded(pool, terms);
+          await pool.begin(id, quote.offer.requestId);
+          return allocated;
+        });
+        await manager(state, entry, preparation).open(quote, signal);
+        if (!(await (await catalog(state)).resolve(id, quote.offer.requestId)))
+          return sessionFail(SESSION_CODES.UNVERIFIED);
+        return true;
+      } catch (error) {
+        const settled = await state.admission
+          .serial(async () =>
+            (await catalog(state)).resolve(id, quote.offer.requestId),
+          )
+          .catch(() => false);
+        if (!settled) state.admission.uncertain();
+        throw error;
+      }
+    } finally {
+      state.admission.reserved.delete(id);
+    }
+  });
+}
 export function createBuyerSessionPool<Remote extends BatchDestination>(
   options: Options<Remote>,
 ) {
@@ -246,6 +322,8 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       signal: AbortSignal,
       onDelta?: (text: string) => Promise<void>,
     ) => run(state, quote, input, signal, onDelta),
+    prepare: (quote: SignedOfferV2, signal: AbortSignal) =>
+      state.admission.track(prepare(state, quote, signal)),
     reconcile: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, false)),
     settle: (signal: AbortSignal) =>

@@ -146,6 +146,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   observing or closing an idle channel throws, and
   `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time.
   The record holds no error text.
+- **Buyer payment channel preparations.** Component `buyer-channel`, operation
+  `prepare-channel`, phase `prepare`: when a preparation started by the desktop
+  or `gyblos buyer start --prepare` fails while the buyer is running, it records
+  one `failure` at level `warn` with the typed session or protocol code when the
+  error carries one, otherwise the buyer error code. The record holds no error
+  text, seller address or amount.
 - **Unsent buyer payment channel openings.** Component `buyer-channel`,
   operation `reconcile-opening`, phase `reconcile`: when a seller is picked, the
   probe runs, under the gates in `packages/buyer/src/channel-observer.ts`, for

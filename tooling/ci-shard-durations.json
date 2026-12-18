@@ -524,6 +524,7 @@
   "tests/lab/cli-e2e-agent-setup.test.ts": 3096073000,
   "tests/lab/cli-e2e-catalog-routes.test.ts": 12552678500,
   "tests/lab/cli-e2e-channel-close.test.ts": 70743120875,
+  "tests/lab/cli-e2e-channel-prepare.test.ts": 45000000000,
   "tests/lab/cli-e2e-channel-reuse.test.ts": 19787009000,
   "tests/lab/cli-e2e-chat-funding.test.ts": 14284187250,
   "tests/lab/cli-e2e-chat-journey.test.ts": 23172877088,

@@ -38,8 +38,9 @@ The desktop app keeps the prices of each listing you choose as `[[confirmed_list
 
 ## Open channels automatically [#automatic]
 
-A paid answer needs a funded channel. By default your buyer opens one automatically: after you pick a paid model in the desktop app, your first paid message opens the channel with no extra prompt, at the saved deposit and duration, and the buyer can
-also replace a channel that ran out. With automatic opening off, the buyer never opens or replaces a channel on
+A paid answer needs a funded channel. By default your buyer opens one automatically: after you pick a paid model in the desktop app, the buyer opens that seller's channel in advance, when the wallet
+can fund it, with no extra prompt, at the saved deposit and duration, and the buyer can also replace a channel
+that ran out. With automatic opening off, the buyer never opens or replaces a channel on
 its own: the request stops with a "channel needed" refusal until you choose to open a channel. In the desktop app you turn the switch back on in Settings, since the app asks nothing before it opens a channel; with the command line, run the command
 without `--no-auto-channel` and with `automatic` on in `config.toml`.
 

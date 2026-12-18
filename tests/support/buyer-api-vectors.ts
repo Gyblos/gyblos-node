@@ -166,6 +166,7 @@ export async function startBuyerApiVectorHost() {
       desktopPolicy: BUYER_API_VECTOR_POLICY,
       preparePaidChat: async () => {},
       reconcilePool: async () => {},
+      prepareChannel: () => {},
       inspectChannel: async () => ({
         blocker: null,
         channelRemainingAtomic: null,
